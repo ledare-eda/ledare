@@ -166,6 +166,36 @@ device subckt cap_x 2 4 10 20 \"sub\" \"a\" 1 \"b\" 1
 /// float.
 const FIVE_NM: f64 = 0.004999999888241291;
 
+/// `pdk()`, its diode's card printing as SKY130's does: its area in µm²
+/// times 1e12 and its perimeter in µm times 1e6, of `simulation()`'s unit of
+/// length, µm.
+fn diode_pdk() -> Pdk {
+    let mut pdk = pdk();
+    let spice = pdk.diode_classes[0].spice.get_or_insert_default();
+    spice.extracted_area_factor = 1_000_000_000_000;
+    spice.extracted_perimeter_factor = 1_000_000;
+    pdk
+}
+
+/// A card's name and its junction, its area in nm² and its perimeter in nm.
+type Junction = (String, (i64, i64));
+
+/// `readers::diode_junctions` of `cards`, a netlist of `pins`, and the
+/// records `ext` and `res_ext`, at 5 nm a unit, of `diode_pdk()`.
+fn junctions(
+    pins: &str,
+    cards: &[&str],
+    ext: &str,
+    res_ext: &str,
+) -> Result<Vec<Junction>, net_names::Raised> {
+    let netlist = spice(pins, cards);
+    let found =
+        readers::diode_junctions(&netlist, ext, res_ext, FIVE_NM, &diode_pdk(), &simulation())?;
+    let mut found: Vec<_> = found.into_iter().collect();
+    found.sort();
+    Ok(found)
+}
+
 #[test]
 fn a_diode_s_junction_is_its_device_record_s_exact_where_its_card_rounds_it() {
     // SKY130's records of a diode 1.005 um square (201 units): its card
@@ -180,46 +210,165 @@ device msubckt dio 500 0 501 1 a=4000000 p=8000 \"None\" \"c\" 0 0 \"d\" 0 0
     let res_ext = "\
 device msubckt dio -100 0 -99 1  \"None\" \"g.t0\" 1484 0 \"vss.t0\" -556 0
 ";
-    let netlist = spice(
-        "vss g",
-        &[
-            "X0 vss.t0 g.t0 dio pj=4.02e+06 area=1.01002e+12",
-            "X1 b a dio pj=40000 area=1e+08",
-            "X2 c d dio pj=4e+07 area=1e+14",
-            "X3 c e dio pj=4e+07 area=1e+14",
-        ],
-    );
-    let found = readers::diode_junctions(&netlist, ext, res_ext, FIVE_NM, &pdk()).expect("read");
-    let mut found: Vec<_> = found.into_iter().collect();
-    found.sort();
     assert_eq!(
-        found,
-        [
+        junctions(
+            "vss g",
+            &[
+                "X0 vss.t0 g.t0 dio pj=4.02e+06 area=1.01002e+12",
+                "X1 b a dio pj=40000 area=1e+08",
+                "X2 c d dio pj=4e+07 area=1e+14",
+            ],
+            ext,
+            res_ext,
+        ),
+        Ok(vec![
             ("X0".to_string(), (1_010_025, 4020)),
             ("X1".to_string(), (100, 40)),
             ("X2".to_string(), (100_000_000, 40_000)),
-        ]
+        ])
     );
 }
 
 #[test]
-fn diodes_in_parallel_are_paired_with_their_records_by_their_areas() {
+fn diodes_in_parallel_are_paired_by_what_their_cards_print() {
     // X2, 2 um square, before X3, 1 um square, by name; its record after
     // X3's by corner.
     let ext = "\
 device msubckt dio 0 10 1 11 a=40000 p=800 \"None\" \"a\" 0 0 \"b\" 0 0
 device msubckt dio 0 20 1 21 a=160000 p=1600 \"None\" \"a\" 0 0 \"b\" 0 0
 ";
-    let netlist = spice(
+    assert_eq!(
+        junctions(
+            "a b",
+            &[
+                "X2 b a dio pj=8e+06 area=4e+12",
+                "X3 b a dio pj=4e+06 area=1e+12",
+            ],
+            ext,
+            "",
+        ),
+        Ok(vec![
+            ("X2".to_string(), (4_000_000, 8000)),
+            ("X3".to_string(), (1_000_000, 4000)),
+        ])
+    );
+    // Pinned Magic's records of two SKY130 diodes in parallel, 850 by 602
+    // and 843 by 607 units, whose areas, 12,792,500 and 12,792,525 nm²,
+    // print alike, 1.27925e+13, and whose perimeters, 14,520 and 14,500 nm,
+    // don't: each card is the record of its perimeter, where an order of
+    // the areas and then the perimeters swapped them.
+    let ext = "\
+device msubckt dio -100 0 -99 1 a=511700 p=2904 \"None\" \"g\" 340 0 \"vss\" 0 0
+device msubckt dio -200 0 -199 1 a=511701 p=2900 \"None\" \"g\" 340 0 \"vss\" 0 0
+";
+    let res_ext = "\
+device msubckt dio -100 0 -99 1  \"None\" \"g.t0\" 1484 0 \"vss.t0\" -556 0
+device msubckt dio -200 0 -199 1  \"None\" \"g.t0\" 1484 0 \"vss.t0\" -556 0
+";
+    assert_eq!(
+        junctions(
+            "vss g",
+            &[
+                "X0 vss.t0 g.t0 dio pj=1.452e+07 area=1.27925e+13",
+                "X1 vss.t0 g.t0 dio pj=1.45e+07 area=1.27925e+13",
+            ],
+            ext,
+            res_ext,
+        ),
+        Ok(vec![
+            ("X0".to_string(), (12_792_500, 14_520)),
+            ("X1".to_string(), (12_792_525, 14_500)),
+        ])
+    );
+}
+
+#[test]
+fn diodes_in_parallel_whose_cards_print_two_junctions_alike_are_refused() {
+    // 715 by 715 and 714 by 716 units: 12,780,625 and 12,780,600 nm², each
+    // printed 1.27806e+13, of one perimeter, 14,300 nm.
+    let ext = "\
+device msubckt dio 0 10 1 11 a=511225 p=2860 \"None\" \"a\" 0 0 \"b\" 0 0
+device msubckt dio 0 20 1 21 a=511224 p=2860 \"None\" \"a\" 0 0 \"b\" 0 0
+";
+    let refused = junctions(
         "a b",
         &[
-            "X2 b a dio pj=8e+06 area=4e+12",
-            "X3 b a dio pj=4e+06 area=1e+12",
+            "X0 a b dio pj=1.43e+07 area=1.27806e+13",
+            "X1 a b dio pj=1.43e+07 area=1.27806e+13",
         ],
+        ext,
+        "",
+    )
+    .expect_err("a tie");
+    assert_eq!(
+        refused.words,
+        "can't tell which junction is whose: the diode cards X0, X1 of dio on a, b print alike \
+         the junctions of Magic's .ext file's records 12780600 nm² and 14300 nm at (0, 100) nm; \
+         12780625 nm² and 14300 nm at (0, 50) nm, which differ by less than the six digits that \
+         a card prints"
     );
-    let found = readers::diode_junctions(&netlist, ext, "", FIVE_NM, &pdk()).expect("read");
-    assert_eq!(found["X2"], (4_000_000, 8000));
-    assert_eq!(found["X3"], (1_000_000, 4000));
+    // Two of one junction are alike, whichever record each card is.
+    let ext = "\
+device msubckt dio 0 10 1 11 a=511225 p=2860 \"None\" \"a\" 0 0 \"b\" 0 0
+device msubckt dio 0 20 1 21 a=511225 p=2860 \"None\" \"a\" 0 0 \"b\" 0 0
+";
+    assert_eq!(
+        junctions(
+            "a b",
+            &[
+                "X0 a b dio pj=1.43e+07 area=1.27806e+13",
+                "X1 a b dio pj=1.43e+07 area=1.27806e+13",
+            ],
+            ext,
+            "",
+        ),
+        Ok(vec![
+            ("X0".to_string(), (12_780_625, 14_300)),
+            ("X1".to_string(), (12_780_625, 14_300)),
+        ])
+    );
+}
+
+#[test]
+fn a_record_that_no_card_is_and_a_card_that_no_record_is_are_refused() {
+    let one = "device msubckt dio 0 10 1 11 a=40000 p=800 \"None\" \"a\" 0 0 \"b\" 0 0\n";
+    let card = ["X0 a b dio pj=4e+06 area=1e+12"];
+    // A second record of the card's junction on its nodes, and one on nodes
+    // of no card.
+    for (ext, words) in [
+        (
+            format!(
+                "{one}device msubckt dio 0 20 1 21 a=40000 p=800 \"None\" \"a\" 0 0 \"b\" 0 0\n"
+            ),
+            "Magic's .ext file records 2 diodes of dio on a, b of 1000000 nm² and 4000 nm, at \
+             (0, 100) nm, (0, 50) nm, which 1 cards are",
+        ),
+        (
+            format!(
+                "{one}device msubckt dio 0 20 1 21 a=40000 p=800 \"None\" \"c\" 0 0 \"d\" 0 0\n"
+            ),
+            "Magic's .ext file records 1 diodes of dio on c, d of 1000000 nm² and 4000 nm, at \
+             (0, 100) nm, which 0 cards are",
+        ),
+    ] {
+        let refused = junctions("a b", &card, &ext, "").expect_err(words);
+        assert_eq!(refused.words, words);
+    }
+    // A card of no record on its nodes, and two cards of one record.
+    let refused = junctions("a b", &[card[0], "X1 c e dio pj=4e+06 area=1e+12"], one, "")
+        .expect_err("a card of no record");
+    assert_eq!(
+        refused.words,
+        "the diode card X1 of dio on c, e prints a junction of 1000000 nm² and 4000 nm, which no \
+         record of Magic's .ext file of a device of the cell on the nodes gives"
+    );
+    let refused = junctions("a b", &[card[0], "X1 b a dio pj=4e+06 area=1e+12"], one, "")
+        .expect_err("two cards of one record");
+    assert_eq!(
+        refused.words,
+        "the diode cards X0, X1 of dio on a, b print the junction of 1000000 nm² and 4000 nm, \
+         which Magic's .ext file records 1 of, at (0, 50) nm"
+    );
 }
 
 #[test]
@@ -228,14 +377,16 @@ fn a_diode_s_record_without_its_junction_or_a_unit_under_a_picometre_is_refused(
     for record in ["p=800", "a=40000", "a=40000 p=0", "a=4.5 p=800"] {
         let ext = format!("device msubckt dio 0 0 1 1 {record} \"None\" \"a\" 0 0 \"b\" 0 0\n");
         let refused =
-            readers::diode_junctions(&netlist, &ext, "", FIVE_NM, &pdk()).expect_err(record);
+            readers::diode_junctions(&netlist, &ext, "", FIVE_NM, &diode_pdk(), &simulation())
+                .expect_err(record);
         assert!(
             refused.words.contains("without its area and perimeter"),
             "{}",
             refused.words
         );
     }
-    let refused = readers::diode_junctions(&netlist, "", "", 1e-7, &pdk()).expect_err("a unit");
+    let refused = readers::diode_junctions(&netlist, "", "", 1e-7, &diode_pdk(), &simulation())
+        .expect_err("a unit");
     assert!(
         refused.words.contains("under a picometre"),
         "{}",

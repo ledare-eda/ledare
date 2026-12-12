@@ -133,8 +133,10 @@ message Extraction {
     // Readers tell a diode's card from another of its cell on the same nets
     // by it, as a schematic diode's width and length give it, exactly,
     // without the simulator's configuration (proposals/names_and_terminals.md,
-    // "A diode's card"). Unset of another cell's device, and of a diode's
-    // card that no record of Magic's is.
+    // "A diode's card"). Unset of another cell's device. The extraction
+    // refuses a diode's card that no record of Magic's is, a record that no
+    // card is, and cards that print alike two records' junctions that
+    // differ.
     Junction junction = 5;
   }
 
