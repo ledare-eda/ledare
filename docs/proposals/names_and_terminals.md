@@ -741,10 +741,11 @@ the schematic devices of one key, in parallel, that `net_names::matched` can't
 tell apart, so the card is one of them, not their group; the words are in the
 report's findings' quantities, which no exceptions file names, and no golden
 holds one. With `+` joining a group's members, `M1+M2.d` reads as the group's
-terminal, which the grammar refuses (a member of a group is a device's name).
-The options: keep it, as the words of a quantity and no reference; write it as
-words, "M1.d or M2.d"; or name the pool otherwise. Step 2 is where it is
-decided.
+terminal, which the grammar refuses (a member of a group is a device's name). So
+step 2 writes it as words, each device's terminal in the grammar's form:
+"resistance on n1 between M1.d or M2.d and the pin". Kept as it is, it would be
+a text that looks like a reference and isn't one; a name of the pool of its own
+would be a new form for one check's words.
 
 ### What the tests hold
 
