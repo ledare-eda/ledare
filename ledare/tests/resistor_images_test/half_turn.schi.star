@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Two symmetric pairs of poly_high resistors from vss to differential outputs:
-R1/R2 (laid across 90/270 under half_turn) and R3/R4 (upright 0/180 under
+R1+R2 (laid across 90/270 under half_turn) and R3+R4 (upright 0/180 under
 half_turn), all bodies on vss."""
 
 ports([
