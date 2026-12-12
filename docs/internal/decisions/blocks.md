@@ -4070,7 +4070,7 @@ report's worst corners, or conditions drawn at random (specs.md's entry).
 **`fd_ota`'s CMFB loop is held to the stage's 60° phase margin,
 `min_phase_margin`, as the differential loop is, through sense capacitors across
 the sense resistors, a shorter CMFB pair, a faster pole at M13's diode and
-shorter drivers (the user's decision of 2026-12-12;
+shorter drivers (the user's request of 2026-12-11;
 proposals/done/loops_inside_blocks.md, its status note).**
 `common_mode_loop_gain`, a BrokenLoopGain broken at M11's gate, reads the margin
 at all 225 conditions before layout and after it. `SAR_ADC` states
@@ -4110,12 +4110,12 @@ there M5 carries 130.8 µA and M16 34.3 µA at typical, 27 °C and 3.3 V, agains
 55.4, where without the stress the two read 58.1 and 58.8 mV (the README's
 figures). Both layouts keep their frames' order. M16 moves beside the CMFB
 loads, the tail travelling rather than `cmfb`, where the worst after layout
-stands below 62° (the user's rule): gf180mcuD's top-to-bottom layout read 60.5°
-with M16 in the input frame, and 64.6° with it in the compensation frame, a unit
-above the Miller capacitors and one below, each with three dummies a side of M8
-M9, and 64.8° with two; sky130A's, at 63.2°, keeps it in the input frame. The
-block's README gives what set the margin and the levers' figures ("The CMFB
-loop's phase margin"). *Rejected:*
+stands below 62°, the redesign's own threshold: gf180mcuD's top-to-bottom layout
+read 60.5° with M16 in the input frame, and 64.6° with it in the compensation
+frame, a unit above the Miller capacitors and one below, each with three dummies
+a side of M8 M9, and 64.8° with two; sky130A's, at 63.2°, keeps it in the input
+frame. The block's README gives what set the margin and the levers' figures
+("The CMFB loop's phase margin"). *Rejected:*
 
 - The guard of 38° on gf180mcuD and 30° on sky130A, held below the worst after
   layout until a redesign, as it was: a margin that the stage's use, a
