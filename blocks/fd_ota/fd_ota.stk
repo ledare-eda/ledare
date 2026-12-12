@@ -578,13 +578,13 @@ def compensation_stage():
                 rows = [
                     t_out_top := track(wire("outp", outp_l, outp_p), wire("outn", outn_p, outn_r)),
                     t_vss_top := track(wire("vss", vss_l, vss_r, layer = above_plate)),
+                    cc := capacitor_units(units, legs = "down", when = gf180),
                     cc := capacitor_units(
                         units,
                         legs = "down",
                         turned = {"CCa": 90, "CCb": 270},
-                        when = gf180,
+                        when = not gf180,
                     ),
-                    cc := capacitor_units(units, legs = "down", when = not gf180),
                     feet := track(
                         wire("outp", outp_l, contacts(cc, "outp"), layer = above_plate),
                         wire("outn", contacts(cc, "outn"), outn_r, layer = above_plate),
@@ -1171,10 +1171,10 @@ layout(
     align = "top",
     statements = [
         width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
-        least_gap(bias, input, 6000),
-        least_gap(input, output, 6000),
-        least_gap(output, compensation, 7000),
-        least_gap(compensation, cmfb, 12000),
+        least_gap(bias, input, 3000),
+        least_gap(input, output, 5500 if gf180 else 4500),
+        least_gap(output, compensation, 3000 if gf180 else 3500),
+        least_gap(compensation, cmfb, 3000),
         most_gap(inp_i_c, cmfb_ir, 7000),
         most_gap(cm_ccr, nb_cl, 1300),
         most_gap(nb_cl, cm_cm_c, 3600),

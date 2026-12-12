@@ -71,11 +71,16 @@ cmfb_load {
   l { um: 0.5 }
   fingers: 2
 }
-# 0.624 pF a side, 10 x 30.4 um: meets GF180MCU's MP.9 (twice the 5 um least
-# MIM width) at the same nominal capacitance as 6.4 x 47 um (0.6242 vs
-# 0.6240 pF including perimeter fringing, README.md, "Sizing").
+# 0.624 pF a side, two units of 10 x 15.1 um: each meets GF180MCU's MP.9
+# (twice the 5 um least MIM width), and the two take the area of the one
+# 10 x 30.4 um unit that they replace, 302 against 304 um^2, with more
+# perimeter, about 0.625 pF against 0.624. Upright side by side, the four
+# units of CCa and CCb take 47 um of the left-to-right layout's
+# compensation frame, where two units of 30.4 um lay 64 um wide (README.md,
+# "Layout").
 cc_width { um: 10 }
-cc_length { um: 30.4 }
+cc_length { um: 15.1 }
+cc_multiplier: 2
 # About 2.2 kohm a side (1029 ohm/sq, plus 170 ohm of heads).
 rz_length { um: 2 }
 rz_width { um: 1 }

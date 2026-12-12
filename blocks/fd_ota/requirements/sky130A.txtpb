@@ -48,9 +48,9 @@ max_output_3sigma { value: 33.6e-3 unit: "V" }
 # CMFB amplifier's tail doubled, within it.
 max_supply_current { value: 616e-6 unit: "A" }
 
-# No floorplan gives the stage its room: 1.25 times the 11806.9 um^2
-# (256.895 x 45.960 um) that its left-to-right framed subcell layout took
-# when the limit was set (with M16 split into two 8-finger rows and M10
-# dummies = 1), a quarter more, so that a search pays for the area that it
-# adds, and a change of the layout that makes the cell a little larger passes.
-max_area { value: 14759e-12 unit: "m^2" }
+# No floorplan gives the stage its room: 1.25 times the 10653.8 um^2
+# (231.805 x 45.960 um) that its left-to-right framed subcell layout took
+# when the limit was set, a quarter more, so that a search pays for the area
+# that it adds, and a change of the layout that makes the cell a little
+# larger passes.
+max_area { value: 13317e-12 unit: "m^2" }
