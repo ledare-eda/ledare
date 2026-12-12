@@ -28,9 +28,16 @@ pub type ItemValidator = fn(&str) -> Option<String>;
 const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
 const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
-/// How the symmetry test names a parasitic that it compares with its mirror
-/// image's.
-const PARASITICS: &[&str] = &["capacitance between ", "resistance on "];
+/// What a parasitic that the symmetry test compares with its mirror image's
+/// is, as its report names it (signoff/symmetry/compare.rs): a capacitance
+/// between two nets; a resistance on a net between two terminals, each the
+/// pin or a device's pin, those of a card that may be several devices
+/// joined by " or "; and, of paths that number differently, their count.
+const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", "capacitance between X1/mid and vss" or "resistance on vss between M1.s or M2.s and the pin (2 paths)""#;
+
+/// The substrate's node in a capacitance's words, which the circuit hasn't
+/// and the report names by its own name.
+const SUBSTRATE: &str = "0";
 
 /// Why a placed block's group can't be listed under `symmetry` or `drops`.
 const PLACED: &str = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it";
@@ -253,10 +260,75 @@ fn matching_item(item: &str) -> Option<String> {
     group_and_rule(item, "matching", "M1+M2: end_dummies")
 }
 
-/// What is wrong with `item` as a symmetry test's shortfall, or `None`.
-fn symmetry_item(item: &str) -> Option<String> {
-    if PARASITICS.iter().any(|prefix| item.starts_with(prefix)) {
+/// What is wrong with `text` as a node of a parasitic's words, or `None`:
+/// a net by its reference, `vss`, `M1.d`, `X1/X3/n`, or the substrate's
+/// node.
+fn parasitic_node(text: &str) -> Option<String> {
+    if text == SUBSTRATE {
         return None;
+    }
+    match Reference::parse(text) {
+        Ok((_, leaf)) if is_net(&leaf) => None,
+        Ok(_) => Some(format!("{text} is no net")),
+        Err(refusal) => Some(refusal.to_string()),
+    }
+}
+
+/// What is wrong with `text` as a terminal of a resistance's words, or
+/// `None`: "the pin", or each device's pin that its card may be, " or "
+/// between them, `M1.d or M2.d`.
+fn parasitic_terminal(text: &str) -> Option<String> {
+    if text == "the pin" {
+        return None;
+    }
+    text.split(" or ")
+        .find_map(|one| match Reference::parse(one) {
+            Ok((_, Leaf::Pin(_))) => None,
+            Ok(_) => Some(format!("{one} is no device's pin")),
+            Err(refusal) => Some(refusal.to_string()),
+        })
+}
+
+/// `words` less the count of paths that number differently, " (2 paths)".
+fn without_paths(words: &str) -> &str {
+    words
+        .strip_suffix(" paths)")
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, count)| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(words, |(rest, _)| rest)
+}
+
+/// What is wrong with `item` as a parasitic's words, `Some(None)` where
+/// they are of its form; `None` where `item` isn't a capacitance's or a
+/// resistance's.
+fn parasitic_item(item: &str) -> Option<Option<String>> {
+    let problem = if let Some(nets) = item.strip_prefix("capacitance between ") {
+        match nets.split_once(" and ") {
+            Some((a, b)) => parasitic_node(a).or_else(|| parasitic_node(b)),
+            None => Some("it names no two nets".to_string()),
+        }
+    } else {
+        let rest = item.strip_prefix("resistance on ")?;
+        match without_paths(rest).split_once(" between ") {
+            Some((net, terminals)) => {
+                parasitic_node(net).or_else(|| match terminals.split_once(" and ") {
+                    Some((a, b)) => parasitic_terminal(a).or_else(|| parasitic_terminal(b)),
+                    None => Some("it names no two terminals".to_string()),
+                })
+            }
+            None => Some("it names no net and terminals".to_string()),
+        }
+    };
+    Some(problem.map(|why| format!("{PARASITIC}: {why}")))
+}
+
+/// What is wrong with `item` as a symmetry test's shortfall, or `None`: a
+/// parasitic's words, each net and terminal a reference, or a group and a
+/// rule. A coupling placement, which the report keeps as a diagnostic and no
+/// test judges, is no shortfall.
+fn symmetry_item(item: &str) -> Option<String> {
+    if let Some(problem) = parasitic_item(item) {
+        return problem;
     }
     let group = match split_group_and_rule(item) {
         Ok((group, _)) => group,

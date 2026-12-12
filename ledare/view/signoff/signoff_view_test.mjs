@@ -2512,6 +2512,30 @@ test("describeMissing translates real applyFocus replies accurately across all m
     );
   }
 
+  // 1b. Two levels down a placed block's device is inside its outermost
+  //     instance too; the former spelling, at one level down or two, names
+  //     no instance: it is only missing.
+  {
+    const spec = { devices: ["X1/X3/M3"], reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.deepEqual(reply.shown.devices, ["X1"]);
+    assert.deepEqual(reply.missing.devices, ["X1/X3/M3"]);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "its device is inside X1: X1 is shown",
+    );
+  }
+  for (const former of ["X1:M3", "X1/X3:M3"]) {
+    const spec = { devices: [former], reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.deepEqual(reply.shown.devices, [], former);
+    assert.deepEqual(reply.missing.devices, [former], former);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      `device ${former} isn't in the layout`,
+    );
+  }
+
   // 2. Net `inn` on layer `m1` where `inn` has no `m1` polys -> real reply moves `m1` to `missing.layer`.
   {
     const spec = { nets: ["inn"], layer: "m1", reveal: true };
@@ -3188,6 +3212,26 @@ test("layout tab The rest folds like entries by place: openable multi-place and 
   // Folded entry (and merged place row with count > 1) `describeMissing` words
   // missing targets for the whole ("their").
   const { describeMissing } = await import("./js/layout.mjs");
+
+  // A placed block's nets, one level down and two, are inside their
+  // outermost instance; the former spelling's names no instance, and isn't
+  // in the layout.
+  const nested = (nets) => ({
+    shown: { devices: [], nets: [], points: 0, boxes: 0 },
+    missing: { devices: [], nets, cells: [], boxes: [], points: [] },
+  });
+  assert.equal(
+    describeMissing(nested(["X1/mid", "X1/X3/mid"]), {
+      focus: { nets: ["X1/mid", "X1/X3/mid"] },
+    }),
+    "its nets (X1/mid, X1/X3/mid) are inside X1: child nets aren't addressable",
+  );
+  assert.equal(
+    describeMissing(nested(["X1:mid", "X1/X3:mid"]), {
+      focus: { nets: ["X1:mid", "X1/X3:mid"] },
+    }),
+    "nets X1:mid, X1/X3:mid aren't in the layout",
+  );
   const missingPayload = {
     shown: { devices: ["X1"], nets: ["f1"], points: 1, boxes: 0 },
     missing: {

@@ -2287,6 +2287,143 @@ fn matching_symmetry_and_drops() {
     );
 }
 
+/// A parasitic's words, as the symmetry report writes them, its nets and
+/// terminals read as references: the report's words since step 2 of
+/// proposals/names_and_terminals.md pass, and those of before, the flat
+/// netlist's names, a card's devices joined by "+" and a key's ends by "/",
+/// are of no form.
+#[test]
+fn symmetry_parasitics_are_read_as_references() {
+    for item in [
+        "capacitance between M1.d and vss",
+        "capacitance between X1/X3/n and vss",
+        "capacitance between 0 and outn",
+        "resistance on vss between M1.s and the pin",
+        "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin",
+        "resistance on x between R1.a or R2.b and the pin (2 paths)",
+        "resistance on outp between M1.d or M1.s and M1.d or M1.s (0 paths)",
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new(),
+            "{item}"
+        );
+    }
+    for (item, named) in [
+        (
+            "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin",
+            "'XX1.XX3.n' is of no form",
+        ),
+        (
+            "resistance on X1/X3/n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin",
+            "'XX1.XX3.M1a+XX1.XX3.M1b.d' is of no form",
+        ),
+        // A flat name one level down, `XX1.mid`, is of a net's form, a pin's,
+        // which no syntax tells from a net that a pin names; two levels down
+        // it is of none.
+        (
+            "capacitance between XX1.XX3.mid and vss",
+            "'XX1.XX3.mid' is of no form",
+        ),
+        (
+            "resistance on outp between M1.d/s and M1.d/s (0 paths)",
+            "'M1.d/s' is of no form",
+        ),
+        (
+            "resistance on vss between M1+M2.d and the pin",
+            "'M1+M2.d' is of no form",
+        ),
+        (
+            "resistance on vss between M1 and the pin",
+            "M1 is no device's pin",
+        ),
+        ("capacitance between M1+M2 and vss", "M1+M2 is no net"),
+        ("capacitance between vss", "it names no two nets"),
+        ("resistance on vss", "it names no net and terminals"),
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &["isn't a parasitic as the report names it", named],
+        );
+    }
+    // A coupling placement is a diagnostic, which no test judges, and no
+    // shortfall to list.
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "coupling placement of X1/n to vss at M1.d",
+            None,
+            WHY,
+        )),
+        &["nor a matched group and a rule"],
+    );
+}
+
+/// The extraction's program writes a parasitic of the report's words, and
+/// refuses one of the words of before, writing nothing.
+#[test]
+fn the_extraction_refuses_a_parasitic_of_the_former_words() {
+    let tmp = TempDir::new("parasitic_words");
+    let root = tmp.path();
+    let run = |item: &str, out: &Path| -> (i32, String) {
+        let src = root.join("parasitic_exceptions.txtpb");
+        fs::write(
+            &src,
+            format!(
+                "target: \"sample_block\"\nknown_violation {{\n  check: \"symmetry\"\n  \
+                 pdk: \"sky130A\"\n  why: \"w\"\n  item {{ name: \"{item}\" }}\n}}\n"
+            ),
+        )
+        .unwrap();
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=sample_block".to_string(),
+            "--reader=sample_block|sky130A|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args_for(&[("sample_block", &["sky130A"])]));
+        args.push(format!("--out-check=sky130A|symmetry|{}", out.display()));
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        (code, String::from_utf8_lossy(&stderr).into_owned())
+    };
+    let new = "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin";
+    let out = root.join("new/symmetry.binpb");
+    let (code, stderr) = run(new, &out);
+    assert_eq!(code, 0, "{stderr}");
+    let written =
+        CheckExceptions::decode_from_slice(&fs::read(&out).unwrap()).expect("decode symmetry");
+    assert_eq!(
+        written
+            .items
+            .iter()
+            .map(|it| it.name.as_str())
+            .collect::<Vec<_>>(),
+        [new]
+    );
+    let former = "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin";
+    let out = root.join("former/symmetry.binpb");
+    let (code, stderr) = run(former, &out);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("'XX1.XX3.n' is of no form"), "{stderr}");
+    assert!(!out.exists());
+}
+
 #[test]
 fn devices_tap_distance_well_bias_device_sizes() {
     for item in ["M3", "X1/X3/M3", "XC/M3", "dummy1"] {

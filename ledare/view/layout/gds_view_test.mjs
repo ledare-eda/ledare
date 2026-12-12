@@ -1977,6 +1977,18 @@ test("host-driven focus API at 728px compact width handles nets, devices, instan
     "M1 mirror mate M2 outlined in blue",
   );
 
+  // 2a. A placed block's device two levels down lights up its outermost
+  //     instance too; the former spelling, at one level down or two, names no
+  //     instance and is only missing.
+  res = plain(api.focus({ devices: ["X1/X3/M3"] }));
+  assert.deepEqual(res.shown.devices, ["X1"]);
+  assert.deepEqual(res.missing.devices, ["X1/X3/M3"]);
+  for (const former of ["X1:M3", "X1/X3:M3"]) {
+    res = plain(api.focus({ devices: ["M1", former] }));
+    assert.deepEqual(res.shown.devices, ["M1"], former);
+    assert.deepEqual(res.missing.devices, [former], former);
+  }
+
   // 2b. `layer` given with devices alone (no nets) always lands in `missing.layer`
   //     while keeping the device shown (both valid conductor layers like `m1` and unknown `m9`).
   for (const layer of ["m1", "m9"]) {

@@ -5204,7 +5204,7 @@ does, with no figure to state; gf180mcuD's sign-off file names it among its
 matching guideline rules, so that a shortfall there is a `guideline_decline`
 entry in the exceptions file (`GUIDELINE_MATCHING_RULES` in `listing.bzl`) and
 the sign-off table puts it on its Matching guidance line. It is listed as every
-matching rule is, `R1/R2: same_well`. As intents are part of a module's content,
+matching rule is, `R1+R2: same_well`. As intents are part of a module's content,
 the intent renames every module with a matched group, whose simulations rerun, a
 cost that the user accepted. *Rejected:* the same kind of well, "either both
 Nwell or both Pwell" read as the rule (for transistors it adds nothing to the
