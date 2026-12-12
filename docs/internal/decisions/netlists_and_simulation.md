@@ -884,10 +884,11 @@ names read what they read.
   reads, a card's pin after layout or a schematic device's terminal before it
   (`Occurrence`, reading.rs): an occurrence that a look's meter moves onto a
   node of its own, a pin of the metered terminal itself, is bound to that node,
-  the meter's negative side (`Meters::own`, meters.rs), and another terminal's
-  or an instance's pin's on the node that it was on to the positive side, as
-  each is read at the node at its terminal. Through the meter's 0 V the two are
-  one voltage. A simulation that breaks a loop reads none, and a reading that a
+  the meter's negative side (`Meters::own`, meters.rs), a pin that was on the
+  testbench's ground too, which no vector held, and another terminal's or an
+  instance's pin's on the node that it was on to the positive side, as each is
+  read at the node at its terminal. Through the meter's 0 V the two are one
+  voltage. A simulation that breaks a loop reads none, and a reading that a
   probe or a look's save also names is refused, as one text names one place. An
   empty list changes no request. Tests: reading_test holds the walk before
   layout and after it, each kind of device and its refusals, a diode-connected
@@ -903,20 +904,22 @@ names read what they read.
   gates' piece of wire, at the input's voltage; and metered too, each of the
   NMOS's gate fingers bound to its own node, the meter's negative side, and the
   PMOS's gate on the same piece of wire to the testbench's net that the meter
-  carries the piece up to. A simulation of both an invalid reading and an
-  invalid meter reports the meter's refusal, in both entry points
-  (`compile_simulation`, `compile_stage`). *Rejected:* binding a metered
-  occurrence at the positive side (the voltage is the same through the 0 V
-  source, but a reading binds each occurrence to the node at its terminal); a
-  reading of the net's named node after layout (the node of the most
-  capacitance, not the device's); the break's cut node (it leaves out the strap
-  and the gate's poly between it and the fingers, and a device has none where
-  its fingers reach the net by two paths; proposals/names_and_terminals.md, "A
-  terminal of several units"); the mean only where an author asks for it (a
-  bench's validity would depend on its layout); the terminal's walk with a
-  reading's rules (a break's and a meter's refuse an instance's pin, which a
-  reading takes, and their `Terminal` and `Metered` carry what a reading doesn't
-  read).
+  carries the piece up to; and a metered source that was on the ground, before
+  layout one node and after it each finger's, of weight 1/2, bound at its
+  meter's node at 0 V (acceptance_e2e_test, cards_monte_carlo_e2e_test). A
+  simulation of both an invalid reading and an invalid meter reports the meter's
+  refusal, in both entry points (`compile_simulation`, `compile_stage`).
+  *Rejected:* binding a metered occurrence at the positive side (the voltage is
+  the same through the 0 V source, but a reading binds each occurrence to the
+  node at its terminal); a reading of the net's named node after layout (the
+  node of the most capacitance, not the device's); the break's cut node (it
+  leaves out the strap and the gate's poly between it and the fingers, and a
+  device has none where its fingers reach the net by two paths;
+  proposals/names_and_terminals.md, "A terminal of several units"); the mean
+  only where an author asks for it (a bench's validity would depend on its
+  layout); the terminal's walk with a reading's rules (a break's and a meter's
+  refuse an instance's pin, which a reading takes, and their `Terminal` and
+  `Metered` carry what a reading doesn't read).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with

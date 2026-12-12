@@ -2008,3 +2008,66 @@ fn a_reading_of_a_metered_terminal_binds_each_finger_at_its_meters_own_node() {
         let _ = fs::remove_dir_all(&tmp);
     }
 }
+
+/// A reading of a terminal that a look's meter meters too, after layout, of
+/// pins that were on the testbench's ground: the swapped inverter's NMOS's
+/// source, on `vss`, which the testbench grounds, metered and read. The meter
+/// moves each finger's source pin onto a node of its own, and the reading
+/// binds each there, of weight 1/2, two apart, though the source's net had no
+/// vector; each reads 0 V through the meter's 0 V. Compiled and solved on
+/// each PDK on the pinned ngspice.
+#[test]
+fn a_metered_source_that_was_on_the_ground_reads_its_fingers_meter_nodes() {
+    for pdk in RealPdk::BOTH {
+        let mut stage_sims = metered_inverter(pdk, swapped_inverter(pdk, false), &["DUT/MN.s"]);
+        stage_sims.simulations[0]
+            .simulation
+            .as_option_mut()
+            .expect("a simulation")
+            .readings = vec!["DUT/MN.s".to_string()];
+        let tmp = fresh_temp_dir(&format!("read_metered_ground_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let bindings = simulated.bindings;
+        let terms = &bindings.readings[0].terms;
+        assert_eq!(terms.len(), 2, "{}", pdk.name());
+        let paths: Vec<Vec<String>> = terms
+            .iter()
+            .map(|term| {
+                assert_eq!(term.weight, 0.5, "{}", pdk.name());
+                let node = term.node.as_option().expect("a meter's node");
+                assert_eq!(node.path.len(), 1, "{}: {:?}", pdk.name(), node.path);
+                assert_eq!(node.name, node.path, "{}", pdk.name());
+                node.path.clone()
+            })
+            .collect();
+        assert_ne!(paths[0], paths[1], "{}", pdk.name());
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+        let mut read: Vec<f64> = Vec::new();
+        decoded_reading(&simulated, &session, &lookup, |_, plot| {
+            for path in &paths {
+                let label = sim_label::label("voltage", path).expect("a label");
+                let index = plot
+                    .last(&label)
+                    .unwrap_or_else(|| panic!("{}: no vector {label}", pdk.name()));
+                read.push(match plot.vector(index).expect("vector values") {
+                    Values::Real(series) => series.to_vec()[0],
+                    Values::Complex { .. } => panic!("a complex operating point"),
+                });
+            }
+            Ok(())
+        })
+        .expect("decoded_reading");
+        assert_eq!(read.len(), 2, "{}", pdk.name());
+        assert!(
+            read.iter().all(|value| value.abs() <= 1e-9),
+            "{}: {read:?}",
+            pdk.name()
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

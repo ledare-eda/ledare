@@ -238,9 +238,24 @@ pub fn build_bindings(
     for reading in readings {
         let mut terms = Vec::with_capacity(reading.terms.len());
         for term in &reading.terms {
-            let node = match &term.node {
-                None => None,
-                Some(node) => {
+            // The meter's own node of a metered occurrence first, whatever the
+            // node that it was on, the testbench's ground too, which no
+            // vector holds where no meter moved it.
+            let own = (term.occurrence.as_ref())
+                .and_then(|occurrence| meters.and_then(|meters| meters.own(occurrence)));
+            let own_path = |own: &str| -> Result<Vec<String>, String> {
+                Ok(vec![deck.top.resolve_node(own)?.unwrap_or(own).to_string()])
+            };
+            let node = match (&term.node, own) {
+                (None, None) => None,
+                // A pin that was on the ground, on a node of the testbench's
+                // own now, named so.
+                (None, Some(own)) => Some(Bound {
+                    name: vec![own.to_string()],
+                    path: own_path(own)?,
+                    ..Default::default()
+                }),
+                (Some(node), own) => {
                     let mut bound = match node.path() {
                         Some(path) => bound_path(fixture, deck, &path, meters)?,
                         None => Bound {
@@ -254,10 +269,8 @@ pub fn build_bindings(
                             ..Default::default()
                         },
                     };
-                    let own = (term.occurrence.as_ref())
-                        .and_then(|occurrence| meters.and_then(|meters| meters.own(occurrence)));
                     if let Some(own) = own {
-                        bound.path = vec![deck.top.resolve_node(own)?.unwrap_or(own).to_string()];
+                        bound.path = own_path(own)?;
                     }
                     Some(bound)
                 }
