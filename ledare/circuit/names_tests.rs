@@ -45,11 +45,11 @@ fn the_end_is_also_before_a_final_newline() {
 
 #[test]
 fn names_in_their_natural_order() {
-    let mut names = vec!["M10", "M9", "X1/X2:M3", "X1:M3", "a", "M", "M01b", "M1a"];
+    let mut names = vec!["M10", "M9", "X1/X2/M3", "X1/M3", "a", "M", "M01b", "M1a"];
     names.sort_by_cached_key(|n| natural(n));
     assert_eq!(
         names,
-        ["M", "M1a", "M01b", "M9", "M10", "X1/X2:M3", "X1:M3", "a"]
+        ["M", "M1a", "M01b", "M9", "M10", "X1/M3", "X1/X2/M3", "a"]
     );
     // Letters before numbers at the same place, as Python's (-1, text)
     // before (n, ""), and a number by its value.

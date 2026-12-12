@@ -790,7 +790,7 @@ fn matched_devices_least_enclosures_name_whole_groups_once() {
         ),
         (
             &["M1"][..],
-            "names M1 of the matched group M1, M2 but not M2, whose cuts are drawn alike: name \
+            "names M1 of the matched group M1+M2 but not M2, whose cuts are drawn alike: name \
              the group whole",
         ),
     ] {

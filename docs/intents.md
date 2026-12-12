@@ -533,10 +533,6 @@ geometric: M1+M2: common_centroid (from precise_match)
 electrical: M1+M2: wiring_drop_match (from precise_match)
 ```
 
-These lines are the inventory's output, not exceptions items: an exceptions file
-names a group by its members joined by `+`, `M1+M2: common_centroid` under
-`matching` ([writing_a_block.md](writing_a_block.md#build)).
-
 The actual inventory includes every effective intent, not just these example
 lines. Equivalent intents are deduplicated with all contributing sources
 retained. An empty subject on mirror equality means all mirror-related nets.

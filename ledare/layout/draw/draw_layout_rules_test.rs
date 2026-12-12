@@ -3219,7 +3219,7 @@ fn no_matched_enclosures_refuses_invalid_statements() {
         (
             vec!["M1"],
             "pair: no_matched_enclosures(\"M1\", why='a test\\'s'): names M1 of the matched group \
-             M1, M2 but not M2, whose cuts are drawn alike: name the group whole",
+             M1+M2 but not M2, whose cuts are drawn alike: name the group whole",
         ),
         (
             vec!["M3"],
