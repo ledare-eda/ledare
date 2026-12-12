@@ -1759,7 +1759,7 @@ fn the_contract_on_hostile_names() {
             report.typical_state = format!("the DC state {name}");
             let group = |group: &str| GroupParasitics {
                 group: group.into(),
-                members: group.split('/').map(String::from).collect(),
+                members: vec![group.into()],
                 rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
                 ..report.groups[0].clone()
             };
