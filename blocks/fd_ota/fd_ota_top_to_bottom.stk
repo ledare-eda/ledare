@@ -460,8 +460,9 @@ def output_stage():
 
 def resistors_stage():
     """
-        Sense capacitors CSa/CSb, sense resistors RCa/RCb and nulling resistors RZa/RZb, the
-        resistors with opposite tap sides.
+        Sense capacitors CSa/CSb, sense resistors and nulling resistors RZa/RZb, the resistors with
+        opposite tap sides: each sense resistor three strips in series (RCa1 to RCa3, RCb1 to RCb3),
+        lying across in one row, end to end.
     """
     return layout(
         frames = [
@@ -547,19 +548,19 @@ def resistors_stage():
                     cs_a := capacitors("CSa", contacts = "right", when = gf180),
                     rz_a := resistors("RZa", rz_a_body := rail("vss"), tap = "up"),
                     rc_a := resistors(
-                        "RCa",
+                        "RCa1 RCa2 RCa3",
                         rc_a_body := rail("vss"),
                         tap = "up",
-                        turned = {"RCa": 90},
+                        turned = {"RCa1": 90, "RCa2": 90, "RCa3": 90},
                     ),
                     cs_a := capacitors("CSa", contacts = "right", when = not gf180),
                     tie_r := rail("vss", vss_l),
                     cs_b := capacitors("CSb", contacts = "right", when = not gf180),
                     rc_b := resistors(
-                        "RCb",
+                        "RCb1 RCb2 RCb3",
                         rc_b_body := rail("vss"),
                         tap = "down",
-                        turned = {"RCb": 90},
+                        turned = {"RCb1": 90, "RCb2": 90, "RCb3": 90},
                     ),
                     rz_b := resistors(
                         "RZb",
@@ -578,6 +579,10 @@ def resistors_stage():
                     strap("outn", outn_r, contacts(rc_b, "outn"), layer = "m2"),
                     strap("cm", contacts(rc_a, "cm"), cm_r, layer = "m2"),
                     strap("cm", contacts(rc_b, "cm"), cm_r, layer = "m2"),
+                    strap("m1a", contacts(rc_a, "m1a")),
+                    strap("m2a", contacts(rc_a, "m2a")),
+                    strap("m1b", contacts(rc_b, "m1b")),
+                    strap("m2b", contacts(rc_b, "m2b")),
                     strap("xa", xa_r, contacts(rz_a, "xa"), layer = "m2"),
                     strap("xb", xb_r, contacts(rz_b, "xb"), layer = "m2"),
                     strap("na", contacts(rz_a, "na"), na_r, layer = "m2"),

@@ -96,12 +96,17 @@ cc_multiplier: 3
 # "Sizing" and "Post-layout diagnosis and fix (sky130A)").
 rz_length { um: 2.7 }
 rz_multiplier: 4
-# About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
-# heads): it loads each output for the differential signal, so it stands
-# well above the second stage's output resistance (README.md, "Design"). Its
-# pole with M11's gate and the wiring on cm, near the CMFB loop's crossover,
-# is the sense capacitors' to cancel.
-sense_length { um: 45 }
+# About 50 kohm a side, three strips of 14.63 um in series, each 387
+# ohm/sq plus 610 ohm of heads, 50.36 kohm against the one 45 um strip's
+# 50.37 that they replace: short enough to lie in three rows within the
+# Miller units' width left to right, where the 45 um strip set the
+# compensation frame's width; top to bottom they lie end to end, 3.0 %
+# more area than the one strip (README.md, "The sense resistors' strips").
+# It loads each output for the differential signal, so it stands well above
+# the second stage's output resistance (README.md, "Design"). Its pole with
+# M11's gate and the wiring on cm, near the CMFB loop's crossover, is the
+# sense capacitors' to cancel.
+sense_length { um: 14.63 }
 # About 150 fF a side, 23.5 x 3.1 um: across each sense resistor, a zero
 # against the pole that M11's gate and the wiring on cm make with the
 # sense's 25 kohm, which set the CMFB loop's phase margin without it

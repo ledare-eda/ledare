@@ -552,7 +552,9 @@ def output_stage():
 def compensation_stage():
     """
         Miller capacitors CCa/CCb, nulling resistors RZa/RZb, sense capacitors CSa/CSb and sense
-        resistors RCa/RCb.
+        resistors, three strips a side in series (RCa1 to RCa3, RCb1 to RCb3): on sky130A three
+        rows, one strip a side each, snaking between the rows' outer and inner ends; on gf180mcuD
+        one upright row, joined at the strips' tops and bottoms, below the Miller units two by two.
     """
     return layout(
         frames = [
@@ -562,14 +564,38 @@ def compensation_stage():
                     outp_l := column("outp"),
                     na_l := column("na"),
                     xa_l := column("xa"),
-                    left_end(cc, rz, rz_body, cs, rc, ground_cc),
+                    left_end(
+                        cc,
+                        cc_l,
+                        rz,
+                        rz_body,
+                        cs,
+                        rc3,
+                        rc3_body,
+                        rc2,
+                        rc2_body,
+                        rc,
+                        ground_cc,
+                    ),
                     outp_p := column("outp", to = "top", pin = "top"),
                     xa_p := column("xa", to = "bottom", pin = "bottom"),
                     cm_mid := column("cm"),
                     vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
                     xb_p := column("xb", to = "bottom", pin = "bottom"),
                     outn_p := column("outn", to = "top", pin = "top"),
-                    right_end(cc, rz, rz_body, cs, rc, ground_cc),
+                    right_end(
+                        cc,
+                        cc_l,
+                        rz,
+                        rz_body,
+                        cs,
+                        rc3,
+                        rc3_body,
+                        rc2,
+                        rc2_body,
+                        rc,
+                        ground_cc,
+                    ),
                     xb_r := column("xb"),
                     nb_r := column("nb"),
                     outn_r := column("outn"),
@@ -578,7 +604,7 @@ def compensation_stage():
                 rows = [
                     t_out_top := track(wire("outp", outp_l, outp_p), wire("outn", outn_p, outn_r)),
                     t_vss_top := track(wire("vss", vss_l, vss_r, layer = above_plate)),
-                    cc := capacitor_units(units, legs = "down", when = gf180),
+                    cc := capacitor_units("CCa | CCb", legs = "down", when = gf180),
                     cc := capacitor_units(
                         units,
                         legs = "down",
@@ -586,9 +612,28 @@ def compensation_stage():
                         when = not gf180,
                     ),
                     feet := track(
+                        wire(
+                            "outp",
+                            outp_l,
+                            contacts(cc, "outp"),
+                            contacts(cc_l, "outp"),
+                            layer = above_plate,
+                        ),
+                        wire(
+                            "outn",
+                            contacts(cc, "outn"),
+                            contacts(cc_l, "outn"),
+                            outn_r,
+                            layer = above_plate,
+                        ),
+                        when = gf180,
+                    ),
+                    feet := track(
                         wire("outp", outp_l, contacts(cc, "outp"), layer = above_plate),
                         wire("outn", contacts(cc, "outn"), outn_r, layer = above_plate),
+                        when = not gf180,
                     ),
+                    cc_l := capacitor_units("CCa | CCb", legs = "up", when = gf180),
                     rz := resistors(
                         "RZa | RZb",
                         rz_body := rail("vss", vss_l, vss_r),
@@ -607,17 +652,31 @@ def compensation_stage():
                     ),
                     t_cm_pin := track(wire("cm", cm_mid, to = ["left", "right"], pin = True)),
                     rc := resistors(
-                        "RCa | RCb",
+                        "RCa1 RCa2 RCa3 | RCb3 RCb2 RCb1",
                         ground_cc := rail("vss", vss_l, vss_p, vss_r),
                         tap = "down",
-                        turned = {"RCa": 180, "RCb": 180},
+                        turned = {"RCa1": 180, "RCa3": 180, "RCb1": 180, "RCb3": 180},
                         when = gf180,
                     ),
+                    rc3 := resistors(
+                        "RCa3 | RCb3",
+                        rc3_body := rail("vss", vss_l, vss_r),
+                        tap = "down",
+                        turned = {"RCa3": 90, "RCb3": 270},
+                        when = not gf180,
+                    ),
+                    rc2 := resistors(
+                        "RCa2 | RCb2",
+                        rc2_body := rail("vss", vss_l, vss_r),
+                        tap = "down",
+                        turned = {"RCa2": 270, "RCb2": 90},
+                        when = not gf180,
+                    ),
                     rc := resistors(
-                        "RCa | RCb",
+                        "RCa1 | RCb1",
                         ground_cc := rail("vss", vss_l, vss_p, vss_r),
                         tap = "down",
-                        turned = {"RCa": 90, "RCb": 270},
+                        turned = {"RCa1": 90, "RCb1": 270},
                         when = not gf180,
                     ),
                     t_x_out := track(wire("xa", xa_l, xa_p), wire("xb", xb_p, xb_r)),
@@ -625,13 +684,48 @@ def compensation_stage():
                 straps = [
                     strap("na", na_l, contacts(cc, "na"), layer = above_plate),
                     strap("nb", contacts(cc, "nb"), nb_r, layer = above_plate),
+                    strap("na", na_l, contacts(cc_l, "na"), layer = above_plate, when = gf180),
+                    strap("nb", contacts(cc_l, "nb"), nb_r, layer = above_plate, when = gf180),
                     strap("na", na_l, contacts(rz, "na"), layer = "m2"),
                     strap("nb", contacts(rz, "nb"), nb_r, layer = "m2"),
                     strap("xa", xa_l, contacts(rz, "xa"), layer = "m2"),
                     strap("xb", contacts(rz, "xb"), xb_r, layer = "m2"),
                     strap("outp", outp_l, contacts(rc, "outp"), layer = "m2"),
                     strap("outn", contacts(rc, "outn"), outn_r, layer = "m2"),
-                    strap("cm", [contacts(rc, "cm"), cm_mid], layer = "m2"),
+                    strap("cm", [contacts(rc, "cm"), cm_mid], layer = "m2", when = gf180),
+                    strap("m1a", contacts(rc, "m1a"), when = gf180),
+                    strap("m2a", contacts(rc, "m2a"), when = gf180),
+                    strap("m1b", contacts(rc, "m1b"), when = gf180),
+                    strap("m2b", contacts(rc, "m2b"), when = gf180),
+                    strap("cm", [contacts(rc3, "cm"), cm_mid], layer = "m2", when = not gf180),
+                    strap(
+                        "m2a",
+                        contacts(rc3, "m2a"),
+                        contacts(rc2, "m2a"),
+                        layer = "m2",
+                        when = not gf180,
+                    ),
+                    strap(
+                        "m2b",
+                        contacts(rc3, "m2b"),
+                        contacts(rc2, "m2b"),
+                        layer = "m2",
+                        when = not gf180,
+                    ),
+                    strap(
+                        "m1a",
+                        contacts(rc2, "m1a"),
+                        contacts(rc, "m1a"),
+                        layer = "m2",
+                        when = not gf180,
+                    ),
+                    strap(
+                        "m1b",
+                        contacts(rc2, "m1b"),
+                        contacts(rc, "m1b"),
+                        layer = "m2",
+                        when = not gf180,
+                    ),
                     strap("outp", outp_l, contacts(cs, "outp"), layer = above_plate),
                     strap("outn", contacts(cs, "outn"), outn_r, layer = above_plate),
                 ],
@@ -655,6 +749,7 @@ def compensation_stage():
         statements = [
             exclude_fill(
                 cc,
+                cc_l,
                 cs,
                 why = """
                     the Miller and the sense capacitors' units' fill exclusions, merged across their
@@ -1173,7 +1268,7 @@ layout(
         width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
         least_gap(bias, input, 3000),
         least_gap(input, output, 5500 if gf180 else 4500),
-        least_gap(output, compensation, 3000 if gf180 else 3500),
+        least_gap(output, compensation, 5000 if gf180 else 4500),
         least_gap(compensation, cmfb, 3000),
         most_gap(inp_i_c, cmfb_ir, 7000),
         most_gap(cm_ccr, nb_cl, 1300),

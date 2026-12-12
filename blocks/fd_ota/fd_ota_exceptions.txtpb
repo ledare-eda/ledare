@@ -19,17 +19,19 @@ known_violation {
   item { name: "inp: overshoot" at_most: 1.04 }
 }
 
-# The Miller capacitors CCa and CCb are drawn as one mirrored row of MIM units
-# about the compensation frame's axis (`CCa CCa | CCb CCb` on gf180mcuD,
-# `CCa CCa CCa | CCb CCb CCb` on sky130A), upright, without interdigitation
-# or a four-sided ring of dummy capacitors.
+# The Miller capacitors CCa and CCb are drawn as upright MIM units mirrored
+# about the compensation frame's axis (two by two in two rows of `CCa | CCb`
+# on gf180mcuD, one row of `CCa CCa CCa | CCb CCb CCb` on sky130A), without
+# interdigitation or a four-sided ring of dummy capacitors.
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
-  why: "each Miller capacitor is two upright 10 x 15.1 um MIM units "
-       "(`CCa CCa | CCb CCb`) symmetric about the compensation frame's axis, "
-       "keeping each half's bottom-plate legs and top-plate strap on its own "
-       "side of the axis without crossing the opposite half's plates"
+  why: "each Miller capacitor is two upright 10 x 15.1 um MIM units, one "
+       "above the other on its own side of the compensation frame's axis (two "
+       "rows of `CCa | CCb`, their legs facing one track of the outputs "
+       "between them), keeping each half's bottom-plate legs and top-plate "
+       "straps on its own side of the axis without crossing the opposite "
+       "half's plates"
   item { name: "CCa/CCb: interdigitation" }
 }
 
@@ -37,16 +39,17 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "end_dummies requires an identical aligned plate on all four cardinal "
-       "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
-       "capacitor dummy, so satisfying it takes ten tied schematic dummy "
-       "capacitors (1 left, 1 right, 4 above, 4 below) of 10.0 x 15.1 um at "
-       "about 12.4 x 17.5 um pitch, widening the drawn 137.0 x 88.6 um "
-       "(12,134 um^2) layout by about 25 um, the units' row setting the "
+       "sides of every MIM plate within 2.4 um; the units' two rows stand "
+       "5.45 um apart across the track of the outputs that their legs face, "
+       "where no plate can stand, and Ledare has no layout-only capacitor "
+       "dummy, so the outer sides alone would take eight tied schematic dummy "
+       "capacitors (2 left, 2 right, 2 above, 2 below) of 10.0 x 15.1 um at "
+       "about 12.4 x 17.5 um pitch, widening the drawn 114.2 x 88.3 um "
+       "(10,086 um^2) layout by about 25 um, the units setting the "
        "compensation frame's width, and raising that frame by about 35 um, "
-       "past the input frame's height, to well past max_area's 15,167 um^2, "
-       "and placing a dummy row within 2.4 um across "
-       "CCa/CCb's bottom legs to RZa/RZb and outp/outn (left/right dummies "
-       "alone would still fail the top and bottom edges)"
+       "past the input frame's height, to well past max_area's 12,607 um^2, "
+       "and placing dummy plates within 2.4 um across CCa/CCb's legs to "
+       "outp/outn and straps to na/nb"
   item { name: "CCa/CCb: end_dummies" }
 }
 
@@ -69,15 +72,15 @@ known_violation {
        "neighbours); Ledare has no layout-only capacitor dummy, so satisfying "
        "it takes fourteen tied schematic dummy capacitors (1 left, 1 right, "
        "6 above, 6 below) of the upright 10.5 x 16.4 um units at about "
-       "11.98 x 17.88 um pitch: the two side columns widen the units' row to "
-       "about 95 um, within the sense resistors' 99.5 um, but the rows above "
-       "and below raise compensation_stage by about 36 um, past "
-       "input_stage's 37.4 um, which the drawn 231.8 x 46.0 um (10,654 um^2) "
-       "layout's height follows, to well past max_area's 13,317 um^2, and "
+       "11.98 x 17.88 um pitch: the two side columns widen the units' row, "
+       "which sets the compensation frame's width, by about 24 um, and the "
+       "rows above and below raise compensation_stage by about 36 um, past "
+       "input_stage's 37.4 um, which the drawn 205.5 x 48.8 um (10,027 um^2) "
+       "layout's height follows, to well past max_area's 12,534 um^2, and "
        "the row below stands within 1.48 um across the live plates' bottom "
-       "legs to RZa/RZb and the horizontal RCa/RCb channel, which would have "
-       "to route around it (left/right dummies alone would still fail all "
-       "six plates' top and bottom edges)"
+       "legs to RZa/RZb and the sense resistors' rows, which would have to "
+       "route around it (left/right dummies alone would still fail all six "
+       "plates' top and bottom edges)"
   item { name: "CCa/CCb: end_dummies" }
 }
 
