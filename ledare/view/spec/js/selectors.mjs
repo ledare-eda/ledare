@@ -188,15 +188,19 @@ function namedIn(fixture) {
   );
   return { kind: "net", name: net || null, inner: selected.name };
 }
-// Whether the role [field, binds, names] binds what `it` names.
-function binds([, kind, names], it) {
+// Whether the role [field, binds, names, on] binds what `it` names: a
+// probe the net inside the block that its path names, of a device's
+// terminal or an instance's pin the net that it is on (`on`, by its
+// position; proposals/names_and_terminals.md, step 5).
+function binds([, kind, names, on], it) {
   if (!it) return false;
   if (kind === "source") return it.kind === "part" && names.includes(it.name);
   if (kind === "probe")
     return names.some(
-      (n) =>
+      (n, k) =>
         (it.kind === "part" && n.split("/")[0] === it.name) ||
-        (it.inner && n.split("/").slice(1).join(".") === it.inner),
+        (it.inner &&
+          ((on && on[k]) || n.split("/").slice(1).join(".")) === it.inner),
     );
   return it.kind === "net" && names.includes(it.name);
 }

@@ -82,6 +82,9 @@ struct Planned {
     id: String,
     analyses: Vec<Kind>,
     session: Session,
+    /// The voltages that its simulation reads at terminals or pins
+    /// (`Simulation.readings`), which the stage's testing pool binds.
+    readings: Vec<String>,
 }
 
 /// A call `id` of `analyses`, in the session `session`.
@@ -90,6 +93,7 @@ fn called(id: &str, analyses: Vec<Kind>, session: Session) -> Planned {
         id: id.to_string(),
         analyses,
         session,
+        readings: Vec::new(),
     }
 }
 
@@ -124,11 +128,9 @@ fn pool_of(name: &str, calls: Vec<Planned>) -> Pool {
     let planned: Vec<(&str, compile::Fixture, compile::Simulation)> = calls
         .iter()
         .map(|call| {
-            (
-                call.id.as_str(),
-                compile::Fixture::default(),
-                stages_testing::simulation(&call.analyses, &[]),
-            )
+            let mut simulation = stages_testing::simulation(&call.analyses, &[]);
+            simulation.readings = call.readings.clone();
+            (call.id.as_str(), compile::Fixture::default(), simulation)
         })
         .collect();
     let mut stages = stages_testing::Pool::new(&root);
@@ -1933,4 +1935,52 @@ fn a_failed_call_gives_its_error_in_place_of_its_curves() {
     assert_eq!(found.calls[0].analyses.len(), 1);
     assert_eq!(found.calls[1].error, format!("session shared: {aborted}"));
     assert!(found.calls[1].analyses.is_empty());
+}
+
+/// A simulation's reading of a voltage at a terminal or a pin
+/// (proposals/names_and_terminals.md, step 5), which the stage's testing pool
+/// binds to its path's node `<pin>.0` and the ground, each of weight 1/2: its
+/// call's curves hold its own series, the weighted mean of its nodes, under
+/// its path's label, beside the plot's, and its binding, the mean in words
+/// and each node's label, the ground's empty, with its weight.
+#[test]
+fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
+    let times: Vec<f64> = (0..4).map(|i| f64::from(i) * 1e-9).collect();
+    let node = vec![0.2, 0.4, 0.8, 1.6];
+    let pool = pool_of(
+        "curves_reading",
+        vec![Planned {
+            readings: vec!["DUT/M1.g".to_string()],
+            ..tran_call(
+                "t/0/m/0",
+                "read",
+                plot(
+                    "tran",
+                    &[
+                        ("time", times),
+                        ("v(out)", vec![1.0; 4]),
+                        ("v(DUT/M1.g.0)", node.clone()),
+                    ],
+                ),
+            )
+        }],
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
+    assert_eq!(found.calls[0].error, "");
+    let analysis = &found.calls[0].analyses[0];
+    let vectors: Vec<&str> = analysis.series.iter().map(|s| s.vector.as_str()).collect();
+    assert_eq!(vectors, ["v(out)", "v(DUT/M1.g.0)", "v(DUT/M1.g)"]);
+    let mean = match &analysis.series[2].values {
+        Some(Values::Q16(q)) => (q.low, q.high),
+        other => panic!("{other:?}"),
+    };
+    // Half the node's, the ground's half 0 V.
+    assert_eq!(mean, (0.1, 0.8));
+    assert_eq!(analysis.readings.len(), 1);
+    let reading = &analysis.readings[0];
+    assert_eq!(reading.vector, "v(DUT/M1.g)");
+    assert_eq!(reading.mean, "mean of 2 fingers");
+    assert_eq!(reading.nodes, ["v(DUT/M1.g.0)", ""]);
+    assert_eq!(reading.weights, [0.5, 0.5]);
 }

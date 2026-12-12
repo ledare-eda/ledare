@@ -193,7 +193,7 @@ test("a probe is found by the label that Ledare's writer gives its voltage, whic
   // Its one role a probe, which the compile program labels after the
   // plot's `v(out)`: the tab opens on the probe's, named by the
   // measurement, not on the plot's first.
-  assert.equal(WRITTEN.length, 4);
+  assert.equal(WRITTEN.length, 5);
   for (const [probe, label] of WRITTEN) {
     const probed = JSON.parse(JSON.stringify(CURVES));
     probed.measurements.gain.roles = [["output", "probe", [probe]]];
@@ -224,6 +224,75 @@ test("a probe is found by the label that Ledare's writer gives its voltage, whic
       label + ", AC analysis",
     );
   }
+});
+
+test("a reading's mean and the nodes that its binding names are the measurement's, its mean in words", async () => {
+  // A probe of a device's terminal (proposals/names_and_terminals.md, step
+  // 5): the curves hold the view's own series of its mean, under its path's
+  // label, beside its nodes' vectors, and its binding (`r`); the tab opens on
+  // the mean, names its nodes by the measurement too, and says what mean it
+  // is.
+  const read = JSON.parse(JSON.stringify(CURVES));
+  read.measurements.gain.roles = [["output", "probe", ["DUT/M1.g"], ["a"]]];
+  for (const result of Object.values(read.results))
+    for (const call of Object.values(result.cv.calls))
+      for (const analysis of call.a) {
+        if (analysis.k !== "ac") continue;
+        analysis.s = analysis.s
+          .map((series) =>
+            series[0] === "v(out)"
+              ? ["v(DUT/g.t1)", ...series.slice(1)]
+              : series[0] === "v(x)"
+                ? ["v(DUT/g.t2)", ...series.slice(1)]
+                : series,
+          )
+          .concat([
+            ["v(DUT/M1.g)", "dBV", "db", "c", -3],
+            ["v(DUT/M1.g)", "°", "phase", "c", 0],
+          ]);
+        analysis.r = [
+          [
+            "v(DUT/M1.g)",
+            "mean of 2 fingers",
+            ["v(DUT/g.t1)", "v(DUT/g.t2)"],
+            [0.5, 0.5],
+          ],
+        ];
+      }
+  const dom = await load(specView("a", "response/gain@1", false, read));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => [
+    g.label,
+    Array.from(g.querySelectorAll("option")).map((o) => [
+      o.value,
+      o.textContent,
+    ]),
+  ]);
+  assert.deepEqual(groups, [
+    [
+      "Named by the measurement",
+      [
+        ["v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 fingers"],
+        ["v(DUT/g.t1)", "v(DUT/g.t1)"],
+        ["v(DUT/g.t2)", "v(DUT/g.t2)"],
+      ],
+    ],
+    ["Also saved", [["i(VIN)", "i(VIN)"]]],
+  ]);
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(DUT/M1.g), mean of 2 fingers, AC analysis",
+  );
+  // A node chosen is titled as any vector.
+  select.value = "v(DUT/g.t1)";
+  select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  await tick(dom);
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(DUT/g.t1), AC analysis",
+  );
 });
 
 test("a condition chosen redraws the figure's host of its description, which a redraw then keeps", async () => {

@@ -994,7 +994,8 @@ export function opPoints(scale) {
   };
 }
 
-export function opView() {
+// The view of the check's operating points, its data first given to `edit`.
+export function opView(edit = () => {}) {
   const data = JSON.parse(JSON.stringify(RESULTS));
   data.fixtures.follower = { ...data.fixtures.follower, d: "DUT", g: "gnd" };
   data.bv = "a-block";
@@ -1004,6 +1005,7 @@ export function opView() {
   };
   data.results.x.op = opPoints(1);
   data.results.s.op = opPoints(1.1);
+  edit(data);
   return specView("a", "", false, data).replace(
     `${FIXTURE_VIEW.replaceAll("FIXTURE-ID", "a-fixture-0")}</template>`,
     `${FIXTURE_VIEW.replaceAll("FIXTURE-ID", "a-fixture-0")}${BLOCK_VIEW.replaceAll("BLOCK-ID", "a-block")}</template>`,

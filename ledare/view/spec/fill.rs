@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::MessageField;
-use circuit_rust_proto::ledare::Package;
+use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, Package, module};
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
 use schematic_geometry::scene_proto::Scene;
@@ -276,6 +276,73 @@ pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Opti
     }
     let sentences = reading::words::describe_unsimulated(&matched).ok()?;
     (!sentences.is_empty()).then(|| join_sentences(&sentences))
+}
+
+/// The net that `path`, a probe's, is on before layout, as the block's
+/// own views name it, of the block's circuit `circuit`, where it names a device's terminal or an instance's
+/// pin inside the block under test, its first part, by the reading's
+/// walk (ledare/sim/compile/reading.rs) of the block's circuit placed as
+/// that part: a net of the block's own, by its instances and its name
+/// joined by a dot, `XBUF.mid`, or a port's, `a`; empty of a net's path
+/// and of one that the walk refuses, which the checker refuses.
+pub(crate) fn reading_net(circuit: Option<&Package>, path: &str) -> String {
+    let Ok((instances, circuit_references::Leaf::Pin(_))) =
+        circuit_references::Reference::parse(path)
+    else {
+        return String::new();
+    };
+    let (Some(dut), Some(circuit)) = (instances.first(), circuit) else {
+        return String::new();
+    };
+    let Some(top) = circuit
+        .modules
+        .iter()
+        .find(|module| module.name == circuit.top)
+    else {
+        return String::new();
+    };
+    // The block placed as the path's first part, each of its ports on a
+    // net of the port's name, of no ground, so that a net that the walk
+    // carries up through a port is that port.
+    let ports: Vec<String> = top.ports.iter().map(|port| port.name.clone()).collect();
+    let mut placed = circuit.clone();
+    placed.top = "__placed".to_string();
+    placed.modules.push(Module {
+        name: placed.top.clone(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ports.clone(),
+            instances: vec![Instance {
+                name: (*dut).to_string(),
+                module: circuit.top.clone(),
+                connections: ports
+                    .iter()
+                    .map(|port| Connection {
+                        port: port.clone(),
+                        net: port.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let Ok(reading) = sim_compile_reading::reading_with(&placed, |_| None, path, |_| Ok(None))
+    else {
+        return String::new();
+    };
+    match reading.terms.first().and_then(|term| term.node.as_ref()) {
+        Some(node) => node
+            .inside
+            .iter()
+            .skip(1)
+            .map(String::as_str)
+            .chain(std::iter::once(node.node.as_str()))
+            .collect::<Vec<_>>()
+            .join("."),
+        None => String::new(),
+    }
 }
 
 /// The view of `inputs`, or every reason that its files don't check.
@@ -1611,9 +1678,25 @@ impl Filler<'_> {
                     }
                     _ => Vec::new(),
                 };
+                // Of a probe that names a terminal or a pin, the net that it
+                // is on, by which the views light and read it.
+                let on: Vec<String> = if binds == "probe" {
+                    let circuit = self.loaded.block.schematic.as_option();
+                    names
+                        .iter()
+                        .map(|name| reading_net(circuit, name))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 roles.push(proto::Role {
                     field: given.name.clone(),
                     binds: binds.to_string(),
+                    on: if on.iter().any(|net| !net.is_empty()) {
+                        on
+                    } else {
+                        Vec::new()
+                    },
                     names,
                     ..Default::default()
                 });

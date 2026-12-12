@@ -117,6 +117,36 @@ test("How it is measured: the fixture's voltages and the read source's current",
   );
 });
 
+test("How it is measured: a probe tags the block under test with its path, of a terminal or a pin too", async () => {
+  // A probe of a net inside a child's instance, `DUT/XBUF/mid`, and of a
+  // device's terminal, `DUT/M1.g` (proposals/names_and_terminals.md, step
+  // 5), each tag the block under test's part by its role and its path.
+  const page = opView((data) => {
+    data.measurements.gain.roles = [
+      ["output", "probe", ["DUT/XBUF/mid", "DUT/M1.g"], ["", "a"]],
+    ];
+  })
+    .replace(
+      '<g class="part" data-part="CL">',
+      '<g class="part" data-part="DUT"><path class="outline" d="M0 0"/></g><g class="part" data-part="CL">',
+    )
+    .replace('"parts":["VIN","CL"]', '"parts":["VIN","CL","DUT"]')
+    .replace('"part:CL":[300,200]', '"part:CL":[300,200],"part:DUT":[400,300]');
+  const dom = await load(page, "#result:response/gain@0");
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "tab", "how"));
+  const found = tags(
+    pane(root).querySelector(".slot[data-pic] > .schematic-view"),
+  );
+  assert.ok(
+    found.some(
+      ([t, c]) =>
+        t === "output: DUT/XBUF/mid · output: DUT/M1.g" && /strong/.test(c),
+    ),
+    found,
+  );
+});
+
 test("each tab's views fit, with nothing to scroll, and only a Ctrl or ⌘ wheel is theirs", async () => {
   const dom = await load(opView(), "#result:sweep/level@0");
   const root = viewOf(dom.window.document, "a");
