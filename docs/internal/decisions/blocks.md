@@ -4244,10 +4244,10 @@ the extracted substrate. *Rejected:*
   failed the symmetry test against `inp`'s (1.72 of its tolerance).
 - On gf180mcuD left to right, three rows lying across, as on sky130A: 3 % more
   area than the row of six, and their landings at the axis shorted until the
-  resistor row kept m1's space between turned units' pads (layout_library.md, "A
-  row's units turned a quarter keep m1's space between the pads of two nets that
-  meet end to end."); the strips stacked as upright pairs by the axis, 5 % more
-  area than the one strip.
+  resistor row kept m1's drawn space between turned units' pads
+  (layout_library.md, "A row's units turned a quarter keep m1's drawn space
+  between the pads of two nets that meet end to end."); the strips stacked as
+  upright pairs by the axis, 5 % more area than the one strip.
 - The split on sky130A alone, which leaves gf180mcuD's 16.9 % (the user's
   choice).
 

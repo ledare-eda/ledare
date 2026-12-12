@@ -2577,12 +2577,15 @@ fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
 /// Two matched resistors turned a quarter meet end to end, where each
 /// head's pad on m1 grows past the head to hold two vias (gf180mcuD's
 /// ppolyf_u_1k at 1 um, as fd_ota's sense strips are): pads of two nets
-/// keep m1's space, the second unit standing further right; pads of one
-/// net stay where the strips' space puts them, overlapping.
+/// keep m1's drawn space, the second unit standing further right; pads of
+/// one net stay where the strips' space puts them, overlapping.
 #[test]
-fn turned_resistors_end_to_end_keep_m1_s_space_between_pads_of_two_nets() {
+fn turned_resistors_end_to_end_keep_m1_s_drawn_space_between_pads_of_two_nets() {
     let t = tech("gf180mcuD");
-    let space = t.layer("m1").unwrap().min_space_nm;
+    // m1's drawn space, its relaxed space on gf180mcuD (G13), as a layout
+    // that keeps no `least_spaces` draws it, and wider than its least.
+    let space = t.drawn_space("m1", None, least_rows()).unwrap();
+    assert!(space > t.layer("m1").unwrap().min_space_nm);
     let facing = |left: &str, right: &str| {
         let make = |a: &str, b: &str| passives::Resistor {
             a: a.into(),
