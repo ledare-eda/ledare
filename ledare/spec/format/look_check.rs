@@ -23,7 +23,9 @@
 //!   reads: a net's voltage, a voltage source's current, and of a path
 //!   inside the block under test, its first part the fixture's element of
 //!   the block, which the look's program walks on the block's schematic
-//!   (`Inside`); a terminal's current of an activity's query, whose
+//!   (`Inside`), a net's or the voltage at a device's terminal or an
+//!   instance's pin, of a pin's form, which no query of a bias point but an
+//!   activity's reads; a terminal's current of an activity's query, whose
 //!   testbench meters each terminal, and of a query that simulates but not
 //!   of its bias point, as its pool meters what its analyses' columns read
 //!   (proposals/done/looks.md, step 15), and of no test's query, as no test's
@@ -513,11 +515,28 @@ impl Checker<'_> {
                     );
                 }
             }
+            // Its leaf a pin's form, a device's terminal or an instance's
+            // pin, `M1.d`, `X1.out`, where a net's is an identifier.
+            let terminal = path
+                .rsplit('/')
+                .next()
+                .is_some_and(|last| last.contains('.'));
+            // The voltage at a device's terminal or an instance's pin, which
+            // the capture of a test's bias point or the look's own doesn't
+            // hold; an activity's capture holds the net that it is on, as
+            // its stored entry publishes it (proposals/names_and_terminals.md,
+            // "In a look").
+            if word == VOLTAGE && terminal && asked.keep_bias_point && kind != Kind::Activity {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{written} reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point"
+                    ),
+                );
+                continue;
+            }
             if word == CURRENT {
-                let terminal = path
-                    .rsplit('/')
-                    .next()
-                    .is_some_and(|last| last.contains('.'));
                 let refusal = match kind {
                     Kind::Test => Some(
                         "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query, whose testbench meters each terminal",

@@ -279,6 +279,21 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes DUT/mid; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
+    // The voltage at a device's terminal is held to the simulation's
+    // readings, its type's probes of it (proposals/names_and_terminals.md,
+    // "In a look"), listed beside its probes where it reads none.
+    let mut read = round_of(vec![tran()], &["DUT/mid"]);
+    read.simulations[0]
+        .simulation
+        .get_or_insert_default()
+        .readings = vec!["DUT/M1.g".to_string()];
+    assert!(held_of("columns = [v(\"DUT/M1.g\")]", &read, None).is_empty());
+    assert_eq!(
+        held_of("columns = [v(\"DUT/M1.d\")]", &read, None),
+        [
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d): its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
+        ]
+    );
     let noise = round_of(
         vec![analysis(analysis::Kind::Noise(Default::default()))],
         &[],

@@ -8,12 +8,22 @@
 //! its cards' nets, which reads no PDK's vocabulary: the deck compiler checks
 //! the cards against it where it writes them, so that a body that it refuses
 //! fails the compile, not the runner's planning.
+//!
+//! A probe's path as an author writes it whose leaf is a pin's form,
+//! `DUT/M1.g` or `DUT/X1.out`, names a device's terminal or an instance's
+//! pin, whose voltage is read where it is named (`reads_pin`,
+//! `reading_probe`; proposals/names_and_terminals.md, "Only what an author
+//! writes is read so"): its fixture's view marks it a reading, which a
+//! type's program carries among its simulation's readings, and the reading's
+//! walk refuses what it doesn't read before any type runs.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use circuit_references::{PinForm, Reference};
 use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use sim_compile_probed::probed_with;
 pub use sim_compile_probed::{Probed, probed};
+use sim_compile_reading::{DiodeSide, Records, reading_with};
 
 use crate::compile;
 use crate::protocol;
@@ -143,8 +153,64 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
     }
 }
 
+/// Whether `path`, a probe's as an author writes it, names a device's
+/// terminal or an instance's pin, whose voltage is read where it is named:
+/// its leaf, after the instances that hold it, is a pin's form, `DUT/M1.g`
+/// or `DUT/X1.out`, where a net's is an identifier, `DUT/X1/mid`. A dotted
+/// path of no instance, `DUT.mid`, names a net of the testbench, which the
+/// probe walk refuses as any path that names no net inside an instance.
+pub fn reads_pin(path: &str) -> bool {
+    let reference = Reference::split(path);
+    !reference.path.is_empty() && PinForm::split(reference.leaf).is_some()
+}
+
+/// The probe of `path`, a device's terminal or an instance's pin inside an
+/// instance of `fixture`'s testbench ([`reads_pin`]), whose voltage the
+/// simulations of a type that probes it read (`Simulation.readings`): its
+/// instances and its leaf whole, `["DUT", "X1"]` and `M1.g`, marked a
+/// reading; or why the reading's walk refuses it, through each module of
+/// cards that it enters by the fixture's annotations, of the side of a
+/// diode's cell that `side` gives (`sim_compile_reading::reading_with`).
+pub fn reading_probe<S>(
+    fixture: &compile::Fixture,
+    path: &str,
+    side: S,
+) -> Result<protocol::Probe, String>
+where
+    S: Fn(&str) -> Result<Option<DiodeSide>, String>,
+{
+    let package = fixture
+        .testbench
+        .as_option()
+        .ok_or_else(|| "a fixture without its testbench".to_string())?;
+    reading_with(package, |module| records(fixture, module), path, side)?;
+    let reference = Reference::split(path);
+    Ok(protocol::Probe {
+        path: path.to_string(),
+        inside: reference
+            .path
+            .iter()
+            .map(|part| (*part).to_string())
+            .collect(),
+        net: reference.leaf.to_string(),
+        reading: true,
+        ..Default::default()
+    })
+}
+
+/// What `fixture` carries of its module of cards `module` that a reading
+/// after layout reads, of its annotations (`sim_compile_reading::Records`).
+pub fn records<'f>(fixture: &'f compile::Fixture, module: &str) -> Option<Records<'f>> {
+    fixture
+        .annotated
+        .iter()
+        .find(|annotated| annotated.module == module)
+        .and_then(Records::of)
+}
+
 /// Builds a [`protocol::FixtureView`] for `fixture` with every probe in
-/// `probes` resolved (deduplicated and sorted by `path`).
+/// `probes` resolved (deduplicated and sorted by `path`), a device's
+/// terminal's or an instance's pin's as a reading ([`reading_probe`]).
 pub fn fixture_view(
     fixture: &compile::Fixture,
     probes: &[String],
@@ -161,6 +227,14 @@ pub fn fixture_view(
     let unique: BTreeSet<&str> = probes.iter().map(String::as_str).collect();
     view.probes.reserve(unique.len());
     for probe in unique {
+        // A device's terminal or an instance's pin, of a diode's either
+        // side: the deck compiler refuses its other side by the PDK's
+        // diode classes, which this view isn't given.
+        if reads_pin(probe) {
+            view.probes
+                .push(reading_probe(fixture, probe, |_| Ok(None))?);
+            continue;
+        }
         let found = probed_with(package, probe, |module| {
             Ok(nodes_cache
                 .entry(module.name.clone())
@@ -267,6 +341,7 @@ pub struct LookupCache {
     bases: HashMap<(String, String), BaseLookup>,
     card_nodes: HashMap<(String, String, String), HashSet<String>>,
     probes: HashMap<(String, String, String), ResolvedProbe>,
+    readings: HashMap<(String, String, String), protocol::Probe>,
 }
 
 impl LookupCache {
@@ -316,6 +391,34 @@ impl LookupCache {
         };
         self.probes.insert(probe_key, entry.clone());
         Ok(entry)
+    }
+
+    /// Resolves `path`, a device's terminal or an instance's pin, against
+    /// `fixture` (named `fixture_name` within type `type_name`) as
+    /// [`reading_probe`] does, of the side of a diode's cell that `side`
+    /// gives, reusing the readings that it resolved.
+    pub fn resolve_reading<S>(
+        &mut self,
+        type_name: &str,
+        fixture_name: &str,
+        fixture: &compile::Fixture,
+        path: &str,
+        side: S,
+    ) -> Result<protocol::Probe, String>
+    where
+        S: Fn(&str) -> Result<Option<DiodeSide>, String>,
+    {
+        let key = (
+            type_name.to_string(),
+            fixture_name.to_string(),
+            path.to_string(),
+        );
+        if let Some(found) = self.readings.get(&key) {
+            return Ok(found.clone());
+        }
+        let found = reading_probe(fixture, path, side)?;
+        self.readings.insert(key, found.clone());
+        Ok(found)
     }
 
     /// Builds a [`Lookup`] for `fixture` (named `fixture_name` within type

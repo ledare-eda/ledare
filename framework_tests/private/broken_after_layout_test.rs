@@ -20,7 +20,7 @@
 //!   runner's decoder, is positive and real at the analysis's lowest
 //!   frequency.
 //!
-//! Its arguments (broken_testing.rs): `--postlayout=<name>=<path>`, the
+//! Its arguments (`spec_solved_testing`): `--postlayout=<name>=<path>`, the
 //! OTA's post-layout pool's first round's requests and compile inputs on
 //! it, and `--fd-ota=gf180mcuD=<path>`, fd_ota's on gf180mcuD
 //! (`pool_first_requests`).
@@ -41,9 +41,8 @@ use sim_compile_terminal::Pin;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use waveforms_read::{Values, Waveforms};
 
-use broken_testing::{
-    arguments, compile_inputs, compiled_and_solved, directory, hertz, in_use, loop_gain, result,
-};
+use broken_testing::{hertz, in_use, loop_gain};
+use spec_solved_testing::{arguments, compile_inputs, compiled_and_solved, directory, result};
 
 /// Whether `node` is a node of `net`, as the extraction names its nodes:
 /// the net's own, or one of its wiring, `cm.t3` of `cm`.

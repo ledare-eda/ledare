@@ -274,7 +274,11 @@ A column is an expression over the vectors of one plot, evaluated row by row.
   in a query of the look's own, `i("DUT/M1.d")` is the current into a device's
   terminal, the device by its path and the terminal as a pin is written, as the
   schematic writes `M1.d` of a pin and of the net named for it; `v("DUT/M1.d")`
-  is that net. In a query of the look's own it is the sum of the terminal's
+  is the voltage at that terminal, the net that it is on before layout and the
+  mean of its units' nodes after it, which a look reads where it is named and
+  saves not, its saves holding nets alone
+  ([names_and_terminals.md](../names_and_terminals.md), step 5; it was that net
+  until then). In a query of the look's own `i` is the sum of the terminal's
   meters' currents ([below](#a-devices-terminal-current)). A test's query can't
   read a terminal's current, which no check saves, and the check says to
   `simulate` it.
@@ -1113,7 +1117,8 @@ they were graded by reading against this proposal.
   plot; where an activity's stored part starts; that a pool of the look's own
   sweeps each axis of the block's own that its instance reads; and
   `v("DUT/M1.d")` beside `i("DUT/M1.d")`, a net and a terminal, as the schematic
-  writes them.
+  writes them (both the terminal since
+  [names_and_terminals.md](../names_and_terminals.md), step 5).
 - **What they couldn't learn before building**: a call's id, which counts its
   test's full list of conditions, and how many plots a call has. `<name>_plan`
   lists the ids and the first stage's simulations, and solves nothing
@@ -1632,7 +1637,10 @@ Its second half stays (12).
 - **A node of an extracted netlist by a device's terminal**, `v` of the gate of
   `MNAP1` for the piece of wire that it sits on. A postlayout look names the
   node. A terminal's current, `i`, is step 15's, which meters the extracted
-  cards' pins.
+  cards' pins. Built since by
+  [names_and_terminals.md](../names_and_terminals.md), step 5:
+  `v("DUT/MNAP1.g")` reads the voltage at the gate, the mean of its fingers'
+  nodes after layout.
 - **A look in the spec's file.** A spec is an input of planning, reports and the
   datasheet, and a look must be writable where a spec isn't: in a scratch
   package, in another module, or of a sweep's variant.

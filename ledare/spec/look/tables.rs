@@ -1066,22 +1066,22 @@ impl Reading<'_> {
             let Some(label) = self.label(term, labels)? else {
                 // The testbench's ground, 0 V at each row, of each part of
                 // a complex plot.
-                let zeros = vec![0.0; range.1 - range.0];
-                let series = if plot.complex() {
-                    Evaluated::Complex {
-                        real: zeros.clone(),
-                        imaginary: zeros,
-                    }
-                } else {
-                    Evaluated::Real(zeros)
-                };
                 kinds.insert(term.column(), "voltage".to_string());
-                read.insert(term.column(), given(series, "V"));
+                read.insert(
+                    term.column(),
+                    given(zeros(range.1 - range.0, plot.complex()), "V"),
+                );
                 continue;
             };
             let found: Vec<&str> = match label {
                 Labelled::One(one) => vec![one],
                 Labelled::Sum(each) => each.iter().map(String::as_str).collect(),
+                Labelled::Weighted(terms) => {
+                    let (rows, kind) = self.weighted(plot, role, range, term, terms)?;
+                    kinds.insert(term.column(), kind);
+                    read.insert(term.column(), given(rows, "V"));
+                    continue;
+                }
             };
             // Each vector that the term reads, and of a device's terminal
             // that a look meters, the sum of its pins' meters' currents, in
@@ -1209,6 +1209,51 @@ impl Reading<'_> {
 
     /// The rows `range` of `plot`'s vector at `index`: real, or of a
     /// complex plot its two parts.
+    /// The rows `range` of `term`, the voltage at a device's terminal or
+    /// an instance's pin, of `plot`, of role `role`, whose nodes' vectors
+    /// and weights are `terms`, and their kind: each node's rows times its
+    /// weight, summed from the first that has a vector, each part of a
+    /// complex plot apart, as the framework's `Result.v` reads it, so that
+    /// a reading of one node of weight 1 is that node's rows bit for bit; a
+    /// node of the testbench's ground, of no vector, is 0 V, which keeps its
+    /// weight and adds nothing, and a reading of the ground alone is zeros
+    /// (proposals/names_and_terminals.md, step 5). A node that the plot
+    /// lacks fails the tables' build, as the deck saves each.
+    fn weighted(
+        &self,
+        plot: &Waveforms,
+        role: &str,
+        range: (usize, usize),
+        term: &Term,
+        terms: &[(Option<String>, f64)],
+    ) -> Result<(Evaluated, String), String> {
+        let stored = plot.vectors();
+        let mut summed: Option<Evaluated> = None;
+        let mut kind = "voltage".to_string();
+        for (node, weight) in terms {
+            let Some(node) = node else {
+                continue;
+            };
+            let index = plot.last(node).ok_or_else(|| {
+                format!(
+                    "{}'s {role} plot has no vector {node}, which {} reads",
+                    self.named(),
+                    term.column()
+                )
+            })?;
+            let rows = scaled(self.rows_of(plot, index, range)?, *weight);
+            summed = Some(match summed {
+                None => {
+                    kind.clone_from(&stored[index].kind);
+                    rows
+                }
+                Some(sum) => added(sum, rows),
+            });
+        }
+        let rows = summed.unwrap_or_else(|| zeros(range.1 - range.0, plot.complex()));
+        Ok((rows, kind))
+    }
+
     fn rows_of(
         &self,
         plot: &Waveforms,
@@ -1333,6 +1378,40 @@ fn added(sum: Evaluated, rows: Evaluated) -> Evaluated {
     }
 }
 
+/// `count` rows of 0, of each part of a complex plot where `complex`.
+fn zeros(count: usize, complex: bool) -> Evaluated {
+    let zeros = vec![0.0; count];
+    if complex {
+        Evaluated::Complex {
+            real: zeros.clone(),
+            imaginary: zeros,
+        }
+    } else {
+        Evaluated::Real(zeros)
+    }
+}
+
+/// `rows`, each part of each row times `weight`.
+fn scaled(rows: Evaluated, weight: f64) -> Evaluated {
+    match rows {
+        Evaluated::Real(mut values) => {
+            for value in &mut values {
+                *value *= weight;
+            }
+            Evaluated::Real(values)
+        }
+        Evaluated::Complex {
+            mut real,
+            mut imaginary,
+        } => {
+            for value in real.iter_mut().chain(imaginary.iter_mut()) {
+                *value *= weight;
+            }
+            Evaluated::Complex { real, imaginary }
+        }
+    }
+}
+
 /// Whether `net` is a ground of `simulated`'s testbench, a port of its top
 /// module's of the ground's role, which no simulation's vector holds, as the
 /// compile program binds none (ledare/toolbox/ngspice/compile/bindings.rs).
@@ -1352,13 +1431,20 @@ fn grounded(simulated: &Simulated, net: &str) -> bool {
         })
 }
 
-/// The probes of `simulated`, as a message lists them.
+/// The probes of `simulated`, as a message lists them, with the voltages
+/// at devices' terminals and instances' pins that it reads.
 fn probes(simulated: &Simulated) -> String {
-    let probes = &simulated.simulation.probes;
-    if probes.is_empty() {
+    let simulation = &simulated.simulation;
+    let read: Vec<&str> = simulation
+        .probes
+        .iter()
+        .chain(&simulation.readings)
+        .map(String::as_str)
+        .collect();
+    if read.is_empty() {
         "none".to_string()
     } else {
-        probes.join(", ")
+        read.join(", ")
     }
 }
 

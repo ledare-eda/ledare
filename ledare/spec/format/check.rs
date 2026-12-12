@@ -4383,9 +4383,9 @@ impl Checker<'_> {
                     );
                 }
             }
-            // The net inside the block the checker doesn't know, which the
-            // type's program finds in the testbench, and the simulation
-            // saves.
+            // The net, the device's terminal or the instance's pin inside
+            // the block that the checker doesn't know, which the runner
+            // finds in the testbench, and the simulation saves or reads.
             Binds::Probe => {
                 let duts: Vec<&String> = fixture
                     .elements
@@ -4401,7 +4401,7 @@ impl Checker<'_> {
                         file,
                         place,
                         format!(
-                            "{name} isn't a net inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",
+                            "{name} isn't inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",
                             role.what(),
                             listed(&duts)
                         ),

@@ -3946,10 +3946,14 @@ depend on floating-point summation order. Elsewhere on the net, the voltage
 differs by the drop across the network's resistors. A placed block's pin is read
 at its own points, weighted means of the network's nodes, which add no node and
 take no part in choosing the named one ("A placed block's pin is read at points
-of its net's network, ..."). *Rejected:* the node nearest the net's location (it
-needs the undocumented .res.ext file); a device's terminal, such as the first
-schematic device's drain (the copies of a device with multipliers make the
-choice arbitrary).
+of its net's network, ..."), and so is a device's terminal, at its units' own
+nodes, named for itself, `DUT/M1.d`, apart from its net
+(netlists_and_simulation.md, "A voltage at a device's terminal or an instance's
+pin is a reading of weighted nodes, ..."). *Rejected:* the node nearest the
+net's location (it needs the undocumented .res.ext file); a device's terminal,
+such as the first schematic device's drain (the copies of a device with
+multipliers make the choice arbitrary), which stays rejected for a net now that
+a terminal is read under its own name.
 
 ## The symmetry test
 

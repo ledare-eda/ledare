@@ -425,9 +425,16 @@ look(
 
 - **After layout a path may name a node that only the extracted netlist has**, a
   piece of a wire such as `DUT/opb.t3`, which the walk of the extracted block's
-  cards finds. `<name>_check` can't walk it on the schematic and names it as
-  left to the tables; one that the extracted netlist lacks fails the build of
-  the look's pool, which the tables build.
+  cards finds, or a flat net such as `DUT/XX1.mid`, of a pin's form that the
+  schematic names no terminal or pin by. `<name>_check` can't walk it on the
+  schematic and names it as left to the tables; one that the extracted netlist
+  lacks fails the build of the look's pool, which the tables build.
+
+- **A device's terminal's or an instance's pin's voltage**, `v("DUT/M1.g")`, is
+  read where it is named, not saved: each of the query's calls' simulations
+  reads it, as a probe of the path would, and `<name>_plan` lists it as
+  `reads DUT/M1.g` beside the probes
+  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
 
 - **A device's terminal current**, `i("DUT/M1.d")`, is read from meters that the
   look adds ([A device's terminal current](#a-devices-terminal-current)).
@@ -699,10 +706,13 @@ ledare_look(
   `v("DUT/X1/mid")` reads any net that the block's devices connect, and
   `i("DUT/M1.d")` the current into a device's terminal, from its net, as
   `<name>_check` finds the path on the schematic: positive into an NMOS's drain
-  while it conducts. The StrongARM's `DUT/M1.d` is both M1's drain and the net
-  named after it; `v` reads the net and `i` the terminal. A port of the block is
-  the fixture's net, `v("outp")`, as for a test. A path that the pool doesn't
-  save is refused when the tables are written, by its name.
+  while it conducts. `v("DUT/M1.g")` reads the voltage at a device's terminal,
+  and `v("DUT/X1.out")` at an instance's pin, the net that it is on, as the
+  testbench joins each terminal to its net through its meter: the StrongARM's
+  `DUT/M1.d` is M1's drain by either word, `v` its net and `i` the current into
+  it. A body and a diode's other side are refused by `<name>_check`. A port of
+  the block is the fixture's net, `v("outp")`, as for a test. A path that the
+  pool doesn't save is refused when the tables are written, by its name.
 
 - **Its plot is its transient's, stored from before its last period**: from two
   of its greatest steps before the period's start, the transient's `stop` less
@@ -764,11 +774,18 @@ A column is an expression over the vectors of one plot, evaluated row by row: a
   is 0 V by definition, and no simulation saves it.
 - **`v("DUT/tail")`** is a net inside the block under test, by its path: the
   instances from the fixture's, `DUT`, down, then the net, each joined by a
-  slash, so `v("DUT/X1/mid")` is net `mid` of the block's instance `X1`. A net's
-  name may hold a dot and never a slash, so the last part is always the net:
-  `v("DUT/M1.d")` is the net that the schematic names after pin `M1.d`, where it
-  names one. It is a voltage; a terminal's current, `i("DUT/M1.d")`, is a column
-  of a query that simulates
+  slash, so `v("DUT/X1/mid")` is net `mid` of the block's instance `X1`.
+- **`v("DUT/M1.g")`**, of a pin's form, is the voltage at a device's terminal,
+  and `v("DUT/X1.out")` at an instance's pin, as a probe of the path reads it
+  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)):
+  a query that simulates reads it, a test's query where the measure's type
+  probes it and an activity's query at the net that it is on; no query of the
+  bias point but an activity's reads one, as the capture holds the block's nets
+  alone. So `v("DUT/M1.d")` is M1's drain, whatever net the schematic names
+  after it. After layout, a pin's form that the schematic names no terminal or
+  pin by is the extracted block's node of that name, `v("DUT/XX1.mid")`
+  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)). A
+  terminal's current, `i("DUT/M1.d")`, is a column of a query that simulates
   ([A device's terminal current](#a-devices-terminal-current)) and of an
   activity's query ([A query of an activity](#a-query-of-an-activity)), never of
   a test's, whose pool meters nothing.
@@ -1043,6 +1060,11 @@ look(
   no probe here, where the decisions' plots refuse it. A term that the capture
   doesn't hold is refused when the tables are written, by its name;
   `<name>_check` can't prove it.
+- **It holds no terminal's or pin's voltage**, `v("DUT/M1.g")`: its nets are
+  each at its named node, and no unit's or pin's, so `<name>_check` refuses one,
+  saying to read the net that it is on by its name, or the query's analyses. An
+  activity's capture reads it at its net
+  ([A query of an activity](#a-query-of-an-activity)).
 - **`devices.arrow`** has each quantity of each device that the capture lists
   ([The tables](#the-tables)): here 12 of each of the StrongARM's 15 MOSFETs,
   and each source's current. `DUT/M0`, the tail's, has a `vgs` of 0 V and a

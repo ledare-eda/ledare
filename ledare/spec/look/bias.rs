@@ -21,12 +21,16 @@
 //!   the capture doesn't hold is refused by its name, whether no binding
 //!   names it or the capture's plot lacks the vector that one names. A
 //!   probe's binding is read where no net's names it, as the capture holds
-//!   each probed net too. Of an activity's query (proposals/done/looks.md, step
-//!   7), a term inside the block is found by what its stored entry
-//!   publishes of its path, a net of its metered testbench or a terminal's
-//!   meter, through the same bindings, and a net on the testbench's ground
-//!   is 0 V; its metered testbench places the block's devices flat, so its
-//!   devices are named by their cards, `METERED0`.
+//!   each probed net too. A voltage at a device's terminal or an instance's
+//!   pin, of a pin's form, `v("DUT/M1.g")`, it refuses: the capture holds
+//!   the block's nets, each at its named node, and no unit's or pin's
+//!   (proposals/names_and_terminals.md, "In a look"). Of an activity's query
+//!   (proposals/done/looks.md, step 7), a term inside the block is found by
+//!   what its stored entry publishes of its path, a net of its metered
+//!   testbench, a terminal's or a pin's net, or a terminal's meter, through
+//!   the same bindings, and a net on the testbench's ground is 0 V; its
+//!   metered testbench places the block's devices flat, so its devices are
+//!   named by their cards, `METERED0`.
 //! - **`devices.arrow`**, a row for each quantity of each device that the
 //!   capture's listing lists (`result.proto`'s `Devices`): the device by the
 //!   schematic's path inside the block under test, `DUT/M1` or
@@ -135,6 +139,15 @@ impl Reading<'_> {
         }
         let found = match (term.word, term.inside()) {
             (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
+            // The look's check refuses it first (proposals/names_and_terminals.md,
+            // "In a look").
+            (VOLTAGE, true) if term.pin() => {
+                return Err(format!(
+                    "{}'s capture holds no {}, the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's",
+                    self.named(),
+                    term.column()
+                ));
+            }
             (VOLTAGE, true) => {
                 let name: Vec<String> = term.name.split('/').map(str::to_string).collect();
                 join.net_label(&name)

@@ -143,6 +143,7 @@ rust_library(
         "//ledare/sim/compile:broken",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
+        "//ledare/sim/compile:reading",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
@@ -170,6 +171,28 @@ rust_library(
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
         "@crates//:buffa",
+    ],
+)
+
+# A pool's stage compiled and solved in a test as the pool runs it, by a
+# PDK's simulator's two programs, and its results read as the runner reads
+# them (solved_testing.rs): what the tests that simulate a real fixture end
+# to end share, framework_tests/private's and the passives fixture's.
+rust_library(
+    name = "solved_testing",
+    testonly = True,
+    srcs = ["solved_testing.rs"],
+    crate_name = "spec_solved_testing",
+    edition = RUST_EDITION,
+    deps = [
+        ":decode",
+        ":protocol_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -262,7 +285,10 @@ rust_library(
     ],
     crate_name = "spec_lowered",
     edition = RUST_EDITION,
-    deps = ["//ledare/spec/format"],
+    deps = [
+        "//ledare/circuit:references_rust",
+        "//ledare/spec/format",
+    ],
 )
 
 # Milliseconds.
@@ -321,6 +347,7 @@ rust_library(
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:cut",
+        "//ledare/sim/compile:reading",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/compile:terminal",
         "//ledare/spec:bounds_rust",

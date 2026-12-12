@@ -47,6 +47,7 @@ use circuit_rust_proto::ledare::cards::card;
 use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
+use pdk_rust_proto::ledare::{Pdk, diode_class};
 
 #[cfg(test)]
 #[path = "reading_tests.rs"]
@@ -396,6 +397,154 @@ fn mean_of(count: usize, one: &str, many: &str) -> String {
     }
 }
 
+/// The side of a PDK diode of `cell` that is read, its diffusion's, by the
+/// junction of `pdk`'s diode class of the cell (pdk.proto's
+/// `DiodeClass.Junction`); or why `pdk` says none.
+pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
+    let Some(class) = pdk.diode_classes.iter().find(|class| class.cell == cell) else {
+        return Err(format!(
+            "{} has no diode class of the cell {cell}, whose junction says which side is its \
+             diffusion",
+            pdk.name
+        ));
+    };
+    match class.junction.as_known() {
+        Some(diode_class::Junction::N_IN_SUBSTRATE) => Ok(Some(DiodeSide::Cathode)),
+        Some(diode_class::Junction::P_IN_NWELL) => Ok(Some(DiodeSide::Anode)),
+        Some(diode_class::Junction::JUNCTION_UNSPECIFIED) | None => Err(format!(
+            "{}'s diode class of the cell {cell} states no junction, which says which side is \
+             its diffusion",
+            pdk.name
+        )),
+    }
+}
+
+/// Whether `path`, a path inside an instance of `package`, a testbench as
+/// it is written, names a device's terminal or an instance's pin of the
+/// schematic, through each module of cards that it enters by the schematic
+/// that `records` gives of it: its leaf a pin's form, `M1.g` or `X1.out`,
+/// whose part is a device of the module that its instances reach with a
+/// terminal of that name, a body's too, or an instance there whose module
+/// has a port of that name. A look's `v` of a pin's form that names none
+/// is the extracted block's node of that name, which the cards' walk finds
+/// (proposals/names_and_terminals.md, "A postlayout look's node keeps its
+/// spelling"); one that names one is read where it is named, or refused
+/// there (`reading_with`).
+pub fn names_pin<'a, R>(package: &'a Package, records: R, path: &str) -> bool
+where
+    R: Fn(&str) -> Option<Records<'a>>,
+{
+    let reference = Reference::split(path);
+    let Some(PinForm { part, pin }) = PinForm::split(reference.leaf) else {
+        return false;
+    };
+    if reference.path.is_empty() {
+        return false;
+    }
+    let Ok(Walk {
+        within, netlist, ..
+    }) = walk(package, &records, &reference.path, path)
+    else {
+        return false;
+    };
+    if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {
+        return circuit::devices::terminals(device)
+            .is_ok_and(|terminals| terminals.iter().any(|(name, _)| *name == pin));
+    }
+    netlist
+        .instances
+        .iter()
+        .find(|instance| instance.name == part)
+        .and_then(|instance| within.get(instance.module.as_str()))
+        .is_some_and(|module| module.ports.iter().any(|port| port.name == pin))
+}
+
+/// Where a path's instances, `instances`, reach from `package`'s top, a
+/// testbench as it is written: the modules on the path as it is written,
+/// the modules that the module reached is among, a schematic's where the
+/// path entered a module of cards, that module and its netlist, and the
+/// module of cards that the path enters, with how many of the instances
+/// reach it; or why the walk stops, of the reading `named`.
+struct Walk<'a> {
+    written: Written<'a>,
+    within: HashMap<&'a str, &'a Module>,
+    module: &'a Module,
+    netlist: &'a Netlist,
+    extracted: Option<(&'a Module, usize)>,
+}
+
+/// The walk of `instances` from `package`'s top, through each module of
+/// cards that it enters by the schematic that `records` gives of it
+/// ([`Walk`]).
+fn walk<'a, R>(
+    package: &'a Package,
+    records: &R,
+    instances: &[&str],
+    named: &str,
+) -> Result<Walk<'a>, String>
+where
+    R: Fn(&str) -> Option<Records<'a>>,
+{
+    let mut within = modules(package);
+    let mut module = *within
+        .get(package.top.as_str())
+        .ok_or_else(|| format!("the testbench has no top module {}", quoted(&package.top)))?;
+    let mut written = Written {
+        modules: vec![module],
+        instances: Vec::new(),
+    };
+    // The module of cards that the path enters, and how many of its
+    // instances reach it.
+    let mut extracted: Option<(&'a Module, usize)> = None;
+    let mut netlist = netlist_of(module, named, "the testbench")?;
+    for (at, step) in instances.iter().enumerate() {
+        let Some(instance) = netlist.instances.iter().find(|i| i.name == *step) else {
+            let is = if netlist.devices.iter().any(|d| d.name == *step) {
+                format!("{} is a device of {}", quoted(step), module.name)
+            } else {
+                format!("{} has no instance {}", module.name, quoted(step))
+            };
+            return Err(format!("{named}: {is}; {FORM}"));
+        };
+        module = *within.get(instance.module.as_str()).ok_or_else(|| {
+            format!(
+                "{named}: the circuit has no module {}",
+                quoted(&instance.module)
+            )
+        })?;
+        if extracted.is_none() {
+            written.instances.push((*step).to_string());
+            written.modules.push(module);
+        }
+        if let Some(module::Body::Cards(_)) = &module.body {
+            let Some(own) = records(&module.name).map(|own| own.schematic) else {
+                return Err(format!(
+                    "{named}: {} is a module of cards without its schematic, whose parts no \
+                     path names",
+                    join(&instances[..=at])
+                ));
+            };
+            extracted.get_or_insert((module, at + 1));
+            within = modules(own);
+            module = *within.get(own.top.as_str()).ok_or_else(|| {
+                format!(
+                    "{named}: the schematic of {} has no top module {}",
+                    join(&instances[..=at]),
+                    quoted(&own.top)
+                )
+            })?;
+        }
+        netlist = netlist_of(module, named, &join(&instances[..=at]))?;
+    }
+    Ok(Walk {
+        written,
+        within,
+        module,
+        netlist,
+        extracted,
+    })
+}
+
 /// The reading of the voltage at what `path` names inside an instance of
 /// `package`, a testbench as it is written: a device's terminal, `DUT/M1.g`,
 /// or an instance's pin, `DUT/X1.out`, through each module of cards that the
@@ -423,7 +572,6 @@ where
 {
     let named = format!("reading {}", quoted(path));
     let reference = Reference::split(path);
-    let parts = reference.parts();
     let (instances, last) = (reference.path.as_slice(), reference.leaf);
     if instances.is_empty() {
         return Err(format!(
@@ -436,57 +584,13 @@ where
             quoted(last)
         ));
     };
-    let mut within = modules(package);
-    let mut module = *within
-        .get(package.top.as_str())
-        .ok_or_else(|| format!("the testbench has no top module {}", quoted(&package.top)))?;
-    let mut written = Written {
-        modules: vec![module],
-        instances: Vec::new(),
-    };
-    // The module of cards that the path enters, and how many of its
-    // instances reach it.
-    let mut extracted: Option<(&'a Module, usize)> = None;
-    let mut netlist = netlist_of(module, &named, "the testbench")?;
-    for (at, step) in instances.iter().enumerate() {
-        let Some(instance) = netlist.instances.iter().find(|i| i.name == *step) else {
-            let is = if netlist.devices.iter().any(|d| d.name == *step) {
-                format!("{} is a device of {}", quoted(step), module.name)
-            } else {
-                format!("{} has no instance {}", module.name, quoted(step))
-            };
-            return Err(format!("{named}: {is}; {FORM}"));
-        };
-        module = *within.get(instance.module.as_str()).ok_or_else(|| {
-            format!(
-                "{named}: the circuit has no module {}",
-                quoted(&instance.module)
-            )
-        })?;
-        if extracted.is_none() {
-            written.instances.push((*step).to_string());
-            written.modules.push(module);
-        }
-        if let Some(module::Body::Cards(_)) = &module.body {
-            let Some(own) = records(&module.name).map(|own| own.schematic) else {
-                return Err(format!(
-                    "{named}: {} is a module of cards without its schematic, whose parts no \
-                     path names",
-                    join(&parts[..=at])
-                ));
-            };
-            extracted.get_or_insert((module, at + 1));
-            within = modules(own);
-            module = *within.get(own.top.as_str()).ok_or_else(|| {
-                format!(
-                    "{named}: the schematic of {} has no top module {}",
-                    join(&parts[..=at]),
-                    quoted(&own.top)
-                )
-            })?;
-        }
-        netlist = netlist_of(module, &named, &join(&parts[..=at]))?;
-    }
+    let Walk {
+        written,
+        within,
+        module,
+        netlist,
+        extracted,
+    } = walk(package, &records, instances, &named)?;
     // A device's terminal, or an instance's pin: the net on it in the module
     // reached, and what finds its units after layout.
     let (net, found) = if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {

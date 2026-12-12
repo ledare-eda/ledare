@@ -5,11 +5,12 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
-load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS", "pdk_estimate", "pdk_target")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -466,3 +467,84 @@ license_check(name = "license_query")
     )
     for pdk in _PDKS
 ]
+
+# Each PDK's files that the ngspice simulator's two programs read, by the
+# argument that names each, and the estimates that its compile program takes
+# (`spec_solved_testing`).
+_SIMULATOR_FILES = {
+    "cell-devices": "cell_devices_binpb",
+    "descriptor": "descriptor_binpb",
+    "facts": "simulator_facts",
+    "models": "models",
+    "simulation": "simulation_binpb",
+    "spice-card-format": "spice_card_format_binpb",
+}
+
+_SIMULATOR_ESTIMATES = {
+    "gf180mcuD": [
+        pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
+        pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
+    ],
+    "sky130A": [],
+}
+
+# The voltage at a PDK passive's terminal, a diode's and an instance's pin on
+# rc, diode, two_diodes and two_rc, before layout and after, on each PDK
+# (readings_test.rs; proposals/names_and_terminals.md, step 5): each block
+# under test in a testbench of DC sources, compiled by `ngspice_compile`,
+# solved by the kernel at its operating point and decoded by the runner's
+# decoder, or refused by the reading's walk; the placed blocks' pins held to
+# the extraction's record of their points. Small: about 22 s on both PDKs
+# (2026-12-12).
+rust_test(
+    name = "readings_test",
+    size = "small",
+    srcs = ["readings_test.rs"],
+    args = [
+        "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
+        "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
+    ] + ["--pdk=" + pdk for pdk in _PDKS] + [
+        "--%s=%s=$(rlocationpath %s)" % (
+            key,
+            pdk,
+            pdk_target(pdk, kind),
+        )
+        for pdk in _PDKS
+        for key, kind in _SIMULATOR_FILES.items()
+    ] + [
+        "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
+        for pdk in _PDKS
+        for estimate in _SIMULATOR_ESTIMATES[pdk]
+    ],
+    data = [
+        "//ledare/toolbox/ngspice/compile:ngspice_compile",
+        "//ledare/toolbox/ngspice/solver:kernel",
+        "//third_party/ngspice",
+    ] + [
+        pdk_target(pdk, kind)
+        for pdk in _PDKS
+        for kind in _SIMULATOR_FILES.values()
+    ] + [
+        estimate
+        for pdk in _PDKS
+        for estimate in _SIMULATOR_ESTIMATES[pdk]
+    ] + [
+        ":%s_block_under_test_files" % name
+        for name in ("diode", "two_diodes", "rc", "two_rc")
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:reading",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/spec/runner:dut_rust_proto",
+        "//ledare/spec/runner:protocol_rust_proto",
+        "//ledare/spec/runner:solved_testing",
+        "@crates//:buffa",
+    ],
+)

@@ -439,48 +439,58 @@ bench states it); the bounds left to each simulator's compiler (a value that one
 simulator realises and another silently doesn't would make a bench's meaning the
 simulator's).
 
-**Probes walk the circuit.** A probe is the path to a net, its parts joined by a
-slash, `DUT/X1/mid`: the last part is the net, and the parts before it are
-instances (proposals/done/looks.md, step 1). A net's name may hold a dot and
-never a slash (ledare/circuit/names.rs), so a net named after a terminal is
-`DUT/X1/M1.d`, and an instance's name is an identifier. The path was written
-with dots before, `DUT.X1.mid`, and the walk then tried a net of the whole rest
-of the path before an instance of its first part, at each level, as a path split
-at dots made a net named after a terminal (`DUT.M1.d`) instance M1's net `d`.
-The walk, `probed` (ledare/sim/compile/probed.rs, which `spec_decode::lookup`
-re-exports, and the pool gate's `sim_names::probed`, ledare/sim/names/probe.rs,
-of the same words), follows the instances that the path names to the module that
-holds its net; in a module of cards, such as an extracted layout, the rest of
-the path names the node of its flat netlist inside the cards of its instances,
-`XX1.mid` of `X1/mid`. Both walks, and the terminal's below, split a path by the
-references' syntax, the crate `circuit_references`
-(ledare/circuit/references.rs; proposals/names_and_terminals.md, step 0): at its
-last slash into its instances and its leaf, which the probe's walk takes whole
-and the terminal's splits at its first dot. The crate stands in ledare/circuit,
-beside the names that it holds a part to and below every reader of a reference,
-sign-off's and the layout's among them, and resolves nothing, so it links no
-circuit message. A probe of a net that doesn't exist is an error, not a missing
-vector later, and so is a probe of a port inside an instance (`DUT/y`): ngspice
-has no node of that name, as the port's node is the parent's net. A dotted path
-has no refusal of its own: it holds no slash, so it names a net of the
-testbench, and the checker refuses it as any path that names no net inside the
-block under test, in words that show the form to write. It is the one walk: the
-deck compiler saves a probe's node by it, the runner decodes results and builds
-each fixture's view (`FixtureView`) by it, and `spec_runner plan` resolves each
-call's bound `ledare.Probe` roles through it and refuses invalid probes in its
-words before any measurement type runs. A look's save of a net inside the block
-is walked alike, the deck saving it and the index binding it apart from the
-probes (proposals/done/looks.md, step 9; specs.md, "A look's query that
-simulates saves each net inside the block ..."): in a look after layout its path
-may name a node that only the extracted netlist has, a piece of a wire such as
-`DUT/opb.t3`, which the walk of the extracted block's cards finds and the walk
-on the schematic, the look's check's, refuses, so the check leaves it to the
-tables; a bench's probe can't, as its paths are read on both netlists. Of a
-fixture that a look meters (step 15), probes and saves are walked on the fixture
-as it is written, and a node that a meter carries up to the testbench, a port of
-each module on its way, is the testbench's net that it joins, bound under the
-probe's own name ("A look's meter of a device's terminal is a 0 V source ...",
-below). decode_test holds it to the answers of the Python walk that it replaced,
+**Probes walk the circuit.** A probe of a net is the path to the net, its parts
+joined by a slash, `DUT/X1/mid`: the last part is the net, and the parts before
+it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot
+and never a slash (ledare/circuit/names.rs), so a net named after a terminal is
+`DUT/X1/M1.d` in the compile contract, and an instance's name is an identifier.
+A probe's path as an author writes it, a bench's `ledare.Probe` or a look's `v`,
+ends in a net's identifier, a device's terminal or an instance's pin, which the
+planner tells apart by the last part's form: one of a pin's form, `DUT/X1/M1.d`,
+is the terminal or the pin, read where it is named ("A voltage at a device's
+terminal or an instance's pin is a reading of weighted nodes, ...", below), so
+the walk of a net by its name, dotted or not, is the compile contract's, of the
+probes that a type's simulation states, a look's saves and the nets that
+Ledare's own planners probe (proposals/names_and_terminals.md, step 5, "Only
+what an author writes is read so"). The path was written with dots before,
+`DUT.X1.mid`, and the walk then tried a net of the whole rest of the path before
+an instance of its first part, at each level, as a path split at dots made a net
+named after a terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
+(ledare/sim/compile/probed.rs, which `spec_decode::lookup` re-exports, and the
+pool gate's `sim_names::probed`, ledare/sim/names/probe.rs, of the same words),
+follows the instances that the path names to the module that holds its net; in a
+module of cards, such as an extracted layout, the rest of the path names the
+node of its flat netlist inside the cards of its instances, `XX1.mid` of
+`X1/mid`. Both walks, and the terminal's below, split a path by the references'
+syntax, the crate `circuit_references` (ledare/circuit/references.rs;
+proposals/names_and_terminals.md, step 0): at its last slash into its instances
+and its leaf, which the probe's walk takes whole and the terminal's splits at
+its first dot. The crate stands in ledare/circuit, beside the names that it
+holds a part to and below every reader of a reference, sign-off's and the
+layout's among them, and resolves nothing, so it links no circuit message. A
+probe of a net that doesn't exist is an error, not a missing vector later, and
+so is a probe of a port inside an instance (`DUT/y`): ngspice has no node of
+that name, as the port's node is the parent's net. A dotted path has no refusal
+of its own: it holds no slash, so it names a net of the testbench, and the
+checker refuses it as any path that names no net inside the block under test, in
+words that show the form to write. It is the one walk: the deck compiler saves a
+probe's node by it, the runner decodes results and builds each fixture's view
+(`FixtureView`) by it, and `spec_runner plan` resolves each call's bound
+`ledare.Probe` roles of an identifier through it, and of a pin's form by the
+reading's walk, and refuses invalid probes in their words before any measurement
+type runs. A look's save of a net inside the block is walked alike, the deck
+saving it and the index binding it apart from the probes
+(proposals/done/looks.md, step 9; specs.md, "A look's query that simulates saves
+each net inside the block ..."): in a look after layout its path may name a node
+that only the extracted netlist has, a piece of a wire such as `DUT/opb.t3`,
+which the walk of the extracted block's cards finds and the walk on the
+schematic, the look's check's, refuses, so the check leaves it to the tables; a
+bench's probe can't, as its paths are read on both netlists. Of a fixture that a
+look meters (step 15), probes and saves are walked on the fixture as it is
+written, and a node that a meter carries up to the testbench, a port of each
+module on its way, is the testbench's net that it joins, bound under the probe's
+own name ("A look's meter of a device's terminal is a 0 V source ...", below).
+decode_test holds it to the answers of the Python walk that it replaced,
 recorded before step 8 of proposals/done/measurement_api.md deleted it, on
 schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
 paths that a slash joins, and `//framework_tests/private:pool_views_test` on
@@ -513,17 +523,20 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   name and the terminal's joined by a dot, `DUT/M11.g` and `DUT/X1/M3.g`. The
   walk follows the instances, takes the device of the module that they reach and
   the terminal of the device, and refuses anything else, so that `DUT/M1.d` is
-  M1's drain beside a net named `M1.d`, which the probe walk reads as that net.
-  Instances' and devices' names hold no dot or slash, so the parts are the
-  path's own. Through a module of cards it walks the extracted block's source
-  schematic (`Annotated.schematic`), the schematic identity that the block's
-  places name each finger by. It refuses a device that the module lacks, one
-  that isn't a MOSFET, and a terminal other than `d`, `g` or `s`: a body is a
-  well that many devices share after layout, and a passive's extracted card has
-  no place. `spec_runner plan` resolves each bound `ledare.Terminal` by it and
-  refuses a bad one in its words before any type runs, and the deck compiler
-  finds the terminal that it moves by it. A look's meter shares the walk, with
-  rules of its own (`metered_with`; the entry below).
+  M1's drain beside a net named `M1.d`, which the probe walk reads as that net
+  where the compile contract names it; an author's probe of the path reads the
+  drain too, by the reading's walk ("A voltage at a device's terminal or an
+  instance's pin is a reading of weighted nodes, ...", below). Instances' and
+  devices' names hold no dot or slash, so the parts are the path's own. Through
+  a module of cards it walks the extracted block's source schematic
+  (`Annotated.schematic`), the schematic identity that the block's places name
+  each finger by. It refuses a device that the module lacks, one that isn't a
+  MOSFET, and a terminal other than `d`, `g` or `s`: a body is a well that many
+  devices share after layout, and a passive's extracted card has no place.
+  `spec_runner plan` resolves each bound `ledare.Terminal` by it and refuses a
+  bad one in its words before any type runs, and the deck compiler finds the
+  terminal that it moves by it. A look's meter shares the walk, with rules of
+  its own (`metered_with`; the entry below).
 
 - **The edit is the deck compiler's**, on the driven fixture's copy
   (ledare/toolbox/ngspice/compile/adapt.rs, `broken`): the terminal moves onto a
@@ -842,6 +855,16 @@ its probes and a look's saves, which hold nets by the names that the circuit
 has, dotted or not, so that the probes that Ledare's own planners make of nets'
 names read what they read.
 
+- **Who reads one.** What an author writes, told by its last part's form, a
+  pin's: a bench's `ledare.Probe`, which the runner walks by the reading's walk
+  before any type runs and marks a reading in the fixture's view, and the type's
+  program carries among its simulation's readings (specs.md, "A type's roles are
+  the fields of its parameters message ..."); and a look's `v`, which a query
+  that simulates reads beside its type's (specs.md, "A look's query reads the
+  voltage at a device's terminal or an instance's pin ..."). Every kind is read
+  so at once, from one change, so that no kind is read as a terminal while
+  another is read as a net.
+
 - **The walk** (ledare/sim/compile/reading.rs, `reading_with`) follows the
   path's instances as the terminal's walk does, through an extracted block's
   source schematic (`Annotated.schematic`), and reads its leaf at its first dot
@@ -851,10 +874,12 @@ names read what they read.
   class's junction says, and each terminal of an element that no layout draws
   are read; a body, a MOSFET's `b`, a resistor's `body` and a diode's other
   side, is refused, the substrate or a well that devices share.
+
 - **Before layout**, and of an element that no layout draws, it reads the net
   that the terminal or the pin is on: a net that is a module's port is the net
   that the port joins above it, up to a module of which it is no port or the
   testbench. One node of weight 1.
+
 - **After layout**, inside a module of cards: a MOSFET's terminal is each
   finger's pin by the break's mapping of its fingers (cut.rs,
   `reading_fingers`), a gate by its position and a drain or a source by net, and
@@ -871,6 +896,7 @@ names read what they read.
   refuses a device of a pool of several, naming the others, a pool whose cards
   aren't the device's units, a pin of a point that reads no node, naming the
   point, and what the break's mapping refuses.
+
 - **The deck saves each node once** among a look's saves, sorted, where no
   vector before it saves the same node, and a net of the testbench's own, which
   every deck saves, not again; the index binds each reading to its nodes, in
@@ -907,32 +933,48 @@ names read what they read.
   carries the piece up to; and a metered source that was on the ground, before
   layout one node and after it each finger's, of weight 1/2, bound at its own
   finger's meter node, as the compiled deck's card of the finger joins its
-  source, at 0 V (acceptance_e2e_test, cards_monte_carlo_e2e_test). A simulation
-  of both an invalid reading and an invalid meter reports the meter's refusal,
-  in both entry points (`compile_simulation`, `compile_stage`). A known limit: a
-  simulation that applies a threshold gradient meters nothing. Both entry points
-  refuse each of its meters, naming them and the gradient (meters.rs,
-  `gradient_refused`; meters_tests, deck_tests): the deck writes a shifted
-  finger's gate through a source of the shift, between the meter's node and the
-  finger's pin, where a reading, bound at the meter's node, and the node at the
-  finger's gate, which the pool gate holds a metered gate to, would part, and no
-  look plans a gradient, so the combination is refused rather than followed.
-  Rejected for it: a guard of the gates alone that the writer shifts (it would
-  have to follow the writer's placement lookup, a device's own module's places
-  and an annotated ancestor's places qualified by the device's path, `X1/MN`
-  (netlister.rs), and each of three reviews found another way in which such a
-  guard drifted from it, the last a nested block's gate, `DUT/X1/MN.g`, read
-  across a 1 mV shift's source). *Rejected:* binding a metered occurrence at the
-  positive side (the voltage is the same through the 0 V source, but a reading
-  binds each occurrence to the node at its terminal); a reading of the net's
-  named node after layout (the node of the most capacitance, not the device's);
-  the break's cut node (it leaves out the strap and the gate's poly between it
-  and the fingers, and a device has none where its fingers reach the net by two
-  paths; proposals/names_and_terminals.md, "A terminal of several units"); the
-  mean only where an author asks for it (a bench's validity would depend on its
-  layout); the terminal's walk with a reading's rules (a break's and a meter's
-  refuse an instance's pin, which a reading takes, and their `Terminal` and
-  `Metered` carry what a reading doesn't read).
+  source, at 0 V (acceptance_e2e_test, cards_monte_carlo_e2e_test). On real
+  blocks' fixtures, compiled, solved and decoded before layout and after
+  (framework_tests/private's `readings_test`, about 7 s, and
+  ledare/tests/passives_fixture's `readings_test`, about 22 s on both PDKs,
+  2026-12-12): before layout each reading is its net's vector to the bit, a
+  terminal on a port's net the testbench's net and one on the ground 0 V; after
+  layout the StrongARM's tail M0's gate on sky130A is the mean of its four
+  fingers' gate nodes, pieces of the clock's wiring, which cross half the supply
+  about 0.1 ps apart, the mean among them; MD9's drain and source, on one net,
+  one reading of both channel pins of each finger; the OTA's diode-connected
+  M3's gate and drain apart, 0.12 mV on gf180mcuD and 0.51 mV on sky130A; the
+  passives fixture's resistor and capacitor, each alone of its key, their units'
+  ends; its diode's cathode read and its anode refused; two_diodes' diode,
+  pooled with the other, refused naming it; and two_rc's placed blocks' pins
+  their points' weighted nodes as the extraction records them, X1's `vss`
+  reaching the ground's port, 0 V with its weight, and nodes of its wiring. A
+  simulation of both an invalid reading and an invalid meter reports the meter's
+  refusal, in both entry points (`compile_simulation`, `compile_stage`). A known
+  limit: a simulation that applies a threshold gradient meters nothing. Both
+  entry points refuse each of its meters, naming them and the gradient
+  (meters.rs, `gradient_refused`; meters_tests, deck_tests): the deck writes a
+  shifted finger's gate through a source of the shift, between the meter's node
+  and the finger's pin, where a reading, bound at the meter's node, and the node
+  at the finger's gate, which the pool gate holds a metered gate to, would part,
+  and no look plans a gradient, so the combination is refused rather than
+  followed. Rejected for it: a guard of the gates alone that the writer shifts
+  (it would have to follow the writer's placement lookup, a device's own
+  module's places and an annotated ancestor's places qualified by the device's
+  path, `X1/MN` (netlister.rs), and each of three reviews found another way in
+  which such a guard drifted from it, the last a nested block's gate,
+  `DUT/X1/MN.g`, read across a 1 mV shift's source). *Rejected:* binding a
+  metered occurrence at the positive side (the voltage is the same through the 0
+  V source, but a reading binds each occurrence to the node at its terminal); a
+  reading of the net's named node after layout (the node of the most
+  capacitance, not the device's); the break's cut node (it leaves out the strap
+  and the gate's poly between it and the fingers, and a device has none where
+  its fingers reach the net by two paths; proposals/names_and_terminals.md, "A
+  terminal of several units"); the mean only where an author asks for it (a
+  bench's validity would depend on its layout); the terminal's walk with a
+  reading's rules (a break's and a meter's refuse an instance's pin, which a
+  reading takes, and their `Terminal` and `Metered` carry what a reading doesn't
+  read).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with

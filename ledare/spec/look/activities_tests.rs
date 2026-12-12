@@ -69,6 +69,9 @@ fn entries() -> ElectromigrationEntries {
                                 vector: Some(path::Vector::Source("VMETERED0_d".to_string())),
                                 ..Default::default()
                             },
+                            reading("DUT/M1.d", "DUT.M1.d"),
+                            reading("DUT/M1.g", "DUT.inp"),
+                            reading("DUT/M1.s", "gnd"),
                         ],
                         ..Default::default()
                     });
@@ -92,6 +95,16 @@ fn net(path: &str, net: &str) -> Path {
     Path {
         path: path.to_string(),
         vector: Some(path::Vector::Net(net.to_string())),
+        ..Default::default()
+    }
+}
+
+/// The voltage at a terminal or a pin of `path`, of the net `net` that it is
+/// on.
+fn reading(path: &str, net: &str) -> Path {
+    Path {
+        path: path.to_string(),
+        vector: Some(path::Vector::Reading(net.to_string())),
         ..Default::default()
     }
 }
@@ -210,10 +223,32 @@ fn term(word: &'static str, name: &str) -> Term {
 fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
     let entries = entries();
     let entry = &entries.stored[0];
-    // M1's drain is a net and a terminal, which the word tells apart.
+    // M1's drain names a net and a terminal, and a voltage of its pin's form
+    // is the terminal's, the net that it is on, as its current is the
+    // terminal's (proposals/names_and_terminals.md, "In a look").
     assert_eq!(
         published(entry, &term("v", "DUT/M1.d")),
         Some(Published::Net("DUT.M1.d"))
+    );
+    assert_eq!(
+        published(entry, &term("v", "DUT/M1.g")),
+        Some(Published::Net("DUT.inp"))
+    );
+    assert_eq!(
+        published(entry, &term("v", "DUT/M1.s")),
+        Some(Published::Net("gnd"))
+    );
+    // Of a pin's form, a net's path alone isn't read, nor a reading's of a
+    // net's: a body, which the entry publishes no reading of, is refused.
+    let mut nets_alone = entry.clone();
+    nets_alone
+        .paths
+        .retain(|found| !matches!(found.vector, Some(path::Vector::Reading(_))));
+    assert_eq!(published(&nets_alone, &term("v", "DUT/M1.d")), None);
+    assert_eq!(published(entry, &term("v", "DUT/M1.b")), None);
+    assert_eq!(
+        unpublished(entry, &term("v", "DUT/M1.b")),
+        "activity swing's stored entry bench/0 publishes no v(DUT/M1.b): of a path inside the block, the electromigration pool publishes the voltage at each terminal of each device of the block but a body, as v(\"DUT/M1.g\"), and at each pin of each instance inside it that is on a net, as v(\"DUT/X1.out\"), each the net that it is on"
     );
     assert_eq!(
         published(entry, &term("i", "DUT/M1.d")),

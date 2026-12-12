@@ -3622,19 +3622,19 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
     assert_eq!(
         probed("[\"DUT.mid\"]"),
         [
-            "bench:57:100: DUT.mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
+            "bench:57:100: DUT.mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
         ]
     );
     assert_eq!(
         probed("[\"mid\"]"),
         [
-            "bench:57:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
+            "bench:57:100: mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
         ]
     );
     assert_eq!(
         probed("[\"VIN.p\"]"),
         [
-            "bench:57:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
+            "bench:57:100: VIN.p isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
         ]
     );
 }

@@ -102,25 +102,31 @@ block under test, where it breaks the loop.
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
-  source there, `ledare.Probe`, a net inside the block under test by its path,
-  `DUT/tail`, its instances and its net joined by a slash, `DUT/X1/mid`, and
-  `DUT/R1.b` of a net whose name holds a dot, or `ledare.Terminal`, a MOSFET's
-  drain, gate or source inside the block under test by its path, its instances
-  joined by a slash and the device's name and the terminal's by a dot,
-  `DUT/M11.g` (`roles.proto`); a role may be repeated, as OperatingPoint's. The
-  type reads a role through its fixture, `fixture.net(parameters.output)`,
-  `fixture.source(parameters.source)`, `fixture.probe(probe)` or
-  `fixture.terminal(parameters.broken_at)`, which refuse a name that the fixture
-  doesn't have of the role's kind, and the program refuses an instance whose
-  singular role is unbound before it calls the type. The runner finds a terminal
-  in the block's schematic and refuses one that the block lacks before any type
-  runs, so `fixture.terminal` refuses only a path that names no device's
-  terminal. A probe the type saves (`Simulation.probes`), reads where
-  `fixture.probe(probe)` finds it, `result.v(probed.net, inside=probed.inside)`,
-  as the simulator walks to it, and gives by its path inside its instance,
-  `probed.name`, `tail` of `DUT/tail` and `X1/mid` of `DUT/X1/mid`, beside the
-  nets' figures of its kind. A terminal is where a simulation breaks a loop
-  (below). Never name a net by convention.
+  source there, `ledare.Probe`, where a voltage is read inside the block under
+  test by its path, `DUT/tail`, its instances and a net's name joined by a
+  slash, `DUT/X1/mid`, a device's terminal, `DUT/M1.g`, or an instance's pin,
+  `DUT/X1.out`
+  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), or
+  `ledare.Terminal`, a MOSFET's drain, gate or source inside the block under
+  test by its path, its instances joined by a slash and the device's name and
+  the terminal's by a dot, `DUT/M11.g` (`roles.proto`); a role may be repeated,
+  as OperatingPoint's. The type reads a role through its fixture,
+  `fixture.net(parameters.output)`, `fixture.source(parameters.source)`,
+  `fixture.probe(probe)` or `fixture.terminal(parameters.broken_at)`, which
+  refuse a name that the fixture doesn't have of the role's kind, and the
+  program refuses an instance whose singular role is unbound before it calls the
+  type. The runner finds a terminal in the block's schematic and refuses one
+  that the block lacks before any type runs, so `fixture.terminal` refuses only
+  a path that names no device's terminal. A probe the type saves
+  (`Simulation.probes`), reads where `fixture.probe(probe)` finds it,
+  `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
+  and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
+  and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. A probe of
+  a terminal or a pin, `fixture.readings`, is read so with no code of the
+  type's: the framework carries it among the simulation's readings
+  (`Simulation.readings`), and `result.v` gives the weighted sum of the nodes
+  that it reads. A terminal is where a simulation breaks a loop (below). Never
+  name a net by convention.
 
 - **The fixture** is a view of the testbench (`Fixture`, wrapping
   `protocol.proto`'s `FixtureView`): the testbench's own module's nets

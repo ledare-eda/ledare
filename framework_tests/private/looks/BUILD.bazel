@@ -362,6 +362,79 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look's `v` of a device's terminal (proposals/names_and_terminals.md, step
+# 5, "In a look"): the resistor preamplifier's `recovery` measure at its
+# nominal condition on sky130A, read at its tail source's drain, `DUT/M0.d`, on
+# the tail that the measure probes, and at its gate, on ibias, in a pool of the
+# look's own. Its check plans its pool's first round, which solves nothing.
+ledare_look(
+    name = "read",
+    src = "read.look",
+    block = "//blocks/resistor_preamp",
+    pdk = "sky130A",
+    plans = True,
+)
+
+# The same look after layout, of the preamplifier's extracted netlist: M0's
+# drain and gate each the mean of its fingers' nodes.
+ledare_look(
+    name = "read_extracted",
+    src = "read.look",
+    block = "//blocks/resistor_preamp",
+    pdk = "sky130A",
+    plans = True,
+    postlayout = True,
+)
+
+# Before layout each terminal reads its net to the bit; the type's figures
+# are its own. `manual`: it solves one transient of the preamplifier, which
+# the readings' saves put apart from the check's session.
+py_test(
+    name = "read_test",
+    size = "small",
+    srcs = ["read_test.py"],
+    args = [
+        "$(rlocationpath :read)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "schematic",
+    ],
+    data = [
+        ":read",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# After layout each terminal reads its fingers' mean, within 10 mV of its
+# net's named node, which the drain was 3.8 mV from and the gate 2.8 mV
+# (2026-12-12). `manual`: it draws, extracts and checks the
+# preamplifier's layout where a cache lacks it, and solves one of its
+# extracted transients.
+py_test(
+    name = "read_extracted_test",
+    size = "small",
+    srcs = ["read_test.py"],
+    args = [
+        "$(rlocationpath :read_extracted)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "extracted",
+    ],
+    data = [
+        ":read_extracted",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    main = "read_test.py",
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A meter in a search's later stages (proposals/done/looks.md, step 15): the
 # StrongARM's decision threshold at ss, 125 degC and a common mode of 0.8, a
 # search of three stages, metered at M1's drain, in a pool of the look's own

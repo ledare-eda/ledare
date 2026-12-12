@@ -74,6 +74,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use circuit_references::{PinForm, Reference};
 use circuit_rust_proto::ledare::{Module, Package, module};
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
@@ -287,7 +288,7 @@ pub fn check(
                     && !matches!(asked.source, Some(query::Source::Activity(_)))
             })
     };
-    let walk = walked(&found.inside, schematic, &elsewhere);
+    let walk = walked(&found.inside, schematic, pdk, &elsewhere);
     faults.extend(walk.faults);
     // Each query's to the first round of the pool that it reads. The
     // formulas of values, which a window and a column read.
@@ -1084,21 +1085,48 @@ pub struct Walked {
 
 /// `inside`, the paths inside the block that a look's columns read, walked
 /// on `schematic`, the block's source schematic: a net's voltage, of a net
-/// inside the block, which the walk of a probe's path finds, and a device's
-/// terminal's current, of a device by its path and a terminal of it. A
-/// net's path that the schematic lacks, of a query whose pool reads another
-/// netlist, which `elsewhere` says, is left to the look's tables, which read
-/// that netlist; any other that it lacks is refused.
+/// inside the block, which the walk of a probe's path finds; the voltage at
+/// a device's terminal or an instance's pin that the schematic names, of a
+/// pin's form, which the reading's walk reads, of `pdk`'s diodes' sides, and
+/// refuses of a body or a diode's other side (proposals/names_and_terminals.md,
+/// "In a look"); and a device's terminal's current, of a device by its path
+/// and a terminal of it. A net's path that the schematic lacks, or a pin's
+/// form that it names no terminal or pin by, an extracted block's node of
+/// that name, of a query whose pool reads another netlist, which `elsewhere`
+/// says, is left to the look's tables, which read that netlist; any other
+/// that it lacks is refused.
 pub fn walked(
     inside: &[Inside],
     schematic: &Package,
+    pdk: &Pdk,
     elsewhere: &dyn Fn(&Inside) -> bool,
 ) -> Walked {
     let mut found_walked = Walked::default();
     for found in inside {
+        // The reading's refusal of a pin's form, which a voltage's that the
+        // schematic lacks is told in where none is left to the tables.
+        let mut unread = None;
         let walk = if found.word == VOLTAGE {
             let placed = placed(schematic, &found.element);
-            sim_names::probed(&placed, &format!("{}/{}", found.element, found.path)).map(|_| ())
+            let path = format!("{}/{}", found.element, found.path);
+            let reading = sim_compile_reading::reading_with(
+                &placed,
+                |_| None,
+                &path,
+                |cell| sim_compile_reading::diode_side(pdk, cell),
+            );
+            if sim_compile_reading::names_pin(&placed, |_| None, &path) {
+                if let Err(why) = reading {
+                    found_walked
+                        .faults
+                        .push((found.at, format!("{} is refused: {why}", found.term)));
+                }
+                continue;
+            }
+            if PinForm::split(Reference::split(&path).leaf).is_some() {
+                unread = reading.err();
+            }
+            sim_names::probed(&placed, &path).map(|_| ())
         } else {
             terminal(schematic, &found.path)
         };
@@ -1117,8 +1145,9 @@ pub fn walked(
             found_walked.faults.push((
                 found.at,
                 format!(
-                    "{} names nothing of the block's schematic: {why}",
-                    found.term
+                    "{} names nothing of the block's schematic: {}",
+                    found.term,
+                    unread.unwrap_or(why)
                 ),
             ));
         }
@@ -1128,20 +1157,43 @@ pub fn walked(
 
 /// `schematic`, a block's, placed as `element` in a testbench of it alone,
 /// so that a path inside it walks as a probe's does inside a fixture's block
-/// under test.
+/// under test: each of its ports on a net of the testbench of the port's
+/// name, and its ground's ports the testbench's ground, so that the
+/// reading's walk carries a terminal on a port's net up to the testbench.
 fn placed(schematic: &Package, element: &str) -> Package {
     let mut placed = schematic.clone();
     let mut name = "look".to_string();
     while placed.modules.iter().any(|found| found.name == name) {
         name.push('_');
     }
+    let ports: &[circuit_rust_proto::ledare::Port] = schematic
+        .modules
+        .iter()
+        .find(|found| found.name == schematic.top)
+        .map_or(&[], |top| &top.ports);
     placed.modules.push(Module {
         name: name.clone(),
+        ports: ports
+            .iter()
+            .filter(|found| {
+                found.role.as_known() == Some(circuit_rust_proto::ledare::port::Role::GROUND)
+            })
+            .cloned()
+            .collect(),
         body: Some(module::Body::Netlist(Box::new(
             circuit_rust_proto::ledare::Netlist {
+                nets: ports.iter().map(|found| found.name.clone()).collect(),
                 instances: vec![circuit_rust_proto::ledare::Instance {
                     name: element.to_string(),
                     module: schematic.top.clone(),
+                    connections: ports
+                        .iter()
+                        .map(|found| circuit_rust_proto::ledare::Connection {
+                            port: found.name.clone(),
+                            net: found.name.clone(),
+                            ..Default::default()
+                        })
+                        .collect(),
                     ..Default::default()
                 }],
                 ..Default::default()

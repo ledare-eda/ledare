@@ -8,7 +8,7 @@
 //! read, walked on its schematic.
 
 use circuit_rust_proto::ledare::{
-    Device, Instance, Module, Mosfet, Netlist, Package, Port, device, module,
+    Connection, Device, Instance, Module, Mosfet, Netlist, Package, Port, device, module,
 };
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
@@ -45,6 +45,11 @@ fn schematic() -> Package {
                     instances: vec![Instance {
                         name: "X1".to_string(),
                         module: "inner".to_string(),
+                        connections: vec![Connection {
+                            port: "a".to_string(),
+                            net: "vin".to_string(),
+                            ..Default::default()
+                        }],
                         ..Default::default()
                     }],
                     devices: vec![mosfet("M1", "mid")],
@@ -88,28 +93,39 @@ fn a_path_inside_the_block_is_walked_on_its_schematic() {
     let found = [
         inside("v", "mid"),
         inside("v", "X1/n1"),
+        inside("v", "M1.g"),
+        inside("v", "X1/M2.d"),
+        inside("v", "X1.a"),
         inside("i", "M1.d"),
         inside("i", "X1/M2.g"),
     ];
     let strict = |_: &Inside| false;
     assert_eq!(
-        messages(walked(&found, &schematic, &strict).faults),
+        messages(walked(&found, &schematic, &pdk(), &strict).faults),
         Vec::<String>::new()
     );
     let refused = [
         inside("v", "tail"),
         inside("v", "X1/zz"),
         inside("v", "X1/a"),
+        inside("v", "M1.b"),
+        inside("v", "M1.q"),
+        inside("v", "X1.zz"),
+        inside("v", "M9.d"),
         inside("i", "M1.q"),
         inside("i", "M9.d"),
         inside("i", "X9/M1.d"),
     ];
     assert_eq!(
-        messages(walked(&refused, &schematic, &strict).faults),
+        messages(walked(&refused, &schematic, &pdk(), &strict).faults),
         [
             "v(\"DUT/tail\") names nothing of the block's schematic: probe 'DUT/tail': stage has no instance 'tail' or net 'tail'",
             "v(\"DUT/X1/zz\") names nothing of the block's schematic: probe 'DUT/X1/zz': inner has no instance 'zz' or net 'zz'",
             "v(\"DUT/X1/a\") names nothing of the block's schematic: probe 'DUT/X1/a': 'a' is a port of inner; probe the net that it is connected to",
+            "v(\"DUT/M1.b\") is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "v(\"DUT/M1.q\") names nothing of the block's schematic: reading 'DUT/M1.q': 'q' isn't a terminal of 'M1', whose terminals are d, g, s",
+            "v(\"DUT/X1.zz\") names nothing of the block's schematic: reading 'DUT/X1.zz': 'X1' has no pin 'zz', as inner has no port of the name: its ports are a",
+            "v(\"DUT/M9.d\") names nothing of the block's schematic: reading 'DUT/M9.d': stage has no device or instance 'M9'; a voltage is read at a device's terminal or an instance's pin by its path, the instances that hold the part, joined by a slash, and the part's name and the pin's, joined by a dot, as DUT/M1.g or DUT/X1.out",
             "i(\"DUT/M1.q\") names nothing of the block's schematic: M1 has no terminal q: its terminals are d, g, s and b",
             "i(\"DUT/M9.d\") names nothing of the block's schematic: stage has no device M9: its devices are M1",
             "i(\"DUT/X9/M1.d\") names nothing of the block's schematic: stage has no instance X9",
@@ -122,21 +138,25 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
     // Of a query whose pool reads another netlist than the schematic, an
     // extracted one or one with its children's forms spliced in, a net's
     // path that the schematic lacks is left to the tables, which read that
-    // netlist; a terminal's current is walked still, as it names a
-    // schematic device on any netlist.
+    // netlist, and so is a pin's form that the schematic names no terminal
+    // or pin by, an extracted block's node of that name; a terminal's
+    // current is walked still, as it names a schematic device on any
+    // netlist, and so is a terminal's voltage, which a body's refuses.
     let schematic = schematic();
     let elsewhere = |_: &Inside| true;
     let found = [
         inside("v", "mid"),
         inside("v", "y.t1"),
         inside("v", "X1/n1.t3"),
+        inside("v", "M1.b"),
         inside("i", "M9.d"),
     ];
-    let walk = walked(&found, &schematic, &elsewhere);
+    let walk = walked(&found, &schematic, &pdk(), &elsewhere);
     assert_eq!(
         messages(walk.faults),
         [
-            "i(\"DUT/M9.d\") names nothing of the block's schematic: stage has no device M9: its devices are M1"
+            "v(\"DUT/M1.b\") is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "i(\"DUT/M9.d\") names nothing of the block's schematic: stage has no device M9: its devices are M1",
         ]
     );
     assert_eq!(

@@ -914,6 +914,44 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
             "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
         ]
     );
+    // The voltage at a device's terminal or an instance's pin, which a
+    // capture of a test's or the look's own bias point doesn't hold, and an
+    // activity's holds, as its stored entry publishes the net that it is on
+    // (proposals/names_and_terminals.md, "In a look").
+    let bias_pin = "reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels], columns = [v(\"DUT/M1.g\")], keep_bias_point = True)",
+            PLANS
+        ),
+        [format!("look:3:60: v(\"DUT/M1.g\") {bias_pin}")]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"DUT/X1.out\")], keep_bias_point = True)",
+            SPEC_ONLY
+        ),
+        [format!("look:3:50: v(\"DUT/X1.out\") {bias_pin}")]
+    );
+    for (query, sources) in [
+        (
+            "query(simulate = [bench().levels], columns = [v(\"DUT/M1.g\")])",
+            PLANS,
+        ),
+        (
+            "query(test = \"response\", columns = [v(\"DUT/M1.g\")])",
+            SPEC_ONLY,
+        ),
+        (
+            "query(activity = \"swinging\", columns = [v(\"DUT/M1.g\")], keep_bias_point = True)",
+            Sources {
+                electromigration: true,
+                ..Sources::default()
+            },
+        ),
+    ] {
+        assert_eq!(one(query, sources), Vec::<String>::new(), "{query}");
+    }
     assert_eq!(
         one(
             "query(simulate = [bench().levels], columns = [i(\"DUT/M1\")])",

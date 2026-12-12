@@ -18,6 +18,7 @@ use crate::compile;
 use crate::lookup::{
     Lookup, LookupCache, Probed, base_fixture_view, fixture_view, insert_view_probe, probed,
 };
+use crate::protocol;
 
 fn port_of(name: &str, role: port::Role) -> Port {
     Port {
@@ -339,8 +340,17 @@ fn probes_inside_a_module_of_an_extractions_cards() {
         .lookup("op", "bench", &fixture, &probes)
         .expect("cached lookup");
     assert_eq!(cached, found);
-    let view = fixture_view(&fixture, &probes).expect("view");
-    assert_eq!(view.probes.len(), 4);
+    // An author's probe of a pin's form, `DUT/X1/R1.b`, is R1's terminal,
+    // which a module of cards without its schematic names nothing of
+    // (proposals/names_and_terminals.md, "Only what an author writes is
+    // read so"); the compile contract's walk above takes the leaf whole.
+    let view = fixture_view(&fixture, &probes[..3]).expect("view");
+    assert_eq!(view.probes.len(), 3);
+    let unread = fixture_view(&fixture, &probes[3..]).expect_err("a pin of no schematic");
+    assert!(
+        unread.contains("is a module of cards without its schematic"),
+        "{unread}"
+    );
     assert!(
         Lookup::for_fixture(&fixture, &["DUT/X1/nope".to_string()])
             .expect_err("missing net refused")
@@ -364,7 +374,7 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
         &[
             "DUT/X1/X2/tail".to_string(),
             "DUT/mid".to_string(),
-            "DUT/X1/R1.b".to_string(),
+            "DUT/X1/mid".to_string(),
             "DUT/mid".to_string(),
         ],
     )
@@ -392,8 +402,8 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
     assert_eq!(
         probes,
         vec![
-            ("DUT/X1/R1.b", vec!["DUT", "X1"], "R1.b"),
             ("DUT/X1/X2/tail", vec!["DUT", "X1", "X2"], "tail"),
+            ("DUT/X1/mid", vec!["DUT", "X1"], "mid"),
             ("DUT/mid", vec!["DUT"], "mid"),
         ]
     );
@@ -406,6 +416,40 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
     }
     insert_view_probe(&mut incremental, view.probes[0].clone());
     assert_eq!(incremental, view);
+}
+
+/// A probe of a pin's form, as an author writes one, names a device's
+/// terminal or an instance's pin, whose voltage a type's simulations read
+/// where it is named: the view marks it a reading, its instances and its
+/// leaf whole, and refuses what the reading's walk refuses, before any type
+/// runs (proposals/names_and_terminals.md, "Only what an author writes is
+/// read so"). The net `R1.b`, which R1's pin `b` names, is read so by its
+/// terminal, of the same net before layout.
+#[test]
+fn fixture_view_marks_a_probe_of_a_pins_form_a_reading() {
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let view = fixture_view(&fixture, &["DUT/R1.b".to_string(), "DUT/R1.b".to_string()])
+        .expect("fixture view");
+    assert_eq!(
+        view.probes,
+        [protocol::Probe {
+            path: "DUT/R1.b".to_string(),
+            inside: vec!["DUT".to_string()],
+            net: "R1.b".to_string(),
+            reading: true,
+            ..Default::default()
+        }]
+    );
+    let refused = fixture_view(&fixture, &["DUT/R1.q".to_string()]).expect_err("no terminal q");
+    assert_eq!(
+        refused,
+        "reading 'DUT/R1.q': 'q' isn't a terminal of 'R1', whose terminals are a, b"
+    );
+    let refused = fixture_view(&fixture, &["DUT/R9.a".to_string()]).expect_err("no device R9");
+    assert!(
+        refused.starts_with("reading 'DUT/R9.a': halves has no device or instance 'R9'"),
+        "{refused}"
+    );
 }
 
 #[test]

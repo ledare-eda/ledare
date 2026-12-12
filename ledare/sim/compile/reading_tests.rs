@@ -741,3 +741,96 @@ fn a_diode_connected_devices_gate_and_drain_are_two_readings() {
         })
     );
 }
+
+/// Whether a path names a terminal or a pin of the schematic, before layout
+/// and through an extracted block's schematic after it: a device's terminal,
+/// a body's too, which the reading then refuses, and an instance's pin; not
+/// a part that the module lacks, a pin that the part lacks, a leaf of no
+/// dot, nor a path outside an instance, whose pins' forms a look's `v`
+/// reads as an extracted block's node of that name after layout
+/// (proposals/names_and_terminals.md, "A postlayout look's node keeps its
+/// spelling").
+#[test]
+fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
+    let written = testbench(schematic().modules);
+    let laid_out = testbench(vec![extracted()]);
+    let own = annotated();
+    let records = |module: &str| {
+        (module == "block_extracted")
+            .then(|| Records::of(&own))
+            .flatten()
+    };
+    for path in [
+        "DUT/M1.g",
+        "DUT/M1.b",
+        "DUT/R1.body",
+        "DUT/D1.a",
+        "DUT/X1.q",
+    ] {
+        assert!(super::names_pin(&written, |_| None, path), "{path}");
+        assert!(super::names_pin(&laid_out, records, path), "{path}");
+    }
+    for path in [
+        "DUT/M9.g",
+        "DUT/M1.q",
+        "DUT/X1.zz",
+        "DUT/X9/M1.g",
+        "DUT/mid",
+        "DUT/mid.t3",
+        "DUT/X1/MX.zz",
+        "M1.g",
+    ] {
+        assert!(!super::names_pin(&written, |_| None, path), "{path}");
+        assert!(!super::names_pin(&laid_out, records, path), "{path}");
+    }
+    // A terminal inside a placed block's module.
+    assert!(super::names_pin(&written, |_| None, "DUT/X1/MX.g"));
+    // A module of cards without its records names none.
+    assert!(!super::names_pin(&laid_out, |_| None, "DUT/M1.g"));
+}
+
+/// A PDK diode's side that is read, its diffusion's, by its class's
+/// junction: an N+ diode's cathode and a P+ diode's anode; a cell of no
+/// class, or of a class of no junction, is refused.
+#[test]
+fn a_diodes_side_is_its_classs_junctions() {
+    use pdk_rust_proto::ledare::{DiodeClass, Pdk, diode_class};
+    let class = |cell: &str, junction: diode_class::Junction| DiodeClass {
+        cell: cell.to_string(),
+        junction: junction.into(),
+        ..Default::default()
+    };
+    let pdk = Pdk {
+        name: "process".to_string(),
+        diode_classes: vec![
+            class("ndiode", diode_class::Junction::N_IN_SUBSTRATE),
+            class("pdiode", diode_class::Junction::P_IN_NWELL),
+            class("unstated", diode_class::Junction::JUNCTION_UNSPECIFIED),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        super::diode_side(&pdk, "ndiode"),
+        Ok(Some(DiodeSide::Cathode))
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "pdiode"),
+        Ok(Some(DiodeSide::Anode))
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "zener"),
+        Err(
+            "process has no diode class of the cell zener, whose junction says which side is \
+             its diffusion"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "unstated"),
+        Err(
+            "process's diode class of the cell unstated states no junction, which says which \
+             side is its diffusion"
+                .to_string()
+        )
+    );
+}

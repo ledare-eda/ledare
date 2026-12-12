@@ -10,38 +10,21 @@
 //! ([`saved_paths`]), and the index binds each reading to its nodes and their
 //! weights (bindings.rs).
 
-use pdk_rust_proto::ledare::{DiodeClass, diode_class};
-use sim_compile_reading::{DiodeSide, Reading, reading_with};
+use sim_compile_reading::{DiodeSide, Reading, diode_side, reading_with};
 
 use crate::adapt::ExtractedFixture;
 use crate::process::Process;
 
 /// The side of a diode of `cell` that is read, its diffusion's, of the
-/// junction of `pdk`'s diode class of the cell; or why there is none, of no
-/// PDK too.
+/// junction of `pdk`'s diode class of the cell (`sim_compile_reading::
+/// diode_side`); or why there is none, of no PDK too.
 fn side(pdk: Option<&Process>, cell: &str) -> Result<Option<DiodeSide>, String> {
     let Some(pdk) = pdk else {
         return Err(format!(
             "no PDK's descriptor says which side of a diode of the cell {cell} is its diffusion"
         ));
     };
-    let classes: &[DiodeClass] = &pdk.descriptor.diode_classes;
-    let Some(class) = classes.iter().find(|class| class.cell == cell) else {
-        return Err(format!(
-            "{} has no diode class of the cell {cell}, whose junction says which side is its \
-             diffusion",
-            pdk.descriptor.name
-        ));
-    };
-    match class.junction.as_known() {
-        Some(diode_class::Junction::N_IN_SUBSTRATE) => Ok(Some(DiodeSide::Cathode)),
-        Some(diode_class::Junction::P_IN_NWELL) => Ok(Some(DiodeSide::Anode)),
-        Some(diode_class::Junction::JUNCTION_UNSPECIFIED) | None => Err(format!(
-            "{}'s diode class of the cell {cell} states no junction, which says which side is \
-             its diffusion",
-            pdk.descriptor.name
-        )),
-    }
+    diode_side(&pdk.descriptor, cell)
 }
 
 /// Each of `readings`, the paths of a simulation's readings, resolved on

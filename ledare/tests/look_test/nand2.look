@@ -63,5 +63,21 @@ look(
                 stops before it starts, isn't refused.
             """,
         ),
+        "terminals": query(
+            activity = "cycling_a",
+            where = corners("ff") * passive_corners("tt") * supplies(1.1),
+            columns = [v("DUT/mid"), v("DUT/MNA.d"), v("DUT/MNB.s"), v("DUT/MNA.s")],
+            doc = """
+                The voltage at the terminals on mid, MNA's drain and MNB's source, the net that each
+                is on, and at MNA's source, on the ground.
+            """,
+        ),
+        "terminals_sit": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("DUT/mid"), v("DUT/MNA.d"), v("DUT/MNA.s")],
+            keep_bias_point = True,
+            doc = "The voltage at the terminals of the operating point that the session kept.",
+        ),
     },
 )

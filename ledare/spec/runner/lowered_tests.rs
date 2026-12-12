@@ -398,9 +398,9 @@ look(
 /// A query that simulates meters each device's terminal whose current a
 /// column reads, itself or through a column formula (proposals/done/looks.md,
 /// step 15): sorted, each once, whatever the columns' order, beside the
-/// nets that it saves, of which a terminal's net, `v("DUT/M1.d")`, is one;
-/// none of the bias point's, which the look's check refuses, and none of a
-/// test's query, which plans nothing.
+/// voltages that it reads, of which the terminal's, `v("DUT/M1.d")`, is
+/// one; none of the bias point's, which the look's check refuses, and none
+/// of a test's query, which plans nothing.
 #[test]
 fn a_column_meters_the_terminals_whose_currents_it_reads() {
     let look = read(
@@ -434,8 +434,60 @@ look(
         .collect()
     );
     assert_eq!(
-        found.saves,
+        found.readings,
         [("metered".to_string(), vec!["DUT/M1.d".to_string()])]
+            .into_iter()
+            .collect()
+    );
+    assert!(found.saves.is_empty(), "{:?}", found.saves);
+}
+
+/// A query that simulates reads the voltage at each pin's form whose
+/// voltage a column reads, itself or through a column formula, a device's
+/// terminal, `v("DUT/M1.g")`, or an instance's pin, `v("DUT/X1.out")`
+/// (proposals/names_and_terminals.md, "In a look"): sorted, each once,
+/// whatever the columns' order, apart from the nets that it saves, of
+/// identifiers; none of the bias point's, which the look's check refuses,
+/// and none of a test's query, which plans nothing. An extracted block's
+/// node of a pin's form, `v("DUT/XX1.mid")`, is read so too, and the
+/// planner saves it where the schematic names no such pin.
+#[test]
+fn a_column_reads_the_voltages_at_the_pins_forms_that_it_names() {
+    let look = read(
+        r#"
+gate = v("DUT/M1.g")
+
+look(
+    queries = {
+        "read": query(
+            simulate = [bench().decisions],
+            columns = [v("DUT/X1.out"), drop := v("DUT/tail") - gate, v("DUT/XX1.mid")],
+        ),
+        "sits": query(
+            simulate = [bench().decisions],
+            columns = [v("DUT/M1.g")],
+            keep_bias_point = True,
+        ),
+        "tested": query(test = "decisions", columns = [v("DUT/M1.g")]),
+    },
+)
+"#,
+    );
+    let found = lowered(&look, &Bench::default()).expect("lowered");
+    assert_eq!(
+        found.readings,
+        [(
+            "read".to_string(),
+            ["DUT/M1.g", "DUT/X1.out", "DUT/XX1.mid"]
+                .map(String::from)
+                .to_vec()
+        )]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(
+        found.saves,
+        [("read".to_string(), vec!["DUT/tail".to_string()])]
             .into_iter()
             .collect()
     );

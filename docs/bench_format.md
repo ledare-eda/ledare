@@ -729,20 +729,22 @@ parameters by keyword, each a field of its parameters message:
 - a role, a field of `ledare.Net` or `ledare.Source`, binds a named net
   (declared by a `wire` or `label`), or a voltage source, of the fixture by its
   name, `output = "out"`, or by a list of names where it is repeated,
-  `currents = ["VDD"]`, and one of `ledare.Probe` a net inside the block under
-  test by its path, `probes = ["DUT/tail"]`, the block's element's name, the
-  instances' inside it and the net's joined by a slash (`DUT/X1/mid`; a net's
-  name may hold a dot, `DUT/R1.b`), whose figure the type gives by its path
-  inside the instance, `voltages["tail"]` (`X1/mid` of `DUT/X1/mid`), and one of
-  `ledare.Terminal` a MOSFET's drain, gate or source inside the block under test
-  by its path, `broken_at = "DUT/M11.g"`, the block's element's name and the
-  instances' inside it joined by a slash, then the device's name and the
-  terminal's, `d`, `g` or `s`, joined by a dot (`DUT/X1/M3.g`), which the runner
-  finds in the block's schematic and refuses before any type runs where the
-  block has no such MOSFET, and after layout where no one node of its net
-  separates its fingers from the rest of the net
-  ([measurement_types.md](measurement_types.md#a-type), "A break"); every role
-  is bound;
+  `currents = ["VDD"]`, and one of `ledare.Probe` where a voltage is read inside
+  the block under test, by its path, `probes = ["DUT/tail"]`, the block's
+  element's name and the instances' inside it joined by a slash, then a net's
+  name (`DUT/X1/mid`), a device's terminal, the device's name and the terminal's
+  joined by a dot (`DUT/M1.g`), or an instance's pin (`DUT/X1.out`)
+  ([A terminal's or a pin's voltage](#a-terminals-or-a-pins-voltage)), whose
+  figure the type gives by its path inside the instance, `voltages["tail"]`
+  (`X1/mid` of `DUT/X1/mid`, `M1.g` of `DUT/M1.g`), and one of `ledare.Terminal`
+  a MOSFET's drain, gate or source inside the block under test by its path,
+  `broken_at = "DUT/M11.g"`, the block's element's name and the instances'
+  inside it joined by a slash, then the device's name and the terminal's, `d`,
+  `g` or `s`, joined by a dot (`DUT/X1/M3.g`), which the runner finds in the
+  block's schematic and refuses before any type runs where the block has no such
+  MOSFET, and after layout where no one node of its net separates its fingers
+  from the rest of the net ([measurement_types.md](measurement_types.md#a-type),
+  "A break"); every role is bound;
 - a quantity is an expression of its field's dimension, a level of its linear
   unit too, which converts as a comparison converts it, `span = q("-20 dBV")`
   for a field in `V`, and never a value in dB for a linear field
@@ -788,6 +790,34 @@ amplifier's common-mode loop at its sense pair's gate:
     per_decade = 20,
 ),
 ```
+
+### A terminal's or a pin's voltage
+
+A probe whose last part is a pin's form reads the voltage where it is named: a
+device's terminal, `DUT/M1.g`, or an instance's pin, `DUT/X1.out`, at any depth,
+`DUT/X1/X3.out`. Before layout it is the net that the terminal or the pin is on,
+through a port to the parent's net, so `DUT/M1.g` reads `inp` where M1's gate is
+on the port `inp`. After layout it is the mean of the voltages where the
+extraction puts it:
+
+- a MOSFET's `d`, `g` or `s`: the mean of its fingers' pins, a gate always its
+  own, and of both channel pins of each finger where its drain and its source
+  are on one net;
+- a PDK resistor's or capacitor's `a` or `b`: the mean of its units' ends, where
+  it is alone of its cell, its nets and its sizes; one that isn't is refused,
+  naming the others, as the extraction doesn't tell their units apart;
+- a PDK diode's diffusion, an N+ diode's cathode `c` and a P+ diode's anode `a`;
+- an instance's pin: the mean over its points, where its parent's extraction
+  puts each of its shapes' corners, of each point's weighted nodes;
+- an element that no layout draws, an ideal one: its net.
+
+A node on the fixture's ground reads 0 V and keeps its weight. A body, a
+MOSFET's `b`, a resistor's `body` and a diode's other side, is refused: the
+substrate or a well, which devices share. The runner refuses what it can't read
+before any type runs. A net named after a pin, `M1.d`, is read as the pin's
+terminal so, M1's drain: to read such a net as a net, give it a name of its own
+([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
+layout and after, `M1.g`.
 
 ## A spec
 

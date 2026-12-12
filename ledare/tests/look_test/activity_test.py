@@ -11,8 +11,10 @@ stored from two of its greatest steps before its last period, in its own
 time; a net inside the block and the currents into the terminals on it, the
 current into a terminal in ngspice's sign; the operating point that a
 stored entry's session kept, its devices by their cards; columns
-computed of a stored entry's transient and of its capture; and a window of
-its capture, which isn't evaluated (step 13)."""
+computed of a stored entry's transient and of its capture; a window of
+its capture, which isn't evaluated (step 13); and the voltage at a device's
+terminal, the net that it is on, of a transient and of a capture
+(proposals/names_and_terminals.md, step 5)."""
 
 import sys
 import unittest
@@ -219,6 +221,26 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual(
             capture["v(DUT/mid)"], DUMPS.plot("plots/2.arrow")["v(DUT/mid)"]
         )
+
+    def test_a_terminal_is_the_net_that_it_is_on(self) -> None:
+        # The voltage at a device's terminal is the net of the metered
+        # testbench that the terminal is on, as its meter joins it there,
+        # to the bit, and of a terminal on the ground 0 V
+        # (proposals/names_and_terminals.md, step 5, "In a look").
+        (row,) = plots_of("terminals")
+        plot = DUMPS.plot(row["file"].strip('"'))
+        self.assertEqual(
+            list(plot),
+            ["time", "v(DUT/mid)", "v(DUT/MNA.d)", "v(DUT/MNB.s)", "v(DUT/MNA.s)"],
+        )
+        self.assertEqual(plot["v(DUT/MNA.d)"], plot["v(DUT/mid)"])
+        self.assertEqual(plot["v(DUT/MNB.s)"], plot["v(DUT/mid)"])
+        self.assertEqual(set(plot["v(DUT/MNA.s)"]), {0.0})
+        (row,) = plots_of("terminals_sit")
+        self.assertEqual(row["role"], '"capture"')
+        capture = DUMPS.plot(row["file"].strip('"'))
+        self.assertEqual(capture["v(DUT/MNA.d)"], capture["v(DUT/mid)"])
+        self.assertEqual(capture["v(DUT/MNA.s)"], [0.0])
 
     def test_a_query_without_where_has_every_condition_of_the_use(self) -> None:
         calls = of("every")

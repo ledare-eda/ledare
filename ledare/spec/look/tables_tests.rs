@@ -375,6 +375,87 @@ fn a_net_that_the_look_saves_is_read_by_its_own_binding() {
     assert_eq!(tail, fifths);
 }
 
+/// The stored plots of one call whose simulation reads the voltage at
+/// `DUT/M1.g` (`Simulation.readings`), a transient of 0 to 4 ns, which the
+/// stages' testing bindings bind to its node `DUT/M1.g.0` and the
+/// testbench's ground, each of weight 1/2: the node each time's fifth.
+fn stored_reading(name: &str) -> (Stored, std::path::PathBuf) {
+    let times = [0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let outs: Vec<f64> = times.iter().map(|time| time / 10.0).collect();
+    let nodes: Vec<f64> = times.iter().map(|time| time / 5.0).collect();
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    let mut planned = simulation(&[tran()], &[]);
+    planned.readings = vec!["DUT/M1.g".to_string()];
+    pool.stage(
+        simulations(&[("t/0/m/0", fixture(), planned)]),
+        vec![Session::of(vec![Plot::real(
+            "tran",
+            &[
+                ("time", &times),
+                ("v(DUT/M1.g.0)", &nodes),
+                ("v(out)", &outs),
+            ],
+        )])],
+    );
+    (
+        Stored {
+            invocations: BTreeMap::new(),
+            stages: pool.stages(),
+            extracted: BTreeMap::new(),
+        },
+        root,
+    )
+}
+
+/// The voltage at a device's terminal that a simulation reads is read by
+/// its reading's binding, the weighted sum of its nodes' vectors, a node of
+/// the testbench's ground 0 V with its weight, a bare term's and a computed
+/// column's alike (proposals/names_and_terminals.md, "In a look").
+#[test]
+fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
+    let root = scratch("read");
+    let found = read_stored(
+        stored_reading("read"),
+        &["v(\"DUT/M1.g\")", "drop := v(\"DUT/M1.g\") - v(\"out\")"],
+        None,
+        false,
+    )
+    .expect("read");
+    assert_eq!(found, [("tran", 5, Some("plots/0.arrow".to_string()))]);
+    // SAFETY: the test's own file, which nothing modifies while it is read.
+    let table = unsafe { Waveforms::open(&root.join("plots/0.arrow")) }.expect("the plot's table");
+    let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["time", "v(DUT/M1.g)", "drop"]);
+    let column = |name: &str| -> Vec<f64> {
+        let index = names.iter().position(|found| *found == name).expect(name);
+        match table.vector(index).expect("its values") {
+            Vectors::Real(series) => series.to_vec(),
+            Vectors::Complex { .. } => panic!("{name} is complex"),
+        }
+    };
+    let times = [0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let read: Vec<f64> = times.iter().map(|time| 0.5 * (time / 5.0)).collect();
+    assert_eq!(column("v(DUT/M1.g)"), read);
+    let drop: Vec<f64> = read
+        .iter()
+        .zip(times)
+        .map(|(read, time)| read - time / 10.0)
+        .collect();
+    assert_eq!(column("drop"), drop);
+    // A terminal that the simulation reads not, of a test's query, is
+    // refused as a net that its type doesn't save is, with what to do.
+    let unread = read_of("unread", false, &["v(\"DUT/M1.g\")"], None, false).unwrap_err();
+    assert!(
+        unread.starts_with(
+            "call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/M1.g): the simulation reads no voltage at 'DUT/M1.g'"
+        ) && unread.ends_with(
+            "; its type probes none; a query that simulates saves it: query the test's measure with simulate"
+        ),
+        "{unread}"
+    );
+}
+
 #[test]
 fn a_window_keeps_the_rows_around_it_of_a_transient() {
     // From the last at or before 1.5 ns to the first at or after 2.5 ns.
@@ -648,6 +729,13 @@ fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT/far)"
     );
+    // The voltage at a device's terminal, which the look's check refuses
+    // first (proposals/names_and_terminals.md, "In a look").
+    let refused = capture_of("bias_terminal", true, &["v(\"DUT/M1.g\")"]).unwrap_err();
+    assert_eq!(
+        refused,
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's"
+    );
 }
 
 /// A row of `devices.arrow`, as a test reads it: its device, card, piece,
@@ -794,13 +882,19 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
 }
 
 /// What an activity's stored entry publishes, `bench/0` of activity
-/// `swing`: the tail, the ground's port of the block, M1's drain both as a
-/// net and as a terminal, and a net that the simulation doesn't save.
+/// `swing`: the tail, the ground's port of the block, M1's drain as a net,
+/// the voltage at its terminal and the current into it, the voltage at its
+/// source, on the ground, and a net that the simulation doesn't save.
 fn activity_entry() -> Entry {
     use entries_rust_proto::ledare::electromigration_entries::{Path, path};
     let net = |path: &str, net: &str| Path {
         path: path.to_string(),
         vector: Some(path::Vector::Net(net.to_string())),
+        ..Default::default()
+    };
+    let reading = |path: &str, net: &str| Path {
+        path: path.to_string(),
+        vector: Some(path::Vector::Reading(net.to_string())),
         ..Default::default()
     };
     Entry {
@@ -816,6 +910,8 @@ fn activity_entry() -> Entry {
                 vector: Some(path::Vector::Source("VMETERED0_d".to_string())),
                 ..Default::default()
             },
+            reading("DUT/M1.d", "DUT.M1.d"),
+            reading("DUT/M1.s", "gnd"),
         ],
         ..Default::default()
     }
@@ -948,9 +1044,9 @@ fn activity_read<T>(
 
 #[test]
 fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
-    // A fixture's net, a net inside the block, M1's drain as a net and as
-    // the current into its terminal, which the word tells apart, and the
-    // ground, which no vector holds, at 0 V.
+    // A fixture's net, a net inside the block, the voltage at M1's drain,
+    // the net that it is on, and the current into it, and the ground, which
+    // no vector holds, at 0 V.
     let columns = [
         "v(\"outp\")",
         "v(\"DUT/tail\")",
@@ -1023,7 +1119,13 @@ fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
 
 #[test]
 fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
-    let columns = ["v(\"DUT/tail\")", "i(\"DUT/M1.d\")", "v(\"DUT/vss\")"];
+    let columns = [
+        "v(\"DUT/tail\")",
+        "i(\"DUT/M1.d\")",
+        "v(\"DUT/vss\")",
+        "v(\"DUT/M1.d\")",
+        "v(\"DUT/M1.s\")",
+    ];
     let (found, directory) =
         activity_read("activity_capture", &columns, |reading, stored, files| {
             reading.capture(stored, files, &mut HashMap::new(), "q", "DUT")
@@ -1039,6 +1141,8 @@ fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
             ("v(DUT/tail)".to_string(), "V".to_string(), 0.5),
             ("i(DUT/M1.d)".to_string(), "A".to_string(), 1e-6),
             ("v(DUT/vss)".to_string(), "V".to_string(), 0.0),
+            ("v(DUT/M1.d)".to_string(), "V".to_string(), 0.9),
+            ("v(DUT/M1.s)".to_string(), "V".to_string(), 0.0),
         ]
     );
     // The metered testbench places the block's devices flat, each by its

@@ -264,9 +264,12 @@ pub enum Binds {
     Net,
     /// An element of the fixture of this kind.
     Element(ElementKind),
-    /// A net inside the block under test, by its path, the block's
-    /// element's name, any instances' inside it and the net's, joined by a
-    /// slash, `DUT/tail`.
+    /// Where a voltage is read inside the block under test, by its path,
+    /// the block's element's name and any instances' inside it, joined by a
+    /// slash, and a net's name, `DUT/tail`, a device's terminal, the
+    /// device's and the terminal's names joined by a dot, `DUT/M1.g`, or an
+    /// instance's pin, `DUT/X1.out` (proposals/names_and_terminals.md, "A
+    /// voltage is read where it is named").
     Probe,
     /// A terminal of a device inside the block under test, by its path, the
     /// block's element's name and its instances', joined by a slash, and the
@@ -292,9 +295,9 @@ impl Role {
             Binds::Element(kind) => {
                 format!("{} of the fixture, by its element's name", kind.what())
             }
-            Binds::Probe => {
-                "a net inside the block under test, by its path, as DUT/tail".to_string()
-            }
+            Binds::Probe => "a net, a device's terminal or an instance's pin inside the block \
+                 under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out"
+                .to_string(),
             Binds::Terminal => "a MOSFET's drain, gate or source inside the block under test, \
                  by its path, as DUT/M11.g"
                 .to_string(),
