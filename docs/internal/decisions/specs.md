@@ -7218,45 +7218,47 @@ a 0 V source, so that the net is the terminal's voltage there
 (proposals/names_and_terminals.md, step 5, "In a look"). A diode's both sides
 are published, and the query's check judges which a reading takes. em_plan's
 tests hold each published reading bound in the stage's index and, simulated, its
-vector the voltage at the terminal's own node. Each such path is a port of the
-block, though, which the check refuses: it walks an activity's paths on the
-schematic strictly, as the pool simulates the schematic-level circuit, so a port
-of the block is the fixture's net, `v("outp")`, as for a test, and the fixture's
-ground is refused, 0 V by definition, as for any query. Its plot is its
-transient's, stored from two of its greatest steps before its last period or
-whole, in the transient's own time, and a window that it doesn't reach is
-refused as a test's is. An activity's call has no figures, as no type extracts
-it, and its status is `measured`; its netlist is `schematic`, whatever the
-target's `postlayout`. `keep_bias_point = True` reads its stored entry's
-session's capture, which every simulation keeps ("A look's query of the bias
-point, ...", above). Where the PDK doesn't list the electromigration check the
-pool is empty, and the look fails to build, as its check, its plan and its
-tables each say (`_electromigration`, ledare/look.bzl). `<name>_plan` reads the
-pool's published entries and its first round's simulations, the round's planning
-action's outputs, which read the layout's circuit of a block with a layout, so
-the plan draws the layout and solves nothing; the check reads neither, and draws
-nothing (`look_draws_nothing_test` of framework_tests/private/looks's
-`heaviest`). A look of activities alone reads the block under test of its spec
-pool before its children's forms are spliced into it, as it reads nothing of the
-spec pool. Its tests: activities_tests.rs and tables_tests.rs of the crate;
-ledare/tests/look_test's `nand2`, of a NAND whose electromigration pool the
-block's sign-off tables build in `//...`, a net inside the block and the
-currents into the terminals on it, a window and the bias point
-(`activity_test`); and framework_tests/private/looks's `heaviest`, leg 6's first
-half, the StrongARM's `positive_at_0_8_of_supply` at ff, whose tables' build,
-with the pool built, ran no `LedareSimulate`, and whose test is `manual`.
-*Rejected:* the conditions and the vectors rebuilt with the pool's planner (a
-look is the framework's, and the planner a PDK toolbox's; #418 made the pool
-publish them); the check holding `where` to the pool's first round (it reads the
-layout's circuit of a block with a layout, and the check draws nothing); a call
-of each stored entry rather than of each condition (`where` chooses conditions,
-and a condition is what sign-off's report names); a `where` resolved with a
-test's supply cap (the use's conditions don't take it, so a `where` of a use's
-supply above the cap would match none); a port of the block admitted as a path
-because the pool publishes it (two spellings of one net, and an activity's paths
-would differ from a test's); an activity's devices joined to the schematic by
-the meters' names (the published message names each meter, not each device's
-card, and a name's form is the planner's).
+vector the voltage at the terminal's own node. Of the paths that it publishes on
+the testbench's ground, the check refuses the block under test's own ports',
+`DUT/vss`: it walks an activity's paths on the schematic strictly, as the pool
+simulates the schematic-level circuit, so a port of the block is the fixture's
+net, `v("outp")`, as for a test, and the fixture's ground is refused, 0 V by
+definition, as for any query. A terminal's or a child's pin's path whose net is
+the testbench's ground, the NAND's `DUT/MNA.s` or Buffer's `DUT/X1.vss`, is no
+port's, and reads 0 V. Its plot is its transient's, stored from two of its
+greatest steps before its last period or whole, in the transient's own time, and
+a window that it doesn't reach is refused as a test's is. An activity's call has
+no figures, as no type extracts it, and its status is `measured`; its netlist is
+`schematic`, whatever the target's `postlayout`. `keep_bias_point = True` reads
+its stored entry's session's capture, which every simulation keeps ("A look's
+query of the bias point, ...", above). Where the PDK doesn't list the
+electromigration check the pool is empty, and the look fails to build, as its
+check, its plan and its tables each say (`_electromigration`, ledare/look.bzl).
+`<name>_plan` reads the pool's published entries and its first round's
+simulations, the round's planning action's outputs, which read the layout's
+circuit of a block with a layout, so the plan draws the layout and solves
+nothing; the check reads neither, and draws nothing (`look_draws_nothing_test`
+of framework_tests/private/looks's `heaviest`). A look of activities alone reads
+the block under test of its spec pool before its children's forms are spliced
+into it, as it reads nothing of the spec pool. Its tests: activities_tests.rs
+and tables_tests.rs of the crate; ledare/tests/look_test's `nand2`, of a NAND
+whose electromigration pool the block's sign-off tables build in `//...`, a net
+inside the block and the currents into the terminals on it, a window and the
+bias point (`activity_test`); and framework_tests/private/looks's `heaviest`,
+leg 6's first half, the StrongARM's `positive_at_0_8_of_supply` at ff, whose
+tables' build, with the pool built, ran no `LedareSimulate`, and whose test is
+`manual`. *Rejected:* the conditions and the vectors rebuilt with the pool's
+planner (a look is the framework's, and the planner a PDK toolbox's; #418 made
+the pool publish them); the check holding `where` to the pool's first round (it
+reads the layout's circuit of a block with a layout, and the check draws
+nothing); a call of each stored entry rather than of each condition (`where`
+chooses conditions, and a condition is what sign-off's report names); a `where`
+resolved with a test's supply cap (the use's conditions don't take it, so a
+`where` of a use's supply above the cap would match none); a port of the block
+admitted as a path because the pool publishes it (two spellings of one net, and
+an activity's paths would differ from a test's); an activity's devices joined to
+the schematic by the meters' names (the published message names each meter, not
+each device's card, and a name's form is the planner's).
 
 ## The runner
 
