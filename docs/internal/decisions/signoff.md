@@ -3061,21 +3061,22 @@ series fold moves; the worst found was 7.5e-5 of the spread, the DAC
 comparator's on sky130A, by hand, and putting each of the diagram parent's
 points' weight on its first node failed 8 of its 50 readings (the first review
 of the step's pull request). The points' file ends in a record of the shapes
-given and the point records written, which Magic writes last; a points' file
-that it can't open, or whose writing or closing fails, is reported and removed,
-and its other files are as they are. The extraction takes a points' file of an
-earlier run out of its working directory before Magic runs, and refuses a layout
-of placed blocks whose points' file is missing or doesn't end in that record of
-the shapes that it gave and the points that the file holds, so that a short
-write, a stale file or a cut-off one can't drop or supply a point. *Rejected:* a
-node added on a resistor at the point's share and left unbound where Magic's
-reduction loses its place (the proposal's first form: on the shipped DAC
-comparator the comparator's `inn`, `inp`, `vdd` and `vss` were unbound on both
-PDKs, by star-mesh transforms and a parallel merge, and on the resistor
-preamplifier's supply parent all six of `vdd`'s points, 2026-12-12); a point
-made a port or a breakpoint (it would change the cuts and the reduction, and a
-port merges with the parent's of its name); snapping a lost place to the nearer
-surviving node (inexact by up to the resistor that it lay on).
+given and the point records written, which Magic writes last; Magic reports a
+points' file that it can't open and leaves that path as it is, and reports and
+removes one whose writing or closing fails, and its other files are as they are.
+The extraction takes a points' file of an earlier run out of its working
+directory before Magic runs, and refuses a layout of placed blocks whose points'
+file is missing or doesn't end in that record of the shapes that it gave and the
+points that the file holds, so that a short write, a stale file or a cut-off one
+can't drop or supply a point. *Rejected:* a node added on a resistor at the
+point's share and left unbound where Magic's reduction loses its place (the
+proposal's first form: on the shipped DAC comparator the comparator's `inn`,
+`inp`, `vdd` and `vss` were unbound on both PDKs, by star-mesh transforms and a
+parallel merge, and on the resistor preamplifier's supply parent all six of
+`vdd`'s points, 2026-12-12); a point made a port or a breakpoint (it would
+change the cuts and the reduction, and a port merges with the parent's of its
+name); snapping a lost place to the nearer surviving node (inexact by up to the
+resistor that it lay on).
 
 **Extracted capacitances are written to six significant digits at least.**
 ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so Magic

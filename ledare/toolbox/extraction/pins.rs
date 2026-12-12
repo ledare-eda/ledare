@@ -187,6 +187,12 @@ pub fn records(text: &str, file: &str, count: usize) -> Result<Records, String> 
              wrote whole"
         ));
     };
+    if !text.ends_with('\n') {
+        return Err(format!(
+            "{file} doesn't end in its last record, `end`, with its newline, as Magic writes \
+             it of a file that it wrote whole"
+        ));
+    }
     if shapes != count || points != found.points.len() {
         return Err(format!(
             "{file} ends in a record of {shapes} shapes and {points} points, where the \

@@ -108,6 +108,8 @@ fn a_points_file_that_magic_didn_t_write_whole_or_of_other_shapes_is_refused() {
     for (text, why) in [
         // Cut off after a whole record, as a short write leaves it.
         (whole.to_string(), "doesn't end in its last record"),
+        // Cut off before the last record's newline.
+        (format!("{whole}end 3 2"), "with its newline"),
         (
             "point \"0\" 1 2 nodes 1 \"a\" 1\nmissing \"2\"\nend 3 1\n".to_string(),
             "shape 1 neither of a point nor missing",

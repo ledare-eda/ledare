@@ -53,9 +53,9 @@ coordinate in a tile one node, and a modelled resistor's head one node.
 
 The points' file is opened once the ordinary outputs are, and ends in a last
 record of the shapes given and the point records written, by which a reader
-knows that it is whole.  A points' file that can't be opened, or whose
-writing or closing fails, is reported and removed, and the extraction goes
-on as without the points, which then aren't written.  Where an ordinary
+knows that it is whole.  A points' file that can't be opened is reported,
+and its path left as it is; one whose writing or closing fails is reported
+and removed.  Either way the extraction goes on as without the points.  Where an ordinary
 output can't be opened, those that are are closed.
 
 The points are written, net by net, once the net's nodes are named, to the
