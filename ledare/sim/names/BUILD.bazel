@@ -44,6 +44,7 @@ rust_library(
         ":label",
         "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
     ],
 )
 

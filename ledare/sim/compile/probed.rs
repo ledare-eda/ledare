@@ -11,11 +11,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use circuit_references::Reference;
 use circuit_rust_proto::ledare::{Module, Package, module};
-
-/// What joins a probe's path's parts, `DUT/X1/mid`: no net's name holds it
-/// (ledare/circuit/names.rs), where a net's name may hold a dot (`R1.b`).
-pub const PATH: char = '/';
 
 /// The net that a probe's path names inside an instance of a testbench
 /// (`probed`), `DUT/X1/mid`: the instances that hold it, outermost first, its
@@ -31,8 +28,9 @@ pub struct Probed {
 /// the node set of any module of cards encountered.
 ///
 /// The walk, step by step: a probe's path is its parts joined by a slash,
-/// `DUT/X1/mid`, its last the net, whose name may hold a dot and never a
-/// slash, and the parts before it instances; a port inside an instance is
+/// `DUT/X1/mid`, split by the references' syntax (`circuit_references`) into
+/// its path, the instances, and its leaf, taken whole: the net, whose name
+/// may hold a dot and never a slash; a port inside an instance is
 /// refused, and in a module of cards (such as an extracted layout) the rest
 /// of the path names the node of its net inside the cards of its instances,
 /// `X<p>` for each, joined by dots (`XX1.mid`).
@@ -48,11 +46,11 @@ where
     let mut module = *modules
         .get(package.top.as_str())
         .ok_or_else(|| format!("the testbench has no top module {:?}", package.top))?;
-    let parts: Vec<&str> = probe.split(PATH).collect();
+    let parts: Vec<&str> = Reference::split(probe).parts();
     let mut path: Vec<String> = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let rest = &parts[index..];
-        let joined = rest.join(&PATH.to_string());
+        let joined = circuit_references::join(rest);
         if !path.is_empty() && module.ports.iter().any(|p| p.name == joined) {
             // ngspice names a port's node as the module's parent does.
             return Err(format!(

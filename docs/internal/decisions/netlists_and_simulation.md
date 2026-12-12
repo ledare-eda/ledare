@@ -379,32 +379,39 @@ re-exports, and the pool gate's `sim_names::probed`, ledare/sim/names/probe.rs,
 of the same words), follows the instances that the path names to the module that
 holds its net; in a module of cards, such as an extracted layout, the rest of
 the path names the node of its flat netlist inside the cards of its instances,
-`XX1.mid` of `X1/mid`. A probe of a net that doesn't exist is an error, not a
-missing vector later, and so is a probe of a port inside an instance (`DUT/y`):
-ngspice has no node of that name, as the port's node is the parent's net. A
-dotted path has no refusal of its own: it holds no slash, so it names a net of
-the testbench, and the checker refuses it as any path that names no net inside
-the block under test, in words that show the form to write. It is the one walk:
-the deck compiler saves a probe's node by it, the runner decodes results and
-builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
-resolves each call's bound `ledare.Probe` roles through it and refuses invalid
-probes in its words before any measurement type runs. A look's save of a net
-inside the block is walked alike, the deck saving it and the index binding it
-apart from the probes (proposals/done/looks.md, step 9; specs.md, "A look's
-query that simulates saves each net inside the block ..."): in a look after
-layout its path may name a node that only the extracted netlist has, a piece of
-a wire such as `DUT/opb.t3`, which the walk of the extracted block's cards finds
-and the walk on the schematic, the look's check's, refuses, so the check leaves
-it to the tables; a bench's probe can't, as its paths are read on both netlists.
-Of a fixture that a look meters (step 15), probes and saves are walked on the
-fixture as it is written, and a node that a meter carries up to the testbench, a
-port of each module on its way, is the testbench's net that it joins, bound
-under the probe's own name ("A look's meter of a device's terminal is a 0 V
-source ...", below). decode_test holds it to the answers of the Python walk that
-it replaced, recorded before step 8 of proposals/done/measurement_api.md deleted
-it, on schematic, nested, dotted, extracted and wrapped probes and each refusal,
-of the paths that a slash joins, and `//framework_tests/private:pool_views_test`
-on real blocks' fixtures, their pools' first-round views and dac_comparator's
+`XX1.mid` of `X1/mid`. Both walks, and the terminal's below, split a path by the
+references' syntax, the crate `circuit_references`
+(ledare/circuit/references.rs; proposals/names_and_terminals.md, step 0): at its
+last slash into its instances and its leaf, which the probe's walk takes whole
+and the terminal's splits at its first dot. The crate stands in ledare/circuit,
+beside the names that it holds a part to and below every reader of a reference,
+sign-off's and the layout's among them, and resolves nothing, so it links no
+circuit message. A probe of a net that doesn't exist is an error, not a missing
+vector later, and so is a probe of a port inside an instance (`DUT/y`): ngspice
+has no node of that name, as the port's node is the parent's net. A dotted path
+has no refusal of its own: it holds no slash, so it names a net of the
+testbench, and the checker refuses it as any path that names no net inside the
+block under test, in words that show the form to write. It is the one walk: the
+deck compiler saves a probe's node by it, the runner decodes results and builds
+each fixture's view (`FixtureView`) by it, and `spec_runner plan` resolves each
+call's bound `ledare.Probe` roles through it and refuses invalid probes in its
+words before any measurement type runs. A look's save of a net inside the block
+is walked alike, the deck saving it and the index binding it apart from the
+probes (proposals/done/looks.md, step 9; specs.md, "A look's query that
+simulates saves each net inside the block ..."): in a look after layout its path
+may name a node that only the extracted netlist has, a piece of a wire such as
+`DUT/opb.t3`, which the walk of the extracted block's cards finds and the walk
+on the schematic, the look's check's, refuses, so the check leaves it to the
+tables; a bench's probe can't, as its paths are read on both netlists. Of a
+fixture that a look meters (step 15), probes and saves are walked on the fixture
+as it is written, and a node that a meter carries up to the testbench, a port of
+each module on its way, is the testbench's net that it joins, bound under the
+probe's own name ("A look's meter of a device's terminal is a 0 V source ...",
+below). decode_test holds it to the answers of the Python walk that it replaced,
+recorded before step 8 of proposals/done/measurement_api.md deleted it, on
+schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
+paths that a slash joins, and `//framework_tests/private:pool_views_test` on
+real blocks' fixtures, their pools' first-round views and dac_comparator's
 generated extractions, direct and wrapped. Sign-off's planners write the paths
 that a DC state's operating point probes with a slash too
 (ledare/signoff/measure/transform.rs, `current_probes`), while the names that
