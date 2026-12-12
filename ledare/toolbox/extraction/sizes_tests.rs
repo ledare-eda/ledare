@@ -4,7 +4,9 @@
 use buffa::MessageField;
 use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::{Card, Device, Parameter, Parasitic, Size, card};
-use pdk_rust_proto::ledare::{CapacitorClass, Pdk, ResistorClass, SpiceGeometry};
+use pdk_rust_proto::ledare::{
+    CapacitorClass, DiodeClass, DiodeSpice, Pdk, ResistorClass, SpiceGeometry,
+};
 
 use super::{sized, unit};
 
@@ -16,10 +18,19 @@ fn geometry(width: &str, length: &str) -> SpiceGeometry {
     }
 }
 
-/// A PDK of a resistor that its cards size, one of a fixed width, and a
-/// capacitor that Magic extracts as a cell of its own.
+/// A PDK of a resistor that its cards size, one of a fixed width, a
+/// capacitor that Magic extracts as a cell of its own, and a diode.
 fn pdk() -> Pdk {
     Pdk {
+        diode_classes: vec![DiodeClass {
+            cell: "diode".to_string(),
+            spice: MessageField::some(DiodeSpice {
+                area: "AREA".to_string(),
+                perimeter: "pj".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
         resistor_classes: vec![
             ResistorClass {
                 cell: "res".to_string(),
@@ -213,5 +224,95 @@ fn a_negative_parameter_gives_no_size_whatever_the_unit() {
     assert_eq!(
         sizes(vec![device("X0", "res", &[("w", "-1"), ("l", "-2")])]),
         vec![("X0".to_string(), None)]
+    );
+}
+
+/// A card's name, the area and the perimeter of its junction, and whether
+/// it has a size too.
+type Given = (String, Option<(i64, i64)>, bool);
+
+/// The junction that `sized` gives each card of `cards`, by its name, on
+/// `pdk()` in the netlists' unit of `length_unit_m` metres, and whether it
+/// gave a size too.
+fn junctions(cards: Vec<Card>, length_unit_m: f64) -> Vec<Given> {
+    let mut extraction = Extraction {
+        cards,
+        ..Default::default()
+    };
+    sized(&mut extraction, &pdk(), length_unit_m).expect("a unit");
+    (extraction.cards.iter())
+        .map(|found| match &found.element {
+            Some(card::Element::Device(device)) => (
+                found.name.clone(),
+                (device.junction.as_option()).map(|j| (j.area_nm2, j.perimeter_nm)),
+                device.size.is_set(),
+            ),
+            _ => (found.name.clone(), None, false),
+        })
+        .collect()
+}
+
+#[test]
+fn a_diode_is_given_its_junction_in_square_nanometres_and_nanometres() {
+    // As SKY130's cards give it once the extraction has divided out
+    // Magic's factors, in micrometres, and as GF180MCU's, in metres: a
+    // junction of 1 by 1 um.
+    assert_eq!(
+        junctions(
+            vec![
+                device(
+                    "X0",
+                    "diode",
+                    &[("perim", "4.0"), ("area", "1.0"), ("pj", "4.0")]
+                ),
+                device(
+                    "X1",
+                    "diode",
+                    &[("area", "0.5"), ("pj", "3"), ("pj", "4.5")]
+                ),
+            ],
+            1e-6
+        ),
+        vec![
+            ("X0".to_string(), Some((1_000_000, 4000)), false),
+            ("X1".to_string(), Some((500_000, 4500)), false),
+        ]
+    );
+    assert_eq!(
+        junctions(
+            vec![device("D0", "diode", &[("pj", "4u"), ("area", "1p")])],
+            1.0
+        ),
+        vec![("D0".to_string(), Some((1_000_000, 4000)), false)]
+    );
+}
+
+#[test]
+fn a_diode_whose_card_gives_no_junction_has_none() {
+    let found = junctions(
+        vec![
+            // No perimeter, no area, an area under a square nanometre, a
+            // perimeter of 0, a word that isn't a number.
+            device("X0", "diode", &[("area", "1")]),
+            device("X1", "diode", &[("pj", "4")]),
+            device("X2", "diode", &[("area", "1e-7"), ("pj", "4")]),
+            device("X3", "diode", &[("area", "1"), ("pj", "0")]),
+            device("X4", "diode", &[("area", "one"), ("pj", "4")]),
+        ],
+        1e-6,
+    );
+    assert!(
+        found
+            .iter()
+            .all(|(_, junction, size)| junction.is_none() && !size),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_passive_has_no_junction() {
+    assert_eq!(
+        junctions(vec![device("X0", "res", &[("w", "1"), ("l", "2")])], 1e-6),
+        vec![("X0".to_string(), None, true)]
     );
 }

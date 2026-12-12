@@ -28,7 +28,9 @@ use std::process::ExitCode;
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{Package, module};
 use compile_rust_proto::ledare::sim as compile;
-use dut_places::{Tree, attach_places, places_proto, units, units_proto};
+use dut_places::{
+    Tree, attach_places, placed_pins_proto, places_proto, pools, pools_proto, units, units_proto,
+};
 #[cfg(test)]
 use dut_records::encode_block_under_test;
 use dut_rust_proto::ledare::dut::{BlockCase, BlockUnderTest};
@@ -630,6 +632,30 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         None => (None, None, None),
     };
 
+    // Of an extracted block, every PDK passive and diode of its schematic by
+    // its key, with the cards of its key, and where each placed block's pin
+    // is in its netlist, which a reading of a terminal or a pin takes
+    // (proposals/names_and_terminals.md, "Whose card a passive's is" and "An
+    // instance's pin"); none of a block that has none, whose annotations are
+    // as they were.
+    let dut_body = &dut_records::top_module(&dut_package)
+        .map_err(Error::new)?
+        .body;
+    let (found_pools, found_pins) = match (&extracted_block, dut_body) {
+        (Some(extracted), Some(module::Body::Cards(cards))) => (
+            pools(
+                cards,
+                &schematic,
+                &pdk,
+                &extracted.sizes,
+                &extracted.junctions,
+            )
+            .map_err(|error| Error::new(error.to_string()))?,
+            placed_pins_proto(&extracted.pins),
+        ),
+        _ => (Vec::new(), Vec::new()),
+    };
+
     let annotated = compile::Annotated {
         module: dut_package.top.clone(),
         places: found_places
@@ -646,12 +672,16 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         } else {
             MessageField::none()
         },
+        pools: pools_proto(&found_pools),
+        pins: found_pins,
         ..Default::default()
     };
     let has_annotation = annotated.places.is_set()
         || annotated.units.is_set()
         || annotated.stress_scale.is_some()
-        || annotated.schematic.is_set();
+        || annotated.schematic.is_set()
+        || !annotated.pools.is_empty()
+        || !annotated.pins.is_empty();
     let fixture = compile::Fixture {
         testbench: MessageField::some(dut_package.clone()),
         annotated: if has_annotation {
