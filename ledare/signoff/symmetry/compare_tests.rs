@@ -224,10 +224,11 @@ fn an_omitted_zero_capacitance_keeps_the_same_comparison_name() {
 /// a pair of sense resistors from the outputs to `cm`, their bodies on
 /// `vss`, which a transistor on the axis also has its source on, 100 and
 /// 120 ohms of substrate away from the two bodies (fd_ota's M15 beside its
-/// sense resistors on gf180mcuD). Each resistor's capacitance to the
-/// substrate is still compared with its image's, here 2 against 3 fF.
+/// sense resistors on gf180mcuD). The capacitances still compare each net's
+/// total to the substrate's with its image's: outn's 3 fF against outp's 2,
+/// where the resistors' `a` ends stand.
 #[test]
-fn a_resistor_s_body_is_left_out_of_the_resistances_and_its_capacitance_compared() {
+fn a_resistor_s_body_is_left_out_of_the_resistances_and_its_nets_capacitances_compared() {
     let resistor = |name: &str, a: &str| Device {
         name: name.into(),
         kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {

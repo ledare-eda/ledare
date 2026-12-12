@@ -973,8 +973,10 @@ gf180mcuD the six stand upright in one row, joined at their tops and bottoms,
 and the units stand two by two above them: 16.9 % less. The symmetry test
 compared the resistance on `vss` to each strip's body with its image's until the
 user's decision of 2026-12-12 left resistors' bodies out, as it leaves MOSFETs'
-bulks, which carry no current but their capacitances'; those capacitances are
-still compared. Magic extracts the substrate under a body as a sheet of the
+bulks, which carry no current but their capacitances'. Those count in the totals
+of their nets' capacitances to the substrate, which the test compares where a
+net's image is another net: the strips' share on `cm`, which is its own image,
+isn't compared. Magic extracts the substrate under a body as a sheet of the
 p-well's resistance, and the gf180mcuD row's outer strips read 174.6 against
 165.2 ohms from the CMFB's tail, beside them on the right, 2.07 of the
 tolerance, unchanged with a tap row above them or with the row at the frame's
@@ -1211,15 +1213,15 @@ its tolerance; at `4 µm` `cmfb` still reads `0.2251` against `0.2126 fF`.
 Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
 
 - `sky130A`: `284.430 × 47.920 µm = 13,629.9 µm²` (`max_area` limit
-  `17,037 µm²`), from `13,238.4 µm²` with one sense strip a side, 3.0 % less
-  (see [The sense resistors' strips](#the-sense-resistors-strips)), and
-  `14,125.7 µm²` before the frames were drawn closer.
+  `17,037 µm²`), 3.0 % more than the `13,238.4 µm²` that it took with one sense
+  strip a side (see [The sense resistors' strips](#the-sense-resistors-strips)),
+  and `14,125.7 µm²` before the frames were drawn closer.
 - `gf180mcuD`: `191.100 × 92.620 µm = 17,699.7 µm²` (`max_area` limit
-  `22,125 µm²`), from `17,429.2 µm²` with one sense strip a side, 1.6 % less,
-  and `20,617.8 µm²` before the frames were drawn closer: each Miller
-  capacitor's two units stand one above the other, so the compensation frame is
-  `19.8 × 66.3 µm` where it was `35.1 × 45.1 µm`, within the height that the
-  output frame sets, and the gaps take `19.3 µm` less.
+  `22,125 µm²`), 1.6 % more than the `17,429.2 µm²` that it took with one sense
+  strip a side, and `20,617.8 µm²` before the frames were drawn closer: each
+  Miller capacitor's two units stand one above the other, so the compensation
+  frame is `19.8 × 66.3 µm` where it was `35.1 × 45.1 µm`, within the height
+  that the output frame sets, and the gaps take `19.3 µm` less.
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), sign-off, and pre-layout

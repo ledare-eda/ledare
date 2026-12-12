@@ -714,8 +714,9 @@ pub fn compare(
     // schematic device's name and terminal, and the node. A resistor's body
     // is left out, as a MOSFET's bulk is: it touches nothing but its
     // capacitances to the substrate, so it carries their charging current
-    // alone, and those capacitances are compared above, each of the
-    // resistor's nets' to the substrate's.
+    // alone. Those count in the totals of the resistor's nets to the
+    // substrate's, which the capacitances above compare where a net's image
+    // is another net, not resistor by resistor.
     let extracted = extracted_terminals(cards, package, cells)?;
     let mut terminals: Vec<(&str, Vec<(Named<'_>, &str)>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();

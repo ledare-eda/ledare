@@ -3854,11 +3854,15 @@ them but what charges their capacitances: a poly resistor's body touches only
 its capacitances to the substrate, so it carries their charging current alone,
 as the matched groups' wiring already takes both, carrying no current by the
 device's kind ("A matched group from moderate up asks for the same wiring,
-..."). Those capacitances are still compared, each of the resistor's nets' to
-the substrate's net with its image's. Resistor bodies were compared until the
-user's decision of 2026-12-12: Magic extracts the substrate as a sheet of the
-p-well's resistance and a resistor's body as a node of its own in it, so the
-resistance from a transistor's source on `vss` to a body depended on where
+..."). What still compares them is the capacitances' comparison, which compares
+extracted totals: each net's capacitance to the substrate's net with its mirror
+image's, where that image is another net. A resistor's capacitance to the
+substrate counts in the totals of the nets that it stands on and isn't compared
+resistor by resistor: fd_ota's sense strips' share on `cm`, which is its own
+image, falls in one total that nothing compares. Resistor bodies were compared
+until the user's decision of 2026-12-12: Magic extracts the substrate as a sheet
+of the p-well's resistance and a resistor's body as a node of its own in it, so
+the resistance from a transistor's source on `vss` to a body depended on where
 Magic's tiles put the body's node and on which neighbouring frame's taps the
 sheet reached, not on any wiring the layout draws. fd_ota's gf180mcuD sense
 resistors, three strips a side in one row, read 174.6 against 165.2 ohms from

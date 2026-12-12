@@ -43,8 +43,8 @@ A pin is compared only on nets whose mirror image is another net: a pin of a
 net on the axis, such as the clock, is on one side, where a parent block
 connects it. The bulk terminals of MOSFETs and the bodies of resistors are
 left out of resistances: no current flows through them but what charges
-their capacitances to the substrate, which each net's capacitance to the
-substrate's net compares. Nets that the mirrored pairs give no mirror image
+their capacitances to the substrate, which count in their nets' capacitances
+to the substrate's net, compared where a net's image is another net. Nets that the mirrored pairs give no mirror image
 are listed, and left out, both their resistances and their capacitances;
 but where a module has symmetric pairs too, those pairs are a symmetry by
 themselves, with the mirrored parts their own mirror images, and such nets
