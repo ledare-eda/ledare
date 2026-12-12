@@ -700,23 +700,53 @@ references' crate is [circuit/references.rs](../../ledare/circuit/references.rs)
 split their paths by it, and nothing else does yet. Each later step moves the
 places below onto the crate's syntax as it changes them.
 
+**The census is the list known at step 0, not a proof that it is whole.** Each
+of steps 1, 2, 3, 5 and 6 begins by rerunning these searches for its own
+surface; the tests that pin a spelling, and fail when the step's writer changes,
+decide what else the step changes; and the step adds to this census each place
+that it finds. A review holds a step to that process. The searches, with `rg`,
+over `ledare/`, `blocks/`, `framework_tests/` and `tools/`, in `*.rs`, `*.py`,
+`*.mjs`, `*.star` and `*.bzl` files and then in the `*.txtpb` goldens and
+exceptions files:
+
+- **a slash**: `join("/")`, `"/".join`, `format!` of `{…}/{…}`, `push('/')`,
+  `split('/')`, `split_once('/')`, `rsplit_once('/')`, `.split("/")`;
+- **a colon**: `format!` of `{…}:{…}`, `push(':')`, `split(':')`,
+  `split_once(':')`, `rsplit_once(':')`, `rfind(':')`, `contains(':')`,
+  `.partition(":")`, f-strings of `{…}:{…}`; in data, `"X…:` items;
+- **a dot or a plus**: `format!` of `{…}.{…}`, `split_once('.')`,
+  `rsplit_once('.')`, `.partition(".")`, `join("+")`, `split('+')`;
+- **a label**: `format_path`, `escape_component`, `label(` and
+  `Identity::voltage` callers, `join(".")` beside a `v(`,
+  `replaceAll("/", ".")`; in data, `v(DUT.`;
+- **the writers' callers**: `signoff_items::device`, `flat_device`,
+  `items.device`, `net_problem`, `nets_problem`, `is_net_name`, `_NET`,
+  `Net::new`.
+
+Each hit is read where it stands: the joins of instances' paths, files, Bazel
+labels, layers, a view's ids and a cell's own names of its pieces keep their
+separators.
+
 ### Who builds or splits a name
 
 | Surface | Files, functions | Step |
 | -- | -- | -- |
 | A net's form | [circuit/names.rs](../../ledare/circuit/names.rs) `is_net_name`, its callers [circuit/validate.rs](../../ledare/circuit/validate.rs) `check_netlist` and [sim/compile/vectors.rs](../../ledare/sim/compile/vectors.rs) `is_node`; validate.py `_NET` (`_check_netlist`); [schematic/words/names.rs](../../ledare/schematic/words/names.rs) `is_net`, `Net::new` (by `schematic/procedural/words.rs` `net_name`); [spec/measurements/measurement_type.py](../../ledare/spec/measurements/measurement_type.py) `_NET_NAME`; [toolbox/ngspice/compile/adapt.rs](../../ledare/toolbox/ngspice/compile/adapt.rs) `is_net_name` (a noise output's); [spec/format/geometry.rs](../../ledare/spec/format/geometry.rs) `validate_fixture_nets` | 1 |
 | A net named by a pin | the drawing: [schematic/geometry/check.rs](../../ledare/schematic/geometry/check.rs) `is_pin_form_net_name`, `resolve_statements` (the first pin in alphabetical order), and the reader's names of an unlabelled net, `schematic/format/read.rs` `label_call`, `wire_call`, `schematic/format/declare.rs` `pins`, `schematic/format/print.rs` `pin_ref`; a script: [schematic/words/parts.rs](../../ledare/schematic/words/parts.rs) `open_pin`, `schematic/procedural/netlist.rs` `connect`, `schematic/procedural/finish.rs` `connections`, [schematic/procedural/checks.rs](../../ledare/schematic/procedural/checks.rs) `check` (`no_connect()`'s net, `XC.outn`) | 1 |
+| The layout's diagnostic of a net that a statement names | [layout/statements/statements.rs](../../ledare/layout/statements/statements.rs) `net_problem` and `nets_problem`, which serve the layout statements and both front ends: `layout/statements/state.rs` (`problem`, `single_cuts_problem`), `statements.rs` itself (`generated_problem`, `block_width_problem_by`), `layout/rows/checking.rs` `unknown_nets`, the procedural layout's `Inputs::net_problem` (`layout/procedural/host.rs`, called by `routing.rs` and `cells.rs`) and `layout/procedural/matched.rs` `matched_nets`, and the Stick front end's `Facts::net_problem` (`layout/stick/frontend/facts.rs`, called by `resolve.rs`). A statement that names the StrongARM's net `M1.d` by another pin on it, `M3.s` ([strongarm.schi](../../blocks/strongarm/strongarm.schi), `wire("M1.d", ["M3.s", "M1.d"])`), is told today that the block has no net `M3.s`; step 1 gives `net_problem` the module's pins, so that it says "`M3.s` is on the net `M1.d`; write `M1.d`" | 1 |
 | Sign-off's items, `X1:M3`, `X1/X3:mid`: writers | [signoff/items.rs](../../ledare/signoff/items.rs) `device`, `flat_device`, and its Python binding (`items_extension.rs` `device`, `items.py`), called by `signoff/symmetry/compare.rs`, `signoff/voltages/devices.rs` (`named`, `local_named`), `signoff/cells/cells.rs`, `signoff/cells/matched.rs` (`item_of` and three more), `signoff/well_bias/well_bias.rs`, `signoff/tap_distance/tap_distance.rs`, `signoff/tap_contacts/tap_contacts.rs`; writers of their own: `signoff/inheritance.rs` `lift_device`, `signoff/cells/cells.rs` (`stated_cut_parts`, `channel_holder`), `signoff/matching/report.rs` `member_name`, `signoff/table/matching.rs` `members_of` | 2 |
 | Sign-off's items: readers | [exceptions/items.rs](../../ledare/exceptions/items.rs) `device_problem`, `node_problem`, `group_problem` and each check's item validator that asks for a colon; `signoff/measure/transform.rs` `inside_of` and `where_of`; `signoff/voltages/voltages_words.rs` `statement`; `signoff/table/symmetry.rs` `flat_forms` (an item to the flat netlist's `XX1.XX3.mid`); `signoff/table/matching.rs` `holder_of`; `signoff/matching/matching_reading.rs`; `signoff/layout_reading.rs` `group_name`; [view/layout/js/focus.mjs](../../ledare/view/layout/js/focus.mjs), which takes `X1:M3` and `X1/M3` alike | 2 |
 | A matched group, `X1:M1/M2` | [signoff/matching/matching_rules.rs](../../ledare/signoff/matching/matching_rules.rs) `group_name`, `normal_name`, and matching_rules.py `group_name`; [circuit/intents.rs](../../ledare/circuit/intents.rs) `placed_groups`; [layout/finish/placed_gates.rs](../../ledare/layout/finish/placed_gates.rs) `record`; [layout/rows/matched.rs](../../ledare/layout/rows/matched.rs) `record`; and, of a group without a path, members joined by `/` in messages: `circuit/validate.rs` `label`, validate.py's `/`-join | 2 |
-| The symmetry test's and the drops' groups, `M1/M2` | [signoff/symmetry/groups.rs](../../ledare/signoff/symmetry/groups.rs) `group_name` and `compare_groups`, which labels each group compared, and mirror_rules.py `group_name`; the sign-off table's validation of a symmetry or drops item, [signoff/table/symmetry.rs](../../ledare/signoff/table/symmetry.rs) `placed_by_members`, which rebuilds the group's spelling from a place's devices joined by `/` and compares it with the report's group, so that a report written `M1+M2` fails it until it joins by the crate's `group` too; a test of the table's validation holds the new spelling | 2 |
+| The symmetry test's and the drops' groups, `M1/M2` | [signoff/symmetry/groups.rs](../../ledare/signoff/symmetry/groups.rs) `group_name` and `compare_groups`, which labels each group compared, and mirror_rules.py `group_name`; the sign-off table's validation of a symmetry or drops item, [signoff/table/symmetry.rs](../../ledare/signoff/table/symmetry.rs) `placed_by_members`, which rebuilds the group's spelling from a place's devices joined by `/` and compares it with the report's group, so that a report written `M1+M2` fails it until it joins by the crate's `group` too; a test of the table's validation holds the new spelling. The words of a card of several devices, `M1+M2.d` ([below](#a-device-that-one-card-may-be)): their writer, [signoff/symmetry/compare.rs](../../ledare/signoff/symmetry/compare.rs) `terminal`, which writes the resistances' comparisons and the coupling placements' quantities ("coupling placement of n to m at M1+M2.d"); their reader, [signoff/table/symmetry.rs](../../ledare/signoff/table/symmetry.rs) `words_of`, which strips one pin from each side of " and ", splits the devices at `+`, and finds each item's flat form by `flat_forms`; and its test in `signoff/table/symmetry_tests.rs`, of a nested pair in parallel, `XX1.XX3.M1a+XX1.XX3.M1b.d`, whose order of devices it holds | 2 |
 | The U-shaped diffusion's items, `M7/MD7`, `vss` | the devices on a U's floor, or its diffusion's nets, joined by `/` in order of their names: the finding's writer, [signoff/u_shaped_diffusion/u_shaped_diffusion.rs](../../ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs) `findings_of`; the exceptions' validator, [exceptions/items.rs](../../ledare/exceptions/items.rs) `u_item`; the table's, [signoff/table/signoff.rs](../../ledare/signoff/table/signoff.rs) `finding_place_problem` (its `u_shaped_diffusion` arm and `members_in_order`); the golden `signoff/u_shaped_diffusion/testdata/u_shaped_diffusion_reports_golden.txtpb`; and [blocks/strongarm](../../blocks/strongarm/strongarm_exceptions.txtpb)'s gf180mcuD items `M7/MD7` and `M8/MD8` (`ledare/tests/thick_oxide_test`'s items name one device each). A set's members are joined by `+` ([Decided](#decided), 3 and 8), `M7+MD7`, nets alike; the writer, both validators, the golden and the exceptions files move together, and the check keeps no spelling of its own. A U holds the block's own shapes alone, as a placed block's are its own layout's (the check's module doc), so no U's devices span placed blocks, and the group's form, `X1/M1+M2`, writes every item | 2 |
 | The layout's diagnostics of a matched group, `M1/M2` | the Stick front end, [layout/stick/frontend/checks.rs](../../ledare/layout/stick/frontend/checks.rs) `group`; the layout model, [layout/model/cuts.rs](../../ledare/layout/model/cuts.rs) `part_refused`; the procedural centroids, `layout/procedural/centroids.rs` `partial`; the Stick expansion, `layout/stick/expansion/symmetry.rs` `check_partial`; the finishing, `layout/draw/finishing_techniques.rs` `unstated_partials`; `layout/statements/statements.rs` `block_same_metal_problem`, `matched_statement_problem`; `layout/rows/centroids.rs` `uncentred`; the lowering's `layout/routing/lowering/passes/keep_off.rs` `own_intent_groups` ("no unrelated conductors over M1/M2"); their goldens, `layout/stick/frontend/check_fixtures_golden.commented.txt` and `layout/procedural/fixtures_golden.commented.txt`, and the messages that their tests state | 2 |
+| The toolbox's checks' items | the checks under `ledare/toolbox/signoff`, each writing a device or a net of a placed block through `signoff_items::device` (`X1:M3`), and a placed block's own item for inheritance through it again of the path below the block's instance: `hot_carriers/hot_carriers.rs` (`mosfets`, the item; `device_findings`, the `instance` and `local_device`, and the aging-critical words `"{item}: {name}"`; `enter`, the items of `AgingCritical` statements), `diode_bias/diode_bias.rs` `findings`, `voltages/voltages.rs` (`findings`, `item`, which writes `"{name}: {quantity}"`, `forward_biased`, `junction_key`), `mos_capacitors/mos_capacitors.rs` `measured_capacitors` (the device and its local name), `resistor_currents/resistor_currents.rs` (`finding`, `state_findings`, `transient_findings`), `device_sizes/device_sizes.rs` `devices`; their goldens, each `ledare/toolbox/signoff/<check>/testdata/*_reports_golden.txtpb`, their fixture programs `*_fixtures.py` and their tests' expected items (`hot_carriers_tests.rs`'s `X1:M1`). [blocks/buffer](../../blocks/buffer/buffer_exceptions.txtpb) waives the hot carriers' `X1:MN: V_DS`. `high_voltage_wells/high_voltage_wells.rs` (`net`, `on_nets`) takes its nets' names from the layout's cell tree, `X1/mid` already (`layout/model/cell_tree_nets.rs`) | 2 |
+| The speed-critical fanout's finding | [toolbox/signoff/speed_critical_fanout/speed_critical_fanout.rs](../../ledare/toolbox/signoff/speed_critical_fanout/speed_critical_fanout.rs) `measured_nets` and `gates`, field by field: `item`, the declaring path and the net joined by `/`, `X1/X3/clk`, the new spelling already; `local_item`, the same below the holder's instance; `net`, the net by the outermost module that has it, through `signoff_items::device`, `X1:clk`; `devices` and `local_devices`, the driven gates through `signoff_items::device`, `X1/X2:M1`. One finding holds both spellings today, which step 2 makes one; its golden `testdata/speed_critical_fanout_reports_golden.txtpb`, its fixtures `speed_critical_fanout_fixtures.py` and the expected names of `speed_critical_fanout_tests.rs` | 2 |
 | A probe's path: walks | `probed` of [sim/compile/probed.rs](../../ledare/sim/compile/probed.rs) (re-exported by `spec/runner/lookup.rs` and `toolbox/ngspice/compile/lib.rs`) and of [sim/names/probe.rs](../../ledare/sim/names/probe.rs), on the crate; [spec/look/look.rs](../../ledare/spec/look/look.rs), which walks a look's saves by `sim_names::probed` | 0 |
 | A probe's path: readers of its form | [spec/format/check.rs](../../ledare/spec/format/check.rs) `role` (`Binds::Probe`: the element and a rest, unsplit), [spec/format/look_check.rs](../../ledare/spec/format/look_check.rs) `query` (a term's element and path; a current's terminal told by a dot in the last part); measurement_type.py `ProbedNet.name` (a path inside the instance, `/`-joined); `spec/look/bias.rs` `captured` (a term split at `/`); `sim/capture.rs` `nested_of` (a card to `X1/MN`); `view/spec/op.rs` `net_key`; sign-off's planners, `signoff/measure/transform.rs` `current_probes` (writes `DUT/X1/mid`) | 5, which turns on a pin's form in a probe and a look's `v` |
 | A terminal's path | `walk_with` of [sim/compile/terminal.rs](../../ledare/sim/compile/terminal.rs), on the crate (a break, `terminal_with`; a meter, `metered_with`; their callers `spec/runner/plan.rs`, `toolbox/ngspice/compile/adapt.rs`, `toolbox/ngspice/compile/meters.rs`); spec/look/look.rs `terminal`, a look's own walk, which splits the pin at the leaf's last dot where `walk_with` splits at the first (the same for every name of the circuit's, as neither part holds a dot); measurement_type.py `Fixture.terminal` (`partition(".")`); spec/format/check.rs `role` (`Binds::Terminal`); `signoff/measure/transform.rs` `metered_paths`, which writes an activity's terminal paths, `DUT/X1/M1.d` | 5 |
 | Places and cards | a finger's device, already a path, `X1/M1`: [spec/dut/places/places.rs](../../ledare/spec/dut/places/places.rs) `finger_name`, `units` (the passives' key, by flat nets of `circuit/net_names.rs`), `toolbox/ngspice/compile/netlister.rs` (`place.device.rsplit_once('/')`), `sim/compile/cut.rs`; a card's name, the deck's own, `spec/look/bias.rs` | 5 and 6; the cards' names stay |
-| A vector's label | [sim/names/label.rs](../../ledare/sim/names/label.rs) `escape_component`, `format_path`, `label`; its callers `sim/names/identity.rs`, `sim/waveforms/write.rs` and `writer_extension.rs` (the Python writer), `sim/waveforms/read.rs` `columns`, `sim/capture.rs`, `spec/runner/stages.rs`, `spec/gate/held.rs` `held_plot`, `toolbox/ngspice/convert/plots.rs`, `toolbox/ngspice/compile/deck_tables.rs`, `view/spec/op.rs`; testing.py `_voltage_key`; [view/spec/js/tab_curve.mjs](../../ledare/view/spec/js/tab_curve.mjs) `spelledOf` and `roleVectors`, which rebuild a probe's label by replacing its `/` with `.` | 3 |
+| A vector's label | [sim/names/label.rs](../../ledare/sim/names/label.rs) `escape_component`, `format_path`, `label`; its callers `sim/names/identity.rs`, `sim/waveforms/write.rs` and `writer_extension.rs` (the Python writer), `sim/waveforms/read.rs` `columns`, `sim/capture.rs`, `spec/runner/stages.rs`, `spec/gate/held.rs` `held_plot`, `toolbox/ngspice/convert/plots.rs`, `toolbox/ngspice/compile/deck_tables.rs`, `view/spec/op.rs`; testing.py `_voltage_key`; [signoff/measure/extract.rs](../../ledare/signoff/measure/extract.rs) `unbound_voltage`, which names a missing vector by joining its path with a literal dot and takes the label's writer instead; [view/spec/js/tab_curve.mjs](../../ledare/view/spec/js/tab_curve.mjs) `spelledOf` and `roleVectors`, which rebuild a probe's label by replacing its `/` with `.` | 3 |
 
 A last search for a `/` join, `join("/")`, `format!("{}/{}")` and their kin,
 under `ledare/layout`, `ledare/signoff`, `ledare/exceptions`, `ledare/view` and
@@ -743,9 +773,24 @@ report's findings' quantities, which no exceptions file names, and no golden
 holds one. With `+` joining a group's members, `M1+M2.d` reads as the group's
 terminal, which the grammar refuses (a member of a group is a device's name). So
 step 2 writes it as words, each device's terminal in the grammar's form:
-"resistance on n1 between M1.d or M2.d and the pin". Kept as it is, it would be
-a text that looks like a reference and isn't one; a name of the pool of its own
-would be a new form for one check's words.
+"resistance on n1 between M1.d or M2.d and the pin".
+
+Step 2 changes the writer, its reader and the reader's test together: `terminal`
+for the resistances' comparisons and the coupling placements' quantities,
+`words_of` in
+[signoff/table/symmetry.rs](../../ledare/signoff/table/symmetry.rs) and its test
+of a nested pair. The writer names each member by its path in the schematic,
+which the walk that gives the card's members has
+(`net_names::walk_schematic_with_paths`), not by rewriting the flat netlist's
+name: `XX1.XX3.M1a` is `X1/X3/M1a`, so the nested pair is "X1/X3/M1a.d or
+X1/X3/M1b.d", written by the crate's `join` and `pin`, and the reader splits at
+" or " and reads each by the crate. The quantities' nets, `XX1.XX3.n` today, are
+a placed block's nets in a sign-off report, so a net has one name there too
+([Decided](#decided), 4): `X1/X3/n`, by the flat net's path, and `flat_forms`,
+which turns an item into the flat netlist's spelling for the reader, goes with
+the flat spelling. Kept as it is, it would be a text that looks like a reference
+and isn't one; a name of the pool of its own would be a new form for one check's
+words.
 
 ### What the tests hold
 
@@ -871,7 +916,10 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    schematic device on each PDK ([Which terminals](#which-terminals)).
 1. **A dotted net name is a pin's, and a net has one name.** A script's net
    argument is held to the drawing's rule. Where a net is asked for, a pin that
-   isn't the one that names the net is refused with the name to write.
+   isn't the one that names the net is refused with the name to write. It begins
+   by rerunning the census's searches for its surface
+   ([The census](#the-census)), and records in the census each place that it
+   adds.
 2. **Sign-off's items.** `X1/M3`, `X1/mid`, `X1/M1+M2`, in the items' crate, the
    exceptions' validator, the checks and sign-off's own readers of an item
    ([transform.rs](../../ledare/signoff/measure/transform.rs), `inside_of`),
@@ -880,10 +928,14 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    sign-off and layout views. An item of the former spelling has no refusal of
    its own: it gets the error of an item of no form, which shows the form to
    write, as a dotted probe does since #410. This repository's exceptions files
-   are rewritten.
+   are rewritten. It begins by rerunning the census's searches for its surface
+   ([The census](#the-census)), and records in the census each place that it
+   adds.
 3. **Vector labels.** The label's writer, the plot format's version, the plots'
    readers, the verification views, the pool gate's listing and the Python
-   writer's tests.
+   writer's tests. It begins by rerunning the census's searches for its surface
+   ([The census](#the-census)), and records in the census each place that it
+   adds.
 4. **The points of each placed block's pin.** The Magic patch, the points in the
    extraction's script, the typed result's record of their weights, and the
    tests: the outputs the same byte for byte with the points and without them,
@@ -910,11 +962,15 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    pin at two levels, one left open and one of two shapes, the resistor preamp's
    supply parent's, held to the weights that step 4 records; a pin whose weights
    reach both the deck's ground and a node of its wiring, the ground's share
-   read as 0 V; a pin with an unbound point, refused.
+   read as 0 V; a pin with an unbound point, refused. It begins by rerunning the census's
+   searches for its surface ([The census](#the-census)), and records in the
+   census each place that it adds.
 6. **A passive's cards by their places.** The drawn cell records each strip's
    and plate's device and place; the extraction keeps a point of each passive;
    the places match by position; a terminal of a passive in a pool is read, and
-   a look's meter takes a passive's terminal after layout.
+   a look's meter takes a passive's terminal after layout. It begins by
+   rerunning the census's searches for its surface ([The census](#the-census)),
+   and records in the census each place that it adds.
 7. **The docs.** Every public guide that a step hasn't already brought along.
    This file moves to `done/`, and the matching test's reading of passives in
    parallel by their places ([Not proposed](#not-proposed)) is brought to the
