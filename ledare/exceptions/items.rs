@@ -30,10 +30,11 @@ const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_P
 
 /// What a parasitic that the symmetry test compares with its mirror image's
 /// is, as its report names it (signoff/symmetry/compare.rs): a capacitance
-/// between two nets; a resistance on a net between two terminals, each the
-/// pin or a device's pin, those of a card that may be several devices
-/// joined by " or "; and, of paths that number differently, their count.
-const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", "capacitance between X1/mid and vss" or "resistance on vss between M1.s or M2.s and the pin (2 paths)""#;
+/// between two nets, or of one, which the report names by the net alone; a
+/// resistance on a net between two terminals, each the pin or a device's
+/// pin, those of a card that may be several devices joined by " or "; and,
+/// of paths that number differently, their count.
+const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", "capacitance between X1/mid", "capacitance between X1/mid and vss" or "resistance on vss between M1.s or M2.s and the pin (2 paths)""#;
 
 /// The substrate's node in a capacitance's words, which the circuit hasn't
 /// and the report names by its own name.
@@ -305,7 +306,7 @@ fn parasitic_item(item: &str) -> Option<Option<String>> {
     let problem = if let Some(nets) = item.strip_prefix("capacitance between ") {
         match nets.split_once(" and ") {
             Some((a, b)) => parasitic_node(a).or_else(|| parasitic_node(b)),
-            None => Some("it names no two nets".to_string()),
+            None => parasitic_node(nets),
         }
     } else {
         let rest = item.strip_prefix("resistance on ")?;

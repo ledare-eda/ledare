@@ -2298,6 +2298,10 @@ fn symmetry_parasitics_are_read_as_references() {
         "capacitance between M1.d and vss",
         "capacitance between X1/X3/n and vss",
         "capacitance between 0 and outn",
+        // A net's capacitance whose pair the report names by the net alone,
+        // as folded_cascode_cut's `p1` and its image `p2`.
+        "capacitance between p1",
+        "capacitance between XC/M1.d",
         "resistance on vss between M1.s and the pin",
         "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin",
         "resistance on x between R1.a or R2.b and the pin (2 paths)",
@@ -2345,7 +2349,10 @@ fn symmetry_parasitics_are_read_as_references() {
             "M1 is no device's pin",
         ),
         ("capacitance between M1+M2 and vss", "M1+M2 is no net"),
-        ("capacitance between vss", "it names no two nets"),
+        (
+            "capacitance between XX1.XX3.p1",
+            "'XX1.XX3.p1' is of no form",
+        ),
         ("resistance on vss", "it names no net and terminals"),
     ] {
         assert_one(
@@ -2402,20 +2409,29 @@ fn the_extraction_refuses_a_parasitic_of_the_former_words() {
         let code = cli::run(&args, &mut stderr);
         (code, String::from_utf8_lossy(&stderr).into_owned())
     };
-    let new = "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin";
-    let out = root.join("new/symmetry.binpb");
-    let (code, stderr) = run(new, &out);
-    assert_eq!(code, 0, "{stderr}");
-    let written =
-        CheckExceptions::decode_from_slice(&fs::read(&out).unwrap()).expect("decode symmetry");
-    assert_eq!(
-        written
-            .items
-            .iter()
-            .map(|it| it.name.as_str())
-            .collect::<Vec<_>>(),
-        [new]
-    );
+    for (k, new) in [
+        "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin",
+        // A net's capacitance that the report names by the net alone, as
+        // folded_cascode_cut's on gf180mcuD.
+        "capacitance between p1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let out = root.join(format!("new{k}/symmetry.binpb"));
+        let (code, stderr) = run(new, &out);
+        assert_eq!(code, 0, "{stderr}");
+        let written =
+            CheckExceptions::decode_from_slice(&fs::read(&out).unwrap()).expect("decode symmetry");
+        assert_eq!(
+            written
+                .items
+                .iter()
+                .map(|it| it.name.as_str())
+                .collect::<Vec<_>>(),
+            [new]
+        );
+    }
     let former = "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin";
     let out = root.join("former/symmetry.binpb");
     let (code, stderr) = run(former, &out);

@@ -133,7 +133,8 @@ message VoltageFinding {
   // "M3: V_GS", "X1/M3: V_GS", "core: supply".
   string item = 1;
   // The device as an item names it, a placed block's by the path of its
-  // instances and ":", "X1/M3", "X1/X3/M3" (voltages.py's `device`), or
+  // instances and the device, "/" between them, "X1/M3", "X1/X3/M3"
+  // (voltages.py's `device`), or
   // the class.
   string device = 2;
   string device_class = 3;

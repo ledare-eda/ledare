@@ -1108,7 +1108,7 @@ Beyond the existing sky130A `voltages` known violation (see
 [The summing nodes' excursion](#the-summing-nodes-excursion)),
 `fd_ota_exceptions.txtpb` records:
 
-- `matching`: `CCa/CCb` `interdigitation` and `end_dummies` (both PDKs; single
+- `matching`: `CCa+CCb` `interdigitation` and `end_dummies` (both PDKs; single
   mirrored row without interdigitation, and a four-sided dummy capacitor ring
   would raise the compensation frame past the input frame's height on both PDKs
   while blocking the plates' bottom legs). `gf180mcuD`'s `10 × 15.1 µm` units
@@ -1325,7 +1325,7 @@ on `sky130A` but failed two post-layout checks:
   failing `phase_margin_at_output_{high,low}` at `[sf, ll, 125 °C, 1.95 V]`.
 
 `fd_ota_top_to_bottom_exceptions.txtpb` mirrors `fd_ota_exceptions.txtpb`'s
-sky130A `voltages` known violation, `CCa/CCb` matching entries (`10 × 15.1 µm`
+sky130A `voltages` known violation, `CCa+CCb` matching entries (`10 × 15.1 µm`
 MP.9 units on gf180mcuD with no `non_minimum_size` decline; `end_dummies` would
 cost about `+35 µm` of width on gf180mcuD and `+36 %` area on sky130A), and
 gf180mcuD `source_tap_distance` decline, adding `M15` beside `M10` under the

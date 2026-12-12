@@ -55,11 +55,11 @@ message MatchingReport {
 
 // A matched group, and its rules as measured.
 message MatchingGroup {
-  // The group's members joined by "/", in the order of their names'
+  // The group's members joined by "+", in the order of their names'
   // letters and numbers ("M9+M10", where MatchGroup.members sorts them as
   // "M10", "M9"); a group of a block placed in the cell has the path of its
-  // instance before them, as Cell.flat gives it, and ":" ("X1/M1+M2",
-  // "X1/X3/M1+M2").
+  // instance before them, as Cell.flat gives it, and "/" ("X1/M1+M2",
+  // "X1/X3/M1+M2"), as a reference names a group.
   string name = 1;
   // The module that declares the group.
   string module = 2;
@@ -95,7 +95,8 @@ message MatchingGroup {
   repeated MatchingWaiver waivers = 9;
   // The group's members, in `name`'s order, each named as the sign-off
   // table's places name a device: "M1", and a member of a block placed in
-  // the cell by its instance's path and ":", "X1/M1", "X1/X3/M1", as
+  // the cell by its instance's path and the member, "/" between them,
+  // "X1/M1", "X1/X3/M1", as
   // `VoltageFinding.device` names one. So that the table places the group's
   // findings on the layout by its members, which nobody reads out of
   // `name` (decisions/signoff.md, "A layout's matched groups are
