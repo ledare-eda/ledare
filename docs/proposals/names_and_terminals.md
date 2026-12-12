@@ -474,17 +474,17 @@ So step 4:
   still remove nodes under it, the diagram parent's `ibias` breakpoint among
   them). Both networks are solved alike: the nodes of one port of the top cell
   held as one node, as the deck has them once Magic has merged a port's nodes of
-  one name (the diagram parent's `vdd` has five); the same currents drawn at
-  each device terminal, where each network has it, which set the net's nodes
-  apart, on a net without a port too (one port of an unloaded net sets every
-  node alike, which any weights would pass); and one datum held at 0 V, a port's
-  node, or on a net without a port a node that the reduction keeps. The readings
-  agree within a tolerance that the step states from the approximate changes
-  below; and each binding by itself: the supply parent's `vdd` stub and its
-  passed-through `ibias`, the diagram parent's `ibias` on a junction that the
-  reduction takes out, a pin of two shapes, and the DAC comparator's mirrored
-  `XP`. The step reports how many nodes a point's weights reach on each parent,
-  which step 5 saves.
+  one name (the diagram parent's `vdd` has six before the merge); the same
+  currents drawn at each device terminal, where each network has it, which set
+  the net's nodes apart, on a net without a port too (one port of an unloaded
+  net sets every node alike, which any weights would pass); and one datum held
+  at 0 V, a port's node, or on a net without a port a node that the reduction
+  keeps. The readings agree within a tolerance that the step states from the
+  approximate changes below; and each binding by itself: the supply parent's
+  `vdd` stub and its passed-through `ibias`, the diagram parent's `ibias` on a
+  junction that the reduction takes out, a pin of two shapes, and the DAC
+  comparator's mirrored `XP`. The step reports how many nodes a point's weights
+  reach on each parent, which step 5 saves.
 
 #### A point's weights
 
