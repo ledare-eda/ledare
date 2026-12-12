@@ -803,14 +803,15 @@ So [places.rs](../../ledare/spec/dut/places/places.rs) needs, for step 5: a
 diode's arm in the key of every PDK device that `units` passes by today
 (`device::Kind::PdkDiode(_) => continue`), not limited to the cells that vary,
 as a diode has no mismatch; its nets in order, a diode's two pins being no two
-ends either way round; and either no size, so that two diodes of one cell on the
-same nets are one key and neither is read, or the size as an area and a
-perimeter, which the extraction's typed result would record for a diode in the
-netlist's units, as it records a passive's width and length, so that a reader
-needn't read the simulator's parameters by `DiodeSpice`'s names. Which of the
-two is the user's to choose. The diode's terminal is then the node of its card
-at the pin's position, the anode first: an N+ diode's `c`, the second, and a P+
-diode's `a`, the first.
+ends either way round; and its size as an area and a perimeter, which the
+extraction's typed result records for a diode in the netlist's units, as it
+records a passive's width and length, so that a reader needn't read the
+simulator's parameters by `DiodeSpice`'s names. The size is in the key as a
+passive's is ([Whose card a passive's is](#whose-card-a-passives-is)): two
+diodes of one cell on the same nets but of two sizes are two keys, and each is
+read; of one size, one key, and neither is. The diode's terminal is then the
+node of its card at the pin's position, the anode first: an N+ diode's `c`, the
+second, and a P+ diode's `a`, the first.
 
 ### One card a unit
 
