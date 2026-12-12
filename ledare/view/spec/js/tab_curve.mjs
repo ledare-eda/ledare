@@ -935,10 +935,17 @@ function roleVectors(instance, analysis) {
 // The mean that `vector` is, in words, where it is a reading's own series in
 // one of `shown`'s analyses (`analysis.r`): `mean of 2 fingers`; else "".
 function meanOf(shown, vector) {
+  const found = readingOf(shown, vector);
+  return found ? found[1] : "";
+}
+
+// The binding of `vector` where it is a reading's own series in one of
+// `shown`'s analyses (`analysis.r`), `[vector, mean, nodes, weights]`, its
+// mean in words empty of one node before layout; else null.
+function readingOf(shown, vector) {
   for (const { analysis } of shown)
-    for (const [read, mean] of analysis.r || [])
-      if (read === vector) return mean;
-  return "";
+    for (const found of analysis.r || []) if (found[0] === vector) return found;
+  return null;
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
@@ -1246,12 +1253,17 @@ function curvesTab(row, pick) {
       }),
     );
   }
-  // A reading's mean is the view's own sum of its nodes' saved curves, each
-  // times its weight in the binding, which the solver saved none of.
+  // A reading's curve is the view's own, by its binding, whatever its mean's
+  // words, which are empty of one node before layout: the sum of its nodes'
+  // saved curves, each times its weight, which the solver saved none of, or
+  // of the ground alone a constant 0 V.
+  const reading = readingOf(shown, chosen);
   const said = [
-    meanOf(shown, chosen)
-      ? "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet."
-      : "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
+    !reading
+      ? "The simulated curve as it was saved. How the line's value is read from it is not shown yet."
+      : reading[2].every((node) => !node)
+        ? "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet."
+        : "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
   ];
   if (note && !budget) said.push(note);
   if (drawnPanels)
