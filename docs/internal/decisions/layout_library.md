@@ -1955,6 +1955,24 @@ refusing a body that isn't the block's ground port (rows' taps, and those of
 blocks placed together, short the substrate just the same, so the check is the
 cell's, on its flattened shapes).
 
+**A row's units turned a quarter keep m1's space between the pads of two nets
+that meet end to end.** Turned a quarter, a unit's heads stand at its ends, and
+the row places it at the strips' space from its neighbour's heads. A head's pad
+on m1 grows past the head to hold a via, and two side by side on a matched head
+(`matched_heads`, as a row of resistors draws its heads), so on gf180mcuD's
+ppolyf_u_1k at 1 um the facing pads of two nets overlapped by 0.26 um and
+shorted (fd_ota's sense strips in `RCa1 | RCb1`, turned 90 and 270, m1a against
+m1b). The drawing moves such a unit right until its pads, grown, keep m1's least
+space from every pad of another net placed before it, by whole pairs of grid
+steps, so that a mirrored row's axis, its strips' middle, stays on grid. Pads of
+one net still meet, as a series pair's ends do, and a row without a turned unit
+is drawn as before. `devices_tests.rs` draws two such units of two nets and of
+one. *Rejected:* growing a turned unit's pads across its strip (it would change
+every matched head already drawn turned, sky130A's sense strips among them);
+refusing such a row (a diagram has no other way to lay a mirrored pair of two
+nets end to end); leaving it to finish (it names the short, but no diagram can
+move the units apart).
+
 **A cell records each MIM capacitor and resistor that it turns a quarter; LVS's
 reference swaps a turned MIM capacitor's width and length, as Magic reads them,
 LVS compares the MIM capacitors' sizes itself, and the extraction that
