@@ -171,7 +171,7 @@ fn connections(name: &str, pins: &[Pin]) -> BTreeMap<String, Connected> {
         .map(|pin| {
             let connected = if !pin.open {
                 Connected::Net(pin.net.clone())
-            } else if pin.net == format!("{name}.{}", pin.pin) {
+            } else if pin.net == circuit_references::pin(name, &pin.pin) {
                 Connected::Open(String::new())
             } else {
                 Connected::Open(pin.net.clone())

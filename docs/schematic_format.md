@@ -284,7 +284,12 @@ schematic(
   first name, all of it before its first `.`, is `x` or `X` and a number without
   a leading zero (`x2`, `X1.y`; `x2a`, `x01` and `xx1` pass): the extraction
   names its devices `X0`, `X1`, ..., and ngspice would read the extracted nodes
-  of the net `x2`, `x2.t0`, ..., as nodes inside the device `X2`.
+  of the net `x2`, `x2.t0`, ..., as nodes inside the device `X2`. A net's name
+  is a letter or `_`, then letters, digits, `_`, `[` and `]`, or the pin that
+  names it: a part, `.` and a pin of it that is on the net and is the first of
+  the net's pins in alphabetical order, `wire("M1.d", ["M3.s", "M1.d"])`. A
+  dotted name of no such pin (`M3.s` there, `a.b`) or of two dots (`a.b.c`) is
+  refused.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
   wire through symbol interiors, no cross-net touches, no loose ends, every pin
   connected, nets' rule) fail the build on violation. Non-fatal style notes
@@ -411,8 +416,9 @@ A pair of nets that `parasitic_symmetry` excludes is a tuple,
 `exclude_capacitances = [("outp", "vdd")]`, and a preset's `without` and
 `electrical` name the group properties by their words, `["end_dummies"]`. An
 intent names parts and nets as the drawing names them, an unlabelled net by its
-first pin, `"M1.d"`. A keyword whose value is its word's default is left out, as
-the formatter leaves it.
+first pin, `"M1.d"`; another pin on that net, `"M3.s"`, is refused with the name
+to write. A keyword whose value is its word's default is left out, as the
+formatter leaves it.
 
 ## What only some variants have
 

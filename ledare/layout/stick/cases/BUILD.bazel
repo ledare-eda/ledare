@@ -530,7 +530,7 @@ py_test(
 # would be refused, a NAND's gate straps, drawn and checked by DRC, and a
 # parent's wire, or a parent's column and the wire that joins the cut, across a
 # subcell's cut, and a subcell's pin of the node that stands alone, an open at
-# `finish`, of nodes named x, x_b and x.b. Medium: its twenty-three draws took
+# `finish`, of nodes named x, x_b and MNA.d. Medium: its twenty-three draws took
 # 5.2 s on gf180mcuD and 3.3 s on sky130A (2026-12-07), and with the NAND's
 # DRC 10.8 s and 10.4 s (2026-12-11, at 4 jobs), as uncontacted_check_test's,
 # which is medium for its runs beside the layout tests; the two PDKs' tests

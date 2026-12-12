@@ -177,7 +177,7 @@ intent_names.schi:28:9: `mirrored` names `M9`, which is no part of the module
 intent_names.schi:29:9: `sensitive` names `q`, which is no net of the module
         sensitive("q"),
         ^^^^^^^^^^^^^^
-intent_names.schi:30:9: `resistance_critical` names `M2.d`, which is no net of the module
+intent_names.schi:30:9: `resistance_critical` names `M2.d`, which is on the net `y`; write `y`
         resistance_critical("M2.d"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:31:9: `dummy_switch` names `M8`, which is no part of the module

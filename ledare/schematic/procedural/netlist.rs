@@ -313,7 +313,10 @@ impl Netlist {
                 Connected::Net(net) => net.clone(),
                 Connected::Open(open) => {
                     let (stated, net) = if open.is_empty() {
-                        ("no_connect()".to_string(), format!("{name}.{pin}"))
+                        (
+                            "no_connect()".to_string(),
+                            circuit_references::pin(name, pin),
+                        )
                     } else {
                         (format!("no_connect(\"{open}\")"), open.clone())
                     };

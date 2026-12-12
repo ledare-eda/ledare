@@ -315,6 +315,13 @@ and an intent call it.
   would read the extracted nodes of a net `x2`, `x2.t0`, ..., as nodes inside
   the device `X2`. The error stands at a port's word or the first pin on the
   net. A part named `X1` leaves a pin open with `no_connect("spare")`.
+- **A net's name with a dot is a pin's:** a part, `.` and a pin of it that is on
+  the net and is the first of the net's pins in alphabetical order, as a drawing
+  names an unlabelled net (`d = "M1.d"` of M1's drain and M3's source together).
+  A dotted name of another pin, of no pin on the net (`"a.b"`) or of two dots
+  (`"a.b.c"`) is refused at the first pin on the net. An intent names a net by
+  that one name: another pin on it is refused with the name to write,
+  "`sensitive` names `M3.s`, which is on the net `M1.d`; write `M1.d`".
 
 A gate left open still fails the floating gates' check.
 

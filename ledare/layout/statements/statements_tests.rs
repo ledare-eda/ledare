@@ -13,7 +13,7 @@
 //! their dimensions and rounding beside their assertions.
 
 use buffa::{EnumValue, Message};
-use circuit_rust_proto::ledare::{Device, Intent, MatchGroup, Netlist};
+use circuit_rust_proto::ledare::{Connection, Device, Instance, Intent, MatchGroup, Netlist};
 use pdk_rust_proto::ledare::Pdk;
 use statements_rust_proto::ledare::Statements;
 
@@ -1313,6 +1313,46 @@ fn a_net_is_the_blocks_or_none() {
     assert_eq!(
         net_problem(&Module::default(), "blk", "a").as_deref(),
         Some("blk has no net 'a'")
+    );
+}
+
+#[test]
+fn a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write() {
+    // A net has one name (decisions/schematics.md, "A net's name is an
+    // identifier or the pin that names it, ..."): a device's terminal or an
+    // instance's port on it, by a pin's form, is refused with its net's
+    // name; a pin that the module hasn't is no net of it.
+    let mut module = block();
+    if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+        netlist.instances.push(Instance {
+            name: "X1".into(),
+            module: "child".into(),
+            connections: vec![Connection {
+                port: "out".into(),
+                net: "b".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    assert_eq!(
+        net_problem(&module, "blk", "M1.g").as_deref(),
+        Some("'M1.g' is on the net 'g'; write 'g'")
+    );
+    assert_eq!(
+        net_problem(&module, "blk", "X1.out").as_deref(),
+        Some("'X1.out' is on the net 'b'; write 'b'")
+    );
+    for none in ["M1.x", "M9.g", "X1.in", "M1.g.h"] {
+        assert_eq!(
+            net_problem(&module, "blk", none),
+            Some(format!("blk has no net '{none}'")),
+            "{none}"
+        );
+    }
+    assert_eq!(
+        nets_problem(&module, "blk", ["a", "M2.d", "zz"]).as_deref(),
+        Some("'M2.d' is on the net 'd'; write 'd'; blk has no net 'zz'")
     );
 }
 

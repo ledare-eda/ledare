@@ -6,8 +6,9 @@
 //! that a drawn schematic's front end is to read, so that a word means one
 //! thing in both (proposals/done/schematic_format.md, "The words, shared"); the
 //! finish reads its group properties' words. It is on the declarations' and
-//! the circuit's protos alone, and Python's formats (`python_format`) for
-//! a refusal's float, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,
+//! the circuit's protos, Python's formats (`python_format`) for a
+//! refusal's float and the references' syntax (`circuit_references`) for a
+//! net named by a pin alone, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,
 //! are each front end's.
 //!
 //! - **The tables:** [`PORT_WORDS`], each port's word with its direction,
@@ -33,7 +34,11 @@
 //!   or isn't positive as read from the parameters ([`Ratio::read`]), a
 //!   `ledare.MosfetSize` as the four sizes ([`MosfetSize`]) and its
 //!   `copies` ([`MosfetSize::copies`]), and a dummy switch's size from its
-//!   switch's ([`dummy_switch_size`]).
+//!   switch's ([`dummy_switch_size`]). Once a module's pins are on their
+//!   nets, a net's one name: a dotted name a pin's, the first of its net's
+//!   ([`dotted_net_problem`]), and a net asked for by another pin on it
+//!   refused with the name to write ([`pin_on_net`],
+//!   [`on_the_net`]).
 //! - **The matches** over the declarations' intents ([`word_of`]) and over
 //!   the devices' kinds ([`DeviceWord::of`]), with an arm for each and no
 //!   `_`, which give each its word: a case or a kind that
@@ -55,6 +60,7 @@ mod groups;
 mod intents;
 mod keywords;
 mod names;
+mod nets;
 mod parts;
 mod ports;
 
@@ -74,6 +80,7 @@ pub use intents::{
 };
 pub use keywords::{DefaultValue, Keyword};
 pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_name};
+pub use nets::{dotted_net_problem, on_the_net, pin_on_net};
 pub use parts::{instance, open_pin, pin};
 pub use ports::{
     BIAS, CLOCK, EDGES, GROUND, INOUT, INP, OUT, PORT_WORDS, PortWord, SUPPLY, edge_named,

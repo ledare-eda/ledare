@@ -504,7 +504,7 @@ String types checked against the block in each variant, from its schematic:
 
 | Type | Is |
 | -- | -- |
-| `Net` | a net of the block's schematic (`"M1.d"` too) |
+| `Net` | a net of the block's schematic by its one name (`"M1.d"` too); another pin on it is refused with the name to write |
 | `Device` | a device of the schematic, or an instance of a block in it |
 | `Pattern` | a row's pattern in `place_rows`'s syntax, whose words are devices |
 

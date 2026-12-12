@@ -119,3 +119,87 @@ fn a_net_that_begins_with_an_extracted_devices_name_fails_where_it_is_first_stat
         outcome(script)
     );
 }
+
+/// An inverter driving a third device's gate, its output on the net `net`,
+/// and `intents`, for the rule of a net's one name.
+fn inverter_on(net: &str, intents: &str) -> String {
+    format!(
+        "ports([inp(\"a\"), out(\"y\"), supply(\"vdd\"), ground(\"vss\")])\n\
+         pmos(\"M1\", \"core\", d = \"{net}\", g = \"a\", s = \"vdd\", b = \"vdd\", w = 1000, l = 280)\n\
+         nmos(\"M2\", \"core\", d = \"{net}\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n\
+         nmos(\"M3\", \"core\", d = \"y\", g = \"{net}\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n\
+         intents([{intents}])\n"
+    )
+}
+
+fn failures(script: &str) -> Vec<String> {
+    outcome(script)
+        .lines()
+        .filter(|line| line.starts_with("test.schi.star"))
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn a_net_named_by_its_first_pin_passes() {
+    let script = inverter_on("M1.d", "sensitive(\"M1.d\")");
+    assert_eq!(
+        failures(&script),
+        Vec::<String>::new(),
+        "{}",
+        outcome(&script)
+    );
+}
+
+#[test]
+fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
+    assert_eq!(
+        failures(&inverter_on("M2.d", "")),
+        [
+            "test.schi.star:2:1: net `M2.d` uses pin-name form, but its alphabetically first pin \
+          is `M1.d`"
+        ]
+    );
+    assert_eq!(
+        failures(&inverter_on("a.b", "")),
+        [
+            "test.schi.star:2:1: net `a.b` uses pin-name form, but that pin is not on the net (its \
+          alphabetically first pin is `M1.d`)"
+        ]
+    );
+    assert_eq!(
+        failures(&inverter_on("a.b.c", "")),
+        [
+            "test.schi.star:2:1: net `a.b.c` has a dot, which a net's name has only as a pin's: a \
+          part, `.` and a pin of it that is on the net and is the first of the net's pins in \
+          alphabetical order, `M1.d`"
+        ]
+    );
+}
+
+#[test]
+fn an_intent_that_names_a_net_by_another_pin_is_told_the_name_to_write() {
+    assert_eq!(
+        failures(&inverter_on(
+            "M1.d",
+            "sensitive(\"M3.g\"), sensitive(\"M3.s\")"
+        )),
+        [
+            "test.schi.star:5:10: `sensitive` names `M3.g`, which is on the net `M1.d`; write \
+             `M1.d`",
+            "test.schi.star:5:29: `sensitive` names `M3.s`, which is on the net `vss`; write \
+             `vss`",
+        ]
+    );
+    assert_eq!(
+        failures(&inverter_on(
+            "out",
+            "sensitive(\"M1.d\"), sensitive(\"zz\")"
+        )),
+        [
+            "test.schi.star:5:10: `sensitive` names `M1.d`, which is on the net `out`; write \
+             `out`",
+            "test.schi.star:5:29: `sensitive` names `zz`, which is no net of the module",
+        ]
+    );
+}
