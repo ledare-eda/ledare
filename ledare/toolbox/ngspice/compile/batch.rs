@@ -525,6 +525,16 @@ pub fn compile_stage(
                 (found, Some(meters))
             };
             validate_kept(&driven_fixture, kept, &process)?;
+            // Its readings, each resolved to the nodes that it reads, which
+            // the deck saves among a look's saves and the index binds
+            // (readings.rs).
+            let readings = sim_compile::readings::resolved(
+                &driven_fixture,
+                meters.as_ref(),
+                &simulation.readings,
+                Some(&process),
+            )?;
+            let saving = sim_compile::readings::saving(&simulation.saves, &readings);
 
             let mut seeds = sim_cfg.seeds()?;
             seeds.sort_unstable();
@@ -534,7 +544,7 @@ pub fn compile_stage(
                 &driven_fixture,
                 &sim_cfg,
                 &simulation.analyses,
-                (&simulation.probes, &simulation.saves),
+                (&simulation.probes, &saving),
                 probe.as_ref(),
                 meters.as_ref(),
                 simulation.device_currents,
@@ -580,6 +590,7 @@ pub fn compile_stage(
                 &simulation,
                 probe.as_ref(),
                 meters.as_ref(),
+                &readings,
                 kept,
                 sim_cfg.gradient.as_ref(),
                 deck_model,

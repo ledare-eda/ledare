@@ -1808,11 +1808,19 @@ pub fn compile_simulation(
         let (found, meters) = metered(&driven_fixture, &simulation.meters)?;
         (found, Some(meters))
     };
+    // Its readings' nodes, saved among a look's saves (readings.rs).
+    let readings = crate::readings::resolved(
+        &driven_fixture,
+        meters.as_ref(),
+        &simulation.readings,
+        Some(pdk),
+    )?;
+    let saving = crate::readings::saving(&simulation.saves, &readings);
     let lowered = lowered_metered(
         &driven_fixture,
         &sim_cfg,
         &simulation.analyses,
-        (&simulation.probes, &simulation.saves),
+        (&simulation.probes, &saving),
         probe.as_ref(),
         meters.as_ref(),
         simulation.device_currents,

@@ -7,7 +7,7 @@ use circuit_rust_proto::ledare::{
 };
 use sim_compile_terminal::Pin;
 
-use super::{Cut, Instead, Refusal, apply, cut};
+use super::{Cut, Instead, Refusal, apply, cut, fingers, reading_fingers};
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
@@ -436,5 +436,66 @@ fn refuses_fingers_that_reach_nothing_else_of_their_net() {
          of g through its wiring, which joins them to nothing else of their net, so that no \
          loop passes them; break instead at M1's drain, whose net a cut splits at d1: it is on \
          the loop through M1, and its fingers meet the rest of their net at that one node"
+    );
+}
+
+/// A reading's fingers (proposals/names_and_terminals.md, "A terminal of
+/// several units"): a gate by its position, a drain by the net of its
+/// finger's channel pin, X2's swapped; and of a device whose drain and
+/// source share a net, both channel pins of every finger, as no finger's
+/// pins tell them apart, where a meter refuses it and a break refuses its
+/// card.
+#[test]
+fn a_readings_fingers_take_both_channel_pins_where_drain_and_source_share_a_net() {
+    let cards = mesh();
+    let module = extracted(cards.clone());
+    assert_eq!(
+        reading_fingers(&module, &schematic(), Some(&PLACES), "M1", 1),
+        Ok(vec![(at(&cards, "X1"), 1), (at(&cards, "X2"), 1)])
+    );
+    assert_eq!(
+        reading_fingers(&module, &schematic(), Some(&PLACES), "M1", 0),
+        Ok(vec![(at(&cards, "X1"), 0), (at(&cards, "X2"), 2)])
+    );
+    // M1 of its drain and its source on `d1`: X1's and X2's channel pins
+    // both on d1's pieces.
+    let mut shared = schematic();
+    let Some(module::Body::Netlist(netlist)) = &mut shared.modules[0].body else {
+        unreachable!("a netlist");
+    };
+    netlist.devices[0] = mosfet("M1", "d1", "g", "d1");
+    let both = vec![
+        finger("X1", ["d1.t1", "g.t1", "d1.t3", "vss"]),
+        finger("X2", ["d1.t4", "g.t2", "d1.t2", "vss"]),
+        finger("X3", ["d2", "g.t5", "vss", "vss"]),
+    ];
+    let module = extracted(both.clone());
+    let pins = Ok(vec![(0, 0), (0, 2), (1, 0), (1, 2)]);
+    assert_eq!(
+        reading_fingers(&module, &shared, Some(&PLACES), "M1", 0),
+        pins
+    );
+    assert_eq!(
+        reading_fingers(&module, &shared, Some(&PLACES), "M1", 2),
+        pins
+    );
+    assert!(
+        fingers(&module, &shared, Some(&PLACES), "M1", 0)
+            .unwrap_err()
+            .contains("drain and source are both on d1")
+    );
+    // A finger of one channel pin on the net, where both are, is refused.
+    let mut half = both;
+    half[1] = finger("X2", ["d2", "g.t2", "d1.t2", "vss"]);
+    assert_eq!(
+        reading_fingers(&extracted(half), &shared, Some(&PLACES), "M1", 0).unwrap_err(),
+        "the place of M1's finger X2 names a card with one of its drain and its source on d1, \
+         where both of M1's are"
+    );
+    // A reading names itself in what the mapping refuses.
+    assert!(
+        reading_fingers(&extracted(mesh()), &schematic(), None, "M1", 1)
+            .unwrap_err()
+            .contains("by which a reading after layout finds the cards")
     );
 }

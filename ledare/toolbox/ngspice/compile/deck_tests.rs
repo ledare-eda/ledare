@@ -1949,6 +1949,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         probes: vec![],
         saves: Vec::new(),
         meters: Vec::new(),
+        readings: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2022,6 +2023,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         probes: vec![],
         saves: Vec::new(),
         meters: Vec::new(),
+        readings: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2265,6 +2267,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         probes: Vec::new(),
         saves: Vec::new(),
         meters: Vec::new(),
+        readings: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3465,6 +3468,65 @@ fn a_looks_saves_follow_the_probes_on_the_save_line() {
     assert!(!changed.is_empty());
 }
 
+/// A simulation's readings (proposals/names_and_terminals.md, step 5) are
+/// resolved on the fixture before layout to the nets that their terminals
+/// and pins are on, through each port to the net that it joins: `RM`'s `b`
+/// on CORE's own `mid`, its `a` on CORE's port `signal`, the testbench's,
+/// and the switch's `b` on `vss`, the testbench's ground, which reads 0 V.
+/// The deck saves a node inside an instance among a look's saves, as a save
+/// of its net is saved, and a net of the testbench's own, which every deck
+/// saves, and the ground, not again: a deck of no readings is the deck that
+/// it was.
+#[test]
+fn a_readings_nodes_are_saved_among_a_looks_saves() {
+    let mut cache = SpiceCache::new();
+    let fixture = nested_fixture();
+    let paths: Vec<String> = ["DUT/CORE/RM.b", "DUT/CORE/RM.a", "DUT/CORE/S1.b"]
+        .map(String::from)
+        .to_vec();
+    let found = crate::readings::resolved(&fixture, None, &paths, None).unwrap();
+    let one = |node: Option<sim_compile_reading::Node>| sim_compile_reading::Reading {
+        terms: vec![sim_compile_reading::Term { node, weight: 1.0 }],
+        mean: String::new(),
+    };
+    let node = |inside: &[&str], name: &str| {
+        Some(sim_compile_reading::Node {
+            inside: inside.iter().map(|part| part.to_string()).collect(),
+            node: name.to_string(),
+        })
+    };
+    assert_eq!(
+        found,
+        vec![
+            one(node(&["DUT", "CORE"], "mid")),
+            one(node(&[], "signal")),
+            one(None),
+        ]
+    );
+    let saving = crate::readings::saving(&[], &found);
+    assert_eq!(saving, ["DUT/CORE/mid"]);
+    let mut deck = |saves: &[String]| {
+        lowered(
+            &fixture,
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            saves,
+            None,
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap()
+        .request
+        .deck
+    };
+    assert_eq!(deck(&saving), deck(&["DUT/CORE/mid".to_string()]));
+    assert_eq!(deck(&crate::readings::saving(&[], &found[1..])), deck(&[]));
+}
+
 /// Each name that a deck gives a source, a device or a node inside
 /// instances is one that the kernel runs: a sweep of a source two instances
 /// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`, in
@@ -3718,6 +3780,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
         probes: Vec::new(),
         saves: Vec::new(),
         meters: Vec::new(),
+        readings: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: Some("DUT/M1.g".to_string()),
