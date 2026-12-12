@@ -761,7 +761,11 @@ write: a script's and a drawing's intents, "`sensitive` names `M3.s`, which is
 on the net `M1.d`; write `M1.d`" (`schematic_words::pin_on_net`, `on_the_net`),
 and every step of a layout that refuses a net through `statements::net_problem`,
 "'M3.s' is on the net 'M1.d'; write 'M1.d'" (routing.md, "A net that the
-schematic hasn't is refused in one wording, ..."). A dot means "terminal of"
+schematic hasn't is refused in one wording, ..."). An exceptions file's item
+that names a net by another of its pins, or a placed block's net by another of
+its names, is refused as stale, as an item that no check finds, without the name
+to write: a check's findings print the one name, and an item is copied from a
+finding, so the hint adds little. A dot means "terminal of"
 (proposals/names_and_terminals.md, "References"), and one net named two ways
 would be two texts where a search, a sign-off item's comparison of strings or a
 reader of a pin's form as a terminal meets one of them. It is a rule of what an
@@ -770,13 +774,16 @@ Ledare's own modules, whose dotted nets no author writes (an extracted block's
 flat `XX1.mid`, the metered testbench's), are as they were, as is Python's
 `Netlist`, which builds testbenches and fixtures. A net named by a pin is
 renamed when an edit gives it an earlier pin, as before; a name of its own is
-the remedy. *Rejected:* one name per file (a file could say `M3.s` where the
-reports say `M1.d`, and a search for the net would miss half of it); the rule in
-validation (it would refuse Ledare's own modules' dotted nets, and a circuit
-holds no place to stand an error at); a check of a name at its call (its pins
-aren't known until the module's are on their nets); any dotted name taken (a
-probe of `M1.d` is to read the terminal, which a net of that name of another pin
-would contradict).
+the remedy. *Rejected:* the exceptions' extraction given each reader's circuit,
+or each check's refusal of a stale item given the circuit, to tell such an item
+the name to write (a circuit wired into the extraction's action or every check's
+reading, which read no schematic, for a hint at a name that the reports print);
+one name per file (a file could say `M3.s` where the reports say `M1.d`, and a
+search for the net would miss half of it); the rule in validation (it would
+refuse Ledare's own modules' dotted nets, and a circuit holds no place to stand
+an error at); a check of a name at its call (its pins aren't known until the
+module's are on their nets); any dotted name taken (a probe of `M1.d` is to read
+the terminal, which a net of that name of another pin would contradict).
 
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
