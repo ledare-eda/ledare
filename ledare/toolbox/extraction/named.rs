@@ -42,6 +42,20 @@ fn network(word: &str) -> Option<&str> {
 /// extraction with labels, or of two that are labelled alike; and what
 /// Python raised of a .ext file's line or a capacitor's card.
 pub fn named_nets(spice: &Spice, ext: &str, named_ext: &str) -> Result<Spice, Raised> {
+    Ok(named_nets_renaming(spice, ext, named_ext)?.0)
+}
+
+/// `named_nets`' netlist, and each node of the netlist that it renames by
+/// its new name (extraction/pins.rs carries a point's weights to it).
+///
+/// # Errors
+///
+/// `named_nets`'.
+pub fn named_nets_renaming(
+    spice: &Spice,
+    ext: &str,
+    named_ext: &str,
+) -> Result<(Spice, HashMap<String, String>), Raised> {
     // `dict(_nodes(ext))`: each name once, in its first place, its last
     // location.
     let mut nets: Vec<(String, [String; 3])> = Vec::new();
@@ -150,9 +164,18 @@ pub fn named_nets(spice: &Spice, ext: &str, named_ext: &str) -> Result<Spice, Ra
         }
         body.push(Item::Card(card));
     }
-    Ok(Spice {
-        pins: spice.pins.iter().map(|pin| rename(pin)).collect(),
-        body,
-        ..spice.clone()
-    })
+    let renaming = (used.iter())
+        .filter_map(|&word| {
+            let name = rename(word);
+            (name != word).then(|| (word.to_string(), name))
+        })
+        .collect();
+    Ok((
+        Spice {
+            pins: spice.pins.iter().map(|pin| rename(pin)).collect(),
+            body,
+            ..spice.clone()
+        },
+        renaming,
+    ))
 }

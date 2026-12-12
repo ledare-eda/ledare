@@ -2887,7 +2887,10 @@ substrate that extraction without resistance leaves out. The original fix
 shortened the inverter's post-layout delay by 7 % on both PDKs and the
 StrongARM's decision time on GF180MCU by 22 %; the former Python correction
 spread coupling over network nodes, moving that decision time by another 0.2 %
-and doubling simulation time.
+and doubling simulation time. The points of placed blocks' pins add no node and
+move no capacitance: where the coupling goes is chosen of the network as Magic
+and the extraction reduce it, with the points or without ("A placed block's pin
+is read at points of its net's network, ...").
 
 On a port-less multi-node resistive net (such as a differential pair's `tail`),
 Magic's `extresist` still lumps all inter-net coupling and floating-fill
@@ -2978,6 +2981,87 @@ end, 2.3 Ω further from the divider's `vin` on sky130A, and fails where a via's
 pad splits the square); correcting the netlist afterwards (as for capacitance,
 above); leaving it (a net's capacitance would depend on where Magic's tiles
 split its pin).
+
+**A placed block's pin is read at points of its net's network, each a weighted
+mean of the netlist's nodes, which the extraction records and the netlist
+doesn't change for.** No extraction kept a node at a placed block's pin: Magic
+makes a node of a net's network where a device's terminal, a contact, a port or
+a junction needs one, a block's pin is no port of the flat copy, and a port
+would be a pin of the extracted subcircuit, merged with the parent's ports of
+its name (proposals/names_and_terminals.md, "An instance's pin"). So each shape
+of each placed block's pin, at every level, where it stands in the top cell's
+frame, mirrored placements too (toolbox/extraction/flat.rs's `placed_pins`), is
+given to Magic as a point (`extresist point`,
+third_party/magic/extresist_points.patch), its conductor the type that Magic
+reads a label on the shape's GDS layer as. In each tile of that conductor that
+the shape covers, at the point of the tile nearest the shape's lower left
+corner, where Magic would put a port's node (`ResAddPortFunc`, with
+extresist_port_in_tile.patch), Magic makes a point that is no breakpoint, so
+that each tile is cut as without it: at a breakpoint, or before a tile's first
+or after its last, which that breakpoint's node takes the area of, it reads that
+node; between two, it reads their nodes at one minus its share of the way and
+its share, as the voltage along the resistor between them is. From the first
+tile cut, each change of the network carries the weights by what it does to
+nodes, whichever of Magic's functions makes it: a node taken out (a dead end, a
+node whose resistors go to one neighbour, two resistors made one in series,
+`ResSimplifyNet`'s fold of small ones in series among them, a star-mesh
+transform) passes its weight to its distinct neighbours in proportion to their
+conductances to it, all of it to one where it has one; a node merged into
+another (`ResMergeNodes`: a resistor of no resistance, `ResScrunchNet`'s fold,
+ports of one name) passes it to the one kept; and resistors made one in
+parallel, a delta-to-wye transform and pruning move none, as the nodes that
+remain keep their voltages. Magic writes each point's nodes and weights to the
+cell's `.res.points` file, made only where points are given, so its `.ext` and
+`.res.ext` files and its netlist are as without them. The extraction finds the
+nodes in Magic's netlist, carries the weights through its own joins of resistors
+under 1 mΩ ("Extraction joins the two nodes of a resistor that Magic leaves
+under 1 mΩ"), a node joined passing its weight to the one kept, and through the
+nets' names, and records each point in its typed result (`Extraction.pins`, by
+the pin's instance path and name), held to weights at least 0 and summing to 1
+within 1e-9 on nodes of the netlist and, where its nets are named as the
+schematic's, of the pin's net (toolbox/extraction/pins.rs). A shape that no tile
+of a net's network holds is its net's node where the net is one node, and else
+unbound, on no conductor of its net, with why; a point that Magic leaves unbound
+otherwise is refused. The reading is a reconstruction from the reduced network:
+what a node put back there with no current of its own, from a device or a
+capacitance, would read. At DC it is the point's voltage in the network as cut
+wherever the changes are exact and move no device's terminal; pruning,
+delta-to-wye, which adds half a milliohm to each arm, and merges, among them
+`ResSimplifyNet`'s small series fold, which can carry a device's terminal, are
+approximate to their own extent. Every extraction's typed result but this
+record, its netlist among it, is the same, byte for byte, with the points and
+without them, so no simulation reruns for them, and a layout that places no
+block gives Magic no point: on 2026-12-12 the 476 typed results that the
+repository's extraction targets write were the same as main's, 348 byte for byte
+and 128 parents' but for this record, whose 1,236 points read at most seven
+nodes each, none unbound. framework_tests/private's extraction_message_test
+holds each block's points to their cards and prints the most nodes that one
+reads, and dac_comparator_pins_test holds the mirrored array's points to the
+drawn one's and each to its net. The resistor preamplifier's layout test holds
+its two parents' bindings, the supply parent's `vdd`, a pin of two shapes whose
+lowest tile is a stub that Magic cuts no resistor of, and its passed-through
+`ibias`, which reads the port alone, and the diagram parent's `ibias`, on a
+junction that the reduction takes out; and, by
+ledare/layout/pin_points_check.py, Magic's files the same without the points,
+and each point's reading of the reduced network against its own node's voltage
+in Magic's network of reference (`extresist reference on`: the tiles as cut, no
+node taken out or merged, each point a node of its own). Both networks are
+solved alike at DC: a port's nodes one node, a resistor of no resistance a join,
+the same currents at each device's terminal and port, and the datum a port's
+node or, of a net of no port, a device's terminal. A reading is held within a
+thousandth of the net's spread of voltages, the pruning's tolerance, plus, as an
+additive bias, half a milliohm on each of three arms of each delta-to-wye
+transform that Magic counts for the net, each carrying at most all the current
+drawn; the worst found was 7.5e-5 of the spread, the DAC comparator's on
+sky130A, by hand. *Rejected:* a node added on a resistor at the point's share
+and left unbound where Magic's reduction loses its place (the proposal's first
+form: on the shipped DAC comparator the comparator's `inn`, `inp`, `vdd` and
+`vss` were unbound on both PDKs, by star-mesh transforms and a parallel merge,
+and on the resistor preamplifier's supply parent all six of `vdd`'s points,
+2026-12-12); a point made a port or a breakpoint (it would change the cuts and
+the reduction, and a port merges with the parent's of its name); snapping a lost
+place to the nearer surviving node (inexact by up to the resistor that it lay
+on).
 
 **Extracted capacitances are written to six significant digits at least.**
 ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so Magic
@@ -3707,8 +3791,12 @@ rarely has the schematic's nets, and its post-layout check fails saying that it
 doesn't pass LVS, as before, rather than with the names. Post-layout results
 stayed the same, to the last digit, for the inverter, the buffer and the
 StrongARM on both PDKs, and a test checks that a layout's net labels change none
-of its resistors and capacitors. *Rejected:* extracting with the labels (above);
-one label per net, at a chosen place (it would still move the networks).
+of its resistors and capacitors. The placed blocks' pins are no labels of the
+copy extracted with resistance either: their points, which Magic carries through
+the networks without changing them, are recorded beside the netlist ("A placed
+block's pin is read at points of its net's network, ..."). *Rejected:*
+extracting with the labels (above); one label per net, at a chosen place (it
+would still move the networks).
 
 **A net without metal is labelled on its diffusion, on the diffusion's drawing
 layer, and the extraction names its node by where it is, as it names every
@@ -3830,10 +3918,13 @@ capacitances, so it is found from the netlist alone; ties within `1e-12`
 relative tolerance break deterministically by lexicographic node name
 (`named.rs`) so tied electrical 1-medians with equal split coupling do not
 depend on floating-point summation order. Elsewhere on the net, the voltage
-differs by the drop across the network's resistors. *Rejected:* the node nearest
-the net's location (it needs the undocumented .res.ext file); a device's
-terminal, such as the first schematic device's drain (the copies of a device
-with multipliers make the choice arbitrary).
+differs by the drop across the network's resistors. A placed block's pin is read
+at its own points, weighted means of the network's nodes, which add no node and
+take no part in choosing the named one ("A placed block's pin is read at points
+of its net's network, ..."). *Rejected:* the node nearest the net's location (it
+needs the undocumented .res.ext file); a device's terminal, such as the first
+schematic device's drain (the copies of a device with multipliers make the
+choice arbitrary).
 
 ## The symmetry test
 

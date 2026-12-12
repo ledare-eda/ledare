@@ -13,7 +13,12 @@ the build drew (a diagram parent each net's only pin, a procedural script
 parent both of each supply's), its `require`s refuse the tail ratio and
 finger counts that it isn't written for and parameters without a vdd width,
 it draws other sizes, and the rows refuse longer bias devices, as the
-written order or the tap distance does.
+written order or the tap distance does. Both parents' extractions put the
+placed preamplifier's pins at points of their networks, each a weighted mean
+of the netlist's nodes: the supply parent's `vdd`, of two shapes and a stub,
+and its passed-through `ibias`, and the diagram parent's `ibias`, on a
+junction that the reduction takes out, each held to Magic's own runs
+(`PinPointsTest`).
 
 What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
@@ -22,14 +27,16 @@ of Ledare that use the diagram are in framework_tests.
         --parent=<rlocation> --supply-parent=<rlocation> --host=<rlocation>
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
-        --draw=<rlocation>
+        --draw=<rlocation> --magic=<rlocation>
 """
 
 from __future__ import annotations
 
 import argparse
 import functools
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -39,7 +46,8 @@ from python.runfiles import runfiles
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import block as block_lib
 from ledare import units
-from ledare.layout import cell_pb2
+from ledare.circuit import extraction_pb2
+from ledare.layout import cell_pb2, extraction_check, gds, pin_points_check
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.drawers import diagram_drawer, script_drawer
@@ -76,6 +84,7 @@ class _Files:
     supply_parent: diagram.Diagram
     host: Path
     programs: diagram.Programs
+    magic: Path
 
 
 def params() -> ResistorPreampParameters:
@@ -418,6 +427,137 @@ class ResistorPreampLayoutTest(unittest.TestCase):
                     )
 
 
+def _diagram_parent() -> Cell:
+    """The diagram parent (resistor_preamp_parent.stk) drawn around the
+    cell that the build drew."""
+    built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
+    children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+    return (
+        diagram_drawer.DiagramLayout(parent, _Files.parent, _Files.programs)
+        .draw(params(), pdk_testing.load(_PDK), children)
+        .cell
+    )
+
+
+def _supply_parent() -> Cell:
+    """The procedural parent (resistor_preamp_supply_parent.stk.star) that
+    joins both pins of each supply, drawn around the cell that the build
+    drew."""
+    built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
+    children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+    return (
+        script_drawer.ScriptLayout(
+            parent, _Files.supply_parent, _Files.host, draw_program=_Files.programs.draw
+        )
+        .draw(params(), pdk_testing.load(_PDK), children)
+        .cell
+    )
+
+
+def _extracted(cell: Cell, name: str) -> tuple[extraction_pb2.Extraction, Path]:
+    """`cell` extracted as its action extracts a layout, in a working
+    directory of its own that the extraction keeps: its typed result, and
+    the working directory."""
+    pdk = pdk_testing.load(_PDK)
+    directory = Path(tempfile.mkdtemp(prefix=name, dir=os.environ.get("TEST_TMPDIR")))
+    path = directory / f"{name}.gds"
+    gds.write(cell, Tech(pdk), path)
+    workdir = directory / "work"
+    written = extraction_check.extract_parasitics(_Files.magic, pdk, path, workdir)
+    return extraction_pb2.Extraction.FromString(written.read_bytes()), workdir
+
+
+def _points(
+    extraction: extraction_pb2.Extraction, pin: str
+) -> list[tuple[int, int, int, dict[str, float]]]:
+    """The points of the placed preamplifier's pin `pin`: each one's shape,
+    its place in nm and the nodes that it reads, by name, with their
+    weights."""
+    (found,) = [p for p in extraction.pins if p.instance == "X" and p.pin == pin]
+    return [
+        (point.shape, point.x_nm, point.y_nm, {n.node: n.weight for n in point.nodes})
+        for point in found.points
+    ]
+
+
+class PinPointsTest(unittest.TestCase):
+    """Where the parents' extractions put the placed preamplifier's pins
+    (decisions/signoff.md, "A placed block's pin is read at points of its
+    net's network, ..."): each pin's points read the parent's nodes, weighted,
+    Magic's files are the same without the points, and each point's reading
+    of the reduced network is its own node's voltage in the network as cut,
+    at DC, within what Magic's approximate changes allow
+    (ledare/layout/pin_points_check.py)."""
+
+    def _held_to_magic(self, workdir: Path) -> None:
+        pdk = pdk_testing.load(_PDK)
+        self.assertEqual(pin_points_check.unchanged(_Files.magic, pdk, workdir), [])
+        reference = pin_points_check.rerun(
+            _Files.magic,
+            pdk,
+            workdir,
+            workdir.parent / "reference",
+            pin_points_check.as_reference,
+        )
+        found = pin_points_check.readings(workdir, reference)
+        (points,) = workdir.glob("*.res.points")
+        given = sum(
+            1 for line in points.read_text().splitlines() if line.startswith("point ")
+        )
+        # Every point is held: each net is driven at two places at least.
+        self.assertEqual(len(found), given)
+        for reading in found:
+            with self.subTest(point=reading.point):
+                self.assertLessEqual(
+                    abs(reading.reduced - reading.reference), reading.tolerance
+                )
+
+    def test_a_supply_parent_reads_its_passed_through_pin_and_a_stub(self) -> None:
+        extraction, workdir = _extracted(_supply_parent(), "supply_parent")
+        # ibias, which the parent passes through as its own pin, reads the
+        # parent's port alone at each of its tiles.
+        ibias = _points(extraction, "ibias")
+        self.assertGreater(len(ibias), 1)
+        self.assertEqual([p[3] for p in ibias], [{"ibias": 1.0}] * len(ibias))
+        # vdd, a pin of two shapes, has points of both, each on vdd's network.
+        vdd = _points(extraction, "vdd")
+        self.assertEqual({p[0] for p in vdd}, {0, 1})
+        for shape in (0, 1):
+            own = sorted((p for p in vdd if p[0] == shape), key=lambda p: p[2])
+            self.assertGreater(len(own), 1)
+            for _, _, _, weights in own:
+                self.assertTrue(
+                    all(n == "vdd" or n.startswith("vdd.") for n in weights)
+                )
+                self.assertAlmostEqual(sum(weights.values()), 1.0, places=9)
+            # The lowest tile is a stub that Magic cuts no resistor of, of one
+            # breakpoint at its top, where the tile above's point is: both
+            # read its node, carried alike through the reduction.
+            self.assertEqual(own[0][3], own[1][3])
+            self.assertGreater(len(own[0][3]), 1)
+        self._held_to_magic(workdir)
+
+    def test_a_diagram_parent_reads_a_junction_that_the_reduction_takes_out(
+        self,
+    ) -> None:
+        extraction, workdir = _extracted(_diagram_parent(), "diagram_parent")
+        # ibias's points lie on the parent's m3 column, one at the junction
+        # of its two tiles, which the reduction takes out in series: each
+        # reads the two nodes that the column's resistor runs between, the
+        # parent's port and a node of its network, at its share.
+        ibias = _points(extraction, "ibias")
+        self.assertEqual(len(ibias), 2)
+        for _, _, _, weights in ibias:
+            self.assertEqual(len(weights), 2)
+            self.assertIn("ibias", weights)
+            self.assertTrue(all(n.startswith("ibias") for n in weights))
+            self.assertTrue(all(0 < w < 1 for w in weights.values()))
+        # The higher one, at the junction, is nearer the far node.
+        low, high = sorted(ibias, key=lambda p: p[2])
+        self.assertGreater(low[3]["ibias"], high[3]["ibias"])
+        self._held_to_magic(workdir)
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--cells", required=True)
@@ -430,6 +570,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--draw", required=True)
+    p.add_argument("--magic", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.cells = _runfile(args.cells)
     _Files.diagram = diagram.Diagram(
@@ -449,6 +590,7 @@ def main(argv: list[str]) -> None:
         script=True,
     )
     _Files.host = _runfile(args.host)
+    _Files.magic = _runfile(args.magic)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),

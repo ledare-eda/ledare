@@ -61,6 +61,8 @@ rust_library(
         "flat_tests.rs",
         "floating.rs",
         "named.rs",
+        "pins.rs",
+        "pins_tests.rs",
         "python_cases_tests.rs",
         "readers.rs",
         "regions.rs",

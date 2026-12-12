@@ -4489,6 +4489,30 @@ rust_test(
     ],
 )
 
+# Where dac_comparator's extraction puts the pins of the blocks that it
+# places, on both PDKs: the arrays' pins read their nets' nodes, XP's points
+# are XN's mirrored, and the comparator's inputs read the arrays' tops'
+# networks (decisions/signoff.md, "A placed block's pin is read at points of
+# its net's network, ..."). Small: it reads two typed results.
+py_test(
+    name = "dac_comparator_pins_test",
+    size = "small",
+    srcs = ["dac_comparator_pins_test.py"],
+    data = [
+        "//blocks/dac_comparator:dac_comparator_gf180mcuD_extraction_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_sky130A_extraction_for_framework_tests",
+    ],
+    env = {
+        "DAC_COMPARATOR_GF180MCUD_EXTRACTION": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_extraction_for_framework_tests)",
+        "DAC_COMPARATOR_SKY130A_EXTRACTION": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_extraction_for_framework_tests)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:extraction_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The views of nine real pools' first rounds, and the probe walk on their
 # fixtures and on dac_comparator's generated extractions, held to what
 # ledare/sim/simulator.py's walk answered on main, recorded there before step

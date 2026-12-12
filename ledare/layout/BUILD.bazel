@@ -1555,6 +1555,24 @@ py_library(
     ],
 )
 
+# The checks of the points of placed blocks' pins that an extraction
+# records, against Magic's own runs of the flat copy that the extraction's
+# working directory keeps: its files the same without the points, and each
+# point's reading of the reduced network held to its own node's voltage in
+# the network of reference, at DC (decisions/signoff.md, "A placed block's
+# pin is read at points of its net's network, ..."). Test-only, as
+# extraction_check is.
+py_library(
+    name = "pin_points_check",
+    testonly = True,
+    srcs = ["pin_points_check.py"],
+    deps = [
+        ":magic_testing",
+        "//ledare/pdk",
+        "@pypi//numpy",
+    ],
+)
+
 py_library(
     name = "verified",
     testonly = True,

@@ -649,6 +649,169 @@ fn pin_shapes(cell: &Cell, pin_layers: &HashSet<Layer>) -> HashSet<usize> {
     found
 }
 
+/// The shapes of `cell`'s pins, as `pin_shapes` finds them, each by its
+/// index with the name of the pin whose label it holds, in the cell's order;
+/// refused where one holds the labels of two pins.
+fn named_pin_shapes<'a>(
+    cell: &'a Cell,
+    pin_layers: &HashSet<Layer>,
+) -> Result<Vec<(usize, &'a str)>, Failure> {
+    let mut found = Vec::new();
+    let mut shapes: Vec<usize> = pin_shapes(cell, pin_layers).into_iter().collect();
+    shapes.sort_unstable();
+    for k in shapes {
+        let polygon = &cell.polygons[k];
+        let xs = polygon.points.iter().map(|p| p.0);
+        let ys = polygon.points.iter().map(|p| p.1);
+        let x0 = xs.clone().fold(f64::INFINITY, f64::min);
+        let x1 = xs.fold(f64::NEG_INFINITY, f64::max);
+        let y0 = ys.clone().fold(f64::INFINITY, f64::min);
+        let y1 = ys.fold(f64::NEG_INFINITY, f64::max);
+        let names: std::collections::BTreeSet<&str> = (cell.labels.iter())
+            .filter(|label| {
+                let (x, y) = label.origin;
+                label.pin()
+                    && label.layer == polygon.layer
+                    && x0 <= x
+                    && x <= x1
+                    && y0 <= y
+                    && y <= y1
+            })
+            .map(|label| label.text.as_str())
+            .collect();
+        let mut names = names.into_iter();
+        let (Some(name), None) = (names.next(), names.next()) else {
+            return Err(refused(format!(
+                "{} has a pin's shape on {}/{} that holds the labels of two pins, which the \
+                 extraction can't tell the pin of",
+                cell.name, polygon.layer, polygon.datatype
+            )));
+        };
+        found.push((k, name));
+    }
+    Ok(found)
+}
+
+/// A shape of a pin of a block that a layout places, at any depth, as it
+/// stands in the top cell's frame (`placed_pins`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedPin {
+    /// The instances on the way down to the block, outermost first, each
+    /// by the name that its placement gives (GDS property 61).
+    pub path: Vec<String>,
+    /// The pin's name, its label's.
+    pub pin: String,
+    /// Which of the pin's shapes it is, in the order of the block's cell.
+    pub shape: u32,
+    /// Its GDS layer and datatype.
+    pub layer: Layer,
+    /// Its box in the top cell's frame, in database units: its lower left
+    /// and upper right corners.
+    pub rect: (i64, i64, i64, i64),
+}
+
+/// The shapes of the pins of the blocks that the GDS `bytes`, `gds`,
+/// places, at any depth, on `pin_layers`, as `pin_shapes` finds a cell's,
+/// each where it stands in the top cell's frame as the flat copy writes a
+/// polygon (`flat`): of each placement that names its instance, its cell's
+/// pins' shapes in their order, then those of its own placements, a
+/// placement that names none passed by with what it places, as `inside`
+/// walks them. A stack of its own.
+///
+/// # Errors
+///
+/// The flattening's refusals of the GDS (`flat`); and a placement that
+/// names its instance and places an array, whose places' pins one name
+/// can't tell apart, or a pin's shape that holds the labels of two pins.
+pub fn placed_pins(
+    bytes: &[u8],
+    gds: &str,
+    pin_layers: &HashSet<Layer>,
+) -> Result<Vec<PlacedPin>, Failure> {
+    let library = gds::read(bytes).map_err(|error| refused(format!("{gds}: {error}")))?;
+    nanometre_units(&library, gds).map_err(refused)?;
+    let (user, metres) = (
+        real(library.units.user_units_per_database_unit),
+        real(library.units.metres_per_database_unit),
+    );
+    let (factor, unit, precision) = (user, metres / user, metres);
+    let scaling = unit / precision;
+    let cells = cells(&library, factor)?;
+    let tops: Vec<usize> = {
+        let placed: HashSet<usize> = (cells.iter())
+            .flat_map(|cell| cell.placements.iter().map(|p| p.child))
+            .collect();
+        (0..cells.len()).filter(|k| !placed.contains(k)).collect()
+    };
+    let [top] = tops[..] else {
+        return Err(Failure::Tool(format!(
+            "{gds} must have one top cell, not {}",
+            tops.len()
+        )));
+    };
+    walked(&cells, top)?;
+    let mut found = Vec::new();
+    // Each cell on the way down and the next of its placements; and the
+    // placements and names on the way.
+    let mut way: Vec<(usize, usize)> = vec![(top, 0)];
+    let mut placements: Vec<&Placement> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    while let Some((cell, next)) = way.last_mut() {
+        let Some(placement) = cells[*cell].placements.get(*next) else {
+            way.pop();
+            placements.pop();
+            names.pop();
+            continue;
+        };
+        *next += 1;
+        let Some(name) = property(&placement.properties, INSTANCE_NAME_PROPERTY) else {
+            continue;
+        };
+        if placement.lattice.count() != 1 {
+            return Err(refused(format!(
+                "{} places {} as an array of {} named {name}, whose places' pins one name \
+                 can't tell apart",
+                cells[*cell].name,
+                cells[placement.child].name,
+                placement.lattice.count()
+            )));
+        }
+        placements.push(placement);
+        names.push(name.to_string());
+        let child = &cells[placement.child];
+        let mut shapes: HashMap<&str, u32> = HashMap::new();
+        for (k, pin) in named_pin_shapes(child, pin_layers)? {
+            let polygon = &child.polygons[k];
+            let mut points = polygon.points.clone();
+            for placement in placements.iter().rev() {
+                points = placement.place(&points, 0);
+            }
+            let written = (points.iter())
+                .map(|&p| point(p, scaling))
+                .collect::<Result<Vec<Point>, Failure>>()?;
+            let xs = written.iter().map(|p| i64::from(p.x));
+            let ys = written.iter().map(|p| i64::from(p.y));
+            let rect = (
+                xs.clone().min().unwrap_or_default(),
+                ys.clone().min().unwrap_or_default(),
+                xs.max().unwrap_or_default(),
+                ys.max().unwrap_or_default(),
+            );
+            let index = shapes.entry(pin).or_insert(0);
+            found.push(PlacedPin {
+                path: names.clone(),
+                pin: pin.to_string(),
+                shape: *index,
+                layer: (polygon.layer, polygon.datatype),
+                rect,
+            });
+            *index += 1;
+        }
+        way.push((placement.child, 0));
+    }
+    Ok(found)
+}
+
 /// Of each cell of `order`, children first, whether a polygon stands under
 /// it, its own or a placed cell's.
 fn filled(cells: &[Cell], order: &[usize]) -> Vec<bool> {

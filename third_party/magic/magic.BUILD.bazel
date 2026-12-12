@@ -466,6 +466,7 @@ cc_library(
         "resis/ResMain.c",
         "resis/ResMakeRes.c",
         "resis/ResMerge.c",
+        "resis/ResPoints.c",
         "resis/ResPrint.c",
         "resis/ResReadExt.c",
         "resis/ResRex.c",

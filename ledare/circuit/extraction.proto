@@ -68,6 +68,14 @@ message Extraction {
   // had it.
   Text text = 9;
 
+  // Where each pin of each block that the layout places, at any depth, is
+  // in the netlist: points of the parent's resistor networks, each reading a
+  // weighted mean of the voltages of the netlist's nodes, in the order in
+  // which the layout places the blocks (decisions/signoff.md, "A placed
+  // block's pin is read at points of its net's network, ..."). The text
+  // doesn't hold it. Empty of a layout that places no block.
+  repeated Pin pins = 10;
+
   // A card of the subcircuit: a device, a parasitic resistor or capacitor,
   // or a comment line between cards.
   message Card {
@@ -153,6 +161,51 @@ message Extraction {
     // The most that the estimate adds to a terminal, at the PDK's diffusion
     // sheet resistance.
     double ohms = 3;
+  }
+
+  // A pin of a block that the layout places.
+  message Pin {
+    // The block's instance path, outermost first, its instances' names
+    // with `/` between, as the schematic names them: `X1`, `X1/X3`.
+    string instance = 1;
+
+    // The pin's name, a port of the block.
+    string pin = 2;
+
+    // Its points: of each of its shapes in the order of the block's cell,
+    // a point in each tile of the shape's conductor that the shape covers
+    // in Magic's resistance extraction, in Magic's order.
+    repeated PinPoint points = 3;
+  }
+
+  // A point of a pin's shape, where Magic would put a node of a port of the
+  // shape in one of its tiles: the point of the tile nearest the shape's
+  // lower left corner (third_party/magic/extresist_points.patch).
+  message PinPoint {
+    // Which of the pin's shapes it is of, in the order of the block's
+    // cell.
+    uint32 shape = 1;
+
+    // Where it is, in nm, in the top cell's frame; of a shape on no
+    // conductor of its net, the shape's lower left corner.
+    int64 x_nm = 2;
+    int64 y_nm = 3;
+
+    // The netlist's nodes whose voltages it reads, each by its name with
+    // its weight, in the order of their names: the weights at least 0 and
+    // summing to 1, on nodes of the pin's net. None of a point that is
+    // unbound.
+    repeated NodeWeight nodes = 4;
+
+    // Why it reads no node, a point on no conductor of its net; empty of a
+    // point that reads nodes.
+    string unbound = 5;
+  }
+
+  // A node that a point reads, and its weight.
+  message NodeWeight {
+    string node = 1;
+    double weight = 2;
   }
 
   message OwnFill {

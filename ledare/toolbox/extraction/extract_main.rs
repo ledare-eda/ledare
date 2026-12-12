@@ -414,6 +414,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     // its parameters in the netlists' unit of length, and which its text
     // doesn't hold.
     extraction::sizes::sized(&mut message, &pdk, cards.length_unit_m).map_err(refused)?;
+    // Where each placed block's pin is in the netlist, which its text
+    // doesn't hold.
+    message.pins = extracted.pins;
     extract::connected(&extracted.spice, &gds, &extracted.netlist)
         .map_err(|stop| logged(stop, &place))?;
     let written = path("extraction").expect("required");

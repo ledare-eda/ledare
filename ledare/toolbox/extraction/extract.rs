@@ -31,7 +31,7 @@ use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
 
-use crate::{coupling_center, diffusions, flat, floating, named, readers, small_resistors};
+use crate::{coupling_center, diffusions, flat, floating, named, pins, readers, small_resistors};
 
 /// Why the extraction failed: a tool, eda.py's ToolError, or what Python
 /// raised, the class by its traceback's name.
@@ -124,13 +124,15 @@ pub struct Found {
 }
 
 /// What the extraction found: Magic's netlist, parsed, named and given its
-/// diffusions, and what else it found; and where Magic wrote its netlist in
-/// the working directory, which the text written of the extraction's
-/// message replaces.
+/// diffusions, and what else it found; where Magic wrote its netlist in the
+/// working directory, which the text written of the extraction's message
+/// replaces; and where each placed block's pin is in the netlist (pins.rs),
+/// which the message records and its text doesn't hold.
 pub struct Extracted {
     pub spice: Spice,
     pub found: Found,
     pub netlist: PathBuf,
+    pub pins: Vec<extraction_rust_proto::ledare::extraction::Pin>,
 }
 
 /// `path` for diagnostics, replacing non-UTF-8 bytes with U+FFFD.
@@ -165,9 +167,14 @@ fn heads(pdk: &Pdk) -> Result<Vec<u8>, Stop> {
 }
 
 /// The script that extracts the flat layout `flat` with its parasitics and
-/// its resistance, the resistors' `heads`, its netlist written to
-/// `netlist`.
-fn parasitics_script(heads: &[u8], flat: &Path, netlist: &Path) -> Result<Vec<u8>, Stop> {
+/// its resistance, the resistors' `heads`, the placed blocks' pins' points
+/// (`points`, pins.rs's `script`), its netlist written to `netlist`.
+fn parasitics_script(
+    heads: &[u8],
+    points: &[u8],
+    flat: &Path,
+    netlist: &Path,
+) -> Result<Vec<u8>, Stop> {
     use std::os::unix::ffi::OsStrExt;
     let loaded = eda::load_top_cell(flat).map_err(value_error)?;
     let out = tcl(netlist.as_os_str().as_bytes())?;
@@ -200,6 +207,10 @@ extresist minres 1
 # which their nets' networks then leave out (Magic is patched for this).
 ",
         heads,
+        // The placed blocks' pins' points, which Magic carries through the
+        // networks without changing them (Magic is patched for this), none
+        // of a layout that places no block.
+        points,
         // `ext2spice scale off`: write physical units rather than Magic's
         // internal units with a global `.option scale` (which would otherwise
         // rescale every other device, e.g. on GF180MCU).
@@ -530,13 +541,13 @@ pub fn extract_parasitics(
     let workdir = &eda::absolute(workdir);
     let gds_hash = sha256(gds)?;
     let netlist = workdir.join("extracted.spice");
-    // The heads' Tcl first, then the flat copy, as Python evaluated them.
+    // The heads' Tcl first, then the flat copy, as Python evaluated them;
+    // then the placed blocks' pins' shapes, of the GDS that the copy read.
     let heads = heads(pdk)?;
-    let script = parasitics_script(
-        &heads,
-        &flattened(gds, workdir, false, pdk, None)?,
-        &netlist,
-    )?;
+    let flat_copy = flattened(gds, workdir, false, pdk, None)?;
+    let gds_bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
+    let shapes = flat::placed_pins(&gds_bytes, &named(gds), &flat::pin_layers(pdk))?;
+    let script = parasitics_script(&heads, &pins::script(&shapes), &flat_copy, &netlist)?;
     let lines = eda::run_magic(
         &tools.magic,
         &tools.runfiles,
@@ -605,6 +616,19 @@ pub fn extract_parasitics(
     if res_scale != ext_scale {
         return Err(unlike(&res_ext));
     }
+    // Where Magic put the placed blocks' pins' points, by its netlist's
+    // nodes.
+    let refused = |words: String| Stop::Raised("refused".to_string(), words);
+    let mut placed = pins::Records::default();
+    if !shapes.is_empty() {
+        let points_path = workdir.join(format!("{cell}.res.points"));
+        if !points_path.exists() {
+            return Err(not_extracted(&workdir.join("magic.log")));
+        }
+        let read = pins::records(&text(&points_path)?, &named(&points_path), shapes.len())
+            .map_err(refused)?;
+        placed = pins::in_netlist(read, &spice).map_err(refused)?;
+    }
     let found = readers::points(&spice, &res_ext_text, scale)?;
     let plates = readers::plate_points(&spice, &ext, &res_ext_text, scale, pdk, cards)?;
     if let Some(words) = readers::check_plates(&spice, &plates, &schematic.turned, pdk)? {
@@ -638,12 +662,14 @@ pub fn extract_parasitics(
     // each one's two nodes joined, after the readers above, which match
     // Magic's names in its own files: the transistors' points and the
     // plates'.
-    let spice = small_resistors::fold(&spice).map_err(|words| {
+    let (spice, joins) = small_resistors::fold_joined(&spice).map_err(|words| {
         Stop::Tool(format!(
             "magic's netlist of {} has a resistor that the extraction can't take out: {words}",
             named(gds)
         ))
     })?;
+    // A point's weight of a node joined into another is that one's.
+    let placed = pins::renamed(placed, &joins);
     // The squares of the block's own fill, each a conductor that joins no
     // net, taken out; but the substrate, which only capacitors touch where
     // no pin is on it. Centre coupling on port-less resistive nets first so
@@ -660,16 +686,19 @@ pub fn extract_parasitics(
     {
         return Err(unlike(&named_ext));
     }
-    let checked = named::named_nets(&spice, &ext, &named_text).and_then(|renamed| {
-        spice = renamed;
-        match schematic.package {
-            Some(package) => {
-                let cards: Vec<_> = spice.cards().collect();
-                net_names::check(&cards, package, &extracted_cells(pdk), &schematic.dummies)
+    let mut renaming = HashMap::new();
+    let checked =
+        named::named_nets_renaming(&spice, &ext, &named_text).and_then(|(renamed, by)| {
+            spice = renamed;
+            renaming = by;
+            match schematic.package {
+                Some(package) => {
+                    let cards: Vec<_> = spice.cards().collect();
+                    net_names::check(&cards, package, &extracted_cells(pdk), &schematic.dummies)
+                }
+                None => Ok(()),
             }
-            None => Ok(()),
-        }
-    });
+        });
     match checked {
         Ok(()) => {}
         Err(raised) if raised.class == NAMES_ERROR => {
@@ -677,6 +706,7 @@ pub fn extract_parasitics(
         }
         Err(raised) => return Err(Stop::from(raised)),
     }
+    let placed = pins::renamed(placed, &renaming);
     let spice = intended(&spice, pdk, &plates, &schematic.turned)?;
     // Each transistor's diffusion, of the flat layout that Magic extracted.
     let flat_path = workdir.join("flat.gds");
@@ -699,6 +729,15 @@ pub fn extract_parasitics(
     let stated = stated_exclusions(&bytes, pdk)?;
     let squares = u64::try_from(taken.nodes)
         .map_err(|_| Stop::Raised("refused".to_string(), "a count past 64 bits".to_string()))?;
+    let pins = pins::recorded(
+        &shapes,
+        &placed,
+        &spice,
+        schematic.package,
+        problem.is_none(),
+        scale,
+    )
+    .map_err(refused)?;
     Ok(Extracted {
         spice,
         found: Found {
@@ -710,6 +749,7 @@ pub fn extract_parasitics(
             coupling_center: centered,
         },
         netlist,
+        pins,
     })
 }
 

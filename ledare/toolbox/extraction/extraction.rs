@@ -22,6 +22,7 @@ pub mod extract;
 pub mod flat;
 pub mod floating;
 pub mod named;
+pub mod pins;
 pub mod readers;
 pub mod regions;
 pub mod sizes;

@@ -9,7 +9,11 @@
 //! end comment and the text's head, pins, lines and tail, so that the cards
 //! that the deck compiler and the symmetry check read of the message are
 //! what the extraction read of Magic's netlist (proposals/done/pdk_packages.md,
-//! steps 3 and 6). Its arguments are `--layouts=` the rlocation path of a
+//! steps 3 and 6). Of a layout that places blocks, each point of their pins
+//! that the message records reads nodes of its cards, each weight at least 0
+//! and their sum 1 (decisions/signoff.md, "A placed block's pin is read at
+//! points of its net's network, ..."), and the test prints the most nodes
+//! that a point reads. Its arguments are `--layouts=` the rlocation path of a
 //! file that lists every block's layout target, one label a line, as the
 //! build's query finds them, `--descriptor=` each PDK's descriptor's,
 //! `<pdk>=<rlocation>`, `--spice-card-format=` its cards' facts', alike,
@@ -77,14 +81,14 @@ fn read(runfiles: &runfiles::Runfiles, rlocation: &str) -> Result<Vec<u8>, Strin
 }
 
 /// What is wrong with the extraction whose message is at `message`, of the
-/// PDK whose cells `vocabulary` gives, if anything: its card count where
-/// nothing is.
+/// PDK whose cells `vocabulary` gives, if anything: its card count, and the
+/// most nodes that a point of its pins reads, where nothing is.
 fn check(
     runfiles: &runfiles::Runfiles,
     stem: &str,
     message: &str,
     vocabulary: &magic_netlist::Vocabulary,
-) -> Result<usize, String> {
+) -> Result<(usize, usize), String> {
     let extraction = Extraction::decode_from_slice(&read(runfiles, message)?)
         .map_err(|e| format!("{message}: {e}"))?;
     let written = extraction_cards::text(&extraction).map_err(|e| format!("{message}: {e}"))?;
@@ -96,7 +100,49 @@ fn check(
             "{message}: its text parsed, not the netlist of its cards"
         ));
     }
-    Ok(extraction.cards.len())
+    let most = held_points(&extraction).map_err(|why| format!("{message}: {why}"))?;
+    Ok((extraction.cards.len(), most))
+}
+
+/// The most nodes that a point of `extraction`'s pins reads, where each
+/// point reads nodes of its cards, each weight at least 0 and their sum 1
+/// within the extraction's 1e-9; why not, else.
+fn held_points(extraction: &Extraction) -> Result<usize, String> {
+    let cards = extraction_cards::spice(extraction).map_err(|e| e.to_string())?;
+    let mut nodes: BTreeSet<&str> = cards.pins.iter().map(String::as_str).collect();
+    for card in cards.cards() {
+        let positional = card.positional();
+        nodes.extend(&positional[1..positional.len().saturating_sub(1).max(1)]);
+    }
+    let mut most = 0;
+    for pin in &extraction.pins {
+        for point in &pin.points {
+            let at = || {
+                format!(
+                    "{}.{} at ({}, {}) nm",
+                    pin.instance, pin.pin, point.x_nm, point.y_nm
+                )
+            };
+            if point.nodes.is_empty() {
+                return Err(format!("{} is unbound: {}", at(), point.unbound));
+            }
+            let mut sum = 0.0;
+            for weight in &point.nodes {
+                if !nodes.contains(weight.node.as_str()) {
+                    return Err(format!("{} reads {}, which no card has", at(), weight.node));
+                }
+                if !(weight.weight.is_finite() && weight.weight >= 0.0) {
+                    return Err(format!("{} weighs {} {}", at(), weight.node, weight.weight));
+                }
+                sum += weight.weight;
+            }
+            if (sum - 1.0).abs() > 1e-9 {
+                return Err(format!("{}'s weights sum to {sum}", at()));
+            }
+            most = most.max(point.nodes.len());
+        }
+    }
+    Ok(most)
 }
 
 fn main() -> ExitCode {
@@ -200,6 +246,7 @@ fn main() -> ExitCode {
     }
     let start = Instant::now();
     let mut cards = 0;
+    let mut most = (0, String::new());
     let mut failures = Vec::new();
     for (stem, message) in &given {
         let name = stem.rsplit('/').next().unwrap_or(stem);
@@ -213,7 +260,12 @@ fn main() -> ExitCode {
             continue;
         };
         match check(&runfiles, name, message, vocabulary) {
-            Ok(count) => cards += count,
+            Ok((count, nodes)) => {
+                cards += count;
+                if nodes > most.0 {
+                    most = (nodes, stem.clone());
+                }
+            }
             Err(failure) => failures.push(failure),
         }
     }
@@ -225,6 +277,10 @@ fn main() -> ExitCode {
         given.len() - failures.len(),
         given.len(),
         start.elapsed()
+    );
+    println!(
+        "a point of a placed block's pin reads {} nodes at most ({})",
+        most.0, most.1
     );
     if failures.is_empty() {
         ExitCode::SUCCESS
