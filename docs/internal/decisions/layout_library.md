@@ -2079,6 +2079,43 @@ inside CAP_MK over Metal4, which would leave the bottom plate unconnected (the
 PDK's KLayout generator draws it over the whole bottom plate). A multiplier's
 top plates share one bottom plate.
 
+**A cell records each strip and each top plate that it draws, with its device
+and where it stands; a placement carries the record into its placer's frame.**
+An extracted passive is a card a unit, and devices of one cell, size and nets
+are cards that differ in nothing but their names: a post-layout reader that keys
+them so has a pool and no way to tell whose card is whose
+(proposals/done/parallel_passives.md), and the checks, which find a strip's or a
+plate's device by its ends' nets (signoff/passive_units.rs), can't tell them
+apart either. The rows know each unit's device as they draw it, so the passive
+drawing records each resistor's strip, its body between its heads, and each MIM
+capacitor's top plate, with its device's name (devices/passives.rs's `Unit`);
+every move of the rows moves it as it moves the drawing's shapes, the
+placement's result carries it (placement.proto's `Placed.passives`), and
+`finish` writes it in the cell (cell.proto's `Geometry.passives`), in the cell's
+frame. Each flatten moves a subcell's record into its placer's frame, whatever
+the placement's turn and mirror, so that a block's cell holds its own drawing's
+and its subcells' (finishing_records.rs's `passives_moved`; subcells.py). A
+block that a cell places keeps its own record, as it keeps its fingers: a reader
+carries it through the placements into the top cell's frame, each device by its
+block's path, `X1/R1`, written by the references' crate
+(model/placed_passives.rs). The record is no shape: the GDS and every check's
+geometry are as they were; the canonical cell sorts it by its bytes, and a
+golden's hash of what a drawing records holds it. Python's `Drawing` carries
+none, so a cell that Python builds by hand from the devices' drawings
+(sign-off's fixtures) records no unit, as a cell drawn before the record records
+none. A post-layout reader gives an extracted passive's card its device by the
+unit that holds the card's point, and gives a card no unit holds no device by
+its place (proposals/names_and_terminals.md, "Whose card a passive's is").
+
+*Rejected:* finding a unit's device at `finish` from the terminal pads that the
+rows name by device, as the turned record finds a capacitor unit's (a resistor's
+pad spans all of its device's strips' heads, and matched heads widen it, so that
+what the drawing knows would be inferred from where pads reach); recording a
+unit by its index among the drawing's shapes (the rows merge, sort and add
+shapes after the drawing); recording a placed block's units in its placer's cell
+(a block's cell is drawn once and placed by any parent, so its record is its
+own, as its fingers are).
+
 **A MIM capacitor's top plate carries the PDK's length marker, where it has one:
 GF180MCU's MIM_L_MK, a strip 0.1 µm deep inside the plate along its edge at the
 start of its length, across its width, as the PDK's own MIM generators draw

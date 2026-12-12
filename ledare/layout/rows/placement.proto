@@ -172,6 +172,11 @@ message Placed {
   // (`NamedCut.via`, with `head` set), which the drawing step records in
   // the layout's cell (cell.proto's `Geometry.named_cuts`).
   repeated ledare.NamedCut head_cuts = 11;
+  // Each resistor's strip and each capacitor's top plate that the passive
+  // rows drew, with its device, where the rows put them, in the order that
+  // they were drawn, which the drawing step records in the layout's cell
+  // (cell.proto's `Geometry.passives`). The lowering never reads them.
+  repeated ledare.PassiveUnit passives = 12;
 }
 
 // What only the caller reads of a row.

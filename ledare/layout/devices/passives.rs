@@ -86,11 +86,41 @@ impl Terminal {
     }
 }
 
+/// A unit of a device that a drawing draws, a resistor's strip or a MIM
+/// capacitor's top plate: its device, by its name, and where it stands, the
+/// strip's body between its heads or the plate, which the drawing's moves
+/// move as they move its shapes. The cell records it (cell.proto's
+/// `PassiveUnit`), so that a post-layout reader gives an extracted card its
+/// device by the unit that holds the card's point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unit {
+    pub device: String,
+    pub rect: Rect,
+}
+
+impl Unit {
+    fn new(device: &str, rect: Rect) -> Unit {
+        Unit {
+            device: device.to_string(),
+            rect,
+        }
+    }
+
+    /// The unit at `rect`, as its drawing moves it.
+    pub fn at(&self, rect: Rect) -> Unit {
+        Unit {
+            device: self.device.clone(),
+            rect,
+        }
+    }
+}
+
 /// Devices' shapes and terminals, in their own coordinates (passives.py's
-/// `Drawing`), and the cuts among the shapes that stand alone on their
-/// layer of a stack whose count its device's size sets: a resistor's
-/// heads' and a row's tap's (`Sized`), the tap's of no name, which the
-/// row's caller gives it (`crate::named`).
+/// `Drawing`), the cuts among the shapes that stand alone on their layer of
+/// a stack whose count its device's size sets: a resistor's heads' and a
+/// row's tap's (`Sized`), the tap's of no name, which the row's caller
+/// gives it (`crate::named`); and each resistor's strip and capacitor's top
+/// plate with its device (`Unit`), which Python's `Drawing` doesn't hold.
 ///
 /// Mirrored: `ledare.layout.devices.passives.Drawing`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,6 +130,7 @@ pub struct Drawing {
     pub turnable: bool,
     pub clearance: i64,
     pub sized: Vec<Sized>,
+    pub units: Vec<Unit>,
 }
 
 impl Drawing {
@@ -218,6 +249,9 @@ pub fn resistors(
             .sized
             .iter()
             .map(|s| s.at(reflect_rect(s.cut.rect)))
+            .collect(),
+        units: (drawing.units.iter())
+            .map(|u| u.at(reflect_rect(u.rect)))
             .collect(),
         ..drawing
     })
@@ -362,6 +396,9 @@ pub fn resistors_as_image(
             .iter()
             .map(|s| s.at(transform_rect(s.cut.rect)))
             .collect(),
+        units: (drawing.units.iter())
+            .map(|u| u.at(transform_rect(u.rect)))
+            .collect(),
         ..drawing
     })
 }
@@ -383,6 +420,7 @@ fn draw_resistors(
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
     let mut sized: Vec<Sized> = Vec::new();
+    let mut units: Vec<Unit> = Vec::new();
     let mut markers: Vec<(String, Vec<Rect>)> = Vec::new();
     // The markers placed so far, each by its layer, and whether its unit is
     // turned a quarter.
@@ -411,15 +449,15 @@ fn draw_resistors(
         let held_here = held && matched.contains(name);
         let mut unit: Vec<Shape> = Vec::new();
         let mut unit_sized: Vec<Sized> = Vec::new();
+        // Its strips' bodies, each a unit of the device.
+        let mut bodies: Vec<Rect> = Vec::new();
         let mut unit_markers: Vec<(String, Rect)> = Vec::new();
         let mut pads: Vec<(String, Vec<Rect>)> = Vec::new();
         let mut at = 0;
         for _ in 0..device.multiplier {
-            unit.push(Shape::new(
-                &rules.body,
-                Rect::checked(at, 0, at + width, length)?,
-                "",
-            ));
+            let body = Rect::checked(at, 0, at + width, length)?;
+            unit.push(Shape::new(&rules.body, body, ""));
+            bodies.push(body);
             let ends = [
                 (
                     top,
@@ -576,6 +614,9 @@ fn draw_resistors(
         for record in &unit_sized {
             sized.push(record.at(placed(&record.cut.rect)?));
         }
+        for body in &bodies {
+            units.push(Unit::new(name, placed(body)?));
+        }
         for (layer, rect) in &own_markers {
             let rect = rect.moved(dx, dy);
             placed_markers.push((layer.clone(), rect, across));
@@ -644,6 +685,7 @@ fn draw_resistors(
         turnable: true,
         clearance,
         sized,
+        units,
     })
 }
 
@@ -836,6 +878,9 @@ pub fn capacitor(tech: &Tech, name: &str, device: &Capacitor, contacts: &str) ->
             .iter()
             .map(|t| Terminal::new(&t.device, &t.name, mirrored(&t.shape), false))
             .collect(),
+        units: (drawing.units.iter())
+            .map(|u| u.at(Rect::new(-u.rect.x1, u.rect.y0, -u.rect.x0, u.rect.y1)))
+            .collect(),
         ..drawing
     })
 }
@@ -921,6 +966,7 @@ fn draw_capacitor(
         turnable: width == length,
         clearance: rules.space_nm,
         sized: Vec::new(),
+        units: plates.iter().map(|plate| Unit::new(name, *plate)).collect(),
     })
 }
 
@@ -976,6 +1022,7 @@ pub fn capacitor_unit(tech: &Tech, name: &str, device: &Capacitor) -> Result<Dra
         turnable: device.width == device.length,
         clearance: rules.space_nm,
         sized: Vec::new(),
+        units: vec![Unit::new(name, plate)],
     })
 }
 
@@ -1177,6 +1224,7 @@ fn draw_diode(
         turnable: true,
         clearance,
         sized,
+        units: Vec::new(),
     })
 }
 
@@ -1217,6 +1265,7 @@ pub fn with_matched_heads(tech: &Tech, drawing: Drawing, least: bool) -> Result<
         turnable,
         clearance,
         sized,
+        units,
     } = drawing;
     let mut widened = Vec::with_capacity(terminals.len());
     for (t, head) in terminals.into_iter().zip(found) {
@@ -1240,6 +1289,7 @@ pub fn with_matched_heads(tech: &Tech, drawing: Drawing, least: bool) -> Result<
         turnable,
         clearance,
         sized,
+        units,
     })
 }
 

@@ -160,6 +160,45 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
+# Each strip and top plate that a layout's cells record (cell.proto's
+# `Geometry.passives`), the top's and its placed blocks' at any depth, where
+# each stands in the top cell, with its device by its path
+# (placed_passives.rs), which a post-layout reader gives an extracted
+# passive's card its device by. A crate of its own beside `cell_tree`, as
+# `cell_box` is, so editing it rebuilds its readers, not drawing.
+rust_library(
+    name = "placed_passives_rust",
+    srcs = [
+        "placed_passives.rs",
+        "placed_passives_tests.rs",
+    ],
+    crate_name = "placed_passives",
+    crate_root = "placed_passives.rs",
+    edition = RUST_EDITION,
+    # Overflow checks, as the layout crates use and Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":cell_tree_rust",
+        ":geometry_rust",
+        "//ledare/circuit:references_rust",
+    ],
+)
+
+# Small: well under a second (2026-12-12).
+rust_test(
+    name = "placed_passives_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":placed_passives_rust",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # Deterministic cell fingerprinting of a `cell_tree::Tree` (`rebuilt` and
 # `fingerprints`), shared by the matching check and the sign-off program
 # without `signoff_program` depending on `matching_check`, and kept beside

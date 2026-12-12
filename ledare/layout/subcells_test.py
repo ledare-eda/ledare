@@ -36,6 +36,7 @@ from ledare.layout.cell import (
     NamedCut,
     NoMatchedEnclosuresStatement,
     PartialSameMetalStatement,
+    PassiveUnitRecord,
     Pin,
     RelaxationStatement,
     RowGroupRecord,
@@ -226,6 +227,33 @@ class FlattenTest(unittest.TestCase):
         module.netlist.instances.add(name="X1")
         self.assertEqual(subcells_lib.flatten(top, module), ["first"])
         return top, sub, block
+
+    def test_a_subcells_strips_and_plates_stand_where_it_stood(self) -> None:
+        # Its record of each strip and plate, with its device, moved where
+        # its placement stands it, a quarter turn and a mirror among them,
+        # after the cell's own.
+        own = PassiveUnitRecord("R2", Rect(-900, 0, -550, 5000))
+        units = (
+            PassiveUnitRecord("R1", Rect(0, 0, 350, 5000)),
+            PassiveUnitRecord("C1", Rect(1000, 0, 6000, 4000)),
+        )
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                sub = Cell("top/first")
+                sub.add("m1", Rect(0, 0, 2000, 460), "n")
+                sub.passives = list(units)
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.add("m1", Rect(-1000, 0, -500, 460), "n")
+                top.passives = [own]
+                top.place("first", sub).transform = turn
+                subcells_lib.flatten(top, circuit_pb2.Module())
+                self.assertEqual(
+                    top.passives,
+                    [own]
+                    + [PassiveUnitRecord(u.device, turn.rect(u.rect)) for u in units],
+                )
 
     def test_a_findings_line_keeps_its_drawing(self) -> None:
         # The subcell's G13 findings, at a line of its own and at its copy
