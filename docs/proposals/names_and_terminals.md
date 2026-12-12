@@ -1,0 +1,857 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Proposal: one spelling for what is inside a block, and a voltage read at a device's terminal
+
+Status: proposed on 2026-12-11 against `main` (`20aabb90a`), after
+[looks.md](done/looks.md) and
+[loops_inside_blocks.md](done/loops_inside_blocks.md), which built part of what
+this rests on ([What is built](#what-is-built)). The design choices under
+[Decided](#decided) are the user's, of 2026-12-10 to 2026-12-12, made in a
+discussion that ran beside those two proposals and didn't know of them until the
+last three. Revised on 2026-12-11 after five reviews, then to read an instance's
+pin at the pin, and on 2026-12-12 to settle the three points that were open.
+Nothing of this proposal is built.
+
+A downstream report, "A spec can't read a net at a device's terminal after
+layout" (the ADC's `latch_amp`), asked for a probe that names a device's
+terminal. Answering it showed that Ledare spells "this thing inside that block"
+several ways, and that the dot, which names a terminal, is also a legal
+character of a net's name. This proposal settles the spelling and reads a
+voltage at a terminal on it:
+
+- **`/` means "inside"** and nothing else: `DUT/X1/mid`, `X1/X3/M3`.
+- **`.` means "terminal of"** and nothing else: `M1.d`, `VDD.p`, `DUT/X1/M3.g`.
+- **`+` joins a matched group's members**: `M1+M2`, `X1/M1+M2`.
+- **`:` is in no name.** A colon and a space stays the punctuation between an
+  item and its rule, layer, quantity or cause: `X1/M1+M2: end_dummies`.
+- **A net has one name everywhere**: an identifier, or the one pin that names
+  it.
+- **A voltage is read where it is named**: a net's identifier reads the net, a
+  device's terminal reads at that terminal, and an instance's pin at that pin,
+  before layout and after, in a bench's probe and in a look's `v`.
+
+## What is built
+
+Since the report was filed, on `main`:
+
+- **A probe's path is written with a slash**, `DUT/tail`, `DUT/X1/mid`, and its
+  figure is keyed `X1/mid` ([looks.md](done/looks.md), "A probe's path is
+  written with a slash", #410). Its last part is the net, whose name may hold a
+  dot.
+- **A terminal has a role and a walk.** `ledare.Terminal` names a MOSFET's
+  drain, gate or source inside the block under test, `DUT/M11.g`, at which a
+  simulation breaks a loop
+  ([roles.proto](../../ledare/spec/measurements/roles.proto),
+  [terminal.rs](../../ledare/sim/compile/terminal.rs)).
+- **A terminal's fingers are found after layout**: the cards that the block's
+  places name as the device's, a gate by its position in the card and a drain or
+  a source by the net that the card's channel pin is on, as the extraction swaps
+  some fingers' drain and source, 4 of the StrongARM's M1's 8
+  ([cut.rs](../../ledare/sim/compile/cut.rs)).
+- **A look reads a terminal's current**, `i("DUT/M1.d")`, from 0 V meters
+  ([looks.md](done/looks.md), "A device's terminal current", #437), and a
+  postlayout look may save a node that only the extracted netlist has,
+  `v("DUT/opb.t3")`.
+
+Those proposals left two things that this one takes up, each named under their
+"Not proposed": "a node of an extracted netlist by a device's terminal, `v` of
+the gate of `MNAP1` for the piece of wire that it sits on", and "one spelling
+for a placed block's net across authored files and sign-off tables".
+
+## Why
+
+### The same thing still has three spellings
+
+The net `mid` and the device `M3` inside the instance `X1` of a block, today:
+
+| Where | Net | Device | Rule |
+| -- | -- | -- | -- |
+| Bench probes, a look's terms, spec figure keys | `DUT/X1/mid` | `DUT/X1/M3.g` of its terminal | slashes, a dot before a terminal |
+| Layout statements, `finish`'s messages, fan-out intents | `X1/mid` | `X1/M3` | slashes |
+| Sign-off items: exceptions files, matching, voltages, aging, the tables | `X1:mid` | `X1:M3`, `X1/X3:M3` | slashes between instances, a colon before the leaf |
+| Ledare's vector labels (Arrow) | `v(DUT.X1.mid)` |  | dots, a dot inside a name escaped: `v(DUT.X1.M1\.d)` |
+| The deck and the extracted netlist | `XX1.mid`, `v(xdut.xx1.mid)` | `XX1.M3` | ngspice's |
+
+A parent block's author meets one net as `DUT/X1/mid` in the bench and `X1:mid`
+in the exceptions file. Sign-off's form was chosen so that one device has one
+name in every check's items
+([decisions/signoff.md](../internal/decisions/signoff.md), "A check's accepted
+shortfalls and opt-outs live in the target's exceptions file; ..."), which
+rejected "each check its own form" and, with it, the cell's path `X1/M3`. This
+proposal applies that decision's reason to every surface, and so takes the path
+that the authored files and now the benches write.
+
+The colon is there for one reason, which [looks.md](done/looks.md) names: "the
+name after the colon can be a matched group, whose members a slash joins, so the
+colon marks where the path ends". With another sign between a group's members
+the colon has no job.
+
+### One text names a net in one place and a terminal in the next
+
+A net's name is a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`
+([names.rs](../../ledare/circuit/names.rs)); a part's, a port's, an instance's
+and a device's has no dot. An author's dotted net name is a pin's:
+
+- **In a drawing** every wire states its net's name, and a name of a pin's form,
+  `wire("M1.d", ["M3.s", "M1.d"])`, must be that of a pin on the net, the first
+  of them in alphabetical order
+  ([geometry/check.rs](../../ledare/schematic/geometry/check.rs)).
+- **In a script** a pin left open with `no_connect()` is on a net of its own
+  named by it, `XC.outn`
+  ([procedural/checks.rs](../../ledare/schematic/procedural/checks.rs)). A
+  script's other net arguments are held to a net's form alone.
+
+Ledare's own modules hold other dotted names, which no author writes: an
+extracted block's flat nets (`XX1.mid`) and the nets that sign-off's metered
+transform gives a block's inner nets in an activity's testbench.
+
+So `DUT/M1.d` is, today:
+
+| Written as | It is |
+| -- | -- |
+| A probe, `probes = ["DUT/M1.d"]` | the net named `M1.d` |
+| A look's `v("DUT/M1.d")` | the same net |
+| A look's `i("DUT/M1.d")` | the current into M1's drain |
+| A break, `broken_at = "DUT/M1.d"` | M1's drain |
+
+and `DUT/M2.g`, of a gate on that net, is a terminal in the last two and no net
+in the first two.
+
+After layout the net and the terminal are different places. A net that wire
+resistance splits is read at its network's node of the most capacitance
+([decisions/signoff.md](../internal/decisions/signoff.md), "A net that wire
+resistance splits has a node with its name"), and a port's net at the pin.
+Neither is the node at a device, which is where the downstream block's arbiter
+sees its edge, 47.7 ohm and the gate poly from the pin. A postlayout look can
+name that node, `DUT/opb.t3`; a bench can't, as its paths are read on both
+netlists, and the name changes with each layout.
+
+## The design
+
+### References
+
+One grammar, read and written by one crate, for every surface where a person
+writes or reads a name of something inside a block:
+
+| Reference | Form | Examples |
+| -- | -- | -- |
+| Path | instances, outermost first, `/` between | `X1`, `X1/X3` |
+| Device | path, `/`, device | `M3`, `X1/X3/M3` |
+| Pin | path, `/`, a part, `.`, its pin | `M1.d`, `X1/M3.g`, `XC.outn` |
+| Net | path, `/`, its name: an identifier, or the pin that names it | `mid`, `d[3]`, `X1/mid`, `X1/M1.d` |
+| Group | path, `/`, members with `+` between | `M1+M2`, `X1/M1+M2` |
+
+**What the crate does is syntax**, at two levels. It splits a text at its last
+`/` into a path and a leaf, and gives the leaf whole to a reader that takes a
+net by the name that the circuit has, dotted or not: the compile contract's
+probes and saves, the pool gate, an extracted block's flat nodes
+(`DUT/XX1.mid`). For a reader of what an author writes it splits a leaf too,
+into an identifier (`mid`, `d[3]`), a pin's form (a part, `.`, a pin) or a group
+(members at `+`). It writes each back. It needs no circuit for either, where
+today's sign-off items need the check's kind to read a leaf and a dotted bench
+path needed the circuit to find its instances.
+
+**What a leaf names is its place's to say and the circuit's to hold**, as it is
+today: a field that takes a device reads an identifier as a device, one that
+takes a net reads it as a net's name, and neither is told from the text. Of a
+pin's form:
+
+| Where it is written | A device's pin, `M1.d` | An instance's pin, `XC.outn` |
+| -- | -- | -- |
+| Where a net is asked for | the net that it names ([below](#a-net-has-one-name)) | the same |
+| Where a voltage is read | the device's terminal ([below](#a-voltage-is-read-where-it-is-named)) | the instance's pin ([below](#an-instances-pin)) |
+| A break, a look's `i` | the device's terminal, as today | refused, as today |
+
+**A postlayout look's node keeps its spelling.** A look after layout may name a
+node that only the extracted netlist has, by the node's name there whole: a
+piece of a net's wiring, `DUT/opb.t3`, or a flat net with or without one,
+`DUT/XX1.mid`, `DUT/XX1.mid.n0` ([looks.md](../looks.md)). Such a look's `v`
+reads a leaf first as the block's schematic reads it, an identifier as a net and
+a pin's form as a device's terminal or an instance's pin, and where the
+schematic has no such net or pin, a part of the name without that pin among
+them, as the extracted block's node of exactly that name, which the cards' walk
+finds as it does today ([probed.rs](../../ledare/sim/compile/probed.rs)). No
+device's pin is spelled as a piece's suffix, a lower-case letter and digits (a
+MOSFET's `d`, `g`, `s`, `b`, a resistor's `a`, `b`, `body`, a capacitor's `a`,
+`b`), so the order decides where an instance has a port named so in a module
+that has a net of the instance's name, or where an extracted flat name,
+`XX1.mid`, is also the pin of a sibling instance named `XX1`; the schematic's
+reading comes first in both. A bench and a look before layout take no such node,
+as today.
+
+A group's members are of one module, as today's `X1:M1/M2` holds them. A bench's
+first part is the fixture's element, as today, and a pin of a fixture's element
+keeps its dot, `VDD.p`, `DUT.vdd`.
+
+### A dotted net name is a pin's
+
+The drawing's rule becomes every author's: a net's name is an identifier with a
+bus's brackets, or a pin's form, a part of the module, `.`, and a pin of it that
+is on the net and is the first of the net's pins in alphabetical order. A wire's
+name and a script's net argument are held to it; a script's `no_connect()` meets
+it as it is. So `wire("M1.d", [...])` stays as the StrongARM writes it, and
+`d = "a.b"` of no such pin is refused, as is a name of two dots.
+
+The check is made once the module's pins are on their nets, as the drawing's is:
+a name connects the pins that state it, and is then held to those pins, so
+nothing is asked before it is known.
+
+It is a rule of what an author writes, not of the circuit's message: Ledare's
+own modules keep the dotted nets that they have
+([above](#one-text-names-a-net-in-one-place-and-a-terminal-in-the-next)).
+
+### A net has one name
+
+A net is named in its own module, by its identifier or by the one pin whose form
+the rule above allows. Where a net is asked for (an intent, a statement of a
+layout, an item of an exceptions file), another pin on the net is refused with
+the name to write: "`M2.g` is on the net `M1.d`; write `M1.d`".
+
+Through instances a net keeps the name of the outermost module that has it, as
+the flat netlist names it ([net_names.rs](../../ledare/circuit/net_names.rs)):
+`X1/mid` is a net of X1's own, and the net on X1's port `out` is the parent's,
+by the parent's name, at every level below. A port's net by its name inside the
+instance stays refused where a probe asks for it, as today.
+
+One name per file was considered and rejected: a file could then say `M2.g`
+where the exceptions file and every report say `M1.d`, and a search for the net
+would miss half of it. An exceptions file's item is copied from a check's
+failure, which prints the one name, so one spelling keeps that a comparison of
+strings.
+
+A net named by a pin is renamed when an edit of the schematic gives it an
+earlier pin. That is so today, and a name of its own is the remedy
+([writing_a_block.md](../writing_a_block.md) advises one for a net that a bench
+probes).
+
+### A voltage is read where it is named
+
+A probe, and a look's `v`, take a net by its identifier, a device's terminal or
+an instance's pin:
+
+```python
+"aligned": transient_readings(
+    testbench(ramped, delay = q("0 s")),
+    nets = ["fp", "fn", "opb", "onb", "cmp"],
+    probes = ["DUT/gp", "DUT/gn", "DUT/MNAP1.g", "DUT/MNAN1.g"],
+    ...
+)
+```
+
+`transient_readings` is the downstream `latch_amp`'s own type, whose `probes`
+are `ledare.Probe`, so its bench reads the arbiter's gates with no change of the
+type ([Decided](#decided), 13).
+
+| Written | Before layout | After layout |
+| -- | -- | -- |
+| An identifier, `DUT/gp` | the net | the net's named node, as today |
+| A device's terminal, `DUT/MNAP1.g` | the net that the terminal is on, through a port to the parent's net | the mean of the voltages at that terminal of the device's units |
+| An instance's pin, `DUT/X1.out` | the net that the pin is on | the mean of the voltages at the nodes that the extraction keeps at the pin's points ([below](#an-instances-pin)) |
+
+A figure is keyed by the reference inside the instance, `gp`, `MNAP1.g`,
+`X1/mid`, the same before layout and after. A terminal on a port's net is taken,
+which is the use that started this.
+
+**What it changes of readings that exist.** A pin's form in a probe or a look's
+`v` is the net of that name today, read after layout at the net's node of the
+most capacitance. With this it is the terminal, of every kind of device at once
+([Which terminals](#which-terminals)): `DUT/M1.d` reads at M1's drain. To read
+such a net as a net, give it a name of its own. `v("DUT/M1.d")` and
+`i("DUT/M1.d")` then name one place, and `DUT/M2.g` is read as it is written.
+
+**Only what an author writes is read so.** The bench's checker and the look's
+lowering tell a net from a terminal, and the compile contract carries them
+apart: `Simulation.probes` and a look's `saves` stay lists of nets, by the names
+that the circuit has, dotted or not
+([compile.proto](../../ledare/sim/compile/compile.proto)), and a terminal's
+voltage travels in a list of its own, as a terminal's current does
+(`Simulation.meters`). So the probes that Ledare's own planners make from nets'
+names, as sign-off's of a DC state's operating point
+([transform.rs](../../ledare/signoff/measure/transform.rs), `current_probes`),
+read what they read.
+
+**How it reaches a type.** The compile program resolves a terminal to its units'
+nodes by the terminal's walk and the break's mapping of fingers, saves each node
+once, and binds the terminal to them, each occurrence in its order, as it binds
+a meter's terminal to its pins' sources. A probe's result today names one vector
+of the analysis's plot
+([protocol.proto](../../ledare/spec/measurements/protocol.proto),
+`ProbedResult`, `Series`), and the pool gate holds each probe to one vector of
+the deck ([held.rs](../../ledare/spec/gate/held.rs)); neither holds a reading of
+several nodes. Proposed: a terminal's result names its occurrences' vectors, and
+the framework's `Result.v` gives their mean, so that a type's code is as it was
+and the solvers' plots are as they were; the gate walks a terminal by the
+terminal's walk and holds each occurrence's binding as it holds a probe's. The
+other way, a plot of the runner's own with the mean as a vector, apart from the
+solver's, whose vectors' names stay the lowered deck's alone
+([decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
+"A vector is identified by its plot's role, its quantity and its path; ..."),
+keeps the protocol and copies every plot of a call that reads a terminal. Step 5
+decides between them on what the views and the testing helpers need. Either way
+a type that takes probes takes a terminal with no change of its own.
+
+### In a look
+
+A look's `v` of a terminal or of an instance's pin follows where the query reads
+from ([looks.md](../looks.md)):
+
+| The query | A terminal's or an instance's pin's voltage |
+| -- | -- |
+| Of the look's own, `simulate` | planned as a bench's is, of any terminal or pin that a probe takes; none of a simulation that breaks a loop, which saves no probe, save or meter today and no terminal's voltage with this |
+| Of a test | read where the call's type probes that terminal or pin, of its probe; else refused, the check saying to `simulate` it, as of a net that the type doesn't save |
+| Of an activity, its transient's plots or, with `keep_bias_point`, its capture | the voltage of the net that the terminal or the pin is on, 0 V where that is the testbench's ground, as a net's is there today, which the stored entry then publishes of the terminal's or the pin's path, a terminal's beside its meter, as it publishes a net's of a net's path today: the pool's metered testbench is the block's schematic with each terminal on its net through a 0 V source ([transform.rs](../../ledare/signoff/measure/transform.rs), `metered`), so the two are one there |
+| Of the bias point, `keep_bias_point`, of a test or of the look's own | refused, as a terminal's current is there: the capture holds the block's nets, each at its named node, and no unit's or pin's |
+
+So the StrongARM's activity look's `v("DUT/M1.d")` reads what it read, and
+`v("DUT/M1.g")` there reads the gate's net. An activity's capture reads its
+terms through the paths that its transient's plots do
+([bias.rs](../../ledare/spec/look/bias.rs)), so the NAND2's look of an
+activity's bias point, which reads `i("DUT/MNA.d")` today, reads
+`v("DUT/MNA.d")` by the same path.
+
+### A terminal of several units
+
+A device of several fingers, or of a multiplier, has a node of its own for each
+unit after layout (`opb.t3`, `opb.t5` of the downstream block's two fingers).
+The terminal's reading is the mean, at each point of the analysis, over the
+terminal's occurrences: one for each unit's pin that is the terminal. Units that
+share a node count once each, and the node is saved once. An occurrence on the
+deck's ground, as a source of a block whose `vss` the fixture grounds, before
+layout or where a finger sits on the block's pin, has no vector and is 0 V, and
+counts as any; an occurrence on a piece of the ground's wiring after layout
+(`vss.t27`) is a node like another. The deck gains no element, so a check's
+circuit is the one that it was. The verification view says "mean of 2 fingers".
+
+Two other readings were considered:
+
+- **The mean only where the author asks for it**, `mean("DUT/MNAP1.g")`, the
+  bare terminal refused where its units land on more than one node. Whether a
+  bench is valid would then depend on the layout, and a bench that passes before
+  layout would be refused after it.
+- **The break's cut**, the one node of the net's wiring that separates every
+  finger's terminal from the rest of the net
+  ([cut.rs](../../ledare/sim/compile/cut.rs)). It is one node of the circuit,
+  where the device's strap meets the net, so it leaves out what lies between it
+  and the fingers, a gate's poly among it, and a device has none where its
+  fingers reach the net by two paths. A break needs it; a reading doesn't.
+
+Under a threshold gradient the simulator puts a source in each finger's gate's
+path, between the wiring and the model's gate
+([decisions/specs.md](../internal/decisions/specs.md), "A finger's threshold is
+shifted by a source at its gate, ..."). A gate's reading is the wiring's side of
+it, the net's node, as the source is the device's shifted threshold and no part
+of the net.
+
+The mean hides the units' spread, and one unit badly routed among sixteen moves
+it by a sixteenth. A reading of one unit is [not proposed](#not-proposed) until
+a block needs it; a postlayout look names its node.
+
+### Which terminals
+
+Every kind of device has an answer, so that a pin's form is read one way from
+the pull request that turns this on ([step 5](#steps)):
+
+| Device | Terminals | After layout, a unit's pin is found |
+| -- | -- | -- |
+| MOSFET | `g`; `s`, `d` | as a break finds it ([cut.rs](../../ledare/sim/compile/cut.rs)): the cards that the block's places name; a gate by its position in the card; a drain or a source as the one channel pin on the terminal's net |
+| PDK resistor | `a`, `b` | the device's cards ([below](#whose-card-a-passives-is)), an end by its net, either way round |
+| PDK capacitor | `a`, `b` | the device's cards, a plate by its position |
+| An element that no layout draws, inside an instance: an ideal one, a source, a switch of a testbench's module that the fixture places | each | it has none: its net, before layout and after |
+| MOSFET's `b`, a resistor's `body` | refused, in every query, an activity's too | a body is the substrate or a well, which devices share, as a break takes none for it; the node that the extraction puts its pin on, a piece of its supply's wiring (the SKY130 resistor chain's three bodies are on `vss.t0`, `vss.t1` and `vss.t2`), isn't the device's own. The net is read by its name |
+| PDK diode | its diffusion's side, an N+ diode's cathode `c` and a P+ diode's anode `a`; the other side, the substrate or the n-well, refused as a body is | by the diode's card, which nothing ties to its schematic device today ([places.rs](../../ledare/spec/dut/places/places.rs) passes a diode by): step 0's census finds how the card is tied, and step 5 reads the terminal by that tie; until a tie is found, a diode's terminal is refused, naming the device |
+
+A fixture's own element isn't inside an instance, and its pin is no path: a
+probe names what is inside the block under test, and a look's bare `v("out")` is
+a fixture's net, both as today.
+
+**Pins that can't be told apart share a reading, and no others do.** A finger
+whose two channel pins are both on the terminal's net, a MOS capacitor's or a
+dummy switch's (the StrongARM's MD9), has no drain to tell from its source, and
+a resistor with both ends on one net none to tell from the other. Of such a
+device `s` and `d`, or `a` and `b`, read alike: the mean over both pins of every
+unit, each an occurrence. A break and a meter refuse these, as a current through
+one of two such pins isn't known; a voltage has no such question. A gate is told
+by its position always, so a diode-connected device's `g` and `d`, on one net as
+the preamplifier's loads' are, are two readings at two sets of nodes.
+
+A resistor's node is the wiring above its head's contacts where its class's
+model has the head
+([third_party/magic/README.md](../../third_party/magic/README.md),
+`extresist_resistor_heads.patch`), not the edge of its body.
+
+### An instance's pin
+
+`DUT/X1.out` is where X1's pin `out` is: before layout, the net that the pin is
+on; after layout, the voltage at the pin's points, where Magic would put the
+pin's port's nodes in the parent's extraction, at the nodes of that net's wiring
+that stand for them. It is X1's boundary, where X1's own post-layout spec drives
+its port ideally: a supply's drop at a block's `vdd`, an edge's arrival at a
+block's input. A pin of an instance at any depth is read so, `DUT/X1/X3.out`,
+and a pin left open with `no_connect()` as any.
+
+**A pin of several points reads their mean**, as a terminal of several units
+does ([decision 6](#decided)), whether of several shapes or of a shape over
+several of Magic's tiles. The resistor preamp has two shapes of each of its
+supplies' pins, and its supply parent joins both
+([resistor_preamp_supply_parent.stk.star](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star));
+X1's own extraction makes them one node, its port, which says nothing of which a
+parent should read.
+
+No extraction keeps such a node today. Magic 8.3.703 makes a node of a net's
+network where a device's terminal, a contact, a port or a junction of its wiring
+needs one, and a label that is no port asks for none: "Only ports are connection
+points. Other labels are annotations" (`resis/ResMain.c`, `ResMakeLabelPorts`).
+A parent's resistive extraction is of a flattened copy that holds its blocks'
+shapes, their pins' among them, and the top cell's pin labels alone
+([flat.rs](../../ledare/toolbox/extraction/flat.rs)). A block's pin can't be
+made a port of the copy: it would be a pin of the extracted subcircuit, and
+Magic merges a net's ports of one name into one node, which would short the
+wiring between the block's pin and the parent's. Magic's black-box extraction,
+of subcells that aren't flattened, makes a drivepoint named `instance/pin` of a
+subcell's signal and clock ports (`resis/ResRex.c`, `resPortFunc`), but Ledare
+extracts flat.
+
+So step 4:
+
+- **Patches Magic to carry points through its network**: a point and a conductor
+  that the extraction's script gives, as it gives `extresist modelheads` its
+  resistor cells, with a name of its own, which changes nothing that Magic does
+  with the network and is reported at its end as a node of the network, as a
+  resistor and the point's share of its resistance, or as unbound, from which
+  Ledare finds the final node after its own folds and its choices of names;
+  neither a pin of the subcircuit nor merged with the net's ports. Ledare
+  carries 13 patches of Magic's source, seven of which change its resistance
+  extraction ([third_party/magic/README.md](../../third_party/magic/README.md)).
+
+- **Puts a placed block's pin's points where Magic would put the pin's port in
+  the parent's extraction**: each shape's lower left corner as it stands in the
+  parent's frame, which a mirrored block's turns (the DAC comparator mirrors
+  `XP`), at the point nearest it of each tile of its conductor that the shape
+  covers in the parent's extraction (`ResAddPortFunc`, with Ledare's
+  `extresist_port_in_tile.patch`), at every level. So a pin that its parent
+  passes through as its own, as the resistor preamp's supply parent passes
+  `ibias`, has its points on the parent's port's and reads that port. A point at
+  each tile and not the shape as one node: a shape made one node would take the
+  resistance across it out of the parent's network.
+
+- **Leaves Magic's network as it is, and finds each point in it.** Magic cuts
+  each tile, shares its area and reduces the network as it does without the
+  points, and every choice of a net's is made of that network: Magic's of where
+  the coupling of a net whose own node is gone goes, the subnode of the largest
+  share (`resis/ResPrint.c`, `ResPrintExtCaps`); Ledare's move of a portless
+  net's coupling to the node that its resistances centre on, where the coupling
+  sits on one node and the network is within the size that it centres
+  ([coupling_center.rs](../../ledare/toolbox/extraction/coupling_center.rs));
+  and the net's named node, its node of the most capacitance
+  ([named.rs](../../ledare/toolbox/extraction/named.rs)). A point keeps no node
+  from the reduction: a junction that a point lies on and that the reduction
+  takes out gives its area to its neighbours as it does without the point, as
+  the diagram parent's `ibias` has one. Each point starts where it lies, on a
+  breakpoint, on a segment of a cut tile at its share of the segment's
+  resistance, or on a tile that Magic cuts no resistor of, a stub of one
+  breakpoint, whose whole area that breakpoint takes (the SKY130 resistor
+  preamp's `vdd` pin, which its supply parent leaves unported beyond a via), at
+  that breakpoint; and is carried through the reduction and Ledare's own folds
+  of the network, as the sub-milliohm one
+  ([small_resistors.rs](../../ledare/toolbox/extraction/small_resistors.rs)), to
+  what stands for that place at the end:
+
+  - a node that survives, or the node that it was merged into: that node;
+  - a resistor that the reduction made in series of the point's segment or
+    through the node that the point is on: a node added on that resistor, which
+    splits it at the point's share of its resistance, of the resistor's final
+    figure, holds no capacitance, and is no candidate of any choice above. No
+    piece of a split is under the 1 mΩ at which the extraction joins a
+    resistor's two nodes
+    ([decisions/signoff.md](../internal/decisions/signoff.md), "Extraction joins
+    the two nodes of a resistor that Magic leaves under 1 mΩ"): the step
+    coalesces the points' places along the resistor, in one stable order of the
+    resistor's for every pin's points, so that no two places that it keeps, the
+    resistor's two ends among them, are under 1 mΩ apart; a point that would
+    make a shorter piece binds to the kept place beside it, and the pieces are
+    the differences between the kept places, so that both ends stay and the
+    pieces sum to the resistor's figure;
+  - of a net that the extraction doesn't split, the net's node.
+
+  A point that none of these stands for, as one on a resistor that the reduction
+  merged in parallel with another, or that is on no conductor of its net, is
+  recorded unbound, with why, and a probe of its pin is refused, naming the pin
+  and the point. A point is carried by what each merge does to the network, not
+  by which of Magic's objects outlives it, as Magic reuses a resistor's object
+  in a parallel or a delta-to-wye merge; and a point whose place a merge loses,
+  as Magic's fold of a small resistor (`ResScrunchNet`) moves its resistance to
+  a neighbour at a branch, is unbound. A point on a contact that Magic dissolves
+  into a node of each layer is on the node of its own conductor. So the network
+  with the points, each added node folded into the resistor that it splits, is
+  the network without them.
+
+- **Records which node each point of each block's pin is bound to**, or why it
+  is unbound, in the extraction's typed result
+  ([extraction.proto](../../ledare/circuit/extraction.proto)), by the pin's
+  instance path and name, which the probe's walk reads.
+
+- **Holds that by comparing each parent's extraction with and without the
+  points**, of each block here that places another and of the downstream ADC's:
+  the same named node of each net; the same capacitance of each node to the
+  substrate; the same coupling capacitors on the same nodes, and the same total
+  between each pair of nets; the same resistance between every two nodes of the
+  extraction without the points, to the rounding of its digits; and the parents'
+  post-layout figures, each within a budget in its own unit that the step
+  states, as a solver's tolerance bounds no delay or offset. Labels moved the
+  StrongARM's decision time by 2.6 % where they moved its networks
+  ([decisions/signoff.md](../internal/decisions/signoff.md), "Nets are extracted
+  with only the pins labelled, then renamed"). The comparison can't tell a point
+  bound to the right node of its net from one bound to a wrong one, so the step
+  holds each point's binding by itself as well: the supply parent's `vdd` stub
+  and its passed-through `ibias`, and the diagram parent's `ibias`, on a
+  junction that the reduction takes out, among them.
+
+A current into an instance's pin, `i("DUT/X1.out")`, stays refused, as today
+([Not proposed](#not-proposed)).
+
+### Whose card a passive's is
+
+An extracted passive is a card, a unit. Which schematic device's it is, the
+post-layout check finds today for mismatch
+([places.rs](../../ledare/spec/dut/places/places.rs), `units`), by a key: its
+cell, its size, its nets in the flat netlist of the whole block under test, a
+capacitor's plates in their order, and a resistor's either way round with its
+body. Schematic devices of one key are a pool, whose cards are dealt in the
+netlist's order ([parallel_passives.md](done/parallel_passives.md)), which says
+nothing of whose node is whose; a look's meter refuses every passive's terminal
+after layout for that. `units` keys the passives of cells that vary alone, those
+with mismatch data or an estimate.
+
+Step 5 keys every PDK passive so, and reads a terminal of a device that is its
+key's only one in the flat netlist. Two capacitors of two sizes on the same nets
+are two keys, and each is read; two of a child's instances on the same nets of
+the parent are one, and neither is, the refusal naming the other.
+
+Step 6 gives a pool's devices their own cards by where they are. No cell records
+that today: a cell holds a device's turn where its drawing is turned, a
+resistor's head's cuts by name and a subcell's count of the capacitors that a
+plate can't tell apart ([cell.proto](../../ledare/layout/cell.proto)), and the
+checks find a strip's or a plate's device by its ends' nets
+([passive_units.rs](../../ledare/signoff/passive_units.rs)). So:
+
+- **The drawn cell records each strip's and each plate's device** and where it
+  is, which a placement carries into its placer's frame as a finger's place is
+  carried.
+
+- **The extraction keeps a point of each passive.** Magic writes the lower left
+  corner of every device that it extracts, a resistor's and a capacitor's as a
+  transistor's, in its `.ext` file (Magic 8.3.703, `extract/ExtBasic.c`); its
+  resistance extraction repeats the line with the terminals' nodes for the
+  devices that it gave a terminal another node (`resis/ResPrint.c`), not for
+  all. Ledare joins the two files and the netlist for a MIM capacitor already
+  ([readers.rs](../../ledare/toolbox/extraction/readers.rs), `plate_points`):
+  the two files' records by cell and corner, then the netlist's cards by cell,
+  terminal nodes and size, and the cards and corners that share all of those
+  each sorted, by name and by corner, and paired in that order. A resistor needs
+  a join of its own, which step 6 writes and holds by a fixture of each PDK's
+  resistor classes, as the `.ext` file and the card state a resistor's size in
+  different terms, and the `.res.ext` file states none, giving the corner by
+  which the `.ext` record is found and the terminals' nodes:
+
+  - Magic's `.ext` record gives its own `l` and `w`, as it measured them;
+  - the card gives the PDK's parameters, as GF180MCU's `r_length` and `r_width`
+    of `ppolyf_u_1k`, after the arithmetic of the PDK's extraction rule, as
+    SKY130's `l = l + 0.16`;
+  - a class of a fixed width, SKY130's `poly_high`, which the voltage divider
+    draws, gives a length alone in both the `.ext` record and the card, and the
+    typed sizes' reader gives its card the class's width
+    ([sizes.rs](../../ledare/toolbox/extraction/sizes.rs)).
+
+  So the join brings a record's size to the card's, by its class's names and
+  arithmetic, which the PDK's descriptor is to state, before it compares them,
+  and puts a record's terminals in the card's order. A record that joins no card
+  is the extraction's error, naming it, so that a join that fails isn't taken
+  for a device without a point. A card that no record is left for, as the
+  resistance extraction gave its device no other node, has no point.
+
+- **The places give each card its device** by the strip or plate that holds its
+  point. A card with no point, or whose point no strip or plate holds, has no
+  device by its place: a terminal of its key's pool is refused as before, naming
+  the card, and nothing else fails.
+
+With it a look's meter can take a passive's terminal after layout too.
+
+### Vector labels
+
+A vector's label is its identity's path with `/` between its parts. A part is
+what it is today, so a net inside a schematic's instances is `v(DUT/X1/M1.d)`
+where it is `v(DUT.X1.M1\.d)`, and an extracted block's flat net, one part, is
+`v(DUT/XX1.mid)` where it is `v(DUT.XX1\.mid)`. A dot inside a part is no longer
+escaped; the separator, the brackets, the parentheses and the backslash are
+([label.rs](../../ledare/sim/names/label.rs)).
+
+It changes the names of the vectors in the plots that the solve programs write
+and every reader of them, and the format's version goes up by one. A look's
+tables name their columns by the look's own terms, which hold slashes already,
+and stay.
+
+### What stays as it is
+
+- **The deck and the extracted netlist.** `XX1.mid`, `v(xdut.xx1.mid)` and the
+  nodes of a net's network, `mid.t3`, are ngspice's and Magic's.
+- **`ledare.Terminal`**, the role of the terminal at which a simulation breaks a
+  loop, and a look's `i`, which already read a terminal as this writes one.
+- **`result.v(net, inside=[...])` and a synthetic result's probe keys**, which
+  are a list and a tuple of parts already.
+- **A manufacturable module's net doesn't begin with `x` or `X` and a number**,
+  as the extraction names its devices so (`X1.outn` is refused and `XA.outn`
+  taken; [decisions/schematics.md](../internal/decisions/schematics.md), "A
+  manufacturable module's net doesn't begin with a name that the extraction
+  gives a device"). The reason is the deck's, which this proposal leaves.
+- **Layout statements and intents**, whose paths are slashes already
+  (`same_metal(["X1/M1", "X1/M2"])`, `X1/clk`).
+- **Ledare's own modules' dotted nets**, which no author writes.
+- **A port of the block in an activity's query.** Its stored entry publishes the
+  net that a port of the block is on under the port's own path, `DUT/vss` of a
+  fixture's `gnd`, and a query's `v` reads it so, of its transient's plots and
+  of its capture; a bench's probe and a look's other queries refuse a port, as
+  today.
+- **A card's name in a look's table of devices**, the deck's own, its parts
+  joined by dots, in `card` and, of a device that no schematic device is joined
+  to, in `device` ([bias.rs](../../ledare/spec/look/bias.rs)): it is ngspice's
+  name of a card, not a path of the block's.
+
+## Where the code stands
+
+From reading the sources, not from a run. Step 0's census is what the later
+steps rest on.
+
+| Surface | Today | Reads or writes it |
+| -- | -- | -- |
+| A net's form | a letter or `_`, then letters, digits, `_`, `.`, `[`, `]` | [circuit/names.rs](../../ledare/circuit/names.rs), [schematic/words/names.rs](../../ledare/schematic/words/names.rs), validation's two copies, the bench's fixture's |
+| A net named by a pin | a drawing holds it to the net's alphabetically first pin; a script's `no_connect()` makes one; a script's other nets aren't held | [schematic/geometry/check.rs](../../ledare/schematic/geometry/check.rs), [schematic/procedural/checks.rs](../../ledare/schematic/procedural/checks.rs) |
+| Sign-off's items | `X1:M3`, `X1:M1/M2` | [signoff/items.rs](../../ledare/signoff/items.rs) and [exceptions/items.rs](../../ledare/exceptions/items.rs), with some fifteen more files of `ledare/signoff`, `ledare/layout/finish` and `ledare/view/signoff` that build or split at the colon, and the sweeps' report tables, which carry `X1:M1/M2` |
+| A probe's path | `DUT/X1/mid`, its last part a net, dotted or not | [sim/compile/probed.rs](../../ledare/sim/compile/probed.rs), [sim/names/probe.rs](../../ledare/sim/names/probe.rs), [spec/runner/lookup.rs](../../ledare/spec/runner/lookup.rs), [spec/format/check.rs](../../ledare/spec/format/check.rs), the framework's Python decode and testing helpers |
+| A probe's result and its hold | one vector of the analysis's plot; the gate holds each probe and each save to one vector of the deck | [protocol.proto](../../ledare/spec/measurements/protocol.proto), [spec/runner/stages.rs](../../ledare/spec/runner/stages.rs), [spec/gate/held.rs](../../ledare/spec/gate/held.rs) |
+| A terminal's path and its fingers | `DUT/X1/M3.g`, a MOSFET's | [sim/compile/terminal.rs](../../ledare/sim/compile/terminal.rs), [sim/compile/cut.rs](../../ledare/sim/compile/cut.rs) |
+| Whose card a passive's is | by a key, of the cells that vary alone; a pool's dealt in the netlist's order | [spec/dut/places/places.rs](../../ledare/spec/dut/places/places.rs) |
+| A placed block's pin after layout | no node of its own: the resistive extraction's flattened copy holds the blocks' pin shapes and the top cell's pin labels alone, and Magic makes no node at a label that is no port | [toolbox/extraction/flat.rs](../../ledare/toolbox/extraction/flat.rs), [toolbox/extraction/extract.rs](../../ledare/toolbox/extraction/extract.rs), [third_party/magic](../../third_party/magic/README.md) |
+| A vector's label | dots, escaped | [sim/names/label.rs](../../ledare/sim/names/label.rs), its callers, and the plots' readers ([sim/waveforms](../../ledare/sim/waveforms/read.rs)) |
+
+One thing read here isn't confirmed: that an extraction writes every passive as
+one card a unit, none as cards in series. For the cells that `units` keys it is
+held, as a pool is refused unless it has a card of its key for each schematic
+unit; for a passive of another cell it wasn't read. [looks.md](done/looks.md)
+names "a passive written as cards in series" as what would need a mapping of its
+ends. Step 5 holds every passive to a card a unit, and refuses a terminal of one
+that isn't so.
+
+## Steps
+
+Each step is a pull request or a few, with `bazel test //...` green after it.
+Steps 1 to 3 need step 0 and none of each other: each takes the leaves that the
+circuit has, a dotted net's name among them, whatever step 1 holds an author to.
+Step 4 needs none of them, and step 5 needs steps 0 and 4.
+
+0. **The references' crate and the census.** One crate with the grammar's
+   syntax: a text's path and leaf, a leaf's forms, their writer, and a refusal's
+   words. It resolves nothing. The probe's and the terminal's walks split their
+   paths by it, the probe's taking its leaf whole, and keep what they resolve,
+   so that every probe, a look's save of a postlayout node and a dotted net's
+   read are as they were. A census of every place that builds or splits a name
+   of the forms in [Where the code stands](#where-the-code-stands), by search
+   and by the tests that fail when the crate's writer replaces a `format!`,
+   recorded in this file, with how an extracted diode's card is tied to its
+   schematic device on each PDK ([Which terminals](#which-terminals)).
+1. **A dotted net name is a pin's, and a net has one name.** A script's net
+   argument is held to the drawing's rule. Where a net is asked for, a pin that
+   isn't the one that names the net is refused with the name to write.
+2. **Sign-off's items.** `X1/M3`, `X1/mid`, `X1/M1+M2`, in the items' crate, the
+   exceptions' validator, the checks and sign-off's own readers of an item
+   ([transform.rs](../../ledare/signoff/measure/transform.rs), `inside_of`),
+   their reports and goldens, the rows' record of a placed block's matched
+   groups, the tables, the sweeps' report tables and their readers, and the
+   sign-off and layout views. An item of the former spelling has no refusal of
+   its own: it gets the error of an item of no form, which shows the form to
+   write, as a dotted probe does since #410. This repository's exceptions files
+   are rewritten.
+3. **Vector labels.** The label's writer, the plot format's version, the plots'
+   readers, the verification views, the pool gate's listing and the Python
+   writer's tests.
+4. **A node at each placed block's pin.** The Magic patch, the points in the
+   extraction's script, the typed result's record of their bindings, the tests
+   of the bindings, and the comparison of each parent's extraction with and
+   without the points ([An instance's pin](#an-instances-pin)). No reading
+   changes: a probe reads no instance's pin until step 5.
+5. **A terminal's voltage.** Of every kind of device in
+   [Which terminals](#which-terminals), a passive that is its key's only one
+   among them, and of an instance's pin. Its pull requests build first what no
+   authored text reaches: the compile contract's list and the compile program's
+   resolving, saving and binding; the result and the framework's reading of it;
+   the gate's hold; the views' words; the Python fixture, decode and testing
+   helpers; what an activity's stored entry publishes of a terminal's or a pin's
+   path. The last turns on the checker's and the lowering's reading of a pin's
+   form, for a probe and a look's `v` at once, with the readings that it
+   changes, so that no kind is read as a terminal while another is read as a
+   net. Framework tests, each run before layout and after: a device of two
+   fingers on a routed net whose two gates cross at different times, its mean
+   held against both traces; a device whose drain and source are on one net; a
+   diode-connected device's gate and drain, held apart; a terminal on a port's
+   net; a source on the fixture's ground; a look's `v` of a terminal in each
+   kind of query; a passive alone of its key and the refusal of one that isn't;
+   a diode's diffusion's side, and the refusal of its other side; an instance's
+   pin at two levels, one left open and one of two shapes, the resistor preamp's
+   supply parent's, held to the nodes that step 4 keeps; a pin with an unbound
+   point, refused.
+6. **A passive's cards by their places.** The drawn cell records each strip's
+   and plate's device and place; the extraction keeps a point of each passive;
+   the places match by position; a terminal of a passive in a pool is read, and
+   a look's meter takes a passive's terminal after layout.
+7. **The docs.** Every public guide that a step hasn't already brought along.
+   This file moves to `done/`, and the matching test's reading of passives in
+   parallel by their places ([Not proposed](#not-proposed)) is brought to the
+   user, who asked to look into it then.
+
+## What it changes of the decisions
+
+- [decisions/specs.md](../internal/decisions/specs.md), "A type's roles are the
+  fields of its parameters message ...": `ledare.Probe` is a net, a device's
+  terminal or an instance's pin inside the block under test, at which a voltage
+  is read; its name stays and its meaning widens, which the entry's "their
+  meanings stay as they are" forbade ([Decided](#decided), 13). The rule stays
+  for every other role, `ledare.Terminal` among them.
+- The same file, "A look's query that simulates saves each net inside the block
+  that its columns read ...": a column's `v` of a pin's form is a terminal's or
+  an instance's pin's voltage, which travels apart from the saves; the saves
+  stay nets.
+- The same file, "An activity's query reads the block's electromigration pool
+  ...", which tells the StrongARM's net `DUT/M1.d` from its terminal by `v` and
+  `i`: both name the terminal, and `v` reads the net that it is on.
+- [decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
+  "Probes walk the circuit.": a probe's path as an author writes it ends in a
+  net's identifier, a device's terminal or an instance's pin; the walk of a net
+  by its name, dotted or not, stays the compile contract's.
+- The same file, "A break moves a device's terminal onto a node of its own,
+  ...", which sets the terminal's walk apart from the probe's and reads
+  `DUT/M1.d` as a net in a probe: a probe reads it as the terminal.
+- The same file, "A look's meter of a device's terminal is a 0 V source in the
+  testbench ...": step 6 lifts its refusal of a passive's terminal after layout.
+- The same file, "A simulated series is an Arrow IPC file, ..." and "A vector is
+  identified by its plot's role, its quantity and its path; ...": the label is
+  no longer in SPICE's notation, and the format's version goes up.
+- [decisions/signoff.md](../internal/decisions/signoff.md), "A check's accepted
+  shortfalls and opt-outs live in the target's exceptions file; ...": an item's
+  device is named by its path with `/`, the form that the entry refused, for the
+  entry's own reason, one name in every check's items, now held beyond the
+  checks.
+- The same file, "A placed block's groups are measured in the parent, ..." and
+  "Shortfalls are listed by PDK, `matching` and item, a group and a rule, ...":
+  a group is `M1+M2`, a placed block's `X1/M1+M2`.
+- The same file, "The symmetry test reads `symmetry` and `drops`, ...": its
+  items' groups are spelled so too.
+- [decisions/routing.md](../internal/decisions/routing.md), "A statement of the
+  same metal over a matched group's gates, ...", which names the matching test's
+  group of a placed block's members `X1:M1/M2`: it is `X1/M1+M2`; the
+  statement's own paths, `X1/M1`, stay. "A row of cells records the matched
+  groups of the blocks that it places, ...", whose record names a placed block's
+  group so ([matched.rs](../../ledare/layout/rows/matched.rs)), follows in step
+  2\.
+- [decisions/layout_library.md](../internal/decisions/layout_library.md), "A
+  host page drives the layout view's focus through ...": a placed block's device
+  in a focus is `X1/M3`.
+- [decisions/signoff.md](../internal/decisions/signoff.md), "A finding keeps
+  every node that may put it where it is worst, ..." and "A sign-off report's
+  findings are flat, ...": a node and a device of a placed block are `X1/mid`
+  and `X1/M3`, in a finding's item and in its `nets` and `devices`.
+- The same file, "Nets are extracted with only the pins labelled, then
+  renamed.": the resistive extraction also finds a node at each point of each
+  placed block's pin, which no label makes, adding one where a resistor of the
+  reduced network runs through the point, and changes nothing else of the
+  network.
+- The same file, "Each net keeps the capacitance Magic extracts for it, spread
+  over its resistor network.": a node added for a placed block's pin takes no
+  part in where the coupling goes.
+- The same file, "A net that wire resistance splits has a node with its name":
+  stands for a net, a placed block's pin's node taking no part in choosing it;
+  its rejected alternative, a device's terminal as the net's node, stays
+  rejected, as a terminal is now named for itself.
+- [decisions/schematics.md](../internal/decisions/schematics.md), "A block
+  states as `AgingCritical(device)` each MOSFET ...": a placed block's is
+  `X1/MN`. A new entry for a dotted net name's form and a net's one name.
+- [looks.md](done/looks.md): "`v("DUT/M1.d")` is that net" becomes "is the
+  voltage at that terminal"; a look's saves hold nets alone, and a terminal's
+  voltage is no save; a passive's terminal is metered after layout from step 6;
+  its two entries under "Not proposed" that this proposal takes up are built
+  here.
+
+## Decided
+
+The user's, of 2026-12-10 to 2026-12-12:
+
+01. What makes a good design decides, not how much text changes; breaks of the
+    authored formats are accepted.
+02. The dot is no separator of instances, as a net's name holds it (built since,
+    as #410).
+03. `/` for "inside", `.` for "terminal of", no colon in a name.
+04. One name for a net everywhere, stricter than one per file.
+05. A voltage is read where it is named, with the change of the reading of a net
+    named by a pin that it brings.
+06. A terminal of several units reads their mean without the author asking.
+07. Vector labels follow the same spelling.
+08. `+` between a group's members ("that sounds better" than a comma; a colon
+    was considered).
+09. The whole of it is built, passives among it, not the gates first.
+10. No former spelling gets a refusal of its own, for a time or for good: each
+    gets the error that its place gives a text of no form.
+11. No migration page: the public guides state the spellings, and the one
+    downstream project moves by the commits.
+12. An instance's pin is read at the pin, after layout at nodes that the
+    extraction keeps there by a patch to Magic, rather than refused.
+13. A probe takes a net, a device's terminal and an instance's pin, and
+    `ledare.Probe`'s meaning widens, rather than a type reading a terminal's
+    voltage through a field of a terminal's role. A voltage is read through one
+    role wherever it is, every type that takes probes reads a terminal and a pin
+    without a field more, and one text names one place in a probe, a look's `v`
+    and `i` and a break. The other way keeps `DUT/M1.d` a net in a probe and a
+    terminal elsewhere, and widens a role all the same, as `ledare.Terminal`, a
+    MOSFET's terminal alone, would have to take a passive's terminal and an
+    instance's pin, or a third role would. No bench or spec in this repository
+    probes a pin's form today.
+14. A diode's diffusion's side is read and its other side, the substrate or the
+    n-well, is refused as a body is, once step 0's census has found how an
+    extracted diode's card is tied to its schematic device; until then a diode's
+    terminal is refused ([Which terminals](#which-terminals)). Refusing a
+    diode's terminals until a block reads one was the simpler choice; no block
+    in this repository places a diode yet.
+15. Step 6 changes neither how a Monte Carlo sample is dealt nor what the
+    matching test refuses; it records the places and reads terminals by them.
+    Dealing by place would move every pooled block's Monte Carlo statistics by
+    their sampling error, for a circuit that differs only in the wiring of
+    devices in parallel, and would deal a card that has no place by the
+    netlist's order all the same. The matching test's reading of passives in
+    parallel is a larger change of sign-off, which the user is to look into once
+    this is built ([Not proposed](#not-proposed)).
+
+## Not proposed
+
+- **A reading of one unit of a device by the schematic's names**, as one
+  finger's gate.
+- **A listing of each pin's resistance to each device's terminal**, read from
+  the extraction without a simulation, as
+  [framework_feedback.md](framework_feedback.md) proposes for a block with a
+  ratio or a sense point. A terminal's voltage is of one test at one condition;
+  the listing gives a figure that a block holds a limit on.
+- **Deck node names of Ledare's own**, which would lift the rule of a net that
+  begins with a name that the extraction gives a device.
+- **A current into an instance's pin**, `i("DUT/X1.out")`, which would split the
+  pin's wiring as a meter splits a device's terminal.
+- **A Monte Carlo sample dealt by the passives' places** ([Decided](#decided),
+  15).
+- **The matching test's reading of passives in parallel by their places**, which
+  step 6's record makes possible. The matching test refuses two resistors on the
+  same two nets and two capacitors on the same plates' nets the same way round,
+  as it can't tell their strips and plates apart
+  ([passive_units.rs](../../ledare/signoff/passive_units.rs)), and every other
+  reader of a passive in sign-off would have to take them right too
+  ([parallel_passives.md](done/parallel_passives.md), "Passives in parallel in
+  the sign-off checks"). The user asked, on 2026-12-12, to look into it once
+  this is built ([step 7](#steps)).
+- **A name for a matched group**, in place of its members' list.
