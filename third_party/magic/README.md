@@ -286,6 +286,46 @@ the value read, scaled. `test_extraction_writes_a_resistor_at_its_value`
 Magic 8.3.703 and its master branch have the old code (2026-12-06); the patch is
 a proposal for upstream Magic.
 
+[`extresist_points.patch`](extresist_points.patch) carries points through each
+net's resistor network without changing it, and says what each one reads: a
+weighted mean of the voltages of the network's nodes.
+`extresist point <name> <layer> <datatype> <llx> <lly> <urx> <ury>` gives a
+shape, its corners in whole nanometres (`120nm`), on the conductor that Magic
+reads a label on that GDS layer as, and `extresist point none` forgets them.
+Ledare gives each shape of each placed block's pin (see "A placed block's pin is
+read at points of its net's network, ..." in [decisions/signoff.md][signoff]).
+In each tile of the conductor that the shape covers, at the point of the tile
+nearest the shape's lower left corner, where `ResAddPortFunc` puts a port's
+node, Magic makes a point that is no breakpoint, so each tile is cut as without
+it: at a breakpoint, or beyond a tile's first or last, it reads that
+breakpoint's node; between two, their nodes at one minus its share of the way
+and its share. From the first tile cut, a node taken out (a dead end, a node
+whose resistors go to one neighbour, two resistors made one in series, a
+star-mesh transform) passes its weight to its distinct neighbours by their
+conductances to it, a node merged into another (`ResMergeNodes`) passes it to
+the one kept, and parallel resistors, a delta-to-wye transform and pruning move
+none. The reading is what a node put back with no current of its own would read:
+at DC the point's voltage in the network as cut, where the changes are exact and
+move no device's terminal; pruning, delta-to-wye, whose arms each gain half a
+milliohm, and merges, `ResSimplifyNet`'s small series fold among them, are
+approximate to their own extent. Magic writes the points, net by net, with the
+net's count of delta-to-wye transforms, to the cell's `.res.points` file, made
+only where points are given, so its `.ext` and `.res.ext` files and its netlist
+are the same with the points and without them. The file ends in a record of the
+shapes given and the points written, `end <shapes> <points>`, by which a reader
+knows that it is whole. Magic reports a points' file that it can't open and
+leaves that path as it is, and reports and removes one whose writing or closing
+fails; either way the extraction goes on as without the points.
+`extresist reference on` writes the networks as cut instead, the reference that
+the readings are held to: `ResDoneWithNode` and `ResDoSimplify` reduce nothing,
+and each point between two breakpoints is a node of its own, while the cut
+itself still makes the breakpoints of one coordinate in a tile one node and a
+modelled resistor's head one node.
+`//blocks/resistor_preamp:resistor_preamp_layout_test` holds both on the
+preamplifier's two parents (ledare/layout/pin_points_check.py), and every
+extraction with a placed block reads them (ledare/toolbox/extraction/pins.rs).
+Upstream Magic 8.3.703 has no such points.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

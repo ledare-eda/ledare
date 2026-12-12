@@ -117,7 +117,10 @@ ledare_block(
 # a diagram parent's connections to its single pins
 # (resistor_preamp_parent.stk) and a parent's written by the test to both pins of each
 # supply, vdd's width, what its `require`s refuse and other sizes
-# (resistor_preamp_layout_test.py). The tests of Ledare on the diagram
+# (resistor_preamp_layout_test.py); and both parents extracted, where each
+# of the placed preamplifier's pins is in their networks, held to Magic's own
+# runs without the points and of the network of reference
+# (ledare/layout/pin_points_check.py). The tests of Ledare on the diagram
 # are //framework_tests/private:resistor_preamp_stick_test. Its eleven draws in
 # its process took 66 s at a load average of 20 (2026-11-21), and 128.1 s
 # in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
@@ -137,6 +140,7 @@ py_test(
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+        "--magic=$(rlocationpath //third_party/magic)",
     ],
     data = [
         "resistor_preamp.stk",
@@ -149,6 +153,7 @@ py_test(
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//third_party/magic",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -156,9 +161,13 @@ py_test(
         ":resistor_preamp_description",
         ":resistor_preamp_py_pb2",
         "//ledare:units",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
+        "//ledare/layout:extraction_check",
+        "//ledare/layout:gds",
+        "//ledare/layout:pin_points_check",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
@@ -167,6 +176,8 @@ py_test(
         "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
         "//pdks/sky130A:sky130A_descriptor",
+        # The PDK's files that Magic's extraction reads.
+        "//pdks/sky130A:sky130A_physical_verification",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

@@ -15,7 +15,7 @@ pub(crate) fn real_of(value: f64) -> Real {
 
 use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, Package, module::Body};
 
-use crate::flat::{Circuit, Failure, FillLayers, flat};
+use crate::flat::{Circuit, Failure, FillLayers, PlacedPin, flat, placed_pins};
 
 fn element(kind: ElementKind, properties: Vec<Property>) -> Element {
     Element {
@@ -803,4 +803,95 @@ fn a_square_that_touches_its_conductor_is_refused() {
     // Not refused where the fill layers don't ask it, as Python's `_flat`
     // didn't.
     beside(vec![square(7, 1005, 5, 10)], &apart(false)).expect("a flat copy");
+}
+
+/// A cell whose pins `a`, of two shapes, and `b` are squares on layer 69
+/// holding their labels, beside a square that holds a net's label and one
+/// that holds none, which are no pins.
+fn pinned() -> Vec<Element> {
+    vec![
+        square(69, 0, 0, 100),
+        label(69, "a", 50, 50, false),
+        square(69, 200, 0, 100),
+        label(69, "a", 250, 50, false),
+        square(69, 400, 0, 50),
+        label(69, "b", 420, 20, false),
+        square(69, 600, 0, 100),
+        label(69, "n", 650, 50, true),
+        square(69, 800, 0, 100),
+    ]
+}
+
+fn pin_layers() -> HashSet<(u16, u16)> {
+    HashSet::from([(69, 0)])
+}
+
+fn placed_of(cells: Vec<(&str, Vec<Element>)>) -> Result<Vec<PlacedPin>, Failure> {
+    let bytes = library(cells).write().expect("a GDS");
+    placed_pins(&bytes, "pinned.gds", &pin_layers())
+}
+
+/// A placed pin's shape: its path, its pin, its index and its box.
+type Shape<'a> = (String, &'a str, u32, (i64, i64, i64, i64));
+
+#[test]
+fn a_placed_block_s_pins_stand_where_its_placement_puts_them_mirrored_and_nested_too() {
+    let found = placed_of(vec![
+        (
+            "top",
+            vec![
+                placed("child", 1000, 0, None, Some("X1")),
+                placed("child", 0, 5000, turned(0.0, true), Some("X2")),
+                placed("middle", 0, 9000, turned(90.0, false), Some("X4")),
+                placed("child", 0, 20000, None, None),
+            ],
+        ),
+        ("middle", vec![placed("child", 0, 0, None, Some("X3"))]),
+        ("child", pinned()),
+    ])
+    .expect("the pins");
+    let shapes: Vec<Shape<'_>> = (found.iter())
+        .map(|p| (p.path.join("/"), p.pin.as_str(), p.shape, p.rect))
+        .collect();
+    assert_eq!(
+        shapes,
+        vec![
+            ("X1".to_string(), "a", 0, (1000, 0, 1100, 100)),
+            ("X1".to_string(), "a", 1, (1200, 0, 1300, 100)),
+            ("X1".to_string(), "b", 0, (1400, 0, 1450, 50)),
+            // Reflected across x before it is moved: y runs down.
+            ("X2".to_string(), "a", 0, (0, 4900, 100, 5000)),
+            ("X2".to_string(), "a", 1, (200, 4900, 300, 5000)),
+            ("X2".to_string(), "b", 0, (400, 4950, 450, 5000)),
+            // Turned a quarter with the block that places it: x is -y.
+            ("X4/X3".to_string(), "a", 0, (-100, 9000, 0, 9100)),
+            ("X4/X3".to_string(), "a", 1, (-100, 9200, 0, 9300)),
+            ("X4/X3".to_string(), "b", 0, (-50, 9400, 0, 9450)),
+        ]
+    );
+    assert!(found.iter().all(|p| p.layer == (69, 0)));
+}
+
+#[test]
+fn a_named_array_of_a_block_and_a_shape_of_two_pins_are_refused() {
+    let mut arrayed_named = arrayed("child", 2, 1, (2000, 0));
+    arrayed_named.properties = vec![Property {
+        attribute: 61,
+        value: "XA".to_string(),
+    }];
+    let refused = placed_of(vec![("top", vec![arrayed_named]), ("child", pinned())]);
+    assert!(
+        matches!(&refused, Err(Failure::Refused(words)) if words.contains("as an array of 2 named XA")),
+        "{refused:?}"
+    );
+    let mut two = pinned();
+    two.push(label(69, "c", 60, 60, false));
+    let refused = placed_of(vec![
+        ("top", vec![placed("child", 0, 0, None, Some("X1"))]),
+        ("child", two),
+    ]);
+    assert!(
+        matches!(&refused, Err(Failure::Refused(words)) if words.contains("holds the labels of two pins")),
+        "{refused:?}"
+    );
 }

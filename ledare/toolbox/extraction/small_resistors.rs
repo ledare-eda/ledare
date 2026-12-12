@@ -58,6 +58,17 @@ fn into<'a>(joined: &HashMap<&'a str, &'a str>, node: &'a str) -> &'a str {
 /// through others, as joining them would lose one; and of a value that isn't
 /// a number, which the grammar doesn't let through.
 pub fn fold(spice: &Spice) -> Result<Spice, String> {
+    Ok(fold_joined(spice)?.0)
+}
+
+/// `fold`'s netlist, and each node that it joins into another by the node
+/// that it is then (extraction/pins.rs carries a point's weight of it
+/// there).
+///
+/// # Errors
+///
+/// `fold`'s.
+pub fn fold_joined(spice: &Spice) -> Result<(Spice, HashMap<String, String>), String> {
     let module = &spice.subckt;
     let refused = |card: &magic_netlist::Card, what: String| {
         format!(
@@ -78,7 +89,7 @@ pub fn fold(spice: &Spice) -> Result<Spice, String> {
         }
     }
     if small.is_empty() {
-        return Ok(spice.clone());
+        return Ok((spice.clone(), HashMap::new()));
     }
     let pins: HashSet<&str> = spice.pins.iter().map(String::as_str).collect();
     let mut first: HashMap<&str, usize> = HashMap::new();
@@ -174,8 +185,14 @@ pub fn fold(spice: &Spice) -> Result<Spice, String> {
         }
         body.push(Item::Card(card));
     }
-    Ok(Spice {
-        body,
-        ..spice.clone()
-    })
+    let joins = (joined.keys())
+        .map(|&gone| (gone.to_string(), renamed(gone)))
+        .collect();
+    Ok((
+        Spice {
+            body,
+            ..spice.clone()
+        },
+        joins,
+    ))
 }

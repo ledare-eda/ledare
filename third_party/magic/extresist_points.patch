@@ -1,0 +1,1628 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1990 Regents of the University of California
+SPDX-License-Identifier: HPND-UC-export-US
+
+Source: Magic 8.3.703.
+
+Resistance extraction (extresist) carries points through each net's
+network without changing it, and says what each one reads:  a weighted
+mean of the voltages of the network's nodes.
+
+"extresist point <name> <layer> <datatype> <llx> <lly> <urx> <ury>" gives a
+shape, a rectangle, its corners in whole nanometres ("120nm") on Magic's
+grid, on the conductor that Magic reads a label on that GDS layer and
+datatype as (crs_labelLayer of the GDS input style that read the layout),
+and "extresist point none" forgets them.  As each net is extracted, the
+shape makes a point in each tile of its conductor that it covers, where
+ResAddPortFunc() would put a port's node:  the point of the tile nearest
+the shape's lower left corner (on a contact's uppermost residue's plane,
+as for a port).  A point is no breakpoint, so each tile is cut as without
+it, and nothing that the extraction does reads it.  As a tile is cut
+(ResCalcEastWest(), ResCalcNorthSouth(), a tile of one node), a point at a
+breakpoint, or before the tile's first or after its last, whose area that
+breakpoint's node takes, reads that node; a point between two breakpoints
+reads their nodes at 1 - s and s, s its share of the way from the first,
+as the voltage along the resistor between them is.
+
+From the first tile cut, each change of the network carries the weights by
+what it does to nodes, whichever function makes it.  A node taken out (a
+dead end or a node whose resistors go to one neighbour in ResSeriesCheck(),
+two resistors made one in series in ResFixRes() and ResSimplifyNet(), a
+star-mesh transform in resEliminateNode()) passes its weight to its
+distinct neighbours in proportion to their conductances to it, all of it
+to one where it has one.  A node merged into another (ResMergeNodes():  a
+resistor of no resistance, ResScrunchNet()'s fold, ports of one name)
+passes its weight to the one kept.  Resistors made one in parallel, a
+delta-to-wye transform and pruning take out no node and move no weight.
+The reading is a reconstruction:  what a node put back with no current of
+its own, from a device or a capacitance, would read.  At DC it is the
+point's voltage in the network as cut where the changes are exact and move
+no device's terminal; pruning, delta-to-wye, whose arms each gain half a
+milliohm, and merges, ResSimplifyNet()'s small series fold among them,
+which moves a node's device terminals to one end, are approximate to their
+own extent.  A point on a node that is freed without passing its weight on,
+which no change does, is unbound ("lost").
+
+"extresist reference on" writes the networks as cut instead, the network
+of reference that the readings are held to:  ResDoneWithNode() and
+ResDoSimplify() reduce nothing, and each place of a point between two
+breakpoints is a node of its own, the resistor between them cut there into
+a chain of resistors whose resistances the lengths share out.  The cut
+itself is as without the option:  it still makes the breakpoints of one
+coordinate in a tile one node, and a modelled resistor's head one node.
+
+The points' file is opened once the ordinary outputs are, and ends in a last
+record of the shapes given and the point records written, by which a reader
+knows that it is whole.  A points' file that can't be opened is reported,
+and its path left as it is; one whose writing or closing fails is reported
+and removed.  Either way the extraction goes on as without the points.  Where an ordinary
+output can't be opened, those that are are closed.
+
+The points are written, net by net, once the net's nodes are named, to the
+cell's ".res.points" file, which is made only where points are given, so
+that the ".ext" and ".res.ext" files and the netlist are as without them:
+  triangles <count>	(the net's delta-to-wye transforms, before its points)
+  point "<name>" <x> <y> nodes <n> "<node>" <weight> ...
+  point "<name>" <x> <y> unbound <why>
+  point "<name>" <x> <y> net "<net>"	(a net whose network isn't written)
+  missing "<name>"			(a shape that no network held)
+  end <shapes> <points>			(last:  the shapes given, the points written)
+<x> and <y> are the point's place in Magic's units; its nodes are in the
+order of their names, as the .res.ext file names them, each weight to 17
+significant digits.
+
+Upstream Magic 8.3.703 has no such points.
+
+diff --git a/resis/ResMain.c b/resis/ResMain.c
+index e501bc3..7bb1627 100644
+--- a/resis/ResMain.c
++++ b/resis/ResMain.c
+@@ -1552,6 +1552,9 @@ ResExtractNet(node, resisdata, cellname)
+     ResMakeDriverSinkPorts(ResUse->cu_def);
+     ResMakeLabelPorts(ResUse->cu_def, resisdata);
+ 
++    /* Points that the network carries without changing (extresist point) */
++    ResMakePoints(ResUse->cu_def);
++
+     /* Finish preprocessing. */
+ 
+     ResFindNewContactTiles(ResContactList);
+@@ -1619,6 +1622,9 @@ ResCleanUpEverything()
+     resDevice	    *oldDev;
+     ResContactPoint *oldCon;
+ 
++    /* The points of the net, which point into its network */
++    ResPointsFree();
++
+     /* Check integrity of internal database. Free up lists. */
+ 
+     for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
+diff --git a/resis/ResMakeRes.c b/resis/ResMakeRes.c
+index a8dc6c5..b36879f 100644
+--- a/resis/ResMakeRes.c
++++ b/resis/ResMakeRes.c
+@@ -113,6 +113,7 @@ resMergeHead(tile, info, pendingList, doneList)
+     }
+     info->breakList = NULL;
+     keep->rn_float.rn_area += (TOP(tile) - BOTTOM(tile)) * (RIGHT(tile) - LEFT(tile));
++    ResPointsTileNode(tile, keep);
+     return merged;
+ }
+ 
+@@ -217,6 +218,7 @@ ResCalcEastWest(tile, pendingList, doneList, resList)
+     if   (p1->br_next == NULL)
+     {
+ 	p1->br_this->rn_float.rn_area += height * (RIGHT(tile) - LEFT(tile));
++	ResPointsTileNode(tile, p1->br_this);
+ 	freeMagic((char *)p1);
+ 	info->breakList = NULL;
+ 	return(merged);
+@@ -253,6 +255,7 @@ ResCalcEastWest(tile, pendingList, doneList, resList)
+     /* Add extra left area to leftmost node */
+ 
+     p2->br_this->rn_float.rn_area += height * (p2->br_loc.p_x - LEFT(tile));
++    ResPointsCutFirst(tile, p2, TRUE);
+     while (p2->br_next != NULL)
+     {
+ 	p1 = p2;
+@@ -373,6 +376,7 @@ ResCalcEastWest(tile, pendingList, doneList, resList)
+ 	    resistor->rr_connection1->rn_float.rn_area += rArea;
+ 	    resistor->rr_connection2->rn_float.rn_area += rArea;
+ 	    resistor->rr_float.rr_area = 0;
++	    ResPointsCutSegment(tile, p1, p2, resistor, TRUE);
+ 
+ 	    freeMagic((char *)p1);
+ 	}
+@@ -381,6 +385,7 @@ ResCalcEastWest(tile, pendingList, doneList, resList)
+     if (count >= 16) HashKill(&BreakTable);
+ 
+     p2->br_this->rn_float.rn_area += height * (RIGHT(tile) - p2->br_loc.p_x);
++    ResPointsCutLast(tile, p2);
+     freeMagic((char *)p2);
+     info->breakList = NULL;
+     return merged;
+@@ -429,6 +434,7 @@ ResCalcNorthSouth(tile, pendingList, doneList, resList)
+     if (p1->br_next == NULL)
+     {
+ 	p1->br_this->rn_float.rn_area += width * (TOP(tile) - BOTTOM(tile));
++	ResPointsTileNode(tile, p1->br_this);
+      	freeMagic((char *)p1);
+ 	info->breakList = NULL;
+ 	return(merged);
+@@ -465,6 +471,7 @@ ResCalcNorthSouth(tile, pendingList, doneList, resList)
+     /* Add extra left area to leftmost node */
+ 
+     p2->br_this->rn_float.rn_area += width * (p2->br_loc.p_y - BOTTOM(tile));
++    ResPointsCutFirst(tile, p2, FALSE);
+     while (p2->br_next != NULL)
+     {
+ 	p1 = p2;
+@@ -584,10 +591,12 @@ ResCalcNorthSouth(tile, pendingList, doneList, resList)
+ 	    resistor->rr_connection1->rn_float.rn_area += rArea;
+ 	    resistor->rr_connection2->rn_float.rn_area += rArea;
+ 	    resistor->rr_float.rr_area = 0;
++	    ResPointsCutSegment(tile, p1, p2, resistor, FALSE);
+ 	    freeMagic((char *)p1);
+ 	}
+     }
+     p2->br_this->rn_float.rn_area += width * (TOP(tile) - p2->br_loc.p_y);
++    ResPointsCutLast(tile, p2);
+     freeMagic((char *)p2);
+     info->breakList = NULL;
+     return(merged);
+@@ -633,6 +642,7 @@ ResCalcNearDevice(tile, pendingList, doneList, resList)
+ 
+     if (info->breakList->br_next == NULL)
+     {
++	ResPointsTileNode(tile, info->breakList->br_this);
+      	freeMagic((char *)info->breakList);
+ 	info->breakList = NULL;
+ 	return(merged);
+diff --git a/resis/ResMerge.c b/resis/ResMerge.c
+index d3eb0f0..0e66d54 100644
+--- a/resis/ResMerge.c
++++ b/resis/ResMerge.c
+@@ -57,9 +57,11 @@ ResDoneWithNode(resptr)
+ 
+     if (resptr->rn_re == NULL) return;
+ 
+-    /* Special handling for geometry option */
++    /* Special handling for geometry option, and no reduction for the
++     * network of reference of the points (extresist reference).
++     */
+ 
+-    if (ResOptionsFlags & ResOpt_Geometry) return;
++    if (ResOptionsFlags & (ResOpt_Geometry | ResOpt_Reference)) return;
+ 
+     /* Eliminate resistors with connections to one terminal and */
+     /* resistors with value 0.					*/
+@@ -141,6 +143,8 @@ ResFixRes(resptr, resptr2, resptr3, elimResis, newResis)
+ {
+     resElement  *thisREl;
+ 
++    ResPointsEliminate2(resptr, resptr2, newResis->rr_value, resptr3,
++		elimResis->rr_value);
+     resptr3->rn_float.rn_area += newResis->rr_value * resptr->rn_float.rn_area
+ 		/ ((float)(newResis->rr_value + elimResis->rr_value));
+     resptr2->rn_float.rn_area += elimResis->rr_value * resptr->rn_float.rn_area
+@@ -234,6 +238,7 @@ ResSeriesCheck(resptr)
+ 	resptr2 = (rr1->rr_connection1 == resptr) ? rr1->rr_connection2:
+ 	  					    rr1->rr_connection1;
+ 
++	ResPointsEliminate1(resptr, resptr2);
+ 	ResDeleteResPointer(rr1->rr_connection1, rr1);
+ 	ResDeleteResPointer(rr1->rr_connection2, rr1);
+ 	resptr2->rn_float.rn_area += rr1->rr_float.rr_area +
+@@ -260,6 +265,7 @@ ResSeriesCheck(resptr)
+ 		{
+ 		    TxError("Internal error:  Resistor linked to itself!\n");
+ 		    status = LOOP;
++		    ResPointsEliminate1(resptr, resptr2);
+ 		    ResDeleteResPointer(rr2->rr_connection1, rr2);
+ 		    ResDeleteResPointer(rr2->rr_connection2, rr2);
+ 		    resptr2->rn_float.rn_area += rr2->rr_float.rr_area
+@@ -271,6 +277,7 @@ ResSeriesCheck(resptr)
+ 		else if (rr1->rr_connection2 == rr2->rr_connection2)
+ 		{
+ 		    status = LOOP;
++		    ResPointsEliminate1(resptr, resptr2);
+ 		    ResDeleteResPointer(rr1->rr_connection1, rr1);
+ 		    ResDeleteResPointer(rr1->rr_connection2, rr1);
+ 		    ResDeleteResPointer(rr2->rr_connection1, rr2);
+@@ -302,6 +309,7 @@ ResSeriesCheck(resptr)
+ 		if (rr1->rr_connection2 == rr2->rr_connection1)
+ 		{
+ 		    status = LOOP;
++		    ResPointsEliminate1(resptr, resptr2);
+ 		    ResDeleteResPointer(rr1->rr_connection1, rr1);
+ 		    ResDeleteResPointer(rr1->rr_connection2, rr1);
+ 		    ResDeleteResPointer(rr2->rr_connection1, rr2);
+@@ -336,6 +344,7 @@ ResSeriesCheck(resptr)
+ 		if (rr1->rr_connection1 == rr2->rr_connection2)
+ 		{
+ 		    status = LOOP;
++		    ResPointsEliminate1(resptr, resptr2);
+ 		    ResDeleteResPointer(rr1->rr_connection1, rr1);
+ 		    ResDeleteResPointer(rr1->rr_connection2, rr1);
+ 		    ResDeleteResPointer(rr2->rr_connection1, rr2);
+@@ -367,6 +376,7 @@ ResSeriesCheck(resptr)
+ 		if (rr1->rr_connection1 == rr2->rr_connection1)
+ 		{
+ 		    status = LOOP;
++		    ResPointsEliminate1(resptr, resptr2);
+ 		    ResDeleteResPointer(rr1->rr_connection1, rr1);
+ 		    ResDeleteResPointer(rr1->rr_connection2, rr1);
+ 		    ResDeleteResPointer(rr2->rr_connection1, rr2);
+@@ -611,6 +621,7 @@ ResTriangleCheck(resptr)
+ 		    rr2 = rcell2->re_thisEl;
+ 
+ 		    status = TRIANGLE;
++		    ResPointsTriangle();
+ 		    if ((denom = rr1->rr_value + rr2->rr_value + rr3->rr_value) != 0.0)
+ 		    {
+ 			denom = 1.0  /denom;
+@@ -738,6 +749,7 @@ ResTriangleCheck(resptr)
+ 		        (rr3->rr_connection1 != n2))) continue;
+ 
+ 		status = TRIANGLE;
++		ResPointsTriangle();
+ 		if ((denom = rr1->rr_value + rr2->rr_value + rr3->rr_value) != 0.0)
+ 		{
+ 		    denom = 1.0  /denom;
+@@ -873,6 +885,8 @@ ResMergeNodes(node1, node2, pendingList, doneList)
+ 	return;
+     }
+ 
++    ResPointsMergeNodes(node1, node2);
++
+     /* don't want to merge away start or end points */
+     if (node2->rn_why & RES_NODE_ORIGIN)
+       	node1->rn_why = RES_NODE_ORIGIN;
+@@ -1139,6 +1153,7 @@ ResCleanNode(resptr, info, homelist1, homelist2)
+     }
+     if (info == TRUE)
+     {
++	ResPointsNodeGone(resptr);
+ 	if (resptr->rn_client != (ClientData)NULL)
+ 	{
+ 	    freeMagic((char *)resptr->rn_client);
+diff --git a/resis/ResPoints.c b/resis/ResPoints.c
+new file mode 100644
+index 0000000..559108f
+--- /dev/null
++++ b/resis/ResPoints.c
+@@ -0,0 +1,1039 @@
++/*
++ * ResPoints.c --
++ *
++ *	Points that the resistance extraction carries through each net's
++ *	network without changing it ("extresist point"), and what each one
++ *	reads at the network's end:  a weighted mean of the voltages of the
++ *	network's nodes, the weights at least 0 and summing to 1.
++ *
++ *	A point is given as a shape:  a rectangle on a conductor, the type
++ *	that Magic reads a label on a GDS layer as.  It is placed where Magic
++ *	would place a port of that rectangle (ResAddPortFunc):  in each tile
++ *	of the conductor that the rectangle covers, at the point of the tile
++ *	nearest the rectangle's lower left corner.  A point makes no
++ *	breakpoint, so the tile is cut as without it.
++ *
++ *	As its tile is cut, a point at a breakpoint, or before the tile's first
++ *	or after its last, which that breakpoint's node takes the area of, reads
++ *	that node alone; a point between two breakpoints reads their nodes, a
++ *	and b, at 1 - s and s, s its share of the way from a, as the voltage
++ *	along the resistor between them is, which carries one current.
++ *
++ *	From the first tile cut, each change that the extraction makes of the
++ *	network carries the weights by what it does to nodes, whichever
++ *	function makes it.  A node merged into another (ResMergeNodes()) passes
++ *	its weight to the one that is kept.  A node taken out (a dead end, a
++ *	node whose resistors go to one neighbour, two resistors made one in
++ *	series, a star-mesh transform) passes its weight to its distinct
++ *	neighbours in proportion to their conductances to it, all of it to one
++ *	where it has one.  A change that takes out no node (resistors made one
++ *	in parallel, a delta-to-wye transform, a pruned resistor) moves no
++ *	weight.  The reading is a reconstruction from the reduced network:
++ *	what a node put back with no current of its own, from a device or a
++ *	capacitance, would read.  At DC it is the point's voltage in the network
++ *	as cut where the changes are exact and move no device's terminal;
++ *	pruning, delta-to-wye (whose arms each gain half a milliohm) and merges,
++ *	ResSimplifyNet()'s small series fold among them, are approximate to
++ *	their own extent.
++ *
++ *	With "extresist reference on", ResDoneWithNode() and ResDoSimplify()
++ *	reduce nothing and each place of a point between two breakpoints is a
++ *	node of its own (resPointsSplit()):  the network of reference that the
++ *	readings are held to.  The cut itself is as without it, the breakpoints
++ *	of one coordinate in a tile one node and a modelled resistor's head one
++ *	node.
++ *
++ *	The points are written to the cell's ".res.points" file, which is made
++ *	only where points are given, so that the ".ext" and ".res.ext" files and
++ *	the netlist are as without them.
++ */
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <math.h>
++#include <unistd.h>
++
++#include "utils/magic.h"
++#include "utils/geometry.h"
++#include "utils/geofast.h"
++#include "tiles/tile.h"
++#include "utils/hash.h"
++#include "database/database.h"
++#include "utils/malloc.h"
++#include "textio/textio.h"
++#include "extract/extract.h"
++#include "extract/extractInt.h"
++#include "cif/cif.h"
++#include "cif/CIFint.h"
++#include "cif/CIFread.h"
++#include "resis/resis.h"
++
++/* The shapes given, in the order given. */
++static ResPointSpec *resPointSpecs = NULL;
++static ResPointSpec **resPointSpecsEnd = &resPointSpecs;
++static int resPointSpecCount = 0;
++
++/* The points of the net being extracted, in the order placed, and of each
++ * tile not yet cut, the points waiting in it.
++ */
++static ResPoint *resPoints = NULL;
++static ResPoint **resPointsEnd = &resPoints;
++static HashTable resPointTiles;
++static bool resPointTilesInit = FALSE;
++
++/* How many delta-to-wye transforms the net's network had, each of which
++ * adds half a milliohm to each arm (ResTriangleCheck()), which the points'
++ * file gives as a bias that a reading of the network may carry.
++ */
++static int resPointTriangles = 0;
++
++/* The points' file's name, as opened, and how many points it has. */
++static char *resPointsName = NULL;
++static int resPointsWritten = 0;
++
++/* Why a point reads no node:  its tile was never cut, or a node that it
++ * read was freed without passing its weight on (neither of which the
++ * extraction does), or its net's network failed.
++ */
++#define RES_WHY_UNREACHED	"unreached"
++#define RES_WHY_LOST		"lost"
++#define RES_WHY_FAILED		"failed"
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointGiven --
++ *
++ *	Whether any point is given.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++bool
++ResPointGiven()
++{
++    return (resPointSpecs != NULL);
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointClear --
++ *
++ *	Forget the points given ("extresist point none").
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResPointClear()
++{
++    ResPointSpec *spec;
++
++    while ((spec = resPointSpecs) != NULL)
++    {
++	resPointSpecs = spec->rps_next;
++	freeMagic(spec->rps_name);
++	freeMagic((char *)spec);
++    }
++    resPointSpecsEnd = &resPointSpecs;
++    resPointSpecCount = 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * resPointCoord --
++ *
++ *	A coordinate given as a whole number of nanometres with the suffix
++ *	"nm", in Magic's internal units, which must hold it exactly.
++ *
++ * Results:
++ *	TRUE and the coordinate in *value, or FALSE of a word that isn't one.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static bool
++resPointCoord(char *word, int *value)
++{
++    char *end;
++    long nm;
++    double units, rounded;
++
++    nm = strtol(word, &end, 10);
++    if (end == word || strcmp(end, "nm") != 0) return FALSE;
++    units = (double)nm / (double)CIFGetOutputScale(1);
++    rounded = floor(units + 0.5);
++    if (fabs(units - rounded) > 1.0e-3) return FALSE;
++    if (fabs(rounded) >= (double)INFINITY) return FALSE;
++    *value = (int)rounded;
++    return TRUE;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointAdd --
++ *
++ *	Give a point ("extresist point <name> <layer> <datatype> <llx> <lly>
++ *	<urx> <ury>"):  a rectangle, its corners in nanometres ("120nm"), of
++ *	the conductor that Magic reads a label on the GDS layer and datatype
++ *	as, in the GDS input style that read the layout.
++ *
++ * Results:
++ *	TRUE, or FALSE where the arguments aren't a point, which it says.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++bool
++ResPointAdd(int argc, char *argv[])
++{
++    ResPointSpec *spec;
++    int layer, datatype, cifnum;
++    TileType type;
++    Rect rect;
++
++    if (argc != 7)
++    {
++	TxError("Usage:  extresist point name layer datatype llx lly urx ury\n");
++	return FALSE;
++    }
++    if (sscanf(argv[1], "%d", &layer) != 1 || sscanf(argv[2], "%d", &datatype) != 1)
++    {
++	TxError("extresist point %s:  the GDS layer and datatype are whole numbers\n",
++		argv[0]);
++	return FALSE;
++    }
++    if (cifCurReadStyle == NULL)
++    {
++	TxError("extresist point %s:  no GDS input style\n", argv[0]);
++	return FALSE;
++    }
++    cifnum = CIFCalmaLayerToCifLayer(layer, datatype, cifCurReadStyle);
++    type = (cifnum < 0) ? TT_SPACE : cifCurReadStyle->crs_labelLayer[cifnum];
++    if (type <= TT_SPACE)
++    {
++	TxError("extresist point %s:  the GDS layer %d/%d reads as no conductor\n",
++		argv[0], layer, datatype);
++	return FALSE;
++    }
++    if (!resPointCoord(argv[3], &rect.r_xbot) || !resPointCoord(argv[4], &rect.r_ybot)
++	    || !resPointCoord(argv[5], &rect.r_xtop) || !resPointCoord(argv[6], &rect.r_ytop))
++    {
++	TxError("extresist point %s:  a corner isn't whole nanometres on Magic's"
++		" grid (\"120nm\")\n", argv[0]);
++	return FALSE;
++    }
++    if (rect.r_xtop < rect.r_xbot || rect.r_ytop < rect.r_ybot)
++    {
++	TxError("extresist point %s:  the upper right corner is below or left of"
++		" the lower left\n", argv[0]);
++	return FALSE;
++    }
++    spec = (ResPointSpec *)mallocMagic(sizeof(ResPointSpec));
++    spec->rps_next = NULL;
++    spec->rps_name = StrDup((char **)NULL, argv[0]);
++    spec->rps_type = type;
++    spec->rps_rect = rect;
++    spec->rps_index = resPointSpecCount++;
++    spec->rps_found = 0;
++    *resPointSpecsEnd = spec;
++    resPointSpecsEnd = &spec->rps_next;
++    return TRUE;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointList --
++ *
++ *	Print the points given.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResPointList()
++{
++    ResPointSpec *spec;
++
++    for (spec = resPointSpecs; spec != NULL; spec = spec->rps_next)
++	TxPrintf("%s %s %d %d %d %d\n", spec->rps_name,
++		DBTypeLongNameTbl[spec->rps_type],
++		spec->rps_rect.r_xbot, spec->rps_rect.r_ybot,
++		spec->rps_rect.r_xtop, spec->rps_rect.r_ytop);
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointsStart --
++ *
++ *	Mark every shape unfound, before a cell's nets are extracted.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResPointsStart()
++{
++    ResPointSpec *spec;
++
++    for (spec = resPointSpecs; spec != NULL; spec = spec->rps_next)
++	spec->rps_found = 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * A point's weights.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++/* The point's weight of "node", added to by "weight". */
++static void
++resPointAddWeight(ResPoint *point, resNode *node, double weight)
++{
++    int i;
++
++    for (i = 0; i < point->rpt_count; i++)
++	if (point->rpt_weights[i].rw_node == node)
++	{
++	    point->rpt_weights[i].rw_weight += weight;
++	    return;
++	}
++    if (point->rpt_count == point->rpt_size)
++    {
++	ResPointWeight *more;
++	int size = (point->rpt_size == 0) ? 4 : 2 * point->rpt_size;
++
++	more = (ResPointWeight *)mallocMagic(size * sizeof(ResPointWeight));
++	if (point->rpt_count > 0)
++	    memcpy(more, point->rpt_weights, point->rpt_count * sizeof(ResPointWeight));
++	if (point->rpt_weights != NULL) freeMagic((char *)point->rpt_weights);
++	point->rpt_weights = more;
++	point->rpt_size = size;
++    }
++    point->rpt_weights[point->rpt_count].rw_node = node;
++    point->rpt_weights[point->rpt_count].rw_weight = weight;
++    point->rpt_count++;
++}
++
++/* The point's weight of "node", taken off it:  0 where it has none. */
++static double
++resPointTakeWeight(ResPoint *point, resNode *node)
++{
++    int i;
++    double weight;
++
++    for (i = 0; i < point->rpt_count; i++)
++	if (point->rpt_weights[i].rw_node == node)
++	{
++	    weight = point->rpt_weights[i].rw_weight;
++	    point->rpt_weights[i] = point->rpt_weights[point->rpt_count - 1];
++	    point->rpt_count--;
++	    return weight;
++	}
++    return -1.0;
++}
++
++static void
++resPointOnNode(ResPoint *point, resNode *node)
++{
++    point->rpt_status = RES_PT_NODES;
++    point->rpt_count = 0;
++    resPointAddWeight(point, node, 1.0);
++}
++
++static void
++resPointBetween(ResPoint *point, resNode *a, resNode *b, double share)
++{
++    point->rpt_status = RES_PT_NODES;
++    point->rpt_count = 0;
++    resPointAddWeight(point, a, 1.0 - share);
++    resPointAddWeight(point, b, share);
++}
++
++static void
++resPointUnbound(ResPoint *point, char *why)
++{
++    point->rpt_status = RES_PT_UNBOUND;
++    point->rpt_count = 0;
++    point->rpt_why = why;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * resPointTileFunc --
++ *
++ *	A point of the shape in this tile, as ResAddPortFunc() places a port's
++ *	node:  at the point of the tile nearest the shape's lower left corner.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static int
++resPointTileFunc(Tile *tile, TileType dinfo, ClientData cdata)
++{
++    ResPointSpec *spec = (ResPointSpec *)cdata;
++    ResPoint *point;
++    HashEntry *he;
++    Rect rect;
++
++    if (TiGetClient(tile) == CLIENTDEFAULT)
++	return 0;
++
++    /* As ResAddPortFunc():  of a split tile without space on either side,
++     * only the left side.
++     */
++    if (IsSplit(tile))
++	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
++	    if (dinfo & TT_SIDE)
++		return 0;
++
++    TiToRect(tile, &rect);
++    point = (ResPoint *)mallocMagic(sizeof(ResPoint));
++    point->rpt_next = NULL;
++    point->rpt_spec = spec;
++    point->rpt_loc = spec->rps_rect.r_ll;
++    GeoClipPoint(&point->rpt_loc, &rect);
++    point->rpt_status = RES_PT_TILE;
++    point->rpt_weights = NULL;
++    point->rpt_count = 0;
++    point->rpt_size = 0;
++    point->rpt_why = NULL;
++    spec->rps_found++;
++
++    *resPointsEnd = point;
++    resPointsEnd = &point->rpt_next;
++
++    he = HashFind(&resPointTiles, (char *)tile);
++    point->rpt_tilenext = (ResPoint *)HashGetValue(he);
++    HashSetValue(he, (char *)point);
++    return 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResMakePoints --
++ *
++ *	Place the points of every shape given in the tiles of the net that
++ *	ResUse holds, as ResMakeDriverSinkPorts() places a port's:  in each
++ *	tile of the shape's conductor that its rectangle covers, on the
++ *	conductor's plane, or of a contact, on the plane of its uppermost
++ *	residue.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++void
++ResMakePoints(CellDef *def)
++{
++    ResPointSpec *spec;
++    TileTypeBitMask mask;
++    Plane *plane;
++    Rect rect;
++
++    if (resPointSpecs == NULL) return;
++    if (!resPointTilesInit)
++    {
++	HashInit(&resPointTiles, 32, HT_WORDKEYS);
++	resPointTilesInit = TRUE;
++    }
++
++    for (spec = resPointSpecs; spec != NULL; spec = spec->rps_next)
++    {
++	rect = spec->rps_rect;
++
++	/* Beware of zero-area shapes, as ResMakeDriverSinkPorts() */
++	if (rect.r_xbot == rect.r_xtop)
++	{
++	    rect.r_xbot--;
++	    rect.r_xtop++;
++	}
++	if (rect.r_ybot == rect.r_ytop)
++	{
++	    rect.r_ybot--;
++	    rect.r_ytop++;
++	}
++
++	if (DBIsContact(spec->rps_type))
++	{
++	    TileType type;
++
++	    DBFullResidueMask(spec->rps_type, &mask);
++	    plane = NULL;
++	    for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
++		if (TTMaskHasType(&mask, type))
++		{
++		    plane = def->cd_planes[DBPlane(type)];
++		    break;
++		}
++	    if (plane == NULL) continue;
++	}
++	else
++	{
++	    TTMaskSetOnlyType(&mask, spec->rps_type);
++	    plane = def->cd_planes[DBPlane(spec->rps_type)];
++	}
++	(void) DBSrPaintArea((Tile *)NULL, plane, &rect, &mask,
++		resPointTileFunc, (ClientData)spec);
++    }
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * Placing a tile's points, as the tile is cut.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++/* The points waiting in "tile", taken off it. */
++static ResPoint *
++resTilePoints(Tile *tile)
++{
++    HashEntry *he;
++    ResPoint *list;
++
++    if (!resPointTilesInit || resPoints == NULL) return NULL;
++    he = HashLookOnly(&resPointTiles, (char *)tile);
++    if (he == NULL) return NULL;
++    list = (ResPoint *)HashGetValue(he);
++    HashSetValue(he, (char *)NULL);
++    return list;
++}
++
++/* The points waiting in "tile", left waiting. */
++static ResPoint *
++resTilePointsPeek(Tile *tile)
++{
++    HashEntry *he;
++
++    if (!resPointTilesInit || resPoints == NULL) return NULL;
++    he = HashLookOnly(&resPointTiles, (char *)tile);
++    if (he == NULL) return NULL;
++    return (ResPoint *)HashGetValue(he);
++}
++
++static int
++resPointCoordOf(ResPoint *point, bool xsort)
++{
++    return xsort ? point->rpt_loc.p_x : point->rpt_loc.p_y;
++}
++
++/*
++ * ResPointsTileNode --
++ *	Every point of a tile of one node (a tile of one breakpoint, or a
++ *	resistor's head, which is one node) reads that node.
++ */
++
++void
++ResPointsTileNode(Tile *tile, resNode *node)
++{
++    ResPoint *point;
++
++    for (point = resTilePoints(tile); point != NULL; point = point->rpt_tilenext)
++	resPointOnNode(point, node);
++}
++
++/*
++ * ResPointsCutFirst --
++ *	As a tile is cut along x ("xsort") or y, its points before its first
++ *	breakpoint read that breakpoint's node, which takes their area.
++ */
++
++void
++ResPointsCutFirst(Tile *tile, Breakpoint *first, bool xsort)
++{
++    ResPoint *point;
++    int at = xsort ? first->br_loc.p_x : first->br_loc.p_y;
++
++    for (point = resTilePointsPeek(tile); point != NULL; point = point->rpt_tilenext)
++	if (point->rpt_status == RES_PT_TILE && resPointCoordOf(point, xsort) < at)
++	    resPointOnNode(point, first->br_this);
++}
++
++/*
++ * resPointsSplit --
++ *	For the network of reference (extresist reference), the resistor "res"
++ *	just made between the breakpoints "p1" and "p2" of the tile, along x
++ *	or y, is cut at each place of a point strictly between them into a
++ *	chain of resistors, each place a node of its own that its points read,
++ *	the resistance shared out as the length is.  The network is reduced no
++ *	further, so the nodes stay.
++ */
++
++static void
++resPointsSplit(Tile *tile, Breakpoint *p1, Breakpoint *p2, resResistor *res,
++	bool xsort)
++{
++    ResPoint *point;
++    int at1 = xsort ? p1->br_loc.p_x : p1->br_loc.p_y;
++    int at2 = xsort ? p2->br_loc.p_x : p2->br_loc.p_y;
++    int at, last, next;
++    float total = res->rr_value;
++    resNode *end = p2->br_this, *node;
++    resResistor *seg = res, *added;
++    resElement *element;
++
++    /* Each place in turn from p1 on, the next one past "last". */
++    last = at1;
++    while (TRUE)
++    {
++	next = at2;
++	for (point = resTilePointsPeek(tile); point != NULL;
++		point = point->rpt_tilenext)
++	{
++	    if (point->rpt_status != RES_PT_TILE) continue;
++	    at = resPointCoordOf(point, xsort);
++	    if (at > last && at < next) next = at;
++	}
++	if (next == at2) break;
++
++	node = (resNode *)mallocMagic(sizeof(resNode));
++	if (xsort)
++	    InitializeResNode(node, next, seg->rr_cl, RES_NODE_JUNCTION);
++	else
++	    InitializeResNode(node, seg->rr_cl, next, RES_NODE_JUNCTION);
++	ResAddToQueue(node, &ResNodeQueue);
++
++	/* "seg" from its far end, "end", is cut at "next":  it runs to the
++	 * new node, and a new resistor from the node to "end".
++	 */
++	ResDeleteResPointer(end, seg);
++	seg->rr_connection2 = node;
++	seg->rr_value = total * (float)(next - last) / (float)(at2 - at1);
++	element = (resElement *)mallocMagic(sizeof(resElement));
++	element->re_thisEl = seg;
++	element->re_nextEl = node->rn_re;
++	node->rn_re = element;
++
++	added = (resResistor *)mallocMagic(sizeof(resResistor));
++	*added = *seg;
++	added->rr_connection1 = node;
++	added->rr_connection2 = end;
++	added->rr_value = total * (float)(at2 - next) / (float)(at2 - at1);
++	added->rr_float.rr_area = 0;
++	added->rr_lastResistor = NULL;
++	added->rr_nextResistor = ResResList;
++	if (ResResList != NULL) ResResList->rr_lastResistor = added;
++	ResResList = added;
++	element = (resElement *)mallocMagic(sizeof(resElement));
++	element->re_thisEl = added;
++	element->re_nextEl = node->rn_re;
++	node->rn_re = element;
++	element = (resElement *)mallocMagic(sizeof(resElement));
++	element->re_thisEl = added;
++	element->re_nextEl = end->rn_re;
++	end->rn_re = element;
++
++	for (point = resTilePointsPeek(tile); point != NULL;
++		point = point->rpt_tilenext)
++	    if (point->rpt_status == RES_PT_TILE && resPointCoordOf(point, xsort) == next)
++		resPointOnNode(point, node);
++
++	seg = added;
++	last = next;
++    }
++}
++
++/*
++ * ResPointsCutSegment --
++ *	As the resistor "res" is made between the breakpoints "p1" and "p2" of
++ *	the tile, along x or y, a point at p1 reads its node, and a point
++ *	between them reads both nodes, at its share of the way from the other,
++ *	as the voltage along the tile is; or, for the network of reference, a
++ *	node of its own there (resPointsSplit).
++ */
++
++void
++ResPointsCutSegment(Tile *tile, Breakpoint *p1, Breakpoint *p2, resResistor *res,
++	bool xsort)
++{
++    ResPoint *point;
++    int at1 = xsort ? p1->br_loc.p_x : p1->br_loc.p_y;
++    int at2 = xsort ? p2->br_loc.p_x : p2->br_loc.p_y;
++    int at;
++
++    if (resTilePointsPeek(tile) == NULL) return;
++    if (ResOptionsFlags & ResOpt_Reference)
++	resPointsSplit(tile, p1, p2, res, xsort);
++
++    for (point = resTilePointsPeek(tile); point != NULL; point = point->rpt_tilenext)
++    {
++	if (point->rpt_status != RES_PT_TILE) continue;
++	at = resPointCoordOf(point, xsort);
++	if (at == at1)
++	    resPointOnNode(point, p1->br_this);
++	else if (at > at1 && at < at2)
++	    resPointBetween(point, p1->br_this, p2->br_this,
++		    (double)(at - at1) / (double)(at2 - at1));
++    }
++}
++
++/*
++ * ResPointsCutLast --
++ *	Once a tile is cut, its points at or after its last breakpoint read
++ *	that breakpoint's node.
++ */
++
++void
++ResPointsCutLast(Tile *tile, Breakpoint *last)
++{
++    ResPoint *point;
++
++    for (point = resTilePoints(tile); point != NULL; point = point->rpt_tilenext)
++	if (point->rpt_status == RES_PT_TILE)
++	    resPointOnNode(point, last->br_this);
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * Carrying the weights through the changes of the network.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++/*
++ * ResPointsMergeNodes --
++ *	Node "gone" is merged into node "kept":  its weight is kept's.
++ */
++
++void
++ResPointsMergeNodes(resNode *kept, resNode *gone)
++{
++    ResPoint *point;
++    double weight;
++
++    for (point = resPoints; point != NULL; point = point->rpt_next)
++    {
++	if (point->rpt_status != RES_PT_NODES) continue;
++	weight = resPointTakeWeight(point, gone);
++	if (weight >= 0.0)
++	    resPointAddWeight(point, kept, weight);
++    }
++}
++
++/*
++ * ResPointsEliminate --
++ *	Node "node" is taken out of the network between its "count"
++ *	neighbours "nb", with the conductances "g" to them (a neighbour may
++ *	be listed twice):  its weight is theirs in proportion to those.  Of a
++ *	conductance that is infinite (a resistor of none), the neighbours of
++ *	such conductances share it equally.
++ */
++
++void
++ResPointsEliminate(resNode *node, int count, resNode **nb, double *g)
++{
++    ResPoint *point;
++    double weight, total;
++    int i, infinite;
++
++    if (resPoints == NULL) return;
++    total = 0.0;
++    infinite = 0;
++    for (i = 0; i < count; i++)
++    {
++	if (isinf(g[i])) infinite++;
++	else total += g[i];
++    }
++    for (point = resPoints; point != NULL; point = point->rpt_next)
++    {
++	if (point->rpt_status != RES_PT_NODES) continue;
++	weight = resPointTakeWeight(point, node);
++	if (weight < 0.0) continue;
++	for (i = 0; i < count; i++)
++	{
++	    if (infinite > 0)
++	    {
++		if (isinf(g[i]))
++		    resPointAddWeight(point, nb[i], weight / (double)infinite);
++	    }
++	    else if (total > 0.0)
++		resPointAddWeight(point, nb[i], weight * g[i] / total);
++	    else
++		resPointAddWeight(point, nb[i], weight / (double)count);
++	}
++    }
++}
++
++/* Of a resistance in milliohms, its conductance:  infinite of none. */
++static double
++resConductance(float value)
++{
++    return (value > 0.0) ? 1.0 / (double)value : HUGE_VAL;
++}
++
++/*
++ * ResPointsEliminate1, ResPointsEliminate2 --
++ *	Node "node" is taken out as a dead end hanging from "a", or in series
++ *	between "a" and "b", whose resistors to it are "ra" and "rb", in
++ *	milliohms.
++ */
++
++void
++ResPointsEliminate1(resNode *node, resNode *a)
++{
++    double g = 1.0;
++
++    ResPointsEliminate(node, 1, &a, &g);
++}
++
++void
++ResPointsEliminate2(resNode *node, resNode *a, float ra, resNode *b, float rb)
++{
++    resNode *nb[2];
++    double g[2];
++
++    nb[0] = a;
++    nb[1] = b;
++    g[0] = resConductance(ra);
++    g[1] = resConductance(rb);
++    ResPointsEliminate(node, 2, nb, g);
++}
++
++/*
++ * ResPointsTriangle --
++ *	A delta-to-wye transform:  it takes out no node, and moves no weight,
++ *	but adds half a milliohm to each of its arms, which is counted.
++ */
++
++void
++ResPointsTriangle()
++{
++    resPointTriangles++;
++}
++
++/*
++ * ResPointsNodeGone --
++ *	A node is freed:  a point that still reads it is unbound.  (Each way
++ *	that the extraction takes a node out passes its weight on first.)
++ */
++
++void
++ResPointsNodeGone(resNode *node)
++{
++    ResPoint *point;
++    int i;
++
++    for (point = resPoints; point != NULL; point = point->rpt_next)
++    {
++	if (point->rpt_status != RES_PT_NODES) continue;
++	for (i = 0; i < point->rpt_count; i++)
++	    if (point->rpt_weights[i].rw_node == node)
++	    {
++		resPointUnbound(point, RES_WHY_LOST);
++		break;
++	    }
++    }
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * Writing the points.
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static int
++resPointCompare(const void *a, const void *b)
++{
++    ResPoint *p1 = *(ResPoint **)a;
++    ResPoint *p2 = *(ResPoint **)b;
++
++    if (p1->rpt_spec->rps_index != p2->rpt_spec->rps_index)
++	return (p1->rpt_spec->rps_index < p2->rpt_spec->rps_index) ? -1 : 1;
++    if (p1->rpt_loc.p_x != p2->rpt_loc.p_x)
++	return (p1->rpt_loc.p_x < p2->rpt_loc.p_x) ? -1 : 1;
++    if (p1->rpt_loc.p_y != p2->rpt_loc.p_y)
++	return (p1->rpt_loc.p_y < p2->rpt_loc.p_y) ? -1 : 1;
++    return 0;
++}
++
++static int
++resWeightCompare(const void *a, const void *b)
++{
++    const ResPointWeight *w1 = (const ResPointWeight *)a;
++    const ResPointWeight *w2 = (const ResPointWeight *)b;
++
++    return strcmp(w1->rw_node->rn_name, w2->rw_node->rn_name);
++}
++
++/*
++ * resPointsWrite --
++ *	Write the points of the net just extracted, in the order of their
++ *	shapes and then of their places, once its nodes are named, each with
++ *	its nodes in the order of their names.  Of a net whose network isn't
++ *	written ("net" not NULL), each point is the net's.  Where the net's
++ *	extraction failed ("failed"), each is unbound.
++ */
++
++static void
++resPointsWrite(FILE *f, char *net, bool failed)
++{
++    ResPoint *point, **sorted;
++    int count, i, j;
++
++    count = 0;
++    for (point = resPoints; point != NULL; point = point->rpt_next) count++;
++    if (count == 0 || f == NULL) return;
++
++    /* The net's delta-to-wye transforms, before its points. */
++    if (!failed && net == NULL)
++	fprintf(f, "triangles %d\n", resPointTriangles);
++
++    sorted = (ResPoint **)mallocMagic(count * sizeof(ResPoint *));
++    i = 0;
++    for (point = resPoints; point != NULL; point = point->rpt_next)
++	sorted[i++] = point;
++    qsort(sorted, count, sizeof(ResPoint *), resPointCompare);
++
++    for (i = 0; i < count; i++)
++    {
++	point = sorted[i];
++	resPointsWritten++;
++	fprintf(f, "point \"%s\" %d %d ", point->rpt_spec->rps_name,
++		point->rpt_loc.p_x, point->rpt_loc.p_y);
++	if (failed)
++	    fprintf(f, "unbound %s\n", RES_WHY_FAILED);
++	else if (net != NULL)
++	    fprintf(f, "net \"%s\"\n", net);
++	else if (point->rpt_status == RES_PT_NODES)
++	{
++	    qsort(point->rpt_weights, point->rpt_count, sizeof(ResPointWeight),
++		    resWeightCompare);
++	    fprintf(f, "nodes %d", point->rpt_count);
++	    for (j = 0; j < point->rpt_count; j++)
++		fprintf(f, " \"%s\" %.17g", point->rpt_weights[j].rw_node->rn_name,
++			point->rpt_weights[j].rw_weight);
++	    fprintf(f, "\n");
++	}
++	else if (point->rpt_status == RES_PT_UNBOUND)
++	    fprintf(f, "unbound %s\n", point->rpt_why);
++	else
++	    /* Its tile was never cut:  no breakpoint reached it. */
++	    fprintf(f, "unbound %s\n", RES_WHY_UNREACHED);
++    }
++    freeMagic((char *)sorted);
++}
++
++void
++ResPointsWriteNet(FILE *f)
++{
++    resPointsWrite(f, NULL, FALSE);
++}
++
++void
++ResPointsWriteUnsplit(FILE *f, char *net)
++{
++    resPointsWrite(f, net, FALSE);
++}
++
++void
++ResPointsWriteFailed(FILE *f)
++{
++    resPointsWrite(f, NULL, TRUE);
++}
++
++/*
++ * ResPointsWriteMissing --
++ *	Once every net is extracted, write each shape that no tile of a net's
++ *	network held.
++ */
++
++void
++ResPointsWriteMissing(FILE *f)
++{
++    ResPointSpec *spec;
++
++    if (f == NULL) return;
++    for (spec = resPointSpecs; spec != NULL; spec = spec->rps_next)
++	if (spec->rps_found == 0)
++	    fprintf(f, "missing \"%s\"\n", spec->rps_name);
++}
++
++/*
++ * ResPointsOpen --
++ *	Open the cell's points' file, "<base>.res.points", as ResPointsFile;
++ *	one that can't be opened is reported, and ResPointsFile is NULL.
++ */
++
++void
++ResPointsOpen(char *base)
++{
++    char *realName;
++
++    resPointsWritten = 0;
++    ResPointsFile = PaOpen(base, "w", ".res.points", ".", (char *)NULL, &realName);
++    if (ResPointsFile == NULL)
++    {
++	TxError("Error:  Couldn't open the points' file %s.res.points;"
++		" the points aren't written\n", base);
++	return;
++    }
++    resPointsName = StrDup((char **)NULL, realName);
++}
++
++/*
++ * ResPointsClose --
++ *	End the points' file with its last record, "end <shapes> <points>",
++ *	the shapes given and the point records written, by which a reader
++ *	knows that it is whole, and close it.  A file that wasn't written
++ *	whole, by an error of a write or of its closing, is reported and
++ *	removed.
++ */
++
++void
++ResPointsClose()
++{
++    bool failed;
++
++    if (ResPointsFile == NULL) return;
++    fprintf(ResPointsFile, "end %d %d\n", resPointSpecCount, resPointsWritten);
++    failed = (ferror(ResPointsFile) != 0);
++    if (fclose(ResPointsFile) != 0) failed = TRUE;
++    ResPointsFile = NULL;
++    if (failed)
++    {
++	TxError("Error:  Couldn't write the points' file %s;"
++		" it is removed\n", resPointsName);
++	(void) unlink(resPointsName);
++    }
++    freeMagic(resPointsName);
++    resPointsName = NULL;
++}
++
++/*
++ * ResPointsFree --
++ *	Free the points of the net just extracted, before its network is.
++ */
++
++void
++ResPointsFree()
++{
++    ResPoint *point;
++
++    while ((point = resPoints) != NULL)
++    {
++	resPoints = point->rpt_next;
++	if (point->rpt_weights != NULL) freeMagic((char *)point->rpt_weights);
++	freeMagic((char *)point);
++    }
++    resPointsEnd = &resPoints;
++    resPointTriangles = 0;
++    if (resPointTilesInit)
++    {
++	HashKill(&resPointTiles);
++	resPointTilesInit = FALSE;
++    }
++}
+diff --git a/resis/ResRex.c b/resis/ResRex.c
+index c64b018..40b08a2 100644
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -74,6 +74,7 @@ char	*ResCurrentNode;
+ FILE	*ResExtFile;
+ FILE	*ResLumpFile;
+ FILE	*ResFHFile;
++FILE	*ResPointsFile = NULL;	/* The points' file, where points are given */
+ 
+ int	ResPortIndex;	/* Port ordering to backannotate into magic */
+ 
+@@ -320,6 +321,10 @@ CmdExtResis(win, cmd)
+ 	"ignore	  names	      don't extract these nets",
+ 	"include  names	      extract only these nets",
+ 	"modelheads devices   these resistors' models have their heads",
++	"point name layer datatype llx lly urx ury\n"
++	"                     carry a point of this shape through the networks",
++	"reference [on/off]   write the networks as cut, unreduced, each point\n"
++	"                     a node of its own",
+ 	"box      type        extract the signal under the box on layer type",
+ 	"cell	  cellname    extract the network for the cell named cellname",
+ 	"blackbox [on/off]    treat subcircuits with ports as black boxes",
+@@ -334,7 +339,8 @@ typedef enum {
+ 	RES_BAD=-2, RES_AMBIG, RES_ALL,
+ 	RES_THRESH, RES_MINRES, RES_MINDELAY, RES_PRUNE, RES_TOL,
+ 	RES_SIMP, RES_EXTOUT, RES_LUMPED, RES_SILENT, RES_DEBUG,
+-	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_MODELHEADS, RES_BOX,
++	RES_SKIP, RES_FORCE, RES_IGNORE, RES_INCLUDE, RES_MODELHEADS, RES_POINT,
++	RES_REFERENCE, RES_BOX,
+ 	RES_CELL, RES_BLACKBOX, RES_FASTHENRY, RES_GEOMETRY,
+ 	RES_STATS, RES_HELP, RES_RUN
+ } ResOptions;
+@@ -347,6 +353,7 @@ typedef enum {
+     switch (option)
+     {
+ 	case RES_SIMP:
++	case RES_REFERENCE:
+ 	case RES_EXTOUT:
+ 	case RES_LUMPED:
+ 	case RES_SILENT:
+@@ -734,6 +741,34 @@ typedef enum {
+ 	    }
+ 	    return;
+ 
++	case RES_POINT:
++	    if (cmd->tx_argc == 2)
++		ResPointList();
++	    else if ((cmd->tx_argc == 3) && !strcasecmp(cmd->tx_argv[2], "none"))
++		ResPointClear();
++	    else
++		(void) ResPointAdd(cmd->tx_argc - 2, cmd->tx_argv + 2);
++	    return;
++
++	case RES_REFERENCE:
++	    /* The networks as cut, with no reduction, each point a node of its
++	     * own:  the reference that the points' readings are held to.
++	     */
++	    if (cmd->tx_argc == 2)
++	    {
++		value = (ResOptionsFlags & ResOpt_Reference) ? TRUE : FALSE;
++		TxPrintf("%s\n", onOff[value]);
++	    }
++	    else
++	    {
++		value = Lookup(cmd->tx_argv[2], onOff);
++		if (value)
++		    ResOptionsFlags |= ResOpt_Reference;
++		else
++		    ResOptionsFlags &= ~ResOpt_Reference;
++	    }
++	    return;
++
+ 	case RES_HELP:
+ 	    for (i = 0; cmdExtresisCmd[i] != NULL; i++)
+ 		TxPrintf("%s\n", cmdExtresisCmd[i]);
+@@ -1379,6 +1414,7 @@ ResProcessNode(
+ 				node->name);
+ 	    else
+ 		TxError("Error in extracting node %s\n", node->name);
++	    ResPointsWriteFailed(ResPointsFile);
+ 	}
+ 	else
+ 	{
+@@ -1459,14 +1495,43 @@ ResCheckExtNodes(celldef, resisdata)
+     else
+      	ResFHFile = NULL;
+ 
++
+     if ((ResExtFile == NULL && (ResOptionsFlags & ResOpt_DoExtFile))
+          || ((ResOptionsFlags & ResOpt_DoLumpFile) && ResLumpFile == NULL)
+          || ((ResOptionsFlags & ResOpt_FastHenry) && ResFHFile == NULL))
+     {
+      	TxError("Couldn't open output file\n");
++	/* Close those that did open (extresist point). */
++	if (ResExtFile != NULL) (void) fclose(ResExtFile);
++	if (ResLumpFile != NULL) (void) fclose(ResLumpFile);
++	if (ResFHFile != NULL) (void) fclose(ResFHFile);
++	ResExtFile = ResLumpFile = ResFHFile = NULL;
+ 	return;
+     }
+ 
++    /* Where points are given, they are written to a file of their own,
++     * so that the .res.ext file is as without them.  A points' file that
++     * can't be opened or written is reported and removed, and leaves the
++     * extraction as it is:  the points are then not written, which a reader
++     * of them finds by the file's last record (ResPointsClose()).
++     */
++    ResPointsFile = NULL;
++    if (ResPointGiven() && (ResOptionsFlags & ResOpt_DoExtFile))
++    {
++	char *alloc = NULL;
++	char *pointsfile = outfile;
++	if (ExtLocalPath != NULL)
++	    if (strcmp(ExtLocalPath, "."))
++	    {
++		pointsfile = alloc = mallocMagic(strlen(ExtLocalPath) +
++				strlen(celldef->cd_name) + 2);
++		sprintf(pointsfile, "%s/%s", ExtLocalPath, celldef->cd_name);
++	    }
++	ResPointsOpen(pointsfile);
++	if (alloc) freeMagic(alloc);
++	ResPointsStart();
++    }
++
+     /*
+      * Write a scale line at the top of the .res.ext file, as the
+      * scale may be different from the original .ext file.
+@@ -1510,6 +1575,9 @@ ResCheckExtNodes(celldef, resisdata)
+ 	ResPrintExtCaps(ResExtFile);
+     }
+ 
++    /* The shapes that no net's network held */
++    ResPointsWriteMissing(ResPointsFile);
++
+     /*
+      *	Write end statement to the FastHenry geometry file.
+      * (Frequency range should be user-specified. . .)
+@@ -1551,6 +1619,7 @@ ResCheckExtNodes(celldef, resisdata)
+     /* close output files */
+ 
+     if (ResExtFile != NULL) (void) fclose(ResExtFile);
++    ResPointsClose();
+     if (ResLumpFile != NULL) (void) fclose(ResLumpFile);
+     if (ResFHFile != NULL) (void) fclose(ResFHFile);
+ }
+@@ -2406,6 +2475,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+ 	    if (ResOptionsFlags & ResOpt_Debug)
+ 		TxPrintf("Not adding %s (maxres = %.2fohm)\n", node->name,
+ 			resisdata->rg_maxres * MILLIOHMSTOOHMS);
++	    ResPointsWriteUnsplit(ResPointsFile, node->name);
+ 	    return 0;
+ 	}
+     }
+@@ -2429,6 +2499,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+ 		    TxPrintf("Not adding  %s; (Tnew = %.2fps ; Tmin = %.2fps)\n",
+ 				node->name, ftdi, fdmin);
+ 	    }
++	    ResPointsWriteUnsplit(ResPointsFile, node->name);
+ 	    return 0;
+ 	}
+     }
+@@ -2483,6 +2554,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+     {
+ 	ResPrintExtNode(ResExtFile, ResNodeList, node);
+       	ResPrintExtRes(ResExtFile, ResResList, newname);
++	ResPointsWriteNet(ResPointsFile);
+     }
+     if (ResOptionsFlags & ResOpt_FastHenry)
+     {
+diff --git a/resis/ResSimple.c b/resis/ResSimple.c
+index 2d85a24..70ac508 100644
+--- a/resis/ResSimple.c
++++ b/resis/ResSimple.c
+@@ -263,6 +263,8 @@ ResSimplifyNet(nodelist, biglist, reslist, tolerance)
+ 	 * moved to either end depending on their resistance.
+ 	 */
+ 	ResMoveDevices(node,otherNode);
++	ResPointsEliminate2(node, node1, resistor1->rr_value, node2,
++		resistor2->rr_value);
+         otherNode->rn_noderes = MIN(node->rn_noderes, otherNode->rn_noderes);
+         node2->rn_float.rn_area += resistor1->rr_value * node->rn_float.rn_area /
+ 		    (resistor1->rr_value + resistor2->rr_value);
+@@ -752,6 +754,14 @@ resEliminateNode(node, maxdeg, reslist, pendingList, biglist)
+ 		newcount++;
+     if (newcount > d) return FALSE;
+ 
++    /* The node's weight in the points that read it is its neighbours' */
++    {
++	double gw[RES_ELIM_MAXDEG];
++
++	for (i = 0; i < d; i++) gw[i] = g[i];
++	ResPointsEliminate(node, d, nb, gw);
++    }
++
+     gtot = 0.0;
+     imax = 0;
+     for (i = 0; i < d; i++)
+@@ -1506,6 +1516,9 @@ ResDoSimplify(resisdata)
+ 
+     (void) ResDistributeCapacitance(ResNodeList, resisdata->rg_nodecap);
+ 
++    /* The network of reference of the points is the network as cut. */
++    if (ResOptionsFlags & ResOpt_Reference) return 0;
++
+     if (((ResOptionsFlags & ResOpt_Simplify) == 0) &&
+ 		((ResOptionsFlags & ResOpt_DoLumpFile) == 0))
+     	return 0;
+diff --git a/resis/resis.h b/resis/resis.h
+index 528c801..c51ebf9 100644
+--- a/resis/resis.h
++++ b/resis/resis.h
+@@ -529,6 +529,7 @@ typedef struct capval
+ #define		ResOpt_Blackbox		0x0400
+ #define 	ResOpt_DoSubstrate	0x0800
+ #define		ResOpt_Box		0x1000
++#define		ResOpt_Reference	0x2000	/* No reduction (extresist reference) */
+ 
+ /* Assorted Variables */
+ 
+@@ -655,4 +656,74 @@ extern void InitializeResNode();
+ extern void ResInfoInit();
+ extern void ResNewBreak();
+ 
++/*
++ * Points that the extraction carries through each net's network without
++ * changing it ("extresist point"; see ResPoints.c).  A shape given, a
++ * rectangle on a conductor, makes a point in each tile of the conductor
++ * that it covers, which reads a weighted mean of the voltages of the
++ * network's nodes.
++ */
++
++typedef struct respointspec
++{
++    struct respointspec	*rps_next;
++    char		*rps_name;	/* Its name, as given */
++    TileType		rps_type;	/* The conductor */
++    Rect		rps_rect;	/* The shape, in internal units */
++    int			rps_index;	/* Its place in the order given */
++    int			rps_found;	/* Points made of it, in all nets */
++} ResPointSpec;
++
++typedef struct respointweight
++{
++    resNode		*rw_node;
++    double		rw_weight;
++} ResPointWeight;
++
++typedef struct respoint
++{
++    struct respoint	*rpt_next;	/* Next point of the net */
++    struct respoint	*rpt_tilenext;	/* Next point waiting in its tile */
++    ResPointSpec	*rpt_spec;	/* The shape that it is of */
++    Point		rpt_loc;	/* Where it is in its tile */
++    int			rpt_status;	/* RES_PT_* */
++    ResPointWeight	*rpt_weights;	/* RES_PT_NODES:  its nodes' weights */
++    int			rpt_count;	/* How many */
++    int			rpt_size;	/* How many there is room for */
++    char		*rpt_why;	/* RES_PT_UNBOUND:  why */
++} ResPoint;
++
++#define RES_PT_TILE	0	/* Waiting in a tile that isn't yet cut */
++#define RES_PT_NODES	1
++#define RES_PT_UNBOUND	2
++
++extern FILE *ResPointsFile;
++
++extern bool ResPointGiven();
++extern void ResPointClear();
++extern bool ResPointAdd(int argc, char *argv[]);
++extern void ResPointList();
++extern void ResPointsStart();
++extern void ResMakePoints(CellDef *def);
++extern void ResPointsTileNode(Tile *tile, resNode *node);
++extern void ResPointsCutFirst(Tile *tile, Breakpoint *first, bool xsort);
++extern void ResPointsCutSegment(Tile *tile, Breakpoint *p1, Breakpoint *p2,
++		resResistor *res, bool xsort);
++extern void ResPointsCutLast(Tile *tile, Breakpoint *last);
++extern void ResPointsMergeNodes(resNode *kept, resNode *gone);
++extern void ResPointsEliminate(resNode *node, int count, resNode **nb,
++		double *g);
++extern void ResPointsEliminate1(resNode *node, resNode *a);
++extern void ResPointsEliminate2(resNode *node, resNode *a, float ra,
++		resNode *b, float rb);
++extern void ResPointsTriangle();
++extern void ResPointsNodeGone(resNode *node);
++extern void ResPointsWriteNet(FILE *f);
++extern void ResPointsWriteUnsplit(FILE *f, char *net);
++extern void ResPointsWriteFailed(FILE *f);
++extern void ResPointsWriteMissing(FILE *f);
++extern void ResPointsOpen(char *base);
++extern void ResPointsClose();
++extern void ResPointsFree();
++
+ #endif /* _MAGIC__RESIS__RESIS_H */
