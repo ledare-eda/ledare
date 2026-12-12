@@ -457,6 +457,39 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The syntax of a reference to something inside a block (references.rs;
+# proposals/names_and_terminals.md, "References"), the crate
+# `circuit_references`: a text's path and leaf, a leaf's forms, their writers
+# and a refusal's words. Here, beside the names that it holds a part to, as
+# every reader of a reference (the simulation's walks, sign-off's items, the
+# exceptions' validator, the layout's statements) stands above ledare/circuit;
+# it resolves nothing, so it links no circuit message.
+rust_library(
+    name = "references_rust",
+    srcs = [
+        "references.rs",
+        "references_tests.rs",
+    ],
+    crate_name = "circuit_references",
+    crate_root = "references.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":names_rust",
+        "//ledare:literals_rust",
+    ],
+)
+
+# Small: about 0.1 s (2026-12-12).
+rust_test(
+    name = "references_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":references_rust",
+    edition = RUST_EDITION,
+)
+
 # The circuit's library in Rust, the crate `circuit`: what the finish of a
 # schematic script calls of the Python above, function by function, which
 # the circuit parity test (ledare/circuit/parity) holds to it

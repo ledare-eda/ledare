@@ -73,6 +73,7 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         # The vector of a probed node, as the compiler saves it and the
         # kernel runs it.
         ":vectors",
@@ -94,6 +95,7 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
     ],
 )
 

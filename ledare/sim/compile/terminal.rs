@@ -12,7 +12,9 @@
 //! path's instances, takes the device that the last part names of the
 //! module that they reach and the terminal of the device, and refuses
 //! anything else; instances' and devices' names hold no dot or slash
-//! (circuit_names' `is_name`), so the parts are the path's own. Through a
+//! (circuit_names' `is_name`), so the parts are the path's own. The path is
+//! split by the references' syntax (`circuit_references`): its leaf at the
+//! last slash, and the leaf at its first dot. Through a
 //! module of cards, an extracted block, it walks the block's source
 //! schematic, which its caller gives, so that the walk finds the
 //! schematic's identity of the device, before layout and after it: there,
@@ -27,6 +29,7 @@
 
 use std::collections::HashMap;
 
+use circuit_references::{Reference, join};
 use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Package, device, module};
 use ledare_literals::quoted;
 
@@ -212,16 +215,19 @@ where
     F: Fn(&str) -> Option<&'a Package>,
 {
     let named = quoted(path);
-    let parts: Vec<&str> = path.split('/').collect();
-    let [instances @ .., last] = parts.as_slice() else {
-        unreachable!("a split gives at least one part");
-    };
+    let reference = Reference::split(path);
+    let parts = reference.parts();
+    let (instances, last) = (reference.path.as_slice(), reference.leaf);
     if instances.is_empty() {
         return Err(format!(
             "terminal {named} isn't inside an instance of the testbench: {FORM}"
         ));
     }
-    let Some((device_name, pin_name)) = last.split_once('.') else {
+    let Some(circuit_references::Pin {
+        part: device_name,
+        pin: pin_name,
+    }) = circuit_references::Pin::split(last)
+    else {
         return Err(format!(
             "terminal {named}: {} names no device's terminal; {FORM}",
             quoted(last)
@@ -257,7 +263,7 @@ where
                 return Err(format!(
                     "terminal {named}: {} is a module of cards without its schematic, whose \
                      devices no path names",
-                    parts[..=at].join("/")
+                    join(&parts[..=at])
                 ));
             };
             extracted.get_or_insert_with(|| (module.name.clone(), at + 1));
@@ -265,12 +271,12 @@ where
             module = *within.get(own.top.as_str()).ok_or_else(|| {
                 format!(
                     "terminal {named}: the schematic of {} has no top module {}",
-                    parts[..=at].join("/"),
+                    join(&parts[..=at]),
                     quoted(&own.top)
                 )
             })?;
         }
-        netlist = netlist_of(module, &named, &parts[..=at].join("/"))?;
+        netlist = netlist_of(module, &named, &join(&parts[..=at]))?;
     }
     let Some(device) = netlist.devices.iter().find(|d| d.name == *device_name) else {
         let is = if netlist.instances.iter().any(|i| i.name == *device_name) {
@@ -286,12 +292,12 @@ where
     };
     let extracted = extracted.map(|(module, reached)| Extracted {
         module,
-        device: inside[reached..]
-            .iter()
-            .map(String::as_str)
-            .chain([device_name])
-            .collect::<Vec<&str>>()
-            .join("/"),
+        device: join(
+            inside[reached..]
+                .iter()
+                .map(String::as_str)
+                .chain([device_name]),
+        ),
         reached,
     });
     Ok(Found {

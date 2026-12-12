@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use circuit_references::Reference;
 use circuit_rust_proto::ledare::{Module, Package, module};
 
 use crate::cards::CardBody;
@@ -91,7 +92,8 @@ impl ProbedNode {
 /// (external or extracted) and `Ok(None)` for a primitive leaf with no body.
 ///
 /// The walk matches `ledare/sim/compile/probed.rs::probed_with`:
-/// - the path's parts are joined by a slash, `DUT/X1/mid`: the last is the
+/// - the path's parts are joined by a slash, `DUT/X1/mid`, split by the
+///   references' syntax (`circuit_references`): the leaf, taken whole, is the
 ///   net, whose name may hold a dot, and the parts before it are instances;
 /// - a port inside an instance is refused (its node is the parent's net);
 /// - a net of the top testbench itself is refused (always saved);
@@ -116,11 +118,11 @@ where
     let mut module = *modules
         .get(package.top.as_str())
         .ok_or_else(|| format!("the testbench has no top module {:?}", package.top))?;
-    let parts: Vec<&str> = probe.split('/').collect();
+    let parts: Vec<&str> = Reference::split(probe).parts();
     let mut steps: Vec<InstanceStep> = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let rest = &parts[index..];
-        let joined = rest.join("/");
+        let joined = circuit_references::join(rest);
         if !steps.is_empty() && module.ports.iter().any(|p| p.name == joined) {
             return Err(format!(
                 "probe {}: {} is a port of {}; probe the net that it is connected to",

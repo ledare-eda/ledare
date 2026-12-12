@@ -680,13 +680,148 @@ steps rest on.
 | A placed block's pin after layout | no node of its own: the resistive extraction's flattened copy holds the blocks' pin shapes and the top cell's pin labels alone, and Magic makes no node at a label that is no port | [toolbox/extraction/flat.rs](../../ledare/toolbox/extraction/flat.rs), [toolbox/extraction/extract.rs](../../ledare/toolbox/extraction/extract.rs), [third_party/magic](../../third_party/magic/README.md) |
 | A vector's label | dots, escaped | [sim/names/label.rs](../../ledare/sim/names/label.rs), its callers, and the plots' readers ([sim/waveforms](../../ledare/sim/waveforms/read.rs)) |
 
-One thing read here isn't confirmed: that an extraction writes every passive as
-one card a unit, none as cards in series. For the cells that `units` keys it is
-held, as a pool is refused unless it has a card of its key for each schematic
-unit; for a passive of another cell it wasn't read. [looks.md](done/looks.md)
-names "a passive written as cards in series" as what would need a mapping of its
-ends. Step 5 holds every passive to a card a unit, and refuses a terminal of one
-that isn't so.
+That an extraction writes every passive as one card a unit, none as cards in
+series, is confirmed ([The census](#the-census), "One card a unit").
+[looks.md](done/looks.md) names "a passive written as cards in series" as what
+would need a mapping of its ends. Step 5 holds every passive to a card a unit,
+and refuses a terminal of one that isn't so.
+
+## The census
+
+Step 0's, of every place that builds or splits a name of the forms above, by a
+search of the separators and of their writers' callers, and by tests: each
+writer of a sign-off item and of a vector's label was made to write the new
+spelling, and the tests that read them were run, then the writers put back. The
+references' crate is [circuit/references.rs](../../ledare/circuit/references.rs)
+(`circuit_references`); the probe's two walks, `probed` of
+[sim/compile/probed.rs](../../ledare/sim/compile/probed.rs) and of
+[sim/names/probe.rs](../../ledare/sim/names/probe.rs), and the terminal's,
+`walk_with` of [sim/compile/terminal.rs](../../ledare/sim/compile/terminal.rs),
+split their paths by it, and nothing else does yet. Each later step moves the
+places below onto the crate's syntax as it changes them.
+
+### Who builds or splits a name
+
+| Surface | Files, functions | Step |
+| -- | -- | -- |
+| A net's form | [circuit/names.rs](../../ledare/circuit/names.rs) `is_net_name`, its callers [circuit/validate.rs](../../ledare/circuit/validate.rs) `check_netlist` and [sim/compile/vectors.rs](../../ledare/sim/compile/vectors.rs) `is_node`; validate.py `_NET` (`_check_netlist`); [schematic/words/names.rs](../../ledare/schematic/words/names.rs) `is_net`, `Net::new` (by `schematic/procedural/words.rs` `net_name`); [spec/measurements/measurement_type.py](../../ledare/spec/measurements/measurement_type.py) `_NET_NAME`; [toolbox/ngspice/compile/adapt.rs](../../ledare/toolbox/ngspice/compile/adapt.rs) `is_net_name` (a noise output's); [spec/format/geometry.rs](../../ledare/spec/format/geometry.rs) `validate_fixture_nets` | 1 |
+| A net named by a pin | the drawing: [schematic/geometry/check.rs](../../ledare/schematic/geometry/check.rs) `is_pin_form_net_name`, `resolve_statements` (the first pin in alphabetical order), and the reader's names of an unlabelled net, `schematic/format/read.rs` `label_call`, `wire_call`, `schematic/format/declare.rs` `pins`, `schematic/format/print.rs` `pin_ref`; a script: [schematic/words/parts.rs](../../ledare/schematic/words/parts.rs) `open_pin`, `schematic/procedural/netlist.rs` `connect`, `schematic/procedural/finish.rs` `connections`, [schematic/procedural/checks.rs](../../ledare/schematic/procedural/checks.rs) `check` (`no_connect()`'s net, `XC.outn`) | 1 |
+| Sign-off's items, `X1:M3`, `X1/X3:mid`: writers | [signoff/items.rs](../../ledare/signoff/items.rs) `device`, `flat_device`, and its Python binding (`items_extension.rs` `device`, `items.py`), called by `signoff/symmetry/compare.rs`, `signoff/voltages/devices.rs` (`named`, `local_named`), `signoff/cells/cells.rs`, `signoff/cells/matched.rs` (`item_of` and three more), `signoff/well_bias/well_bias.rs`, `signoff/tap_distance/tap_distance.rs`, `signoff/tap_contacts/tap_contacts.rs`; writers of their own: `signoff/inheritance.rs` `lift_device`, `signoff/cells/cells.rs` (`stated_cut_parts`, `channel_holder`), `signoff/matching/report.rs` `member_name`, `signoff/table/matching.rs` `members_of` | 2 |
+| Sign-off's items: readers | [exceptions/items.rs](../../ledare/exceptions/items.rs) `device_problem`, `node_problem`, `group_problem` and each check's item validator that asks for a colon; `signoff/measure/transform.rs` `inside_of` and `where_of`; `signoff/voltages/voltages_words.rs` `statement`; `signoff/table/symmetry.rs` `flat_forms` (an item to the flat netlist's `XX1.XX3.mid`); `signoff/table/matching.rs` `holder_of`; `signoff/matching/matching_reading.rs`; `signoff/layout_reading.rs` `group_name`; [view/layout/js/focus.mjs](../../ledare/view/layout/js/focus.mjs), which takes `X1:M3` and `X1/M3` alike | 2 |
+| A matched group, `X1:M1/M2` | [signoff/matching/matching_rules.rs](../../ledare/signoff/matching/matching_rules.rs) `group_name`, `normal_name`; [circuit/intents.rs](../../ledare/circuit/intents.rs) `placed_groups`; [layout/finish/placed_gates.rs](../../ledare/layout/finish/placed_gates.rs) `record`; [layout/rows/matched.rs](../../ledare/layout/rows/matched.rs) `record`; `signoff/symmetry/groups.rs` `group_name`; and, of a group without a path, members joined by `/` in messages: `circuit/validate.rs` `label`, validate.py's `/`-join, `layout/statements/statements.rs` (`block_same_metal_problem`, `matched_statement_problem`), `layout/rows/centroids.rs` `uncentred` | 2 |
+| A probe's path: walks | `probed` of [sim/compile/probed.rs](../../ledare/sim/compile/probed.rs) (re-exported by `spec/runner/lookup.rs` and `toolbox/ngspice/compile/lib.rs`) and of [sim/names/probe.rs](../../ledare/sim/names/probe.rs), on the crate; [spec/look/look.rs](../../ledare/spec/look/look.rs), which walks a look's saves by `sim_names::probed` | 0 |
+| A probe's path: readers of its form | [spec/format/check.rs](../../ledare/spec/format/check.rs) `role` (`Binds::Probe`: the element and a rest, unsplit), [spec/format/look_check.rs](../../ledare/spec/format/look_check.rs) `query` (a term's element and path; a current's terminal told by a dot in the last part); measurement_type.py `ProbedNet.name` (a path inside the instance, `/`-joined); `spec/look/bias.rs` `captured` (a term split at `/`); `sim/capture.rs` `nested_of` (a card to `X1/MN`); `view/spec/op.rs` `net_key`; sign-off's planners, `signoff/measure/transform.rs` `current_probes` (writes `DUT/X1/mid`) | 5, which turns on a pin's form in a probe and a look's `v` |
+| A terminal's path | `walk_with` of [sim/compile/terminal.rs](../../ledare/sim/compile/terminal.rs), on the crate (a break, `terminal_with`; a meter, `metered_with`; their callers `spec/runner/plan.rs`, `toolbox/ngspice/compile/adapt.rs`, `toolbox/ngspice/compile/meters.rs`); spec/look/look.rs `terminal`, a look's own walk, which splits the pin at the leaf's last dot where `walk_with` splits at the first (the same for every name of the circuit's, as neither part holds a dot); measurement_type.py `Fixture.terminal` (`partition(".")`); spec/format/check.rs `role` (`Binds::Terminal`); `signoff/measure/transform.rs` `metered_paths`, which writes an activity's terminal paths, `DUT/X1/M1.d` | 5 |
+| Places and cards | a finger's device, already a path, `X1/M1`: [spec/dut/places/places.rs](../../ledare/spec/dut/places/places.rs) `finger_name`, `units` (the passives' key, by flat nets of `circuit/net_names.rs`), `toolbox/ngspice/compile/netlister.rs` (`place.device.rsplit_once('/')`), `sim/compile/cut.rs`; a card's name, the deck's own, `spec/look/bias.rs` | 5 and 6; the cards' names stay |
+| A vector's label | [sim/names/label.rs](../../ledare/sim/names/label.rs) `escape_component`, `format_path`, `label`; its callers `sim/names/identity.rs`, `sim/waveforms/write.rs` and `writer_extension.rs` (the Python writer), `sim/waveforms/read.rs` `columns`, `sim/capture.rs`, `spec/runner/stages.rs`, `spec/gate/held.rs` `held_plot`, `toolbox/ngspice/convert/plots.rs`, `toolbox/ngspice/compile/deck_tables.rs`, `view/spec/op.rs`; testing.py `_voltage_key`; [view/spec/js/tab_curve.mjs](../../ledare/view/spec/js/tab_curve.mjs) `spelledOf` and `roleVectors`, which rebuild a probe's label by replacing its `/` with `.` | 3 |
+
+No other name form or reader turned up that the design doesn't account for: the
+colons that the search found beyond these are Bazel labels, file positions and
+keys of the views' own.
+
+### What the tests hold
+
+With `signoff_items::device` and `flat_device` writing `X1/M3`, and the group
+writers (`matching_rules.rs` `group_name`, `intents.rs`, `placed_gates.rs`,
+`rows/matched.rs`) and the other item writers above writing `X1/M1+M2`, 28 test
+targets of `//ledare/signoff/...`, `//ledare/exceptions/...`,
+`//ledare/circuit/...`, `//ledare/layout/finish/...`,
+`//ledare/layout/rows/...`, `//ledare/view/signoff/...`, `//ledare/tables/...`
+and `//ledare/sweep/...` failed: `//ledare/circuit:circuit_rust_test`;
+`//ledare/layout/finish:placed_gates_rust_test`;
+`//ledare/layout/rows:matched_cell_test` and `rows_rust_test`; in
+`//ledare/signoff`, `answers_reading_rust_test`,
+`conformance_reports_golden_test`, `items_rust_test`, `items_test` and
+`layout_reading_rust_test`; `cells:cells_rust_test`;
+`matched_cuts:matched_cuts_fixtures_test` and
+`matched_cuts_reports_golden_test`; `matching:matching_check_rust_test`,
+`matching_passives_test`, `matching_reading_rust_test`,
+`matching_rules_rust_test`, `matching_rules_test` and `matching_test`;
+`measure:measure_rust_test`; `reading_tests:reading_program_rust_test`;
+`symmetry:mirror_test` and `symmetry_rust_test`;
+`table:signoff_table_rust_test`; `tap_contacts:tap_contacts_fixtures_test`;
+`tap_distance:tap_distance_rust_test`; `voltages:devices_rust_test`;
+`well_bias:well_bias_fixtures_test` and `well_bias_rust_test`. The exceptions'
+validator's tests, the sign-off view's, the tables' and the sweeps' passed: they
+read items as text of their own fixtures. Beyond those packages, the exceptions
+files and goldens that carry the colon's items are
+[blocks/buffer](../../blocks/buffer/buffer_exceptions.txtpb)'s and those of
+`ledare/tests/inheritance_test`, `known_failure_test`, `stick_block_test`,
+`ledare/signoff/matching/testdata`, `ledare/signoff/matched_cuts/testdata`,
+`ledare/signoff/testdata`, `ledare/toolbox/signoff/diode_bias/testdata`,
+`ledare/layout/routing/lowering/testdata` and
+`ledare/sweep/in_process_testdata`.
+
+With `format_path` joining a label's parts by `/` and escaping a `/` and no dot,
+11 of the 14 test targets that hold a label failed:
+`//ledare/sim/names:names_test`, `//ledare/sim:capture_test`,
+`//ledare/sim/waveforms:writer_extension_test`,
+`//ledare/spec/measurements/testing:testing_test`,
+`//ledare/spec/runner:stages_test`, `//ledare/spec/look:look_test`,
+`//ledare/signoff/measure:measure_rust_test`,
+`//ledare/toolbox/ngspice/compile:acceptance_e2e_test` and `batch_compile_test`,
+`//ledare/toolbox/ngspice/convert:convert_test`,
+`//ledare/view/spec:bench_view_library_test`.
+`//ledare/spec/gate:pool_gate_test` and
+`//ledare/sim/waveforms:pinned_bytes_test` passed, and so did
+`//ledare/view/spec:tab_curve_test`, though `tab_curve.mjs`'s `roleVectors`
+would then find no probe's vector: its test reads a fixture written by hand, so
+step 3 changes the script and adds a fixture of the writer's.
+
+The probe's and the terminal's paths are slashed already, and the crate's
+writers write them as they are written, so no test reads a change of them.
+
+### A diode's card
+
+The passives fixture's `diode` and `two_diodes` blocks
+(`//ledare/tests/passives_fixture`), an N+ diode of 1 by 1 µm from `vss` to `g`
+and two of them in blocks of their own, extracted on each PDK:
+
+|  | sky130A | gf180mcuD |
+| -- | -- | -- |
+| The card | an X card of the subcircuit, `X0 vss.t2 g.t1 sky130_fd_pr__diode_pw2nd_05v5 perim=4.0 area=1.0` (the P+ diode, `sky130_fd_pr__diode_pd2nw_05v5`, is a subcircuit too) | a D card of the model, `D0 vss.t2 g.t1 diode_nd2ps_03v3 pj=4u area=1p` (the P+ diode, `diode_pd2nw_03v3`, too) |
+| Its name | Magic's count, `X0`, `X1`, nothing of the schematic's `D` or of `X1/D` | the same, `D0`, `D1` |
+| Its nets | anode and cathode, in the cell's order, each the node of a piece of its net, `vss.t2`, `g.t1`, which is where a terminal is read | the same |
+| Its size | `area` in µm² and `perim` in µm, after the extraction divides out Magic's factors of 1e12 and 1e6 (`DiodeSpice`, extract.rs `in_netlist_units`) | `area` in m² and `pj` in m |
+| The typed result | `Device.cell`, `nets`, `parameters`; `size` is unset, as of every device that isn't a PDK resistor's or capacitor's ([extraction.proto](../../ledare/circuit/extraction.proto)) | the same |
+
+A schematic's diode has no multiplier (circuit.proto's `PdkDiode`: `a`, `c`,
+`cell`, `device_class`, `width_nm`, `length_nm`), so it is one card. A key like
+a passive's identifies the card where its key is the device's alone:
+`circuit/net_names.rs` already keys a diode by its cell and its flat nets in
+their order (`Key::Diode`, which `matched` gives every extracted device), and in
+`two_diodes` the two are one key, `(diode_pw2nd, [vss, g])`, a pool, as two
+passives in parallel are. The size isn't in that key: the card gives an area and
+a perimeter where the schematic gives a width and a length, which the netlists
+write as `w·l` and `2(w + l)` in the PDK's units. Magic's `.ext` file gives each
+diode a `device` line with its lower left corner as it gives a resistor's (the
+records in
+[extract_tests.rs](../../ledare/toolbox/extraction/extract_tests.rs)), so step
+6's join by place could tie a diode too.
+
+So [places.rs](../../ledare/spec/dut/places/places.rs) needs, for step 5: a
+diode's arm in the key of every PDK device that `units` passes by today
+(`device::Kind::PdkDiode(_) => continue`), not limited to the cells that vary,
+as a diode has no mismatch; its nets in order, a diode's two pins being no two
+ends either way round; and either no size, so that two diodes of one cell on the
+same nets are one key and neither is read, or the size as an area and a
+perimeter, which the extraction's typed result would record for a diode in the
+netlist's units, as it records a passive's width and length, so that a reader
+needn't read the simulator's parameters by `DiodeSpice`'s names. Which of the
+two is the user's to choose. The diode's terminal is then the node of its card
+at the pin's position, the anode first: an N+ diode's `c`, the second, and a P+
+diode's `a`, the first.
+
+### One card a unit
+
+Every PDK passive class of both PDKs is held to a card a unit wherever its cell
+varies, as `units` refuses a pool without a card of its key for each schematic
+unit: SKY130's `sky130_fd_pr__res_high_po_0p35` and `sky130_fd_pr__cap_mim_m3_1`
+and GF180MCU's `ppolyf_u` and `cap_mim_2f0fF` are its `mismatch_cells`, and
+GF180MCU's `ppolyf_u_1k` varies by its estimate unless a spec declines it. The
+extraction doesn't depend on whether a cell varies, and by hand, the passives
+fixture's `rc` and `rc_and_r` on each PDK write each resistor and each capacitor
+as one card, a 40 µm `ppolyf_u_1k` among them, and each diode above is one card.
 
 ## Steps
 
