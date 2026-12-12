@@ -287,9 +287,13 @@ several nodes. Proposed: a terminal's or a pin's result names the vectors of the
 nodes that it reads with a weight of each, 1/n of each of a terminal's n
 occurrences and a point's weights over the pin's number of points, and the
 framework's `Result.v` gives their weighted sum, so that a type's code is as it
-was and the solvers' plots are as they were; the gate walks a terminal by the
-terminal's walk and holds each occurrence's binding as it holds a probe's. The
-other way, a plot of the runner's own with the mean as a vector, apart from the
+was and the solvers' plots are as they were. A node that is the deck's ground
+has no vector and reads 0 V with its weight, as a terminal's occurrence there
+does ([A terminal of several units](#a-terminal-of-several-units)); no reading
+drops its share and spreads it over the rest. The gate walks a terminal by the
+terminal's walk and a pin by step 4's record of its points' weights, and holds
+each node that either reads, and its weight, as it holds a probe's. The other
+way, a plot of the runner's own with the mean as a vector, apart from the
 solver's, whose vectors' names stay the lowered deck's alone
 ([decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
 "A vector is identified by its plot's role, its quantity and its path; ..."),
@@ -450,25 +454,32 @@ So step 4:
   network is within the size that it centres
   ([coupling_center.rs](../../ledare/toolbox/extraction/coupling_center.rs));
   and the net's named node, its node of the most capacitance
-  ([named.rs](../../ledare/toolbox/extraction/named.rs)). The extraction's
-  outputs are the same, byte for byte, with the points and without them, and no
-  simulation of a parent changes.
+  ([named.rs](../../ledare/toolbox/extraction/named.rs)). Magic's `.ext` and
+  `.res.ext`, the extracted netlist and the typed result apart from the points'
+  record are the same, byte for byte, with the points and without them, and no
+  simulation of a parent changes; the points' own report is new.
 
 - **Records each point's weights**, or why it is unbound, in the extraction's
   typed result ([extraction.proto](../../ledare/circuit/extraction.proto)), by
   the pin's instance path and name, which the probe's walk reads.
 
-- **Holds that by** the extraction's outputs with the points and without them,
-  the same byte for byte, of every block here that places another; each point's
-  weights on every such parent, each at least 0 and summing to 1, on nodes of
-  its pin's net that the netlist has; each point's weighted reading, at DC with
-  the net driven at its ports, against its own node's voltage in the network
-  that Magic reduces none of (`extresist simplify off`), within what Magic's own
-  approximating steps allow, which the step states; and each binding by itself:
-  the supply parent's `vdd` stub and its passed-through `ibias`, the diagram
-  parent's `ibias` on a junction that the reduction takes out, a pin of two
-  shapes, and the DAC comparator's mirrored `XP`. The step reports how many
-  nodes a point's weights reach on each parent, which step 5 saves.
+- **Holds that by** those outputs with the points and without them, the same
+  byte for byte, of every block here that places another; each point's weights
+  on every such parent, each at least 0 and summing to 1, on nodes of its pin's
+  net that the netlist has; each point's weighted reading at DC against the
+  point's voltage in a reference network that the patch writes: Magic's tiles as
+  it cuts them, before any change of the network, with each point a node of its
+  own (`extresist simplify off` is no such network, as Magic's series check in
+  `ResDoneWithNode` and `ResFixRes` still remove nodes under it, the diagram
+  parent's `ibias` breakpoint among them), the net's device terminals and ports
+  drawing currents that set its nodes apart, on a net without a port too (one
+  port of an unloaded net sets every node alike, which any weights would pass),
+  within a tolerance that the step states from the approximate changes below;
+  and each binding by itself: the supply parent's `vdd` stub and its
+  passed-through `ibias`, the diagram parent's `ibias` on a junction that the
+  reduction takes out, a pin of two shapes, and the DAC comparator's mirrored
+  `XP`. The step reports how many nodes a point's weights reach on each parent,
+  which step 5 saves.
 
 #### A point's weights
 
@@ -479,25 +490,37 @@ Magic cuts no resistor of, a stub of one breakpoint, whose whole area that
 breakpoint takes (the SKY130 resistor preamp's `vdd` pin, which its supply
 parent leaves unported beyond a via), with all its weight on that node; on a
 segment of a cut tile at its share s of the segment's resistance, with 1 − s on
-the segment's one end and s on the other. Each step of Magic's reduction (Magic
-8.3.703's `ResDoSimplify`, `ResEliminateNodes` among it, with Ledare's
-`extresist prune`) and of Ledare's own folds then moves the weights as it moves
-the network:
+the segment's one end and s on the other. From the first tile that Magic cuts,
+every change that its resistance extraction (Magic 8.3.703, with Ledare's
+patches and `extresist prune`) and Ledare's own folds make to the network moves
+the weights by what it does to the nodes, whichever function makes it:
 
-- a step that removes no node, a merge in parallel, a delta-to-wye or a resistor
-  pruned as negligible, moves none, as the voltages of the nodes that remain are
-  as they were;
-- a node eliminated, in series between two neighbours or by `ResEliminateNodes`
-  among more, gives its weight to its neighbours in proportion to their
-  conductances to it. Magic has given the node's capacitance to its neighbours
-  by then, so the node's voltage is that mean of theirs at every instant, and
-  the reading is exact for the network that is simulated;
-- a node merged into another, by Magic's fold of a small resistor
-  (`ResScrunchNet`), by its merge of a port's nodes of one name, or by Ledare's
-  join of a resistor under 1 mΩ
+- a node that the change removes, joining its resistors between its neighbours,
+  gives its weight to its distinct neighbours in proportion to its conductances
+  to them, all of it to one if it has one: a node between two resistors joined
+  in series, a dead end, a node whose two resistors go to one neighbour (Magic's
+  series check, `ResSeriesCheck`, which `ResDoneWithNode` runs while the tiles
+  are still being cut), and a node of `ResEliminateNodes`' star-mesh;
+- a node merged into another, by any of Magic's merges of two nodes
+  (`ResMergeNodes`: a join of no resistance, as SKY130's taps make, the fold of
+  a small resistor, `ResScrunchNet`, and the merge of a port's nodes of one
+  name) or by Ledare's join of a resistor under 1 mΩ
   ([small_resistors.rs](../../ledare/toolbox/extraction/small_resistors.rs)),
-  gives its weight to the node that it is merged into, as close as the merge
-  itself is to the network that it changes.
+  gives its weight to the node that it is merged into;
+- a change that keeps its nodes, a merge in parallel, a delta-to-wye or a
+  resistor pruned as negligible, moves none.
+
+**What the reading is.** It is a reconstruction from the network that is
+simulated: the voltage that a node at the point would have there if it were put
+back carrying no current, neither a device's nor a capacitance's. At DC it is
+the point's voltage in the network as Magic cut it wherever the changes are
+exact and move no device's terminal: a removal and a parallel merge are exact; a
+pruned resistor, a delta-to-wye, whose arms Magic rounds by half its unit of
+resistance, and a merge, which may carry a device's terminal to the node that it
+keeps (`ResSimplifyNet`'s fold of a small resistor in series), are as close as
+each change is to the network that it changes. In a transient it is as close as
+Magic's move of a removed node's capacitance to its neighbours, which the
+simulated network makes of every node, read or not.
 
 The weights are kept under the final netlist's names, after Ledare's folds and
 its choices of names. A point on a net that the extraction doesn't split has all
@@ -692,7 +715,7 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
 4. **The points of each placed block's pin.** The Magic patch, the points in the
    extraction's script, the typed result's record of their weights, and the
    tests: the outputs the same byte for byte with the points and without them,
-   the weights' bounds, the readings against the unreduced network, and each
+   the weights' bounds, the readings against the reference network, and each
    binding by itself ([An instance's pin](#an-instances-pin)). No reading
    changes: a probe reads no instance's pin until step 5.
 5. **A terminal's voltage.** Of every kind of device in
@@ -713,8 +736,9 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    kind of query; a passive alone of its key and the refusal of one that isn't;
    a diode's diffusion's side, and the refusal of its other side; an instance's
    pin at two levels, one left open and one of two shapes, the resistor preamp's
-   supply parent's, held to the weights that step 4 records; a pin with an
-   unbound point, refused.
+   supply parent's, held to the weights that step 4 records; a pin whose weights
+   reach both the deck's ground and a node of its wiring, the ground's share
+   read as 0 V; a pin with an unbound point, refused.
 6. **A passive's cards by their places.** The drawn cell records each strip's
    and plate's device and place; the extraction keeps a point of each passive;
    the places match by position; a terminal of a passive in a pool is read, and
