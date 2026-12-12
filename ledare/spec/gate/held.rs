@@ -41,7 +41,7 @@ use gate_rust_proto::ledare::spec::gate::{
     HeldTable, PoolKind,
 };
 use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Located, Member};
-use pool_gate_resolve::{Cells, Deck, Role as ResolvedRole};
+use pool_gate_resolve::{Cells, Deck, Role as ResolvedRole, TerminalCard};
 use preparation_rust_proto::ledare::spec::Preparation;
 use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, Table, output};
 use result_rust_proto::ledare::sim::{Devices, Record};
@@ -1007,6 +1007,11 @@ fn meant_bindings(
     }
     for (path, bound) in simulation.readings.iter().zip(&bindings.readings) {
         let what = format!("reading {path:?}");
+        // A reading of a terminal that a look's meter meters too reads each
+        // occurrence that the meter moves onto a node of its own at that node,
+        // the meter's negative side, as the deck's own card of the occurrence
+        // joins it (`Deck::terminal_vector`).
+        let metered = simulation.meters.contains(path);
         let testbench = fixture
             .testbench
             .as_option()
@@ -1041,22 +1046,33 @@ fn meant_bindings(
                 (Some(node), Some(found)) => {
                     // A node that a look's meter carries up is the
                     // testbench's net that the deck's own connections join it
-                    // to, as a probe's.
-                    let read = match node.path() {
-                        Some(probe) => {
-                            let resolved = sim_names::probed(testbench, &probe)
-                                .map_err(|why| refused(&what, &found.name, why))?;
-                            let instances: Vec<String> = resolved
-                                .steps
-                                .iter()
-                                .map(|step| step.instance.clone())
-                                .collect();
-                            names
-                                .deck
-                                .node_vector(&instances, &resolved.node)
-                                .map_err(|why| refused(&what, &found.name, why))?
+                    // to, as a probe's; an occurrence of a metered terminal is
+                    // the node that the deck's card joins at its terminal.
+                    let occurrence = term.occurrence.as_ref().filter(|_| metered);
+                    let read = if let Some(occurrence) = occurrence {
+                        let card = terminal_card(testbench, occurrence)
+                            .map_err(|why| refused(&what, &found.name, why))?;
+                        names
+                            .deck
+                            .terminal_vector(&occurrence.inside, card, occurrence.position)
+                            .map_err(|why| refused(&what, &found.name, why))?
+                    } else {
+                        match node.path() {
+                            Some(probe) => {
+                                let resolved = sim_names::probed(testbench, &probe)
+                                    .map_err(|why| refused(&what, &found.name, why))?;
+                                let instances: Vec<String> = resolved
+                                    .steps
+                                    .iter()
+                                    .map(|step| step.instance.clone())
+                                    .collect();
+                                names
+                                    .deck
+                                    .node_vector(&instances, &resolved.node)
+                                    .map_err(|why| refused(&what, &found.name, why))?
+                            }
+                            None => format!("v({})", node.node),
                         }
-                        None => format!("v({})", node.node),
                     };
                     meant(&what, found, &read, "voltage")?;
                     // Its vector is in each analysis's plot that holds
@@ -1203,6 +1219,48 @@ fn meant_bindings(
         }
     }
     Ok(())
+}
+
+/// The deck's card of `occurrence`, a terminal's of `testbench`, a fixture's
+/// testbench as it is written: an extracted block's card by its name in the
+/// module of cards that the occurrence's instances reach, which the deck
+/// writes as it is named, and a schematic device by its name, the element
+/// whose card the deck names after it (`Deck::card_paths_of`); or why the
+/// testbench has no such card.
+fn terminal_card<'a>(
+    testbench: &'a circuit_rust_proto::ledare::Package,
+    occurrence: &'a sim_compile_reading::Occurrence,
+) -> Result<TerminalCard<'a>, String> {
+    use circuit_rust_proto::ledare::module;
+    let index = match &occurrence.unit {
+        sim_compile_reading::Unit::Device { name, .. } => return Ok(TerminalCard::Element(name)),
+        sim_compile_reading::Unit::Card(index) => *index,
+    };
+    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = (testbench.modules.iter())
+        .map(|found| (found.name.as_str(), found))
+        .collect();
+    let mut module = *modules
+        .get(testbench.top.as_str())
+        .ok_or_else(|| format!("the testbench has no module {}", testbench.top))?;
+    for name in &occurrence.inside {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            return Err(format!("{} has no instance {name}", module.name));
+        };
+        let instance = (netlist.instances.iter())
+            .find(|found| found.name == *name)
+            .ok_or_else(|| format!("{} has no instance {name}", module.name))?;
+        module = *modules
+            .get(instance.module.as_str())
+            .ok_or_else(|| format!("the testbench has no module {}", instance.module))?;
+    }
+    match &module.body {
+        Some(module::Body::Cards(cards)) => cards
+            .cards
+            .get(index)
+            .map(|card| TerminalCard::Named(&card.name))
+            .ok_or_else(|| format!("{} has no card {}", module.name, index + 1)),
+        _ => Err(format!("{} isn't a module of cards", module.name)),
+    }
 }
 
 /// Holds a part's binding `bound` to what its names mean, of its session's

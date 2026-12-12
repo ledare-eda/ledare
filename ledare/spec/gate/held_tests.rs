@@ -45,20 +45,33 @@ pub(crate) const K2: &str = "222222222222222222222222222222222222222222222222222
 pub(crate) const KA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 pub(crate) const KS: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
-/// A deck of the block under test `XDUT`; `tag` tells the decks apart.
-/// Where `lifted`, as a look's meter carries a node up to the testbench, the
-/// block's subcircuit has its net `mid` as a port too, which `XDUT` joins to
-/// the testbench's net `lifted`, and a 0 V source there.
-fn deck(tag: &str, lifted: bool) -> String {
-    let (port, joined, source) = if lifted {
-        (" mid", " lifted", "Vmetered0 lifted 0 DC 0\n")
-    } else {
-        ("", "", "")
+/// How a look's meter edits the decks: not at all; carrying the block's net
+/// `mid` up to the testbench, as a meter carries the node that a pin was on;
+/// or metering M1's drain, `DUT/M1.d`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Metering {
+    None,
+    Lifted,
+    Drain,
+}
+
+/// A deck of the block under test `XDUT`; `tag` tells the decks apart. Where
+/// `Lifted`, the block's subcircuit has its net `mid` as a port too, which
+/// `XDUT` joins to the testbench's net `lifted`, and a 0 V source there.
+/// Where `Drain`, as a look's meter of `DUT/M1.d` writes it, M1's drain is on
+/// a node of its own, `M1_d`, a port of the block's subcircuit that `XDUT`
+/// joins to the testbench's net `M1_d`, and a 0 V source joins that to `out`,
+/// the net that the drain was on.
+fn deck(tag: &str, metering: Metering) -> String {
+    let (port, drain, joined, source) = match metering {
+        Metering::None => ("", "y", "", ""),
+        Metering::Lifted => (" mid", "y", " lifted", "Vmetered0 lifted 0 DC 0\n"),
+        Metering::Drain => (" M1_d", "M1_d", " M1_d", "Vmeter_M1_d out M1_d DC 0\n"),
     };
     format!(
-        "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss{port}\nXM1 y a vss vss nfet_03v3 w=1u l=1u\n\
-         Rint y mid 1\nRmid mid vss 1k\n.ends amp\nXDUT in out vdd 0{joined} amp\nVVDD vdd 0 DC 3.3\n\
-         VVIN in 0 DC 1 AC 1\n{source}.control\nop\n.endc\n.end\n"
+        "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss{port}\nXM1 {drain} a vss vss nfet_03v3 \
+         w=1u l=1u\nRint y mid 1\nRmid mid vss 1k\n.ends amp\nXDUT in out vdd 0{joined} amp\n\
+         VVDD vdd 0 DC 3.3\nVVIN in 0 DC 1 AC 1\n{source}.control\nop\n.endc\n.end\n"
     )
 }
 
@@ -88,12 +101,12 @@ const AC: &[Column] = &[
 ];
 
 /// The request's tables: an operating point's, the capture's and an AC
-/// analysis's; where `lifted`, each with the testbench's net `lifted` too.
-fn tables(lifted: bool) -> Vec<Table> {
-    let extra: &[Column] = if lifted {
-        &[("v(lifted)", "voltage", &["lifted"], "voltage", "V")]
-    } else {
-        &[]
+/// analysis's; each with the testbench's net that `metering` adds too.
+fn tables(metering: Metering) -> Vec<Table> {
+    let extra: &[Column] = match metering {
+        Metering::None => &[],
+        Metering::Lifted => &[("v(lifted)", "voltage", &["lifted"], "voltage", "V")],
+        Metering::Drain => &[("v(m1_d)", "voltage", &["M1_d"], "voltage", "V")],
     };
     [OP, CAPTURE, AC]
         .iter()
@@ -154,13 +167,13 @@ fn request(
     tag: &str,
     outputs: Vec<Output>,
     read_back: Option<ReadBack>,
-    lifted: bool,
+    metering: Metering,
 ) -> SessionRequest {
     SessionRequest {
-        deck: deck(tag, lifted),
+        deck: deck(tag, metering),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
         outputs,
-        tables: tables(lifted),
+        tables: tables(metering),
         read_back: read_back.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
     }
@@ -387,12 +400,12 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn fixture(root: &Path) -> Fixture {
-    fixture_of(root, false)
+    fixture_of(root, Metering::None)
 }
 
 /// `fixture`, its decks and tables as `deck` and `tables` give them of
-/// `lifted`.
-fn fixture_of(root: &Path, lifted: bool) -> Fixture {
+/// `metering`.
+fn fixture_of(root: &Path, metering: Metering) -> Fixture {
     let pool_dir = root.join("blocks/amp/amp_gf180mcuD_simulations");
     let mut sessions = SessionDirectories::new();
     let mut session = |set: &str, stage: u32, request: &SessionRequest, scale: f64, records| {
@@ -422,7 +435,7 @@ fn fixture_of(root: &Path, lifted: bool) -> Fixture {
                 listing_output("m1_0_devices.show"),
             ],
             None,
-            lifted,
+            metering,
         ),
         2.0,
         Vec::new(),
@@ -439,7 +452,7 @@ fn fixture_of(root: &Path, lifted: bool) -> Fixture {
                 listing_output("0_devices.show"),
             ],
             None,
-            lifted,
+            metering,
         ),
         3.0,
         Vec::new(),
@@ -468,7 +481,7 @@ fn fixture_of(root: &Path, lifted: bool) -> Fixture {
                 whole: "read_back".to_string(),
                 ..Default::default()
             }),
-            lifted,
+            metering,
         ),
         4.0,
         vec![
@@ -660,7 +673,7 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
     assert_eq!(session.seeds[0].seeds, vec![0]);
     assert_eq!(
         session.deck_sha256,
-        sha256_hex(deck("combined", false).as_bytes())
+        sha256_hex(deck("combined", Metering::None).as_bytes())
     );
     assert_eq!(
         session.spiceinit_sha256,
@@ -1799,19 +1812,20 @@ fn read(
     paths: &[&str],
     readings: Vec<index_rust_proto::ledare::sim::Reading>,
 ) -> Result<HeldPool, String> {
-    read_of(root, paths, readings, (&[], Vec::new()), false)
+    read_of(root, paths, readings, (&[], Vec::new()), Metering::None)
 }
 
-/// `read`, of `fixture_of(root, lifted)`, each simulation saving the
-/// look's saves of `saves`, bound as it gives them.
+/// `read`, of `fixture_of(root, metering)`, each simulation saving the
+/// look's saves of `saves`, bound as it gives them, and where `metering` is
+/// `Drain` metering M1's drain, bound to the deck's source.
 fn read_of(
     root: &Path,
     paths: &[&str],
     readings: Vec<index_rust_proto::ledare::sim::Reading>,
     saves: (&[&str], Vec<Bound>),
-    lifted: bool,
+    metering: Metering,
 ) -> Result<HeldPool, String> {
-    let found = fixture_of(root, lifted);
+    let found = fixture_of(root, metering);
     let path = found.pool_dir.join("simulations_0.binpb");
     let mut simulations = StageSimulations::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     simulations.fixtures[0].testbench = MessageField::some(read_testbench());
@@ -1819,17 +1833,26 @@ fn read_of(
         let simulation = simulated.simulation.get_or_insert_default();
         simulation.readings = paths.iter().map(|path| (*path).to_string()).collect();
         simulation.saves = saves.0.iter().map(|path| (*path).to_string()).collect();
+        if metering == Metering::Drain {
+            simulation.meters = vec!["DUT/M1.d".to_string()];
+        }
     }
     write_bytes(&path, &simulations.encode_to_vec());
     let path = found.pool_dir.join("compiled_0.binpb");
     let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     compiled.bindings[0].readings = readings;
     compiled.bindings[0].saves = saves.1;
+    if metering == Metering::Drain {
+        compiled.bindings[0].meters = vec![index_rust_proto::ledare::sim::Meter {
+            sources: vec![bound_as(&["meter_M1_d"], &["meter_M1_d"])],
+            ..Default::default()
+        }];
+    }
     write_bytes(&path, &compiled.encode_to_vec());
     // A node that a meter carries up is no net inside an instance of the
     // deck's, which the compile program binds none of (bindings.rs), in any
     // stage.
-    if lifted {
+    if metering == Metering::Lifted {
         for stage in 0..2 {
             let path = found.pool_dir.join(format!("compiled_{stage}.binpb"));
             let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -1971,7 +1994,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["lifted"]),
         save(&["lifted"]),
-        true,
+        Metering::Lifted,
     )
     .unwrap_or_else(|why| panic!("{why}"));
     let failed = read_of(
@@ -1979,7 +2002,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["in"]),
         save(&["lifted"]),
-        true,
+        Metering::Lifted,
     )
     .map(|_| ())
     .expect_err("a reading bound to another net");
@@ -1995,7 +2018,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["lifted"]),
         save(&["in"]),
-        true,
+        Metering::Lifted,
     )
     .map(|_| ())
     .expect_err("a save bound to another net");
@@ -2003,6 +2026,67 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         failed.contains(
             "its binding of the look's save [DUT, mid]: it is [in], where the runner before step \
              6 read v(lifted), the voltage of [lifted]"
+        ),
+        "{failed}"
+    );
+}
+
+/// A reading of a terminal that a look's meter meters too reads the
+/// terminal's occurrence at the node that the meter moves it onto, the
+/// meter's negative side, which the deck's own card of the occurrence joins
+/// (`Deck::terminal_vector`), and a reading of another terminal on the node
+/// that it was on at that node, the positive side. M1's drain, metered, bound
+/// to `M1_d`, and the resistor's end `int.a`, on the drain's net `out`, bound
+/// to `out`, pass; the drain bound to `out`, or the resistor's end to `M1_d`,
+/// fails the gate, though through the meter's 0 V the voltage is the same.
+#[test]
+fn a_metered_terminals_own_reading_is_held_at_its_meters_node() {
+    let dir = TestDir::new("held-metered");
+    let paths = ["DUT/M1.d", "DUT/int.a"];
+    let readings = |drain: &[&str], end: &[&str]| {
+        vec![
+            one(Some(bound_as(&["out"], drain)), 1.0),
+            one(Some(bound_as(&["out"], end)), 1.0),
+        ]
+    };
+    let none = || (&[][..], Vec::new());
+    read_of(
+        &dir.path().join("right"),
+        &paths,
+        readings(&["M1_d"], &["out"]),
+        none(),
+        Metering::Drain,
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let failed = read_of(
+        &dir.path().join("drain"),
+        &paths,
+        readings(&["out"], &["out"]),
+        none(),
+        Metering::Drain,
+    )
+    .map(|_| ())
+    .expect_err("the drain at the meter's positive side");
+    assert!(
+        failed.contains(
+            "its binding of the reading \"DUT/M1.d\" [out]: it is [out], where the runner before \
+             step 6 read v(m1_d), the voltage of [M1_d]"
+        ),
+        "{failed}"
+    );
+    let failed = read_of(
+        &dir.path().join("end"),
+        &paths,
+        readings(&["M1_d"], &["M1_d"]),
+        none(),
+        Metering::Drain,
+    )
+    .map(|_| ())
+    .expect_err("another terminal at the meter's node");
+    assert!(
+        failed.contains(
+            "its binding of the reading \"DUT/int.a\" [out]: it is [M1_d], where the runner \
+             before step 6 read v(out), the voltage of [out]"
         ),
         "{failed}"
     );

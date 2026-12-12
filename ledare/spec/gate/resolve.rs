@@ -257,14 +257,25 @@ pub fn card_ids(names: &[&str]) -> Vec<String> {
 }
 
 /// A card of a deck: its name as the deck writes it, its element letter in
-/// lower case, and of an instance its subcircuit and the nodes that it
-/// joins its ports to, in its subcircuit's ports' order, folded.
+/// lower case, of an instance its subcircuit, and the nodes that it joins, in
+/// its card's order, folded, an instance's in its subcircuit's ports' order.
 #[derive(Clone, Debug)]
 struct DeckCard {
     name: String,
     letter: char,
     subcircuit: Option<String>,
-    joined: Vec<String>,
+    nodes: Vec<String>,
+}
+
+/// The card of a device whose terminal a reading reads: an extracted
+/// block's card by its name as the block writes it, `X3`, or a schematic
+/// element by its name, `M1`, the one card of its scope whose name is a
+/// letter and then the element's, or each of its fingers' cards where a
+/// gradient splits it (`Deck::card_paths_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalCard<'a> {
+    Named(&'a str),
+    Element(&'a str),
 }
 
 /// The deck's top level or one of its subcircuits: its cards and each one's
@@ -942,12 +953,23 @@ impl Deck {
         };
         let (path, scope) = self.instances_of(instances)?;
         let here = &self.scopes[scope];
+        Ok(self
+            .element_cards(scope, own)?
+            .into_iter()
+            .map(|at| {
+                let mut found = path.clone();
+                found.push(here.ids[at].clone());
+                found
+            })
+            .collect())
+    }
+
+    /// The cards of the scope `scope` that the element `own` is, as
+    /// [`Deck::card_paths_of`] finds them: the one whose name is a letter and
+    /// then the element's, or else each of its fingers' cards.
+    fn element_cards(&self, scope: usize, own: &str) -> Result<Vec<usize>, String> {
+        let here = &self.scopes[scope];
         let lower = own.to_ascii_lowercase();
-        let named = |at: usize| {
-            let mut found = path.clone();
-            found.push(here.ids[at].clone());
-            found
-        };
         let whole: Vec<usize> = (0..here.cards.len())
             .filter(|&at| {
                 let name = here.cards[at].name.to_ascii_lowercase();
@@ -955,11 +977,11 @@ impl Deck {
             })
             .collect();
         match whole.as_slice() {
-            [one] => return Ok(vec![named(*one)]),
+            [one] => return Ok(vec![*one]),
             [] => {}
             _ => return Err(format!("the deck has two cards of the element {own} there")),
         }
-        let fingers: Vec<Vec<String>> = (0..here.cards.len())
+        let fingers: Vec<usize> = (0..here.cards.len())
             .filter(|&at| {
                 let name = here.cards[at].name.to_ascii_lowercase();
                 name.get(1..)
@@ -972,12 +994,65 @@ impl Deck {
                         })
                     })
             })
-            .map(named)
             .collect();
         if fingers.is_empty() {
             return Err(format!("the deck has no card of the element {own} there"));
         }
         Ok(fingers)
+    }
+
+    /// The vector that ngspice names the voltage at the terminal at
+    /// `position` of `card`, in its card's order, of the subcircuit that a
+    /// fixture's instances `instances` reach: the node that the card joins
+    /// there, named as [`Deck::node_vector`] names it, so that a terminal that
+    /// a look's meter moves onto a node of its own, which the deck carries up
+    /// to the testbench, is named by the meter's side of it, the deck's own
+    /// card says, whatever a binding says. Refused where the deck has no such
+    /// card or terminal, or where an element's fingers' cards join it to two
+    /// nodes.
+    pub fn terminal_vector(
+        &self,
+        instances: &[String],
+        card: TerminalCard<'_>,
+        position: usize,
+    ) -> Result<String, String> {
+        let (_, scope) = self.instances_of(instances)?;
+        let here = &self.scopes[scope];
+        let cards = match card {
+            TerminalCard::Named(name) => match here.card(&name.to_ascii_lowercase())? {
+                Some(at) => vec![at],
+                None => return Err(format!("the deck has no card {name} there")),
+            },
+            TerminalCard::Element(name) => self.element_cards(scope, name)?,
+        };
+        let mut nodes = BTreeSet::new();
+        for at in &cards {
+            let found = &here.cards[*at];
+            let node = found.nodes.get(position).ok_or_else(|| {
+                format!(
+                    "the card {} joins no node at its terminal {}",
+                    found.name,
+                    position + 1
+                )
+            })?;
+            nodes.insert(node.clone());
+        }
+        let node = match nodes.len() {
+            1 => nodes.pop_first().expect("one node"),
+            _ => {
+                return Err(format!(
+                    "the cards {} join their terminal {} to {} nodes",
+                    cards
+                        .iter()
+                        .map(|at| here.cards[*at].name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    position + 1,
+                    nodes.len()
+                ));
+            }
+        };
+        self.node_vector(instances, &node)
     }
 
     /// The identities' path of the instances that a fixture's names
@@ -1030,7 +1105,7 @@ impl Deck {
                 break;
             };
             let card = cards[depth - 1];
-            named = card.joined.get(at).cloned().ok_or_else(|| {
+            named = card.nodes.get(at).cloned().ok_or_else(|| {
                 format!(
                     "the instance {} joins no node to its subcircuit's port {named}",
                     card.name
@@ -1286,17 +1361,13 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             ));
         }
     };
-    let joined = if letter == 'x' {
-        nodes.iter().map(|node| node.to_ascii_lowercase()).collect()
-    } else {
-        Vec::new()
-    };
+    let folded = nodes.iter().map(|node| node.to_ascii_lowercase()).collect();
     Ok((
         DeckCard {
             name: name.to_string(),
             letter,
             subcircuit,
-            joined,
+            nodes: folded,
         },
         nodes,
     ))
