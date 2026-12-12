@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A symmetric pair of NMOS transistors M1/M2 on vss beside three MIM
-capacitors: symmetric pair C1/C2 straddling a self-image capacitor C3 on the
+"""A symmetric pair of NMOS transistors M1+M2 on vss beside three MIM
+capacitors: symmetric pair C1+C2 straddling a self-image capacitor C3 on the
 axis (proposals/done/frame_fill.md, step 11)."""
 
 ports([

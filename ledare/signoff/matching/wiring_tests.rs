@@ -484,7 +484,7 @@ fn dead_end_single_entry_regions_collapse_and_reuse_one_factorization_on_pinned_
         let expected_spread = (largest - uncontracted[0].min(uncontracted[1])) / largest * 100.0;
         assert!(
             (spreads[0].1 - expected_spread).abs() <= 1e-11 * expected_spread.max(1.0),
-            "{m0}/{m1}: got {} vs expected {}",
+            "{m0}+{m1}: got {} vs expected {}",
             spreads[0].1,
             expected_spread
         );

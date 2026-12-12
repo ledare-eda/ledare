@@ -167,7 +167,7 @@ pub fn run_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone() {
         !paired
             .iter()
             .any(|n| n.starts_with("strap.inp") || n.starts_with("strap.inn")),
-        "inp/inn straps must not be paired: {paired:?}"
+        "inp+inn straps must not be paired: {paired:?}"
     );
     assert!(paired.contains("strap.outp.co-lone/lone.X7.l.via"));
     let l = f.pin_rect("lone.X7.l");

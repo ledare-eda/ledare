@@ -65,7 +65,7 @@ fn the_listed_entries_are_each_check_s_in_order() {
             exceptions(
                 "symmetry",
                 &[
-                    ("M1/M2: equal_coupling_per_unit", "why", None),
+                    ("M1+M2: equal_coupling_per_unit", "why", None),
                     ("x", "y", Some(1.5)),
                 ],
                 None,
@@ -501,7 +501,7 @@ fn entries_and_the_unchecked_of_each_check() {
             "matching.binpb",
             exceptions(
                 "matching",
-                &[("M1/M2: end_dummies", "accepted", None)],
+                &[("M1+M2: end_dummies", "accepted", None)],
                 None,
             ),
         ),
@@ -552,7 +552,7 @@ fn entries_and_the_unchecked_of_each_check() {
             ),
             (
                 "matching".to_string(),
-                vec![("M1/M2: end_dummies".to_string(), entry("accepted", None))]
+                vec![("M1+M2: end_dummies".to_string(), entry("accepted", None))]
             ),
             (
                 "voltages".to_string(),
