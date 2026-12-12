@@ -59,10 +59,11 @@ license(
     package_version = "8.3.703",
 )
 
-# A Rust port of how Magic reads a device's area and perimeter of its .ext
-# file and prints them in an extracted netlist's card (ext2spice.rs), by
-# which the extraction pairs a diode's card with its record
-# (ledare/toolbox/extraction/readers.rs, `diode_junctions`).
+# A Rust port of how Magic reads a device's area and perimeter, or its
+# length and width, of its .ext file and prints them in an extracted
+# netlist's card (ext2spice.rs), by which the extraction pairs a diode's and
+# a resistor's card with its record (ledare/toolbox/extraction/readers.rs,
+# `diode_junctions` and `resistor_points`).
 rust_library(
     name = "ext2spice",
     srcs = ["ext2spice.rs"],

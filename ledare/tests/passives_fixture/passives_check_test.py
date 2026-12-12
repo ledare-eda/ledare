@@ -29,7 +29,7 @@ from python.runfiles import runfiles
 from ledare import block as block_lib
 from ledare import units
 from ledare.circuit import cards as cards_lib
-from ledare.circuit import extraction_testing
+from ledare.circuit import extraction_pb2, extraction_testing
 from ledare.layout import (
     child_cells,
     extracted_marks,
@@ -805,6 +805,93 @@ class PassivesCheckTest(unittest.TestCase):
             sorted(names.net(node, chain) for node in ends),
             ["a", "b", "n1", "n1", "n2", "n2"],
         )
+
+    def test_each_resistor_has_a_point_in_its_strip(self) -> None:
+        """The extraction gives each resistor's card a point, the corner of
+        its device that Magic writes, joined to its card by its size as
+        ext2spice prints it, of the card's terms
+        (`ResistorClass.extracted_length_added_nm`), which lies
+        in exactly one strip of the drawn cell, of the card's device, for
+        each class: alone, turned a quarter, in a row of three whose middle
+        one is flipped, and of two strips in parallel, whose cards are on the
+        same nets and of one size and take a strip each."""
+        for c in self.pdk.descriptor.resistor_classes:
+            shortest = c.min_length_nm / 1000
+            for name, gen, script in (
+                ("alone", self._resistors(5, resistor_class=c.name), "check_resistor"),
+                (
+                    "turned",
+                    self._resistors(5, resistor_class=c.name),
+                    "check_resistor_turned",
+                ),
+                (
+                    "row",
+                    self._resistors(5, count=3, resistor_class=c.name),
+                    "check_resistor_row",
+                ),
+                (
+                    "parallel",
+                    self._resistors(shortest, multiplier=2, resistor_class=c.name),
+                    "check_resistor",
+                ),
+            ):
+                with self.subTest(resistor_class=c.name, variant=name):
+                    label = f"points_{c.name}_{name}"
+                    block, cell, gds_path = self._draw_and_verify(
+                        label, gen, f"{script}.stk.star"
+                    )
+                    written = extraction_check.extract_parasitics(
+                        self.magic,
+                        self.pdk,
+                        gds_path,
+                        self.outputs / label / "pex",
+                        schematic=block.package,
+                    )
+                    self._points_in_strips(
+                        block,
+                        cell,
+                        extraction_pb2.Extraction.FromString(written.read_bytes()),
+                        c.cell,
+                    )
+
+    def _points_in_strips(
+        self,
+        block: Block,
+        cell: Cell,
+        extracted: extraction_pb2.Extraction,
+        resistor_cell: str,
+    ) -> None:
+        """Each card of `resistor_cell` of `extracted`, `block`'s layout
+        `cell` extracted, has a point, in exactly one strip of the cell, a
+        strip of a device on the nets of the card's ends, each a node of its
+        net's network, each strip one card's."""
+        points = {p.device: (p.x_nm, p.y_nm) for p in extracted.passives}
+        units = passive_units.units(cell, block.package, self.pdk.descriptor.layout)
+        (module,) = [m for m in block.package.modules if m.name == block.package.top]
+        devices = {d.name: d for d in module.netlist.devices}
+        taken: list[Rect] = []
+        for card in extracted.cards:
+            if card.WhichOneof("element") != "device":
+                continue
+            if card.device.cell != resistor_cell:
+                continue
+            self.assertIn(card.name, points, extracted.passives)
+            x, y = points[card.name]
+            holding = [
+                u
+                for u in units
+                if u.body.x0 <= x < u.body.x1 and u.body.y0 <= y < u.body.y1
+            ]
+            self.assertEqual(len(holding), 1, (card.name, x, y, units))
+            resistor = devices[holding[0].device].pdk_resistor
+            nets = {resistor.a, resistor.b, resistor.body}
+            self.assertEqual(
+                sorted(names.net(node, nets) for node in card.device.nets[:2]),
+                sorted([resistor.a, resistor.b]),
+            )
+            taken.append(holding[0].body)
+        self.assertEqual(len(set(taken)), len(taken))
+        self.assertEqual(len(taken), len(units))
 
     def _extract_resistor(
         self,

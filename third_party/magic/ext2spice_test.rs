@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: Apache-2.0
 
-//! The port of how Magic reads and prints a device's junction, held to what
-//! pinned Magic wrote (ledare/toolbox/extraction/extract_tests.rs holds the
+//! The port of how Magic reads and prints a device's junction and a
+//! resistor's length and width, held to what pinned Magic wrote (ledare/toolbox/extraction/extract_tests.rs holds the
 //! cards that it prints).
 
 use magic_ext2spice::{
     Scaling, declared, device_value, es_scale, factored_area, factored_perimeter, si_area,
-    si_perimeter, si_value,
+    si_length, si_perimeter, si_value,
 };
 
 #[test]
@@ -56,6 +56,25 @@ fn a_junction_is_multiplied_as_magic_multiplies_it() {
     assert_eq!(si_area(511_224, 0, gf), "12.7806p");
     assert_eq!(si_area(511_225, 0, gf), "12.78062p");
     assert_eq!(si_perimeter(2860, 0, gf), "14.3u");
+}
+
+/// Pinned Magic's cards of rc_lowpass's resistor, its .ext file's record
+/// given each length: SKY130's `l=20`, `l=1.00016k` of 1000.165 um and
+/// `l=1.00017k` of 1000.17 um, of `l=l+32`; GF180MCU's `r_width=1u
+/// r_length=10u`, `r_length=1m` of 1.000005 mm, `r_length=1.00001m` of
+/// 1.000015 mm and `r_length=1.00049m` of 1.000495 mm.
+#[test]
+fn a_length_is_written_as_magic_writes_it() {
+    let sky = es_scale("500000").unwrap();
+    assert_eq!(si_length(3968, 32, sky), "20");
+    assert_eq!(si_length(200_001, 32, sky), "1.00016k");
+    assert_eq!(si_length(200_002, 32, sky), "1.00017k");
+    let gf = es_scale("0.5").unwrap();
+    assert_eq!(si_length(200, 0, gf), "1u");
+    assert_eq!(si_length(2000, 0, gf), "10u");
+    assert_eq!(si_length(200_001, 0, gf), "1m");
+    assert_eq!(si_length(200_003, 0, gf), "1.00001m");
+    assert_eq!(si_length(200_099, 0, gf), "1.00049m");
 }
 
 #[test]

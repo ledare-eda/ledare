@@ -76,6 +76,17 @@ message Extraction {
   // doesn't hold it. Empty of a layout that places no block.
   repeated Pin pins = 10;
 
+  // A point of each PDK resistor's and MIM capacitor's card whose device
+  // Magic's resistance extraction writes again, the lower left corner that
+  // Magic gives the device, a resistor's body's or a capacitor's top
+  // plate's, in nm in the top cell's frame, sorted by the card's name
+  // (decisions/signoff.md, "The extraction keeps a point of each passive,
+  // ..."): a post-layout reader gives the card its device by the strip or the
+  // plate of the drawn cell that holds it. A card that Magic writes no
+  // device again for, as its resistance extraction gave its terminals no
+  // other node, has none. The text doesn't hold it.
+  repeated Point passives = 11;
+
   // A card of the subcircuit: a device, a parasitic resistor or capacitor,
   // or a comment line between cards.
   message Card {
@@ -166,7 +177,8 @@ message Extraction {
     string value = 2;
   }
 
-  // A point of a transistor's channel, in nm, in the top cell's frame.
+  // A point of a transistor's channel, or of a passive's device
+  // (`passives`), in nm, in the top cell's frame.
   message Point {
     // The device's card's name.
     string device = 1;

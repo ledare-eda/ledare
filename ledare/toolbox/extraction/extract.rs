@@ -7,7 +7,8 @@
 //! step): the GDS flattened (`flat`) and extracted by Magic with resistance,
 //! with the rc file of the extraction tool's configuration (`Tools::rc`),
 //! Magic's netlist parsed by the grammar of external SPICE, its transistors'
-//! points and its MIM capacitors' plates read (`readers`), a copy with every
+//! points, its MIM capacitors' plates and its resistors' points read
+//! (`readers`), a copy with every
 //! net labelled extracted again, the diodes in the netlists' units
 //! (`in_netlist_units`), the two nodes of each resistor under the least of
 //! Ledare's netlists joined (`small_resistors`, Ledare's own step), coupling
@@ -126,16 +127,19 @@ pub struct Found {
 /// What the extraction found: Magic's netlist, parsed, named and given its
 /// diffusions, and what else it found; where Magic wrote its netlist in the
 /// working directory, which the text written of the extraction's message
-/// replaces; where each placed block's pin is in the netlist (pins.rs); and
-/// each diode's junction, exact, by its card's name
-/// (`readers::diode_junctions`): both of which the message records and its
-/// text doesn't hold.
+/// replaces; where each placed block's pin is in the netlist (pins.rs); each
+/// diode's junction, exact, by its card's name (`readers::diode_junctions`);
+/// and a point of each PDK resistor's and MIM capacitor's card that Magic's
+/// resistance extraction writes a device of again, by its name, in nm,
+/// sorted (`readers::resistor_points`, `readers::plate_points`): the last
+/// three the message records and its text doesn't hold.
 pub struct Extracted {
     pub spice: Spice,
     pub found: Found,
     pub netlist: PathBuf,
     pub pins: Vec<extraction_rust_proto::ledare::extraction::Pin>,
     pub junctions: HashMap<String, (i64, i64)>,
+    pub passives: Vec<extraction_rust_proto::ledare::extraction::Point>,
 }
 
 /// `path` for diagnostics, replacing non-UTF-8 bytes with U+FFFD.
@@ -666,6 +670,24 @@ pub fn extract_parasitics(
     if let Some(words) = readers::check_plates(&spice, &plates, &schematic.turned, pdk)? {
         return Err(Stop::Tool(words));
     }
+    // A point of each passive's card, its device's corner: the plates', and
+    // the resistors' of their own join.
+    let mut points: Vec<(String, (i64, i64))> =
+        readers::resistor_points(&spice, &ext, &res_ext_text, scale, pdk)?
+            .into_iter()
+            .chain(plates.iter().map(|(name, point)| (name.clone(), *point)))
+            .collect();
+    points.sort();
+    let passives: Vec<extraction_rust_proto::ledare::extraction::Point> = (points.into_iter())
+        .map(
+            |(device, (x_nm, y_nm))| extraction_rust_proto::ledare::extraction::Point {
+                device,
+                x_nm,
+                y_nm,
+                ..Default::default()
+            },
+        )
+        .collect();
     let points: Vec<(String, i64, i64)> = (found.iter())
         .map(|(name, x, y)| (name.to_string(), *x, *y))
         .collect();
@@ -783,6 +805,7 @@ pub fn extract_parasitics(
         netlist,
         pins,
         junctions,
+        passives,
     })
 }
 

@@ -3,13 +3,14 @@
 
 //! Rust of how Magic 8.3.703, with Ledare's patches
 //! (`ext2spice_small_values.patch`, `ext2spice_diode_perimeter.patch`), reads
-//! a device's area and perimeter of its .ext file and prints them in an
-//! extracted netlist's card: extflat/EFbuild.c's `efBuildDeviceParams`, a
+//! a device's area and perimeter, or its length and width, of its .ext file
+//! and prints them in an extracted netlist's card: extflat/EFbuild.c's `efBuildDeviceParams`, a
 //! declared parameter's factor or offset, and `efBuildDevice`, a record's
 //! value read through a float; extflat/EFread.c's `EFScale` and
 //! ext2spice/ext2spice.c's `esScale`; and ext2spice/ext2spice.c's
 //! `spcWriteParams`, its cases `a` and `p` of a device's own area and
-//! perimeter, and `esSIvalue`, with `nDecimals` and `morphNumericString`. See
+//! perimeter and `l` and `w` of its length and width, and `esSIvalue`, with
+//! `nDecimals` and `morphNumericString`. See
 //! third_party/licenses/README.md for Magic's licence and what the
 //! translation changed.
 
@@ -98,6 +99,18 @@ pub fn si_area(parmval: i64, offset: i64, es: f32) -> String {
 pub fn si_perimeter(parmval: i64, offset: i64, es: f32) -> String {
     let (scale, es) = (1.0_f64, f64::from(es));
     si_value((1e-6 * (parmval + offset) as f64 * scale * es) as f32)
+}
+
+/// What `spcWriteParams` writes of a device's length of `parmval` units
+/// where its parameter carries `offset` and no factor (its case `l`):
+/// `esSIvalue` of the float of `1E-6 · (parmval + offset) · scale · esScale
+/// / ldiv`, in metres, of `ldiv` 1, as ext2spice writes a resistor whole,
+/// not as a tee of two halves (`ext2spice resistor tee`, off by default).
+/// Its case `w` of a device's width is the same product without `ldiv`.
+#[must_use]
+pub fn si_length(parmval: i64, offset: i64, es: f32) -> String {
+    let (scale, es, ldiv) = (1.0_f64, f64::from(es), 1.0_f64);
+    si_value((1e-6 * (parmval + offset) as f64 * scale * es / ldiv) as f32)
 }
 
 /// `value` as `esSIvalue` writes it, as `ext2spice_small_values.patch`

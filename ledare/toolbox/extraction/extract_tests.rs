@@ -8,7 +8,9 @@ use std::collections::{HashMap, HashSet};
 
 use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use magic_netlist::{Card as Parsed, Item, Spice, Vocabulary};
-use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
+use pdk_rust_proto::ledare::{
+    CapacitorClass, DiodeClass, DiodeSpice, Pdk, ResistorClass, SpiceGeometry,
+};
 
 use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
 use crate::{floating, named, readers};
@@ -29,6 +31,8 @@ fn spice(pins: &str, cards: &[&str]) -> Spice {
             cell("nfet", &["w"]),
             cell("cap_x", &["w", "l"]),
             cell("dio", &["area", "pj"]),
+            cell("res_fixed", &["l"]),
+            cell("res_wl", &["r_width", "r_length"]),
         ]
         .into(),
         // The diode a model too, of a D card, as GF180MCU writes its
@@ -107,6 +111,32 @@ fn pdk() -> Pdk {
         spice: SpiceGeometry {
             width: "w".into(),
             length: "l".into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    });
+    // A resistor class of a fixed width whose card adds 160 nm to the length
+    // that Magic measures, as SKY130's poly_high's, and one whose card writes
+    // both as measured, by names of its own, as GF180MCU's.
+    pdk.resistor_classes.push(ResistorClass {
+        name: "fixed".into(),
+        cell: "res_fixed".into(),
+        fixed_width_nm: 350,
+        extracted_length_added_nm: 160,
+        spice: SpiceGeometry {
+            length: "l".into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    });
+    pdk.resistor_classes.push(ResistorClass {
+        name: "sized".into(),
+        cell: "res_wl".into(),
+        spice: SpiceGeometry {
+            width: "r_width".into(),
+            length: "r_length".into(),
             ..Default::default()
         }
         .into(),
@@ -1058,6 +1088,305 @@ equiv \"b\" \"a\"
         readers::check_records(written, "cell.ext", &readers::EXT_KINDS, &cells()),
         Ok(["scale", "1000", "1", "0.5"].map(String::from).to_vec())
     );
+}
+
+/// The .ext file's head of `resistor_points`' tests, GF180MCU's scale, 5 nm
+/// a unit, which ext2spice prints in metres, and its declaration of
+/// `res_fixed`, which adds 32 units to its length, 160 nm, as its class
+/// does; `res_wl` as measured, by its own names.
+const RESISTORS_HEAD: &str = "\
+scale 1000 1 0.5
+parameters res_fixed l=l+32
+parameters res_wl l=r_length w=r_width
+";
+
+/// The .ext file's devices of `resistor_points`' tests: two of `res_fixed`
+/// of 5 um as Magic measures them, 5.16 um on their cards, two more in
+/// parallel, one of `res_wl`, 10 um by 1 um, and two in parallel of 1 mm
+/// and 1.000005 mm, which ext2spice prints alike, `r_length=1m`.
+const RESISTORS_EXT: &str = "\
+device rsubckt res_fixed 2 4 3 5 l=1000 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0
+device rsubckt res_fixed 40 4 41 5 l=1000 \"sub\" \"b2#\" 0 0 \"a\" 1 0 \"b\" 1 0
+device rsubckt res_fixed 100 4 101 5 l=1000 \"sub\" \"b5#\" 0 0 \"g\" 1 0 \"h\" 1 0
+device rsubckt res_fixed 60 4 61 5 l=1000 \"sub\" \"b6#\" 0 0 \"g\" 1 0 \"h\" 1 0
+device rsubckt res_wl 80 4 81 5 l=2000 w=200 \"sub\" \"b3#\" 0 0 \"c\" 1 0 \"d\" 1 0
+device rsubckt res_wl 300 4 301 5 l=200001 w=200 \"sub\" \"b8#\" 0 0 \"p\" 1 0 \"q\" 1 0
+device rsubckt res_wl 200 4 201 5 l=200000 w=200 \"sub\" \"b7#\" 0 0 \"p\" 1 0 \"q\" 1 0
+";
+
+/// The .res.ext file's: each terminal's node, the substrate, the body and
+/// the two terminals in Magic's order.
+const RESISTORS_RES_EXT: &str = "\
+device rsubckt res_fixed 40 4 41 5 \"sub\" \"b2#\" 0 0 \"a.t1\" 1 0 \"b\" 1 0
+device rsubckt res_fixed 2 4 3 5 \"sub\" \"b1#\" 0 0 \"a.t0\" 1 0 \"b\" 1 0
+device rsubckt res_fixed 100 4 101 5 \"sub\" \"b5#\" 0 0 \"g.t0\" 1 0 \"h\" 1 0
+device rsubckt res_fixed 60 4 61 5 \"sub\" \"b6#\" 0 0 \"g.t0\" 1 0 \"h\" 1 0
+device rsubckt res_wl 80 4 81 5 \"sub\" \"b3#\" 0 0 \"c\" 1 0 \"d.t2#\" 1 0
+device rsubckt res_wl 300 4 301 5 \"sub\" \"b8#\" 0 0 \"p.t0\" 1 0 \"q\" 1 0
+device rsubckt res_wl 200 4 201 5 \"sub\" \"b7#\" 0 0 \"p.t0\" 1 0 \"q\" 1 0
+";
+
+#[test]
+fn a_resistor_is_its_device_s_of_its_nodes_and_size_as_ext2spice_prints_it() {
+    // Each card of its nodes, the source, the drain and the substrate, of
+    // its size as ext2spice prints its record's: the length that Magic
+    // measured with what its class adds, and the width that it measured
+    // where its class writes one; two in parallel paired in the order of
+    // their names and corners, also where their sizes differ and print
+    // alike; one that no device is written again of has no point.
+    let netlist = spice(
+        "a b",
+        &[
+            "XR2 a.t1 b sub res_fixed l=5.16u",
+            "XR1 a.t0 b sub res_fixed l=5.16u",
+            "XR6 g.t0 h sub res_fixed l=5.16u",
+            "XR5 g.t0 h sub res_fixed l=5.16u",
+            "XR3 c d.t2 sub res_wl r_width=1u r_length=10u",
+            "XR4 e f sub res_wl r_width=1u r_length=10u",
+            "XR8 p.t0 q sub res_wl r_width=1u r_length=1m",
+            "XR7 p.t0 q sub res_wl r_width=1u r_length=1m",
+            "XC1 a b cap_x w=3 l=4",
+        ],
+    );
+    let found = readers::resistor_points(
+        &netlist,
+        &format!("{RESISTORS_HEAD}{RESISTORS_EXT}"),
+        RESISTORS_RES_EXT,
+        0.005,
+        &pdk(),
+    )
+    .expect("points");
+    let mut found: Vec<_> = found.into_iter().collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("XR1".to_string(), (10, 20)),
+            ("XR2".to_string(), (200, 20)),
+            ("XR3".to_string(), (400, 20)),
+            ("XR5".to_string(), (300, 20)),
+            ("XR6".to_string(), (500, 20)),
+            ("XR7".to_string(), (1000, 20)),
+            ("XR8".to_string(), (1500, 20)),
+        ]
+    );
+}
+
+#[test]
+fn each_pdk_s_resistor_is_joined_as_magic_writes_it() {
+    // Magic 8.3.703's records of rc_lowpass's resistor, 20 um by 0.35 um on
+    // sky130A and 10 um by 1 um on gf180mcuD, at its CIF scale, and its
+    // cards: sky130A's record measures 19.84 um, which its card writes 160
+    // nm longer (`l=l+32` of its .ext file's `parameters`), and gives no
+    // width, its class's fixed one; gf180mcuD's gives both as its card
+    // writes them, by the names of its own, and its record given a length
+    // past a millimetre, 1000.495 um, its card prints rounded,
+    // `r_length=1.00049m`. sky130A's card of a millimetre or more prints its
+    // length in kilo-micrometres, `l=1.00016k` of 1000.165 um, which the
+    // grammar of Magic's netlist refuses (ext2spice_test.rs holds the print).
+    let scale = 0.004999999888241291;
+    for (cell, parameters, head, ext, res_ext, lengths, point) in [
+        (
+            "sky130_fd_pr__res_high_po_0p35",
+            vec!["l"],
+            "scale 1000 1 500000\nparameters sky130_fd_pr__res_high_po_0p35 l=l+32\n",
+            "device rsubckt sky130_fd_pr__res_high_po_0p35 -1984 -416 -1983 -415 l=3968 \"vss\" \
+             \"a_n1984_n416#\" 0 0 \"in\" 70 30240,1004 \"out\" 70 30240,1004",
+            "device rsubckt sky130_fd_pr__res_high_po_0p35 -1984 -416 -1983 -415  \"vss.t2\" \
+             \"a_n1984_n416#\" 140 0 \"in.t0\" 3968 30240,1004 \"out.t0\" 3968 30240,1004",
+            vec![(
+                "l=3968",
+                "X1 in.t0 out.t0 vss.t2 sky130_fd_pr__res_high_po_0p35 l=20",
+            )],
+            (-9920, -2080),
+        ),
+        (
+            "ppolyf_u_1k",
+            vec!["r_width", "r_length"],
+            "scale 1000 1 0.5\nparameters ppolyf_u_1k l=r_length w=r_width\n",
+            "device rsubckt ppolyf_u_1k -1000 -122 -999 -121 l=2000 w=200 \"vss\" \
+             \"a_n1000_n122#\" 0 0 \"in\" 200 24400,644 \"out\" 200 24400,644",
+            "device rsubckt ppolyf_u_1k -1000 -122 -999 -121  \"vss.t2\" \"a_n1000_n122#\" \
+             400 0 \"in.t0\" 2000 24400,644 \"out.t0\" 2000 24400,644",
+            vec![
+                (
+                    "l=2000",
+                    "X1 in.t0 out.t0 vss.t2 ppolyf_u_1k r_width=1u r_length=10u",
+                ),
+                (
+                    "l=200099",
+                    "X1 in.t0 out.t0 vss.t2 ppolyf_u_1k r_width=1u r_length=1.00049m",
+                ),
+            ],
+            (-5000, -610),
+        ),
+    ] {
+        let vocabulary = Vocabulary {
+            subcircuits: [(
+                cell.to_string(),
+                parameters.iter().map(|p| p.to_string()).collect(),
+            )]
+            .into(),
+            models: Default::default(),
+        };
+        let mut pdk = Pdk::default();
+        let sky130 = parameters.len() == 1;
+        pdk.resistor_classes.push(ResistorClass {
+            name: "poly_high".into(),
+            cell: cell.into(),
+            fixed_width_nm: if sky130 { 350 } else { 0 },
+            extracted_length_added_nm: if sky130 { 160 } else { 0 },
+            spice: SpiceGeometry {
+                width: if sky130 { "" } else { "r_width" }.into(),
+                length: if sky130 { "l" } else { "r_length" }.into(),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        });
+        let measured = ext.split(' ').find(|word| word.starts_with("l=")).unwrap();
+        for (length, card) in lengths {
+            let text = format!(".subckt top in out vss\n{card}\n.ends\n");
+            let netlist = magic_netlist::parse("top", &text, &vocabulary, true).expect("a netlist");
+            let found = readers::resistor_points(
+                &netlist,
+                &format!("{head}{}\n", ext.replace(measured, length)),
+                &format!("{res_ext}\n"),
+                scale,
+                &pdk,
+            )
+            .expect("points");
+            assert_eq!(
+                found,
+                HashMap::from([("X1".to_string(), point)]),
+                "{cell} {length}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_resistor_s_device_that_joins_no_card_is_refused() {
+    let netlist = |cards: &[&str]| spice("a b", cards);
+    let joined = |netlist: &Spice, ext: &str, res_ext: &str| {
+        readers::resistor_points(
+            netlist,
+            &format!("{RESISTORS_HEAD}{ext}"),
+            res_ext,
+            0.005,
+            &pdk(),
+        )
+    };
+    let res_ext = "device rsubckt res_fixed 2 4 3 5 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n";
+    let ext = "device rsubckt res_fixed 2 4 3 5 l=1000 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n";
+    // Of another length on its card than ext2spice prints of its record:
+    // 5 um, not 5.16.
+    let refused = joined(&netlist(&["XR1 a b sub res_fixed l=5u"]), ext, res_ext).unwrap_err();
+    assert_eq!(
+        refused.words,
+        "a resistor's device of Magic's resistance extraction at (10, 20) nm joins no card of \
+         the netlist: res_fixed on a b sub of l=5.16u, as ext2spice prints its record, where the \
+         netlist has 0 such cards, each joined to a device before it"
+    );
+    // Its terminals the other way round from its card's.
+    let refused = joined(&netlist(&["XR1 b a sub res_fixed l=5.16u"]), ext, res_ext).unwrap_err();
+    assert!(refused.words.contains("on a b sub"), "{}", refused.words);
+    // Two devices where the netlist has one card.
+    let two = format!(
+        "{res_ext}device rsubckt res_fixed 9 4 10 5 \"sub\" \"b2#\" 0 0 \"a\" 1 0 \"b\" 1 0\n"
+    );
+    let ext_two = format!(
+        "{ext}device rsubckt res_fixed 9 4 10 5 l=1000 \"sub\" \"b2#\" 0 0 \"a\" 1 0 \"b\" 1 0\n"
+    );
+    let refused = joined(&netlist(&["XR1 a b sub res_fixed l=5.16u"]), &ext_two, &two).unwrap_err();
+    assert!(
+        refused.words.contains("at (45, 20) nm")
+            && refused.words.contains("the netlist has 1 such cards"),
+        "{}",
+        refused.words
+    );
+    // A device of the .res.ext file of no device of the .ext file there.
+    let refused = joined(&netlist(&["XR1 a b sub res_fixed l=5.16u"]), "", res_ext).unwrap_err();
+    assert!(
+        refused
+            .words
+            .contains("joins no device of the .ext file there"),
+        "{}",
+        refused.words
+    );
+    // A device of the .ext file without its length, or of a class that
+    // writes its width, without its width.
+    let refused = joined(
+        &netlist(&[]),
+        "device rsubckt res_fixed 2 4 3 5 w=1 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n",
+        "",
+    )
+    .unwrap_err();
+    assert!(
+        refused.words.contains("without its length"),
+        "{}",
+        refused.words
+    );
+    let refused = joined(
+        &netlist(&[]),
+        "device rsubckt res_wl 2 4 3 5 l=1 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n",
+        "",
+    )
+    .unwrap_err();
+    assert!(
+        refused.words.contains("without its width"),
+        "{}",
+        refused.words
+    );
+}
+
+#[test]
+fn a_resistor_s_size_is_declared_as_its_class_states_it() {
+    let netlist = spice("a b", &[]);
+    let fixed = "device rsubckt res_fixed 2 4 3 5 l=1000 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n";
+    let sized =
+        "device rsubckt res_wl 2 4 3 5 l=1000 w=200 \"sub\" \"b1#\" 0 0 \"a\" 1 0 \"b\" 1 0\n";
+    let refused = |text: &str| {
+        readers::resistor_points(&netlist, text, "", 0.005, &pdk())
+            .unwrap_err()
+            .words
+    };
+    // Its length's offset otherwise than its class adds: 30 units, 150 nm.
+    assert_eq!(
+        refused(&format!(
+            "scale 1000 1 500000\nparameters res_fixed l=l+30\n{fixed}"
+        )),
+        "Magic's .ext file declares the length of res_fixed as l plus 30 of Magic's units, \
+         where the PDK's resistor class fixed writes its card's l as the length that Magic \
+         measures plus 160 nm"
+    );
+    // By a factor, or by another name, or no length at all; its width by
+    // another name or not at all, where its class writes one.
+    for (parameters, words) in [
+        ("res_fixed l=l*2", "the length of res_fixed as l times 2"),
+        ("res_fixed l=length+32", "as length plus 32"),
+        ("res_fixed w=w", "no parameter of the length"),
+    ] {
+        let words_of = refused(&format!(
+            "scale 1000 1 500000\nparameters {parameters}\n{fixed}"
+        ));
+        assert!(words_of.contains(words), "{words_of}");
+    }
+    for (parameters, words) in [
+        ("res_wl l=r_length w=w", "the width of res_wl as w plus 0"),
+        ("res_wl l=r_length", "no parameter of the width"),
+    ] {
+        let words_of = refused(&format!(
+            "scale 1000 1 500000\nparameters {parameters}\n{sized}"
+        ));
+        assert!(words_of.contains(words), "{words_of}");
+    }
+    // No parameters of its cell, or no scale.
+    assert!(
+        refused(&format!("scale 1000 1 500000\n{fixed}"))
+            .contains("declares no parameters of its size"),
+    );
+    assert!(refused(&format!("parameters res_fixed l=l+32\n{fixed}")).contains("and no scale"));
 }
 
 #[test]
