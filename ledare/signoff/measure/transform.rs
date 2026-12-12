@@ -567,6 +567,10 @@ fn meter(k: usize, terminal: &str) -> String {
 pub enum MeteredVector {
     Net(String),
     Source(String),
+    /// The voltage at a device's terminal or an instance's pin: of the
+    /// testbench's net that it is on (proposals/names_and_terminals.md,
+    /// step 5).
+    Reading(String),
 }
 
 /// A path of the testbench into the block, as a look writes it, and the
@@ -622,7 +626,112 @@ pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>,
             });
         }
     }
+    // The voltage at each terminal but a body, of the net that it is on,
+    // the device's terminals in the order of its meters'; then at each pin of
+    // each instance inside the block, by the reading's walk of `bench`, sorted
+    // by their paths (proposals/names_and_terminals.md, step 5).
+    for device in &found {
+        let mut named = vec![placed.name.as_str()];
+        named.extend(device.instances.iter().map(String::as_str));
+        named.push(&device.device.name);
+        let named = named.join("/");
+        for (terminal, at) in &device.nets {
+            if is_body(&device.device, terminal) {
+                continue;
+            }
+            paths.push(MeteredPath {
+                path: format!("{named}.{terminal}"),
+                vector: MeteredVector::Reading(flat_net(at)),
+            });
+        }
+    }
+    let ground = top(bench)?
+        .ports
+        .iter()
+        .find(|found| found.role.as_known() == Some(port::Role::GROUND))
+        .map(|found| found.name.clone())
+        .unwrap_or_default();
+    let mut pins: BTreeMap<String, String> = BTreeMap::new();
+    for path in instance_pins(bench, &dut.top, &placed.name)? {
+        // A pin that the walk refuses, as of a port that no connection
+        // joins, is published not, which a look then refuses by its path.
+        let Ok(reading) = sim_compile_reading::reading_with(bench, |_| None, &path, |_| Ok(None))
+        else {
+            continue;
+        };
+        let net = match reading.terms.first().and_then(|term| term.node.as_ref()) {
+            Some(node) => node
+                .inside
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(node.node.as_str()))
+                .collect::<Vec<_>>()
+                .join("."),
+            None => ground.clone(),
+        };
+        pins.insert(path, net);
+    }
+    paths.extend(pins.into_iter().map(|(path, net)| MeteredPath {
+        path,
+        vector: MeteredVector::Reading(net),
+    }));
     Ok(paths)
+}
+
+/// Whether `terminal` of `device` is its body, which no reading takes: a
+/// MOSFET's `b`, a PDK resistor's `body`.
+fn is_body(device: &Device, terminal: &str) -> bool {
+    match &device.kind {
+        Some(device::Kind::Mosfet(_)) => terminal == "b",
+        Some(device::Kind::PdkResistor(_)) => terminal == "body",
+        Some(
+            device::Kind::PdkCapacitor(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => false,
+    }
+}
+
+/// The path of each pin of each instance inside `dut`, the module of
+/// `bench` that its instance `placing` places, at any depth, as a look writes
+/// one, `DUT/X1.out`, `DUT/X1/X3.i`, in the order of the walk.
+fn instance_pins(bench: &Package, dut: &str, placing: &str) -> Result<Vec<String>, Raised> {
+    let modules: HashMap<&str, &Module> = bench
+        .modules
+        .iter()
+        .map(|module| (module.name.as_str(), module))
+        .collect();
+    let mut found = Vec::new();
+    // Each module to walk, and the path of instances to it; a hierarchy that
+    // instantiates itself the block's walk has refused (`placed_in`).
+    let mut stack: Vec<(&str, Vec<String>)> = vec![(dut, vec![placing.to_string()])];
+    while let Some((name, path)) = stack.pop() {
+        let module = modules.get(name).ok_or_else(|| Raised::key(name))?;
+        for instance in netlist(module).map_or(&[][..], |found| &found.instances[..]) {
+            let inner = modules
+                .get(instance.module.as_str())
+                .ok_or_else(|| Raised::key(&instance.module))?;
+            for port in &inner.ports {
+                found.push(circuit_references::join(
+                    path.iter().map(String::as_str).chain(std::iter::once(
+                        circuit_references::pin(&instance.name, &port.name).as_str(),
+                    )),
+                ));
+            }
+            let mut deeper = path.clone();
+            deeper.push(instance.name.clone());
+            stack.push((instance.module.as_str(), deeper));
+        }
+    }
+    Ok(found)
 }
 
 /// The same pair of diode-connected unit fingers for every sample: `M1`

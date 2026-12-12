@@ -475,6 +475,7 @@ pub fn entries_of(
                 vector: Some(match found.vector {
                     MeteredVector::Net(net) => path::Vector::Net(net),
                     MeteredVector::Source(source) => path::Vector::Source(source),
+                    MeteredVector::Reading(net) => path::Vector::Reading(net),
                 }),
                 ..Default::default()
             })
