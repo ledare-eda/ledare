@@ -1041,39 +1041,46 @@ fn meant_bindings(
                     weighted.weight, term.weight
                 ));
             }
-            match (&term.node, weighted.node.as_option()) {
-                (None, None) => {}
-                (Some(node), Some(found)) => {
-                    // A node that a look's meter carries up is the
-                    // testbench's net that the deck's own connections join it
-                    // to, as a probe's; an occurrence of a metered terminal is
-                    // the node that the deck's card joins at its terminal.
-                    let occurrence = term.occurrence.as_ref().filter(|_| metered);
-                    let read = if let Some(occurrence) = occurrence {
-                        let card = terminal_card(testbench, occurrence)
-                            .map_err(|why| refused(&what, &found.name, why))?;
+            // What the deck names the node that the term reads, none of the
+            // testbench's ground: of an occurrence of a metered terminal, the
+            // node that the deck's card of it joins at its terminal, a pin
+            // that was on the ground too, which the meter moves onto a node
+            // of its own; else the node that its walk reads, as a probe's, a
+            // node that a look's meter carries up the testbench's net that the
+            // deck's own connections join it to.
+            let occurrence = term.occurrence.as_ref().filter(|_| metered);
+            let unread = |why: String| match weighted.node.as_option() {
+                Some(found) => refused(&what, &found.name, why),
+                None => format!("{at}: its {what}: {why}"),
+            };
+            let expected: Option<String> = match (occurrence, &term.node) {
+                (Some(occurrence), _) => {
+                    let card = terminal_card(testbench, occurrence).map_err(unread)?;
+                    names
+                        .deck
+                        .terminal_vector(&occurrence.inside, card, occurrence.position)
+                        .map_err(unread)?
+                }
+                (None, None) => None,
+                (None, Some(node)) => Some(match node.path() {
+                    Some(probe) => {
+                        let resolved = sim_names::probed(testbench, &probe).map_err(unread)?;
+                        let instances: Vec<String> = resolved
+                            .steps
+                            .iter()
+                            .map(|step| step.instance.clone())
+                            .collect();
                         names
                             .deck
-                            .terminal_vector(&occurrence.inside, card, occurrence.position)
-                            .map_err(|why| refused(&what, &found.name, why))?
-                    } else {
-                        match node.path() {
-                            Some(probe) => {
-                                let resolved = sim_names::probed(testbench, &probe)
-                                    .map_err(|why| refused(&what, &found.name, why))?;
-                                let instances: Vec<String> = resolved
-                                    .steps
-                                    .iter()
-                                    .map(|step| step.instance.clone())
-                                    .collect();
-                                names
-                                    .deck
-                                    .node_vector(&instances, &resolved.node)
-                                    .map_err(|why| refused(&what, &found.name, why))?
-                            }
-                            None => format!("v({})", node.node),
-                        }
-                    };
+                            .node_vector(&instances, &resolved.node)
+                            .map_err(unread)?
+                    }
+                    None => format!("v({})", node.node),
+                }),
+            };
+            match (expected, weighted.node.as_option()) {
+                (None, None) => {}
+                (Some(read), Some(found)) => {
                     meant(&what, found, &read, "voltage")?;
                     // Its vector is in each analysis's plot that holds
                     // voltages, as the decoder reads it of each, which
@@ -1111,17 +1118,23 @@ fn meant_bindings(
                     }
                 }
                 (None, Some(found)) => {
-                    return Err(refused(
-                        &what,
-                        &found.name,
-                        "it binds a node where its walk reads the testbench's ground".to_string(),
-                    ));
+                    let why = if occurrence.is_some() {
+                        "it binds a node where the deck's card of its metered terminal joins it \
+                         to the testbench's ground"
+                    } else {
+                        "it binds a node where its walk reads the testbench's ground"
+                    };
+                    return Err(refused(&what, &found.name, why.to_string()));
                 }
-                (Some(node), None) => {
-                    return Err(format!(
-                        "{at}: its {what} binds no node where its walk reads {}",
-                        node.path().unwrap_or_else(|| node.node.clone())
-                    ));
+                (Some(read), None) => {
+                    let where_read = match (occurrence, &term.node) {
+                        (None, Some(node)) => format!(
+                            "its walk reads {}",
+                            node.path().unwrap_or_else(|| node.node.clone())
+                        ),
+                        _ => format!("the deck's card of its metered terminal joins it to {read}"),
+                    };
+                    return Err(format!("{at}: its {what} binds no node where {where_read}"));
                 }
             }
         }

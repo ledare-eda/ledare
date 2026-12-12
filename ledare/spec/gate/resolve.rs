@@ -1007,7 +1007,8 @@ impl Deck {
     /// there, named as [`Deck::node_vector`] names it, so that a terminal that
     /// a look's meter moves onto a node of its own, which the deck carries up
     /// to the testbench, is named by the meter's side of it, the deck's own
-    /// card says, whatever a binding says. Refused where the deck has no such
+    /// card says, whatever a binding says; none where the card joins it to
+    /// the ground, which no vector holds. Refused where the deck has no such
     /// card or terminal, or where an element's fingers' cards join it to two
     /// nodes.
     pub fn terminal_vector(
@@ -1015,7 +1016,7 @@ impl Deck {
         instances: &[String],
         card: TerminalCard<'_>,
         position: usize,
-    ) -> Result<String, String> {
+    ) -> Result<Option<String>, String> {
         let (_, scope) = self.instances_of(instances)?;
         let here = &self.scopes[scope];
         let cards = match card {
@@ -1052,7 +1053,11 @@ impl Deck {
                 ));
             }
         };
-        self.node_vector(instances, &node)
+        if node == GROUND {
+            return Ok(None);
+        }
+        let read = self.node_vector(instances, &node)?;
+        Ok((read != format!("v({GROUND})")).then_some(read))
     }
 
     /// The identities' path of the instances that a fixture's names
