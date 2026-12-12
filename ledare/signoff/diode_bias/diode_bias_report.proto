@@ -62,7 +62,7 @@ message DiodeBiasReport {
   string conditions = 12;
   repeated string states = 13;
   repeated string activities = 14;
-  // Each diode's worst, named by the path of its instances ("X1:D1"), in
+  // Each diode's worst, named by the path of its instances ("X1/D1"), in
   // the order of the block's flat netlist.
   repeated DiodeFinding findings = 15;
   // The figures that held a diode where the PDK gives none, each one of
@@ -75,7 +75,7 @@ message DiodeBiasReport {
 // A diode's worst forward bias against its junction's figure.
 message DiodeFinding {
   // The diode, as a failure names it: "D1", a placed block's by its
-  // instance's path, "X1:D1".
+  // instance's path, "X1/D1".
   string item = 1;
   // Its class, and the class and polarity of the MOSFET whose junction is
   // its own, whose figure holds it, as a figure of the voltage check is

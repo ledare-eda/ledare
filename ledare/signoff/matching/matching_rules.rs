@@ -149,29 +149,30 @@ pub fn natural(name: &str) -> Vec<Part> {
     parts
 }
 
-/// A group's name: its members joined by "/", in the order of their names'
-/// letters and ASCII numbers, after its instance's path and ":" for a group of
-/// a placed block (`group_name`).
+/// A group's name, as a reference names a group: its members joined by
+/// "+", in the order of their names' letters and ASCII numbers, after its
+/// instance's path and "/" for a group of a placed block, "M1+M2",
+/// "X1/X3/M1+M2" (`group_name`).
 pub fn group_name(path: &str, members: &[&str]) -> String {
     let mut keyed: Vec<(Vec<Part>, &str)> = members.iter().map(|&m| (natural(m), m)).collect();
     // Stable, as `sorted` is.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    let joined = keyed.iter().map(|&(_, m)| m).collect::<Vec<_>>().join("/");
+    let joined = circuit_references::group(keyed.iter().map(|&(_, m)| m));
     if path.is_empty() {
         joined
     } else {
-        format!("{path}:{joined}")
+        circuit_references::join([path, joined.as_str()])
     }
 }
 
 /// The name of the group that `name` names, its members in any order:
-/// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`).
+/// "M6+M5" is "M5+M6", "X1/M2+M1" is "X1/M1+M2" (`normal_name`), read as a
+/// reference: its path, and its leaf split at each `+`, whatever its
+/// members' form.
 pub fn normal_name(name: &str) -> String {
-    let (path, members) = match name.rsplit_once(':') {
-        Some((path, members)) => (path, members),
-        None => ("", name),
-    };
-    group_name(path, &members.split('/').collect::<Vec<_>>())
+    let reference = circuit_references::Reference::split(name);
+    let members: Vec<&str> = reference.leaf.split(circuit_references::MEMBERS).collect();
+    group_name(&circuit_references::join(&reference.path), &members)
 }
 
 /// `value` to three significant digits, without an exponent or trailing

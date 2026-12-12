@@ -1665,18 +1665,28 @@ an item's `target` narrows its entry's).
   `vdd: m3`, for `electromigration`. An item carries `at_most` where the check
   holds a PDK's figure (the worst ratio to the figure that the block accepts,
   above 1) or an exact count (`redundant_cuts` and `u_shaped_diffusion`).
-- An item that names a device, or a group of devices, names a placed block's as
-  the matching test names a placed block's group ("A placed block's groups are
-  measured in the parent, ..."): a device of the block's own module by its name,
+- An item that names a device, a net or a group of devices names it as a
+  reference does (proposals/names_and_terminals.md, "References", step 2; the
+  crate `circuit_references`): a device of the block's own module by its name,
   `M3`, and one of a placed block by the path of its instances, as `Cell.flat`
-  gives it, "/" between them, and ":", `X1:M3`, `X1/X3:M3`; so the voltage
-  check's `X1:M3: V_GS`, and the tap distance's (step 5 of
-  proposals/done/signoff.md). Not by the flat netlist's name (`XX1.M3`), which
-  ngspice's flattening gives and the simulations key, nor by a cell's path
-  (`X1/M3`), which `ledare/exceptions/` refuses with the form, so that one
-  device has one name in every check's items. *Rejected:* each check its own
-  form (three were in flight: the flat netlist's, a cell's path and the matching
-  test's, which a block author would learn by check).
+  gives it, and the device, "/" between them, `X1/M3`, `X1/X3/M3`; a net alike,
+  `X1/mid`; a matched group by its members joined by "+", after a placed block's
+  path, `M1+M2`, `X1/M1+M2`; so the voltage check's `X1/M3: V_GS`, and the tap
+  distance's (step 5 of proposals/done/signoff.md). Not by the flat netlist's
+  name (`XX1.M3`), which ngspice's flattening gives and the simulations key, so
+  that one device has one name in every check's items, and the one that a
+  layout's statements and a bench's probes give it. `ledare/exceptions/` reads
+  each by the crate and refuses a text of no reference's form in the crate's
+  words, which show the forms; the spelling that this entry took until
+  2026-12-12, `X1:M3`, `X1:M1/M2`, gets that refusal and none of its own
+  (names_and_terminals.md, decision 10). *Rejected:* each check its own form
+  (three were in flight: the flat netlist's, a cell's path and the matching
+  test's, which a block author would learn by check); the matching test's form,
+  `X1:M3`, `X1/X3:M1/M2`, which this entry took until 2026-12-12 (a parent's
+  author met one device as `DUT/X1/M3` in a bench, `X1/M3` in the layout's
+  statements and `X1:M3` in the exceptions file; the colon marked where a path
+  ended before a group whose members a slash joined, which `+` makes needless;
+  the user's decisions 3, 4 and 8 of names_and_terminals.md).
 - `unchecked` names a check that has nothing to read in the block, the same on
   every PDK: the check requires it there and refuses it where it has something
   to read, so that it can't go stale, and reports "unchecked: <why>". A check
@@ -3952,59 +3962,74 @@ exclude; schematics.md, "Schematic intents compose through the schematic's one
 list of them, `intents`"): each capacitance between two nets (or a net and the
 substrate) with that between their mirror images, and each resistance between
 two terminals of a net's network (a device's, as `M1.d`, or the pin's) with that
-between the terminals' mirror images. The copies of a device with multipliers
-are compared as sorted lists. A part's two ends are one terminal there, as
-either may be on a net's mirror image. The bulk terminals, a MOSFET's bulk and a
-resistor's body, are left out of the resistances, as no current flows through
-them but what charges their capacitances: a poly resistor's body touches only
-its capacitances to the substrate, so it carries their charging current alone,
-as the matched groups' wiring already takes both, carrying no current by the
-device's kind ("A matched group from moderate up asks for the same wiring,
-..."). What still compares them is the capacitances' comparison, which compares
-extracted totals: each net's capacitance to the substrate's net with its mirror
-image's, where that image is another net. A resistor's capacitance to the
-substrate counts in the totals of the nets that it stands on and isn't compared
-resistor by resistor: fd_ota's sense strips' share on `cm`, which is its own
-image, falls in one total that nothing compares. Resistor bodies were compared
-until the user's decision of 2026-12-12: Magic extracts the substrate as a sheet
-of the p-well's resistance and a resistor's body as a node of its own in it, so
-the resistance from a transistor's source on `vss` to a body depended on where
-Magic's tiles put the body's node and on which neighbouring frame's taps the
-sheet reached, not on any wiring the layout draws. fd_ota's gf180mcuD sense
-resistors, three strips a side in one row, read 174.6 against 165.2 ohms from
-the CMFB's tail on one side of them, twice the tolerance, in every arrangement
-of the strips that saved area; a strip's own tap beside it moved them by less
-than 0.1 ohm. `compare_tests.rs` holds a pair of resistors whose bodies stand
-100 and 120 ohms of substrate from a source on `vss`, compared without them and
-with their capacitances. Pins of nets on the axis are left out too, which are on
-one side where the parent connects them: the block's own pins, as a subcell of
-its stick diagram leaves none in the flat cell, whose wires to where its pins
-stood are compared as any (`cut_paired`). Terminals that the network doesn't
-connect are an error. With mirrored pairs, the map is partial (see above), and a
-net without a mirror image is left out, its capacitances and its resistances,
-unless the module has symmetric pairs too, whose symmetry compares it. Only a
-block whose own module has symmetric or mirrored pairs is compared through a
-mirror map: a parent without pairs needn't use a symmetric block symmetrically,
-and the block's own test checks it. (The members of the block's own matched
-groups are compared too, also without pairs; see "The symmetry test compares the
-members of matched groups".) Magic's extraction of a symmetric layout is not
-exactly symmetric: the first StrongARM layout's capacitances differed by up to
-0.035 fF, 0.6 % (GF180MCU) and 0.012 fF, 1.1 % (SKY130), and its resistances by
-up to 2 % (0.65 ohms on the tail, GF180MCU) and 1.3 % (19 of 1500 ohms between
-latch sources on vdd, SKY130). So capacitances may differ by 0.01 fF plus 1 %,
-which still finds the 0.3 fF (2.5 %) by which a shared tie ring made the
-StrongARM's outputs differ, and resistances by 1 ohm plus 2 %. A test extracts a
-mirrored pair and finds no difference, and one with a 5 µm wire on one drain and
-finds it. The test runs for every block with a layout, also an unfinished one,
-and passes trivially without `ParasiticSymmetry` intents, or matched groups with
-electrical properties, which it compares too. Sweeps report it too, in column
-`sym`. Its report keeps every comparison with its limit, passing or not
-(`comparisons`), rather than only the one nearest its limit, which a group's
-rule keeps: an author tuning a layout follows particular pairs (the StrongARM's
-clock's coupling to each output). Each comparison and mismatch names what the
-parasitic and its mirror image are of, their nets and a resistance's terminals'
-devices, and each group its members, as the sign-off table's places name them, a
-placed block's by its path, "X1:mid" (`SymmetryMismatch.nets`,
+between the terminals' mirror images. Its quantities' words name each net by its
+name in the circuit, a placed block's by its path, `X1/X3/n`, as the report's
+places do, and a terminal by each device that its extracted card may be, by its
+path in the schematic, with that device's own pin, " or " between them:
+`M1.d or M2.d` of devices in parallel that `net_names::matched` can't tell
+apart, `R1.a or R2.b` where members in parallel meet one extracted terminal by
+different pins (`Terminal.members`); and of a mirror image with no paths, which
+has no extracted terminal, each device of the comparison's key with each pin
+that the key stands for, a part's ends either way round, `M1.d or M1.s`
+(names_and_terminals.md, "A device that one card may be"). *Rejected:* the flat
+netlist's names, `XX1.XX3.n`, which the words gave until 2026-12-12, a text that
+looks like a reference and isn't one, which the sign-off table bridged to the
+places' names (`flat_forms`); a card's members joined by "+", `M1+M2.d`, which
+reads as a group's terminal now that "+" joins a group's members; the key's pins
+joined by "/", `M1.d/s`, which no reference's form holds. The copies of a device
+with multipliers are compared as sorted lists. A part's two ends are one
+terminal there, as either may be on a net's mirror image. The bulk terminals, a
+MOSFET's bulk and a resistor's body, are left out of the resistances, as no
+current flows through them but what charges their capacitances: a poly
+resistor's body touches only its capacitances to the substrate, so it carries
+their charging current alone, as the matched groups' wiring already takes both,
+carrying no current by the device's kind ("A matched group from moderate up asks
+for the same wiring, ..."). What still compares them is the capacitances'
+comparison, which compares extracted totals: each net's capacitance to the
+substrate's net with its mirror image's, where that image is another net. A
+resistor's capacitance to the substrate counts in the totals of the nets that it
+stands on and isn't compared resistor by resistor: fd_ota's sense strips' share
+on `cm`, which is its own image, falls in one total that nothing compares.
+Resistor bodies were compared until the user's decision of 2026-12-12: Magic
+extracts the substrate as a sheet of the p-well's resistance and a resistor's
+body as a node of its own in it, so the resistance from a transistor's source on
+`vss` to a body depended on where Magic's tiles put the body's node and on which
+neighbouring frame's taps the sheet reached, not on any wiring the layout draws.
+fd_ota's gf180mcuD sense resistors, three strips a side in one row, read 174.6
+against 165.2 ohms from the CMFB's tail on one side of them, twice the
+tolerance, in every arrangement of the strips that saved area; a strip's own tap
+beside it moved them by less than 0.1 ohm. `compare_tests.rs` holds a pair of
+resistors whose bodies stand 100 and 120 ohms of substrate from a source on
+`vss`, compared without them and with their capacitances. Pins of nets on the
+axis are left out too, which are on one side where the parent connects them: the
+block's own pins, as a subcell of its stick diagram leaves none in the flat
+cell, whose wires to where its pins stood are compared as any (`cut_paired`).
+Terminals that the network doesn't connect are an error. With mirrored pairs,
+the map is partial (see above), and a net without a mirror image is left out,
+its capacitances and its resistances, unless the module has symmetric pairs too,
+whose symmetry compares it. Only a block whose own module has symmetric or
+mirrored pairs is compared through a mirror map: a parent without pairs needn't
+use a symmetric block symmetrically, and the block's own test checks it. (The
+members of the block's own matched groups are compared too, also without pairs;
+see "The symmetry test compares the members of matched groups".) Magic's
+extraction of a symmetric layout is not exactly symmetric: the first StrongARM
+layout's capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
+1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
+GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So
+capacitances may differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5
+%) by which a shared tie ring made the StrongARM's outputs differ, and
+resistances by 1 ohm plus 2 %. A test extracts a mirrored pair and finds no
+difference, and one with a 5 µm wire on one drain and finds it. The test runs
+for every block with a layout, also an unfinished one, and passes trivially
+without `ParasiticSymmetry` intents, or matched groups with electrical
+properties, which it compares too. Sweeps report it too, in column `sym`. Its
+report keeps every comparison with its limit, passing or not (`comparisons`),
+rather than only the one nearest its limit, which a group's rule keeps: an
+author tuning a layout follows particular pairs (the StrongARM's clock's
+coupling to each output). Each comparison and mismatch names what the parasitic
+and its mirror image are of, their nets and a resistance's terminals' devices,
+and each group its members, as the sign-off table's places name them, a placed
+block's by its path, "X1/mid" (`SymmetryMismatch.nets`,
 `GroupParasitics.members`), so that the sign-off view shows each on the layout
 (the owner's decision of 2026-11-28): both the parasitic and its image, as the
 check's mirror images are its own map's, which the layout view's mirror mates
@@ -4643,9 +4668,9 @@ live in the target's exceptions file; ..."), a target lists under `symmetry` in
 its exceptions file a parasitic that differs from its mirror image's, as the
 report names it, `capacitance between M1.d and vss` or
 `resistance on vss between M1.s and the pin`, and a group's parasitic rules but
-the drops, `M1/M2: equal_coupling_per_unit`; and under `drops` a group whose
+the drops, `M1+M2: equal_coupling_per_unit`; and under `drops` a group whose
 drops fall short, or aren't measured as its members are off at the typical DC
-state, `M1/M2`; a group by its members in any order (`M6/M5` is `M5/M6`, M9
+state, `M1+M2`; a group by its members in any order (`M6+M5` is `M5+M6`, M9
 before M10). The drops are a check of their own, as they alone read a DC state,
 which a spec may refuse: where a group asks for them and the spec declares no DC
 state, or the block has no spec, the target names `drops` in `unchecked`, once,
@@ -4669,7 +4694,7 @@ or named by its mirror image, by which the report doesn't name their comparison,
 or that names nothing compared; on a group's rule that falls short, or isn't
 checked, unlisted; and on a listed one that the group meets, that its intents
 don't ask for, of a group that isn't compared (of resistors), that the block
-doesn't have, or of a placed block's group (`X1:M1/M2`), which its own block's
+doesn't have, or of a placed block's group (`X1/M1+M2`), which its own block's
 test compares, or a geometric rule, the matching test's, whose failure says to
 list it there. Where it refuses the opt-out because the spec declares a DC
 state, it judges the drops measured there too. A listing tags no test manual, so
@@ -4833,7 +4858,7 @@ micrometres for distances, percent of a mean or of the gate area, a fraction of
 the group's extent for interdigitation, a number of fingers for dummies and gate
 direction. A sweep's `match` column counts the rules that the groups fall short
 of (sweeps.md). The report names each group's members as the sign-off table's
-places name devices, a placed block's by its path, "X1:M1"
+places name devices, a placed block's by its path, "X1/M1"
 (`MatchingGroup.members`), so that the sign-off view shows a group's findings on
 the layout (the owner's decision of 2026-11-28): a finding lights the group, not
 the fingers that break its rule, which the report doesn't say. *Rejected:*
@@ -4854,11 +4879,11 @@ block's, drawing only its targets' parameters, sees: of the parent's own code
 (an array's unit cell), or in a sweep's variant, at sizes that no target
 declares (the buffer with its second stage wider). So the matching test also
 measures the groups of every block placed in the cell, by their geometric
-properties, named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
-`X1/X3:M1/M2`), with their nets as the parent names them. A rule that such a
+properties, named by the instance's path as `Cell.flat` gives it (`X1/M1+M2`,
+`X1/X3/M1+M2`), with their nets as the parent names them. A rule that such a
 group falls short of is the placed block's (`inner`), and not counted, only if
 the cell of the parent's instance that holds the group, one level down (X1's for
-`X1/X3:M1/M2`), is one that its block's own matching test checks, and the group
+`X1/X3/M1+M2`), is one that its block's own matching test checks, and the group
 falls short of the rule there, by itself, by as much: no quantity that the
 verdict depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
@@ -4989,13 +5014,13 @@ code, and it keeps the check's program from moving to Rust,
 proposals/done/layout_in_rust.md, step 16g).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
-`M1/M2: end_dummies`, and the matching test is strict both ways.** In the form
+`M1+M2: end_dummies`, and the matching test is strict both ways.** In the form
 of every check's listing ("A check's accepted shortfalls and opt-outs live in
 the target's exceptions file; ..."), a target's exceptions file lists the rules
 that a layout falls short of on purpose, with why (`known_violation` for
 rule-based matching rules and `guideline_decline` for guideline matching rules),
 each item a group, by its members in any order, after a placed block's path
-(`X1:M1/M2: equal_metal_coverage`), and a rule, as the test's failures name
+(`X1/M1+M2: equal_metal_coverage`), and a rule, as the test's failures name
 them, by its intent's word. The test passes if the rules that fall short are
 exactly those listed, and fails, naming each by its item, if another one does,
 if a listed one doesn't, or if an entry names no group, a group that isn't
@@ -5027,8 +5052,8 @@ by the user, 2026-12-05).** The word is the one that a schematic states the
 property by and that a preset's `without` and `electrical` take, the name of its
 `MatchGroup.Geometry` or `MatchGroup.Electrical` value in lower case. It names
 the rule in the matching report's `rule` and the symmetry report's groups'
-rules; in a target's `known_violations` items, `M1/M2: end_dummies` under
-`matching` and `M1/M2: equal_coupling_per_unit` under `symmetry`; in a PDK's
+rules; in a target's `known_violations` items, `M1+M2: end_dummies` under
+`matching` and `M1+M2: equal_coupling_per_unit` under `symmetry`; in a PDK's
 `guideline_matching_rules` and its sign-off file's `matching.guideline_rules`;
 in the tests' output, each group's line and the problems that name an item; in
 the sign-off table's and view's items; and in `Block.intents` and
@@ -5038,10 +5063,10 @@ each spelling its word when lowercased with spaces and hyphens as underscores,
 which the names' crate's test holds. It names the rules in a level's label,
 "minimal without same well", "precise without equal well edges"; in the view's
 label of an item's quantity; and in the table's sentences that name a rule, "the
-equal coupling per unit of `M1/M2`", "`X1:M1/M2` (end dummies) falls short as in
+equal coupling per unit of `M1+M2`", "`X1/M1+M2` (end dummies) falls short as in
 X1's cell by itself", and the matching line's estimate, "non-minimum size
 against ...". Sentences that describe what a rule holds rather than name it keep
-their words: "The same drops of `M1/M2` across their wiring", the drops check's
+their words: "The same drops of `M1+M2` across their wiring", the drops check's
 "falls short of the same drops", and the PDK's reasons, which name the rules by
 their labels.
 
@@ -5092,7 +5117,7 @@ strips, under a MIM capacitor's top plate (`capm`), of any net, which the same
 metal passes where the plate covers every member alike; to a group of
 capacitors, whose members are the MIMs, it doesn't apply ("A group of resistors
 or of capacitors is measured by the same rules, ..."). It is listed as every
-matching rule is, `M1/M2: no_mim_above`. The probe of step 8b found no channel
+matching rule is, `M1+M2: no_mim_above`. The probe of step 8b found no channel
 and no resistor under a MIM in any block on either PDK. As intents are part of a
 module's content, every module with a moderate or a precise group was renamed,
 and every simulation of those blocks reran, the cost that the user accepted for
@@ -5133,7 +5158,7 @@ decision 9), which the test holds there, the rule naming the estimate. The
 sign-off table gives the figure its own Guidelines line, naming Ledare's rough
 estimate on sky130A and gf180mcuD's MP.9 where a group is checked ("Each process
 has separate Rules and Guidelines parts"). A group short of it is listed as
-every matching rule is, `M1/M2: non_minimum_size`; the blocks that lengthen
+every matching rule is, `M1+M2: non_minimum_size`; the blocks that lengthen
 their groups and those that list them, with their trade-offs, are blocks.md's
 and proposals/done/signoff.md's step 8b-4. As intents are part of a module's
 content, the intent renames every module with a moderate or a precise group,
@@ -7111,12 +7136,12 @@ solely for the cooler lifetime check):
   or `STALE_FORWARD_BIAS` sentence) rates `Rating::NOT_FOLLOWED`.
 - **Measured `blocks/buffer` outcome:** Comparing `blocks/buffer` against
   `blocks/inverter` (`X1`) and `blocks/buffer:inverter_x3` (`X2`) on both PDKs:
-  on `gf180mcuD` all four `hot_carriers` items (`X1:MN`, `X1:MP`, `X2:MN`,
-  `X2:MP`) stay below the inverters' own figures and inherit (removing the
+  on `gf180mcuD` all four `hot_carriers` items (`X1/MN`, `X1/MP`, `X2/MN`,
+  `X2/MP`) stay below the inverters' own figures and inherit (removing the
   entire `gf180mcuD` `hot_carriers` entry from `buffer_exceptions.txtpb`); on
-  `sky130A` `X1:MP`, `X2:MN`, and `X2:MP` inherit while `X1:MN: V_DS` measures
+  `sky130A` `X1/MP`, `X2/MN`, and `X2/MP` inherit while `X1/MN: V_DS` measures
   2.0593 V (2.1121×) versus `inverter`'s 2.0510 V (2.1036×) and `voltages`'s
-  `mid: PMOS forward bias` (`X1:MP: forward V_DB`) measures 0.1099 V (past
+  `mid: PMOS forward bias` (`X1/MP: forward V_DB`) measures 0.1099 V (past
   0.193% of period) versus `inverter`'s 0.1016 V (no `past`), so both
   strictly-worse findings stay parent-owned in `buffer_exceptions.txtpb`.
   *Rejected:* putting pool inheritance inside `answers_reading::inheritance`
@@ -7219,7 +7244,7 @@ operating voltages", decisions 3, 7 and 11):
   bias, of the classes that the circuit's devices name, an item a class,
   `core: supply`, with no simulation;
 - every device of the circuit, at every level, a placed block's by the path of
-  its instances (`X1:M3`, as every item names a device: "A check's accepted
+  its instances (`X1/M3`, as every item names a device: "A check's accepted
   shortfalls and opt-outs live in the target's exceptions file; ..."), at each
   DC state and condition: its gate to its source, drain and body, its drain to
   its source, each body junction's forward and reverse bias, and a resistor's or
@@ -7672,7 +7697,7 @@ two causes a finding, its terminals' nets: the data is bounded. The node is
 named in the block's terms, by the outermost module that has the net (`placed`),
 in `items.device`'s form: a net of the block's own module, a port's among them,
 by its name, `fn`, and one inside a placed block that no port carries out by the
-path of its instances, `X1:mid`, so that a node has one name whichever devices
+path of its instances, `X1/mid`, so that a node has one name whichever devices
 it joins, as a device has in every check's items. The test
 (signoff/voltages/voltages_words.rs, "No action's program contains a test's
 judging code") holds an item over its figure by its worst (`judged`): a node
@@ -7772,7 +7797,7 @@ nothing (proposals/done/signoff.md, "Resistor current density"):
 - each resistor's worst over the DC states and conditions, every MOSFET corner
   with every passive corner, which matters here, as a resistor at its low corner
   draws more, held to its class's figure within the operating point's reltol of
-  itself (signoff/holding.rs's `tolerance`), an item a resistor, `R1`, `X1:R1`
+  itself (signoff/holding.rs's `tolerance`), an item a resistor, `R1`, `X1/R1`
   (signoff/items.py, as every check names a device), with `at_most`;
 - over the activities, each resistor's peak, the highest of an average, an RMS
   and a peak, reported with why no figure holds it: neither PDK's source says
@@ -8196,7 +8221,7 @@ toolbox/signoff/diode_bias/diode_bias_report.rs), with its test,
 - Its forward bias is its anode's voltage less its cathode's, 0 where
   reverse-biased, held within the tolerance of the analysis that gave it, as the
   voltage check holds a body's junction; its worst, with the state or the
-  activity, the condition and the time into the period, names it, `D1`, `X1:D1`,
+  activity, the condition and the time into the period, names it, `D1`, `X1/D1`,
   and a failure the rule, `ANT.16` or `AntennaDiode`.
 - Its figure is the voltage check's, filled from Ledare's estimates as that
   check fills it: a diode is the junction of a MOSFET's source or drain with its
@@ -8327,7 +8352,7 @@ refuses, the transients' resistor currents); and the voltages' kind is
 `VoltagesReport.kind` ("The sign-off table ...", below). A finding names the
 devices and the nets that it is of, where its check knows them (`devices`,
 `nets`: the well bias's device and its body's net, a speed-critical net and the
-devices that it drives, ...), each as an item names a device, "M3", "X1:mid", so
+devices that it drives, ...), each as an item names a device, "M3", "X1/mid", so
 that the sign-off view shows it on the layout (the owner's decision of
 2026-11-28, that the findings with no place get one): the check names them, so
 that nothing reads them out of its `item` or `context`. A field is added with
@@ -9905,7 +9930,7 @@ hazard's extracted exceptions binary under its key:
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted
   shortfalls and opt-outs live in the target's exceptions file; ..."): "M3", or
-  a dummy that a cell reports, "dummy1"; "X1:M3" of a placed block.
+  a dummy that a cell reports, "dummy1"; "X1/M3" of a placed block.
   `ledare/exceptions/` checks it by the rule that the voltage check's items
   share. One of the tap contacts is a region, "substrate" or an n-well by the
   first of its devices, "n-well of M7", and one of the contact coverage a net
@@ -10034,7 +10059,7 @@ are one action a layout, ..."):
   ports' roles. The rings are the cell's (cell.proto's `GuardRing.around`), so
   `ring_findings` reads them from the cells, each on its net as the block's
   module connects it, a child's ring on its own port where its parent joins it
-  (`second_rings`). Its item is the ring by the path of its cell ("X1:second"),
+  (`second_rings`). Its item is the ring by the path of its cell ("X1/second"),
   and its finding a rule's, as the I/O rules are, whatever LU.9's answer says,
   so a listed one marks the block unfinished. well_bias_fixtures_test.rs holds a
   second ring on a signal, on the other role's port and on no port, and a
@@ -10053,7 +10078,7 @@ are one action a layout, ..."):
 - A module of SPICE text is its error, which fails the test: the check can't see
   the bodies behind it, and no manufacturable module places one.
 - Its item is a device by its path, in the form of every item that names a
-  device, "M1", "X1:M1", without `at_most`: it measures one thing of a device,
+  device, "M1", "X1/M1", without `at_most`: it measures one thing of a device,
   its body's net, so the device names it whole. It takes no opt-out: a circuit
   without a transistor or a resistor has no body, and its report no finding.
 - A listed shortfall is a trade-off that a finished block accepts, with why:
@@ -10189,7 +10214,7 @@ does, so that every tap counts, its children's too:
   accepted bound as the least of it ("at least 0.89 of the figure");
 - an item is a region, "substrate" or an n-well by the first of the devices in
   it in the order of their names' letters and numbers, as the tap distance names
-  a device ("n-well of M7", "n-well of XC:M3"), and, where several n-wells'
+  a device ("n-well of M7", "n-well of XC/M3"), and, where several n-wells'
   first device is one, as a device's fingers in two wells can be, by its place
   among them from the bottom left too ("n-well of M7 (2 of 2)"), so that the
   test, which keys findings by their items, can't lose one; a listed shortfall
@@ -10661,7 +10686,7 @@ flat:
   least, over its four sides, of how far that conductor's shapes of its net
   reach past the side along its whole length, as DRC measures an enclosure by
   its edges, and a cut that they don't cover is enclosed by none;
-- an item is a device and the cut's layer, "M1: contact", "M1: via1", "X1:R2:
+- an item is a device and the cut's layer, "M1: contact", "M1: via1", "X1/R2:
   contact", its value its cuts' least enclosure by any conductor named for the
   layer, which must be at least the figure and may equal it (`at_least`,
   `may_equal`), each item that falls short a finding, or the nearest, at its
@@ -11366,34 +11391,35 @@ COMP, and finds each edge of a piece's outline between two concave corners, the
 U's floor, its walls of any depth; a hole's outline is no U's, as a ring is
 SH.7's, which the deck checks, and the outline of a piece around a hole is held
 as any other's. An item is the devices whose gates stand on the floor, joined by
-"/" in order of their names, "MD1", "M7/MD7", or, where none does, the nets of
-the diffusion there; the rule states no figure, so a finding has limit and ratio
-0, its value how many Us its item names, which a decline pins as their exact
-count (`at_most`), as the redundant cuts' decline pins its single cuts', so that
-a U more under a declined item fails it, and its context the Us' mouths and
-walls. A finding also gives the devices or the nets that its item names
-(`devices`, `nets`), but for a dummy that a cell draws, which is no device of
-the circuit and which no view of the layout's devices knows, and the middle of
-its first U's floor, so that the sign-off view shows it. It holds the block's
-own shapes, as a placed block's are its own layout's. A deep U is the deck's
-finding too, which a block declines by its output's count; the check names its
-devices, which the count doesn't. u_shaped_diffusion_fixtures_test.rs's dummy
-switch between two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both
-PDKs, turned up and down, a step between two widths, a ring and an L draw none,
-a ring with a notch in its outline one; and a second U under a declined item
-fails the decline (u_shaped_diffusion_verdicts_test.rs). sky130A answers it
-unchecked: no rule or guideline of SkyWater's names it. *Rejected:* the shallow
-Us alone (a deep U would be declined by the deck's count alone, without the
-devices on it); a depth or a mouth of Ledare's below which a U passes (SH.6's X
-and Y say where a U is worst, and bound none); reading the Us from the rows'
-marks (a U of `Layout.add` would go unheld, and the sign-off action reads the
-cell and the circuit alone); refusing the marks that draw a U (a dummy switch
-between two switches on its node needs them, rows.md); skipping a piece with a
-hole (the Us of a ring's outline would go unheld); an item's finding without its
-count (a decline of one U would accept any more under its item); carving out a
-dog-bone exemption for narrow flared fingers (each gate between two flared pads
-is a real U-shaped COMP outline under SH.6, which warns when `X < 1.0 um` and/or
-`Y < 0.5 um`, and exempting it would hide genuine SH.6 geometry from review).
+"+" in order of their names, as a reference joins a group's members, "MD1",
+"M7+MD7", or, where none does, the nets of the diffusion there, joined alike;
+the rule states no figure, so a finding has limit and ratio 0, its value how
+many Us its item names, which a decline pins as their exact count (`at_most`),
+as the redundant cuts' decline pins its single cuts', so that a U more under a
+declined item fails it, and its context the Us' mouths and walls. A finding also
+gives the devices or the nets that its item names (`devices`, `nets`), but for a
+dummy that a cell draws, which is no device of the circuit and which no view of
+the layout's devices knows, and the middle of its first U's floor, so that the
+sign-off view shows it. It holds the block's own shapes, as a placed block's are
+its own layout's. A deep U is the deck's finding too, which a block declines by
+its output's count; the check names its devices, which the count doesn't.
+u_shaped_diffusion_fixtures_test.rs's dummy switch between two switches, "M1 ~
+MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned up and down, a step
+between two widths, a ring and an L draw none, a ring with a notch in its
+outline one; and a second U under a declined item fails the decline
+(u_shaped_diffusion_verdicts_test.rs). sky130A answers it unchecked: no rule or
+guideline of SkyWater's names it. *Rejected:* the shallow Us alone (a deep U
+would be declined by the deck's count alone, without the devices on it); a depth
+or a mouth of Ledare's below which a U passes (SH.6's X and Y say where a U is
+worst, and bound none); reading the Us from the rows' marks (a U of `Layout.add`
+would go unheld, and the sign-off action reads the cell and the circuit alone);
+refusing the marks that draw a U (a dummy switch between two switches on its
+node needs them, rows.md); skipping a piece with a hole (the Us of a ring's
+outline would go unheld); an item's finding without its count (a decline of one
+U would accept any more under its item); carving out a dog-bone exemption for
+narrow flared fingers (each gate between two flared pads is a real U-shaped COMP
+outline under SH.6, which warns when `X < 1.0 um` and/or `Y < 0.5 um`, and
+exempting it would hide genuine SH.6 geometry from review).
 
 ## The MOS capacitors' gate area
 
@@ -11558,7 +11584,7 @@ and taps, the conductors that GF180MCU's MP.10 names. A conductor on none of the
 resistor's terminals, a, b and its body, as the cell names them, over or under
 any of a body's area is a finding of its resistor, its ends on two nets or on
 one, as a dummy strip's, whose body couples to what crosses it all the same, an
-item as every check names a device ("R1", "X1:R1"), with how much of its worst
+item as every check names a device ("R1", "X1/R1"), with how much of its worst
 strip and on which layers and nets, at that strip's middle and of its resistor
 (`devices`), so that the sign-off view shows it. It accepts none: rcx.rst gives
 no figure, and any of a body under another net's wire is the routing that it

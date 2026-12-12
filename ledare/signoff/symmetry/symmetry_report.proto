@@ -109,9 +109,9 @@ message MirrorComparison {
 
 // A matched group's parasitic rules.
 message GroupParasitics {
-  // Its members joined by "/", e.g. "M1/M2", in the order of their names'
+  // Its members joined by "/", e.g. "M1+M2", in the order of their names'
   // letters and numbers, as the target's `known_violations` names it for
-  // the drops, and before its rule, "M1/M2: same coupling", for symmetry.
+  // the drops, and before its rule, "M1+M2: same coupling", for symmetry.
   string group = 1;
   // Geometric preset label: "minimal", "moderate", "precise", a preset
   // less some of its intents ("minimal without same well"), or "custom".
@@ -218,7 +218,7 @@ message SymmetryMismatch {
   // those in parallel that its terminal names each ("M1a+M1b"), none of a
   // capacitance. Each named as the sign-off table's places name a net and
   // a device: of the top module by its name, "outp", "M1", and of a placed
-  // block by its instances' path and ":", "X1:mid", "X1/X3:M1", as
+  // block by its instances' path and ":", "X1/mid", "X1/X3/M1", as
   // `VoltageFinding.device` and `VoltageCause.node` name them, where
   // `quantity` gives the flat netlist's, "XX1.mid"; a net by the outermost
   // module that has it, a port's by its parent's net; and a node that is no

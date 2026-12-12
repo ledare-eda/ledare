@@ -35,7 +35,7 @@
 //! figure, which it must not exceed; its `context` names the devices, "M0, M7,
 //! M8 and 2 more", and its `nets` and `devices` give the net, by the
 //! outermost module that has it, as the voltage check names a node ("clk",
-//! "X1:clk"), and each device, so that the sign-off view can show them. A
+//! "X1/clk"), and each device, so that the sign-off view can show them. A
 //! circuit that states no net has no finding. The answer says
 //! whether it runs: by its figure (`limits`); one that is unchecked the report
 //! lists without a finding.
@@ -87,7 +87,7 @@ pub enum Error {
 
 /// A net that a module states speed-critical, as an item names it; the
 /// net in the block's terms, by the outermost module that has it, as an
-/// item names a device (`signoff_items::device`: "clk", "X1:clk"), where a
+/// item names a device (`signoff_items::device`: "clk", "X1/clk"), where a
 /// port of the module that states it carries it out; and the devices whose
 /// gates it drives, as an item names a device, in their natural order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -340,13 +340,12 @@ fn measured_nets(package: &Package) -> Result<Vec<MeasuredNet>, Error> {
             } else {
                 devices.clone()
             };
-            let mut item_parts = declaring_path.clone();
-            item_parts.push(net);
-            let item = item_parts.join("/");
+            let item = signoff_items::device(&declaring_path, net);
             let (instance, local_item) = if has_holder {
-                let mut local_parts = declaring_path[1..].to_vec();
-                local_parts.push(net);
-                (declaring_path[0].to_owned(), local_parts.join("/"))
+                (
+                    declaring_path[0].to_owned(),
+                    signoff_items::device(&declaring_path[1..], net),
+                )
             } else {
                 (String::new(), item.clone())
             };

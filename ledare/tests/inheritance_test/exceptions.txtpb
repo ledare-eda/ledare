@@ -125,7 +125,7 @@ guideline_decline {
   check: "well_bias"
   target: "wb_parent"
   why: "the parent feeds X1's vdd port from non-supply net bias_node"
-  item { name: "X1:MP_PORT" }
+  item { name: "X1/MP_PORT" }
 }
 
 guideline_decline {
@@ -140,8 +140,8 @@ guideline_decline {
   check: "matched_cuts"
   pdk: "gf180mcuD"
   target: "mc_middle_listed"
-  why: "middle level adds a 60 nm via1 on X1:M1's Metal1, worse than mc_leaf's 80 nm"
-  item { name: "X1:M1: via1" at_most: 2.0 }
+  why: "middle level adds a 60 nm via1 on X1/M1's Metal1, worse than mc_leaf's 80 nm"
+  item { name: "X1/M1: via1" at_most: 2.0 }
 }
 
 # Step 3 fixtures: tap_contacts, contact_coverage, mos_capacitor_area,

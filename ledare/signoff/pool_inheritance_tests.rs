@@ -625,8 +625,8 @@ fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
 
     // 2a. Parent lower peak AND shorter duty -> inherited, stale node-cause entry names child!
     let mut pf_ok = v_finding(
-        "X1:MN: V_GS",
-        "X1:MN",
+        "X1/MN: V_GS",
+        "X1/MN",
         "V_GS",
         2.05,
         1.95,
@@ -718,7 +718,7 @@ fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
     assert_eq!(out_longer.residual.transients.len(), 1);
     let worse = out_longer
         .worse_than_child
-        .get("X1:MN: V_GS")
+        .get("X1/MN: V_GS")
         .expect("longer duty worse");
     assert!(
         worse.words().contains("past its figure for"),
@@ -804,8 +804,8 @@ fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
         ..Default::default()
     };
     let mut pf_fwd = v_finding(
-        "X1:MP: forward V_DB",
-        "X1:MP",
+        "X1/MP: forward V_DB",
+        "X1/MP",
         "forward V_DB",
         0.45,
         0.3,
@@ -863,7 +863,7 @@ fn voltages_estimate_decline_and_named_override_pass_vs_fail() {
         ..Default::default()
     };
 
-    let mut pf = v_finding("X1:MN: V_GB", "X1:MN", "V_GB", 2.08, 1.95, None, vec![]);
+    let mut pf = v_finding("X1/MN: V_GB", "X1/MN", "V_GB", 2.08, 1.95, None, vec![]);
     pf.estimate = "estimated_gate_body_voltage".into();
     pf.instance = "X1".into();
     pf.field = "first".into();
@@ -1037,17 +1037,17 @@ fn hot_carriers_inherits_within_child_rejects_worse_and_checks_aging_critical_fr
         mosfets: 2,
         devices: vec![
             HotCarrierDevice {
-                device: "X1:MN".into(),
+                device: "X1/MN".into(),
                 device_class: "core".into(),
                 kind: "nmos".into(),
                 width_um: 1.0,
                 length_um: 0.15,
                 floor_ua: 0.6667,
                 // Strictly worse than child (2.0593 > 2.051) -> parent-owned!
-                drain: MessageField::some(hc_finding("X1:MN: V_DS", 2.0593, 0.975)),
+                drain: MessageField::some(hc_finding("X1/MN: V_DS", 2.0593, 0.975)),
                 // Parent-stated aging_critical (`aging_critical_from_child: false`) -> parent-owned!
                 aging_critical: MessageField::some(hc_finding(
-                    "X1:MN: aging-critical",
+                    "X1/MN: aging-critical",
                     2.04,
                     0.975,
                 )),
@@ -1059,14 +1059,14 @@ fn hot_carriers_inherits_within_child_rejects_worse_and_checks_aging_critical_fr
                 ..Default::default()
             },
             HotCarrierDevice {
-                device: "X1:MP".into(),
+                device: "X1/MP".into(),
                 device_class: "core".into(),
                 kind: "pmos".into(),
                 width_um: 2.0,
                 length_um: 0.15,
                 floor_ua: 1.3333,
                 // No worse than child (2.0175 <= 2.0185) -> inherited!
-                drain: MessageField::some(hc_finding("X1:MP: V_DS", 2.0175, 0.975)),
+                drain: MessageField::some(hc_finding("X1/MP: V_DS", 2.0175, 0.975)),
                 instance: "X1".into(),
                 field: "first".into(),
                 child: "//blocks/inverter:inverter".into(),
@@ -1098,7 +1098,7 @@ fn hot_carriers_inherits_within_child_rejects_worse_and_checks_aging_critical_fr
     assert!(out.residual.devices[0].drain.over);
     assert!(out.residual.devices[0].aging_critical.over);
     assert!(!out.residual.devices[1].drain.over);
-    assert!(out.worse_than_child.contains_key("X1:MN: V_DS"));
+    assert!(out.worse_than_child.contains_key("X1/MN: V_DS"));
 
     // Flip `aging_critical_from_child` to true -> now aging_critical (2.04 <= 2.051) inherits!
     let mut parent_from_child = parent_rep.clone();
@@ -1131,7 +1131,7 @@ fn resistor_currents_inherits_and_chains_three_levels() {
         pdk: "gf180mcuD".into(),
         resistor_count: 1,
         resistors: vec![ResistorCurrentFinding {
-            item: "XLEAF:R1".into(),
+            item: "XLEAF/R1".into(),
             device_class: "poly".into(),
             ma_per_um: 0.5,
             beyond_ma_per_um: 0.499,
@@ -1152,7 +1152,7 @@ fn resistor_currents_inherits_and_chains_three_levels() {
         pdk: "gf180mcuD".into(),
         resistor_count: 1,
         resistors: vec![ResistorCurrentFinding {
-            item: "XMID/XLEAF:R1".into(),
+            item: "XMID/XLEAF/R1".into(),
             device_class: "poly".into(),
             ma_per_um: 0.48,
             beyond_ma_per_um: 0.479,
@@ -1163,7 +1163,7 @@ fn resistor_currents_inherits_and_chains_three_levels() {
             instance: "XMID".into(),
             field: "mid".into(),
             child: "//b:mid".into(),
-            local_item: "XLEAF:R1".into(),
+            local_item: "XLEAF/R1".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -1454,7 +1454,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
         device: if inst.is_empty() {
             "MN".into()
         } else {
-            format!("{inst}:MN")
+            format!("{inst}/MN")
         },
         kind: "nmos".into(),
         device_class: "core".into(),
@@ -1506,7 +1506,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
     let parent_ov_no_past = VoltagesReport {
         cell: "parent".into(),
         pdk: "gf180mcuD".into(),
-        transients: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
+        transients: vec![make_tr("X1/MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
         ..Default::default()
     };
     let out_no_past = inherit_voltages(
@@ -1534,7 +1534,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
         cell: "parent".into(),
         pdk: "gf180mcuD".into(),
         transients: vec![make_tr(
-            "X1:MN: V_GB",
+            "X1/MN: V_GB",
             "X1",
             "MN: V_GB",
             2.9,
@@ -1573,7 +1573,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
     let parent_raw_no_past = VoltagesReport {
         cell: "parent".into(),
         pdk: "gf180mcuD".into(),
-        transients: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, false, None)],
+        transients: vec![make_tr("X1/MN: V_GB", "X1", "MN: V_GB", 2.5, false, None)],
         ..Default::default()
     };
     let out_covers = inherit_voltages(
@@ -1593,7 +1593,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
         out_covers.inherited.is_empty(),
         "(None, Some) on past must fail closed"
     );
-    assert!(out_covers.worse_than_child.contains_key("X1:MN: V_GB"));
+    assert!(out_covers.worse_than_child.contains_key("X1/MN: V_GB"));
 
     // 4. DC `Terminals` with a shared `own_figure` override has no duty component
     //    and STILL inherits cleanly.
@@ -1606,7 +1606,7 @@ fn voltage_transient_shared_override_and_missing_past_fail_closed() {
     let parent_dc = VoltagesReport {
         cell: "parent".into(),
         pdk: "gf180mcuD".into(),
-        terminals: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
+        terminals: vec![make_tr("X1/MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
         ..Default::default()
     };
     let out_dc = inherit_voltages(

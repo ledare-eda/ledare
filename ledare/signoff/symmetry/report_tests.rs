@@ -127,7 +127,7 @@ fn a_pair_s_report_holds_both_comparisons() {
     let group = &found.groups[0];
     assert_eq!(
         (group.group.as_str(), group.level.as_str()),
-        ("M1/M2", "custom")
+        ("M1+M2", "custom")
     );
     assert_eq!(group.members, ["M1", "M2"]);
     let (drops, coupling) = (&group.rules[0], &group.rules[1]);

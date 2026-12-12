@@ -586,7 +586,7 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
         of("tap_contacts", "n-well of M9", 30.0, 60.0, 2.0),
         of(
             "tap_contacts",
-            "n-well of X1:M\"2",
+            "n-well of X1/M\"2",
             30.0,
             60.0,
             f64::INFINITY,
@@ -599,7 +599,7 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
             "tap_contacts: decline what guideline_declines doesn't list in the target's \
              exceptions file: guideline_decline { check: \"tap_contacts\" pdk: \"gf180mcuD\" \
              target: \"<target>\" why: \"<why>\" item { name: \"n-well of MP\" at_most: 2.00 } \
-             item { name: \"substrate\" at_most: 1.21 } item { name: \"n-well of X1:M\\\"2\" \
+             item { name: \"substrate\" at_most: 1.21 } item { name: \"n-well of X1/M\\\"2\" \
              at_most: <at_most> } }"
         )
     );
@@ -615,7 +615,7 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
     );
     let us = guideline_entry("u_shaped_diffusion", false);
     let report = report_of(vec![
-        of("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, 0.0),
+        of("u_shaped_diffusion", "M7+MD7", 2.0, 0.0, 0.0),
         of("u_shaped_diffusion", "vss", 2.5, 0.0, 0.0),
     ]);
     assert_eq!(
@@ -623,7 +623,7 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
         Some(
             "u_shaped_diffusion: decline what guideline_declines doesn't list in the target's \
              exceptions file: guideline_decline { check: \"u_shaped_diffusion\" pdk: \
-             \"gf180mcuD\" target: \"<target>\" why: \"<why>\" item { name: \"M7/MD7\" at_most: \
+             \"gf180mcuD\" target: \"<target>\" why: \"<why>\" item { name: \"M7+MD7\" at_most: \
              2 } item { name: \"vss\" at_most: <at_most> } }"
         )
     );

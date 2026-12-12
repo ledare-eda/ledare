@@ -170,7 +170,7 @@ fn a_finding_is_of_its_device_but_a_cells_dummy() {
     let (cells, circuit) = block();
     let found = devices(&cells, &circuit).unwrap();
     assert_eq!(found.classes, classes(&cells, &circuit).unwrap());
-    assert_eq!(found.drawn, HashSet::from(["XC:dummy1".to_owned()]));
+    assert_eq!(found.drawn, HashSet::from(["XC/dummy1".to_owned()]));
     let fingers = [
         finger("", "M1", (0, 1000)),
         finger("XC", "M3", (2000, 3000)),
@@ -186,8 +186,8 @@ fn a_finding_is_of_its_device_but_a_cells_dummy() {
         named,
         [
             ("M1", &["M1".to_owned()][..]),
-            ("XC:M3", &["XC:M3".to_owned()][..]),
-            ("XC:dummy1", &[][..]),
+            ("XC/M3", &["XC/M3".to_owned()][..]),
+            ("XC/dummy1", &[][..]),
         ]
     );
     assert!(found.iter().all(|f| f.nets.is_empty() && f.x_um.is_some()));

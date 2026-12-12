@@ -203,10 +203,11 @@ pub fn groups(package: &Package) -> Result<Vec<&MatchGroup>, Raised> {
         .collect())
 }
 
-/// A matched group's name: its members joined by "/", in the order of their
-/// names' letters and numbers, M9 before M10 (`group_name`).
+/// A matched group's name, as a reference names a group: its members
+/// joined by "+", in the order of their names' letters and numbers, M9
+/// before M10 (`group_name`).
 pub fn group_name(members: &[String]) -> String {
-    in_order(members).join("/")
+    circuit_references::group(in_order(members))
 }
 
 /// A matched group's members in the order of their names' letters and
@@ -1162,7 +1163,7 @@ pub fn compare_groups(
     let mut results = Vec::new();
     for group in found {
         let ordered = in_order(&group.members);
-        let label = ordered.join("/");
+        let label = circuit_references::group(&ordered);
         let geometry: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
         let level = geometric_grade(&geometry);
         let electrical: HashSet<i32> = group.electrical.iter().map(|e| e.to_i32()).collect();

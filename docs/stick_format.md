@@ -3158,7 +3158,7 @@ instances' names from the stating diagram's cell joined by `/` and ending in the
 device (`"X1/M1"`, `"X1/X3/M1"` inside a block that X1 places). One statement
 names one group whole, of the block's own or of one placed block, as groups are
 module-local, so it never mixes names and paths. The matching test names such a
-group `X1:M1/M2`.
+group `X1/M1+M2`.
 
 A row's pattern, its dummies and its butting are techniques of the rows'
 placement, which checks them as it checks `place_rows`' rows today.

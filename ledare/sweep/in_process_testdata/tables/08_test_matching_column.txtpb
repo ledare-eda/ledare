@@ -12,7 +12,7 @@ variants {
   drc {}
   matching {
     groups {
-      name: "M1/M2"
+      name: "M1+M2"
       rules { rule: "proximity" passed: true }
     }
   }

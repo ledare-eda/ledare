@@ -2327,8 +2327,8 @@ fn signoff_entry_to_paste_is_valid_and_accepted() {
                 found("tap_contacts", "n-well of MP", 30.4, 40.0, 1.315),
                 found("tap_contacts", "substrate", 50.0, 60.0, 1.2000000000000002),
                 found("well_bias", "M4", 0.0, 0.0, 0.0),
-                found("well_bias", "X1:M5", 0.0, 0.0, 0.0),
-                found("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, 0.0),
+                found("well_bias", "X1/M5", 0.0, 0.0, 0.0),
+                found("u_shaped_diffusion", "M7+MD7", 2.0, 0.0, 0.0),
             ],
             ..Default::default()
         },
@@ -2353,12 +2353,12 @@ fn signoff_entry_to_paste_is_valid_and_accepted() {
         pasted,
         [
             "guideline_decline { check: \"well_bias\" pdk: \"gf180mcuD\" target: \"<target>\" \
-             why: \"<why>\" item { name: \"M4\" } item { name: \"X1:M5\" } }",
+             why: \"<why>\" item { name: \"M4\" } item { name: \"X1/M5\" } }",
             "guideline_decline { check: \"tap_contacts\" pdk: \"gf180mcuD\" target: \
              \"<target>\" why: \"<why>\" item { name: \"n-well of MP\" at_most: 1.32 } item { \
              name: \"substrate\" at_most: 1.21 } }",
             "guideline_decline { check: \"u_shaped_diffusion\" pdk: \"gf180mcuD\" target: \
-             \"<target>\" why: \"<why>\" item { name: \"M7/MD7\" at_most: 2 } }",
+             \"<target>\" why: \"<why>\" item { name: \"M7+MD7\" at_most: 2 } }",
         ],
         "{stdout}"
     );
@@ -3695,7 +3695,7 @@ fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
             ..Default::default()
         },
     );
-    // Middle worsens XL:M1: contact to 40 nm (ratio 3.0).
+    // Middle worsens XL/M1: contact to 40 nm (ratio 3.0).
     let mid_report = ws.write_proto(
         "_main/mid.binpb",
         &SignoffReport {
@@ -3709,8 +3709,8 @@ fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
                 ..Default::default()
             }],
             findings: vec![mk_finding(
-                "XL:M1: contact",
-                "XL:M1",
+                "XL/M1: contact",
+                "XL/M1",
                 "XL",
                 "xl",
                 "//b:leaf",
@@ -3735,12 +3735,12 @@ fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
                 ..Default::default()
             }],
             findings: vec![mk_finding(
-                "XM/XL:M1: contact",
-                "XM/XL:M1",
+                "XM/XL/M1: contact",
+                "XM/XL/M1",
                 "XM",
                 "xm",
                 "//b:mid",
-                "XL:M1: contact",
+                "XL/M1: contact",
                 40,
                 Some(t0),
             )],
@@ -3811,13 +3811,13 @@ fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
     let (status, stdout, _) = ws.run_judge(&[format!("@{tree_fail}")], None, None);
     assert_eq!(status, 1, "stdout={stdout}");
 
-    // Once mid lists XL:M1: contact at_most: 3.0, all three pass in --tree!
+    // Once mid lists XL/M1: contact at_most: 3.0, all three pass in --tree!
     let mid_listed = ws.write_proto(
         "_main/mid_listed.binpb",
         &CheckExceptions {
             check: "matched_cuts".into(),
             items: vec![ExtractedItem {
-                name: "XL:M1: contact".into(),
+                name: "XL/M1: contact".into(),
                 at_most: Some(3.0),
                 why: "mid narrowed metal".into(),
                 ..Default::default()
@@ -3944,7 +3944,7 @@ fn judge_step_3_tap_contacts_inherited_with_pruned_fill_stale_and_worse() {
             }],
             findings: vec![SignoffFinding {
                 hazard: "tap_contacts".into(),
-                item: "n-well of X1:M1".into(),
+                item: "n-well of X1/M1".into(),
                 value: 2.5,
                 limit: 3.0,
                 ratio: 3.0 / 2.5,
@@ -4005,7 +4005,7 @@ fn judge_step_3_tap_contacts_inherited_with_pruned_fill_stale_and_worse() {
         &CheckExceptions {
             check: "tap_contacts".into(),
             items: vec![ExtractedItem {
-                name: "n-well of X1:M1".into(),
+                name: "n-well of X1/M1".into(),
                 at_most: Some(1.25),
                 why: "restated".into(),
                 ..Default::default()
@@ -4048,7 +4048,7 @@ fn judge_step_3_tap_contacts_inherited_with_pruned_fill_stale_and_worse() {
             }],
             findings: vec![SignoffFinding {
                 hazard: "tap_contacts".into(),
-                item: "n-well of X1:M1".into(),
+                item: "n-well of X1/M1".into(),
                 value: 2.0,
                 limit: 3.0,
                 ratio: 1.5,
@@ -4614,8 +4614,8 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             device_count: 1,
             activities: vec!["act".into()],
             transients: vec![vf(
-                "X1:MN: V_DS",
-                "X1:MN",
+                "X1/MN: V_DS",
+                "X1/MN",
                 "V_DS",
                 "",
                 2.1,
@@ -4668,8 +4668,8 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             device_count: 1,
             activities: vec!["act".into()],
             transients: vec![vf(
-                "X1:MN: V_DS",
-                "X1:MN",
+                "X1/MN: V_DS",
+                "X1/MN",
                 "V_DS",
                 "",
                 2.1,
@@ -4735,8 +4735,8 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             terminals: vec![VoltageFinding {
                 local_item: "MN: V_GB".into(),
                 ..vf(
-                    "X1:MN: V_GB",
-                    "X1:MN",
+                    "X1/MN: V_GB",
+                    "X1/MN",
                     "V_GB",
                     "est_v",
                     2.2,
@@ -4891,8 +4891,8 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             terminals: vec![VoltageFinding {
                 local_item: "MN: forward V_DB".into(),
                 ..vf(
-                    "X1:MN: forward V_DB",
-                    "X1:MN",
+                    "X1/MN: forward V_DB",
+                    "X1/MN",
                     "forward V_DB",
                     "",
                     0.35,
@@ -4962,9 +4962,9 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
         mosfets: 1,
         fraction: 0.5,
         na_per_square: 100.0,
-        aging_critical: vec!["X1:MN".into()],
+        aging_critical: vec!["X1/MN".into()],
         devices: vec![HotCarrierDevice {
-            device: "X1:MN".into(),
+            device: "X1/MN".into(),
             device_class: "core".into(),
             kind: "nmos".into(),
             instance: "X1".into(),
@@ -4972,7 +4972,7 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             child: "//b:child".into(),
             local_device: "MN".into(),
             aging_critical_from_child: from_child,
-            aging_critical: MessageField::some(hc_f("X1:MN: aging-critical", 1.4)),
+            aging_critical: MessageField::some(hc_f("X1/MN: aging-critical", 1.4)),
             ..Default::default()
         }],
         ..Default::default()
@@ -5051,7 +5051,7 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             resistor_count: 1,
             states: vec!["dc".into()],
             resistors: vec![ResistorCurrentFinding {
-                item: "X1:R1".into(),
+                item: "X1/R1".into(),
                 device_class: "poly".into(),
                 width_um: 1.0,
                 ma_per_um: 0.55,
@@ -5290,7 +5290,7 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             diodes: 1,
             states: vec!["dc".into()],
             findings: vec![DiodeFinding {
-                item: "X1:D1".into(),
+                item: "X1/D1".into(),
                 volts: 0.7,
                 limit_v: 0.5,
                 ratio: 1.4,

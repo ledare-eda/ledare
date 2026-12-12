@@ -52,7 +52,7 @@ const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_P
 const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word];
 
 /// How `known_violations` names a group's rule for the check (`item`):
-/// "M1/M2: end_dummies".
+/// "M1+M2: end_dummies".
 pub fn item(group: &str, rule: &str) -> String {
     format!("{group}: {rule}")
 }
@@ -433,12 +433,15 @@ pub fn shortfalls(group: &Group) -> Vec<usize> {
         .collect()
 }
 
-/// The instance that holds a placed block's group: "X1" of "X1/X3:M1/M2"
+/// The instance that holds a placed block's group: "X1" of "X1/X3/M1+M2"
 /// (`_holder`).
 fn holder(group: &Group) -> &str {
     let name = group.name.as_str();
-    let path = name.split_once(':').map_or(name, |(path, _)| path);
-    path.split_once('/').map_or(path, |(first, _)| first)
+    circuit_references::Reference::split(name)
+        .path
+        .first()
+        .copied()
+        .unwrap_or(name)
 }
 
 fn limit(rule: &Rule) -> String {

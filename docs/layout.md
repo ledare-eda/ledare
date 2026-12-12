@@ -2536,8 +2536,8 @@ preferred_resistor_currents: skipped (unimplemented: GF180MCU's design manual st
 
 A block that can't fix a device further than that yet lists it for the check in
 its exceptions file (`known_violation` under `tap_distance`), `"M3"`, or
-`"XC:M3"` for one of the block placed as XC, its instance's path and the device,
-as the matching test names a placed block's group, with the worst ratio that it
+`"XC/M3"` for one of the block placed as XC, its instance's path and the device,
+as every check names a placed block's device, with the worst ratio that it
 accepts (`at_most`), and names the PDK in `unfinished` in `BUILD.bazel` (see
 [writing_a_block.md](writing_a_block.md#build)); as with DRC, a listed one marks
 the block unfinished, so that nothing uses it until it is fixed: the tap
@@ -2646,11 +2646,11 @@ hole's outline is no U's. Flared narrow fingers have no dog-bone exemption. An
 item is the devices on the U's floor (or a generated row dummy's name such as
 `dummy1` when `dummies > 0` draws a flared dummy), which the block may decline
 with why and the count of its Us in its exceptions file (`guideline_decline`
-under `u_shaped_diffusion`, `item { name: "M7/MD7" at_most: 1 }`), so that a U
+under `u_shaped_diffusion`, `item { name: "M7+MD7" at_most: 1 }`), so that a U
 more under it fails the decline; sky130A answers it unchecked:
 
 ```text
-  u_shaped_diffusion: M7/MD7: breaks the rule; a U of COMP with a mouth 1.3 um wide between walls 1.5 and 0.2 um deep, M7/MD7's diffusion narrower than its neighbours' on both sides; SH.6 advises against U-shaped COMP
+  u_shaped_diffusion: M7+MD7: breaks the rule; a U of COMP with a mouth 1.3 um wide between walls 1.5 and 0.2 um deep, M7+MD7's diffusion narrower than its neighbours' on both sides; SH.6 advises against U-shaped COMP
     (GF180MCU design manual, 5.1 (SH.6), a guideline)
 ```
 
@@ -2919,25 +2919,25 @@ extraction:
 Members are compared per unit, finger for finger, so a ratioed mirror is
 compared as a pair of one size is. The groups of the blocks placed in the cell
 are measured too, by every rule of their levels, where the parent places them:
-named by their instance's path (`X1:M1/M2`), under the parent's metal and beside
-its transistors, diffusion and wells, and at the sizes that the parent gives the
-block. A rule that such a group falls short of is the placed block's, not the
-parent's, only if the cell of the parent's instance that holds the group, one
-level down (X1's, for `X1/X3:M1/M2`), is the cell that its block's own matching
-test checks, and the group falls short there, by itself, by as much: that test
-reports it then. Otherwise it counts against the parent: its shapes added to it,
-or the cell is of the parent's own code, such as an array's unit cell, which no
-test of its own checks. A cell that another block's code made must be one that a
-block's own test checks, of the blocks that the block depends on, and the
-children test holds its module to a child's parameters: the matching test fails
-for one that no test draws, naming the instance and whose code it is.
-`ledare_block` tells the test which cells blocks' own tests draw, and whose code
-each module is, from every block that the block's library depends on. A sweep
-tells it neither, so a variant that places a child at other sizes (the buffer
-with its second stage wider) is measured with every shortfall the parent's, not
-refused. A group of resistors or of MIM capacitors is measured by the same
-rules, from its strips and top plates, which the test recognises in the cell's
-shapes by the layers of the PDK's layouts of them: a strip's current and
+named by their instance's path and their members (`X1/M1+M2`), under the
+parent's metal and beside its transistors, diffusion and wells, and at the sizes
+that the parent gives the block. A rule that such a group falls short of is the
+placed block's, not the parent's, only if the cell of the parent's instance that
+holds the group, one level down (X1's, for `X1/X3/M1+M2`), is the cell that its
+block's own matching test checks, and the group falls short there, by itself, by
+as much: that test reports it then. Otherwise it counts against the parent: its
+shapes added to it, or the cell is of the parent's own code, such as an array's
+unit cell, which no test of its own checks. A cell that another block's code
+made must be one that a block's own test checks, of the blocks that the block
+depends on, and the children test holds its module to a child's parameters: the
+matching test fails for one that no test draws, naming the instance and whose
+code it is. `ledare_block` tells the test which cells blocks' own tests draw,
+and whose code each module is, from every block that the block's library depends
+on. A sweep tells it neither, so a variant that places a child at other sizes
+(the buffer with its second stage wider) is measured with every shortfall the
+parent's, not refused. A group of resistors or of MIM capacitors is measured by
+the same rules, from its strips and top plates, which the test recognises in the
+cell's shapes by the layers of the PDK's layouts of them: a strip's current and
 terminal a give its gate and current directions, its two long sides need an
 identical strip beside them for its dummies, as a plate's four sides do, its
 heads' cuts are part of its unit, and the well under it is held as a channel's
@@ -2952,7 +2952,7 @@ drawn side by side that is to match precisely:
 
 ```text
 Matching of mismatched_78dcbfe8c50d on gf180mcuD: 1 of 1 groups fall short of their level
-  M1/M2 (precise): meets minimal; current_direction: sources on the left: 0 of
+  M1+M2 (precise): meets minimal; current_direction: sources on the left: 0 of
     M1's 1 finger and 1 of M2's 1, 100 % apart (limit 0 %), known: the pair
     shares its source, between its halves; interdigitation: centroids 0.8 um
     apart along x, 1.00 of the group's extent there (0.8 um) (limit 0.4),
@@ -2964,7 +2964,7 @@ line, as `mismatched_parent_gf180mcuD_matching`'s, which places that pair under
 wires across its gates, `b`'s over M1's, shows:
 
 ```text
-  X1:M1/M2 (precise): meets minimal; equal_metal_coverage: m4 over 35.9 % of
+  X1/M1+M2 (precise): meets minimal; equal_metal_coverage: m4 over 35.9 % of
     M2's gate area and 32.1 % of M1's (limit 1 %), known: the parent's wires
     cross the pair's gates by unequal shares, and the block states no same
     metal; no_unrelated_conductors: 27.7 % of M1's gate area under m4 of b
@@ -2978,7 +2978,7 @@ Its report (a `MatchingReport`) has every rule's value, limit and verdict, and
 the highest level that each group meets. A layout that falls short on purpose,
 such as a pair drawn side by side because a quad is too slow, lists the rules in
 its block's exceptions file, by PDK, each a group and a rule,
-`M1/M2: common_centroid`, by the rule's word as the test names it, with why
+`M1+M2: common_centroid`, by the rule's word as the test names it, with why
 (`known_violation` or `guideline_decline` under `matching`; see
 [writing_a_block.md](writing_a_block.md#build)); the test passes if the rules
 that fall short are exactly those, so a group's other rules stay checked. The
@@ -2988,8 +2988,8 @@ extracted netlist, the members' drops in the wiring at the operating point that
 the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
 compare it (`precise_match`'s default); the exceptions file lists a coupling
-that falls short under `symmetry`, `M1/M2: equal_coupling_per_unit`, and a group
-whose drops do under `drops`, `M1/M2`, and the symmetry test reads them. A block
+that falls short under `symmetry`, `M1+M2: equal_coupling_per_unit`, and a group
+whose drops do under `drops`, `M1+M2`, and the symmetry test reads them. A block
 whose spec declares no DC state names `drops` in its exceptions file's
 `unchecked`, as the drops have nothing to read.
 

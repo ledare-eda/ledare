@@ -113,7 +113,7 @@ class TiledTest(unittest.TestCase):
         )
         self.assertEqual(report.error, "")
         [group] = report.groups
-        self.assertEqual(group.name, "C0/C1/C2/C3/C4/C5/C6/C7/CD")
+        self.assertEqual(group.name, "C0+C1+C2+C3+C4+C5+C6+C7+CD")
         self.assertEqual(group.level, "precise")
         self.assertEqual(group.unchecked, "")
         compactness = next(r for r in group.rules if r.rule == "compact_placement")

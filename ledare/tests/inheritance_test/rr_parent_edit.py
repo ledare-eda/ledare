@@ -3,7 +3,7 @@
 
 """Layout edit for `rr_parent`: when `add_parent_crossing` is set, lands a
 2-cut `via3` on `X1`'s `sig` pin and runs a parent-owned `m4` bar across
-`X1:R1`'s body so `X1:R1` becomes parent-owned."""
+`X1/R1`'s body so `X1/R1` becomes parent-owned."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def main() -> None:
     sig_col = max(sig_m3, key=lambda r: r.y1 - r.y0)
 
     # Land two 200x200 sky130A via3 cuts on sig_col (spaced 300 nm) and run a
-    # wide m4 bar from sig_col across X1:R1's body at a different y than m3 stub.
+    # wide m4 bar from sig_col across X1/R1's body at a different y than m3 stub.
     cx = ((sig_col.x0 + sig_col.x1) // 2 // pdk.grid_nm) * pdk.grid_nm
     cy = ((body.y0 + (body.y1 - body.y0) // 4) // pdk.grid_nm) * pdk.grid_nm
     v1 = _rect(cx - 100, cy - 350, cx + 100, cy - 150)

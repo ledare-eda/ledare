@@ -42,7 +42,7 @@ fn report() -> Report {
             ..Default::default()
         }],
         groups: vec![Group {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             level: "moderate".into(),
             rules: vec![rule(COUPLING, 1), rule(DROPS, 0)],
             ..Default::default()
@@ -60,13 +60,13 @@ fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
 
 #[test]
 fn a_group_s_name_keeps_its_path() {
-    assert_eq!(group_name("X1:M2/M1"), "X1:M1/M2");
-    assert_eq!(group_name("M10/M9"), "M9/M10");
-    // A colon before no path stays, as `rpartition` keeps it.
-    assert_eq!(group_name(":M2/M1"), ":M1/M2");
-    assert_eq!(group_name("M1/\u{b2}"), "M1/\u{b2}");
-    let long = format!("M{}/M2", "1".repeat(4301));
-    assert_eq!(group_name(&long), format!("M2/M{}", "1".repeat(4301)));
+    assert_eq!(group_name("X1/M2+M1"), "X1/M1+M2");
+    assert_eq!(group_name("M10+M9"), "M9+M10");
+    // An empty path is none, as `rpartition` gives it.
+    assert_eq!(group_name("/M2+M1"), "M1+M2");
+    assert_eq!(group_name("M1+\u{b2}"), "M1+\u{b2}");
+    let long = format!("M{}+M2", "1".repeat(4301));
+    assert_eq!(group_name(&long), format!("M2+M{}", "1".repeat(4301)));
 }
 
 #[test]
@@ -74,9 +74,9 @@ fn a_listing_by_parasitic_rule_and_drops() {
     let found = listing_of(
         &pairs(&[
             ("capacitance between M1.d and vss", "a"),
-            ("M2/M1: equal_coupling_per_unit", "b"),
+            ("M2+M1: equal_coupling_per_unit", "b"),
         ]),
-        &pairs(&[("M2/M1", "c")]),
+        &pairs(&[("M2+M1", "c")]),
     )
     .unwrap();
     assert_eq!(
@@ -86,14 +86,14 @@ fn a_listing_by_parasitic_rule_and_drops() {
     assert_eq!(
         found.rules,
         [(
-            ("M1/M2".to_string(), "equal_coupling_per_unit".to_string()),
+            ("M1+M2".to_string(), "equal_coupling_per_unit".to_string()),
             "b".to_string()
         )]
     );
-    assert_eq!(found.drops, pairs(&[("M1/M2", "c")]));
+    assert_eq!(found.drops, pairs(&[("M1+M2", "c")]));
     assert_eq!(
-        listing_of(&[], &pairs(&[("M2/M1", "c"), ("M1/M2", "d")])),
-        Err("drops lists M1/M2 twice".to_string())
+        listing_of(&[], &pairs(&[("M2+M1", "c"), ("M1+M2", "d")])),
+        Err("drops lists M1+M2 twice".to_string())
     );
 }
 
@@ -132,7 +132,7 @@ fn the_parasitics_their_marks_and_stale_entries() {
 
 #[test]
 fn the_rules_their_marks_and_their_refusals() {
-    let listed = |rule: &str| vec![(("M2/M1".to_string(), rule.to_string()), "w".to_string())];
+    let listed = |rule: &str| vec![(("M2+M1".to_string(), rule.to_string()), "w".to_string())];
     let mut marks = Vec::new();
     assert_eq!(
         rule_problems(&report(), &listed(COUPLING), &mut marks),
@@ -149,24 +149,24 @@ fn the_rules_their_marks_and_their_refusals() {
     let refused = |rule: &str| rule_problems(&report(), &listed(rule), &mut Vec::new());
     assert_eq!(
         refused("end_dummies")[0],
-        "known_violations lists M1/M2: end_dummies for symmetry, but end_dummies is a geometric rule, \
+        "known_violations lists M1+M2: end_dummies for symmetry, but end_dummies is a geometric rule, \
          which the matching test measures: list it under matching"
     );
     assert_eq!(
         refused("bogus")[0],
-        "known_violations lists M1/M2: bogus for symmetry, but 'bogus' is no parasitic rule of \
+        "known_violations lists M1+M2: bogus for symmetry, but 'bogus' is no parasitic rule of \
          a group's (see mirror_rules.RULES, and matching_rules.RULES for the matching test's)"
     );
     assert_eq!(
         refused(DROPS)[0],
-        "known_violations lists M1/M2: wiring_drop_match for symmetry, but the drops are a check of \
-         their own: list M1/M2 under drops"
+        "known_violations lists M1+M2: wiring_drop_match for symmetry, but the drops are a check of \
+         their own: list M1+M2 under drops"
     );
     // Unlisted, the coupling falls short.
     assert_eq!(
         rule_problems(&report(), &[], &mut Vec::new()),
         [
-            "M1/M2: equal_coupling_per_unit falls short, which known_violations doesn't list for symmetry on \
+            "M1+M2: equal_coupling_per_unit falls short, which known_violations doesn't list for symmetry on \
           sky130A"
         ]
     );
@@ -189,7 +189,7 @@ fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();
     let found = drops_problems(
         &stateless,
-        &pairs(&[("M2/M1", "w")]),
+        &pairs(&[("M2+M1", "w")]),
         "no DC state",
         &mut marks,
     );
@@ -197,7 +197,7 @@ fn the_drops_opt_out_and_its_marks() {
     assert_eq!(
         found,
         [
-            "known_violations lists M1/M2 for drops, but unchecked says that the drops have nothing \
+            "known_violations lists M1+M2 for drops, but unchecked says that the drops have nothing \
           to read"
         ]
     );

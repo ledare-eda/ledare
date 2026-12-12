@@ -1236,7 +1236,7 @@ fn a_size_s_cut_is_accepted_and_a_via_s_named() {
     assert_eq!(stated.len(), 1);
     assert_eq!(
         stated[0].why,
-        "X1:MD3's source holds one via1 at its width: widen it for a second"
+        "X1/MD3's source holds one via1 at its width: widen it for a second"
     );
     assert_eq!(stated[0].singles[0].x0, 2370);
     assert_eq!(found.len(), 1);
@@ -1445,7 +1445,7 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
         rect(r.x0, r.y0, r.x1, r.y1)
     };
     let why = |path: &str, terminal: &str| {
-        format!("{path}:MD3's {terminal} holds one contact at its width: widen it for a second")
+        format!("{path}/MD3's {terminal} holds one contact at its width: widen it for a second")
     };
     let mut expected = vec![
         (
@@ -2445,7 +2445,7 @@ fn holders_resolves_slash_in_instance_name_without_collision() {
 
 /// Trailing unnamed placement segments under `X1 -> Y -> ""` normalize to
 /// `["Y"]` (matching `cell_tree::Shapes::path_of`), so holder-frame device
-/// names become `"Y:M1"` rather than `"Y/:M1"`.
+/// names become `"Y/M1"` rather than `"Y//M1"`.
 #[test]
 fn holders_normalizes_trailing_empty_relative_segments() {
     use cell_rust_proto::ledare::Placement;
@@ -2536,7 +2536,7 @@ fn holders_normalizes_trailing_empty_relative_segments() {
     );
     assert_eq!(
         read.channel_holder("X1/Y", &rect(500, 0, 700, 1000), "M1"),
-        Some((idx, "Y:M1".to_string()))
+        Some((idx, "Y/M1".to_string()))
     );
 }
 
@@ -3343,15 +3343,15 @@ fn tap_contacts_provenance_orientations_and_merged_vs_isolated_nwell() {
     assert_eq!(found.len(), 2);
     let f1 = found
         .iter()
-        .find(|f| f.item == "n-well of X1:MP")
+        .find(|f| f.item == "n-well of X1/MP")
         .expect("X1 n-well");
     let f2 = found
         .iter()
-        .find(|f| f.item == "n-well of X2:MP")
+        .find(|f| f.item == "n-well of X2/MP")
         .expect("X2 n-well");
     assert_eq!(f1.parts.len(), 1);
     assert_eq!(f1.parts[0].instance, "");
-    assert_eq!(f1.parts[0].local_item, "n-well of X1:MP");
+    assert_eq!(f1.parts[0].local_item, "n-well of X1/MP");
 
     assert_eq!(f2.parts.len(), 1);
     assert_eq!(f2.parts[0].instance, "X2");

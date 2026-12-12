@@ -23,7 +23,7 @@
 //! module of cards, whose devices it can't see, a device of a class that
 //! the answer doesn't name, and a transistor whose cell has no bins are its
 //! errors. Its item is the device, by its path as every item that names a
-//! device names it (`items.device`: "M3", "X1:M3"). The rule states sizes, not
+//! device names it (`items.device`: "M3", "X1/M3"). The rule states sizes, not
 //! a figure that a ratio could hold, so a finding has value, limit and ratio 0,
 //! and every one falls short; its `context` says which of the device's sizes
 //! its class doesn't allow, and what the class allows, and its `devices` the

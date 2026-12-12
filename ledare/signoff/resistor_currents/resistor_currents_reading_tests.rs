@@ -180,7 +180,7 @@ fn sky130_report() -> Report {
                 ..Default::default()
             },
             ResistorCurrentFinding {
-                item: "X1:R2".into(),
+                item: "X1/R2".into(),
                 device_class: "poly_high".into(),
                 width_um: 0.35,
                 ma: 0.1225,
@@ -247,7 +247,7 @@ fn listed_beyond_what_it_accepts() {
 fn stale_entries() {
     let known = [
         ("R1".to_string(), entry(Some(1.2), "why")),
-        ("X1:R2".to_string(), entry(Some(1.2), "why")),
+        ("X1/R2".to_string(), entry(Some(1.2), "why")),
         ("R9".to_string(), entry(Some(1.2), "why")),
     ];
     let (verdict, marks) = judge(&sky130_report(), "//t:block", "", &known, CHECK).unwrap();
@@ -256,7 +256,7 @@ fn stale_entries() {
         [
             "known_violations lists R9, which the resistor current check doesn't measure at a DC \
              state in block on sky130A",
-            "known_violations lists X1:R2, which is 0.7 of its figure: remove it from the list",
+            "known_violations lists X1/R2, which is 0.7 of its figure: remove it from the list",
         ]
     );
     assert_eq!(
@@ -315,7 +315,7 @@ fn summary_what_it_says() {
             "  At the DC states, steered, at tt, 90 °C, vdd 1.949 V, each resistor's worst:",
             "    R1, 580 uA/um (406 uA in 0.7 um), 1.16 of 500 uA/um; steered at fs, passives ll, \
              90 °C, vdd 1.949 V",
-            "    X1:R2, 350 uA/um (122.5 uA in 0.35 um), 0.7 of 500 uA/um; steered at fs, \
+            "    X1/R2, 350 uA/um (122.5 uA in 0.35 um), 0.7 of 500 uA/um; steered at fs, \
              passives ll, 90 °C, vdd 1.949 V",
             "  1 resistor over their figures",
             "    R1, 580 uA/um (406 uA in 0.7 um), 1.16 of 500 uA/um; steered at fs, passives ll, \

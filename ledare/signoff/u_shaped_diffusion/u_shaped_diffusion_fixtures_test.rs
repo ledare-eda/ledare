@@ -308,7 +308,7 @@ fn it_runs_by_the_pdks_answer() {
 ///   mouth = 0.5 um (`280 + 2 * 110 nm`), walls = 0.14 um (`360 - 220 nm`),
 ///   placed at the first finger's channel top.
 /// - Adjacent narrow fingers joined by a bare uncontacted region (`M1 M2`):
-///   one combined U with item `"M1/M2"`, value = 1, `devices = ["M1", "M2"]`.
+///   one combined U with item `"M1+M2"`, value = 1, `devices = ["M1", "M2"]`.
 /// - Generated row dummies (`dummies = 1`): exact item `"M1"` (value = 2,
 ///   `devices = ["M1"]`) plus `"dummy1"` (value = 2, `devices = []`,
 ///   `nets = []`).
@@ -339,7 +339,7 @@ fn narrow_flared_devices_bare_joins_and_generated_dummies_report_exact_sh6_us() 
     assert_eq!(bare_us[0].walls, (140, 140));
     let bare_whole = found_whole("flared_bare_gf180mcuD", &rule);
     assert_eq!(bare_whole.len(), 1);
-    assert_eq!(bare_whole[0].item, "M1/M2");
+    assert_eq!(bare_whole[0].item, "M1+M2");
     assert_eq!(bare_whole[0].value, 1.0);
     assert_eq!(bare_whole[0].devices, ["M1", "M2"]);
     assert!(bare_whole[0].nets.is_empty());

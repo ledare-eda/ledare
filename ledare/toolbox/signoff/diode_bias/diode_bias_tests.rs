@@ -67,9 +67,9 @@ fn the_worst_over_a_period() {
     assert_eq!((found.volts, found.into), (0.5, Some(1e-9)));
     // A reverse-biased diode's forward bias is 0, less its tolerance.
     assert!(found.beyond < 0.5 && found.beyond > 0.49);
-    let refused = worst("D2", "X1:D2", &Dict::new(), &periods, &held_only).unwrap_err();
+    let refused = worst("D2", "X1/D2", &Dict::new(), &periods, &held_only).unwrap_err();
     assert!(
-        matches!(refused, Fault::Reported(w) if w == "cycling at tt gives no voltages of X1:D2")
+        matches!(refused, Fault::Reported(w) if w == "cycling at tt gives no voltages of X1/D2")
     );
     let refused = worst("D1", "D1", &Dict::new(), &Dict::new(), &held_only).unwrap_err();
     assert!(matches!(refused, Fault::Reported(w) if w == "no DC state and no activity gives D1"));

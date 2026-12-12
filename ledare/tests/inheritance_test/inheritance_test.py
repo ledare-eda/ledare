@@ -289,7 +289,7 @@ class InheritanceTest(unittest.TestCase):
             rc, out, err, _ = _run_judge(tree_rloc)
             self.assertEqual(rc, 0, f"{name} tree stdout:\n{out}\nstderr:\n{err}")
 
-        # Restating wb_child's internal X1:MP_INT fails naming wb_child on both PDKs.
+        # Restating wb_child's internal X1/MP_INT fails naming wb_child on both PDKs.
         for name, rloc in (
             ("gf180mcuD", _ARGS.wb_parent_restates_gf180_args),
             ("sky130A", _ARGS.wb_parent_restates_sky130_args),
@@ -301,17 +301,17 @@ class InheritanceTest(unittest.TestCase):
                 out,
             )
 
-        # Port-fed X1:MP_PORT stays parent-owned and fails when unlisted.
+        # Port-fed X1/MP_PORT stays parent-owned and fails when unlisted.
         rc, out, err, _ = _run_judge(_ARGS.wb_parent_port_unlisted_gf180_args)
         self.assertNotEqual(rc, 0, f"unlisted port-fed well_bias must fail:\n{out}")
-        self.assertIn("X1:MP_PORT", out)
+        self.assertIn("X1/MP_PORT", out)
 
         # On sky130A, child declining estimated_well_bias gives parent NO baseline.
         rc, out, err, _ = _run_judge(_ARGS.wb_parent_of_declined_sky130_args)
         self.assertNotEqual(
             rc, 0, f"sky130A declined estimate child must give no baseline:\n{out}"
         )
-        self.assertIn("X1:MP_INT", out)
+        self.assertIn("X1/MP_INT", out)
         self.assertNotIn("well_bias: takes `", out)
 
     def test_scenarios_3_and_5_matched_cuts_deck_and_three_levels(self) -> None:
@@ -325,7 +325,7 @@ class InheritanceTest(unittest.TestCase):
         )
 
         # Scenario 5b: deck and Ledare disagree AT THE EXACT COORDINATES OF X1's
-        # INHERITED mc_leaf via1 cuts -> matched_cuts still inherits X1:M1: via1
+        # INHERITED mc_leaf via1 cuts -> matched_cuts still inherits X1/M1: via1
         # from mc_leaf, while DRC fails with "disagree" at those exact cuts in
         # judge, signoff_table, and signoff_view (and table consistency passes!).
         cut_coords = _inherited_via1_coords_nm(_ARGS.mc_parent_disagree_cells)
@@ -377,11 +377,11 @@ class InheritanceTest(unittest.TestCase):
 
         # Scenario 3: 3 levels (mc_leaf -> mc_middle_unlisted -> mc_top_of_unlisted).
         # Additive parent geometry cannot shrink enclosure on X1's unchanged cell,
-        # so mc_middle adds a worse via1 cut on X1:M1's net; exact same-cut
+        # so mc_middle adds a worse via1 cut on X1/M1's net; exact same-cut
         # WorseThanChild + child-figure quoting is covered in Rust unit tests.
         rc, out, err, _ = _run_judge(_ARGS.mc_middle_unlisted_args)
         self.assertNotEqual(rc, 0, f"mc_middle_unlisted must fail:\n{out}")
-        self.assertIn("X1:M1: via1", out)
+        self.assertIn("X1/M1: via1", out)
 
         rc, out, err, _ = _run_judge(_ARGS.mc_top_of_unlisted_args)
         self.assertEqual(
@@ -650,7 +650,7 @@ class InheritanceTest(unittest.TestCase):
             f"expected inherited item on Routing over resistors: {rr_row}",
         )
 
-        # Restating X1:R1 fails StaleListing naming rr_leaf.
+        # Restating X1/R1 fails StaleListing naming rr_leaf.
         rc, out, err, _ = _run_judge(_ARGS.rr_parent_restates_args)
         self.assertNotEqual(rc, 0, f"rr_parent_restates must fail:\n{out}")
         self.assertIn(
@@ -658,11 +658,11 @@ class InheritanceTest(unittest.TestCase):
             out,
         )
 
-        # Adding a parent-owned m4 crossing over X1:R1 makes X1:R1 parent-owned
+        # Adding a parent-owned m4 crossing over X1/R1 makes X1/R1 parent-owned
         # while keeping DRC rule-clean (only routing_over_resistors fails).
         rc, out, err, root = _run_judge(_ARGS.rr_parent_adds_crossing_args)
         self.assertNotEqual(rc, 0, f"rr_parent_adds_crossing must fail:\n{out}")
-        self.assertIn("X1:R1", out)
+        self.assertIn("X1/R1", out)
         self.assertNotIn("routing_over_resistors: takes `", out)
         failed_checks = [
             tc.attrib["name"]

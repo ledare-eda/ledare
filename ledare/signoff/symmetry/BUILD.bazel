@@ -126,6 +126,7 @@ rust_library(
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/circuit:match_properties_rust",
         "//ledare/circuit:net_names_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:format_um_rust",
         "//ledare/signoff:items_rust",

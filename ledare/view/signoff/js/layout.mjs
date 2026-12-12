@@ -433,8 +433,8 @@ export function describeMissing(result, item) {
     const insideShown = new Map();
     const absent = [];
     for (const dev of missingDevices) {
-      if (dev.includes(":") || dev.includes("/")) {
-        const top = dev.split(/[:/]/)[0];
+      if (dev.includes("/")) {
+        const top = dev.split("/")[0];
         if (shownDevices.includes(top)) {
           if (!insideShown.has(top)) insideShown.set(top, []);
           insideShown.get(top).push(dev);
@@ -468,13 +468,13 @@ export function describeMissing(result, item) {
     const childNets = [];
     const topNets = [];
     for (const net of missingNets) {
-      if (net.includes(":") || net.includes("/")) childNets.push(net);
+      if (net.includes("/")) childNets.push(net);
       else topNets.push(net);
     }
     if (childNets.length > 0) {
       const byTop = new Map();
       for (const net of childNets) {
-        const top = net.split(/[:/]/)[0];
+        const top = net.split("/")[0];
         if (!byTop.has(top)) byTop.set(top, []);
         byTop.get(top).push(net);
       }

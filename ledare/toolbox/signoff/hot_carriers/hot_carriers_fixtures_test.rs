@@ -78,7 +78,7 @@ fn a_childs_statement_is_its_own_where_it_is_placed() {
     // instances' path, of the block as the schematic builds it.
     let package = circuit(PACKAGE, "parent_gf180mcuD");
     let found = stated(&package, &package.top).expect("stated");
-    let expected: HashSet<String> = ["X1:M1", "X2:M1", "M3"].map(String::from).into();
+    let expected: HashSet<String> = ["X1/M1", "X2/M1", "M3"].map(String::from).into();
     assert_eq!(found, expected);
 }
 

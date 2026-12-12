@@ -13,7 +13,7 @@ target: "inverter"
 # worst rounded up with a margin, as each reason says: on gf180mcuD 1.040 of the
 # figure (inverter_x3's `MN: V_GS`) and 2.7 % of a 5 ns period past it (the
 # inverter's and the buffer's `V_GD`), on sky130A 1.085 (the buffer's
-# `X1:MN: V_GS`) and 3.5 % of a 2 ns period (the inverter's and the buffer's
+# `X1/MN: V_GS`) and 3.5 % of a 2 ns period (the inverter's and the buffer's
 # `V_GD`), with their inputs from copies of the gate that they drive. The
 # forward bias isn't a quantity that it holds: each block lists the node that
 # puts it past its figure in its exceptions file.

@@ -23,7 +23,7 @@ the subcells' own pins:
   measured at: a change that widened it passes the symmetry test under that
   listing, and fails here;
 - its matching report gives each group that the block and a subcell both
-  waive, M1/M2 and M3/M4 in the fold and M9/M10 in the load, both drawings'
+  waive, M1+M2 and M3+M4 in the fold and M9+M10 in the load, both drawings'
   shares of the conductors over its gates, the block's m4 straps' and the
   subcell's m3 columns', each beside its own drawing's waiver
   (decisions/signoff.md, "A drawing's waiver of a matched group's
@@ -56,7 +56,7 @@ _IMAGES = {"inn": "inp", "inp": "inn", "x": "out", "out": "x"}
 
 # The groups that the block waives for its m4 straps and a subcell for its
 # own m3 columns, each with that subcell.
-_WAIVED = {"M1/M2": "nmos_fold", "M3/M4": "nmos_fold", "M9/M10": "pmos_load"}
+_WAIVED = {"M1+M2": "nmos_fold", "M3+M4": "nmos_fold", "M9+M10": "pmos_load"}
 
 # Each subcell's pins, by net, as its own chain drew them, and the edge of
 # its box that the cut is: the load stands above the fold.

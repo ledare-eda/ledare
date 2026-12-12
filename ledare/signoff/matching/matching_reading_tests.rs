@@ -20,7 +20,7 @@ fn report() -> Report {
         cell: "pair".into(),
         pdk: "sky130A".into(),
         groups: vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "moderate".into(),
             meets: "minimal".into(),
             rules: vec![
@@ -71,16 +71,16 @@ fn listed(rules: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn entries_by_group_then_rule() {
     let known = rules_of(&listed(&[
-        ("M2/M1: end_dummies", "w"),
-        ("X1:M2/M1: equal_metal_coverage", "x"),
+        ("M2+M1: end_dummies", "w"),
+        ("X1/M2+M1: equal_metal_coverage", "x"),
     ]))
     .unwrap();
     assert_eq!(
         known,
         vec![
-            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            ("M1+M2".to_string(), listed(&[("end_dummies", "w")])),
             (
-                "X1:M1/M2".to_string(),
+                "X1/M1+M2".to_string(),
                 listed(&[("equal_metal_coverage", "x")])
             ),
         ]
@@ -90,21 +90,21 @@ fn entries_by_group_then_rule() {
     // dict of groups held them.
     assert_eq!(
         rules_of(&listed(&[
-            ("M2/M1: end_dummies", "w"),
-            ("M1/M2: proximity", "x")
+            ("M2+M1: end_dummies", "w"),
+            ("M1+M2: proximity", "x")
         ]))
         .unwrap(),
         vec![(
-            "M1/M2".to_string(),
+            "M1+M2".to_string(),
             listed(&[("end_dummies", "w"), ("proximity", "x")])
         )]
     );
     assert_eq!(
         rules_of(&listed(&[
-            ("M1/M2: end_dummies", ""),
-            ("M2/M1: end_dummies", "")
+            ("M1+M2: end_dummies", ""),
+            ("M2+M1: end_dummies", "")
         ])),
-        Err("matching lists M1/M2: end_dummies twice".to_string())
+        Err("matching lists M1+M2: end_dummies twice".to_string())
     );
     assert_eq!(
         rules_of(&listed(&[("M1 dummies", "")])),
@@ -116,7 +116,7 @@ fn entries_by_group_then_rule() {
 fn a_listed_rule_is_marked_or_named_unknown() {
     let known = vec![
         (
-            "M2/M1".to_string(),
+            "M2+M1".to_string(),
             listed(&[
                 ("end_dummies", "on purpose"),
                 ("equal_coupling_per_unit", "w"),
@@ -127,30 +127,30 @@ fn a_listed_rule_is_marked_or_named_unknown() {
                 ("unit_devices", " \x1c"),
             ]),
         ),
-        ("M7/M8".to_string(), listed(&[("end_dummies", "w")])),
+        ("M7+M8".to_string(), listed(&[("end_dummies", "w")])),
     ];
     let marked = mark_known(&report(), &known);
     assert_eq!(
         shown(&marked),
         [
-            "M1/M2: bogus for matching, but 'bogus' is no rule of the check's (see \
+            "M1+M2: bogus for matching, but 'bogus' is no rule of the check's (see \
              matching_rules.RULES)",
-            "M1/M2: compact_placement for matching, which M1/M2's intents don't ask for",
-            "M1/M2: current_direction for matching, which doesn't apply to M1/M2: a capacitor",
+            "M1+M2: compact_placement for matching, which M1+M2's intents don't ask for",
+            "M1+M2: current_direction for matching, which doesn't apply to M1+M2: a capacitor",
             "known: group 0, rule 1: on purpose",
-            "M1/M2: equal_coupling_per_unit for matching, which the symmetry test checks: list it under \
+            "M1+M2: equal_coupling_per_unit for matching, which the symmetry test checks: list it under \
              symmetry",
-            "M1/M2: unit_devices for matching, with no reason",
-            "M1/M2: wiring_drop_match for matching, which the symmetry test checks: list it under drops \
-             as M1/M2",
-            "M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair",
+            "M1+M2: unit_devices for matching, with no reason",
+            "M1+M2: wiring_drop_match for matching, which the symmetry test checks: list it under drops \
+             as M1+M2",
+            "M7+M8: end_dummies for matching, but M7+M8 is no matched group of pair",
         ]
     );
     // A superscript or other non-ASCII character is plain text, not an error.
     let marked = mark_known(
         &report(),
         &[
-            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            ("M1+M2".to_string(), listed(&[("end_dummies", "w")])),
             ("²".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
@@ -261,7 +261,7 @@ fn the_summary_and_the_problems() {
     found.groups[0].rules[1].known = "on purpose".into();
     assert_eq!(
         summary(&found),
-        "Matching of pair on sky130A: 1 of 1 groups fall short of their level\n  M1/M2 \
+        "Matching of pair on sky130A: 1 of 1 groups fall short of their level\n  M1+M2 \
          (moderate): meets minimal; end_dummies: 1 of 2 sides (limit 2 um),\n    known: on purpose"
     );
     assert!(problems(&found).is_empty());
@@ -269,7 +269,7 @@ fn the_summary_and_the_problems() {
     assert_eq!(
         problems(&found),
         [
-            "M1/M2: end_dummies falls short, which known_violations doesn't list for matching on \
+            "M1+M2: end_dummies falls short, which known_violations doesn't list for matching on \
           sky130A"
         ]
     );
@@ -336,7 +336,7 @@ fn a_rule_is_marked_in_the_last_group_of_its_name() {
     let marked = mark_known(
         &found,
         &[(
-            "M1/M2".to_string(),
+            "M1+M2".to_string(),
             listed(&[("equal_metal_coverage", "w")]),
         )],
     );
@@ -356,7 +356,7 @@ fn a_number_keeps_its_unit_on_its_line() {
     assert_eq!(
         summary(&found).lines().skip(1).collect::<Vec<_>>(),
         [
-            "  M1/M2 (moderate): meets minimal; end_dummies: xxxxxxxxxxxxxxxxxxxxxxx (limit",
+            "  M1+M2 (moderate): meets minimal; end_dummies: xxxxxxxxxxxxxxxxxxxxxxx (limit",
             "    2 um)",
         ]
     );
@@ -441,10 +441,10 @@ fn the_marks_are_set_in_their_order() {
         &found,
         &[
             (
-                "M1/M2".to_string(),
+                "M1+M2".to_string(),
                 listed(&[("end_dummies", "on purpose"), ("bogus", "w")]),
             ),
-            ("M7/M8".to_string(), listed(&[("end_dummies", "w")])),
+            ("M7+M8".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
     apply_known(&mut found, &known).unwrap();
@@ -452,16 +452,16 @@ fn the_marks_are_set_in_their_order() {
     assert_eq!(
         found.unknown,
         [
-            "M1/M2: bogus for matching, but 'bogus' is no rule of the check's (see \
+            "M1+M2: bogus for matching, but 'bogus' is no rule of the check's (see \
              matching_rules.RULES)",
-            "M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair",
+            "M7+M8: end_dummies for matching, but M7+M8 is no matched group of pair",
         ]
     );
     let mut marked = report();
     let known = mark_known(
         &marked,
         &[
-            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            ("M1+M2".to_string(), listed(&[("end_dummies", "w")])),
             ("²".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
@@ -756,7 +756,7 @@ fn moderate_report(held: i32) -> Report {
         cell: "pair".into(),
         pdk: "sky130A".into(),
         groups: vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "moderate".into(),
             meets: "minimal".into(),
             rules,
@@ -1015,26 +1015,26 @@ fn the_level_met_handles_without_and_unmeasured() {
 fn a_groups_name_edge_cases() {
     for (input, expected) in [
         ("", ""),
-        (":", ""),
-        ("::", "::"),
-        (":::", ":::"),
-        (":M2/M1", "M1/M2"),
-        ("X1:X2:M2/M1", "X1:X2:M1/M2"),
-        ("X1::M2/M1", "X1::M1/M2"),
-        (":X1:M2/M1", ":X1:M1/M2"),
-        ("/", "/"),
-        ("X1:10/9/09", "X1:9/09/10"),
-        ("M10/M9/M09", "M9/M09/M10"),
-        ("M٣/M2/a²", "M2/M٣/a²"),
-        ("M٣/M9", "M9/M٣"),
+        ("/", ""),
+        ("//", "//"),
+        ("///", "///"),
+        ("/M2+M1", "M1+M2"),
+        ("X1/X2/M2+M1", "X1/X2/M1+M2"),
+        ("X1//M2+M1", "X1//M1+M2"),
+        ("/X1/M2+M1", "/X1/M1+M2"),
+        ("+", "+"),
+        ("X1/10+9+09", "X1/9+09+10"),
+        ("M10+M9+M09", "M9+M09+M10"),
+        ("M٣+M2+a²", "M2+M٣+a²"),
+        ("M٣+M9", "M9+M٣"),
     ] {
         assert_eq!(normal_name(input), expected, "{input:?}");
     }
-    let long_sup = format!("M1/{}", "²".repeat(300));
+    let long_sup = format!("M1+{}", "²".repeat(300));
     assert_eq!(normal_name(&long_sup), long_sup);
-    let long_digits = format!("M{}/M2", "1".repeat(4301));
+    let long_digits = format!("M{}+M2", "1".repeat(4301));
     assert_eq!(
         normal_name(&long_digits),
-        format!("M2/M{}", "1".repeat(4301))
+        format!("M2+M{}", "1".repeat(4301))
     );
 }

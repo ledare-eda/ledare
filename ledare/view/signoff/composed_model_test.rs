@@ -529,7 +529,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
         no_operating_point: "clocked".into(),
         groups: vec![
             GroupParasitics {
-                group: "M3/M4".into(),
+                group: "M3+M4".into(),
                 members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {
@@ -539,7 +539,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
                 ..GroupParasitics::default()
             },
             GroupParasitics {
-                group: "M1/M2".into(),
+                group: "M1+M2".into(),
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
@@ -569,7 +569,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
             .as_ref()
             .expect("checked_by present")
             .chips,
-        vec!["M3/M4 (moderate)", "M1/M2 (precise)"]
+        vec!["M3+M4 (moderate)", "M1+M2 (precise)"]
     );
 
     // 2. Active Drops line with non-empty `Line.by` does not duplicate its
@@ -579,7 +579,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
         pdk: PDK.into(),
         typical_state: "the DC state idle".into(),
         groups: vec![GroupParasitics {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
@@ -612,7 +612,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     // Composes one gated `SignoffTable` whose shortfall findings cover every
     // `Place` shape produced by `signoff_table`:
     // 1. Device + net (`voltages_lines`: M1 + cause `inn`);
-    // 2. Child device instance path (`voltages_lines`: `X1:M3`);
+    // 2. Child device instance path (`voltages_lines`: `X1/M3`);
     // 3. No place (`voltages_lines`: `core: supply`);
     // 4. Net on a layer + point + instance path (`electromigration_line`);
     // 5. Top-cell point alone (`signoff_line` tap_distance);
@@ -665,8 +665,8 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
                 ..VoltageFinding::default()
             },
             VoltageFinding {
-                item: "X1:M3: V_DS".into(),
-                device: "X1:M3".into(),
+                item: "X1/M3: V_DS".into(),
+                device: "X1/M3".into(),
                 device_class: "core".into(),
                 kind: "nmos".into(),
                 quantity: "V_DS".into(),
@@ -899,7 +899,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert_eq!(u0.check, "Voltages: supply");
     assert_eq!(unplaced.lines[0].count, 1);
 
-    // 2. Device + net (`M1: V_GS`) and child device path (`X1:M3: V_DS`) in
+    // 2. Device + net (`M1: V_GS`) and child device path (`X1/M3: V_DS`) in
     //    `shortfalls`, while passing `M2: V_GS` of the same line sits in `within`.
     let gc_short = shortfall_group("Voltages: gate and channel");
     let gc_row = row_of(gc_short);
@@ -915,7 +915,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert_eq!(gc0.focus.as_ref().unwrap().nets, vec!["inn"]);
     assert!(gc0.focus.as_ref().unwrap().reveal);
     assert!(gc1.over);
-    assert_eq!(gc1.focus.as_ref().unwrap().devices, vec!["X1:M3"]);
+    assert_eq!(gc1.focus.as_ref().unwrap().devices, vec!["X1/M3"]);
     assert!(gc1.focus.as_ref().unwrap().nets.is_empty());
 
     let gc_within = within_group("Voltages: gate and channel");
@@ -1044,7 +1044,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     );
     let mut u_entries: Dict<Entry> = Dict::new();
     u_entries.set(
-        "M7/MD7",
+        "M7+MD7",
         Entry {
             why: "shallow Us".into(),
             at_most: Some(2.0),
@@ -1090,7 +1090,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
         checked: vec!["u_shaped_diffusion".into()],
         findings: vec![SignoffFinding {
             hazard: "u_shaped_diffusion".into(),
-            item: "M7/MD7".into(),
+            item: "M7+MD7".into(),
             value: 2.0,
             ..SignoffFinding::default()
         }],

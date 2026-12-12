@@ -165,7 +165,7 @@ fn a_diodes_body_by_its_junction() {
             ),
         ])
     );
-    assert_eq!(items(&found("diodes_parent", &rules())), ["X1:D1", "X1:D2"]);
+    assert_eq!(items(&found("diodes_parent", &rules())), ["X1/D1", "X1/D2"]);
     match found_by("diodes", &rules(), &Junctions::new()) {
         Err(Error::Bias(words)) => assert!(words.contains("of no diode class"), "{words}"),
         other => panic!("{other:?}"),
@@ -181,11 +181,11 @@ fn a_placed_blocks_body_is_where_its_parent_joins_it() {
         found("placed", &rules()),
         words(&[
             (
-                "X2:MP",
+                "X2/MP",
                 "its body, an n-well, on mid, no port; LU.9 asks for a SUPPLY port's net"
             ),
             (
-                "X3:MP",
+                "X3/MP",
                 "its body, an n-well, on tail of X3, no port of the block; LU.9 asks for a SUPPLY \
                  port's net"
             ),
@@ -193,7 +193,7 @@ fn a_placed_blocks_body_is_where_its_parent_joins_it() {
     );
     assert_eq!(
         items(&found("placed_grandparent", &rules())),
-        ["XP/X2:MP", "XP/X3:MP"]
+        ["XP/X2/MP", "XP/X3/MP"]
     );
 }
 
@@ -347,7 +347,7 @@ fn a_childs_second_ring_is_held_where_its_parent_joins_it() {
         rings("child_ring_a"),
         (
             vec![second(
-                "X1:second",
+                "X1/second",
                 "guard",
                 "a, a SIGNAL port",
                 "a",

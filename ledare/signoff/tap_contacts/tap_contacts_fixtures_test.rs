@@ -194,7 +194,7 @@ fn a_pdk_that_doesnt_answer_by_its_figure_finds_nothing() {
 }
 
 /// The inverter placed as X1 in a parent: its well's first device by its
-/// instance's path, "n-well of X1:MP".
+/// instance's path, "n-well of X1/MP".
 #[test]
 fn a_placed_blocks_well_is_named_by_its_path() {
     let mut items: Vec<String> = findings("placed_gf180mcuD", &answer(0.99))
@@ -202,7 +202,7 @@ fn a_placed_blocks_well_is_named_by_its_path() {
         .map(|f| f.item)
         .collect();
     items.sort();
-    assert_eq!(items, ["n-well of X1:MP", "substrate"]);
+    assert_eq!(items, ["n-well of X1/MP", "substrate"]);
 }
 
 /// The inverter's rows with taps of one, two and three rows of contacts:

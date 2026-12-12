@@ -512,12 +512,12 @@ fn in_x1_x3() -> Placed {
         flat: "XX1.XX3.M1".to_string(),
         instances: names(&["X1", "X3"]),
         device: nmos(),
-        nets: [("d", "X1/X3:x"), ("g", "in"), ("s", "vss"), ("b", "vss")]
+        nets: [("d", "X1/X3/x"), ("g", "in"), ("s", "vss"), ("b", "vss")]
             .into_iter()
             .map(|(t, n)| (t.to_string(), n.to_string()))
             .collect(),
         local_nets: [
-            ("d", ("X3:x", false)),
+            ("d", ("X3/x", false)),
             ("g", ("in_p", true)),
             ("s", ("vss", true)),
             ("b", ("vss", true)),
@@ -1227,8 +1227,8 @@ fn a_placed_blocks_device_is_named_by_its_instances() {
     .collect();
     let found =
         terminal_findings(&limits("sky130A"), &[device], &states, &dict(&SUPPLIES), "").unwrap();
-    assert_eq!(found[0].item, "X1/X3:M1: V_GS");
-    assert_eq!(found[0].device, "X1/X3:M1");
+    assert_eq!(found[0].item, "X1/X3/M1: V_GS");
+    assert_eq!(found[0].device, "X1/X3/M1");
 }
 
 /// A DC state that gives no voltages of a device's terminals, a
@@ -1281,18 +1281,18 @@ fn a_node_by_the_outermost_module_that_has_it() {
     assert_eq!(
         found,
         BTreeMap::from([
-            expected("XX1.M4", &["X1"], "M4", ["out", "X1:m", "vss", "vss"]),
+            expected("XX1.M4", &["X1"], "M4", ["out", "X1/m", "vss", "vss"]),
             expected(
                 "XX1.XX3.M1",
                 &["X1", "X3"],
                 "M1",
-                ["X1/X3:x", "in", "vss", "vss"]
+                ["X1/X3/x", "in", "vss", "vss"]
             ),
             expected(
                 "XX1.XX3.M2",
                 &["X1", "X3"],
                 "M2",
-                ["X1:m", "X1/X3:x", "vss", "vss"]
+                ["X1/m", "X1/X3/x", "vss", "vss"]
             ),
         ])
     );
@@ -1393,7 +1393,7 @@ fn a_placed_blocks_node() {
     };
     assert_eq!(
         (gd.item.as_str(), cause.node.as_str(), cause.volts),
-        ("X1/X3:M1: V_GD", "X1/X3:x", 2.0)
+        ("X1/X3/M1: V_GD", "X1/X3/x", 2.0)
     );
     almost_equal(cause.beyond_v, 0.2);
 }
@@ -2197,7 +2197,7 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
         .child_fields
         .insert("X1".to_string(), "stage".to_string());
     let condition = message.r#use.conditions[0].described.clone();
-    // Drive both an internal net (`X1/X3:d` -> local `X3:d`, on_port=false) and
+    // Drive both an internal net (`X1/X3/d` -> local `X3/d`, on_port=false) and
     // a port net (`parent_in` -> local `inp`, on_port=true) past the 3.3 V supply
     // and past the 3.63 V PDK DC limit so both causes and `beyond_v` appear.
     message.voltages.push(Reading {
@@ -2244,17 +2244,17 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert_eq!(m0_gs.instance, "");
     assert_eq!(m0_gs.local_device, "");
     assert_eq!(m0_gs.local_item, "");
-    // Child device X1/X3:M1 V_GS: cause is port net `parent_in` -> local `inp`, on_port=true.
+    // Child device X1/X3/M1 V_GS: cause is port net `parent_in` -> local `inp`, on_port=true.
     let x_gs = report
         .terminals
         .iter()
-        .find(|f| f.item == "X1/X3:M1: V_GS")
-        .expect("X1/X3:M1: V_GS");
+        .find(|f| f.item == "X1/X3/M1: V_GS")
+        .expect("X1/X3/M1: V_GS");
     assert_eq!(x_gs.instance, "X1");
     assert_eq!(x_gs.field, "stage");
     assert_eq!(x_gs.child, "//t:mid_block");
-    assert_eq!(x_gs.local_device, "X3:M1");
-    assert_eq!(x_gs.local_item, "X3:M1: V_GS");
+    assert_eq!(x_gs.local_device, "X3/M1");
+    assert_eq!(x_gs.local_item, "X3/M1: V_GS");
     assert!(x_gs.over);
     assert!(x_gs.beyond_v > 0.0, "over DC PDK finding keeps beyond_v");
     assert_eq!(x_gs.causes.len(), 1);
@@ -2262,18 +2262,18 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert_eq!(x_gs.causes[0].local_causes.len(), 1);
     assert_eq!(x_gs.causes[0].local_causes[0].node, "inp");
     assert!(x_gs.causes[0].local_causes[0].on_port);
-    // Child device X1/X3:M1 V_DS: cause is internal net `X1/X3:d` -> local `X3:d`, on_port=false.
+    // Child device X1/X3/M1 V_DS: cause is internal net `X1/X3/d` -> local `X3/d`, on_port=false.
     let x_ds = report
         .terminals
         .iter()
-        .find(|f| f.item == "X1/X3:M1: V_DS")
-        .expect("X1/X3:M1: V_DS");
+        .find(|f| f.item == "X1/X3/M1: V_DS")
+        .expect("X1/X3/M1: V_DS");
     assert!(x_ds.over);
     assert!(x_ds.beyond_v > 0.0);
     assert_eq!(x_ds.causes.len(), 1);
-    assert_eq!(x_ds.causes[0].node, "X1/X3:d");
+    assert_eq!(x_ds.causes[0].node, "X1/X3/d");
     assert_eq!(x_ds.causes[0].local_causes.len(), 1);
-    assert_eq!(x_ds.causes[0].local_causes[0].node, "X3:d");
+    assert_eq!(x_ds.causes[0].local_causes[0].node, "X3/d");
     assert!(!x_ds.causes[0].local_causes[0].on_port);
 }
 
@@ -2335,7 +2335,7 @@ fn shorted_child_ports_preserve_both_local_causes_on_shared_parent_net() {
         .insert("X1".to_string(), "stage".to_string());
     let condition = message.r#use.conditions[0].described.clone();
     // Drive the shorted `shared` node (both `g` and `d`) above the 3.3 V rail:
-    // both child ports `d` and `g` cause on `X1:M1: V_GD` under parent `shared`.
+    // both child ports `d` and `g` cause on `X1/M1: V_GD` under parent `shared`.
     message.voltages.push(Reading {
         state: "held".to_string(),
         condition,
@@ -2356,8 +2356,8 @@ fn shorted_child_ports_preserve_both_local_causes_on_shared_parent_net() {
     let gd = report
         .terminals
         .iter()
-        .find(|f| f.item == "X1:M1: V_GD")
-        .expect("X1:M1: V_GD");
+        .find(|f| f.item == "X1/M1: V_GD")
+        .expect("X1/M1: V_GD");
     assert_eq!(gd.causes.len(), 1);
     let cause = &gd.causes[0];
     assert_eq!(cause.node, "shared");

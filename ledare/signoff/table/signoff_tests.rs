@@ -221,7 +221,7 @@ fn matched_cuts_that_a_block_declines_read_accepted() {
         },
         StatedMatchedCuts {
             path: "X1".into(),
-            devices: vec!["X1:M1".into(), "X1:M2".into()],
+            devices: vec!["X1/M1".into(), "X1/M2".into()],
             cuts: 4,
             why: "a child's".into(),
             ..StatedMatchedCuts::default()
@@ -1204,7 +1204,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
     let mut found = report("gf180mcuD", &["well_bias"]);
     found.findings = vec![
         of_rule("well_bias", "MP", &["MP"], &["tail"]),
-        of_rule("well_bias", "X1:second", &[], &["X1:mid"]),
+        of_rule("well_bias", "X1/second", &[], &["X1/mid"]),
         of_rule("well_bias", "MQ", &[], &[]),
     ];
     let none = listed(&[], false, Taken::default());
@@ -1219,7 +1219,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
                 ..Place::default()
             }],
             vec![Place {
-                nets: vec!["X1:mid".into()],
+                nets: vec!["X1/mid".into()],
                 ..Place::default()
             }],
             vec![],
@@ -1289,7 +1289,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
     // A speed-critical net's devices are as many as its fanout.
     let mut found = report("gf180mcuD", &["speed_critical_fanout"]);
     found.findings = vec![SignoffFinding {
-        devices: vec!["M1".into(), "X1:M2".into()],
+        devices: vec!["M1".into(), "X1/M2".into()],
         nets: vec!["clk".into()],
         ..finding("speed_critical_fanout", "clk", 2.0, 10.0, "devices")
     }];
@@ -1305,7 +1305,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
     let mut found = report("gf180mcuD", &["mos_capacitor_area"]);
     found.findings = vec![SignoffFinding {
         context: "2 MOSFETs wired as capacitors, the largest M1, 6 um^2".into(),
-        devices: vec!["M1".into(), "X1:M1".into()],
+        devices: vec!["M1".into(), "X1/M1".into()],
         ..finding("mos_capacitor_area", "MOS capacitors", 8.0, 10.0, "um^2")
     }];
     let line = line_of("gf180mcuD", "mos_capacitor_area", &found, &none);
@@ -1326,7 +1326,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
             y_um: Some(0.5),
             value: 1.0,
             unit: "U".into(),
-            ..of_rule("u_shaped_diffusion", "M7/MD7", &["M7", "MD7"], &[])
+            ..of_rule("u_shaped_diffusion", "M7+MD7", &["M7", "MD7"], &[])
         },
         SignoffFinding {
             x_um: Some(4.0),
@@ -1388,8 +1388,8 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
         SignoffFinding {
             x_um: Some(1.0),
             y_um: Some(1.0),
-            devices: vec!["XC:M1".into()],
-            ..finding("tap_distance", "XC:M1", 30.0, 20.0, "um")
+            devices: vec!["XC/M1".into()],
+            ..finding("tap_distance", "XC/M1", 30.0, 20.0, "um")
         },
         SignoffFinding {
             x_um: Some(4.0),
@@ -1401,7 +1401,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
     assert_eq!(
         line.items[0].places,
         [Place {
-            devices: vec!["XC:M1".into()],
+            devices: vec!["XC/M1".into()],
             x_um: Some(1.0),
             y_um: Some(1.0),
             ..Place::default()
@@ -1415,7 +1415,7 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
     found.findings = vec![SignoffFinding {
         x_um: Some(2.0),
         y_um: Some(3.0),
-        ..of_rule("routing_over_resistors", "X1:R1", &["X1:R1"], &[])
+        ..of_rule("routing_over_resistors", "X1/R1", &["X1/R1"], &[])
     }];
     let line = line_of("sky130A", "routing_over_resistors", &found, &none);
     held_to_its_device(&line, named);
@@ -1429,15 +1429,15 @@ fn a_finding_s_place_is_its_devices_nets_and_point() {
         may_equal: true,
         x_um: Some(0.5),
         y_um: Some(0.25),
-        devices: vec!["X1:M3".into()],
-        ..finding("matched_cuts", "X1:M3: mcon", 0.1, 0.12, "um")
+        devices: vec!["X1/M3".into()],
+        ..finding("matched_cuts", "X1/M3: mcon", 0.1, 0.12, "um")
     }];
     let line = line_of("sky130A", "matched_cuts", &found, &none);
-    assert_eq!(line.items[0].places[0].devices, ["X1:M3"]);
+    assert_eq!(line.items[0].places[0].devices, ["X1/M3"]);
     held_to_its_device(&line, named);
     // Its item whole, the layer with it, is no device.
     caught(&line, named, |l| {
-        l.items[0].places[0].devices = vec!["X1:M3: mcon".into()]
+        l.items[0].places[0].devices = vec!["X1/M3: mcon".into()]
     });
     caught(&line, named, |l| {
         l.items[0].places[0].devices = vec!["X1".into()]
@@ -1665,7 +1665,7 @@ fn a_statement_s_items_are_its_acceptance_s() {
     let mut matched = report("sky130A", &["matched_cuts"]);
     matched.stated_matched_cuts.push(StatedMatchedCuts {
         path: "X1".into(),
-        devices: vec!["X1:M1".into(), "X1:M2".into()],
+        devices: vec!["X1/M1".into(), "X1/M2".into()],
         cuts: 4,
         why: "room".into(),
         ..StatedMatchedCuts::default()
@@ -1677,14 +1677,14 @@ fn a_statement_s_items_are_its_acceptance_s() {
             line.items[0].accepted.as_str(),
             line.items[0].places[0].devices.clone()
         ),
-        ("room", vec!["X1:M1".to_string(), "X1:M2".to_string()])
+        ("room", vec!["X1/M1".to_string(), "X1/M2".to_string()])
     );
     caught(&line, theirs, |l| l.items[0].accepted = "".into());
     caught(&line, theirs, |l| {
-        l.items[0].places[0].devices[1] = "X1:M3".into()
+        l.items[0].places[0].devices[1] = "X1/M3".into()
     });
     caught(&line, theirs, |l| {
-        acceptance_of(l, 0).items[0].devices[0] = "X1:M9".into()
+        acceptance_of(l, 0).items[0].devices[0] = "X1/M9".into()
     });
 }
 
@@ -1936,7 +1936,7 @@ fn the_items_contract() {
         },
         StatedMatchedCuts {
             path: "X1".into(),
-            devices: vec!["X1:M1".into()],
+            devices: vec!["X1/M1".into()],
             cuts: 4,
             why: "a child's".into(),
             ..StatedMatchedCuts::default()
@@ -2460,13 +2460,13 @@ fn what_a_bound_bounds() {
     for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
         let mut us = report("gf180mcuD", &["u_shaped_diffusion"]);
         us.findings
-            .push(finding("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, ""));
+            .push(finding("u_shaped_diffusion", "M7+MD7", 2.0, 0.0, ""));
         let mut cuts = report("sky130A", &["matched_cuts"]);
         cuts.findings
             .push(finding("matched_cuts", "M1: mcon", 0.06, 0.12, "um"));
         let single = single_cuts(vec![cut("vdd: via", 2, "room", &[])]);
         for (pdk, hazard, found, item) in [
-            ("gf180mcuD", "u_shaped_diffusion", &us, "M7/MD7"),
+            ("gf180mcuD", "u_shaped_diffusion", &us, "M7+MD7"),
             ("sky130A", "matched_cuts", &cuts, "M1: mcon"),
             ("gf180mcuD", "redundant_cuts", &single, "vdd: via"),
         ] {
@@ -2495,13 +2495,13 @@ fn what_a_bound_bounds() {
 fn a_counts_bound_in_words() {
     let mut us = report("gf180mcuD", &["u_shaped_diffusion"]);
     us.findings
-        .push(finding("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, ""));
+        .push(finding("u_shaped_diffusion", "M7+MD7", 2.0, 0.0, ""));
     let line = line_of(
         "gf180mcuD",
         "u_shaped_diffusion",
         &us,
         &listed(
-            &["u_shaped_diffusion|M7/MD7|2|why"],
+            &["u_shaped_diffusion|M7+MD7|2|why"],
             false,
             Taken::default(),
         ),
@@ -2900,12 +2900,12 @@ fn inherited_well_bias_table_line_rules_rating_and_estimate_mismatch() {
     }];
     parent_report.findings = vec![SignoffFinding {
         hazard: "well_bias".into(),
-        item: "X1:M1: body".into(),
+        item: "X1/M1: body".into(),
         value: 1.0,
         limit: 0.0,
         ratio: 1.0,
         estimate: "estimated_well_bias".into(),
-        nets: vec!["X1:int_n".into()],
+        nets: vec!["X1/int_n".into()],
         parts: vec![FindingPart {
             instance: "X1".into(),
             field: "stage".into(),
@@ -3068,7 +3068,7 @@ fn inherited_matched_cuts_finding_waiver_and_worse_in_parent() {
     }];
     parent_report.findings = vec![SignoffFinding {
         hazard: "matched_cuts".into(),
-        item: "X1:M1: contact".into(),
+        item: "X1/M1: contact".into(),
         value: 0.08,
         limit: 0.12,
         ratio: 0.12 / 0.08,
@@ -3098,7 +3098,7 @@ fn inherited_matched_cuts_finding_waiver_and_worse_in_parent() {
         instance: "X1".into(),
         field: "pair".into(),
         child: "//blocks/pair:pair".into(),
-        devices: vec!["X1:M2".into(), "X1:M3".into()],
+        devices: vec!["X1/M2".into(), "X1/M3".into()],
         local_devices: vec!["M2".into(), "M3".into()],
         cuts: 4,
         why: "child's pair".into(),
@@ -3232,18 +3232,18 @@ fn inherited_instances_with_leading_zeros_match_gate_natural_order() {
     parent_report.findings = vec![
         SignoffFinding {
             hazard: "well_bias".into(),
-            item: "X01B:MP1".into(),
+            item: "X01B/MP1".into(),
             guideline: true,
-            devices: vec!["X01B:MP1".into()],
+            devices: vec!["X01B/MP1".into()],
             nets: vec!["X01B/int_w".into()],
             parts: vec![wb_part("X01B", "c", "//blocks/child:child")],
             ..SignoffFinding::default()
         },
         SignoffFinding {
             hazard: "well_bias".into(),
-            item: "X1A:MP1".into(),
+            item: "X1A/MP1".into(),
             guideline: true,
-            devices: vec!["X1A:MP1".into()],
+            devices: vec!["X1A/MP1".into()],
             nets: vec!["X1A/int_w".into()],
             parts: vec![wb_part("X1A", "c", "//blocks/child:child")],
             ..SignoffFinding::default()
@@ -3574,8 +3574,8 @@ fn inherited_step_3_cell_geometry_checks_pass_table_and_gate() {
     let mut rr_parent = report("sky130A", &["routing_over_resistors"]);
     rr_parent.tested_children = tc.clone();
     rr_parent.findings = vec![SignoffFinding {
-        item: "X1:R1".into(),
-        devices: vec!["X1:R1".into()],
+        item: "X1/R1".into(),
+        devices: vec!["X1/R1".into()],
         parts: vec![FindingPart {
             instance: "X1".into(),
             field: "c".into(),
@@ -3624,7 +3624,7 @@ fn inherited_step_3_cell_geometry_checks_pass_table_and_gate() {
     let mut mos_parent = report("gf180mcuD", &["mos_capacitor_area"]);
     mos_parent.tested_children = tc.clone();
     mos_parent.findings = vec![SignoffFinding {
-        context: "1 MOSFET wired as a capacitor, X1:D1, 12000 um^2".into(),
+        context: "1 MOSFET wired as a capacitor, X1/D1, 12000 um^2".into(),
         parts: vec![FindingPart {
             instance: "X1".into(),
             field: "c".into(),
@@ -3649,7 +3649,7 @@ fn inherited_step_3_cell_geometry_checks_pass_table_and_gate() {
 
     // 5. speed_critical_fanout.
     let devs: Vec<String> = (1..=11).map(|i| format!("M{i}")).collect();
-    let xdevs: Vec<String> = (1..=11).map(|i| format!("X1:M{i}")).collect();
+    let xdevs: Vec<String> = (1..=11).map(|i| format!("X1/M{i}")).collect();
     let mut sf_child = report("gf180mcuD", &["speed_critical_fanout"]);
     sf_child.findings = vec![SignoffFinding {
         hazard: "speed_critical_fanout".into(),

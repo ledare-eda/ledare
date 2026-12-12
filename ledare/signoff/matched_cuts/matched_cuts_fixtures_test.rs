@@ -266,11 +266,11 @@ fn a_via1_through_a_chain_of_m1_is_held() {
 }
 
 /// A via1 that a parent draws on its child's matched drain strap is the
-/// child's device's first via, named by its path, X1:M1.
+/// child's device's first via, named by its path, X1/M1.
 #[test]
 fn a_parents_via1_on_a_childs_matched_strap_is_held() {
     let via = the_via("parent_gf180mcuD");
-    assert_eq!((via.device.as_str(), via.net.as_str()), ("X1:M1", "d1"));
+    assert_eq!((via.device.as_str(), via.net.as_str()), ("X1/M1", "d1"));
 }
 
 /// On sky130A, whose answer holds the mcons between a matched device's li
@@ -416,8 +416,8 @@ fn each_placed_blocks_statement_is_its_own() {
     assert_eq!(
         named,
         [
-            ("X1", vec!["X1:M1", "X1:M2"], "a child's"),
-            ("X2", vec!["X2:M1", "X2:M2"], "a child's"),
+            ("X1", vec!["X1/M1", "X1/M2"], "a child's"),
+            ("X2", vec!["X2/M1", "X2/M2"], "a child's"),
         ]
     );
     assert_eq!(stated[0].cuts, stated[1].cuts);

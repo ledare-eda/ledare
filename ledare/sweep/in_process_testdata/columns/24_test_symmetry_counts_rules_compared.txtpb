@@ -10,7 +10,7 @@
 name: "v"
 symmetry {
   groups {
-    group: "M1/M2"
+    group: "M1+M2"
     rules { rule: "wiring_drop_match" not_checked: "no operating point" }
   }
 }

@@ -1901,7 +1901,7 @@ estimated_forward_bias in the target's exceptions file, with the block's own fig
 #[test]
 fn a_placed_block_s_statement_is_in_its_module() {
     let mut report = forward(0.4, false);
-    report.terminals[0].item = "X1:M1: forward V_SB".into();
+    report.terminals[0].item = "X1/M1: forward V_SB".into();
     report.terminals[0].quantity = "forward V_SB".into();
     let text = to_list_text(&report, &[], &Taken::default(), "");
     let statements: Vec<&str> = text
@@ -1911,7 +1911,7 @@ fn a_placed_block_s_statement_is_in_its_module() {
     assert_eq!(
         statements,
         [
-            "    forward_biased(\"M1\", \"s\", why = \"<why>\"),  # X1:M1: forward V_SB, 0.4 V, 1.33 of \
+            "    forward_biased(\"M1\", \"s\", why = \"<why>\"),  # X1/M1: forward V_SB, 0.4 V, 1.33 of \
              0.3 V; typical at tt in X1's module"
         ]
     );
@@ -2403,15 +2403,15 @@ fn the_nodes_that_cover_every_item_of_kicked() {
         ]
     );
     assert_eq!(
-        node_entry("X1:mid: PMOS forward bias"),
-        Some(("X1:mid", "PMOS forward bias"))
+        node_entry("X1/mid: PMOS forward bias"),
+        Some(("X1/mid", "PMOS forward bias"))
     );
     assert_eq!(
-        node_entry("X1:mid: NMOS forward bias"),
-        Some(("X1:mid", "NMOS forward bias"))
+        node_entry("X1/mid: NMOS forward bias"),
+        Some(("X1/mid", "NMOS forward bias"))
     );
-    assert_eq!(node_entry("X1:M3: V_GS"), None);
-    assert_eq!(node_entry("X1:mid: forward bias"), None);
+    assert_eq!(node_entry("X1/M3: V_GS"), None);
+    assert_eq!(node_entry("X1/mid: forward bias"), None);
 }
 
 #[test]

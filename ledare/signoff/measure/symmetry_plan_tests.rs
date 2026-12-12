@@ -242,8 +242,8 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
     assert_eq!(
         held,
         vec![
-            ("M0/M1".to_string(), 5e-6, bound),
-            ("M2/M3".to_string(), 5e-6, bound),
+            ("M0+M1".to_string(), 5e-6, bound),
+            ("M2+M3".to_string(), 5e-6, bound),
         ]
     );
 }
@@ -1197,7 +1197,7 @@ fn a_member_with_a_non_ascii_superscript_orders_as_text() {
     let (bank, spice, planned) = planner_bank("M1²2", None);
     let report = planner_report(&bank, &spice, &planned).unwrap();
     assert!(
-        report.groups.iter().any(|group| group.group == "M1²2/M2"),
+        report.groups.iter().any(|group| group.group == "M1²2+M2"),
         "{:?}",
         report.groups.iter().map(|g| &g.group).collect::<Vec<_>>()
     );

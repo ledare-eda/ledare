@@ -401,7 +401,7 @@ fn each_resistors_worst_at_the_states() {
         RESISTOR_CURRENTS,
     )
     .unwrap();
-    assert_eq!(items(&found), ["R1", "X1:R1"]);
+    assert_eq!(items(&found), ["R1", "X1/R1"]);
     let named: Vec<String> = devices()
         .iter()
         .map(|p| signoff_items::device(&p.instances, &p.device.name))
@@ -442,7 +442,7 @@ fn a_state_without_a_resistors_currents_is_an_error() {
     );
     match refused {
         Err(Fault::Reported(words)) => {
-            assert_eq!(words, "low at tt gives no currents of X1:R1's terminals");
+            assert_eq!(words, "low at tt gives no currents of X1/R1's terminals");
         }
         other => panic!("a refusal, not {other:?}"),
     }
@@ -483,7 +483,7 @@ fn each_resistors_peak_over_the_activities_unchecked() {
         )?)
     };
     let found = transient_findings(&devices(), &periods, &fetch).unwrap();
-    assert_eq!(items(&found), ["R1", "X1:R1"]);
+    assert_eq!(items(&found), ["R1", "X1/R1"]);
     almost_equal(found[0].ma_per_um, 1.0);
     assert_eq!(found[0].unchecked, TRANSIENTS_UNCHECKED);
     assert!(!found[0].over);
@@ -811,11 +811,11 @@ fn child_holder_local_item_and_beyond_ma_per_um() {
     assert_eq!(r0.beyond_ma_per_um, r0.ma_per_um - expected_tol0);
 
     let r1 = &report.resistors[1];
-    assert_eq!(r1.item, "X1/X3:R1");
+    assert_eq!(r1.item, "X1/X3/R1");
     assert_eq!(r1.instance, "X1");
     assert_eq!(r1.field, "divider");
     assert_eq!(r1.child, "//t:mid_res");
-    assert_eq!(r1.local_item, "X3:R1");
+    assert_eq!(r1.local_item, "X3/R1");
     let expected_tol1 = STATIC_RELTOL * r1.ma_per_um;
     assert_eq!(r1.beyond_ma_per_um, r1.ma_per_um - expected_tol1);
 }

@@ -77,8 +77,8 @@ fn a_statement_that_declines_nothing_fails() {
         "toy",
         "sky130A",
         vec![
-            statement("X1", &["X1:M1", "X1:M2"], 0, "a test's"),
-            statement("X2", &["X2:M1", "X2:M2"], 3, "a test's"),
+            statement("X1", &["X1/M1", "X1/M2"], 0, "a test's"),
+            statement("X2", &["X2/M1", "X2/M2"], 3, "a test's"),
             statement("", &[], 0, "nothing named"),
         ],
     );
@@ -90,7 +90,7 @@ fn a_statement_that_declines_nothing_fails() {
         panic!("{problems:?}");
     };
     assert!(
-        stale.contains("no_matched_enclosures of X1 (X1:M1, X1:M2) waives no"),
+        stale.contains("no_matched_enclosures of X1 (X1/M1, X1/M2) waives no"),
         "{stale}"
     );
     assert!(

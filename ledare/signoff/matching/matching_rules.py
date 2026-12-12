@@ -121,11 +121,11 @@ def meets(
 
 
 def group_name(path: str, members: Sequence[str]) -> str:
-    """A group's name: its members joined by "/", in the order of their
-    names' letters and numbers (M9 before M10), after its instance's path
-    and ":" for a group of a placed block."""
-    joined = "/".join(sorted(members, key=natural))
-    return f"{path}:{joined}" if path else joined
+    """A group's name, as a reference names a group: its members joined by
+    "+", in the order of their names' letters and numbers (M9 before M10),
+    after its instance's path and "/" for a group of a placed block."""
+    joined = "+".join(sorted(members, key=natural))
+    return f"{path}/{joined}" if path else joined
 
 
 def natural(name: str) -> list[tuple[int, str]]:
@@ -145,9 +145,9 @@ def natural(name: str) -> list[tuple[int, str]]:
 
 def normal_name(name: str) -> str:
     """The name of the group that `name` names, its members in any order:
-    "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2"."""
-    path, _, members = name.rpartition(":")
-    return group_name(path, members.split("/"))
+    "M6+M5" is "M5+M6", "X1/M2+M1" is "X1/M1+M2"."""
+    path, _, members = name.rpartition("/")
+    return group_name(path, members.split("+"))
 
 
 def three_digits(value: float) -> str:

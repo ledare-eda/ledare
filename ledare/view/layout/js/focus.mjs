@@ -12,11 +12,11 @@
 //   numbers, or point not of 2 finite numbers.
 // - Allowed `spec` keys (every key optional; any combination may be given):
 //   - `nets`: `string[]` — top-level net names in the scene. Child-cell nets
-//     (e.g. `"XC:outp"`) are not addressable and go to `missing.nets`.
+//     (e.g. `"XC/outp"`) are not addressable and go to `missing.nets`.
 //   - `devices`: `string[]` — top-level device or instance names in the scene.
-//     An instance path (`"X1:M3"` or `"X1/M3"`) resolves to the top-level
-//     instance `"X1"` (`"X1"` in `shown.devices`, `"X1:M3"` in
-//     `missing.devices`).
+//     A placed block's device, by the path of its instances (`"X1/M3"`),
+//     resolves to the top-level instance `"X1"` (`"X1"` in `shown.devices`,
+//     `"X1/M3"` in `missing.devices`).
 //   - `layer`: `string | null` — Ledare layer name (e.g. `"m1"`, `"diff"`,
 //     `"poly"`, `"li"`, `"mcon"`). Resolves only conductor and device layers
 //     carried in the scene's palette (`nwell`/`pwell`/`dnwell` are excluded
@@ -650,8 +650,8 @@ export function applyFocus(view, spec) {
       }
       continue;
     }
-    if (rawName.includes(":") || rawName.includes("/")) {
-      const topName = rawName.split(/[:/]/)[0];
+    if (rawName.includes("/")) {
+      const topName = rawName.split("/")[0];
       const topIdx = data.devices.findIndex(
         (d) =>
           d.name === topName &&

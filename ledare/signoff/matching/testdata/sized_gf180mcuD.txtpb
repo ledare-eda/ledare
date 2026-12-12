@@ -12,7 +12,7 @@
 cell: "shapes_9146a90d9c17"
 pdk: "gf180mcuD"
 groups {
-  name: "MA/MB"
+  name: "MA+MB"
   module: "shapes_9146a90d9c17"
   level: "moderate"
   members: "MA"

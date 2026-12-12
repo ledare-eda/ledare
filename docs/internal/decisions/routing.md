@@ -8266,7 +8266,7 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
 - **A placed block's group, by its members' paths.** A parent states the same
   metal of a group of a block that it places, at any depth, by its members'
   paths from its own cell, `same_metal(["X1/M1", "X1/M2"], ...)`, the matching
-  test's group "X1:M1/M2", as it waives one's keep-off; a child's own statement
+  test's group "X1/M1+M2", as it waives one's keep-off; a child's own statement
   binds no placer, as it is a technique of the child's drawing (the user's
   decision 2 of 2026-11-22). A statement names one group whole, of the layout's
   own devices by their names or of one placed block's by their paths, never

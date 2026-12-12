@@ -35,8 +35,8 @@ known_violation {
   check: "matching"
   why: "each pair has one finger per side of the axis, so interdigitation does "
        "not apply"
-  item { name: "M1/M2: interdigitation" }
-  item { name: "M7/M8: interdigitation" }
+  item { name: "M1+M2: interdigitation" }
+  item { name: "M7+M8: interdigitation" }
 }
 
 # Rule shortfall with a figure ratio (`at_most`), including `|` and `\n` in

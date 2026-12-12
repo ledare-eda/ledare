@@ -20,8 +20,8 @@ known_violation {
        "rule, but the pair's rows end on the tail, so their dummies' gates "
        "must be joined to vss, which the diagram doesn't route; a parameter "
        "and a sweep after layout would have to show that worth it"
-  item { name: "M1/M2: end_dummies" }
-  item { name: "M3/M4: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
+  item { name: "M3+M4: end_dummies" }
 }
 
 known_violation {
@@ -34,8 +34,8 @@ known_violation {
        "must be joined to vss, which the diagram doesn't route, and their "
        "diffusion would load the tail; a parameter and a sweep after layout "
        "would have to show that worth it"
-  item { name: "M1/M2: end_dummies" }
-  item { name: "M3/M4: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
+  item { name: "M3+M4: end_dummies" }
 }
 
 known_violation {
@@ -45,7 +45,7 @@ known_violation {
        "fall short of current direction instead, and M1 M2 M1 | M2 M1 M2, two "
        "a place, meets both in the matching test but hasn't been through DRC, "
        "LVS and the spec (README.md, Matching)"
-  item { name: "M1/M2: interdigitation" }
+  item { name: "M1+M2: interdigitation" }
 }
 
 known_violation {
@@ -57,7 +57,7 @@ known_violation {
        "both nets' drains on both sides, and their wiring costs the bandwidth "
        "that is the target; it hasn't been through DRC, LVS and the spec "
        "(README.md, Matching)"
-  item { name: "M1/M2: interdigitation" }
+  item { name: "M1+M2: interdigitation" }
 }
 
 known_violation {
@@ -67,7 +67,7 @@ known_violation {
        "fingers a place, meets interdigitation and current direction in the "
        "matching test but hasn't been through DRC, LVS and the spec "
        "(README.md, Matching)"
-  item { name: "M3/M4: interdigitation" }
+  item { name: "M3+M4: interdigitation" }
 }
 
 known_violation {
@@ -76,7 +76,7 @@ known_violation {
   why: "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have "
        "one a place, which falls short of current direction instead, and would "
        "put x's and out's drains on both sides of the axis"
-  item { name: "M3/M4: interdigitation" }
+  item { name: "M3+M4: interdigitation" }
 }
 
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
@@ -90,8 +90,8 @@ guideline_decline {
        "the unity-gain frequency fell short of its 194 MHz at one condition "
        "before layout (191 and 190 MHz, from 218 MHz) "
        "(proposals/done/signoff.md, step 8b-4)"
-  item { name: "M1/M2: non_minimum_size" }
-  item { name: "M3/M4: non_minimum_size" }
+  item { name: "M1+M2: non_minimum_size" }
+  item { name: "M3+M4: non_minimum_size" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

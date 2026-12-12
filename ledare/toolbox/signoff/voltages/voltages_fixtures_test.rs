@@ -39,7 +39,7 @@ fn statements_by_their_items() {
         .collect();
     let expected: BTreeMap<String, String> = [
         ("M1: forward V_DB", "the parent's"),
-        ("X1:M3: forward V_SB", "the child's"),
+        ("X1/M3: forward V_SB", "the child's"),
     ]
     .map(|(item, why)| (item.to_string(), why.to_string()))
     .into();

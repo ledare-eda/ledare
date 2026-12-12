@@ -69116,7 +69116,7 @@ reports {
     pdk: "gf180mcuD"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.58
       y_um: 4.71
       value: 4.426242763337773
@@ -69126,7 +69126,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -69147,11 +69147,11 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -69179,7 +69179,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10345
             y0: 70
@@ -70163,15 +70163,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 1.109 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "1209600"
         }
       }
@@ -70270,7 +70270,7 @@ reports {
     pdk: "sky130A"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.34
       y_um: 5.06
       value: 4.896644259081928
@@ -70278,7 +70278,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -70300,12 +70300,12 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
       estimate: "estimated_well_bias"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -70334,7 +70334,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10085
             x1: -9915
@@ -70529,15 +70529,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 0.693 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "756000"
         }
       }
@@ -72613,7 +72613,7 @@ reports {
     pdk: "gf180mcuD"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.58
       y_um: 4.71
       value: 4.426242763337773
@@ -72623,7 +72623,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -72661,11 +72661,11 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -72693,7 +72693,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10345
             y0: 70
@@ -74006,15 +74006,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 1.109 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "1209600"
         }
       }
@@ -74113,7 +74113,7 @@ reports {
     pdk: "sky130A"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.34
       y_um: 5.06
       value: 4.896644259081928
@@ -74121,7 +74121,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -74161,12 +74161,12 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
       estimate: "estimated_well_bias"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -74195,7 +74195,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10085
             x1: -9915
@@ -74422,15 +74422,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 0.693 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "756000"
         }
       }
@@ -74547,7 +74547,7 @@ reports {
     pdk: "gf180mcuD"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.58
       y_um: 4.71
       value: 4.426242763337773
@@ -74557,7 +74557,7 @@ reports {
       source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
       context: "no n-well near n-diffusion within 50 um"
       well_space_um: inf
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -74578,11 +74578,11 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -74597,11 +74597,11 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X2:D1"
+      item: "X2/D1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
-      devices: "X2:D1"
+      devices: "X2/D1"
       nets: "b"
       parts {
         instance: "X2"
@@ -74629,7 +74629,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10345
             y0: 70
@@ -75951,15 +75951,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 1.109 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "1209600"
         }
       }
@@ -76058,7 +76058,7 @@ reports {
     pdk: "sky130A"
     findings {
       hazard: "tap_distance"
-      item: "X1:M1"
+      item: "X1/M1"
       x_um: -10.34
       y_um: 5.06
       value: 4.896644259081928
@@ -76066,7 +76066,7 @@ reports {
       ratio: 0.8161073765136546
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
-      devices: "X1:M1"
+      devices: "X1/M1"
     }
     findings {
       hazard: "well_bias"
@@ -76088,12 +76088,12 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X1:M1"
+      item: "X1/M1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
       estimate: "estimated_well_bias"
-      devices: "X1:M1"
+      devices: "X1/M1"
       nets: "b"
       parts {
         instance: "X1"
@@ -76108,12 +76108,12 @@ reports {
     }
     findings {
       hazard: "well_bias"
-      item: "X2:D1"
+      item: "X2/D1"
       source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
       guideline: true
       context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
       estimate: "estimated_well_bias"
-      devices: "X2:D1"
+      devices: "X2/D1"
       nets: "b"
       parts {
         instance: "X2"
@@ -76142,7 +76142,7 @@ reports {
         local_item: "substrate"
         tap_contacts {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           contacts {
             x0: -10085
             x1: -9915
@@ -76378,15 +76378,15 @@ reports {
       unit: "um^2"
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      context: "2 MOSFETs wired as capacitors, the largest X1/M1, 0.693 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
         local_item: "MOS capacitors"
         mos_capacitor {
           devices: "M1"
-          devices: "X1:M1"
+          devices: "X1/M1"
           total_area_nm2: "756000"
         }
       }

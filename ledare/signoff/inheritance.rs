@@ -263,14 +263,12 @@ fn biguint_divided(n: &BigUint, d: &BigUint) -> f64 {
 }
 
 /// Prefixes a holder-frame device name with `instance` (matching
-/// `signoff_items::device`: `"M1"` -> `"X1:M1"`, `"X2:M1"` -> `"X1/X2:M1"`).
+/// `signoff_items::device`: `"M1"` -> `"X1/M1"`, `"X2/M1"` -> `"X1/X2/M1"`).
 fn lift_device(instance: &str, name: &str) -> String {
     if instance.is_empty() || name.is_empty() {
         name.to_owned()
-    } else if name.contains(':') {
-        format!("{instance}/{name}")
     } else {
-        format!("{instance}:{name}")
+        signoff_items::device(&[instance], name)
     }
 }
 

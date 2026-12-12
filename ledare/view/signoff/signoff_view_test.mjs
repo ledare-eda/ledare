@@ -535,7 +535,7 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
   const dropChips = Array.from(detail.querySelectorAll(".cb-chips .chip")).map(
     (el) => el.textContent,
   );
-  assert.deepEqual(dropChips, ["M1/M2 (precise)", "M3/M4 (moderate)"]);
+  assert.deepEqual(dropChips, ["M1+M2 (precise)", "M3+M4 (moderate)"]);
   assert.ok(
     Array.from(detail.querySelectorAll("h5"))
       .map((h) => h.textContent)
@@ -2500,12 +2500,12 @@ test("describeMissing translates real applyFocus replies accurately across all m
     },
   });
 
-  // 1. Child device inside top-level instance X1 -> real reply has shown.devices=["X1"], missing.devices=["X1:M3"].
+  // 1. Child device inside top-level instance X1 -> real reply has shown.devices=["X1"], missing.devices=["X1/M3"].
   {
-    const spec = { devices: ["X1:M3"], reveal: true };
+    const spec = { devices: ["X1/M3"], reveal: true };
     const reply = applyFocus(makeView(), spec);
     assert.deepEqual(reply.shown.devices, ["X1"]);
-    assert.deepEqual(reply.missing.devices, ["X1:M3"]);
+    assert.deepEqual(reply.missing.devices, ["X1/M3"]);
     assert.equal(
       describeMissing(reply, { focus: spec }),
       "its device is inside X1: X1 is shown",
@@ -3191,7 +3191,7 @@ test("layout tab The rest folds like entries by place: openable multi-place and 
   const missingPayload = {
     shown: { devices: ["X1"], nets: ["f1"], points: 1, boxes: 0 },
     missing: {
-      devices: ["X1:M3"],
+      devices: ["X1/M3"],
       nets: ["f2"],
       layer: "m1",
       cells: [],
@@ -3200,11 +3200,11 @@ test("layout tab The rest folds like entries by place: openable multi-place and 
     },
   };
   const expectedMissing =
-    "their device (X1:M3) is inside X1: X1 is shown; net f2 can't be highlighted on layer m1; 1 point lies outside the layout";
+    "their device (X1/M3) is inside X1: X1 is shown; net f2 can't be highlighted on layer m1; 1 point lies outside the layout";
   assert.equal(
     describeMissing(missingPayload, {
       folded: true,
-      focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
+      focus: { devices: ["X1/M3"], nets: ["f1", "f2"], layer: "m1" },
     }),
     expectedMissing,
   );
@@ -3212,7 +3212,7 @@ test("layout tab The rest folds like entries by place: openable multi-place and 
     describeMissing(missingPayload, {
       folded: false,
       count: 2,
-      focus: { devices: ["X1:M3"], nets: ["f1", "f2"], layer: "m1" },
+      focus: { devices: ["X1/M3"], nets: ["f1", "f2"], layer: "m1" },
     }),
     expectedMissing,
   );

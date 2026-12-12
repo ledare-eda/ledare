@@ -470,7 +470,7 @@ fn the_stated_devices_where_each_is_placed() {
     let found = stated(&package, "top").unwrap();
     let mut items: Vec<&str> = found.iter().map(String::as_str).collect();
     items.sort();
-    assert_eq!(items, vec!["M3", "X1:M1", "X2:M1"]);
+    assert_eq!(items, vec!["M3", "X1/M1", "X2/M1"]);
     let cycle = Package {
         top: "top".to_string(),
         modules: vec![
@@ -789,7 +789,7 @@ fn a_hierarchy_levels_deep_is_refused() {
     // refused alike.
     let found = stated(&chain(LEVELS - 1), "m0").unwrap();
     assert_eq!(found.len(), 1);
-    assert!(found.iter().next().unwrap().ends_with(":M1"));
+    assert!(found.iter().next().unwrap().ends_with("/M1"));
     assert_eq!(stated(&chain(LEVELS), "m0"), Err(Raised::recursion()));
     assert_eq!(stated(&chain(1200), "m0"), Err(Raised::recursion()));
 }
@@ -1414,8 +1414,8 @@ fn a_nested_childs_device_is_named_by_its_path() {
             ..Placing::default()
         },
     ));
-    assert_eq!(device.device, "X1/X3:M1");
-    assert_eq!(device.drain.item, "X1/X3:M1: V_DS");
+    assert_eq!(device.device, "X1/X3/M1");
+    assert_eq!(device.drain.item, "X1/X3/M1: V_DS");
     assert!(device.drain.over);
 }
 
@@ -1647,11 +1647,11 @@ fn a_childs_statement_is_its_own_where_it_is_placed() {
         &Placing {
             flat: "XX1.M1",
             instances: &["X1"],
-            aging_critical: &["X1:M1"],
+            aging_critical: &["X1/M1"],
             ..Placing::default()
         },
     ));
-    assert_eq!(device.aging_critical.item, "X1:M1: aging-critical");
+    assert_eq!(device.aging_critical.item, "X1/M1: aging-critical");
     assert!(device.aging_critical.over);
 }
 
@@ -1813,9 +1813,9 @@ fn child_holder_local_device_and_aging_critical_origin() {
                 module: "mid".to_string(),
                 ..Default::default()
             }],
-            // Parent adds aging-critical on M0, on child's X1/X3:M2, and also
-            // re-declares X1/X3:M3 which the child already stated.
-            intents: vec![critical("M0"), critical("X1/X3:M2"), critical("X1/X3:M3")],
+            // Parent adds aging-critical on M0, on child's X1/X3/M2, and also
+            // re-declares X1/X3/M3 which the child already stated.
+            intents: vec![critical("M0"), critical("X1/X3/M2"), critical("X1/X3/M3")],
             ..Default::default()
         }))),
         ..Default::default()
@@ -1827,13 +1827,13 @@ fn child_holder_local_device_and_aging_critical_origin() {
     };
     let (all, from_child) = stated_with_origin(&package, "top").expect("stated_with_origin");
     assert!(all.contains("M0"));
-    assert!(all.contains("X1/X3:M1"));
-    assert!(all.contains("X1/X3:M2"));
-    assert!(all.contains("X1/X3:M3"));
+    assert!(all.contains("X1/X3/M1"));
+    assert!(all.contains("X1/X3/M2"));
+    assert!(all.contains("X1/X3/M3"));
     assert!(!from_child.contains("M0"));
-    assert!(from_child.contains("X1/X3:M1"));
-    assert!(!from_child.contains("X1/X3:M2"));
-    assert!(from_child.contains("X1/X3:M3"));
+    assert!(from_child.contains("X1/X3/M1"));
+    assert!(!from_child.contains("X1/X3/M2"));
+    assert!(from_child.contains("X1/X3/M3"));
 
     let pdk = descriptor("gf180mcuD");
     let config: HotCarriersConfig = read("GF180MCUD_CONFIG");
@@ -1947,28 +1947,28 @@ fn child_holder_local_device_and_aging_critical_origin() {
     assert!(m0.aging_critical.is_set());
     assert!(!m0.aging_critical_from_child);
 
-    let m1 = by_name["X1/X3:M1"];
+    let m1 = by_name["X1/X3/M1"];
     assert_eq!(m1.instance, "X1");
     assert_eq!(m1.field, "stage");
     assert_eq!(m1.child, "//t:mid_block");
-    assert_eq!(m1.local_device, "X3:M1");
+    assert_eq!(m1.local_device, "X3/M1");
     assert!(m1.aging_critical.is_set());
     assert!(m1.aging_critical_from_child);
 
-    let m2 = by_name["X1/X3:M2"];
+    let m2 = by_name["X1/X3/M2"];
     assert_eq!(m2.instance, "X1");
     assert_eq!(m2.field, "stage");
     assert_eq!(m2.child, "//t:mid_block");
-    assert_eq!(m2.local_device, "X3:M2");
+    assert_eq!(m2.local_device, "X3/M2");
     assert!(m2.aging_critical.is_set());
     assert!(!m2.aging_critical_from_child);
 
     // M3 is declared aging-critical in BOTH parent and child -> from_child is true.
-    let m3 = by_name["X1/X3:M3"];
+    let m3 = by_name["X1/X3/M3"];
     assert_eq!(m3.instance, "X1");
     assert_eq!(m3.field, "stage");
     assert_eq!(m3.child, "//t:mid_block");
-    assert_eq!(m3.local_device, "X3:M3");
+    assert_eq!(m3.local_device, "X3/M3");
     assert!(m3.aging_critical.is_set());
     assert!(m3.aging_critical_from_child);
 }

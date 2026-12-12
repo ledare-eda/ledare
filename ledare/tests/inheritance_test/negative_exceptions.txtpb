@@ -95,9 +95,9 @@ guideline_decline {
 guideline_decline {
   check: "well_bias"
   target: "wb_parent_restates_child"
-  why: "deliberately restates wb_child's internal X1:MP_INT alongside parent's X1:MP_PORT"
-  item { name: "X1:MP_INT" }
-  item { name: "X1:MP_PORT" }
+  why: "deliberately restates wb_child's internal X1/MP_INT alongside parent's X1/MP_PORT"
+  item { name: "X1/MP_INT" }
+  item { name: "X1/MP_PORT" }
 }
 
 estimate_decline {
@@ -122,8 +122,8 @@ guideline_decline {
   check: "well_bias"
   pdk: "sky130A"
   target: "wb_parent_of_declined"
-  why: "parent lists only its own X1:MP_PORT while child declined estimated_well_bias"
-  item { name: "X1:MP_PORT" }
+  why: "parent lists only its own X1/MP_PORT while child declined estimated_well_bias"
+  item { name: "X1/MP_PORT" }
 }
 
 guideline_decline {
@@ -141,7 +141,7 @@ guideline_decline {
   target: "tc_parent_restates"
   why: "deliberately restates mirrored X2's inherited n-well beside joined MP_TOP well"
   item { name: "n-well of MP_TOP" at_most: 2.0 }
-  item { name: "n-well of X2:MP1" at_most: 2.0 }
+  item { name: "n-well of X2/MP1" at_most: 2.0 }
 }
 
 guideline_decline {
@@ -198,8 +198,8 @@ guideline_decline {
   check: "routing_over_resistors"
   pdk: "sky130A"
   target: "rr_parent_restates"
-  why: "deliberately restates inherited X1:R1"
-  item { name: "X1:R1" }
+  why: "deliberately restates inherited X1/R1"
+  item { name: "X1/R1" }
 }
 
 guideline_decline {

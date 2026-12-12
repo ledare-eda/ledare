@@ -102,7 +102,7 @@ message HotCarrierOwnFigure {
 // A MOSFET at its class's least length.
 message HotCarrierDevice {
   // As an item names it, "M3", a placed block's by its instances' path,
-  // "X1:M3".
+  // "X1/M3".
   string device = 1;
   string device_class = 2;
   // "nmos" or "pmos".
@@ -132,7 +132,7 @@ message HotCarrierDevice {
   // For a MOSFET inside a placed child: the direct level-1 instance that
   // holds it, its declared child field name (`PoolReadings.child_fields`),
   // its child target (`PoolReadings.children`), the device path in
-  // `instance`'s own terms (e.g. "X1/X3:M3" -> "X3:M3"), and whether its
+  // `instance`'s own terms (e.g. "X1/X3/M3" -> "X3/M3"), and whether its
   // `AgingCritical` intent was stated inside `instance` (or its descendants)
   // rather than added solely by the parent. Empty / false for top-cell
   // MOSFETs.

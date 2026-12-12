@@ -96,7 +96,7 @@ fn a_drawn_dummy_is_named_by_the_item_and_is_no_device() {
     let drawn: HashSet<String> = ["MD1".to_owned()].into();
     let found = findings_of(&on("s", &u_shape()), &fingers, &drawn, &rule());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].item, "M1/MD1");
+    assert_eq!(found[0].item, "M1+MD1");
     assert_eq!(found[0].devices, vec!["M1".to_owned()]);
     // Of drawn dummies alone: the item, the floor, and no device.
     let alone = [("MD1".to_owned(), rect(1000, 500, 3000, 1000))];

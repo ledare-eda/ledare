@@ -199,8 +199,8 @@ fn group_and_rule(item: &str) -> Option<(String, &str)> {
 
 /// Each entry that accepts an item of the report, its name as the block
 /// lists it and its bound, by the item's name in the report: a
-/// parasitic's, a group's rule's, "M1/M2: same coupling", or a group's
-/// drops', "M1/M2".
+/// parasitic's, a group's rule's, "M1+M2: same coupling", or a group's
+/// drops', "M1+M2".
 #[derive(Default)]
 struct Bounds {
     named: HashMap<String, (String, Option<f64>)>,
@@ -402,7 +402,7 @@ fn member_item(
 }
 
 /// The name of a group's rule's items: of the symmetry line, the group and
-/// the rule, "M1/M2: same coupling", as `symmetry` lists it; of the drops',
+/// the rule, "M1+M2: same coupling", as `symmetry` lists it; of the drops',
 /// the group, as `drops` lists it.
 fn rule_name(group: &GroupParasitics, rule: &ParasiticRule, drops: bool) -> String {
     if drops {
@@ -736,7 +736,7 @@ fn symmetry_line(
 
 /// The groups of each rule but the drops, by rule in the order that they
 /// first come, each rule by its label, "the equal coupling per unit of
-/// `M1/M2`", each group as code, once for each time it asks.
+/// `M1+M2`", each group as code, once for each time it asks.
 fn rules_of<'a>(groups: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
     let mut rules: Vec<(&str, Vec<String>)> = Vec::new();
     for (group, rule) in groups {
@@ -933,7 +933,7 @@ fn same(a: f64, b: f64) -> bool {
 
 /// The group that an item of a group's names, by its role: a group's own
 /// item and a rule's or a comparison's of the drops, the item itself; a
-/// rule's or a comparison's of the symmetry line, "M1/M2: same coupling",
+/// rule's or a comparison's of the symmetry line, "M1+M2: same coupling",
 /// less ": " and its rule, `quantity`, whatever words the rule is; None of
 /// a mirror image's or of a role that isn't the lines'.
 fn group_of(item: &Item, drops: bool) -> Option<&str> {
@@ -1136,9 +1136,9 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
 }
 
 /// Whether a group's or a rule's item is placed by its group's members
-/// alone: one place, of devices that the group's name joins by "/", as the
+/// alone: one place, of devices that the group's name joins by "+", as the
 /// report names a group of its members (`GroupParasitics.members`), none of
-/// them empty. The name doesn't tell a member's own "/" from the joins, so
+/// them empty. The name doesn't tell a member's own "+" from the joins, so
 /// a member named so passes as two.
 fn placed_by_members(item: &Item, drops: bool) -> bool {
     let Some(group) = group_of(item, drops) else {
@@ -1147,7 +1147,7 @@ fn placed_by_members(item: &Item, drops: bool) -> bool {
     match item.places.as_slice() {
         [place] => {
             !place.devices.iter().any(String::is_empty)
-                && place.devices.join("/") == group
+                && circuit_references::group(&place.devices) == group
                 && *place
                     == Place {
                         devices: place.devices.clone(),
@@ -1158,38 +1158,37 @@ fn placed_by_members(item: &Item, drops: bool) -> bool {
     }
 }
 
-/// The names in the flat netlist's words, as the report's quantities give
-/// them, that a place's net or device `name` may be: itself, and of a
-/// placed block, "X1/X3:mid", "XX1.XX3.mid", as the check names it. A name
-/// of the top module that holds a ":" is its own, so both are tried.
-fn flat_forms(name: &str) -> Vec<String> {
-    let mut forms = vec![name.to_string()];
-    if let Some((path, leaf)) = name.rsplit_once(':') {
-        let prefix: String = path.split('/').map(|i| format!("X{i}.")).collect();
-        forms.push(format!("{prefix}{leaf}"));
+/// The devices that a terminal's words name, as the check words it: none
+/// of "the pin", and each of "M1.d or M2.d", read as references,
+/// "X1/X3/M1a.d" as the device "X1/X3/M1a"; None of words that aren't a
+/// device's pin.
+fn terminal_devices(words: &str) -> Option<Vec<String>> {
+    if words == "the pin" {
+        return Some(Vec::new());
     }
-    forms
-}
-
-/// Whether `name`, a place's, is what the words `words` name.
-fn names(name: &str, words: &str) -> bool {
-    flat_forms(name).iter().any(|form| form == words)
+    words
+        .split(" or ")
+        .map(|one| match circuit_references::Reference::parse(one) {
+            Ok((path, circuit_references::Leaf::Pin(pin))) => Some(circuit_references::join(
+                path.iter().copied().chain([pin.part]),
+            )),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether the words of a parasitic, as the check words it, are of
-/// `place`'s nets and devices: a capacitance's words of its nets, one or
-/// two, in order, and no device; a resistance's of its one net, and of the
-/// devices of its two terminals, in order, each once, those that a terminal
-/// joins by "+" each, the pin's none. Where a name holds " and ", the words
-/// don't tell its terminals apart, and each device need only be among them.
+/// `place`'s nets and devices, each by its name in the circuit
+/// (`FlatMirror.net_names`, `device_names`): a capacitance's words of its
+/// nets, one or two, in order, and no device; a resistance's of its one
+/// net, and of the devices of its two terminals, in order, each once, each
+/// that a terminal's card may be ("M1.d or M2.d"), the pin's none.
 fn words_of(words: &str, place: &Place) -> bool {
     if let Some(rest) = words.strip_prefix("capacitance between ") {
         return place.devices.is_empty()
             && match place.nets.as_slice() {
-                [net] => names(net, rest),
-                [a, b] => flat_forms(a)
-                    .iter()
-                    .any(|a| flat_forms(b).iter().any(|b| format!("{a} and {b}") == rest)),
+                [net] => net == rest,
+                [a, b] => format!("{a} and {b}") == rest,
                 _ => false,
             };
     }
@@ -1199,37 +1198,27 @@ fn words_of(words: &str, place: &Place) -> bool {
     let [net] = place.nets.as_slice() else {
         return false;
     };
-    let Some(terminals) = flat_forms(net).into_iter().find_map(|form| {
-        rest.strip_prefix(form.as_str())
-            .and_then(|r| r.strip_prefix(" between "))
-            .map(str::to_string)
-    }) else {
+    let Some(terminals) = rest
+        .strip_prefix(net.as_str())
+        .and_then(|r| r.strip_prefix(" between "))
+    else {
         return false;
     };
-    if let [a, b] = terminals.split(" and ").collect::<Vec<_>>()[..] {
-        let mut named: Vec<&str> = Vec::new();
-        for terminal in [a, b] {
-            if terminal == "the pin" {
-                continue;
-            }
-            let Some((devices, _label)) = terminal.rsplit_once('.') else {
-                return false;
-            };
-            for device in devices.split('+') {
-                if !named.contains(&device) {
-                    named.push(device);
-                }
+    let [a, b] = terminals.split(" and ").collect::<Vec<_>>()[..] else {
+        return false;
+    };
+    let mut named: Vec<String> = Vec::new();
+    for terminal in [a, b] {
+        let Some(devices) = terminal_devices(terminal) else {
+            return false;
+        };
+        for device in devices {
+            if !named.contains(&device) {
+                named.push(device);
             }
         }
-        named.len() == place.devices.len()
-            && named.iter().zip(&place.devices).all(|(w, d)| names(d, w))
-    } else {
-        place.devices.iter().all(|d| {
-            flat_forms(d)
-                .iter()
-                .any(|form| terminals.contains(&format!("{form}.")))
-        })
     }
+    named == place.devices
 }
 
 /// The words of a mismatch of paths that number differently, less their

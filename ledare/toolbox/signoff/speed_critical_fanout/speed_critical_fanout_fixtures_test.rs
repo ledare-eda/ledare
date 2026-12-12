@@ -141,7 +141,7 @@ fn only_a_gate_on_the_net_is_its_fanout() {
 fn a_placed_blocks_gates_count_through_its_port() {
     let middle = of("middle");
     assert_eq!(middle.len(), 1);
-    assert_eq!(middle[0].devices[..3], ["M1", "X1:M1", "X1:M2"]);
+    assert_eq!(middle[0].devices[..3], ["M1", "X1/M1", "X1/M2"]);
     assert_eq!(middle[0].devices.len(), 11);
     assert_eq!(
         fanout("parent", &figure()),
@@ -153,8 +153,8 @@ fn a_placed_blocks_gates_count_through_its_port() {
         .into_iter()
         .map(|n| (n.item, n.devices))
         .collect();
-    assert!(nets["ck"].iter().any(|d| d == "X3:M1"));
-    assert!(nets["ck"].iter().any(|d| d == "X3/X2:M5"));
+    assert!(nets["ck"].iter().any(|d| d == "X3/M1"));
+    assert!(nets["ck"].iter().any(|d| d == "X3/X2/M5"));
     // The child's stated clock is the parent's ck, which its port carries
     // out: each finding is of the block's net, and of every device that
     // its fanout counts.

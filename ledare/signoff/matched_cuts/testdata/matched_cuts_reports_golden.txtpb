@@ -4388,7 +4388,7 @@ reports {
     pdk: "gf180mcuD"
     findings {
       hazard: "matched_cuts"
-      item: "X1:M1: via1"
+      item: "X1/M1: via1"
       x_um: -1.08
       y_um: 1.25
       value: 0.025
@@ -4400,9 +4400,9 @@ reports {
       context: "m2 reaches 0.025 um past a via1 on its narrowest side"
       at_least: true
       may_equal: true
-      devices: "X1:M1"
+      devices: "X1/M1"
       parts {
-        local_item: "X1:M1: via1"
+        local_item: "X1/M1: via1"
         matched_cut {
           cut_layer: "via1"
           conductor: "m1"
@@ -4417,7 +4417,7 @@ reports {
         }
       }
       parts {
-        local_item: "X1:M1: via1"
+        local_item: "X1/M1: via1"
         matched_cut {
           cut_layer: "via1"
           conductor: "m2"
@@ -4434,7 +4434,7 @@ reports {
     }
     checked: "matched_cuts"
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -1190
@@ -4446,7 +4446,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -1190
@@ -4458,7 +4458,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -110
@@ -4470,7 +4470,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -110
@@ -4482,7 +4482,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -650
@@ -4494,7 +4494,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "CO.6iii"
       cut {
         x0: -650
@@ -4506,7 +4506,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "V1.3iii"
       cut {
         x0: -1210
@@ -4518,7 +4518,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M1"
+      device: "X1/M1"
       output: "V1.4iii"
       cut {
         x0: -1210
@@ -4530,7 +4530,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M2"
+      device: "X1/M2"
       output: "CO.6iii"
       cut {
         x0: 970
@@ -4542,7 +4542,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M2"
+      device: "X1/M2"
       output: "CO.6iii"
       cut {
         x0: 970
@@ -4554,7 +4554,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M2"
+      device: "X1/M2"
       output: "CO.6iii"
       cut {
         x0: 430
@@ -4566,7 +4566,7 @@ reports {
       required_nm: 120
     }
     matched_cut_guidelines {
-      device: "X1:M2"
+      device: "X1/M2"
       output: "CO.6iii"
       cut {
         x0: 430
@@ -6601,8 +6601,8 @@ reports {
     checked: "matched_cuts"
     stated_matched_cuts {
       path: "X1"
-      devices: "X1:M1"
-      devices: "X1:M2"
+      devices: "X1/M1"
+      devices: "X1/M2"
       cuts: 13
       why: "a child\'s"
       instance: "X1"
@@ -6611,8 +6611,8 @@ reports {
     }
     stated_matched_cuts {
       path: "X2"
-      devices: "X2:M1"
-      devices: "X2:M2"
+      devices: "X2/M1"
+      devices: "X2/M2"
       cuts: 13
       why: "a child\'s"
       instance: "X2"

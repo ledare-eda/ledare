@@ -247,8 +247,8 @@ fn a_size_s_reasons() {
         "MD3's drain holds one mcon at its width: widen it for a second"
     );
     assert_eq!(
-        reason("X1:MD3", "source"),
-        "X1:MD3's source holds one mcon at its width: widen it for a second"
+        reason("X1/MD3", "source"),
+        "X1/MD3's source holds one mcon at its width: widen it for a second"
     );
     assert_eq!(
         reason("", "dummy"),

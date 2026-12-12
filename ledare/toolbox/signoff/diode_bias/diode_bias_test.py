@@ -307,10 +307,10 @@ class ChildTest(unittest.TestCase):
         self.assertEqual(report.diodes, 4)
         self.assertEqual(
             [(f.item, f.over) for f in report.findings],
-            [("X1:D1", False), ("X1:D2", False), ("X2:D1", False), ("X2:D2", True)],
+            [("X1/D1", False), ("X1/D2", False), ("X2/D1", False), ("X2/D2", True)],
         )
         (problem,) = _judge(report)
-        self.assertTrue(problem.startswith("X2:D2 is forward-biased"), problem)
+        self.assertTrue(problem.startswith("X2/D2 is forward-biased"), problem)
 
 
 class DeclineTest(unittest.TestCase):

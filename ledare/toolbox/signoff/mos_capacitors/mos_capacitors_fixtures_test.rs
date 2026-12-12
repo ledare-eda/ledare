@@ -157,14 +157,14 @@ fn a_placed_blocks_capacitors_count_where_it_is_placed() {
         .into_iter()
         .map(|c| c.device)
         .collect();
-    assert_eq!(devices, ["X1:M1", "X2:M1", "X2:M2"]);
+    assert_eq!(devices, ["X1/M1", "X2/M1", "X2/M2"]);
     assert!(close(total("placed", &figure()), 97.0));
     let found = found("placed", &figure());
     assert_eq!(found.len(), 1);
     // Of the two as large, the first by name.
     assert_eq!(
         found[0].context,
-        "3 MOSFETs wired as capacitors, the largest X1:M1, 36 um^2"
+        "3 MOSFETs wired as capacitors, the largest X1/M1, 36 um^2"
     );
 }
 
@@ -210,7 +210,7 @@ fn a_cells_dummies_count_where_they_make_a_capacitor() {
         .into_iter()
         .map(|c| c.device)
         .collect();
-    assert_eq!(devices, ["X1:M1", "X1:dummy1"]);
+    assert_eq!(devices, ["X1/M1", "X1/dummy1"]);
     assert_eq!(held(&parent, &dummies), Ok(2));
     let found = findings(&parent, &figure(), &dummies).expect("the findings");
     assert_eq!(found.len(), 1);

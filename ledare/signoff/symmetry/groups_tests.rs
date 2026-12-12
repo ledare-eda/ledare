@@ -180,7 +180,7 @@ fn names_and_grades_are_python_s() {
         .iter()
         .map(|m| m.to_string())
         .collect();
-    assert_eq!(group_name(&members), "M007/M7/M9/M10/Ma2/Mb");
+    assert_eq!(group_name(&members), "M007+M7+M9+M10+Ma2+Mb");
     // Its members in that order, as the report gives them
     // (`GroupParasitics.members`).
     assert_eq!(in_order(&members), ["M007", "M7", "M9", "M10", "Ma2", "Mb"]);
@@ -193,17 +193,17 @@ fn names_and_grades_are_python_s() {
     let ones = long("M", 4301, '1');
     assert_eq!(
         group_name(&[ones.clone(), "M2".into(), zeros.clone()]),
-        format!("{zeros}/M2/{ones}")
+        format!("{zeros}+M2+{ones}")
     );
     assert_eq!(
         group_name(&["M2".into(), "M1\u{b2}2".into()]),
-        "M1\u{b2}2/M2"
+        "M1\u{b2}2+M2"
     );
     assert_eq!(
         group_name(&["M\u{663}".into(), "M2".into(), "M\u{b9}\u{b2}".into()]),
-        "M2/M\u{b9}\u{b2}/M\u{663}"
+        "M2+M\u{b9}\u{b2}+M\u{663}"
     );
-    assert_eq!(group_name(&["M\u{663}".into(), "M9".into()]), "M9/M\u{663}");
+    assert_eq!(group_name(&["M\u{663}".into(), "M9".into()]), "M9+M\u{663}");
     for (properties, grade) in [
         (vec![], "custom"),
         (vec![1, 2, 3, 16, 18], "minimal"),
@@ -358,7 +358,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     // the pairs, which compare the drains' capacitances to it.
     assert_eq!(
         (found[0].group.as_str(), found[0].level.as_str()),
-        ("M1/M2", "custom")
+        ("M1+M2", "custom")
     );
     assert_eq!(found[0].rules.len(), 2);
     assert_eq!(found[0].rules[0], RuleComparison::unchecked(DROPS, NO_SPEC));

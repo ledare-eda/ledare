@@ -33,7 +33,7 @@
 //! device's finger width times its length, fingers and multiplier, summed,
 //! against the figure, which it must not exceed; its `context` names how many
 //! there are and the largest, "3 MOSFETs wired as capacitors, the largest
-//! X1:M2, 36 um^2", and its `devices` each of them that the circuit has, in
+//! X1/M2, 36 um^2", and its `devices` each of them that the circuit has, in
 //! the order of their names, so that the sign-off view can show them: not a
 //! dummy that a cell draws, which no view of the circuit's devices names. A
 //! circuit without one has no finding. The answer says

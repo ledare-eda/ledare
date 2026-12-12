@@ -154,7 +154,7 @@ reports {
     conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
     states: "midway"
     findings {
-      item: "X1:D1"
+      item: "X1/D1"
       device_class: "ndiode"
       junction: "core: nmos"
       volts: -1.4849999999999999
@@ -165,7 +165,7 @@ reports {
       estimate: "estimated_forward_bias"
     }
     findings {
-      item: "X1:D2"
+      item: "X1/D2"
       device_class: "pdiode"
       junction: "core: pmos"
       volts: -1.4849999999999999
@@ -176,7 +176,7 @@ reports {
       estimate: "estimated_forward_bias"
     }
     findings {
-      item: "X2:D1"
+      item: "X2/D1"
       device_class: "ndiode"
       junction: "core: nmos"
       volts: -3.3699999999999997
@@ -187,7 +187,7 @@ reports {
       estimate: "estimated_forward_bias"
     }
     findings {
-      item: "X2:D2"
+      item: "X2/D2"
       device_class: "pdiode"
       junction: "core: pmos"
       volts: 0.40000000000000036

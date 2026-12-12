@@ -716,7 +716,7 @@ fn list_controls_order_title_and_omissions() {
         cell: "toy".to_string(),
         pdk: "sky130A".to_string(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".to_string(),
+            name: "M1+M2".to_string(),
             members: vec!["M1".to_string(), "M2".to_string()],
             level: "precise".to_string(),
             rules: vec![MatchingRule {
@@ -1225,7 +1225,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
         cell: "toy".to_string(),
         pdk: "sky130A".to_string(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".to_string(),
+            name: "M1+M2".to_string(),
             members: vec!["M1".to_string(), "M2".to_string()],
             level: "precise".to_string(),
             rules: vec![
@@ -1246,7 +1246,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
     });
     let mut entries = Dict::new();
     entries.set(
-        "M1/M2: same_well",
+        "M1+M2: same_well",
         Entry {
             why: "split wells by design".to_string(),
             at_most: None,
@@ -1297,7 +1297,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
         cell: "toy".to_string(),
         pdk: "gf180mcuD".to_string(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".to_string(),
+            name: "M1+M2".to_string(),
             members: vec!["M1".to_string(), "M2".to_string()],
             level: "precise".to_string(),
             rules: vec![MatchingRule {
@@ -1311,7 +1311,7 @@ fn list_guideline_matching_rules_drives_matching_split() {
     });
     let mut gf_entries = Dict::new();
     gf_entries.set(
-        "M1/M2: same_well",
+        "M1+M2: same_well",
         Entry {
             why: "rule violation accepted".to_string(),
             at_most: None,
@@ -1797,7 +1797,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
 
     let child_m_rule = wb_finding("M_RULE", "int_r", wb_part("", "", "", "M_RULE", "int_r"));
     let parent_x1_rule = wb_finding(
-        "X1:M_RULE",
+        "X1/M_RULE",
         "X1/int_r",
         wb_part("X1", "c", "//blocks/child:child", "M_RULE", "int_r"),
     );
@@ -1806,7 +1806,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
     // 1. Guideline check with rule-basis inherited item alone -> Not OK!
     let (line1, table1) = run_case(
         CheckBasis::CHECK_BASIS_GUIDELINE,
-        &[("X1:M_RULE", CheckBasis::CHECK_BASIS_RULE)],
+        &[("X1/M_RULE", CheckBasis::CHECK_BASIS_RULE)],
         vec![child_m_rule.clone()],
         vec![parent_x1_rule.clone()],
     );
@@ -1820,7 +1820,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
     //    with BOTH Failure and Inherited sentences!
     let (line2, _) = run_case(
         CheckBasis::CHECK_BASIS_GUIDELINE,
-        &[("X1:M_RULE", CheckBasis::CHECK_BASIS_RULE)],
+        &[("X1/M_RULE", CheckBasis::CHECK_BASIS_RULE)],
         vec![child_m_rule.clone()],
         vec![parent_x1_rule.clone(), own_guideline.clone()],
     );
@@ -1842,13 +1842,13 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
     // 3. Rule check with guideline-basis inherited item alone -> Not followed!
     let child_m_guide = wb_finding("M_GUIDE", "int_g", wb_part("", "", "", "M_GUIDE", "int_g"));
     let parent_x1_guide = wb_finding(
-        "X1:M_GUIDE",
+        "X1/M_GUIDE",
         "X1/int_g",
         wb_part("X1", "c", "//blocks/child:child", "M_GUIDE", "int_g"),
     );
     let (line3, _) = run_case(
         CheckBasis::CHECK_BASIS_RULE,
-        &[("X1:M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
+        &[("X1/M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
         vec![child_m_guide.clone()],
         vec![parent_x1_guide.clone()],
     );
@@ -1858,7 +1858,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
     // 4. Rule check with rule-basis inherited item + guideline-basis inherited item -> Not OK!
     let (line4, _) = run_case(
         CheckBasis::CHECK_BASIS_RULE,
-        &[("X1:M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
+        &[("X1/M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
         vec![child_m_rule, child_m_guide],
         vec![parent_x1_rule, parent_x1_guide],
     );
@@ -2065,7 +2065,7 @@ fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() 
         }],
         findings: vec![SignoffFinding {
             hazard: "tap_contacts".into(),
-            item: "n-well of X1:MP1".into(),
+            item: "n-well of X1/MP1".into(),
             value: 2.5,
             limit: 3.0,
             ratio: 3.0 / 2.5,
@@ -2454,8 +2454,8 @@ fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table(
         states: vec!["dc".into()],
         conditions: "tt, 125 C".into(),
         terminals: vec![VoltageFinding {
-            item: "X1:MN: V_DS".into(),
-            device: "X1:MN".into(),
+            item: "X1/MN: V_DS".into(),
+            device: "X1/MN".into(),
             kind: "nmos".into(),
             device_class: "core".into(),
             quantity: "V_DS".into(),
@@ -2488,7 +2488,7 @@ fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table(
         states: vec!["dc".into()],
         conditions: "tt, 125 C".into(),
         devices: vec![HotCarrierDevice {
-            device: "X1:MN".into(),
+            device: "X1/MN".into(),
             device_class: "core".into(),
             kind: "nmos".into(),
             instance: "X1".into(),
@@ -2496,7 +2496,7 @@ fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table(
             child: "//blocks/child:child".into(),
             local_device: "MN".into(),
             drain: MessageField::some(HotCarrierFinding {
-                item: "X1:MN: V_DS".into(),
+                item: "X1/MN: V_DS".into(),
                 value: 3.65,
                 limit: 1.815,
                 ratio: 3.65 / 1.815,
@@ -2519,7 +2519,7 @@ fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table(
         states: vec!["dc".into()],
         conditions: "tt, 125 C".into(),
         resistors: vec![ResistorCurrentFinding {
-            item: "X1:R1".into(),
+            item: "X1/R1".into(),
             device_class: "poly".into(),
             width_um: 1.0,
             ma_per_um: 0.65,
@@ -3403,7 +3403,7 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             device: if inst.is_empty() {
                 "MN".into()
             } else {
-                format!("{inst}:MN")
+                format!("{inst}/MN")
             },
             kind: "nmos".into(),
             device_class: "core".into(),
@@ -3462,7 +3462,7 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             conditions: "tt, 125 C".into(),
             activities: vec!["cycling".into()],
             transients: vec![make_tr(
-                "X1:MN: V_GS",
+                "X1/MN: V_GS",
                 "X1",
                 "MN: V_GS",
                 3.9,
@@ -3542,11 +3542,11 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
         }
 
         // Round-2: add a residual over-limit DC `V_GS` finding on the SAME item
-        // (`X1:MN: V_GS`, 3.7 V, caused by `dc_node`) alongside the higher
+        // (`X1/MN: V_GS`, 3.7 V, caused by `dc_node`) alongside the higher
         // inherited transient `V_GS` (3.9 V, caused by `out`).
         let dc_finding = VoltageFinding {
-            item: "X1:MN: V_GS".into(),
-            device: "X1:MN".into(),
+            item: "X1/MN: V_GS".into(),
+            device: "X1/MN".into(),
             kind: "nmos".into(),
             device_class: "core".into(),
             quantity: "V_GS".into(),
@@ -3641,7 +3641,7 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
 
         // Case 2: omitting `"dc_node: overshoot"` leaves DC unaccepted on `Gate and channel`
         // (without spilling `"out: overshoot"` there), while `Transients` fails ONLY for
-        // stale `"out: overshoot"` (without spilling DC's unaccepted `"X1:MN: V_GS"` failure).
+        // stale `"out: overshoot"` (without spilling DC's unaccepted `"X1/MN: V_GS"` failure).
         let mut only_stale = Dict::new();
         only_stale.set(
             "out: overshoot",
@@ -3662,7 +3662,7 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             gate_split
                 .sentences
                 .iter()
-                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1:MN: V_GS")),
+                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1/MN: V_GS")),
             "expected unaccepted DC failure on gate and channel: {}",
             gate_split.result
         );
@@ -3689,12 +3689,12 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             !tr_split
                 .sentences
                 .iter()
-                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1:MN: V_GS")),
-            "transients row must not receive DC's unaccepted X1:MN: V_GS failure: {}",
+                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1/MN: V_GS")),
+            "transients row must not receive DC's unaccepted X1/MN: V_GS failure: {}",
             tr_split.result
         );
 
-        // Round-3: passing DC `X1:MN: V_GS` (3.629 V < 3.63 V, `over == false`)
+        // Round-3: passing DC `X1/MN: V_GS` (3.629 V < 3.63 V, `over == false`)
         // with a larger cause excursion on `dc_node` alongside an inherited
         // over-limit transient (3.635 V failing duty, cause `out`): `coverage(&held)`
         // selects `dc_node` to cover the inherited transient, so stale
@@ -3707,8 +3707,8 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             .expect("parent voltages");
         pv.supply_v = 3.3;
         pv.terminals = vec![VoltageFinding {
-            item: "X1:MN: V_GS".into(),
-            device: "X1:MN".into(),
+            item: "X1/MN: V_GS".into(),
+            device: "X1/MN".into(),
             kind: "nmos".into(),
             device_class: "core".into(),
             quantity: "V_GS".into(),
@@ -3733,7 +3733,7 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             local_item: "MN: V_GS".into(),
             ..Default::default()
         }];
-        let mut tr_duty = make_tr("X1:MN: V_GS", "X1", "MN: V_GS", 3.635, 0.02, "out", "mid");
+        let mut tr_duty = make_tr("X1/MN: V_GS", "X1", "MN: V_GS", 3.635, 0.02, "out", "mid");
         tr_duty.time_s = Some(5e-9);
         tr_duty.causes[0].volts = 3.635;
         tr_duty.causes[0].beyond_v = 0.2;

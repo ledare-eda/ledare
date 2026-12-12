@@ -1962,11 +1962,11 @@ test("host-driven focus API at 728px compact width handles nets, devices, instan
   assert.equal(colors.has("#facc15"), true, "focused net outlined in gold");
   assert.equal(colors.has("#93c5fd"), true, "mirror mate net outlined in blue");
 
-  // 2. Devices focus + instance path fallback (`X1:M3` -> lights up `X1`, reports `X1:M3` missing).
+  // 2. Devices focus + instance path fallback (`X1/M3` -> lights up `X1`, reports `X1/M3` missing).
   from = view.recording.calls.length;
-  res = plain(api.focus({ devices: ["M1", "X1:M3"] }));
+  res = plain(api.focus({ devices: ["M1", "X1/M3"] }));
   assert.deepEqual(res.shown.devices, ["M1", "X1"]);
-  assert.deepEqual(res.missing.devices, ["X1:M3"]);
+  assert.deepEqual(res.missing.devices, ["X1/M3"]);
   calls = since(view.recording, from);
   assert.equal(hasDimmingVeil(calls), true);
   colors = strokedColors(calls);

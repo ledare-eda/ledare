@@ -130,17 +130,17 @@ fn a_nets_gates_through_the_hierarchy_each_once() {
             Net {
                 item: "X1/b".to_owned(),
                 net: "y".to_owned(),
-                devices: vec!["X1:M2".to_owned()],
+                devices: vec!["X1/M2".to_owned()],
             },
             Net {
                 item: "X2/b".to_owned(),
-                net: "X2:b".to_owned(),
-                devices: vec!["X2:M2".to_owned()],
+                net: "X2/b".to_owned(),
+                devices: vec!["X2/M2".to_owned()],
             },
             Net {
                 item: "clk".to_owned(),
                 net: "clk".to_owned(),
-                devices: ["M1", "M3", "X1:M1", "X2:M1"].map(str::to_owned).to_vec(),
+                devices: ["M1", "M3", "X1/M1", "X2/M1"].map(str::to_owned).to_vec(),
             },
         ]
     );
@@ -152,7 +152,7 @@ fn the_findings_against_the_figure() {
     let found = findings(&block(), &limit(2)).unwrap();
     let clk = found.iter().find(|f| f.item == "clk").unwrap();
     assert_eq!((clk.value, clk.limit, clk.ratio), (4.0, 2.0, 2.0));
-    assert_eq!(clk.context, "M1, M3, X1:M1 and X2:M1");
+    assert_eq!(clk.context, "M1, M3, X1/M1 and X2/M1");
     assert_eq!((clk.unit.as_str(), clk.source.as_str()), ("devices", "src"));
     assert!(clk.guideline);
     // Of the net and each device that it drives, all of them; a placed
@@ -162,7 +162,7 @@ fn the_findings_against_the_figure() {
         (clk.nets.as_slice(), clk.devices.as_slice()),
         (
             &["clk".to_owned()][..],
-            &["M1", "M3", "X1:M1", "X2:M1"].map(str::to_owned)[..]
+            &["M1", "M3", "X1/M1", "X2/M1"].map(str::to_owned)[..]
         )
     );
     let nets: Vec<(&str, &[String])> = found
@@ -173,7 +173,7 @@ fn the_findings_against_the_figure() {
         nets,
         [
             ("X1/b", &["y".to_owned()][..]),
-            ("X2/b", &["X2:b".to_owned()][..]),
+            ("X2/b", &["X2/b".to_owned()][..]),
             ("clk", &["clk".to_owned()][..]),
         ]
     );
@@ -514,7 +514,7 @@ fn provenance_part_child_declared_vs_parent_declared() {
         panic!("expected SpeedCriticalFanout detail");
     };
     assert_eq!((fp.fanout, fp.limit), (4, 2));
-    assert_eq!(fp.devices, ["M0", "X1/X2:M1", "X1/X2:M2", "X1/X2:M10"]);
+    assert_eq!(fp.devices, ["M0", "X1/X2/M1", "X1/X2/M2", "X1/X2/M10"]);
 
     // Child-declared net `X1/X2/c` -> direct holder "X1", holder-frame local_item "X2/c" and devices.
     let p_child = by_item["X1/X2/c"];
@@ -526,5 +526,5 @@ fn provenance_part_child_declared_vs_parent_declared() {
         panic!("expected SpeedCriticalFanout detail");
     };
     assert_eq!((fc.fanout, fc.limit), (3, 2));
-    assert_eq!(fc.devices, ["X2:M1", "X2:M2", "X2:M10"]);
+    assert_eq!(fc.devices, ["X2/M1", "X2/M2", "X2/M10"]);
 }

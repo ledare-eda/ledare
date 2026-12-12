@@ -337,7 +337,7 @@ fn a_count_in_a_directory_of_any_name() {
             "matching",
             r#"cell: "pair"
 groups {
-  name: "M1/M2"
+  name: "M1+M2"
   rules {
     rule: "end_dummies"
   }
@@ -361,7 +361,7 @@ groups {
     };
     assert_eq!(
         matching.expect("the matching's count").keys,
-        vec!["M1/M2: end_dummies".to_owned()]
+        vec!["M1+M2: end_dummies".to_owned()]
     );
     assert!(resistors.expect("the resistors' count").keys.is_empty());
 }

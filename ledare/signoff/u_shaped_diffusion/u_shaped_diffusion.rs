@@ -24,9 +24,10 @@
 //!
 //! It holds the block's own shapes, as a placed block's are its own layout's,
 //! which its own sign-off holds. Its item is the devices whose gates stand on
-//! the U's floor, joined by "/" in order of their names, "MD1", "M7/MD7", as
-//! `fingers` finds them; or, where no gate stands there, the nets of the
-//! diffusion on the floor, "vss". The rule states no figure, so a finding has
+//! the U's floor, joined by "+" in order of their names, as a reference
+//! joins a group's members, "MD1", "M7+MD7", as `fingers` finds them; or,
+//! where no gate stands there, the nets of the diffusion on the floor,
+//! "vss", joined alike. The rule states no figure, so a finding has
 //! limit and ratio 0, and every one falls short; its value is how many Us its
 //! item names, which a decline pins as their exact count, as the redundant
 //! cuts' decline pins its single cuts', so that a U more under a declined item
@@ -385,7 +386,7 @@ fn on_floors<'a>(found: &[U], named: &'a [(String, Rect)]) -> Vec<BTreeSet<&'a s
 /// fingers, each by its device: each U of its COMP, by its item, once, in
 /// the order of the items; none where the PDK doesn't answer the hazard by
 /// its rule. An item is the devices whose gates' channels have an edge on
-/// its floor, joined by "/" in order of their names; or, where none has,
+/// its floor, joined by "+" in order of their names; or, where none has,
 /// the nets of the COMP with an edge there, or "COMP"; each finding with
 /// them, and with the floor of its first U, the first by its start.
 pub fn findings(
@@ -432,7 +433,7 @@ pub fn findings_of(
         let item = if on.is_empty() {
             "COMP".to_owned()
         } else {
-            on.join("/")
+            circuit_references::group(&on)
         };
         let (devices, nets) = if gated {
             let circuits = on.into_iter().filter(|d| !drawn.contains(d)).collect();

@@ -240,7 +240,7 @@ message Sentence {
     Unfinishing unfinishing = 5;
     // What the check left out, with why (`left_out`, `matching_left_out`,
     // "`capm` unchecked: no source limits it", "Unchecked: <why>",
-    // `_refusals`, "Over the activity slewing, unchecked: ...", "`M1/M2` not
+    // `_refusals`, "Over the activity slewing, unchecked: ...", "`M1+M2` not
     // checked: ...", `spec_reading.describe_unsimulated`).
     LeftOut left_out = 6;
     // An estimate that the line holds: met by every item where the line is
@@ -570,7 +570,7 @@ message CheckedBy {
   // The guideline deck's published ID, where the line is a deck output's
   // ("DF.1b"; `_package_guidelines`).
   string deck_guideline = 10;
-  // The matched or mirrored groups named, with their levels ("M1/M2",
+  // The matched or mirrored groups named, with their levels ("M1+M2",
   // "precise"; `matching_line`, `_symmetry_line`, `_drops_line`).
   repeated Group groups = 11;
   // Where nothing is at risk, the count that found so, "Circuit inventory: no
@@ -607,8 +607,8 @@ message Group {
   // Of a matched group, the rules that it falls short of as in its holder's
   // cell by itself, which that placed block's own test checks (the report's
   // `inner`), in the group's order: the rules that the line's note names,
-  // "`X1:M1/M2` (dummies) falls short as in X1's cell by itself, ...". Each
-  // is of an over rule item, "X1:M1/M2: dummies". Empty of other families.
+  // "`X1/M1+M2` (dummies) falls short as in X1's cell by itself, ...". Each
+  // is of an over rule item, "X1/M1+M2: dummies". Empty of other families.
   repeated string inner = 3;
 }
 
@@ -735,7 +735,7 @@ message Item {
   // (`known_by`); of an antenna violation, its rule's ("Antenna violation
   // detected at plane metal1"). An entry's name as the block lists it,
   // where the report names its item otherwise: a matched group's members in
-  // the block's order ("M2/M1: dummies" of "M1/M2: dummies"), a spec-held
+  // the block's order ("M2+M1: dummies" of "M1+M2: dummies"), a spec-held
   // expectation as the block lists it. A waiver's group, of the conductors
   // over it that the waiver allows. No other: the gate holds each to its
   // family's mapping. "" where it is `item`, or nothing accepts it.
@@ -890,7 +890,7 @@ message Place {
   // mirrored parasitic's (`SymmetryMismatch.nets`), a sign-off finding's
   // nets (`SignoffFinding.nets`). They
   // are named from the top cell, its own or a placed block's by its path
-  // ("X1/mid", "X1:mid", as the check's report writes it), but in a place
+  // ("X1/mid", "X1/mid", as the check's report writes it), but in a place
   // whose `frame` names a cell: there they are that cell's own
   // (`G13LineFinding.net`), which the top cell may give to another net, so a
   // view of the top cell shows such a place by its box alone.

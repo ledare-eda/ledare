@@ -107,10 +107,10 @@ pub struct Comparison {
 
 /// The mirror images of the nets and devices of a flat netlist, by their
 /// flat names, and the nets that have none (`FlatMirror`); and the name of
-/// each, by its flat name, as the sign-off table's places name it
-/// (`SymmetryMismatch.nets`): of the top module its own, of a placed block
-/// by its instances' path, "X1:mid" for "XX1.mid", a net by the outermost
-/// module that has it.
+/// each, by its flat name, as the sign-off table's places and the
+/// quantities' words name it (`SymmetryMismatch.nets`): of the top module
+/// its own, of a placed block by its instances' path, "X1/mid" for
+/// "XX1.mid", a net by the outermost module that has it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FlatMirror {
     pub nets: HashMap<String, String>,
@@ -138,6 +138,14 @@ impl FlatMirror {
         self.net_names
             .get(net)
             .map_or_else(|| net.to_string(), String::clone)
+    }
+
+    /// Device `device` of the flat netlist as a place names it: by its path
+    /// in the schematic, "X1/X3/M1a" of "XX1.XX3.M1a".
+    pub fn device_name(&self, device: &str) -> String {
+        self.device_names
+            .get(device)
+            .map_or_else(|| device.to_string(), String::clone)
     }
 
     /// What a resistance between terminals of `devices` on `net` is of: the
@@ -556,6 +564,10 @@ pub fn extracted_terminals(
 /// or "pin", and its label, borrowed from the terminals' list.
 type Named<'a> = (&'a str, &'a str);
 
+/// The devices that a terminal's card may be, each with its own pin's
+/// label (`Terminal.members`); none of the pin's.
+type Members<'a> = &'a [(String, &'static str)];
+
 /// The terminal that is compared with its mirror image as one with another:
 /// a part's two ends, which may be either way round in its mirror image
 /// (`_end`).
@@ -568,19 +580,56 @@ fn end<'a>((device, label): Named<'a>) -> Named<'a> {
     (device, label)
 }
 
-/// A terminal as a quantity names it (`_terminal`).
-fn terminal((device, label): Named<'_>) -> String {
+/// A terminal as a quantity names it: "the pin", or each device that its
+/// card may be, by its path in the schematic, with its own pin, as a
+/// reference names a pin, " or " between them: "M1.d", "M1.d or M2.d",
+/// "R1.a or R2.b" of a pair in parallel wired opposite ways, "X1/X3/M1a.d
+/// or X1/X3/M1b.d" of a placed block's (proposals/names_and_terminals.md,
+/// "A device that one card may be").
+fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) -> String {
     if device == "pin" {
-        "the pin".to_string()
-    } else {
-        format!("{device}.{label}")
+        return "the pin".to_string();
     }
+    or(members
+        .iter()
+        .map(|(member, label)| circuit_references::pin(&names.device_name(member), label)))
+}
+
+/// A terminal as a quantity names it from a comparison's key alone, which
+/// a mirror image with no paths has, no extracted terminal giving its
+/// members' pins: "the pin", or each device of the key with each pin that
+/// the key's label stands for, a part's ends either way round, `end`'s
+/// "d/s" as "M1.d or M1.s", " or " between them.
+fn key_terminal(names: &FlatMirror, (device, label): Named<'_>) -> String {
+    if device == "pin" {
+        return "the pin".to_string();
+    }
+    let pins: Vec<&str> = match label {
+        "d/s" => vec!["d", "s"],
+        "a/b" => vec!["a", "b"],
+        other => vec![other],
+    };
+    or(device.split('+').flat_map(|one| {
+        let name = names.device_name(one);
+        pins.iter()
+            .map(move |pin| circuit_references::pin(&name, pin))
+            .collect::<Vec<_>>()
+    }))
+}
+
+/// `pins`, " or " between them.
+fn or(pins: impl Iterator<Item = String>) -> String {
+    pins.collect::<Vec<_>>().join(" or ")
 }
 
 /// The resistances between two terminals of a net, with a part's ends as
 /// one: the net and the two, in order, each borrowed, as Python's tuples
 /// share their strings.
 type Key<'a> = (&'a str, Named<'a>, Named<'a>);
+
+/// A terminal on a net: its name, its node and its card's members, each
+/// with its own pin.
+type Point<'a> = (Named<'a>, &'a str, Members<'a>);
 
 /// `a` and `b` in order, as Python's `sorted` of two gives them.
 fn sorted<T: Ord>(a: T, b: T) -> (T, T) {
@@ -641,8 +690,10 @@ pub fn compare(
     let mirrors = Mirrors::of(package)?;
     let known = names::flat_nets(package)?;
     let mut found = Comparison::default();
+    // Its nets, in the order of their flat names, each by its name in the
+    // circuit, as a place names it.
     let capacitance = |pair: &BTreeSet<String>| -> Rc<str> {
-        let nets: Vec<&str> = pair.iter().map(String::as_str).collect();
+        let nets: Vec<String> = pair.iter().map(|net| mirrors.flat.net_name(net)).collect();
         format!("capacitance between {}", nets.join(" and ")).into()
     };
     // Its nets, in the words' order, as a place names them.
@@ -718,7 +769,7 @@ pub fn compare(
     // substrate's, which the capacitances above compare where a net's image
     // is another net, not resistor by resistor.
     let extracted = extracted_terminals(cards, package, cells)?;
-    let mut terminals: Vec<(&str, Vec<(Named<'_>, &str)>)> = Vec::new();
+    let mut terminals: Vec<(&str, Vec<Point<'_>>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for (name, on_nets) in &extracted {
         for terminal in on_nets.iter().filter(|terminal| terminal.label != "body") {
@@ -726,11 +777,14 @@ pub fn compare(
                 terminals.push((terminal.net.as_str(), Vec::new()));
                 terminals.len() - 1
             });
-            terminals[k]
-                .1
-                .push(((name, terminal.label), terminal.node.as_str()));
+            terminals[k].1.push((
+                (name, terminal.label),
+                terminal.node.as_str(),
+                terminal.members.as_slice(),
+            ));
         }
     }
+    let names = &mirrors.flat;
     let networks = networks::networks(cards, &known)?;
     let none = Vec::new();
     // The resistances between the terminals of two devices (or a pin), by
@@ -744,26 +798,27 @@ pub fn compare(
         if !required(package, Kind::Resistance, &[net], &[mirrored.net(net)])? {
             continue;
         }
-        let mut points: Vec<(Named<'_>, &str)> = on_net.clone();
+        let mut points: Vec<Point<'_>> = on_net.clone();
         if ports.contains(net) && mirrored.net(net) != *net {
-            points.push((("pin", ""), net));
+            points.push((("pin", ""), net, &[]));
         }
         if points.len() < 2 {
             continue;
         }
-        let nodes: Vec<&str> = points.iter().map(|&(_, node)| node).collect();
+        let nodes: Vec<&str> = points.iter().map(|&(_, node, _)| node).collect();
         let ohms = networks::resistances(net, networks.get(*net).unwrap_or(&none), &nodes)?;
         for i in 0..points.len() {
             for j in i + 1..points.len() {
-                let (a, b) = sorted(points[i].0, points[j].0);
-                let (ea, eb) = sorted(end(a), end(b));
+                let (a, b) = sorted((points[i].0, points[i].2), (points[j].0, points[j].2));
+                let (ea, eb) = sorted(end(a.0), end(b.0));
                 groups
                     .entry((net, ea, eb))
                     .or_insert_with(|| {
                         let words = format!(
-                            "resistance on {net} between {} and {}",
-                            terminal(a),
-                            terminal(b)
+                            "resistance on {} between {} and {}",
+                            names.net_name(net),
+                            terminal(names, a.0, a.1),
+                            terminal(names, b.0, b.1)
                         );
                         (Vec::new(), words.into())
                     })
@@ -778,9 +833,10 @@ pub fn compare(
 
     let describe = |net: &str, a: Named<'_>, b: Named<'_>| -> String {
         format!(
-            "resistance on {net} between {} and {}",
-            terminal(a),
-            terminal(b)
+            "resistance on {} between {} and {}",
+            names.net_name(net),
+            key_terminal(names, a),
+            key_terminal(names, b)
         )
     };
     // The groups' devices' names, which an image's must be to be a group's.
@@ -863,7 +919,7 @@ fn coupling_placements(
     known: &HashSet<String>,
     mirrors: &Mirrors,
     ports: &HashSet<&str>,
-    terminals: &[(&str, Vec<(Named<'_>, &str)>)],
+    terminals: &[(&str, Vec<Point<'_>>)],
     networks: &HashMap<String, Vec<networks::Resistor>>,
 ) -> Result<Vec<CouplingPlacement>, Raised> {
     // Per-(host_net, coupled_net) capacitance distribution across host subnodes,
@@ -937,7 +993,7 @@ fn coupling_placements(
     type PlacementKey<'a> = (&'a str, &'a str, Named<'a>);
     struct Entry<'a> {
         values: Vec<f64>,
-        display_terminal: Named<'a>,
+        display_terminal: (Named<'a>, Members<'a>),
         capacitance_ff: f64,
         has_resistors: bool,
     }
@@ -971,7 +1027,7 @@ fn coupling_placements(
         }
         let res = networks.get(*net).map(Vec::as_slice).unwrap_or(&[]);
         let has_resistors = !res.is_empty();
-        let term_nodes: Vec<&str> = on_net.iter().map(|&(_, node)| node).collect();
+        let term_nodes: Vec<&str> = on_net.iter().map(|&(_, node, _)| node).collect();
         let per_partner: Vec<Option<Vec<f64>>> = if has_resistors {
             let dists: Vec<Vec<(&str, f64)>> = selected
                 .iter()
@@ -985,13 +1041,13 @@ fn coupling_placements(
             let Some(vals) = maybe_vals else {
                 continue;
             };
-            for (&(named, _), val) in on_net.iter().zip(vals) {
+            for (&(named, _, members), val) in on_net.iter().zip(vals) {
                 let key = (*net, partner.other, end(named));
                 entries
                     .entry(key)
                     .or_insert_with(|| Entry {
                         values: Vec::new(),
-                        display_terminal: named,
+                        display_terminal: (named, members),
                         capacitance_ff: partner.total_ff,
                         has_resistors,
                     })
@@ -1043,16 +1099,21 @@ fn coupling_placements(
         };
         let value = mean(&entry.values);
         let mirror_value = mean(&other_entry.values);
+        let names = &mirrors.flat;
+        let (shown, shown_members) = entry.display_terminal;
         let quantity: Rc<str> = format!(
-            "coupling placement of {net} to {other} at {}",
-            terminal(entry.display_terminal)
+            "coupling placement of {} to {} at {}",
+            names.net_name(net),
+            names.net_name(other),
+            terminal(names, shown, shown_members)
         )
         .into();
+        let (image_shown, image_members) = other_entry.display_terminal;
         let mirror: Rc<str> = format!(
             "coupling placement of {} to {} at {}",
-            image_key.0,
-            image_key.1,
-            terminal(other_entry.display_terminal)
+            names.net_name(image_key.0),
+            names.net_name(image_key.1),
+            terminal(names, image_shown, image_members)
         )
         .into();
         let of = Rc::new(mirrored.coupling_placement_of(net, other, dev));

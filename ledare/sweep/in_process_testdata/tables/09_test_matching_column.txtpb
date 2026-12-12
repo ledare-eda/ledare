@@ -10,5 +10,5 @@
 variants {
   name: "v"
   drc {}
-  matching { groups { name: "C1/C2" unchecked: "capacitors" } }
+  matching { groups { name: "C1+C2" unchecked: "capacitors" } }
 }

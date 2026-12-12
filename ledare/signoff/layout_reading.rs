@@ -41,15 +41,16 @@ pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLI
 const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, where the file's \
                             other targets keep it, narrow its entry's `target` to them";
 
-/// The name of the group that `name` names, its members joined by "/" in
-/// any order, after the path of its instance and ":" (`group_name`).
+/// The name of the group that `name` names, its members joined by "+" in
+/// any order, after the path of its instance and "/" (`group_name`).
 pub fn group_name(name: &str) -> String {
-    let (path, members) = match name.rfind(':') {
-        Some(at) => (&name[..=at], &name[at + 1..]),
-        None => ("", name),
-    };
-    let members: Vec<&str> = members.split('/').collect();
-    format!("{path}{}", matching_rules::group_name("", &members))
+    matching_rules::normal_name(name)
+}
+
+/// Whether `group` is a placed block's: a path before its members,
+/// "X1/M1+M2".
+fn placed(group: &str) -> bool {
+    !circuit_references::Reference::split(group).path.is_empty()
 }
 
 /// What a target lists for the symmetry test (`SymmetryListing`): a
@@ -259,7 +260,7 @@ pub fn rule_problems(
             problems.push(format!(
                 "{lists}, but the drops are a check of their own: list {group} under {DROPS_CHECK}"
             ));
-        } else if found.is_none() && group.contains(':') {
+        } else if found.is_none() && placed(group) {
             problems.push(format!(
                 "{lists}, a group of a placed block, whose own block's symmetry test compares it"
             ));
@@ -440,7 +441,7 @@ fn listed_drops_problems(
         let found = groups.get(group.as_str()).copied();
         let drops = found.and_then(|g| drops_of(&report.groups[g]));
         let rest = match (found, drops) {
-            (None, _) if group.contains(':') => {
+            (None, _) if placed(group) => {
                 ", a group of a placed block, whose own block's symmetry test compares its drops"
                     .to_string()
             }

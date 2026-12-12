@@ -31,8 +31,8 @@ message MatchingReport {
   // Entries of the target's known_violations for `matching` that name
   // nothing measured, or give no reason: a group that the layout doesn't
   // have or doesn't check, a rule that isn't measured for its group, or an
-  // empty reason. Each names its item and says which, e.g. "M3/M4:
-  // dummies for matching, but M3/M4 is no matched group of ota". The test
+  // empty reason. Each names its item and says which, e.g. "M3+M4:
+  // dummies for matching, but M3+M4 is no matched group of ota". The test
   // lists them, from what the block lists: empty in the report action's.
   repeated string unknown = 5;
   // The cells placed in the cell that another block's code made and that
@@ -56,10 +56,10 @@ message MatchingReport {
 // A matched group, and its rules as measured.
 message MatchingGroup {
   // The group's members joined by "/", in the order of their names'
-  // letters and numbers ("M9/M10", where MatchGroup.members sorts them as
+  // letters and numbers ("M9+M10", where MatchGroup.members sorts them as
   // "M10", "M9"); a group of a block placed in the cell has the path of its
-  // instance before them, as Cell.flat gives it, and ":" ("X1:M1/M2",
-  // "X1/X3:M1/M2").
+  // instance before them, as Cell.flat gives it, and ":" ("X1/M1+M2",
+  // "X1/X3/M1+M2").
   string name = 1;
   // The module that declares the group.
   string module = 2;
@@ -95,7 +95,7 @@ message MatchingGroup {
   repeated MatchingWaiver waivers = 9;
   // The group's members, in `name`'s order, each named as the sign-off
   // table's places name a device: "M1", and a member of a block placed in
-  // the cell by its instance's path and ":", "X1:M1", "X1/X3:M1", as
+  // the cell by its instance's path and ":", "X1/M1", "X1/X3/M1", as
   // `VoltageFinding.device` names one. So that the table places the group's
   // findings on the layout by its members, which nobody reads out of
   // `name` (decisions/signoff.md, "A layout's matched groups are
@@ -142,13 +142,13 @@ message MatchingRule {
   // For a group of a block placed in the cell, a rule that falls short:
   // whether the shortfall is the placed block's, not this layout's. It is
   // if the cell of this cell's instance that holds the group (X1's, for
-  // "X1/X3:M1/M2") is one that its block's own matching test draws, and the
+  // "X1/X3/M1+M2") is one that its block's own matching test draws, and the
   // group falls short of the rule there, by itself, by as much: that test
   // reports it then. A shortfall that this cell's shapes add to, or of a
   // block placed at sizes that no test of its own draws, is this layout's.
   bool inner = 7;
   // Why the block falls short of the rule on purpose, from its target's
-  // known_violations for `matching`, "M1/M2: end_dummies"; empty if they don't
+  // known_violations for `matching`, "M1+M2: end_dummies"; empty if they don't
   // list it. The test marks it: empty in the report action's.
   string known = 8;
   // The estimate whose figure holds it, where it is one of Ledare's

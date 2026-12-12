@@ -357,9 +357,9 @@ fn a_placed_blocks_devices_by_their_paths() {
     let found =
         found_by("grandparent_gf180mcuD", &test_answer(), &test_bins()).expect("the findings");
     let items: Vec<&str> = found.iter().map(|f| f.item.as_str()).collect();
-    assert_eq!(items, ["M1", "XP/X1:M1"]);
+    assert_eq!(items, ["M1", "XP/X1/M1"]);
     let devices: Vec<&[String]> = found.iter().map(|f| f.devices.as_slice()).collect();
-    assert_eq!(devices, [["M1".to_owned()], ["XP/X1:M1".to_owned()]]);
+    assert_eq!(devices, [["M1".to_owned()], ["XP/X1/M1".to_owned()]]);
 }
 
 #[test]

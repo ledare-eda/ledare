@@ -306,12 +306,12 @@ fn each_check_s_shortfalls_are_its_items_over_their_figures() {
         ..Default::default()
     };
     let diodes = DiodeBiasReport {
-        findings: vec![diode("X1:D1", true), diode("X1:D2", false)],
+        findings: vec![diode("X1/D1", true), diode("X1/D2", false)],
         ..Default::default()
     };
     assert_eq!(
         keys("diode_bias", &diodes.encode_to_vec(), &none).unwrap(),
-        ["X1:D1"]
+        ["X1/D1"]
     );
 }
 
@@ -373,7 +373,7 @@ fn the_voltages_figures_are_those_of_their_file() {
     std::fs::write(at.join("report.binpb"), report.encode_to_vec()).unwrap();
     let diodes = DiodeBiasReport {
         findings: vec![DiodeFinding {
-            item: "X1:D1".into(),
+            item: "X1/D1".into(),
             over: true,
             ..Default::default()
         }],
@@ -499,7 +499,7 @@ fn the_voltages_figures_are_those_of_their_file() {
     ] {
         assert_eq!(
             run("diode_bias", "diodes.binpb", Some(figures)),
-            Ok(vec!["X1:D1".to_string()]),
+            Ok(vec!["X1/D1".to_string()]),
             "{figures}"
         );
     }
@@ -518,7 +518,7 @@ fn the_mode_writes_its_keys() {
     std::fs::create_dir_all(&at).unwrap();
     let report = DiodeBiasReport {
         findings: vec![DiodeFinding {
-            item: "X1:D1".into(),
+            item: "X1/D1".into(),
             over: true,
             ..Default::default()
         }],
@@ -541,7 +541,7 @@ fn the_mode_writes_its_keys() {
     );
     let written = std::fs::read(at.join("keys.binpb")).unwrap();
     let found: Shortfalls = DecodeOptions::new().decode_from_slice(&written).unwrap();
-    assert_eq!(found.keys, ["X1:D1"]);
+    assert_eq!(found.keys, ["X1/D1"]);
     let ended = crate::run(&argv(&arguments("missing.binpb")));
     assert_eq!(ended.status, 1);
     assert_eq!(
@@ -586,13 +586,13 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
         cell: "pair".into(),
         groups: vec![
             GroupParasitics {
-                group: "M3/M4".into(),
+                group: "M3+M4".into(),
                 not_checked: "of resistors".into(),
                 rules: vec![rule("equal_coupling_per_unit", 2, 1, "")],
                 ..Default::default()
             },
             GroupParasitics {
-                group: "M1/M2".into(),
+                group: "M1+M2".into(),
                 rules: vec![
                     rule("equal_coupling_per_unit", 2, 1, ""),
                     rule("wiring_drop_match", 2, 1, "no operating point"),
@@ -604,7 +604,7 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
         ..Default::default()
     };
     let found = counted("symmetry", &report.encode_to_vec(), &none).unwrap();
-    assert_eq!(found.keys, ["M1/M2: equal_coupling_per_unit"]);
+    assert_eq!(found.keys, ["M1+M2: equal_coupling_per_unit"]);
     assert!(found.compared);
     // Of measured rules that compared none, none compared; a rule that the
     // check didn't measure, which compared two, doesn't count.
@@ -621,7 +621,7 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
     // `keys` alone gives the same keys.
     assert_eq!(
         keys("symmetry", &report.encode_to_vec(), &none).unwrap(),
-        ["M1/M2: equal_coupling_per_unit"]
+        ["M1+M2: equal_coupling_per_unit"]
     );
 }
 
@@ -643,13 +643,13 @@ fn the_matching_report_s_shortfalls() {
         cell: "pair".into(),
         groups: vec![
             MatchingGroup {
-                name: "M5/M6".into(),
+                name: "M5+M6".into(),
                 unchecked: "of instances".into(),
                 rules: vec![rule("end_dummies", false, false)],
                 ..Default::default()
             },
             MatchingGroup {
-                name: "M1/M2".into(),
+                name: "M1+M2".into(),
                 rules: vec![
                     rule("end_dummies", false, false),
                     rule("unit_devices", true, false),
@@ -664,7 +664,7 @@ fn the_matching_report_s_shortfalls() {
     let found = counted("matching", &report.encode_to_vec(), &none).unwrap();
     assert_eq!(
         found.keys,
-        ["M1/M2: end_dummies", "M1/M2: compact_placement"]
+        ["M1+M2: end_dummies", "M1+M2: compact_placement"]
     );
     assert!(!found.compared);
 }

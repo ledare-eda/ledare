@@ -7,13 +7,13 @@
   80 nm, while leaving `X1`'s cell unchanged). Additive parent geometry in GDS
   cannot physically shrink metal enclosure around an unchanged child cell's
   existing cut (shrinking requires editing the child cell, which changes its
-  fingerprint), so this exercises a parent-added worse cut on `X1:M1`'s net
+  fingerprint), so this exercises a parent-added worse cut on `X1/M1`'s net
   across 3 levels while unit tests in `inheritance_tests.rs`, `judge_tests.rs`,
   and `signoff_tests.rs` exercise exact same-cut `WorseThanChild` and its
   child-figure message;
 - `disagree_gds_only`: leaves `cells.binpb` and `drawing.binpb` unchanged (so
   `X1`'s cell fingerprint still matches `mc_leaf` and `matched_cuts` inherits
-  `X1:M1: via1` at 80 nm) and adds a wider `m2` rectangle (160 nm y-enclosure)
+  `X1/M1: via1` at 80 nm) and adds a wider `m2` rectangle (160 nm y-enclosure)
   in GDS ONLY over the transformed coordinates of `X1`'s existing `mc_leaf`
   `d1` `via1` cuts so KLayout's `V1.4iii` sees no violation at `X1`'s inherited
   cuts while Ledare's `matched_cuts` still records 80 nm < 120 nm in

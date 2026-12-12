@@ -77,7 +77,7 @@ impl fmt::Display for StripError {
 /// devices and cut shapes.
 pub(crate) struct MatchedCache {
     pub(crate) cuts: Vec<MatchedCut>,
-    /// Maps top-frame device item (e.g. `"X1:M1"`) to `(holder_inst_idx, local_device)`.
+    /// Maps top-frame device item (e.g. `"X1/M1"`) to `(holder_inst_idx, local_device)`.
     pub(crate) device_holders: HashMap<String, (Option<usize>, String)>,
     /// Maps `(cut_layer, cut_rect)` to the single direct instance that drew
     /// that cut shape, or `None` if parent-owned or ambiguous.

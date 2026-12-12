@@ -111,14 +111,14 @@ fn devices_placed_in_the_blocks_terms() {
         names,
         vec![
             ("M1", "p", "mid"),
-            ("XX1.M2", "out", "X1:mid"),
+            ("XX1.M2", "out", "X1/mid"),
             // Net out of mid, which no port of mid carries out.
-            ("XX1.XX3.M3", "X1:out", "X1/X3:mid"),
+            ("XX1.XX3.M3", "X1/out", "X1/X3/mid"),
         ]
     );
     // Level-1 local_nets: top-cell M1 has none; M2 in X1 sees its port `p` as
     // on_port=true and internal `mid` as on_port=false; M3 in X1/X3 sees `out`
-    // (internal to X1) as ("out", false) and its own `mid` as ("X3:mid", false).
+    // (internal to X1) as ("out", false) and its own `mid` as ("X3/mid", false).
     assert!(found[0].local_nets.is_empty());
     assert_eq!(
         found[1].local_nets.get(&"d".to_string()),
@@ -134,7 +134,7 @@ fn devices_placed_in_the_blocks_terms() {
     );
     assert_eq!(
         found[2].local_nets.get(&"g".to_string()),
-        Some(&("X3:mid".to_string(), false))
+        Some(&("X3/mid".to_string(), false))
     );
     // And when X3's port `p` connects straight to X1's port `p`, M3 sees ("p", true).
     let mut mid_port = module("mid", &[], &[("X3", "leaf")]);

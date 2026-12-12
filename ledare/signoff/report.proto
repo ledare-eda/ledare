@@ -225,7 +225,7 @@ message StatedMatchedCuts {
   // as items name a placed block's devices ("X1", "X1/X3"); "" for the
   // block's own.
   string path = 1;
-  // Its devices, as items name them ("M1", "X1:M1"): those that it names,
+  // Its devices, as items name them ("M1", "X1/M1"): those that it names,
   // or every matched transistor and resistor of its cell's module.
   repeated string devices = 2;
   // How many cuts that fall short of the PDK's figure it waives, each cut
@@ -404,7 +404,7 @@ message SignoffFinding {
   string hazard = 1;
   // What the check measures there, as a block lists it in
   // known_violations: a device and a quantity ("M3: V_GS"), a device's
-  // diffusion or its body, by the device ("M3", "XC:M3", by the path of the
+  // diffusion or its body, by the device ("M3", "XC/M3", by the path of the
   // block placed as XC), a net and a layer ("vdd: m3", "vss: li"), a region
   // of the tap contacts ("substrate", "n-well of M7").
   string item = 2;
@@ -464,7 +464,7 @@ message SignoffFinding {
   // floor. Each named in the block's terms, as `VoltageFinding.device` and
   // `VoltageCause.node` name one: of the block's own module by its name,
   // "M3", "tail", and inside a placed block by the path of its instances and
-  // ":", "X1:M3", "X1/X3:mid". Empty where the check knows none, or the
+  // ":", "X1/M3", "X1/X3/mid". Empty where the check knows none, or the
   // finding is of none, as a ring's side.
   repeated string devices = 18;
   repeated string nets = 19;
