@@ -12,7 +12,10 @@ at DC.
 
 The network of reference is Magic's with `extresist reference on`
 (third_party/magic/extresist_points.patch): the tiles as cut, each point
-inside a cut resistor a node of its own, no node taken out or merged.
+inside a cut resistor a node of its own, with none of the reductions of
+`ResDoneWithNode` and `ResDoSimplify`; the cut itself still makes the
+breakpoints of one coordinate in a tile one node, and a modelled resistor's
+head one node.
 Both networks are solved alike: the nodes of one name, a port's, are one
 node, as the extracted netlist has them; a resistor of no resistance joins
 its nodes; the same current is drawn at each device's terminal, by the
@@ -22,15 +25,20 @@ port, a device's terminal, which the reduction keeps. The currents are
 pseudo-random in -1 to 1 A, the same in every run, and the datum's draws
 their sum's opposite, so that the nodes of every net differ.
 
-A reading is held to its reference within what Magic's approximate changes
-of the network allow: its pruning (`extresist prune 1e-3`), which removes a
-resistor where a path of a thousandth of its resistance bypasses it, held
-as a thousandth of the net's spread of voltages; and the half milliohm that
-each arm of a delta-to-wye transform gains (ResTriangleCheck), an additive
-bias of at most three arms' a transform, counted by Magic for each net in
-the points' file, each carrying at most all the current drawn. The merges of
-resistors under 1 mΩ (`extresist minres 1`, Ledare's joins) move a reading
-by less than a milliohm's drop, inside the same bounds."""
+A reading is held to its reference within a regression threshold, not a
+bound derived from the reduction: a thousandth of the net's spread of
+voltages, the pruning's own setting (`extresist prune 1e-3`), plus, as an
+additive bias, the half milliohm that each arm of a delta-to-wye transform
+gains (ResTriangleCheck), three arms a transform, which Magic counts for
+each net in the points' file, each carrying at most all the current drawn.
+The pruning's criterion is a resistor's own, and nothing bounds what it does
+applied again and again; nor has the threshold a term for the merges of
+resistors under 1 mΩ (`extresist minres 1`, Ledare's joins) or for the
+device terminals that a small series fold moves. The readings on the
+parents that it holds agree far within it, and it catches real errors: the
+first review of the step's pull request put each of the resistor
+preamplifier diagram parent's points' weight on its first node, and 8 of its
+50 readings failed."""
 
 from __future__ import annotations
 

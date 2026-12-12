@@ -456,8 +456,8 @@ def _supply_parent() -> Cell:
 
 def _extracted(cell: Cell, name: str) -> tuple[extraction_pb2.Extraction, Path]:
     """`cell` extracted as its action extracts a layout, in a working
-    directory of its own that the extraction keeps: its typed result, and
-    the working directory."""
+    directory of its own that the extraction keeps, beside the GDS that it
+    read, `<name>.gds`: its typed result, and the working directory."""
     pdk = pdk_testing.load(_PDK)
     directory = Path(tempfile.mkdtemp(prefix=name, dir=os.environ.get("TEST_TMPDIR")))
     path = directory / f"{name}.gds"
@@ -465,6 +465,12 @@ def _extracted(cell: Cell, name: str) -> tuple[extraction_pb2.Extraction, Path]:
     workdir = directory / "work"
     written = extraction_check.extract_parasitics(_Files.magic, pdk, path, workdir)
     return extraction_pb2.Extraction.FromString(written.read_bytes()), workdir
+
+
+@functools.cache
+def _diagram_parent_extracted() -> tuple[extraction_pb2.Extraction, Path]:
+    """The diagram parent extracted (`_extracted`)."""
+    return _extracted(_diagram_parent(), "diagram_parent")
 
 
 def _points(
@@ -540,7 +546,7 @@ class PinPointsTest(unittest.TestCase):
     def test_a_diagram_parent_reads_a_junction_that_the_reduction_takes_out(
         self,
     ) -> None:
-        extraction, workdir = _extracted(_diagram_parent(), "diagram_parent")
+        extraction, workdir = _diagram_parent_extracted()
         # ibias's points lie on the parent's m3 column, one at the junction
         # of its two tiles, which the reduction takes out in series: each
         # reads the two nodes that the column's resistor runs between, the
@@ -556,6 +562,32 @@ class PinPointsTest(unittest.TestCase):
         low, high = sorted(ibias, key=lambda p: p[2])
         self.assertGreater(low[3]["ibias"], high[3]["ibias"])
         self._held_to_magic(workdir)
+
+    def test_an_extraction_whose_points_file_magic_cant_write_is_refused(
+        self,
+    ) -> None:
+        # Magic reports a points' file that it can't open, here a directory at
+        # its path, and extracts on as without the points, its other files as
+        # they are; the extraction refuses the layout without its points.
+        _, extracted = _diagram_parent_extracted()
+        (res_ext,) = extracted.glob("*.res.ext")
+        cell = res_ext.name.removesuffix(".res.ext")
+        workdir = extracted.parent / "blocked"
+        (workdir / f"{cell}.res.points").mkdir(parents=True)
+        with self.assertRaisesRegex(Exception, "wrote no points' file"):
+            extraction_check.extract_parasitics(
+                _Files.magic,
+                pdk_testing.load(_PDK),
+                extracted.parent / "diagram_parent.gds",
+                workdir,
+            )
+        log = (workdir / "magic.log").read_text()
+        self.assertIn("Couldn't open the points' file", log)
+        for name in (res_ext.name, f"{cell}.ext", "extracted.spice"):
+            with self.subTest(file=name):
+                self.assertEqual(
+                    (workdir / name).read_bytes(), (extracted / name).read_bytes()
+                )
 
 
 def main(argv: list[str]) -> None:

@@ -3044,24 +3044,33 @@ lowest tile is a stub that Magic cuts no resistor of, and its passed-through
 junction that the reduction takes out; and, by
 ledare/layout/pin_points_check.py, Magic's files the same without the points,
 and each point's reading of the reduced network against its own node's voltage
-in Magic's network of reference (`extresist reference on`: the tiles as cut, no
-node taken out or merged, each point a node of its own). Both networks are
+in Magic's network of reference (`extresist reference on`: the tiles as cut,
+with none of `ResDoneWithNode`'s and `ResDoSimplify`'s reductions, each point a
+node of its own; the cut itself still makes the breakpoints of one coordinate in
+a tile one node, and a modelled resistor's head one node). Both networks are
 solved alike at DC: a port's nodes one node, a resistor of no resistance a join,
 the same currents at each device's terminal and port, and the datum a port's
 node or, of a net of no port, a device's terminal. A reading is held within a
-thousandth of the net's spread of voltages, the pruning's tolerance, plus, as an
-additive bias, half a milliohm on each of three arms of each delta-to-wye
-transform that Magic counts for the net, each carrying at most all the current
-drawn; the worst found was 7.5e-5 of the spread, the DAC comparator's on
-sky130A, by hand. *Rejected:* a node added on a resistor at the point's share
-and left unbound where Magic's reduction loses its place (the proposal's first
-form: on the shipped DAC comparator the comparator's `inn`, `inp`, `vdd` and
-`vss` were unbound on both PDKs, by star-mesh transforms and a parallel merge,
-and on the resistor preamplifier's supply parent all six of `vdd`'s points,
-2026-12-12); a point made a port or a breakpoint (it would change the cuts and
-the reduction, and a port merges with the parent's of its name); snapping a lost
-place to the nearer surviving node (inexact by up to the resistor that it lay
-on).
+regression threshold, not a bound derived from the reduction: a thousandth of
+the net's spread of voltages, the pruning's setting, plus, as an additive bias,
+half a milliohm on each of three arms of each delta-to-wye transform that Magic
+counts for the net, each carrying at most all the current drawn. Pruning's
+criterion is a resistor's own and bounds nothing applied again and again, and
+the threshold has no term for the joins under 1 mΩ or a terminal that a small
+series fold moves; the worst found was 7.5e-5 of the spread, the DAC
+comparator's on sky130A, by hand, and putting each of the diagram parent's
+points' weight on its first node failed 8 of its 50 readings (the first review
+of the step's pull request). A points' file that Magic can't open leaves its
+extraction as it is and is reported, and the extraction refuses a layout of
+placed blocks without one. *Rejected:* a node added on a resistor at the point's
+share and left unbound where Magic's reduction loses its place (the proposal's
+first form: on the shipped DAC comparator the comparator's `inn`, `inp`, `vdd`
+and `vss` were unbound on both PDKs, by star-mesh transforms and a parallel
+merge, and on the resistor preamplifier's supply parent all six of `vdd`'s
+points, 2026-12-12); a point made a port or a breakpoint (it would change the
+cuts and the reduction, and a port merges with the parent's of its name);
+snapping a lost place to the nearer surviving node (inexact by up to the
+resistor that it lay on).
 
 **Extracted capacitances are written to six significant digits at least.**
 ext2spice writes a value in a unit with an SI prefix, with 5 decimals, so Magic

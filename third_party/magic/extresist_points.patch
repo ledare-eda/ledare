@@ -47,7 +47,12 @@ which no change does, is unbound ("lost").
 of reference that the readings are held to:  ResDoneWithNode() and
 ResDoSimplify() reduce nothing, and each place of a point between two
 breakpoints is a node of its own, the resistor between them cut there into
-a chain of resistors whose resistances the lengths share out.
+a chain of resistors whose resistances the lengths share out.  The cut
+itself is as without the option:  it still makes the breakpoints of one
+coordinate in a tile one node, and a modelled resistor's head one node.
+
+A points' file that can't be opened is reported, and the extraction goes on
+as without the points, which then aren't written.
 
 The points are written, net by net, once the net's nodes are named, to the
 cell's ".res.points" file, which is made only where points are given, so
@@ -278,10 +283,10 @@ index d3eb0f0..0e66d54 100644
  	    freeMagic((char *)resptr->rn_client);
 diff --git a/resis/ResPoints.c b/resis/ResPoints.c
 new file mode 100644
-index 0000000..6de3537
+index 0000000..282f77c
 --- /dev/null
 +++ b/resis/ResPoints.c
-@@ -0,0 +1,979 @@
+@@ -0,0 +1,982 @@
 +/*
 + * ResPoints.c --
 + *
@@ -320,9 +325,12 @@ index 0000000..6de3537
 + *	ResSimplifyNet()'s small series fold among them, are approximate to
 + *	their own extent.
 + *
-+ *	With "extresist reference on", nothing is reduced and each place of a
-+ *	point between two breakpoints is a node of its own (resPointsSplit()):
-+ *	the network of reference that the readings are held to.
++ *	With "extresist reference on", ResDoneWithNode() and ResDoSimplify()
++ *	reduce nothing and each place of a point between two breakpoints is a
++ *	node of its own (resPointsSplit()):  the network of reference that the
++ *	readings are held to.  The cut itself is as without it, the breakpoints
++ *	of one coordinate in a tile one node and a modelled resistor's head one
++ *	node.
 + *
 + *	The points are written to the cell's ".res.points" file, which is made
 + *	only where points are given, so that the ".ext" and ".res.ext" files and
@@ -1262,7 +1270,7 @@ index 0000000..6de3537
 +    }
 +}
 diff --git a/resis/ResRex.c b/resis/ResRex.c
-index c64b018..8d4e16e 100644
+index c64b018..6af9fb3 100644
 --- a/resis/ResRex.c
 +++ b/resis/ResRex.c
 @@ -74,6 +74,7 @@ char	*ResCurrentNode;
@@ -1350,7 +1358,9 @@ index c64b018..8d4e16e 100644
       	ResFHFile = NULL;
  
 +    /* Where points are given, they are written to a file of their own,
-+     * so that the .res.ext file is as without them.
++     * so that the .res.ext file is as without them.  A points' file that
++     * can't be opened is reported and leaves the extraction as it is:  the
++     * points are then not written, which a reader of them finds.
 +     */
 +    ResPointsFile = NULL;
 +    if (ResPointGiven() && (ResOptionsFlags & ResOpt_DoExtFile))
@@ -1366,12 +1376,10 @@ index c64b018..8d4e16e 100644
 +	    }
 +	ResPointsFile = PaOpen(pointsfile, "w", ".res.points", ".", (char *)NULL,
 +			(char **)NULL);
-+	if (alloc) freeMagic(alloc);
 +	if (ResPointsFile == NULL)
-+	{
-+	    TxError("Couldn't open output file\n");
-+	    return;
-+	}
++	    TxError("Error:  Couldn't open the points' file %s.res.points;"
++			" the points aren't written\n", pointsfile);
++	if (alloc) freeMagic(alloc);
 +	ResPointsStart();
 +    }
 +

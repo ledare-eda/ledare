@@ -621,9 +621,16 @@ pub fn extract_parasitics(
     let refused = |words: String| Stop::Raised("refused".to_string(), words);
     let mut placed = pins::Records::default();
     if !shapes.is_empty() {
+        // Magic reports a points' file that it can't open and extracts on
+        // without the points, which the extraction refuses.
         let points_path = workdir.join(format!("{cell}.res.points"));
-        if !points_path.exists() {
-            return Err(not_extracted(&workdir.join("magic.log")));
+        if !points_path.is_file() {
+            return Err(Stop::Tool(format!(
+                "magic wrote no points' file {} of the pins of the blocks that {} places; see {}",
+                named(&points_path),
+                named(gds),
+                named(&workdir.join("magic.log"))
+            )));
         }
         let read = pins::records(&text(&points_path)?, &named(&points_path), shapes.len())
             .map_err(refused)?;
