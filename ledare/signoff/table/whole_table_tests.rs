@@ -515,7 +515,7 @@ fn toy(pdk: &str) -> ProcessInputs {
                 ..Default::default()
             },
             MatchingGroup {
-                name: "X1/X2".into(),
+                name: "X1+X2".into(),
                 members: vec!["X1".into(), "X2".into()],
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
@@ -796,7 +796,7 @@ fn a_block_that_passes() {
     );
     assert_eq!(
         of(&found, "Matching").result,
-        format!("Every rule met. `X1/X2` not checked: its members are instances. {SIZES}")
+        format!("Every rule met. `X1+X2` not checked: its members are instances. {SIZES}")
     );
     assert_eq!(
         of(&found, "Drops").by,
@@ -994,7 +994,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         of(&found, "Matching").result,
         format!(
-            "Every other rule met. Accepts `M1+M2: end_dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1+M2: end_dummies`: no room. `X1+X2` not checked: its \
              members are instances. {SIZES}"
         )
     );
@@ -1029,7 +1029,7 @@ fn what_nothing_could_check_in_the_block() {
         .expect("aging")
         .kind = None;
     let instances = MatchingGroup {
-        name: "X1/X2".into(),
+        name: "X1+X2".into(),
         members: vec!["X1".into(), "X2".into()],
         level: "moderate".into(),
         unchecked: "its members are instances".into(),
@@ -1046,7 +1046,7 @@ fn what_nothing_could_check_in_the_block() {
         pdk: "sky130A".into(),
         typical_state: DECLARED.into(),
         groups: vec![GroupParasitics {
-            group: "X1/X2".into(),
+            group: "X1+X2".into(),
             members: vec!["X1".into(), "X2".into()],
             level: "moderate".into(),
             not_checked: "groups of instances aren't compared yet".into(),
@@ -1128,16 +1128,16 @@ fn what_nothing_could_check_in_the_block() {
     );
     assert_eq!(
         of(&found, "Matching").result,
-        "No group checked. `X1/X2` not checked: its members are instances"
+        "No group checked. `X1+X2` not checked: its members are instances"
     );
     assert_eq!(
         of(&found, "Symmetry").result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1/X2` \
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1+X2` \
          not compared: groups of instances aren't compared yet"
     );
     assert_eq!(
         of(&found, "Drops").result,
-        "No compared group asks for the same drops. `X1/X2` not compared: groups of instances \
+        "No compared group asks for the same drops. `X1+X2` not compared: groups of instances \
          aren't compared yet"
     );
     for check in ["Matching", "Symmetry", "Drops", "Aging"] {

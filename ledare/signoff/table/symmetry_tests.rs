@@ -1691,7 +1691,7 @@ fn the_contract_on_edge_inputs() {
         let mut report = toy();
         let group = |name: &str| GroupParasitics {
             group: name.into(),
-            members: name.split('/').map(String::from).collect(),
+            members: name.split('+').map(String::from).collect(),
             rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
             ..report.groups[0].clone()
         };
