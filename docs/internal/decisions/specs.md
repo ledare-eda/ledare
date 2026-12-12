@@ -7244,17 +7244,19 @@ queries read MNA's drain and MNB's source, on `mid`, the net's vector to the
 bit, and MNA's source, on the ground, 0 V, of a transient and of a capture
 (`activity_test`); and framework_tests/private/looks's `read` and
 `read_extracted`, the resistor preamplifier's `recovery` read at its tail
-source's drain and gate, its net's vector to the bit before layout, and after it
-its 16 fingers' mean, 3.8 mV from the tail's named node at most over the
-transient and the gate 2.8 mV from ibias's (2026-12-12; `manual`). *Rejected:* a
-reading among the saves (a save is a net's vector, which the probe walk
-resolves; a reading is weighted nodes that only the compile program finds after
-layout); the lowering telling a terminal from an extracted node by the schematic
-(the lowering reads no circuit, and the planner has the fixture that a call
-simulates, before layout or after); a pin's form always a reading (an extracted
-block's node of a pin's form, `XX1.mid`, which a look after layout names by its
-name there, would be refused); the bias point read at a terminal (its capture
-holds the block's nets at their named nodes, and no unit's or pin's node).
+source's drain and gate, and metered at its drain, whose meter carries the nodes
+that the drain's reading reads up to the testbench, its net's vector to the bit
+before layout, and after it its 16 fingers' mean, 3.8 mV from the tail's named
+node at most over the transient and the gate 2.8 mV from ibias's (2026-12-12;
+`manual`). *Rejected:* a reading among the saves (a save is a net's vector,
+which the probe walk resolves; a reading is weighted nodes that only the compile
+program finds after layout); the lowering telling a terminal from an extracted
+node by the schematic (the lowering reads no circuit, and the planner has the
+fixture that a call simulates, before layout or after); a pin's form always a
+reading (an extracted block's node of a pin's form, `XX1.mid`, which a look
+after layout names by its name there, would be refused); the bias point read at
+a terminal (its capture holds the block's nets at their named nodes, and no
+unit's or pin's node).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,

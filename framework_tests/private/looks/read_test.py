@@ -4,7 +4,8 @@
 """A look's `v` of a device's terminal in a query that simulates, before layout
 and after (proposals/names_and_terminals.md, step 5, "In a look"): the resistor
 preamplifier's `recovery` measure, which probes its tail, read at its tail
-source's drain, M0's, on the tail, and at its gate, on ibias. Before layout each
+source's drain, M0's, on the tail, and at its gate, on ibias, the drain metered
+too, so that its meter carries up the nodes that its reading reads. Before layout each
 is the net that it is on, to the bit; after layout each is the mean of M0's
 fingers' nodes, the drain's apart from the tail's named node by what the tail's
 current drops along its wiring, within the tolerance that the test states. The
@@ -38,7 +39,14 @@ class ReadTest(unittest.TestCase):
         plot = self.plot()
         self.assertEqual(
             list(plot),
-            ["time", "v(DUT/tail)", "v(DUT/M0.d)", "v(ibias)", "v(DUT/M0.g)"],
+            [
+                "time",
+                "v(DUT/tail)",
+                "v(DUT/M0.d)",
+                "v(ibias)",
+                "v(DUT/M0.g)",
+                "i(DUT/M0.d)",
+            ],
         )
         offs = {}
         for terminal, net in (
@@ -56,6 +64,14 @@ class ReadTest(unittest.TestCase):
             # The drain is its fingers' mean, apart from the tail's named
             # node by what the tail's current drops along its wiring.
             self.assertGreater(offs["v(DUT/M0.d)"], 0.0)
+
+    def test_the_metered_drain_draws_from_the_tail(self) -> None:
+        # The meter of the drain that the look reads too, of one block,
+        # extracted after layout: the reading's nodes, which the meter
+        # carries up, are read as the testbench's nets that they are.
+        drain = self.plot()["i(DUT/M0.d)"]
+        print(f"i(DUT/M0.d) from {min(drain):.4e} A to {max(drain):.4e} A")
+        self.assertGreater(min(drain), 0.0)
 
     def test_the_figures_are_the_types(self) -> None:
         figures = [

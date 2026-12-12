@@ -8,12 +8,13 @@ look(
         "read": query(
             simulate = [bench().recovery],
             conditions = nominal,
-            columns = [v("DUT/tail"), v("DUT/M0.d"), v("ibias"), v("DUT/M0.g")],
+            columns = [v("DUT/tail"), v("DUT/M0.d"), v("ibias"), v("DUT/M0.g"), i("DUT/M0.d")],
             doc = """
                 The preamplifier's recovery from a large input, reading the voltage at its tail
                 source's drain, M0's, which sits on the tail that the measure probes, and at its
                 gate, on ibias: each the net that it is on before layout, and the mean of M0's
-                fingers' nodes after it.
+                fingers' nodes after it; and metering the drain, whose meter carries the nodes that
+                its reading reads up to the testbench.
             """,
         ),
     },

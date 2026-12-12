@@ -849,13 +849,11 @@ and `main.rs`; the look's `spec/look/look.rs` `walked`, `terms.rs` (`Term::pin`,
 round's hold and listing), `activities.rs` (`published`, `unpublished`) and
 `bias.rs` (`captured`); and the format's `spec/format/look_check.rs`, a pin's
 form of a query of the bias point, and `check.rs` and `roles.rs`, the probe's
-words; the framework's `spec/measurements/framework/decode_extension.rs`
-`named_vectors`, which holds a reading's nodes' vectors in memory for a type
-that reads in process; and the one probe of a pin's form that the repository
-wrote, the StrongARM's `strongarm_history_test.py`, whose `precharged` probes of
-`DUT/M1.d` and `DUT/M10.d` read those drains, the nets that they name, and after
-layout each drain's fingers' mean, its fixture carrying the fingers' places from
-the layout's cells.
+words; and the one probe of a pin's form that the repository wrote, the
+StrongARM's `strongarm_history_test.py`, whose `precharged` probes of `DUT/M1.d`
+and `DUT/M10.d` read those drains, the nets that they name, and after layout
+each drain's fingers' mean, its fixture carrying the fingers' places from the
+layout's cells.
 
 One form is the design's to settle ([below](#a-device-that-one-card-may-be)):
 the symmetry test already writes `+` in a name, with another meaning.
