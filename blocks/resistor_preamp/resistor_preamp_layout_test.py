@@ -18,7 +18,10 @@ placed preamplifier's pins at points of their networks, each a weighted mean
 of the netlist's nodes: the supply parent's `vdd`, of two shapes and a stub,
 and its passed-through `ibias`, and the diagram parent's `ibias`, on a
 junction that the reduction takes out, each held to Magic's own runs
-(`PinPointsTest`).
+(`PinPointsTest`); and a reading of the supply parent's placed `vdd` and
+`ibias`, `DUT/X.vdd`, as the PDK's compile program binds it, is each of
+those points' nodes at its weight over the number of points
+(proposals/names_and_terminals.md, step 5).
 
 What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
@@ -46,8 +49,8 @@ from python.runfiles import runfiles
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import block as block_lib
 from ledare import units
-from ledare.circuit import extraction_pb2
-from ledare.layout import cell_pb2, extraction_check, gds, pin_points_check
+from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.layout import cell_pb2, extracted, extraction_check, gds, pin_points_check
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.drawers import diagram_drawer, script_drawer
@@ -56,6 +59,10 @@ from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
+from ledare.sim import index_pb2, kernel, simulations_pb2
+from ledare.sim.compile import compile_pb2
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
 
 RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
 resistor_preamp = RESISTOR_PREAMP.generator
@@ -486,6 +493,119 @@ def _points(
     ]
 
 
+def _bound(
+    extraction: extraction_pb2.Extraction, pin: str
+) -> list[tuple[tuple[str, ...] | None, float]]:
+    """The nodes that the PDK's compile program binds a reading of the
+    placed preamplifier's pin `pin`, `DUT/X.<pin>`, to, each by its name from
+    the testbench and with its weight, none of the testbench's ground: of the
+    supply parent extracted as `extraction`, placed as `DUT` in a testbench
+    of it alone, its ports on nets of their names, as a post-layout pool
+    places a block, annotated by its schematic and its placed blocks' pins'
+    points (`Annotated.pins`; proposals/names_and_terminals.md, step 5)."""
+    pdk = pdk_testing.load(_PDK)
+    schematic = fixture_proto(parent(params(), pdk)).testbench
+    (top,) = [m for m in schematic.modules if m.name == schematic.top]
+
+    def net(port: circuit_pb2.Port) -> str:
+        return "gnd" if port.role == circuit_pb2.Port.GROUND else port.name
+
+    dut = circuit_pb2.Module(
+        name=extraction.subcircuit,
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=list(top.ports),
+        cards=extracted.cards_of(extraction),
+    )
+    bench = circuit_pb2.Module(
+        name="readings_bench",
+        kind=circuit_pb2.Module.TESTBENCH,
+        ports=[
+            circuit_pb2.Port(
+                name="gnd",
+                direction=circuit_pb2.Port.INOUT,
+                role=circuit_pb2.Port.GROUND,
+            )
+        ],
+        netlist=circuit_pb2.Netlist(
+            nets=sorted({net(port) for port in top.ports}),
+            instances=[
+                circuit_pb2.Instance(
+                    name="DUT",
+                    module=dut.name,
+                    connections=[
+                        circuit_pb2.Connection(port=port.name, net=net(port))
+                        for port in top.ports
+                    ],
+                )
+            ],
+        ),
+    )
+    fixture = compile_pb2.Fixture(
+        testbench=circuit_pb2.Package(top=bench.name, modules=[bench, dut]),
+        annotated=[
+            compile_pb2.Annotated(
+                module=dut.name,
+                schematic=schematic,
+                pins=[
+                    compile_pb2.PlacedPin.FromString(found.SerializeToString())
+                    for found in extraction.pins
+                ],
+            )
+        ],
+    )
+    (condition,) = nominal.resolve(pdk)
+    stage = simulations_pb2.StageSimulations(
+        fixtures=[fixture],
+        simulations=[
+            simulations_pb2.StageSimulation(
+                invocation="read/0/pin/0",
+                fixture=0,
+                condition=condition_proto(condition),
+                simulation=compile_pb2.Simulation(
+                    analyses=[compile_pb2.Analysis(op=compile_pb2.Op())],
+                    readings=[f"DUT/X.{pin}"],
+                ),
+            )
+        ],
+    )
+    directory = Path(tempfile.mkdtemp(prefix="read", dir=os.environ.get("TEST_TMPDIR")))
+    found, _ = kernel.compile_batch(
+        stage.SerializeToString(deterministic=True), kernel.simulator(pdk), directory
+    )
+    index = index_pb2.Compiled.FromString(found.index.read_bytes())
+    (bindings,) = index.bindings
+    (reading,) = bindings.readings
+    return [
+        (tuple(term.node.name) if term.HasField("node") else None, term.weight)
+        for term in reading.terms
+    ]
+
+
+def _recorded(
+    extraction: extraction_pb2.Extraction, pin: str
+) -> list[tuple[tuple[str, ...] | None, float]]:
+    """What the extraction records of the placed preamplifier's pin `pin`,
+    as a reading reads it: each point's nodes, in order, each its weight
+    over the number of points, a node that is a port of the parent the
+    testbench's net that it is on, the ground's none, and any other the
+    parent's own node, inside `DUT`."""
+    ports = {p.name: p for p in parent(params(), pdk_testing.load(_PDK)).module.ports}
+    (found,) = [p for p in extraction.pins if p.instance == "X" and p.pin == pin]
+    count = len(found.points)
+    terms: list[tuple[tuple[str, ...] | None, float]] = []
+    for point in found.points:
+        for node in point.nodes:
+            port = ports.get(node.node)
+            if port is not None and port.role == circuit_pb2.Port.GROUND:
+                named = None
+            elif port is not None:
+                named = (node.node,)
+            else:
+                named = ("DUT", node.node)
+            terms.append((named, node.weight / count))
+    return terms
+
+
 class PinPointsTest(unittest.TestCase):
     """Where the parents' extractions put the placed preamplifier's pins
     (decisions/signoff.md, "A placed block's pin is read at points of its
@@ -541,6 +661,15 @@ class PinPointsTest(unittest.TestCase):
             # read its node, carried alike through the reduction.
             self.assertEqual(own[0][3], own[1][3])
             self.assertGreater(len(own[0][3]), 1)
+        # A reading of each, as the PDK's compile program binds it, is its
+        # points' nodes, each at its point's weight over the number of
+        # points: vdd's of both shapes, and ibias's, the parent's port, the
+        # testbench's net ibias at each.
+        for pin in ("vdd", "ibias"):
+            with self.subTest(reading=pin):
+                bound = _bound(extraction, pin)
+                self.assertEqual(bound, _recorded(extraction, pin))
+                self.assertAlmostEqual(sum(w for _, w in bound), 1.0, places=12)
         self._held_to_magic(workdir)
 
     def test_a_diagram_parent_reads_a_junction_that_the_reduction_takes_out(

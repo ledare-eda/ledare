@@ -120,7 +120,9 @@ ledare_block(
 # (resistor_preamp_layout_test.py); and both parents extracted, where each
 # of the placed preamplifier's pins is in their networks, held to Magic's own
 # runs without the points and of the network of reference
-# (ledare/layout/pin_points_check.py). The tests of Ledare on the diagram
+# (ledare/layout/pin_points_check.py), and a reading of the supply parent's
+# placed vdd and ibias bound by the PDK's compile program to those points'
+# nodes and weights. The tests of Ledare on the diagram
 # are //framework_tests/private:resistor_preamp_stick_test. Its eleven draws in
 # its process took 66 s at a load average of 20 (2026-11-21), and 128.1 s
 # in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
@@ -161,10 +163,12 @@ py_test(
         ":resistor_preamp_description",
         ":resistor_preamp_py_pb2",
         "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
+        "//ledare/layout:extracted",
         "//ledare/layout:extraction_check",
         "//ledare/layout:gds",
         "//ledare/layout:pin_points_check",
@@ -175,7 +179,15 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
+        "//ledare/sim:index_py_pb2",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulations_py_pb2",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements/framework:protocol",
         "//pdks/sky130A:sky130A_descriptor",
+        # The PDK's simulator, whose compile program binds a reading.
+        "//pdks/sky130A:sky130A_library",
         # The PDK's files that Magic's extraction reads.
         "//pdks/sky130A:sky130A_physical_verification",
         "//third_party/python:protobuf",

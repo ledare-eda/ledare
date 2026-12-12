@@ -834,3 +834,141 @@ fn a_diodes_side_is_its_classs_junctions() {
         )
     );
 }
+
+/// A block that places X1, of `middle`, which places Y1, of `inner`: Y1's
+/// pin `q` on middle's own net `n`, a pin at two levels; and X1's pin `c` on
+/// the block's net `open`, which nothing else of the block connects, a pin
+/// left open (proposals/names_and_terminals.md, "An instance's pin"). No
+/// shipped fixture places a block in a block or leaves a placed block's pin
+/// open, so these are held here.
+fn nested_schematic() -> Package {
+    Package {
+        modules: vec![
+            netlist(
+                "outer",
+                &PORTS,
+                &["d1", "d2", "g", "open", "vss"],
+                vec![mosfet("M1", "d1", "g", "vss")],
+                vec![instance(
+                    "X1",
+                    "middle",
+                    &[("a", "d1"), ("c", "open"), ("vss", "vss")],
+                )],
+            ),
+            netlist(
+                "middle",
+                &["a", "c", "vss"],
+                &["a", "c", "n", "vss"],
+                vec![mosfet("MN", "n", "a", "vss")],
+                vec![instance(
+                    "Y1",
+                    "inner",
+                    &[("p", "a"), ("q", "n"), ("r", "vss")],
+                )],
+            ),
+            netlist(
+                "inner",
+                &["p", "q", "r"],
+                &["p", "q", "r"],
+                vec![mosfet("MI", "q", "p", "r")],
+                Vec::new(),
+            ),
+        ],
+        top: "outer".to_string(),
+        ..Default::default()
+    }
+}
+
+/// A placed block's pin's record of `instance`, by its path in the block.
+fn placed_pin(instance: &str, name: &str, points: Vec<compile::PinPoint>) -> compile::PlacedPin {
+    compile::PlacedPin {
+        instance: instance.to_string(),
+        pin: name.to_string(),
+        points,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_pin_at_two_levels_and_one_left_open_read_their_nets_and_their_points() {
+    // Before layout, each the net that it is on: Y1's q middle's net n,
+    // inside X1, and X1's c the block's net that nothing else connects.
+    let written = testbench(nested_schematic().modules);
+    let before = |path: &str| reading_with(&written, |_| None, path, cathode);
+    assert_eq!(
+        before("DUT/X1/Y1.q"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT", "X1"], "n"), 1.0)]),
+            mean: String::new(),
+        })
+    );
+    assert_eq!(
+        before("DUT/X1.c"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "open"), 1.0)]),
+            mean: String::new(),
+        })
+    );
+    // After layout, each its points' weighted nodes, as the extraction
+    // records them by the pin's instance path in the block, `X1/Y1`.
+    let cards = Module {
+        name: "outer_extracted".to_string(),
+        ports: ports(&PORTS),
+        body: Some(module::Body::Cards(Box::new(Cards {
+            cards: vec![
+                card_of("X1", "nfet", &["d1", "g", "vss", "vss"]),
+                card_of("X2", "nfet", &["XX1.n", "d1", "vss", "vss"]),
+                card_of("X3", "nfet", &["XX1.n.t1", "d1.t1", "vss", "vss"]),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let annotated = compile::Annotated {
+        module: "outer_extracted".to_string(),
+        schematic: MessageField::some(nested_schematic()),
+        pins: vec![
+            placed_pin(
+                "X1/Y1",
+                "q",
+                vec![
+                    point(&[("XX1.n.t1", 1.0)], ""),
+                    point(&[("XX1.n", 0.5), ("XX1.n.t1", 0.5)], ""),
+                ],
+            ),
+            placed_pin("X1", "c", vec![point(&[("open", 1.0)], "")]),
+        ],
+        ..Default::default()
+    };
+    let laid_out = testbench(vec![cards]);
+    let after = |path: &str| {
+        reading_with(
+            &laid_out,
+            |module| {
+                (module == "outer_extracted")
+                    .then(|| Records::of(&annotated))
+                    .flatten()
+            },
+            path,
+            cathode,
+        )
+    };
+    assert_eq!(
+        after("DUT/X1/Y1.q"),
+        Ok(Reading {
+            terms: terms(&[
+                (node(&["DUT"], "XX1.n.t1"), 0.5),
+                (node(&["DUT"], "XX1.n"), 0.25),
+                (node(&["DUT"], "XX1.n.t1"), 0.25),
+            ]),
+            mean: "mean of 2 points".to_string(),
+        })
+    );
+    assert_eq!(
+        after("DUT/X1.c"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "open"), 1.0)]),
+            mean: "its point".to_string(),
+        })
+    );
+}
