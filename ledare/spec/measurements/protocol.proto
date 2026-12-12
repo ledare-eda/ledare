@@ -71,6 +71,13 @@ message CompileCall {
   // stage, all of them (`Simulation.meters`). Empty of a spec's call, and
   // then no request changes.
   repeated string meters = 5;
+  // The devices' terminals and the instances' pins inside the block under
+  // test whose voltages a look's query reads, `DUT/M1.g`, `DUT/X1.out`, each
+  // once, sorted (proposals/names_and_terminals.md, step 5, "In a look"):
+  // `gather` gives each of the call's simulations, of every stage, those
+  // that its type doesn't read (`Simulation.readings`). Empty of a spec's
+  // call, and then no request changes.
+  repeated string readings = 6;
 }
 
 message Request {
@@ -296,9 +303,28 @@ message ProbedResult {
   // The instances that hold the probed net, outermost first (e.g. ["DUT",
   // "X1"]), preserving the boundary between instances and a dotted net name.
   repeated string inside = 1;
-  // The net's name inside the innermost instance (e.g. "mid" or "R1.b").
+  // The net's name inside the innermost instance (e.g. "mid" or "R1.b"); of
+  // a reading, the device's terminal or the instance's pin, `M1.g`,
+  // `X1.out`.
   string net = 2;
+  // The net's vector; unset of a reading, whose `terms` give it.
   Series values = 3;
+  // Of a probe that reads the voltage at a device's terminal or an
+  // instance's pin (`Simulation.readings`), each node that it reads, its
+  // vector of the plot, unset of the testbench's ground, and its weight,
+  // whose weighted sum, in their order, is its voltage, which `Result.v`
+  // gives (proposals/names_and_terminals.md, "How it reaches a type";
+  // decisions/specs.md, "A probe's result of a voltage at a terminal or a
+  // pin names the vectors of the nodes that it reads, ..."): before layout
+  // its net's one, of weight 1. Empty of a net's probe.
+  repeated WeightedSeries terms = 4;
+}
+
+// A node that a reading reads: its vector, unset of the testbench's ground,
+// whose voltage is 0 V, and its weight.
+message WeightedSeries {
+  Series values = 1;
+  double weight = 2;
 }
 
 // A series of an analysis's result: the vector of the analysis's plot that
@@ -357,6 +383,13 @@ message Probe {
   string path = 1;
   // The instances holding the net, outermost first, e.g. ["DUT", "X1"].
   repeated string inside = 2;
-  // The net's name inside the innermost instance, e.g. "mid" or "R1.b".
+  // The net's name inside the innermost instance, e.g. "mid" or "R1.b";
+  // of a reading, the device's terminal or the instance's pin, "M1.g".
   string net = 3;
+  // Whether the path names a device's terminal or an instance's pin, whose
+  // voltage a simulation reads (`Simulation.readings`), rather than a net
+  // that it probes: a type's program carries each of its simulations'
+  // probes of such a path among the simulation's readings
+  // (proposals/names_and_terminals.md, step 5).
+  bool reading = 4;
 }

@@ -295,6 +295,7 @@ def analysis_result(
     voltages: Mapping[str, _Series] | None = None,
     currents: Mapping[str, _Series] | None = None,
     probes: Mapping[_ProbeKey, _Series] | None = None,
+    readings: Mapping[_ProbeKey, Sequence[tuple[_Series | None, float]]] | None = None,
     output_noise: _Series | None = None,
     input_noise: _Series | None = None,
     kind: _AnalysisKind | None = None,
@@ -352,6 +353,14 @@ def analysis_result(
         probes: Internal net voltages keyed by a tuple `(*inside, net)` of at
             least two non-empty strings (outermost instance first, then the net
             name, which may itself contain dots). Dotted strings are refused.
+        readings: Voltages read at a device's terminal or an instance's pin
+            (`Simulation.readings`), keyed as `probes` are by `(*inside,
+            part.pin)`, each the nodes that it reads, in order, each a series,
+            or None of the testbench's ground, with its weight: the result's
+            probe names each node's vector with its weight
+            (`ProbedResult.terms`), which `Result.v` sums. Each node's vector
+            is labelled by the reading's path and its position among its
+            nodes, `v(<inside>/<part.pin>/<n>)`.
         output_noise: Output noise spectral density (V/sqrt(Hz)). Must be paired
             with `input_noise` and cannot be combined with `voltages`,
             `currents`, or `probes`.
@@ -381,9 +390,9 @@ def analysis_result(
             raise ValueError(
                 "a noise analysis requires both output_noise and input_noise"
             )
-        if voltages or currents or probes:
+        if voltages or currents or probes or readings:
             raise ValueError(
-                "a noise analysis cannot include voltages, currents, or probes"
+                "a noise analysis cannot include voltages, currents, probes, or readings"
             )
 
     points, sweep_real, sweep_imag = _coerce_series(sweep, label="sweep")
@@ -469,6 +478,54 @@ def analysis_result(
             (inside, net, _writer.label("voltage", [*inside, net]), real, imag)
         )
 
+    reading_entries: list[
+        tuple[
+            tuple[str, ...],
+            str,
+            list[tuple[str, bytes, bytes | None] | None],
+            list[float],
+        ]
+    ] = []
+    for reading_key, terms in (readings or {}).items():
+        if (
+            not isinstance(reading_key, tuple)
+            or len(reading_key) < 2
+            or not all(isinstance(part, str) and bool(part) for part in reading_key)
+        ):
+            raise ValueError(
+                "each reading key must be a tuple (*inside, part.pin) of at least two "
+                f"non-empty strings, got {reading_key!r}"
+            )
+        inside = reading_key[:-1]
+        net = reading_key[-1]
+        key = _voltage_key(net, inside)
+        if key in seen_voltages:
+            raise ValueError(
+                f"duplicate reading {reading_key!r} (collides with {seen_voltages[key]!r})"
+            )
+        seen_voltages[key] = reading_key
+        if not terms:
+            raise ValueError(f"reading {reading_key!r} reads no node")
+        nodes: list[tuple[str, bytes, bytes | None] | None] = []
+        weights: list[float] = []
+        for at, (series, weight) in enumerate(terms):
+            weights.append(float(weight))
+            if series is None:
+                nodes.append(None)
+                continue
+            label = f"reading {reading_key!r}'s node {at}"
+            count, real, imag = _coerce_series(series, label=label)
+            if count != points:
+                raise ValueError(
+                    f"{label} has {count} points, expected {points} to match sweep"
+                )
+            if imag is not None and first_complex_label is None:
+                first_complex_label = label
+            nodes.append(
+                (_writer.label("voltage", [*inside, net, str(at)]), real, imag)
+            )
+        reading_entries.append((inside, net, nodes, weights))
+
     out_noise_real = b""
     in_noise_real = b""
     if has_noise:
@@ -553,6 +610,9 @@ def analysis_result(
     named_voltages: list[tuple[str, int]] = []
     named_currents: list[tuple[str, int]] = []
     named_probes: list[tuple[tuple[str, ...], str, int]] = []
+    named_readings: list[
+        tuple[tuple[str, ...], str, list[int | None], list[float]]
+    ] = []
     out_noise_idx = 0
     in_noise_idx = 0
     if has_noise:
@@ -575,6 +635,20 @@ def analysis_result(
         for inside, net, vector_name, real, imag in probe_entries:
             named_probes.append(
                 (inside, net, add_vector(vector_name, "voltage", real, imag))
+            )
+        for inside, net, nodes, weights in reading_entries:
+            named_readings.append(
+                (
+                    inside,
+                    net,
+                    [
+                        None
+                        if node is None
+                        else add_vector(node[0], "voltage", node[1], node[2])
+                        for node in nodes
+                    ],
+                    weights,
+                )
             )
 
     # Construct and validate the complete returned protobuf before creating any
@@ -606,6 +680,12 @@ def analysis_result(
                 net=net,
                 values=_protocol_pb2.Series(vector=index),
             )
+        for inside, net, indices, weights in named_readings:
+            probe = result.probes.add(inside=list(inside), net=net)
+            for node_index, weight in zip(indices, weights, strict=True):
+                term = probe.terms.add(weight=weight)
+                if node_index is not None:
+                    term.values.CopyFrom(_protocol_pb2.Series(vector=node_index))
     result.SerializeToString(deterministic=True)
 
     kept = _kept_results()

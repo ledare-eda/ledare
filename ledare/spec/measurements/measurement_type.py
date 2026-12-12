@@ -265,6 +265,9 @@ class Fixture:
             probe.path: ProbedNet(tuple(probe.inside), probe.net)
             for probe in view.probes
         }
+        self._readings: frozenset[str] = frozenset(
+            probe.path for probe in view.probes if probe.reading
+        )
 
     @property
     def ground(self) -> str:
@@ -275,6 +278,16 @@ class Fixture:
     def nets(self) -> tuple[str, ...]:
         """The testbench's own module's nets."""
         return self._nets
+
+    @property
+    def readings(self) -> frozenset[str]:
+        """The paths of its probes that name a device's terminal or an
+        instance's pin, whose voltage a simulation reads rather than a net's
+        (`FixtureView.Probe.reading`): the program carries each among its
+        simulation's readings (`Simulation.readings`), and a type reads it as
+        any probe, by `Result.v` (proposals/names_and_terminals.md, step
+        5)."""
+        return self._readings
 
     def net(self, role: roles_pb2.Net) -> str:
         """The name of the net that `role` binds, a net of the testbench's
@@ -607,8 +620,18 @@ class Result:
         voltages: dict[str, protocol_pb2.Series] = {
             _voltage_key(entry.name): entry.values for entry in message.voltages
         }
+        # A reading's terms, each its series, none of the ground's, and its
+        # weight, by the key that `v` reads it by.
+        readings: dict[str, tuple[tuple[protocol_pb2.Series | None, float], ...]] = {}
         for probe in message.probes:
-            voltages[_voltage_key(probe.net, probe.inside)] = probe.values
+            key = _voltage_key(probe.net, probe.inside)
+            if probe.terms:
+                readings[key] = tuple(
+                    (term.values if term.HasField("values") else None, term.weight)
+                    for term in probe.terms
+                )
+            else:
+                voltages[key] = probe.values
         currents: dict[str, protocol_pb2.Series] = {
             entry.name.lower(): entry.values for entry in message.currents
         }
@@ -618,6 +641,7 @@ class Result:
         self._message = message
         self._ground = message.ground
         self._voltages = voltages
+        self._readings = readings
         self._currents = currents
         self._x: npt.NDArray[np.float64] | None = None
         self._zeros: npt.NDArray[np.float64] | None = None
@@ -672,7 +696,10 @@ class Result:
     def v(
         self, net: str, inside: Sequence[str] = ()
     ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
-        """The voltage of a net. Complex for AC analyses."""
+        """The voltage of a net, or of a probe that reads a device's terminal
+        or an instance's pin, the weighted sum of the nodes that it reads
+        (`_weighted`), by the instances and the part's pin of its path, `v("M1.g",
+        inside=["DUT"])`. Complex for AC analyses."""
         if not inside and net.lower() == self._ground.lower():
             if self._zeros is None:
                 zeros = np.zeros(self._points, dtype=np.float64)
@@ -683,9 +710,16 @@ class Result:
         cached = self._voltage_arrays.get(key)
         if cached is not None:
             return cached
+        terms = self._readings.get(key)
+        if terms is not None:
+            weighted = self._weighted(terms)
+            self._voltage_arrays[key] = weighted
+            return weighted
         series = self._voltages.get(key)
         if series is None:
-            known = ", ".join(sorted(f"v({name})" for name in self._voltages))
+            known = ", ".join(
+                sorted(f"v({name})" for name in (*self._voltages, *self._readings))
+            )
             raise KeyError(
                 f"no vector {f'v({key})'!r} in the results (they have: {known}); nets "
                 "inside instances must be named in the simulation's probes"
@@ -693,6 +727,35 @@ class Result:
         array = self._array(series)
         self._voltage_arrays[key] = array
         return array
+
+    def _weighted(
+        self, terms: tuple[tuple[protocol_pb2.Series | None, float], ...]
+    ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        """A reading's voltage: the weighted sum of its terms' vectors, in
+        their order, each part apart, as a plot's real and imaginary parts
+        are read (`_values`), each vector times its weight and summed from
+        the first term that has one, so that a reading of one node of weight
+        1 is that node's voltage bit for bit; a term of the testbench's
+        ground, of no vector, is 0 V, which keeps its weight and adds
+        nothing, and a reading of the ground alone is zeros."""
+        real: npt.NDArray[np.float64] | None = None
+        imaginary: npt.NDArray[np.float64] | None = None
+        for series, weight in terms:
+            if series is None:
+                continue
+            real_bytes, imaginary_bytes = self._plot.vector(series.vector)
+            part = weight * np.frombuffer(real_bytes, dtype=np.float64)
+            real = part if real is None else real + part
+            if imaginary_bytes:
+                other = weight * np.frombuffer(imaginary_bytes, dtype=np.float64)
+                imaginary = other if imaginary is None else imaginary + other
+        if real is None:
+            zeros = np.zeros(self._points, dtype=np.float64)
+            zeros.setflags(write=False)
+            return zeros
+        return _values(
+            real, imaginary if imaginary is not None else np.empty(0, dtype=np.float64)
+        )
 
     def i(self, source: str) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
         """The current through voltage source `source`, from p through the
@@ -779,10 +842,16 @@ def _named_series(
     its probes', its sources' and its noise spectra's where it has them."""
     found = [("sweep", message.sweep)]
     found += [(f"voltage {entry.name!r}", entry.values) for entry in message.voltages]
-    found += [
-        (f"probe {_voltage_key(probe.net, probe.inside)!r}", probe.values)
-        for probe in message.probes
-    ]
+    for probe in message.probes:
+        key = _voltage_key(probe.net, probe.inside)
+        if probe.terms:
+            found += [
+                (f"probe {key!r}'s node {at}", term.values)
+                for at, term in enumerate(probe.terms)
+                if term.HasField("values")
+            ]
+        else:
+            found.append((f"probe {key!r}", probe.values))
     found += [(f"current {entry.name!r}", entry.values) for entry in message.currents]
     for spectrum in ("output_noise", "input_noise"):
         if message.HasField(spectrum):
@@ -813,7 +882,10 @@ def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series
     found = [message.sweep] if message.HasField("sweep") else []
     found += [entry.values for entry in message.voltages if entry.HasField("values")]
     found += [entry.values for entry in message.currents if entry.HasField("values")]
-    found += [probe.values for probe in message.probes if probe.HasField("values")]
+    for probe in message.probes:
+        if probe.HasField("values"):
+            found.append(probe.values)
+        found += [term.values for term in probe.terms if term.HasField("values")]
     for spectrum in ("output_noise", "input_noise"):
         if message.HasField(spectrum):
             found.append(getattr(message, spectrum))

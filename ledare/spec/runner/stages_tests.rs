@@ -923,6 +923,79 @@ fn a_looks_save_reaches_its_reader_and_no_type() {
     );
 }
 
+/// A simulation's reading of a voltage at a device's terminal or an
+/// instance's pin (proposals/names_and_terminals.md, step 5) decodes for its
+/// type to a probe of the path's instances and the part's pin, whose terms
+/// name each node's vector of the plot with its weight, the ground's of
+/// none, in the binding's order; its labels give them by its path; and a
+/// simulation whose bindings hold other readings than its plan's is refused.
+#[test]
+fn a_reading_decodes_to_its_nodes_vectors_and_their_weights() {
+    let fixture = fixture();
+    let plot = Plot::real(
+        "op",
+        &[
+            ("v(in)", &[1.0]),
+            ("v(out)", &[0.5]),
+            ("v(DUT/M1.g.0)", &[0.75]),
+            ("i(VIN)", &[-1e-3]),
+        ],
+    );
+    let mut reading = simulation(&[op()], &[]);
+    reading.readings = vec!["DUT/M1.g".to_string()];
+    let mut pool = Pool::new(&scratch("reading"));
+    pool.stage(
+        simulations(&[("t/0", fixture.clone(), reading)]),
+        vec![Session::of(vec![plot])],
+    );
+    let stages = pool.stages();
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("a lookup");
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    let found = decoded(&simulated, &session, &lookup).expect("decoded");
+    let analysis = &found.analyses[0];
+    assert_eq!(analysis.probes.len(), 1);
+    let probe = &analysis.probes[0];
+    assert_eq!(probe.inside, ["DUT"]);
+    assert_eq!(probe.net, "M1.g");
+    assert!(probe.values.as_option().is_none());
+    let terms: Vec<(Option<Vec<f64>>, f64)> = probe
+        .terms
+        .iter()
+        .map(|term| {
+            (
+                term.values
+                    .as_option()
+                    .map(|values| pool.real(analysis, values)),
+                term.weight,
+            )
+        })
+        .collect();
+    assert_eq!(terms, vec![(Some(vec![0.75]), 0.5), (None, 0.5)]);
+    let labels = spec_decode::stages::Labels::of(&simulated).expect("its labels");
+    let read = labels.reading("DUT/M1.g").expect("its reading");
+    assert_eq!(
+        read.terms,
+        vec![(Some("v(DUT/M1.g.0)".to_string()), 0.5), (None, 0.5)]
+    );
+    assert_eq!(read.mean, "mean of 2 fingers");
+    assert_eq!(
+        labels.reading("DUT/M2.g"),
+        Err("the simulation reads no voltage at 'DUT/M2.g'".to_string())
+    );
+    // Bindings of another plan's readings are refused.
+    let mut other = simulated.simulation.clone();
+    other.readings.push("DUT/M2.g".to_string());
+    let refused = spec_decode::stages::Labels::of(&spec_decode::stages::Simulated {
+        simulation: &other,
+        ..simulated
+    })
+    .unwrap_err();
+    assert_eq!(refused, "a simulation of 2 readings, bound as 1");
+}
+
 /// A simulation of an operating point, a transient and an AC analysis,
 /// whose transient aborted and whose AC analysis followed it: the plots'
 /// reader refuses a cut-short plot in the failure's words unless its caller

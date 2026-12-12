@@ -192,6 +192,7 @@ impl First {
             condition,
             saves: &call.saves,
             meters: &call.meters,
+            readings: &call.readings,
             estimates: &inputs.estimates,
         })
     }
@@ -219,6 +220,9 @@ struct Compiled<'f> {
     /// The terminals that a look meters in each of its simulations
     /// (`CompileCall.meters`).
     meters: &'f [String],
+    /// The terminals and pins whose voltages a look reads in each of its
+    /// simulations (`CompileCall.readings`).
+    readings: &'f [String],
     estimates: &'f [simulations_rust_proto::ledare::sim::TakenEstimate],
 }
 
@@ -267,6 +271,22 @@ pub fn metering(
         }
     }
     Ok(found)
+}
+
+/// `simulation` with the readings of a look's, `readings`, each once, in
+/// their order, which the planner sorts, of those that its type doesn't read
+/// (`Simulation.readings`; proposals/names_and_terminals.md, step 5, "In a
+/// look"): a look's readings stand beside the type's, in every simulation of
+/// every stage. The compile program refuses them of a simulation that breaks
+/// a loop.
+pub fn reading(simulation: &compile::Simulation, readings: &[String]) -> compile::Simulation {
+    let mut found = simulation.clone();
+    for path in readings {
+        if !found.readings.contains(path) {
+            found.readings.push(path.clone());
+        }
+    }
+    found
 }
 
 /// The decoded results of `invocation`'s last stage's simulations, as its
@@ -591,6 +611,7 @@ pub fn gathered(
             condition,
             saves,
             meters,
+            readings,
             estimates,
         } = match first.compiled(&invocation.id) {
             Ok(found) => found,
@@ -637,11 +658,11 @@ pub fn gathered(
         };
         let mut positions = Vec::with_capacity(planned.plans.len());
         for (position, (simulation, name)) in planned.plans.iter().zip(named).enumerate() {
-            // A look's saves and meters, beside the type's probes, in every
-            // stage.
+            // A look's saves, meters and readings, beside the type's probes
+            // and readings, in every stage.
             let simulation =
                 match saving(simulation, saves).and_then(|found| metering(&found, meters)) {
-                    Ok(found) => found,
+                    Ok(found) => reading(&found, readings),
                     Err(why) => {
                         errors.push(format!("{}: {why}", invocation.id));
                         continue;

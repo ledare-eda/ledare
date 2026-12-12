@@ -14,6 +14,8 @@ import unittest
 from dataclasses import replace
 from typing import Any, cast
 
+import numpy as np
+
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
@@ -290,8 +292,89 @@ class ResultTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             result.v("b", inside=("DUT", "R1"))
 
+    def test_a_readings_voltage_is_the_weighted_sum_of_its_nodes(self) -> None:
+        # proposals/names_and_terminals.md, step 5: a reading names each node
+        # that it reads, with its weight, the ground's of no vector; `v` sums
+        # them in their order, each part apart.
+        tran = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1e-9, 2e-9],
+            probes={("DUT", "mid"): [0.1, 0.2, 0.3]},
+            readings={
+                ("DUT", "M1.g"): [([1.0, 2.0, 3.0], 0.5), ([3.0, 2.0, 1.0], 0.5)],
+                ("DUT", "M1.s"): [(None, 0.5), ([1.0, 1.0, 1.0], 0.5)],
+                ("DUT", "M2.s"): [(None, 1.0)],
+                ("DUT", "X1.out"): [([0.1, 0.2, 0.7], 1.0)],
+            },
+        )
+        ac = testing.analysis_result(
+            ground="gnd",
+            sweep=[1.0, 10.0],
+            readings={
+                ("DUT", "M1.g"): [([1 + 2j, 3j], 0.25), ([2 - 1j, 1.0], 0.75)],
+            },
+        )
+        (tran_result, ac_result) = results_of(
+            [protocol_pb2.SimulationResult(analyses=[tran, ac])],
+            WorkflowState(),
+            testing.plot_reader(),
+        ).sessions[0]
+        self.assertEqual(
+            tran_result.v("M1.g", inside=("DUT",)).tolist(), [2.0, 2.0, 2.0]
+        )
+        # The ground's share reads 0 V, keeping its weight.
+        self.assertEqual(
+            tran_result.v("m1.S", inside=("dut",)).tolist(), [0.5, 0.5, 0.5]
+        )
+        self.assertEqual(
+            tran_result.v("M2.s", inside=("DUT",)).tolist(), [0.0, 0.0, 0.0]
+        )
+        # A reading of one node of weight 1 is its vector, bit for bit.
+        self.assertEqual(
+            tran_result.v("X1.out", inside=("DUT",)).tobytes(),
+            np.array([0.1, 0.2, 0.7]).tobytes(),
+        )
+        self.assertEqual(
+            tran_result.v("mid", inside=("DUT",)).tolist(), [0.1, 0.2, 0.3]
+        )
+        weighted = ac_result.v("M1.g", inside=("DUT",))
+        self.assertEqual(weighted.dtype, np.complex128)
+        self.assertEqual(
+            weighted.tolist(),
+            [
+                complex(0.25 * 1 + 0.75 * 2, 0.25 * 2 + 0.75 * -1),
+                complex(0.25 * 0 + 0.75 * 1, 0.25 * 3 + 0.75 * 0),
+            ],
+        )
+        # A reading that the results lack is refused, naming those they have.
+        with self.assertRaisesRegex(KeyError, r"v\(xdut\.m1\.g\)"):
+            tran_result.v("M9.g", inside=("DUT",))
+        # A result equals itself, its terms read alike.
+        self.assertEqual(tran_result, tran_result)
+
 
 class SimulationPlanTest(unittest.TestCase):
+    def test_simulation_proto_carries_a_readings_probes_among_its_readings(
+        self,
+    ) -> None:
+        # A probe whose path the fixture's view reads a voltage at, a
+        # device's terminal or an instance's pin, crosses among the
+        # simulation's readings, each once, in its order; every other among
+        # its probes (proposals/names_and_terminals.md, step 5).
+        simulation = Simulation(
+            (Op(),), probes=("DUT/M1.g", "DUT/mid", "DUT/X1.out", "DUT/M1.g")
+        )
+        found = simulation_proto(simulation, frozenset({"DUT/M1.g", "DUT/X1.out"}))
+        self.assertEqual(list(found.probes), ["DUT/mid"])
+        self.assertEqual(list(found.readings), ["DUT/M1.g", "DUT/X1.out"])
+        plain = simulation_proto(simulation)
+        self.assertEqual(
+            list(plain.probes), ["DUT/M1.g", "DUT/mid", "DUT/X1.out", "DUT/M1.g"]
+        )
+        self.assertEqual(list(plain.readings), [])
+        planned = planned_proto([simulation], frozenset({"DUT/X1.out"}))
+        self.assertEqual(list(planned.plans[0].readings), ["DUT/X1.out"])
+
     def test_simulation_proto_encodes_every_analysis_probe_and_drive(self) -> None:
         pulsed = parts.pulse(0.0, 1.8, rise_s=1e-9, width_s=1e-6, period_s=2e-6)
         pwl = [(0.0, 0.25), (1e-9, 0.75)]

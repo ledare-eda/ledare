@@ -1663,3 +1663,206 @@ fn a_reference_that_an_index_points_wrong_fails_the_gate() {
         assert!(failed.contains(words), "{what}: {failed}");
     }
 }
+
+/// The testbench of the decks' fixture, as its simulations' readings walk
+/// it: `tb` of the ground `gnd` places `amp` as `DUT`, `amp`'s M1 from `y`
+/// to `vss` at `a`, and its resistors `int` from `y` to `mid` and `mid` from
+/// `mid` to `vss`.
+fn read_testbench() -> circuit_rust_proto::ledare::Package {
+    use circuit_rust_proto::ledare::{
+        Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, Port,
+        device, module, port,
+    };
+    let ports = |names: &[(&str, port::Role)]| {
+        names
+            .iter()
+            .map(|(name, role)| Port {
+                name: (*name).to_string(),
+                role: (*role).into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    let resistor = |name: &str, a: &str, b: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let netlist = |nets: &[&str], devices: Vec<Device>, instances: Vec<Instance>| {
+        Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|net| (*net).to_string()).collect(),
+            devices,
+            instances,
+            ..Default::default()
+        })))
+    };
+    Package {
+        top: "tb".to_string(),
+        modules: vec![
+            Module {
+                name: "tb".to_string(),
+                ports: ports(&[("gnd", port::Role::GROUND)]),
+                body: netlist(
+                    &["gnd", "in", "out", "vdd"],
+                    Vec::new(),
+                    vec![Instance {
+                        name: "DUT".to_string(),
+                        module: "amp".to_string(),
+                        connections: [("a", "in"), ("y", "out"), ("vdd", "vdd"), ("vss", "gnd")]
+                            .iter()
+                            .map(|(port, net)| Connection {
+                                port: (*port).to_string(),
+                                net: (*net).to_string(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    }],
+                ),
+                ..Default::default()
+            },
+            Module {
+                name: "amp".to_string(),
+                ports: ports(&[
+                    ("a", port::Role::SIGNAL),
+                    ("y", port::Role::SIGNAL),
+                    ("vdd", port::Role::SUPPLY),
+                    ("vss", port::Role::GROUND),
+                ]),
+                body: netlist(
+                    &["a", "mid", "vdd", "vss", "y"],
+                    vec![
+                        Device {
+                            name: "M1".to_string(),
+                            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                                d: "y".to_string(),
+                                g: "a".to_string(),
+                                s: "vss".to_string(),
+                                b: "vss".to_string(),
+                                cell: "nfet_03v3".to_string(),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                        resistor("int", "y", "mid"),
+                        resistor("mid", "mid", "vss"),
+                    ],
+                    Vec::new(),
+                ),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+/// The fixture's pool in `root`, its stage 0's simulations reading `paths`
+/// on `read_testbench`, bound as `edit` makes their bindings of the compile
+/// program's, `readings` in its order; listed.
+fn read(
+    root: &Path,
+    paths: &[&str],
+    readings: Vec<index_rust_proto::ledare::sim::Reading>,
+) -> Result<HeldPool, String> {
+    let found = fixture(root);
+    let path = found.pool_dir.join("simulations_0.binpb");
+    let mut simulations = StageSimulations::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
+    simulations.fixtures[0].testbench = MessageField::some(read_testbench());
+    for simulated in &mut simulations.simulations {
+        simulated.simulation.get_or_insert_default().readings =
+            paths.iter().map(|path| (*path).to_string()).collect();
+    }
+    write_bytes(&path, &simulations.encode_to_vec());
+    let path = found.pool_dir.join("compiled_0.binpb");
+    let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
+    compiled.bindings[0].readings = readings;
+    write_bytes(&path, &compiled.encode_to_vec());
+    held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+    )
+}
+
+/// A simulation's readings of a voltage at a terminal or a pin
+/// (proposals/names_and_terminals.md, step 5) are held as its probes are:
+/// the walk of each, by the reading's walk of the fixture's testbench, gives
+/// the nodes that it reads and their weights, and each node bound is the
+/// deck's of its name, the ground's unbound. M1's drain and gate read the
+/// testbench's `out` and `in` through the block's ports, its source the
+/// ground, and the resistor's end `int.b` the block's own `mid`; a node
+/// bound to another, a weight other than the walk's, a ground bound to a
+/// node and a count other than the simulation's each fail the gate.
+#[test]
+fn a_readings_nodes_and_weights_are_held_to_its_walk() {
+    use index_rust_proto::ledare::sim::{Reading, Weighted};
+    let dir = TestDir::new("held-readings");
+    let bound = |path: &[&str]| Bound {
+        name: path.iter().map(|p| p.to_string()).collect(),
+        path: path.iter().map(|p| p.to_string()).collect(),
+        ..Default::default()
+    };
+    let one = |node: Option<Bound>, weight: f64| Reading {
+        terms: vec![Weighted {
+            node: node.map_or_else(MessageField::none, MessageField::some),
+            weight,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let paths = ["DUT/M1.d", "DUT/M1.g", "DUT/M1.s", "DUT/int.b"];
+    let right = || {
+        vec![
+            one(Some(bound(&["out"])), 1.0),
+            one(Some(bound(&["in"])), 1.0),
+            one(None, 1.0),
+            one(Some(bound(&["DUT", "mid"])), 1.0),
+        ]
+    };
+    read(&dir.path().join("right"), &paths, right()).unwrap_or_else(|why| panic!("{why}"));
+    type Edit<'a> = Box<dyn Fn(&mut Vec<Reading>) + 'a>;
+    let cases: Vec<(&str, Edit<'_>, &str)> = vec![
+        (
+            "the drain bound to in",
+            Box::new(|found| found[0] = one(Some(bound(&["in"])), 1.0)),
+            "its binding of the reading \"DUT/M1.d\" [in]: it is [in], where the runner before \
+             step 6 read v(out), the voltage of [out]",
+        ),
+        (
+            "the gate weighed a half",
+            Box::new(|found| found[1] = one(Some(bound(&["in"])), 0.5)),
+            "its reading \"DUT/M1.g\" weighs a node 0.5, where its walk weighs it 1",
+        ),
+        (
+            "the source bound to out",
+            Box::new(|found| found[2] = one(Some(bound(&["out"])), 1.0)),
+            "it binds a node where its walk reads the testbench's ground",
+        ),
+        (
+            "the resistor's end bound to none",
+            Box::new(|found| found[3] = one(None, 1.0)),
+            "its reading \"DUT/int.b\" binds no node where its walk reads DUT/mid",
+        ),
+        (
+            "a reading unbound",
+            Box::new(|found| {
+                found.pop();
+            }),
+            "it reads 4 voltages at terminals or pins, bound as 3",
+        ),
+    ];
+    for (index, (what, edit, words)) in cases.into_iter().enumerate() {
+        let mut readings = right();
+        edit(&mut readings);
+        let failed = read(&dir.path().join(format!("case_{index}")), &paths, readings)
+            .map(|_| ())
+            .expect_err(what);
+        assert!(failed.contains(words), "{what}: {failed}");
+    }
+}
