@@ -19,8 +19,8 @@ from ledare.signoff import _items
 def device(instances: Sequence[str], name: str) -> str:
     """Device `name` of the module that `instances` place, as an item names
     it: of the block's own module by its name, "M3", and of a placed block
-    by the path of its instances, "/" between them, and ":", "X1:M3",
-    "X1/X3:M3", as the matching test names a placed block's group. The
+    by the path of its instances and the device, "/" between them, "X1/M3",
+    "X1/X3/M3", as a reference names it. The
     crate's of an exact `str` and an exact list or tuple of exact strs,
     whose truth, join and format are Python's own; of anything else, a
     subclass whose truth or format is its own code, items.py's f-string as
@@ -31,4 +31,4 @@ def device(instances: Sequence[str], name: str) -> str:
         and all(type(instance) is str for instance in instances)
     ):
         return _items.device(instances, name)
-    return f"{'/'.join(instances)}:{name}" if instances else name
+    return "/".join([*instances, name]) if instances else name

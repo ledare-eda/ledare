@@ -494,7 +494,7 @@ CHECKS = {
     # A U of the block's own diffusion and taps, a hazard of the catalogue
     # that Ledare's check answers by the PDK's rule, which states no figure
     # (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs, GF180MCU's SH.6): an
-    # item is the devices on the U's floor, "M7/MD7", its entry with the
+    # item is the devices on the U's floor, "M7+MD7", its entry with the
     # exact count of its Us as `at_most`. A cell without a U has nothing
     # to hold, which no opt-out needs to say. A guideline, so a listed
     # shortfall is a trade-off.

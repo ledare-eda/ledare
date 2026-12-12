@@ -128,8 +128,8 @@ class TerminalsTest(unittest.TestCase):
         finding of a placed block's device is named by in
         voltages_tests.rs)."""
         self.assertEqual(items.device((), "M3"), "M3")
-        self.assertEqual(items.device(("X1",), "M3"), "X1:M3")
-        self.assertEqual(items.device(("X1", "X3"), "M3"), "X1/X3:M3")
+        self.assertEqual(items.device(("X1",), "M3"), "X1/M3")
+        self.assertEqual(items.device(("X1", "X3"), "M3"), "X1/X3/M3")
 
 
 class MeasureTargetTest(unittest.TestCase):

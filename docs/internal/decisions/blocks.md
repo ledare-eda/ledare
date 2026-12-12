@@ -1657,7 +1657,7 @@ mismatch is a fair part of an offset; minimal for tail and bias mirrors that set
 only a current, cascodes and reset switches. Each README's "Matching" says why
 each group has its level and what its layout meets. The layouts are as they
 were: what they fall short of is in their targets' exceptions files, under
-`matching` and `symmetry`, rule by rule (`M3/M4: end_dummies`), with a reason of
+`matching` and `symmetry`, rule by rule (`M3+M4: end_dummies`), with a reason of
 its own (which nets' columns, which end of which run of diffusion, which layout
 would meet the rule and what it cost), and every matching test passes. The
 parasitic rules of step 5, which came before this step, hold the groups too: the

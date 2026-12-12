@@ -10,7 +10,7 @@
 name: "v"
 symmetry {
   groups {
-    group: "M1/M2"
+    group: "M1+M2"
     rules { rule: "equal_coupling_per_unit" }
   }
 }

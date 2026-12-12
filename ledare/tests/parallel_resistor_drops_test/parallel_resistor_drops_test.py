@@ -277,7 +277,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 # and diverges cleanly from the old equal split.
                 self.assertEqual(len(report.groups), 1)
                 group = report.groups[0]
-                self.assertEqual(group.group, "M1/M2")
+                self.assertEqual(group.group, "M1+M2")
                 self.assertEqual(group.not_checked, "")
                 (drops,) = [r for r in group.rules if r.rule == "wiring_drop_match"]
                 self.assertEqual(drops.not_checked, "")

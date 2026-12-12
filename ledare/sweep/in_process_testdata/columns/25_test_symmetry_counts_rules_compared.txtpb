@@ -14,7 +14,7 @@ symmetry {
   mismatches { quantity: "q" }
   mismatches { quantity: "q" }
   groups {
-    group: "M1/M2"
+    group: "M1+M2"
     rules { rule: "wiring_drop_match" not_checked: "no operating point" }
     rules {
       rule: "equal_coupling_per_unit"

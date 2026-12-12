@@ -22,7 +22,7 @@
 //!
 //! An item is a region: "substrate", or an n-well by the first of the
 //! devices in it in the natural order of names, as the tap distance names a
-//! device ("n-well of M7", "n-well of XC:M3"), and of those alike in it
+//! device ("n-well of M7", "n-well of XC/M3"), and of those alike in it
 //! ("M1", "M01") by name, where the Python took a set's first; where two
 //! n-wells' first device is one, by its place among them too ("n-well of M7
 //! (2 of 2)"). Its value is the contacts' area as a percentage of the

@@ -1639,7 +1639,7 @@ fn the_hooks_are_held_of_the_families_that_write_them() {
         symmetric: true,
         typical_state: "the DC state midway".into(),
         groups: vec![GroupParasitics {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {

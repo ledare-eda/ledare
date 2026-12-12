@@ -24,7 +24,7 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "reader_a"
   why: "same_well is a guideline matching rule on reader_a's pdk_a"
-  item { name: "M1/M2: same_well" }
+  item { name: "M1+M2: same_well" }
 }
 
 estimate_decline {
@@ -47,7 +47,7 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "reader_b"
   why: "no_mim_above is a guideline matching rule on reader_b's pdk_b"
-  item { name: "M1/M2: no_mim_above" }
+  item { name: "M1+M2: no_mim_above" }
 }
 
 estimate_decline {

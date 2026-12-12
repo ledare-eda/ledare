@@ -143,8 +143,8 @@ fn rule(name: &str, passed: bool) -> Rule {
 }
 
 /// A report of `groups`, each without members given its name's, as the
-/// check names them (`MatchingGroup.members`): "X1:M1/M2" gives "X1:M1"
-/// and "X1:M2".
+/// check names them (`MatchingGroup.members`): "X1/M1+M2" gives "X1/M1"
+/// and "X1/M2".
 fn report(pdk: &str, mut groups: Vec<Group>) -> MatchingReport {
     for group in &mut groups {
         if group.members.is_empty() {
@@ -161,11 +161,11 @@ fn report(pdk: &str, mut groups: Vec<Group>) -> MatchingReport {
 
 /// The members of the group that `name` names, as the check names them.
 fn members_named(name: &str) -> Vec<String> {
-    let (path, joined) = name.rsplit_once(':').unwrap_or(("", name));
-    (joined.split('/'))
+    let (path, joined) = name.rsplit_once('/').unwrap_or(("", name));
+    (joined.split('+'))
         .map(|member| match path {
             "" => member.to_string(),
-            _ => format!("{path}:{member}"),
+            _ => format!("{path}/{member}"),
         })
         .collect()
 }
@@ -177,13 +177,13 @@ fn toy() -> MatchingReport {
         "sky130A",
         vec![
             Group {
-                name: "M1/M2".into(),
+                name: "M1+M2".into(),
                 level: "precise".into(),
                 rules: vec![rule("end_dummies", true)],
                 ..Default::default()
             },
             Group {
-                name: "X1/X2".into(),
+                name: "X1+X2".into(),
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
                 ..Default::default()
@@ -247,7 +247,7 @@ fn a_group_without_some_intents_is_named_so() {
         &report(
             "sky130A",
             vec![Group {
-                name: "M5/M7/M8".into(),
+                name: "M5+M7+M8".into(),
                 level: "minimal without same well".into(),
                 meets: "minimal without same well".into(),
                 rules: vec![rule("unit_devices", true)],
@@ -258,7 +258,7 @@ fn a_group_without_some_intents_is_named_so() {
     );
     assert_eq!(
         found.by,
-        "The geometric intents of `M5/M7/M8` (minimal without same well)"
+        "The geometric intents of `M5+M7+M8` (minimal without same well)"
     );
     assert_eq!(found.rating.as_known(), Some(Rating::OK));
 }
@@ -271,7 +271,7 @@ fn a_waiver_of_the_keep_off_is_named_with_its_reason() {
     let mut found = report(
         "gf180mcuD",
         vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "precise".into(),
             meets: "precise".into(),
             rules: vec![rule("no_unrelated_conductors", true)],
@@ -283,7 +283,7 @@ fn a_waiver_of_the_keep_off_is_named_with_its_reason() {
         }],
     );
     assert!(line_of(&found, &[]).result.contains(
-        "Allows unrelated conductors over or under `M1/M2`: the straps stand over the axis"
+        "Allows unrelated conductors over or under `M1+M2`: the straps stand over the axis"
     ));
     let group = &mut found.groups[0];
     group.waivers.push(Waiver {
@@ -301,11 +301,11 @@ fn a_waiver_of_the_keep_off_is_named_with_its_reason() {
         .collect();
     let line = line_of(&found, &[]);
     for words in [
-        "Allows unrelated conductors over or under `M1/M2` (0.6 % of a member's area): the \
+        "Allows unrelated conductors over or under `M1+M2` (0.6 % of a member's area): the \
          straps stand over the axis",
-        "Allows unrelated conductors over or under `M1/M2` in `first`'s own drawing (0.25 % of a \
+        "Allows unrelated conductors over or under `M1+M2` in `first`'s own drawing (0.25 % of a \
          member's area): its columns",
-        "Unrelated conductors over or under `M1/M2` in `X3`'s own drawing (0.1 % of a member's \
+        "Unrelated conductors over or under `M1+M2` in `X3`'s own drawing (0.1 % of a member's \
          area), which no waiver covers",
     ] {
         assert!(line.result.contains(words), "{words}");
@@ -325,7 +325,7 @@ fn a_parents_waiver_of_a_placed_blocks_group_is_its_own() {
     let mut found = report(
         "gf180mcuD",
         vec![Group {
-            name: "X1:M1/M2".into(),
+            name: "X1/M1+M2".into(),
             level: "precise".into(),
             meets: "precise".into(),
             rules: vec![Rule {
@@ -353,11 +353,11 @@ fn a_parents_waiver_of_a_placed_blocks_group_is_its_own() {
     found.cell = "parent".into();
     let line = line_of(&found, &[]);
     for words in [
-        "Allows unrelated conductors over or under `X1:M1/M2` in the cell's own drawing (0.4 % of \
+        "Allows unrelated conductors over or under `X1/M1+M2` in the cell's own drawing (0.4 % of \
          a member's area): the parent's column crosses the pair",
-        "Allows unrelated conductors over or under `X1:M1/M2` in `core`'s own drawing (0.3 % of a \
+        "Allows unrelated conductors over or under `X1/M1+M2` in `core`'s own drawing (0.3 % of a \
          member's area): core's column",
-        "Unrelated conductors over or under `X1:M1/M2` in `X1`'s own drawing (0.2 % of a member's \
+        "Unrelated conductors over or under `X1/M1+M2` in `X1`'s own drawing (0.2 % of a member's \
          area), which no waiver covers",
     ] {
         assert!(line.result.contains(words), "{words}");
@@ -385,7 +385,7 @@ fn a_same_well_shortfall_goes_to_its_pdks_line() {
         let found = report(
             pdk,
             vec![Group {
-                name: "R1/R2".into(),
+                name: "R1+R2".into(),
                 level: "minimal".into(),
                 rules: vec![rule("unit_devices", true), rule("same_well", false)],
                 ..Default::default()
@@ -396,7 +396,7 @@ fn a_same_well_shortfall_goes_to_its_pdks_line() {
         assert!(
             lines[failing]
                 .result
-                .contains("R1/R2: same_well falls short"),
+                .contains("R1+R2: same_well falls short"),
             "{pdk}"
         );
         if let Some(passing) = passing {
@@ -413,7 +413,7 @@ fn a_failing_rule_keeps_its_drawings_shares() {
     let found = report(
         "gf180mcuD",
         vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "precise".into(),
             rules: vec![Rule {
                 value: 60.5,
@@ -444,9 +444,9 @@ fn a_failing_rule_keeps_its_drawings_shares() {
     assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
     assert!(line.result.starts_with("Fails: "), "{}", line.result);
     for words in [
-        "Allows unrelated conductors over or under `M1/M2` in `first`'s own drawing (0.5 % of a \
+        "Allows unrelated conductors over or under `M1+M2` in `first`'s own drawing (0.5 % of a \
          member's area): its columns",
-        "Unrelated conductors over or under `M1/M2` in the cell's own drawing (60 % of a member's \
+        "Unrelated conductors over or under `M1+M2` in the cell's own drawing (60 % of a member's \
          area), which no waiver covers",
     ] {
         assert!(line.result.contains(words), "{words}");
@@ -462,7 +462,7 @@ fn a_waiver_is_named_on_its_rules_line_alone() {
     let found = report(
         "gf180mcuD",
         vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "precise".into(),
             rules: vec![
                 Rule {
@@ -483,7 +483,7 @@ fn a_waiver_is_named_on_its_rules_line_alone() {
     );
     let lines = lines_of(&found, &gf180mcud());
     assert!(lines["Matching"].result.contains(
-        "Allows unrelated conductors over or under `M1/M2` (0.6 % of a member's area): its straps"
+        "Allows unrelated conductors over or under `M1+M2` (0.6 % of a member's area): its straps"
     ));
     assert!(
         !lines["Matching guidance"]
@@ -523,8 +523,8 @@ fn a_placed_blocks_shortfall_is_an_issue() {
     found.groups[0].unchecked = "its members are instances".into();
     found.groups[0].rules.clear();
     found.groups.push(Group {
-        name: "X1:M1/M2".into(),
-        members: members_named("X1:M1/M2"),
+        name: "X1/M1+M2".into(),
+        members: members_named("X1/M1+M2"),
         level: "precise".into(),
         unchecked: "its members are instances".into(),
         rules: vec![Rule {
@@ -539,7 +539,7 @@ fn a_placed_blocks_shortfall_is_an_issue() {
     assert!(
         matching
             .result
-            .contains("`X1:M1/M2` (end dummies) falls short as in X1's cell by itself"),
+            .contains("`X1/M1+M2` (end dummies) falls short as in X1's cell by itself"),
         "{}",
         matching.result
     );
@@ -555,7 +555,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     let lines: HashMap<String, Line> = matching_lines(
         &found,
         &sky130a(),
-        &listed(&["matching|M1/M2: end_dummies||no room"]),
+        &listed(&["matching|M1+M2: end_dummies||no room"]),
         &block(),
     )
     .unwrap()
@@ -565,7 +565,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         lines["Matching"].result,
         format!(
-            "Every other rule met. Accepts `M1/M2: end_dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1+M2: end_dummies`: no room. `X1+X2` not checked: its \
              members are instances. {SIZES_WORDS}"
         )
     );
@@ -631,7 +631,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     assert_eq!(size.basis.as_known(), Some(Basis::GUIDELINE));
     assert_eq!(
         size.result,
-        "Every rule met. `X1/X2` not checked: its members are instances. Non-minimum size holds 2 \
+        "Every rule met. `X1+X2` not checked: its members are instances. Non-minimum size holds 2 \
          times each class's least L and W, by the PDK package's rough estimate, from another \
          PDK's rule, GF180MCU's MP.9, as SkyWater publishes none. \
          Intent scope: devices in matched groups; other devices are outside this guideline check"
@@ -678,7 +678,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     // block doesn't list.
     assert_eq!(
         size.result,
-        "Fails: M1/M2: non_minimum_size falls short, which known_violations doesn't list for \
+        "Fails: M1+M2: non_minimum_size falls short, which known_violations doesn't list for \
          matching on sky130A. Intent scope: devices in matched groups; other devices are outside \
          this guideline check"
     );
@@ -777,7 +777,7 @@ fn composed_items_from_a_known_report() {
         "sky130A",
         vec![
             Group {
-                name: "M1/M2".into(),
+                name: "M1+M2".into(),
                 level: "precise".into(),
                 rules: vec![
                     Rule {
@@ -805,7 +805,7 @@ fn composed_items_from_a_known_report() {
                 ..Default::default()
             },
             Group {
-                name: "M3/M4".into(),
+                name: "M3+M4".into(),
                 level: "moderate".into(),
                 rules: vec![Rule {
                     value: 0.0,
@@ -820,8 +820,8 @@ fn composed_items_from_a_known_report() {
         &found,
         &sky130a(),
         &listed(&[
-            "matching|M2/M1: no_unrelated_conductors|1.5|no room",
-            "matching|M4/M3: non_minimum_size||thin",
+            "matching|M2+M1: no_unrelated_conductors|1.5|no room",
+            "matching|M4+M3: non_minimum_size||thin",
         ]),
         &block(),
     )
@@ -835,13 +835,13 @@ fn composed_items_from_a_known_report() {
             .nth(at)
             .unwrap_or_else(|| panic!("{name}"))
     };
-    let size = item("M1/M2: non_minimum_size", 0);
+    let size = item("M1+M2: non_minimum_size", 0);
     assert_eq!(
         (size.held, size.least, size.ratio, size.over),
         (true, true, 2.0 / 3.0, false)
     );
     assert_eq!((size.accepted.as_str(), size.at_most), ("", None));
-    let none = item("M3/M4: non_minimum_size", 0);
+    let none = item("M3+M4: non_minimum_size", 0);
     assert_eq!(
         (
             none.held,
@@ -852,7 +852,7 @@ fn composed_items_from_a_known_report() {
         ),
         (true, f64::INFINITY, true, "thin", None)
     );
-    let crossed = item("M1/M2: no_unrelated_conductors", 0);
+    let crossed = item("M1+M2: no_unrelated_conductors", 0);
     assert_eq!(
         (crossed.held, crossed.least, crossed.ratio, crossed.over),
         (true, false, 60.5, true)
@@ -869,9 +869,9 @@ fn composed_items_from_a_known_report() {
             crossed.accepted_by.as_str(),
             crossed.accepted_as.as_str()
         ),
-        (RULE, KNOWN_VIOLATION, "M2/M1: no_unrelated_conductors")
+        (RULE, KNOWN_VIOLATION, "M2+M1: no_unrelated_conductors")
     );
-    let unit = item("M1/M2: unit_devices", 0);
+    let unit = item("M1+M2: unit_devices", 0);
     assert_eq!((unit.held, unit.ratio, unit.over), (false, 0.0, false));
     let crossing = line
         .items
@@ -896,7 +896,7 @@ fn composed_items_from_a_known_report() {
     );
     assert!(
         line.result
-            .contains("Accepts `M2/M1: no_unrelated_conductors` (at most 1.5): no room"),
+            .contains("Accepts `M2+M1: no_unrelated_conductors` (at most 1.5): no room"),
         "{}",
         line.result
     );
@@ -1001,7 +1001,7 @@ fn the_structure_that_the_words_decide_is_checked() {
         &found,
         &answers,
         &block,
-        &["matching|M2/M1: equal_metal_coverage|1.5|no room"],
+        &["matching|M2+M1: equal_metal_coverage|1.5|no room"],
         over,
     )
     .unwrap();
@@ -1018,7 +1018,7 @@ fn the_structure_that_the_words_decide_is_checked() {
     assert!(
         rule_line
             .result
-            .contains("Accepts `M2/M1: equal_metal_coverage` (at most 1.5): no room"),
+            .contains("Accepts `M2+M1: equal_metal_coverage` (at most 1.5): no room"),
         "{}",
         rule_line.result
     );
@@ -1161,7 +1161,7 @@ fn the_structure_that_the_words_decide_is_checked() {
             left_out(l).whose = Whose::WHOSE_UNSPECIFIED.into()
         }),
         ("a group's name", |l| {
-            l.checked_by.get_or_insert_default().groups[0].name = "M7/M8".into()
+            l.checked_by.get_or_insert_default().groups[0].name = "M7+M8".into()
         }),
         ("a measured", |l| {
             l.checked_by.get_or_insert_default().measured = "fake".into()
@@ -1224,18 +1224,18 @@ fn the_structure_that_the_words_decide_is_checked() {
 }
 
 /// The review's case of a report whose group isn't named in its members'
-/// natural order, "M2/M1", as no report of the check's is (matching.py
+/// natural order, "M2+M1", as no report of the check's is (matching.py
 /// names each group by `group_name`): the test matches a listed group,
 /// normalized, with the report's group as the report names it
-/// (`matching_reading::mark_known`), so neither the listing's "M1/M2" nor
-/// its "M2/M1" accepts the rule, and the line fails, as table.py's does,
+/// (`matching_reading::mark_known`), so neither the listing's "M1+M2" nor
+/// its "M2+M1" accepts the rule, and the line fails, as table.py's does,
 /// its item accepted by nothing and of no bound.
 #[test]
 fn a_group_named_out_of_its_members_order_is_matched_as_the_test_matches_it() {
     let found = report(
         "sky130A",
         vec![Group {
-            name: "M2/M1".into(),
+            name: "M2+M1".into(),
             level: "precise".into(),
             rules: vec![Rule {
                 value: 1.0,
@@ -1246,16 +1246,16 @@ fn a_group_named_out_of_its_members_order_is_matched_as_the_test_matches_it() {
         }],
     );
     for listing in [
-        "matching|M1/M2: end_dummies|2|allowed",
-        "matching|M2/M1: end_dummies|2|allowed",
+        "matching|M1+M2: end_dummies|2|allowed",
+        "matching|M2+M1: end_dummies|2|allowed",
     ] {
         let lines = matching_lines(&found, &sky130a(), &listed(&[listing]), &block()).unwrap();
         let line = &lines[0];
         assert_eq!(
             line.result,
-            "Fails: M2/M1: end_dummies falls short, which known_violations doesn't list for \
-             matching on sky130A; known_violations lists M1/M2: end_dummies for matching, but \
-             M1/M2 is no matched group of toy",
+            "Fails: M2+M1: end_dummies falls short, which known_violations doesn't list for \
+             matching on sky130A; known_violations lists M1+M2: end_dummies for matching, but \
+             M1+M2 is no matched group of toy",
             "{listing}"
         );
         let item = &line.items[0];
@@ -1304,7 +1304,7 @@ fn the_items_contract() {
         "gf180mcuD",
         vec![
             Group {
-                name: "M1/M2".into(),
+                name: "M1+M2".into(),
                 level: "precise".into(),
                 rules: vec![rule("no_unrelated_conductors", true)],
                 waivers: vec![
@@ -1321,7 +1321,7 @@ fn the_items_contract() {
                 ..Default::default()
             },
             Group {
-                name: "X1/X2".into(),
+                name: "X1+X2".into(),
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
                 ..Default::default()
@@ -1363,12 +1363,12 @@ fn the_items_contract() {
         shown,
         [
             (RULE, "", "", "", placed(&pair, "")),
-            (CROSSING, WAIVER, "M1/M2", "the straps", placed(&pair, "")),
+            (CROSSING, WAIVER, "M1+M2", "the straps", placed(&pair, "")),
             (CROSSING, "", "", "", placed(&pair, "X3")),
             (
                 CROSSING,
                 WAIVER,
-                "M1/M2",
+                "M1+M2",
                 "its columns",
                 placed(&pair, "first")
             ),
@@ -1393,64 +1393,64 @@ fn the_items_contract() {
     type Change = fn(&mut Line);
     let changes: [(&str, Change); 14] = [
         (
-            "a crossing that its waiver of `M1/M2` allows isn't accepted by it",
+            "a crossing that its waiver of `M1+M2` allows isn't accepted by it",
             |l| l.items[3].accepted_by.clear(),
         ),
         (
-            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
+            "its item `M1+M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| {
                 l.items[0].places[0].devices.pop();
             },
         ),
         (
-            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
+            "its item `M1+M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].devices.push("M3".into()),
         ),
         (
-            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
+            "its item `M1+M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].devices.reverse(),
         ),
         (
-            "its item `M1/M2: no_unrelated_conductors` isn't placed by its group's members alone",
+            "its item `M1+M2: no_unrelated_conductors` isn't placed by its group's members alone",
             |l| l.items[0].places[0].nets.push("tail".into()),
         ),
         (
-            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
+            "its crossing of `M1+M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[2].places[0].devices.clear(),
         ),
         // A crossing whose place lost its drawing, where a waiver names
         // that drawing: the waiver's acceptance is of no crossing of it.
         (
-            "its crossing of `M1/M2: no_unrelated_conductors` is accepted by no waiver of its \
+            "its crossing of `M1+M2: no_unrelated_conductors` is accepted by no waiver of its \
              drawing",
             |l| l.items[3].places[0].drawing.clear(),
         ),
         (
-            "its crossing of `M1/M2: no_unrelated_conductors` is accepted by no waiver of its \
+            "its crossing of `M1+M2: no_unrelated_conductors` is accepted by no waiver of its \
              drawing",
             |l| {
                 l.items[2].accepted_by = WAIVER.into();
-                l.items[2].accepted_as = "M1/M2".into();
+                l.items[2].accepted_as = "M1+M2".into();
                 l.items[2].accepted = "its columns".into();
             },
         ),
         (
-            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
+            "its crossing of `M1+M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[1].places = vec![Place::default()],
         ),
         (
-            "its crossing of `M1/M2: no_unrelated_conductors` isn't a share of one drawing",
+            "its crossing of `M1+M2: no_unrelated_conductors` isn't a share of one drawing",
             |l| l.items[1].quantity = CROSSING.into(),
         ),
         (
-            "its item `X1/X2` isn't a rule of a group that checked it",
+            "its item `X1+X2` isn't a rule of a group that checked it",
             |l| l.items[4].role = RULE.into(),
         ),
-        ("its item `X1/X2` isn't a group not checked", |l| {
+        ("its item `X1+X2` isn't a group not checked", |l| {
             l.items[4].places.clear()
         }),
         (
-            "its item `M1/M2: no_unrelated_conductors` is of a role, \"\", that no matching item has",
+            "its item `M1+M2: no_unrelated_conductors` is of a role, \"\", that no matching item has",
             |l| l.items[0].role.clear(),
         ),
         ("what it leaves out is nobody's", |l| {
@@ -1532,14 +1532,14 @@ fn the_contract_on_edge_inputs() {
         for found in [
             report(
                 "gf180mcuD",
-                vec![group("M1/M2"), group("M1/M2"), group("M1/M22")],
+                vec![group("M1+M2"), group("M1+M2"), group("M1+M22")],
             ),
-            report("gf180mcuD", vec![group("M1/M2"), group("M1/M22")]),
+            report("gf180mcuD", vec![group("M1+M2"), group("M1+M22")]),
         ] {
             for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
                 let known = [
-                    format!("matching|M2/M1: end_dummies|{bound}|w"),
-                    format!("matching|M1/M22: end_dummies|{bound}|why"),
+                    format!("matching|M2+M1: end_dummies|{bound}|w"),
+                    format!("matching|M1+M22: end_dummies|{bound}|why"),
                 ];
                 let known: Vec<&str> = known.iter().map(String::as_str).collect();
                 let Ok(line) = matching_line(&found, &listed(&known), &block(), &[]) else {
@@ -1604,11 +1604,11 @@ fn the_contract_on_hostile_names() {
             let found = report(
                 "gf180mcuD",
                 vec![
-                    group(&format!("X11:{name}"), true),
-                    group(&format!("X11/X3:{name}"), true),
-                    group(&format!("{name}:M1/M2"), true),
+                    group(&format!("X11/{name}"), true),
+                    group(&format!("X11/X3/{name}"), true),
+                    group(&format!("{name}/M1+M2"), true),
                     group(name, false),
-                    group("X1:M1/M2", true),
+                    group("X1/M1+M2", true),
                 ],
             );
             let known = [
@@ -1638,11 +1638,11 @@ fn the_inner_shortfalls_are_the_groups() {
     found.groups.truncate(1);
     found.groups[0].rules[0].passed = false;
     found.groups[0].rules[0].inner = true;
-    found.groups[0].name = "X1:M1/M2".into();
-    found.groups[0].members = members_named("X1:M1/M2");
+    found.groups[0].name = "X1/M1+M2".into();
+    found.groups[0].members = members_named("X1/M1+M2");
     let mut other = found.groups[0].clone();
-    other.name = "X1/X3:M1/M2".into();
-    other.members = members_named("X1/X3:M1/M2");
+    other.name = "X1/X3/M1+M2".into();
+    other.members = members_named("X1/X3/M1+M2");
     found.groups.push(other);
     let line = line_of(&found, &[]);
     let by = line.checked_by.as_option().expect("what checked it");
@@ -1652,13 +1652,13 @@ fn the_inner_shortfalls_are_the_groups() {
             .map(|g| (g.name.as_str(), g.inner.clone()))
             .collect::<Vec<_>>(),
         [
-            ("X1:M1/M2", vec!["end_dummies".to_string()]),
-            ("X1/X3:M1/M2", vec!["end_dummies".to_string()])
+            ("X1/M1+M2", vec!["end_dummies".to_string()]),
+            ("X1/X3/M1+M2", vec!["end_dummies".to_string()])
         ]
     );
     assert!(
         line.result.contains(
-            "`X1:M1/M2` (end dummies) and `X1/X3:M1/M2` (end dummies) fall short as in X1's cell by \
+            "`X1/M1+M2` (end dummies) and `X1/X3/M1+M2` (end dummies) fall short as in X1's cell by \
              itself"
         ),
         "{}",
@@ -1672,11 +1672,11 @@ fn the_inner_shortfalls_are_the_groups() {
             |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
         ),
         (
-            "its rule `X1/X3:M1/M2: end_dummies` falls short, which its words neither accept nor name",
+            "its rule `X1/X3/M1+M2: end_dummies` falls short, which its words neither accept nor name",
             |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
         ),
         (
-            "its group `X1:M1/M2` falls short of `same_well` as in its holder's cell, of no over \
+            "its group `X1/M1+M2` falls short of `same_well` as in its holder's cell, of no over \
              rule",
             |l| {
                 l.checked_by.get_or_insert_default().groups[0]
@@ -1814,7 +1814,7 @@ fn the_lines_of_every_double() {
             ..rule("no_unrelated_conductors", true)
         },
     ];
-    for known in [vec![], vec!["matching|M1/M2: end_dummies||w"]] {
+    for known in [vec![], vec!["matching|M1+M2: end_dummies||w"]] {
         let composed = holds_of_every_double(&base, &fields, |report| {
             Ok(vec![matching_line(report, &listed(&known), &block(), &[])?])
         });
@@ -1839,12 +1839,12 @@ fn the_lines_of_every_double() {
 /// footprint. A report's group without members is refused.
 #[test]
 fn each_item_is_placed_by_its_groups_members() {
-    let three = ["X1/X3:M2", "X1/X3:M9", "X1/X3:M10"];
+    let three = ["X1/X3/M2", "X1/X3/M9", "X1/X3/M10"];
     let found = report(
         "gf180mcuD",
         vec![
             Group {
-                name: "X1/X3:M2/M9/M10".into(),
+                name: "X1/X3/M2+M9+M10".into(),
                 level: "precise".into(),
                 members: three.iter().map(|m| m.to_string()).collect(),
                 rules: vec![
@@ -1864,7 +1864,7 @@ fn each_item_is_placed_by_its_groups_members() {
                 ..Default::default()
             },
             Group {
-                name: "X5/X6".into(),
+                name: "X5+X6".into(),
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
                 ..Default::default()
@@ -1900,7 +1900,7 @@ fn each_item_is_placed_by_its_groups_members() {
     bare.groups[1].members.clear();
     assert_eq!(
         matching_line(&bare, &listed(&[]), &block(), &[]).err(),
-        Some("the matching report's group `X5/X6` names no members".to_string())
+        Some("the matching report's group `X5+X6` names no members".to_string())
     );
 }
 
@@ -1911,7 +1911,7 @@ fn the_sizes_items_are_placed_alike() {
     let found = report(
         "gf180mcuD",
         vec![Group {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "precise".into(),
             rules: vec![
                 rule("end_dummies", true),

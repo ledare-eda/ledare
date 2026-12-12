@@ -32,7 +32,7 @@ known_violation {
        "between them), keeping each half's bottom-plate legs and top-plate "
        "straps on its own side of the axis without crossing the opposite "
        "half's plates"
-  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa+CCb: interdigitation" }
 }
 
 known_violation {
@@ -50,7 +50,7 @@ known_violation {
        "past the input frame's height, to well past max_area's 12,607 um^2, "
        "and placing dummy plates within 2.4 um across CCa/CCb's legs to "
        "outp/outn and straps to na/nb"
-  item { name: "CCa/CCb: end_dummies" }
+  item { name: "CCa+CCb: end_dummies" }
 }
 
 known_violation {
@@ -60,7 +60,7 @@ known_violation {
        "frame's axis (`CCa CCa CCa | CCb CCb CCb`), keeping each half's "
        "shared bottom-plate track and top-plate strap on its own side of the "
        "axis without crossing the opposite half's plates"
-  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa+CCb: interdigitation" }
 }
 
 known_violation {
@@ -81,7 +81,7 @@ known_violation {
        "legs to RZa/RZb and the sense resistors' rows, which would have to "
        "route around it (left/right dummies alone would still fail all six "
        "plates' top and bottom edges)"
-  item { name: "CCa/CCb: end_dummies" }
+  item { name: "CCa+CCb: end_dummies" }
 }
 
 # The input pair (M1, M2) and the CMFB pair (M11, M12), whose sources, off

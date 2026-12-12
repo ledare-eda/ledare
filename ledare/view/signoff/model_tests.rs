@@ -1759,7 +1759,7 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
         Basis::RULE,
         Rating::NOT_OK,
         vec![Item {
-            item: "X1:M1/M2: no_unrelated_conductors".to_owned(),
+            item: "X1/M1+M2: no_unrelated_conductors".to_owned(),
             role: "crossing".to_owned(),
             quantity: "no_unrelated_conductors".to_owned(),
             held: false,
@@ -1767,12 +1767,12 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
             unit: "%".to_owned(),
             over: false,
             accepted_by: "waiver".to_owned(),
-            accepted_as: "X1:M1/M2".to_owned(),
+            accepted_as: "X1/M1+M2".to_owned(),
             accepted: "clock wire".to_owned(),
             ..Item::default()
         }],
         vec![
-            note_sentence("`X1:M1/M2` (end dummies) falls short as in X1's cell by itself"),
+            note_sentence("`X1/M1+M2` (end dummies) falls short as in X1's cell by itself"),
             Sentence {
                 words: "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): tight pitch"
                     .to_owned(),
@@ -1807,10 +1807,10 @@ fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
             },
         ],
     );
-    matching.by = "The geometric intents of `X1:M1/M2` (precise)".to_owned();
+    matching.by = "The geometric intents of `X1/M1+M2` (precise)".to_owned();
     matching.checked_by = MessageField::some(CheckedBy {
         groups: vec![Group {
-            name: "X1:M1/M2".to_owned(),
+            name: "X1/M1+M2".to_owned(),
             level: "precise".to_owned(),
             inner: vec!["end_dummies".to_owned()],
             ..Group::default()
@@ -2077,7 +2077,7 @@ fn focus_from_places_maps_every_place_shape_and_drops_non_targets() {
     // layer are its cell's, not the top cell's. Standalone `cell: "X3"` IS a device.
     let spec = focus_from_places(&[
         Place {
-            devices: vec!["M1".to_owned(), "X1:M3".to_owned()],
+            devices: vec!["M1".to_owned(), "X1/M3".to_owned()],
             cell: "X1".to_owned(),
             nets: vec!["vdd".to_owned()],
             layer: "m1".to_owned(),
@@ -2123,7 +2123,7 @@ fn focus_from_places_maps_every_place_shape_and_drops_non_targets() {
     ])
     .expect("focus spec present");
 
-    assert_eq!(spec.devices, vec!["M1", "X1:M3", "X3"]);
+    assert_eq!(spec.devices, vec!["M1", "X1/M3", "X3"]);
     assert_eq!(spec.nets, vec!["vdd"]);
     assert_eq!(spec.layer.as_deref(), Some("m1"));
     assert_eq!(spec.points, vec![[290.0, -207.5]]);
@@ -3660,7 +3660,7 @@ fn count_and_unread_bounds_never_mark_strips_but_keep_bound_words() {
         Rating::NOT_FOLLOWED,
         vec![
             Item {
-                item: "M7/MD7".to_owned(),
+                item: "M7+MD7".to_owned(),
                 held: false,
                 over: true,
                 accepted_by: "known_violation".to_owned(),
@@ -3675,7 +3675,7 @@ fn count_and_unread_bounds_never_mark_strips_but_keep_bound_words() {
             },
             // A check that counts holds no figure: its items are never held.
             Item {
-                item: "M8/MD8".to_owned(),
+                item: "M8+MD8".to_owned(),
                 held: false,
                 over: true,
                 accepted_by: "known_violation".to_owned(),
@@ -3688,12 +3688,12 @@ fn count_and_unread_bounds_never_mark_strips_but_keep_bound_words() {
             },
         ],
         vec![Sentence {
-            words: "Accepts `M7/MD7` (1 U): shallow U".to_owned(),
+            words: "Accepts `M7+MD7` (1 U): shallow U".to_owned(),
             of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
                 statement: "known_violation".to_owned(),
                 why: "shallow U".to_owned(),
                 items: vec![AcceptedItem {
-                    item: "M7/MD7".to_owned(),
+                    item: "M7+MD7".to_owned(),
                     at_most: Some(1.0),
                     bound: Bound::COUNT.into(),
                     bound_words: "1 U".to_owned(),
@@ -3794,13 +3794,13 @@ fn count_and_unread_bounds_never_mark_strips_but_keep_bound_words() {
     // its items have no strip to mark; words & counts preserved.
     let c_row = &model.parts[1].rows[0];
     assert!(c_row.share.is_none());
-    let other_c = c_row.items.iter().find(|i| i.item == "M8/MD8").unwrap();
+    let other_c = c_row.items.iter().find(|i| i.item == "M8+MD8").unwrap();
     assert!(other_c.strip.is_none());
     assert_eq!(other_c.bound, "count");
     assert_eq!(other_c.at_most, Some(2.0));
     assert_eq!(other_c.counts, "U");
     assert_eq!(other_c.bound_words, "2 Us");
-    let unheld_c = c_row.items.iter().find(|i| i.item == "M7/MD7").unwrap();
+    let unheld_c = c_row.items.iter().find(|i| i.item == "M7+MD7").unwrap();
     assert_eq!(unheld_c.bound, "count");
     assert_eq!(unheld_c.at_most, Some(1.0));
     assert_eq!(unheld_c.counts, "U");
@@ -5922,7 +5922,7 @@ fn step_4_inherited_pool_rows_map_places_focus_and_labels() {
         Rating::NOT_FOLLOWED,
         vec![
             Item {
-                item: "X1:MN: V_DS".to_owned(),
+                item: "X1/MN: V_DS".to_owned(),
                 role: "V_DS".to_owned(),
                 held: true,
                 value: 2.06,
@@ -5935,13 +5935,13 @@ fn step_4_inherited_pool_rows_map_places_focus_and_labels() {
                 at_most: Some(2.12),
                 bound_words: "at most 2.12".to_owned(),
                 places: vec![Place {
-                    devices: vec!["X1:MN".to_owned()],
+                    devices: vec!["X1/MN".to_owned()],
                     ..Place::default()
                 }],
                 ..Item::default()
             },
             Item {
-                item: "X1:MP: V_DS".to_owned(),
+                item: "X1/MP: V_DS".to_owned(),
                 role: "V_DS".to_owned(),
                 held: true,
                 value: 2.01,
@@ -5952,7 +5952,7 @@ fn step_4_inherited_pool_rows_map_places_focus_and_labels() {
                 accepted_by: "inherited".to_owned(),
                 acceptance: Some(0),
                 places: vec![Place {
-                    devices: vec!["X1:MP".to_owned()],
+                    devices: vec!["X1/MP".to_owned()],
                     cell: "X1".to_owned(),
                     child: "//blocks/inverter:inverter".to_owned(),
                     ..Place::default()

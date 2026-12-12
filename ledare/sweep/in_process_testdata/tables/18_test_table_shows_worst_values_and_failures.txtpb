@@ -48,16 +48,16 @@ variants {
   }
   matching {
     groups {
-      name: "M1/M2"
+      name: "M1+M2"
       rules { rule: "proximity" passed: true }
       rules { rule: "end_dummies" }
     }
     groups {
-      name: "X1:M1/M2"
+      name: "X1/M1+M2"
       rules { rule: "end_dummies" inner: true }
       rules { rule: "equal_metal_coverage" }
     }
-    groups { name: "R1/R2" unchecked: "resistors" }
+    groups { name: "R1+R2" unchecked: "resistors" }
   }
   electromigration {
     nets {
@@ -114,7 +114,7 @@ variants {
   }
   symmetry {
     groups {
-      group: "M1/M2"
+      group: "M1+M2"
       level: "moderate"
       rules {
         rule: "wiring_drop_match"

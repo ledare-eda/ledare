@@ -109,9 +109,10 @@ message MirrorComparison {
 
 // A matched group's parasitic rules.
 message GroupParasitics {
-  // Its members joined by "/", e.g. "M1/M2", in the order of their names'
+  // Its members joined by "+", e.g. "M1+M2", in the order of their names'
   // letters and numbers, as the target's `known_violations` names it for
-  // the drops, and before its rule, "M1/M2: same coupling", for symmetry.
+  // the drops, and before its rule, "M1+M2: equal_coupling_per_unit", for
+  // symmetry.
   string group = 1;
   // Geometric preset label: "minimal", "moderate", "precise", a preset
   // less some of its intents ("minimal without same well"), or "custom".
@@ -199,7 +200,10 @@ message MemberComparison {
 message SymmetryMismatch {
   // What differs, e.g. "capacitance between M1.d and vss", as the target's
   // `known_violations` names it for `symmetry`, and its mirror image, e.g.
-  // "capacitance between M10.d and vss".
+  // "capacitance between M10.d and vss". Its words name each net as the
+  // circuit does, a placed block's by its path, "X1/X3/n", and a terminal
+  // by each device that its card may be, with its own pin, " or " between
+  // them, "M1a.d or M1b.d", or "the pin".
   string quantity = 1;
   string mirror = 2;
   double value = 3;
@@ -215,16 +219,16 @@ message SymmetryMismatch {
   // the two of a capacitance in `quantity`'s order, one where it is of a
   // net to itself, and the net of a resistance; and a resistance's
   // terminals' devices, in `quantity`'s order, each once, a pin's none,
-  // those in parallel that its terminal names each ("M1a+M1b"), none of a
-  // capacitance. Each named as the sign-off table's places name a net and
-  // a device: of the top module by its name, "outp", "M1", and of a placed
-  // block by its instances' path and ":", "X1:mid", "X1/X3:M1", as
-  // `VoltageFinding.device` and `VoltageCause.node` name them, where
-  // `quantity` gives the flat netlist's, "XX1.mid"; a net by the outermost
-  // module that has it, a port's by its parent's net; and a node that is no
-  // net of the circuit, as a substrate's "0", by its name in the extracted
-  // netlist. `mirror_nets` and `mirror_devices` are its mirror image's, of
-  // `mirror`, alike.
+  // those in parallel that its terminal names each ("M1a.d or M1b.d"), none
+  // of a capacitance. Each named as the sign-off table's places and
+  // `quantity`'s words name a net and a device: of the top module by its
+  // name, "outp", "M1", and of a placed block by its instances' path and
+  // the net or the device, "/" between them, "X1/mid", "X1/X3/M1", as
+  // `VoltageFinding.device` and `VoltageCause.node` name them; a net by
+  // the outermost module that has it, a port's by its parent's net; and a
+  // node that is no net of the circuit, as a substrate's "0", by its name
+  // in the extracted netlist. `mirror_nets` and `mirror_devices` are its
+  // mirror image's, of `mirror`, alike.
   repeated string nets = 7;
   repeated string devices = 8;
   repeated string mirror_nets = 9;

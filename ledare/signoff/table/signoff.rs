@@ -960,29 +960,14 @@ fn same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits()
 }
 
-/// Whether `names` are members of `item`, names joined by "/", each whole
-/// and after the one before it. A name that holds a "/" is found as it is
-/// where it stands between the item's own "/"s.
+/// Whether `names` are members of `item`, a group's members joined by "+"
+/// as a reference joins them, or one name, each whole and after the one
+/// before it.
 fn members_in_order(names: &[String], item: &str) -> bool {
-    let mut from = 0;
-    for name in names {
-        let mut at = from;
-        let end = loop {
-            let Some(found) = item.get(at..).and_then(|rest| rest.find(name.as_str())) else {
-                return false;
-            };
-            let (start, end) = (at + found, at + found + name.len());
-            let whole = (start == 0 || item.as_bytes()[start - 1] == b'/')
-                && (end == item.len() || item.as_bytes()[end] == b'/');
-            if whole {
-                break end;
-            }
-            // On to the next character, which a name may start at.
-            at = start + item[start..].chars().next().map_or(1, char::len_utf8);
-        };
-        from = end;
-    }
-    true
+    let mut rest = item.split(circuit_references::MEMBERS);
+    names
+        .iter()
+        .all(|name| rest.any(|member| member == name.as_str()))
 }
 
 /// What is inconsistent in the place of a sign-off finding's `item` on the
@@ -1079,7 +1064,7 @@ fn finding_place_problem(key: &str, item: &Item) -> Option<&'static str> {
         "speed_critical_fanout" => nets.len() == 1 && devices.len() as f64 == item.value,
         "u_shaped_diffusion" => {
             if devices.is_empty() {
-                nets.join("/") == item.item
+                circuit_references::group(nets) == item.item
             } else {
                 nets.is_empty() && members_in_order(devices, &item.item)
             }

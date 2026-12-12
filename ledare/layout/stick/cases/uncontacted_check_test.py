@@ -513,7 +513,7 @@ class UncontactedCheckTest(unittest.TestCase):
         drawn = stacks.drawn(PDK)
         recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
         self.assertEqual(recorded, [(0, 2)])
-        for group in ("MNA0/MNA1", "MNB0/MNB1"):
+        for group in ("MNA0+MNA1", "MNB0+MNB1"):
             rule = _contact_positions(stacks, drawn, group)
             self.assertTrue(rule.passed, rule)
 

@@ -101,9 +101,9 @@ class CopyTest(unittest.TestCase):
             )
 
     def test_a_group_s_name(self) -> None:
-        parts = ["M", "X1", "10", "9", "09", "٣", "²", "a²", "α", "", ":", "/"]
+        parts = ["M", "X1", "10", "9", "09", "٣", "²", "a²", "α", "", "+", "/"]
         names = ["".join(p) for p in itertools.product(parts, repeat=3)]
-        names += ["1" * 4300, "1" * 4301 + "/M1", "M1/" + "²" * 300]
+        names += ["1" * 4300, "1" * 4301 + "+M1", "M1+" + "²" * 300]
         crate = _crate_normal_names(names)
         for name, outcome in zip(names, crate):
             self.assertEqual(outcome, matching_rules.normal_name(name), name)
@@ -112,7 +112,7 @@ class CopyTest(unittest.TestCase):
         """ASCII natural ordering has no 4300-digit cap in either Rust or
         Python, even when `sys.set_int_max_str_digits` is lowered."""
         default = sys.get_int_max_str_digits()
-        names = ["M" + "1" * n + "/M2" for n in (640, 641, 4300, 4301, 5000)]
+        names = ["M" + "1" * n + "+M2" for n in (640, 641, 4300, 4301, 5000)]
         crate = _crate_normal_names(names)
         try:
             sys.set_int_max_str_digits(640)

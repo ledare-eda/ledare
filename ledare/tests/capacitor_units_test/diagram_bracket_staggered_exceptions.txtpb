@@ -29,9 +29,9 @@ known_violation {
        "deals them in its two smallest bits' rows: C0 and CD stand in one row "
        "each, C1 in both, so no centroid meets the others' and nothing "
        "interdigitates them, and no dummy unit stands around them"
-  item { name: "C0/C1/CD: interdigitation" }
-  item { name: "C0/C1/CD: common_centroid" }
-  item { name: "C0/C1/CD: end_dummies" }
+  item { name: "C0+C1+CD: interdigitation" }
+  item { name: "C0+C1+CD: common_centroid" }
+  item { name: "C0+C1+CD: end_dummies" }
 }
 
 known_violation {
@@ -40,7 +40,7 @@ known_violation {
        "are joined in a chain from the top plates' column, left of the rows, "
        "so a unit's route to the pin is the longer the farther right it "
        "stands, CD's the farthest"
-  item { name: "C0/C1/CD: equal_wiring" }
+  item { name: "C0+C1+CD: equal_wiring" }
 }
 
 known_violation {
@@ -48,14 +48,14 @@ known_violation {
   why: "the channel between the rows holds three tracks, b1's, whose wire "
        "takes both rows' feet, bd's and b0's, and their pads the plate's "
        "space from both rows, past Ledare's 5 um tolerance"
-  item { name: "C0/C1/CD: compact_placement" }
+  item { name: "C0+C1+CD: compact_placement" }
 }
 
 known_violation {
   check: "symmetry"
   why: "each bit's units couple to top through their own rows' and tracks' "
        "places, which a fixture of two rows doesn't balance"
-  item { name: "C0/C1/CD: equal_coupling_per_unit" }
+  item { name: "C0+C1+CD: equal_coupling_per_unit" }
 }
 
 known_violation {
@@ -64,5 +64,5 @@ known_violation {
        "so it lands on that foot's via and runs up over the upper row's unit "
        "of C1 to the cell's top edge, which is where the fixture tests that "
        "such a column lands"
-  item { name: "C0/C1/CD: equal_metal_coverage" }
+  item { name: "C0+C1+CD: equal_metal_coverage" }
 }

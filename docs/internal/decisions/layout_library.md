@@ -4691,22 +4691,22 @@ leader on the dimmed layout; coordinates outside the layout extent (plus margin)
 are rejected into `missing.boxes`/`missing.points` rather than zooming to an
 empty corner, and malformed specs throw a `TypeError` naming the key before
 mutating state. Only top-level devices, instances and nets are addressable — a
-child cell's own devices and nets are not; an instance path such as `"X1:M3"`
-lights up `X1`'s footprint and reports `"X1:M3"` in `missing.devices`, while a
-child net goes to `missing.nets`. Non-null `focus(spec)` switches immediately to
-Mask when a mask exists (because boxes, points, `cellBoxes` and finished
-child-cell geometry live in Mask's physical nm coordinates), clears the previous
-pin on an empty match (so the canvas never dims to nothing or leaves a stale
-finding lit), and frames explicit `points`/ `boxes`/`cellBoxes` alone on
-`reveal: true` (keeping nets and devices lit as context without widening the
-zoom back out to the full block). A host set focus behaves as a pinned
-selection: hover previews on top, clicking an item in the side lists (or a
-header/via in Logical/Proportional; canvas clicks do nothing in Mask) replaces
-it, and Escape / Unpin clears it; `focus` never emits `ledare:select`, and when
-user interaction ends a host set focus, `root` dispatches `ledare:focus`
-(`detail: null`) without broadcasting a null `ledare:select` that would clear
-sibling views in the probe group. The one other thing that the view offers a
-host is its embedded form,
+child cell's own devices and nets are not; a placed block's device by the path
+of its instances, as an item names it, `"X1/M3"`, lights up `X1`'s footprint and
+reports `"X1/M3"` in `missing.devices`, while a child net goes to
+`missing.nets`. Non-null `focus(spec)` switches immediately to Mask when a mask
+exists (because boxes, points, `cellBoxes` and finished child-cell geometry live
+in Mask's physical nm coordinates), clears the previous pin on an empty match
+(so the canvas never dims to nothing or leaves a stale finding lit), and frames
+explicit `points`/ `boxes`/`cellBoxes` alone on `reveal: true` (keeping nets and
+devices lit as context without widening the zoom back out to the full block). A
+host set focus behaves as a pinned selection: hover previews on top, clicking an
+item in the side lists (or a header/via in Logical/Proportional; canvas clicks
+do nothing in Mask) replaces it, and Escape / Unpin clears it; `focus` never
+emits `ledare:select`, and when user interaction ends a host set focus, `root`
+dispatches `ledare:focus` (`detail: null`) without broadcasting a null
+`ledare:select` that would clear sibling views in the probe group. The one other
+thing that the view offers a host is its embedded form,
 `root._layoutView.configure({hideTitle, slimInspector})`, each a boolean that an
 omitted key leaves as it is, both off unless a host asks, so that the standalone
 page, the tab view's and the verification view's embeddings are as they were:

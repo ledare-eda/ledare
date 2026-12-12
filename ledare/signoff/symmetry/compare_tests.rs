@@ -390,7 +390,7 @@ fn paths_that_number_differently_are_a_mismatch() {
             ),
             (
                 between("outn", "M2.d", "M2.d", 1),
-                between("outp", "M1.d/s", "M1.d/s", 0),
+                between("outp", "M1.d or M1.s", "M1.d or M1.s", 0),
                 "ohm"
             ),
             (
@@ -400,7 +400,7 @@ fn paths_that_number_differently_are_a_mismatch() {
             ),
             (
                 between("tail", "M2.s", "M2.s", 1),
-                between("tail", "M1.d/s", "M1.d/s", 0),
+                between("tail", "M1.d or M1.s", "M1.d or M1.s", 0),
                 "ohm"
             ),
         ]
@@ -567,7 +567,7 @@ fn halves() -> Package {
 
 #[test]
 fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
-    // As the sign-off table's places name them: "X1:mid" for the flat
+    // As the sign-off table's places name them: "X1/mid" for the flat
     // netlist's "XX1.mid"; a port's net by its parent's, which names it
     // once; a node that the circuit hasn't, as the substrate's "0", by its
     // own name.
@@ -579,8 +579,8 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
     assert_eq!(
         nets,
         [
-            ("XX1.mid", "X1:mid"),
-            ("XX2.mid", "X2:mid"),
+            ("XX1.mid", "X1/mid"),
+            ("XX2.mid", "X2/mid"),
             ("outn", "outn"),
             ("outp", "outp")
         ]
@@ -589,25 +589,51 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
         .map(|(flat, named)| (flat.as_str(), named.as_str()))
         .collect();
     devices.sort_unstable();
-    assert_eq!(devices, [("XX1.M1", "X1:M1"), ("XX2.M1", "X2:M1")]);
-    assert_eq!(found.net_name("XX2.mid"), "X2:mid");
+    assert_eq!(devices, [("XX1.M1", "X1/M1"), ("XX2.M1", "X2/M1")]);
+    assert_eq!(found.net_name("XX2.mid"), "X2/mid");
     assert_eq!(found.net_name("0"), "0");
     // A resistance's terminals' devices, each once, in order: those in
     // parallel each, the pin none.
     assert_eq!(
         found.resistance_of("XX1.mid", ["XX1.M1+XX2.M1", "XX1.M1"]),
         Of {
-            nets: vec!["X1:mid".into()],
-            devices: vec!["X1:M1".into(), "X2:M1".into()]
+            nets: vec!["X1/mid".into()],
+            devices: vec!["X1/M1".into(), "X2/M1".into()]
         }
     );
     assert_eq!(
         found.resistance_of("outp", ["pin", "XX1.M1"]),
         Of {
             nets: vec!["outp".into()],
-            devices: vec!["X1:M1".into()]
+            devices: vec!["X1/M1".into()]
         }
     );
+}
+
+/// A terminal in a quantity's words: each device that its card may be, by
+/// its path in the schematic, with its own pin, " or " between them; of a
+/// comparison's key alone, which a mirror image with no paths has, each
+/// device with each pin that the key stands for.
+#[test]
+fn a_terminal_names_each_device_that_its_card_may_be() {
+    let found = flat_mirror(&halves(), true).unwrap();
+    let members = [("XX1.M1".to_string(), "a"), ("XX2.M1".to_string(), "b")];
+    assert_eq!(
+        terminal(&found, ("XX1.M1+XX2.M1", "a"), &members),
+        "X1/M1.a or X2/M1.b"
+    );
+    assert_eq!(terminal(&found, ("XX1.M1", "d"), &members[..1]), "X1/M1.a");
+    assert_eq!(terminal(&found, ("pin", ""), &[]), "the pin");
+    assert_eq!(
+        key_terminal(&found, ("XX1.M1", "d/s")),
+        "X1/M1.d or X1/M1.s"
+    );
+    assert_eq!(
+        key_terminal(&found, ("XX1.M1+XX2.M1", "a/b")),
+        "X1/M1.a or X1/M1.b or X2/M1.a or X2/M1.b"
+    );
+    assert_eq!(key_terminal(&found, ("M1", "g")), "M1.g");
+    assert_eq!(key_terminal(&found, ("pin", "")), "the pin");
 }
 
 #[test]
@@ -687,6 +713,14 @@ fn parallel_devices_wired_opposite_ways_keep_each_member_s_terminal_labels() {
                 net: "x".into(),
             },
         ]
+    );
+
+    // The words name each member by its own pin: R1's a and R2's b are
+    // on x.
+    let names = flat_mirror(&package, false).unwrap();
+    assert_eq!(
+        terminal(&names, (&found[0].0, "b"), &found[0].1[0].members),
+        "R1.a or R2.b"
     );
 
     // XR_yx (y, x, x): reversed extraction order still maps each net to the

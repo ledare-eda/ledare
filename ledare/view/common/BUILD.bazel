@@ -81,6 +81,7 @@ js_library(
         "js/format.mjs",
         "js/listeners.mjs",
         "js/probe.mjs",
+        "js/references.mjs",
         "js/shadow.mjs",
         "js/tip.mjs",
         "js/viewport.mjs",
@@ -109,6 +110,7 @@ js_library(
     for test in [
         "dom_test.mjs",
         "format_test.mjs",
+        "references_test.mjs",
     ]
 ]
 

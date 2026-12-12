@@ -52,6 +52,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:match_properties_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/matching:matching_rules_rust",
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
@@ -792,7 +793,7 @@ py_library(
     deps = ["//third_party/python:protobuf"],
 )
 
-# How every check of a hazard names a device in its items, "M3", "X1:M3", in
+# How every check of a hazard names a device in its items, "M3", "X1/M3", in
 # a library of its own that depends on nothing but its extension, the crate
 # `signoff_items`', so that the sign-off checks' program and the voltage
 # check's, which share no other library of this package, and their crates,
@@ -821,6 +822,7 @@ rust_library(
         "//ledare/signoff:__subpackages__",
         "//ledare/toolbox/signoff:__subpackages__",
     ],
+    deps = ["//ledare/circuit:references_rust"],
 )
 
 rust_test(

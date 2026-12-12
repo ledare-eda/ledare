@@ -300,15 +300,15 @@ class ResistorsTest(unittest.TestCase):
                 cell, block.package, self.pdk, filled=filled
             )
             judged = judged_testing.judged(
-                report, {"R2/R1": {rule: "why"}}, status=1 if expected else 0
+                report, {"R2+R1": {rule: "why"}}, status=1 if expected else 0
             )
             return judged.printed_problems(expected)
 
         self.assertEqual(problems("same_well", []), [])
         expected = [
-            "known_violations lists R1/R2: unit_devices for matching, which "
-            "R1/R2 meets: remove it from the list",
-            "R1/R2: same_well falls short, which known_violations doesn't list "
+            "known_violations lists R1+R2: unit_devices for matching, which "
+            "R1+R2 meets: remove it from the list",
+            "R1+R2: same_well falls short, which known_violations doesn't list "
             "for matching on gf180mcuD",
         ]
         self.assertEqual(problems("unit_devices", expected), expected)
@@ -672,13 +672,13 @@ class CapacitorsTest(unittest.TestCase):
         cell.freeze()
         report = matching_program.report(cell, block.package, self.pdk)
         report = judged_testing.judged(
-            report, {"C1/C2": {"current_direction": "why"}}, status=1
+            report, {"C1+C2": {"current_direction": "why"}}, status=1
         ).report
         self.assertEqual(
             list(report.unknown),
             [
-                "C1/C2: current_direction for matching, which doesn't apply to "
-                "C1/C2: a capacitor's current crosses its dielectric, the same way "
+                "C1+C2: current_direction for matching, which doesn't apply to "
+                "C1+C2: a capacitor's current crosses its dielectric, the same way "
                 "in every plate"
             ],
         )
@@ -700,12 +700,12 @@ class CapacitorsTest(unittest.TestCase):
             rule.inapplicable, "a MIM's plates are metal, with no well of their own"
         )
         report = judged_testing.judged(
-            report, {"C1/C2": {"same_well": "why"}}, status=1
+            report, {"C1+C2": {"same_well": "why"}}, status=1
         ).report
         self.assertEqual(
             list(report.unknown),
             [
-                "C1/C2: same_well for matching, which doesn't apply to C1/C2: a "
+                "C1+C2: same_well for matching, which doesn't apply to C1+C2: a "
                 "MIM's plates are metal, with no well of their own"
             ],
         )
@@ -1108,7 +1108,7 @@ class PlacedTest(unittest.TestCase):
             filled=check_estimates.Filled(filled.answers, ()),
         )
         (group,) = report.groups
-        self.assertEqual(group.name, "X1:R1/R2")
+        self.assertEqual(group.name, "X1/R1+R2")
         rules = {r.rule: r for r in group.rules}
         self.assertFalse(rules["equal_metal_coverage"].passed)
         self.assertFalse(rules["equal_metal_coverage"].inner)

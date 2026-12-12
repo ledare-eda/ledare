@@ -182,6 +182,7 @@ rust_library(
         "//ledare:listing_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:pool_reading_rust",

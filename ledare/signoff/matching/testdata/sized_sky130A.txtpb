@@ -12,7 +12,7 @@
 cell: "shapes_340bba22419b"
 pdk: "sky130A"
 groups {
-  name: "MA/MB"
+  name: "MA+MB"
   module: "shapes_340bba22419b"
   level: "moderate"
   members: "MA"

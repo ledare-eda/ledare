@@ -387,7 +387,7 @@ fn redundant_cuts_three_level_transform_lifting_and_unstated_never_inherited() {
                 block: "XL".into(),
                 cell: "leaf".into(),
                 sized: true,
-                sized_device: "XL:M1".into(),
+                sized_device: "XL/M1".into(),
                 sized_terminal: "g".into(),
                 transform: MessageField::some(transform(500, 600, 0, false)),
                 ..Default::default()
@@ -507,8 +507,8 @@ fn well_bias_internal_inherited_port_fed_owned_and_declined_estimate_rejected() 
         findings: vec![
             // Body on child's strictly internal net -> inherited.
             wb_finding(
-                "X1:M_INT",
-                "X1:tail",
+                "X1/M_INT",
+                "X1/tail",
                 "X1",
                 "x1",
                 "//b:child",
@@ -520,7 +520,7 @@ fn well_bias_internal_inherited_port_fed_owned_and_declined_estimate_rejected() 
             ),
             // Body on child's port driven by parent's non-supply net -> parent's!
             wb_finding(
-                "X1:M_PORT",
+                "X1/M_PORT",
                 "sig",
                 "X1",
                 "x1",
@@ -549,9 +549,9 @@ fn well_bias_internal_inherited_port_fed_owned_and_declined_estimate_rejected() 
         },
     );
     assert_eq!(outcome.residual.findings.len(), 1);
-    assert_eq!(outcome.residual.findings[0].item, "X1:M_PORT");
+    assert_eq!(outcome.residual.findings[0].item, "X1/M_PORT");
     assert_eq!(outcome.inherited_entries.len(), 1);
-    assert_eq!(outcome.inherited_entries[0].item_name(), "X1:M_INT");
+    assert_eq!(outcome.inherited_entries[0].item_name(), "X1/M_INT");
 
     // Rule 4: if child declines `estimated_well_bias` while parent keeps it,
     // child gives NO baseline, so BOTH findings stay parent-owned!
@@ -650,9 +650,9 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
     };
 
     // Parent has:
-    // - X1:M1: contact with cut_a at 60 nm (same as child -> inherited!) and
+    // - X1/M1: contact with cut_a at 60 nm (same as child -> inherited!) and
     //   cut_b worsened to 40 nm (child had 80 nm -> parent-owned worse!)
-    // - X1:M2: contact with cut_a at 80 nm (same as child -> wholly inherited!)
+    // - X1/M2: contact with cut_a at 80 nm (same as child -> wholly inherited!)
     // - stated_matched_cuts: 1 valid child waiver (cuts=2 -> inherited) +
     //   1 stale waiver (cuts=0 -> NEVER inherited!)
     let parent_report = SignoffReport {
@@ -663,14 +663,14 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
         findings: vec![
             SignoffFinding {
                 hazard: "matched_cuts".into(),
-                item: "X1:M1: contact".into(),
+                item: "X1/M1: contact".into(),
                 value: 0.04,
                 limit: 0.12,
                 ratio: 3.0,
                 unit: "um".into(),
                 at_least: true,
                 may_equal: true,
-                devices: vec!["X1:M1".into()],
+                devices: vec!["X1/M1".into()],
                 parts: vec![
                     mc_part(
                         "X1",
@@ -695,14 +695,14 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
             },
             SignoffFinding {
                 hazard: "matched_cuts".into(),
-                item: "X1:M2: contact".into(),
+                item: "X1/M2: contact".into(),
                 value: 0.08,
                 limit: 0.12,
                 ratio: 1.5,
                 unit: "um".into(),
                 at_least: true,
                 may_equal: true,
-                devices: vec!["X1:M2".into()],
+                devices: vec!["X1/M2".into()],
                 parts: vec![mc_part(
                     "X1",
                     "x1",
@@ -718,7 +718,7 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
         stated_matched_cuts: vec![
             StatedMatchedCuts {
                 path: "X1".into(),
-                devices: vec!["X1:M3".into()],
+                devices: vec!["X1/M3".into()],
                 cuts: 2,
                 why: "child waiver".into(),
                 instance: "X1".into(),
@@ -730,7 +730,7 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
             },
             StatedMatchedCuts {
                 path: "X1".into(),
-                devices: vec!["X1:M4".into()],
+                devices: vec!["X1/M4".into()],
                 cuts: 0,
                 why: "stale".into(),
                 instance: "X1".into(),
@@ -758,10 +758,10 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
         },
     );
 
-    // X1:M2 wholly inherited; X1:M1 reconstructed from cut_b (40 nm, worse than 80 nm).
+    // X1/M2 wholly inherited; X1/M1 reconstructed from cut_b (40 nm, worse than 80 nm).
     assert_eq!(outcome.residual.findings.len(), 1);
     let m1 = &outcome.residual.findings[0];
-    assert_eq!(m1.item, "X1:M1: contact");
+    assert_eq!(m1.item, "X1/M1: contact");
     assert_eq!(m1.value, 0.04);
     assert_eq!(m1.ratio, 3.0);
     assert_eq!(m1.parts.len(), 1);
@@ -776,7 +776,7 @@ fn matched_cuts_exact_integer_worse_mixed_residual_and_stated_waivers() {
         InheritedEntry::StatedMatchedCuts { statement, .. } if statement.cuts == 2
     )));
 
-    // Failure wording for X1:M1 quotes child's own 0.08 um figure!
+    // Failure wording for X1/M1 quotes child's own 0.08 um figure!
     let problems = typed_signoff_problems_with_inheritance(
         &outcome.residual,
         &Known::new(),
@@ -1013,7 +1013,7 @@ fn placement_instances_use_canonical_natural_order() {
         findings: vec![
             SignoffFinding {
                 hazard: "well_bias".into(),
-                item: "X01B:MP1".into(),
+                item: "X01B/MP1".into(),
                 guideline: true,
                 nets: vec!["X01B/int_w".into()],
                 parts: vec![wb_part("X01B", "c", "//b:child")],
@@ -1021,7 +1021,7 @@ fn placement_instances_use_canonical_natural_order() {
             },
             SignoffFinding {
                 hazard: "well_bias".into(),
-                item: "X1A:MP1".into(),
+                item: "X1A/MP1".into(),
                 guideline: true,
                 nets: vec!["X1A/int_w".into()],
                 parts: vec![wb_part("X1A", "c", "//b:child")],
@@ -1130,7 +1130,7 @@ fn tap_contacts_inherited_three_level_mirrored_worse_and_override() {
         tested_children: vec![tested("XL", "xl", "//b:leaf")],
         findings: vec![SignoffFinding {
             hazard: "tap_contacts".into(),
-            item: "n-well of XL:M1".into(),
+            item: "n-well of XL/M1".into(),
             value: 2.5,
             limit: 3.0,
             ratio: 3.0 / 2.5,
@@ -1171,7 +1171,7 @@ fn tap_contacts_inherited_three_level_mirrored_worse_and_override() {
         &mid_out.residual,
         &known_of(
             "tap_contacts",
-            &[("n-well of XL:M1", Some(1.3), "restated")],
+            &[("n-well of XL/M1", Some(1.3), "restated")],
         ),
         &|_, _| Section::KnownViolations,
         &mid_out,
@@ -1189,7 +1189,7 @@ fn tap_contacts_inherited_three_level_mirrored_worse_and_override() {
         tested_children: vec![tested("XM", "xm", "//b:mid")],
         findings: vec![SignoffFinding {
             hazard: "tap_contacts".into(),
-            item: "n-well of XM/XL:M1".into(),
+            item: "n-well of XM/XL/M1".into(),
             value: 2.5,
             limit: 3.0,
             ratio: 3.0 / 2.5,
@@ -1199,8 +1199,8 @@ fn tap_contacts_inherited_three_level_mirrored_worse_and_override() {
                 "XM",
                 "xm",
                 "//b:mid",
-                "n-well of XL:M1",
-                &["XL:M1", "XL:M2"],
+                "n-well of XL/M1",
+                &["XL/M1", "XL/M2"],
                 vec![c1_mid, c2_mid],
                 "250",
                 "10000",
@@ -1328,7 +1328,7 @@ fn tap_contacts_inherited_three_level_mirrored_worse_and_override() {
         estimated: child_est.estimated.clone(),
         findings: vec![SignoffFinding {
             hazard: "tap_contacts".into(),
-            item: "n-well of XL:M1".into(),
+            item: "n-well of XL/M1".into(),
             value: 3.5,
             // Already adjusted by apply_taken for parent's 4% override.
             limit: 4.0,
@@ -1973,9 +1973,9 @@ fn routing_over_resistors_single_and_multi_strip_three_level_and_worse() {
         tested_children: vec![tested("XL", "xl", "//b:child")],
         findings: vec![SignoffFinding {
             hazard: "routing_over_resistors".into(),
-            item: "XL:R1".into(),
+            item: "XL/R1".into(),
             guideline: true,
-            devices: vec!["XL:R1".into()],
+            devices: vec!["XL/R1".into()],
             parts: vec![
                 rr_part(
                     "XL",
@@ -2029,15 +2029,15 @@ fn routing_over_resistors_single_and_multi_strip_three_level_and_worse() {
         tested_children: vec![tested("XM", "xm", "//b:mid")],
         findings: vec![SignoffFinding {
             hazard: "routing_over_resistors".into(),
-            item: "XM/XL:R1".into(),
+            item: "XM/XL/R1".into(),
             guideline: true,
-            devices: vec!["XM/XL:R1".into()],
+            devices: vec!["XM/XL/R1".into()],
             parts: vec![
                 rr_part(
                     "XM",
                     "xm",
                     "//b:mid",
-                    "XL:R1",
+                    "XL/R1",
                     rect(900, 500, 1000, 1500),
                     vec![lr("m1", rect(900, 600, 1000, 850))],
                     "25000",
@@ -2048,7 +2048,7 @@ fn routing_over_resistors_single_and_multi_strip_three_level_and_worse() {
                     "XM",
                     "xm",
                     "//b:mid",
-                    "XL:R1",
+                    "XL/R1",
                     rect(700, 500, 800, 1500),
                     vec![lr("m1", rect(700, 600, 800, 800))],
                     "20000",
@@ -2197,7 +2197,7 @@ fn mos_capacitor_area_devices_dummies_three_level_worse_and_override() {
             unit: "um^2".into(),
             guideline: true,
             estimate: "estimated_mos_capacitor_area".into(),
-            devices: vec!["XL:MC1".into()],
+            devices: vec!["XL/MC1".into()],
             parts: vec![mc_part(
                 "XL",
                 "xl",
@@ -2227,7 +2227,7 @@ fn mos_capacitor_area_devices_dummies_three_level_worse_and_override() {
     assert!(mid_out.residual.findings.is_empty());
     assert_eq!(mid_out.inherited_entries.len(), 1);
 
-    // 3-level chaining lifts both `devices` (`XL:MC1`) and `dummies` (`XL:D1`)!
+    // 3-level chaining lifts both `devices` (`XL/MC1`) and `dummies` (`XL/D1`)!
     let top = SignoffReport {
         cell: "top".into(),
         pdk: "gf180mcuD".into(),
@@ -2243,13 +2243,13 @@ fn mos_capacitor_area_devices_dummies_three_level_worse_and_override() {
             unit: "um^2".into(),
             guideline: true,
             estimate: "estimated_mos_capacitor_area".into(),
-            devices: vec!["XM/XL:MC1".into()],
+            devices: vec!["XM/XL/MC1".into()],
             parts: vec![mc_part(
                 "XM",
                 "xm",
                 "//b:mid",
-                &["XL:MC1"],
-                &["XL:D1"],
+                &["XL/MC1"],
+                &["XL/D1"],
                 "12000000000",
             )],
             ..Default::default()
@@ -2414,7 +2414,7 @@ fn speed_critical_fanout_exact_devices_three_level_worse_and_override() {
             unit: "devices".into(),
             guideline: true,
             nets: vec!["XL/clk".into()],
-            devices: leaf_devs.iter().map(|s| format!("XL:{s}")).collect(),
+            devices: leaf_devs.iter().map(|s| format!("XL/{s}")).collect(),
             parts: vec![sf_part("XL", "xl", "//b:leaf", "clk", &leaf_devs, 11)],
             ..Default::default()
         }],
@@ -2437,8 +2437,8 @@ fn speed_critical_fanout_exact_devices_three_level_worse_and_override() {
     assert!(mid_out.residual.findings.is_empty());
     assert_eq!(mid_out.inherited_entries.len(), 1);
 
-    // 3-level chaining: XM lifts XL:M1..XL:M11 cleanly in natural order!
-    let mid_lifted_devs: Vec<String> = leaf_devs.iter().map(|s| format!("XL:{s}")).collect();
+    // 3-level chaining: XM lifts XL/M1..XL:M11 cleanly in natural order!
+    let mid_lifted_devs: Vec<String> = leaf_devs.iter().map(|s| format!("XL/{s}")).collect();
     let mid_lifted_refs: Vec<&str> = mid_lifted_devs.iter().map(String::as_str).collect();
     let top = SignoffReport {
         cell: "top".into(),
@@ -2454,7 +2454,7 @@ fn speed_critical_fanout_exact_devices_three_level_worse_and_override() {
             unit: "devices".into(),
             guideline: true,
             nets: vec!["XM/XL/clk".into()],
-            devices: leaf_devs.iter().map(|s| format!("XM/XL:{s}")).collect(),
+            devices: leaf_devs.iter().map(|s| format!("XM/XL/{s}")).collect(),
             parts: vec![sf_part(
                 "XM",
                 "xm",
@@ -2489,7 +2489,7 @@ fn speed_critical_fanout_exact_devices_three_level_worse_and_override() {
     let mut worse_mid = mid;
     worse_mid.findings[0].value = 12.0;
     worse_mid.findings[0].ratio = 1.2;
-    worse_mid.findings[0].devices = worse_devs.iter().map(|s| format!("XL:{s}")).collect();
+    worse_mid.findings[0].devices = worse_devs.iter().map(|s| format!("XL/{s}")).collect();
     worse_mid.findings[0].parts = vec![sf_part("XL", "xl", "//b:leaf", "clk", &worse_devs, 12)];
     let worse_out = apply_inheritance(
         &worse_mid,
@@ -2635,7 +2635,7 @@ fn removed_fill_rule_2_keeps_non_fill_checks_and_rejects_fill_reading_checks() {
         }],
         findings: vec![SignoffFinding {
             hazard: "tap_contacts".into(),
-            item: "n-well of X1:M1".into(),
+            item: "n-well of X1/M1".into(),
             value: 2.0,
             limit: 3.0,
             ratio: 1.5,
@@ -2750,7 +2750,7 @@ fn mos_capacitor_area_subset_inheritance_and_extra_atom_rejection() {
                 unit: "um^2".into(),
                 guideline: true,
                 estimate: "estimated_mos_capacitor_area".into(),
-                devices: devices.iter().map(|d| format!("XL:{d}")).collect(),
+                devices: devices.iter().map(|d| format!("XL/{d}")).collect(),
                 parts: vec![mc_part("XL", "xl", "//b:leaf", devices, dummies, area)],
                 ..Default::default()
             }],
@@ -2856,9 +2856,9 @@ fn routing_over_resistors_subset_crossings_and_extra_crossing_rejection() {
             tested_children: vec![tested("XL", "xl", "//b:child")],
             findings: vec![SignoffFinding {
                 hazard: "routing_over_resistors".into(),
-                item: "XL:R1".into(),
+                item: "XL/R1".into(),
                 guideline: true,
-                devices: vec!["XL:R1".into()],
+                devices: vec!["XL/R1".into()],
                 parts: vec![FindingPart {
                     instance: "XL".into(),
                     field: "xl".into(),

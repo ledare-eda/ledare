@@ -105,36 +105,42 @@ pub struct Found {
 }
 
 /// `net`, as the crate `signoff_devices` names a net of the block, by its
-/// path inside the block: "X1/X3:mid" as `["X1", "X3", "mid"]`, a net of
-/// the block's own module, "mid", as `["mid"]`. Instances' and nets' names
-/// hold neither "/" nor ":".
+/// path inside the block, read as a reference (`circuit_references`):
+/// "X1/X3/mid" as `["X1", "X3", "mid"]`, a net of the block's own module,
+/// "mid", as `["mid"]`. Instances' names hold no "/", nor do nets'.
 fn inside_of(net: &str) -> Vec<String> {
-    net.split(['/', ':']).map(str::to_string).collect()
+    circuit_references::Reference::split(net)
+        .parts()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 /// Where `net`, of a device that `instances` place in the block, as the
 /// crate `signoff_devices` names it, is in the testbench whose instance
 /// `placing` places the block, its ports on the nets `ports`. That crate
 /// names a net of a placed module by the path of the instances that place
-/// it and the net, "X1/X3:mid" (`signoff_items::device`), and a net of the
+/// it and the net, "X1/X3/mid" (`signoff_items::device`), and a net of the
 /// block's own module by its name, a port's being the testbench's net that
-/// the port is on. Instances' and nets' names hold neither "/" nor ":", so
-/// at most one path of `instances` prefixes the name: that of the module
-/// that holds the net.
+/// the port is on. Instances' and nets' names hold no "/", so the name's
+/// path, read as a reference's, is that of the module that holds the net,
+/// which one of `instances`' paths is.
 fn where_of(
     net: &str,
     instances: &[String],
     placing: &str,
     ports: &HashMap<&str, &str>,
 ) -> Vec<String> {
-    for depth in (1..=instances.len()).rev() {
-        let prefix = format!("{}:", instances[..depth].join("/"));
-        if let Some(inner) = net.strip_prefix(&prefix) {
-            let mut found = vec![placing.to_string()];
-            found.extend(instances[..depth].iter().cloned());
-            found.push(inner.to_string());
-            return found;
-        }
+    let reference = circuit_references::Reference::split(net);
+    let depth = reference.path.len();
+    if depth > 0
+        && depth <= instances.len()
+        && reference.path.iter().zip(instances).all(|(a, b)| *a == b)
+    {
+        let mut found = vec![placing.to_string()];
+        found.extend(instances[..depth].iter().cloned());
+        found.push(reference.leaf.to_string());
+        return found;
     }
     match ports.get(net) {
         Some(outer) => vec![(*outer).to_string()],

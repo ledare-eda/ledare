@@ -138,7 +138,7 @@ pub fn matching_left_out(
 }
 
 /// A matching waiver's words, of its structure: "Allows unrelated
-/// conductors over or under `M1/M2` in `first`'s own drawing (0.25 % of a
+/// conductors over or under `M1+M2` in `first`'s own drawing (0.25 % of a
 /// member's area): its columns" (`_waived`). Its one item is the group, its
 /// `path` the drawing that the waiver is of, "" of the cell's own, and its
 /// `detail` the share of a member's area that the drawing's conductors
@@ -168,9 +168,11 @@ pub fn waiver_words(acceptance: &Acceptance) -> Option<String> {
 }
 
 /// The cell that holds a group as its waivers name it: a placed block's
-/// path, "X1" of "X1:M1/M2"; "" of the block's own group.
+/// path, "X1" of "X1/M1+M2", "X1/X3" of "X1/X3/M1+M2"; "" of the block's
+/// own group.
 fn holder_of(name: &str) -> &str {
-    name.split_once(':').map_or("", |(path, _)| path)
+    name.rsplit_once(circuit_references::INSIDE)
+        .map_or("", |(path, _)| path)
 }
 
 /// A drawing in words: "`first`'s own drawing", "the cell's own drawing".
@@ -263,8 +265,8 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
     }
 }
 
-/// A listed item, "M2/M1: end_dummies", as the report names its group's
-/// rule, "M1/M2: end_dummies": its group's name normalized as the test reads it
+/// A listed item, "M2+M1: end_dummies", as the report names its group's
+/// rule, "M1+M2: end_dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
 /// rule.
 pub(crate) fn normal_item(item: &str) -> Option<String> {
@@ -305,7 +307,7 @@ fn holds(quantity: &str, limit: f64, unchecked: &str) -> bool {
 /// its bound.
 type Listings = Dict<(String, Option<f64>)>;
 
-/// Each group's rules as items, "M1/M2: end_dummies" each (`RULE`), with what
+/// Each group's rules as items, "M1+M2: end_dummies" each (`RULE`), with what
 /// the report measured of it, and each drawing's conductors over or under
 /// it (`CROSSING`); a group that isn't checked an item of its own, with why
 /// (`GROUP`). A figure holds a rule as `holds` says; its ratio is to that
@@ -409,18 +411,18 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
 
 /// The notes of the rules that `groups` fall short of as in their holders'
 /// cells by themselves (`Group.inner`), one of each holder in the order
-/// that its first group comes, "`X1:M1/M2` (end dummies) falls short as in
+/// that its first group comes, "`X1/M1+M2` (end dummies) falls short as in
 /// X1's cell by itself, which its block's own test checks", each rule by
 /// its label (`label`), as table.py's `matching_line` words them: the
 /// line's words of them, and the gate's.
 /// The holder is the first instance of the group's path (X1 of
-/// "X1/X3:M1/M2").
+/// "X1/X3/M1+M2").
 pub fn inner_notes(groups: &[Group]) -> Vec<String> {
     let mut inner: Vec<(&str, Vec<String>)> = Vec::new();
     for group in groups.iter().filter(|group| !group.inner.is_empty()) {
         let name = group.name.as_str();
-        let path = name.split_once(':').map_or(name, |(path, _)| path);
-        let holder = path.split_once('/').map_or(path, |(first, _)| first);
+        let reference = circuit_references::Reference::split(name);
+        let holder = reference.path.first().copied().unwrap_or(name);
         let rules: Vec<&str> = group.inner.iter().map(|rule| label(rule)).collect();
         let words = format!("{} ({})", code(name), and(&rules));
         match inner.iter_mut().find(|(h, _)| *h == holder) {
@@ -700,8 +702,8 @@ pub fn matching_line(
     Ok(made(sentences, rating))
 }
 
-/// What checked the Matching line: "The geometric intents of `M1/M2`
-/// (precise) and `X1:M3/M4` (moderate)", or "The matched groups'
+/// What checked the Matching line: "The geometric intents of `M1+M2`
+/// (precise) and `X1/M3+M4` (moderate)", or "The matched groups'
 /// geometric intents" of none.
 fn by_of(groups: &[String]) -> String {
     if groups.is_empty() {
@@ -1048,7 +1050,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
     // Each rule that falls short, on a line that doesn't fail, as its test
     // passes it: accepted by the block's entry, or a shortfall as in a
     // placed block's cell by itself, which that block's own test checks, of
-    // its group's `inner`, and the line's notes of them, "`X1:M1/M2`
+    // its group's `inner`, and the line's notes of them, "`X1/M1+M2`
     // (dummies) falls short as in X1's cell by itself, ...", are those that
     // `inner_notes` words of the groups, one after another.
     if fails && by.groups.iter().any(|group| !group.inner.is_empty()) {
@@ -1292,21 +1294,21 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
 }
 
 /// The members of the group that `group` names, as the report names them
-/// (`MatchingGroup.members`): "M1/M2" gives "M1", "M2"; "X1/X3:M1/M2"
-/// gives "X1/X3:M1", "X1/X3:M2". The gate reads them from the name, which
+/// (`MatchingGroup.members`): "M1+M2" gives "M1", "M2"; "X1/X3/M1+M2"
+/// gives "X1/X3/M1", "X1/X3/M2". The gate reads them from the name, which
 /// its words say, to hold the places that the composer made of the report's
 /// members, so that one that drops or invents a member is refused.
 fn members_of(group: &str) -> Vec<String> {
-    let (path, members) = match group.rfind(':') {
-        Some(at) => (&group[..at], &group[at + 1..]),
-        None => ("", group),
-    };
-    (members.split('/'))
+    let reference = circuit_references::Reference::split(group);
+    let path = circuit_references::join(&reference.path);
+    reference
+        .leaf
+        .split(circuit_references::MEMBERS)
         .map(|member| {
             if path.is_empty() {
                 member.to_string()
             } else {
-                format!("{path}:{member}")
+                circuit_references::join([path.as_str(), member])
             }
         })
         .collect()

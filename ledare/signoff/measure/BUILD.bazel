@@ -72,6 +72,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/params:params_rust",
         "//ledare/pdk:pdk_rust_proto",

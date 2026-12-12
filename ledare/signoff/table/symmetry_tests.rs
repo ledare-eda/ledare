@@ -69,7 +69,7 @@ fn toy() -> SymmetryReport {
         symmetric: true,
         typical_state: "the DC state midway".into(),
         groups: vec![GroupParasitics {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![
@@ -99,14 +99,14 @@ fn a_block_that_passes() {
     let (symmetry, drops) = lines_of(&toy(), &listed(&[], &[]));
     assert_eq!(
         drops.by,
-        "The same drops of `M1/M2` across their wiring, at the DC state midway"
+        "The same drops of `M1+M2` across their wiring, at the DC state midway"
     );
     assert_eq!(drops.result, "Within their limits");
     assert_eq!(drops.rating, Rating::OK);
     assert_eq!(
         symmetry.by,
         "The parasitics of its mirrored pairs' nets, each against its mirror image's, and the \
-         equal coupling per unit of `M1/M2`"
+         equal coupling per unit of `M1+M2`"
     );
     assert_eq!(symmetry.result, "Every rule met");
     assert_eq!(symmetry.rating, Rating::OK);
@@ -156,7 +156,7 @@ fn what_nothing_could_check_in_the_block() {
         pdk: "sky130A".into(),
         typical_state: "the DC state midway".into(),
         groups: vec![GroupParasitics {
-            group: "X1/X2".into(),
+            group: "X1+X2".into(),
             members: vec!["X1".into(), "X2".into()],
             level: "moderate".into(),
             not_checked: "groups of instances aren't compared yet".into(),
@@ -167,13 +167,13 @@ fn what_nothing_could_check_in_the_block() {
     let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
     assert_eq!(
         symmetry.result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1/X2` \
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1+X2` \
          not compared: groups of instances aren't compared yet"
     );
     // The group that isn't compared may ask for the drops too.
     assert_eq!(
         drops.result,
-        "No compared group asks for the same drops. `X1/X2` not compared: groups of instances \
+        "No compared group asks for the same drops. `X1+X2` not compared: groups of instances \
          aren't compared yet"
     );
     for line in [&symmetry, &drops] {
@@ -197,7 +197,7 @@ fn what_nothing_could_check_in_the_block() {
 #[test]
 fn a_group_that_the_symmetry_check_doesn_t_compare() {
     let parallel = GroupParasitics {
-        group: "M3/M4".into(),
+        group: "M3+M4".into(),
         members: vec!["M3".into(), "M4".into()],
         level: "precise".into(),
         not_checked: "M3 and M4 are in parallel, on the same nets, which the extracted netlist \
@@ -210,11 +210,11 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
     let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
     assert_eq!(
         drops.result,
-        "Within their limits. `M3/M4` not compared: M3 and M4 are in parallel, on the same nets, \
+        "Within their limits. `M3+M4` not compared: M3 and M4 are in parallel, on the same nets, \
          which the extracted netlist can't tell apart"
     );
     assert!(
-        symmetry.result.starts_with("Every rule met. `M3/M4` not "),
+        symmetry.result.starts_with("Every rule met. `M3+M4` not "),
         "{}",
         symmetry.result
     );
@@ -237,7 +237,7 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
     let (symmetry, drops) = lines_of(&alone, &listed(&[], &[]));
     assert_eq!(
         symmetry.result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `M3/M4` not \
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `M3+M4` not \
          compared: M3 and M4 are in parallel, on the same nets, which the extracted netlist \
          can't tell apart"
     );
@@ -257,7 +257,7 @@ fn what_a_passive_groups_units_rest_on() {
     let mut report = toy();
     report.groups.extend([
         GroupParasitics {
-            group: "R1/R2".into(),
+            group: "R1+R2".into(),
             members: vec!["R1".into(), "R2".into()],
             level: "moderate".into(),
             rules: vec![ParasiticRule {
@@ -278,7 +278,7 @@ fn what_a_passive_groups_units_rest_on() {
             ..GroupParasitics::default()
         },
         GroupParasitics {
-            group: "C1/C2".into(),
+            group: "C1+C2".into(),
             members: vec!["C1".into(), "C2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
@@ -313,7 +313,7 @@ fn what_a_passive_groups_units_rest_on() {
     let worst = drops
         .items
         .iter()
-        .find(|item| item.item == "R1/R2" && item.held)
+        .find(|item| item.item == "R1+R2" && item.held)
         .expect("the resistors' worst");
     assert_eq!(worst.places[0].devices, ["R1", "R2"]);
     assert!(worst.places[0].nets.is_empty());
@@ -420,7 +420,7 @@ fn everything() -> SymmetryReport {
         unmirrored: vec!["out".into()],
         groups: vec![
             GroupParasitics {
-                group: "M1/M2".into(),
+                group: "M1+M2".into(),
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![
@@ -448,7 +448,7 @@ fn everything() -> SymmetryReport {
                 ..GroupParasitics::default()
             },
             GroupParasitics {
-                group: "X1/X2".into(),
+                group: "X1+X2".into(),
                 members: vec!["X1".into(), "X2".into()],
                 level: "moderate".into(),
                 not_checked: "groups of instances aren't compared yet".into(),
@@ -464,7 +464,7 @@ fn everything_listed() -> Listed {
         &[
             "symmetry|capacitance between M1.d and vss|0.3|a stub",
             "symmetry|resistance on vdd between M3.s and the pin (2 paths)||paths differ",
-            "symmetry|M2/M1: equal_coupling_per_unit||side by side",
+            "symmetry|M2+M1: equal_coupling_per_unit||side by side",
         ],
         &[],
     )
@@ -479,10 +479,10 @@ fn what_the_block_accepts_and_every_item() {
     assert_eq!(symmetry.rating, Rating::NOT_OK);
     assert_eq!(
         symmetry.result,
-        "Every other rule met. Accepts `M2/M1: equal_coupling_per_unit`: side by side. Accepts \
+        "Every other rule met. Accepts `M2+M1: equal_coupling_per_unit`: side by side. Accepts \
          `capacitance between M1.d and vss` (at most 0.3): a stub. Accepts `resistance on vdd \
          between M3.s and the pin (2 paths)`: paths differ. Not compared as mirror images, as \
-         the pairs give them none: `out`. `X1/X2` not compared: groups of instances aren't \
+         the pairs give them none: `out`. `X1+X2` not compared: groups of instances aren't \
          compared yet"
     );
     let named: Vec<(&str, &str, bool, bool, &str)> = symmetry
@@ -522,22 +522,22 @@ fn what_the_block_accepts_and_every_item() {
                 true,
                 "paths differ"
             ),
-            ("M1/M2", "", false, false, ""),
+            ("M1+M2", "", false, false, ""),
             (
-                "M1/M2: equal_coupling_per_unit",
+                "M1+M2: equal_coupling_per_unit",
                 "equal_coupling_per_unit",
                 false,
                 false,
                 "side by side"
             ),
             (
-                "M1/M2: equal_coupling_per_unit",
+                "M1+M2: equal_coupling_per_unit",
                 "equal_coupling_per_unit",
                 true,
                 true,
                 "side by side"
             ),
-            ("X1/X2", "", false, false, ""),
+            ("X1+X2", "", false, false, ""),
         ]
     );
     assert_eq!(symmetry.items[0].at_most, Some(0.3));
@@ -549,7 +549,7 @@ fn what_the_block_accepts_and_every_item() {
     assert_eq!(drops.rating, Rating::OK);
     assert_eq!(
         drops.result,
-        "Within their limits. `X1/X2` not compared: groups of instances aren't compared yet"
+        "Within their limits. `X1+X2` not compared: groups of instances aren't compared yet"
     );
     assert_eq!(drops.items.len(), 4);
     assert_eq!(drops.items[1].state, "midway");
@@ -562,7 +562,7 @@ fn what_the_block_accepts_and_every_item() {
 fn a_shortfall_unlisted_fails() {
     let (symmetry, drops) = lines_of(
         &everything(),
-        &listed(&["drops|M1/M2||within, so stale"], &[]),
+        &listed(&["drops|M1+M2||within, so stale"], &[]),
     );
     assert_eq!(symmetry.rating, Rating::NOT_OK);
     assert!(
@@ -576,7 +576,7 @@ fn a_shortfall_unlisted_fails() {
     );
     assert_eq!(
         drops.result,
-        "Fails: known_violations lists M1/M2 for drops, whose drops are within their limit: \
+        "Fails: known_violations lists M1+M2 for drops, whose drops are within their limit: \
          remove it from the list"
     );
     for line in [&symmetry, &drops] {
@@ -597,15 +597,15 @@ fn a_group_listed_twice_is_refused() {
         &everything(),
         &listed(
             &[
-                "symmetry|M1/M2: equal_coupling_per_unit||a",
-                "symmetry|M2/M1: equal_coupling_per_unit||b",
+                "symmetry|M1+M2: equal_coupling_per_unit||a",
+                "symmetry|M2+M1: equal_coupling_per_unit||b",
             ],
             &[],
         ),
     );
     assert_eq!(
         refused,
-        Err("symmetry lists M1/M2: equal_coupling_per_unit twice".to_string())
+        Err("symmetry lists M1+M2: equal_coupling_per_unit twice".to_string())
     );
 }
 
@@ -793,7 +793,7 @@ fn what_checked_it_misstated_is_refused() {
     );
     refuses(
         mutated(false, |l| {
-            l.items[4].item = "M3/M4: equal_coupling_per_unit".into()
+            l.items[4].item = "M3+M4: equal_coupling_per_unit".into()
         }),
         "isn't its groups' rules' words",
     );
@@ -968,10 +968,10 @@ fn every_item_is_the_reports() {
                 "paths differ",
                 None,
             ),
-            (GROUP, "M1/M2", "", false, 0.0, 0.0, "", false, "", None),
+            (GROUP, "M1+M2", "", false, 0.0, 0.0, "", false, "", None),
             (
                 RULE,
-                "M1/M2: equal_coupling_per_unit",
+                "M1+M2: equal_coupling_per_unit",
                 "equal_coupling_per_unit",
                 false,
                 0.0,
@@ -983,7 +983,7 @@ fn every_item_is_the_reports() {
             ),
             (
                 COMPARISON,
-                "M1/M2: equal_coupling_per_unit",
+                "M1+M2: equal_coupling_per_unit",
                 "equal_coupling_per_unit",
                 true,
                 0.3,
@@ -993,16 +993,16 @@ fn every_item_is_the_reports() {
                 "side by side",
                 None,
             ),
-            (GROUP, "X1/X2", "", false, 0.0, 0.0, "", false, "", None),
+            (GROUP, "X1+X2", "", false, 0.0, 0.0, "", false, "", None),
         ]),
     );
     close(
         &rows(&drops),
         &owned(vec![
-            (GROUP, "M1/M2", "", false, 0.0, 0.0, "", false, "", None),
+            (GROUP, "M1+M2", "", false, 0.0, 0.0, "", false, "", None),
             (
                 RULE,
-                "M1/M2",
+                "M1+M2",
                 "wiring_drop_match",
                 false,
                 0.0,
@@ -1014,7 +1014,7 @@ fn every_item_is_the_reports() {
             ),
             (
                 COMPARISON,
-                "M1/M2",
+                "M1+M2",
                 "wiring_drop_match",
                 true,
                 1e-6,
@@ -1024,7 +1024,7 @@ fn every_item_is_the_reports() {
                 "",
                 None,
             ),
-            (GROUP, "X1/X2", "", false, 0.0, 0.0, "", false, "", None),
+            (GROUP, "X1+X2", "", false, 0.0, 0.0, "", false, "", None),
         ]),
     );
     let place = |line: &Line, at: usize| line.items[at].places.clone();
@@ -1088,7 +1088,7 @@ fn every_item_is_the_reports() {
             .iter()
             .map(|g| (g.name.as_str(), g.level.as_str()))
             .collect();
-        assert_eq!(groups, [("M1/M2", "precise"), ("X1/X2", "moderate")]);
+        assert_eq!(groups, [("M1+M2", "precise"), ("X1+X2", "moderate")]);
     }
     assert_eq!(
         symmetry.items[6].unchecked,
@@ -1115,7 +1115,7 @@ fn a_rule_not_measured_keeps_why() {
     let mut report = toy();
     report.groups[0].level = "minimal without same well".into();
     report.groups[0].rules[0].not_checked = "its members are off at the DC state midway".into();
-    let (_, drops) = lines_of(&report, &listed(&["drops|M2/M1||off by design"], &[]));
+    let (_, drops) = lines_of(&report, &listed(&["drops|M2+M1||off by design"], &[]));
     assert_eq!(drops.items[1].role, RULE);
     assert_eq!(
         drops.items[1].unchecked,
@@ -1138,7 +1138,7 @@ fn a_rule_named_as_another_role_is_told_by_its_role() {
     for name in ["", MIRROR_IMAGE, "group", "comparison"] {
         let report = SymmetryReport {
             groups: vec![GroupParasitics {
-                group: "M1/M2".into(),
+                group: "M1+M2".into(),
                 members: vec!["M1".into(), "M2".into()],
                 rules: vec![rule(name)],
                 ..GroupParasitics::default()
@@ -1147,7 +1147,7 @@ fn a_rule_named_as_another_role_is_told_by_its_role() {
         };
         let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
         assert_eq!(symmetry.result, "Every rule met", "{name:?}");
-        assert_eq!(symmetry.by, format!("The {name} of `M1/M2`"));
+        assert_eq!(symmetry.by, format!("The {name} of `M1+M2`"));
         for line in [&symmetry, &drops] {
             assert_eq!(problems_of_line(line), Vec::<String>::new(), "{name:?}");
         }
@@ -1192,8 +1192,8 @@ fn reviewed() -> (Line, Line) {
         &report,
         &listed(
             &[
-                "symmetry|M2/M1: equal_coupling_per_unit|2.5|intentional",
-                "drops|M2/M1|2.5|intentional",
+                "symmetry|M2+M1: equal_coupling_per_unit|2.5|intentional",
+                "drops|M2+M1|2.5|intentional",
             ],
             &[],
         ),
@@ -1338,7 +1338,7 @@ fn a_report_that_doesn_t_say_what_an_item_is_of_is_refused() {
     bare.groups[1].members.clear();
     assert_eq!(
         symmetry_lines(&bare, &everything_listed()),
-        Err("the symmetry report's group `X1/X2` names no members".to_string())
+        Err("the symmetry report's group `X1+X2` names no members".to_string())
     );
 }
 
@@ -1411,49 +1411,60 @@ fn a_misplaced_item_is_refused() {
     );
 }
 
-/// A placed block's nets and devices, which the report names by their path,
-/// "X1:mid", where the words give the flat netlist's, "XX1.mid", hold; and
-/// a terminal of devices in parallel names each.
+/// A placed block's nets and devices, which the report and its words name
+/// by their path, "X1/mid", hold; and a terminal of devices in parallel
+/// names each, by its own pin, in the place's order.
 #[test]
 fn a_placed_block_s_names_hold() {
     let mut report = everything();
     report.mismatches.clear();
     report.comparisons = vec![
         MirrorComparison {
-            quantity: "capacitance between XX1.mid and vss".into(),
-            mirror: "capacitance between XX2.mid and vss".into(),
+            quantity: "capacitance between X1/mid and vss".into(),
+            mirror: "capacitance between X2/mid and vss".into(),
             value: 1.0,
             mirror_value: 1.0,
             unit: "fF".into(),
             limit: 0.02,
-            nets: names(&["X1:mid", "vss"]),
-            mirror_nets: names(&["X2:mid", "vss"]),
+            nets: names(&["X1/mid", "vss"]),
+            mirror_nets: names(&["X2/mid", "vss"]),
             ..MirrorComparison::default()
         },
         MirrorComparison {
-            quantity: "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin"
-                .into(),
-            mirror: "resistance on XX2.XX3.n between XX2.XX3.M1.d and XX2.M5.s".into(),
+            quantity: "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.s and the pin".into(),
+            mirror: "resistance on X2/X3/n between X2/X3/M1.d and X2/M5.s".into(),
             value: 1.0,
             mirror_value: 1.0,
             unit: "ohm".into(),
             limit: 1.02,
-            nets: names(&["X1/X3:n"]),
-            devices: names(&["X1/X3:M1a", "X1/X3:M1b"]),
-            mirror_nets: names(&["X2/X3:n"]),
-            mirror_devices: names(&["X2/X3:M1", "X2:M5"]),
+            nets: names(&["X1/X3/n"]),
+            devices: names(&["X1/X3/M1a", "X1/X3/M1b"]),
+            mirror_nets: names(&["X2/X3/n"]),
+            mirror_devices: names(&["X2/X3/M1", "X2/M5"]),
             ..MirrorComparison::default()
         },
     ];
     let (symmetry, _) = lines_of(
         &report,
-        &listed(&["symmetry|M2/M1: equal_coupling_per_unit||w"], &[]),
+        &listed(&["symmetry|M2+M1: equal_coupling_per_unit||w"], &[]),
     );
     assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
     let mut moved = symmetry.clone();
     moved.items[1].places[1].devices.reverse();
     refuses(
         problems_of_line(&moved),
+        "is placed by what its words don't name",
+    );
+    // The flat netlist's words, which the check no longer writes, name
+    // none of the places.
+    let mut flat = report.clone();
+    flat.comparisons[0].quantity = "capacitance between XX1.mid and vss".into();
+    let (symmetry, _) = lines_of(
+        &flat,
+        &listed(&["symmetry|M2+M1: equal_coupling_per_unit||w"], &[]),
+    );
+    refuses(
+        problems_of_line(&symmetry),
         "is placed by what its words don't name",
     );
 }
@@ -1539,9 +1550,9 @@ fn the_items_contract() {
             })
             .collect();
         let listed = if line.family.as_known() == Some(Family::DROPS) {
-            "M2/M1"
+            "M2+M1"
         } else {
-            "M2/M1: equal_coupling_per_unit"
+            "M2+M1: equal_coupling_per_unit"
         };
         assert_eq!(
             accepted,
@@ -1635,7 +1646,7 @@ fn a_state_named_as_its_words_begin() {
     let (_, drops) = lines_of(&report, &listed(&[], &[]));
     assert_eq!(
         drops.by,
-        "The same drops of `M1/M2` across their wiring, at the DC state the DC state idle"
+        "The same drops of `M1+M2` across their wiring, at the DC state the DC state idle"
     );
     assert_eq!(drops.checked_by.states, ["the DC state idle"]);
     assert_eq!(crate::gate::consistent_line(&drops), Vec::<String>::new());
@@ -1680,17 +1691,17 @@ fn the_contract_on_edge_inputs() {
         let mut report = toy();
         let group = |name: &str| GroupParasitics {
             group: name.into(),
-            members: name.split('/').map(String::from).collect(),
+            members: name.split('+').map(String::from).collect(),
             rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
             ..report.groups[0].clone()
         };
-        report.groups = vec![group("M1/M2"), group("M1/M2"), group("M1/M22")];
+        report.groups = vec![group("M1+M2"), group("M1+M2"), group("M1+M22")];
         for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
             let known = [
-                format!("symmetry|M2/M1: equal_coupling_per_unit|{bound}|"),
-                format!("symmetry|M1/M22: equal_coupling_per_unit|{bound}|why"),
-                format!("drops|M2/M1|{bound}|"),
-                format!("drops|M1/M22|{bound}|why"),
+                format!("symmetry|M2+M1: equal_coupling_per_unit|{bound}|"),
+                format!("symmetry|M1+M22: equal_coupling_per_unit|{bound}|why"),
+                format!("drops|M2+M1|{bound}|"),
+                format!("drops|M1+M22|{bound}|why"),
             ];
             let known: Vec<&str> = known.iter().map(String::as_str).collect();
             let Ok((symmetry, drops)) = symmetry_lines(&report, &listed(&known, &[])) else {
@@ -1748,7 +1759,7 @@ fn the_contract_on_hostile_names() {
             report.typical_state = format!("the DC state {name}");
             let group = |group: &str| GroupParasitics {
                 group: group.into(),
-                members: group.split('/').map(String::from).collect(),
+                members: vec![group.into()],
                 rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
                 ..report.groups[0].clone()
             };
@@ -1835,8 +1846,8 @@ fn the_lines_of_every_double() {
     for known in [
         vec![],
         vec![
-            "symmetry|M1/M2: equal_coupling_per_unit||w",
-            "drops|M1/M2||w",
+            "symmetry|M1+M2: equal_coupling_per_unit||w",
+            "drops|M1+M2||w",
         ],
     ] {
         let composed = holds_of_every_double(&base, &fields, |report| {

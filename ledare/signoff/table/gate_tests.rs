@@ -673,7 +673,7 @@ fn a_sign_off_hazards_structure_and_drc_s_omissions() {
         checked: vec!["matched_cuts".into()],
         stated_matched_cuts: vec![StatedMatchedCuts {
             path: "X1".into(),
-            devices: vec!["X1:M1".into(), "X1:M2".into()],
+            devices: vec!["X1/M1".into(), "X1/M2".into()],
             cuts: 4,
             why: "room".into(),
             ..Default::default()
@@ -709,10 +709,10 @@ fn a_sign_off_hazards_structure_and_drc_s_omissions() {
     let slots = [Slot::line(hazard.clone()), Slot::line(drc.clone())];
     assert_eq!(ours(consistent(&table_of(&slots))), Vec::<String>::new());
     let mut broken = hazard;
-    broken.items[0].places[0].devices[0] = "X1:M9".into();
+    broken.items[0].places[0].devices[0] = "X1/M9".into();
     let mut said = drc;
     said.sentences[0].words = "Density: a die's".into();
-    // An omission of another family's, matching's "`M1/M2` not checked:
+    // An omission of another family's, matching's "`M1+M2` not checked:
     // ...", isn't held to DRC's form.
     let mut other = said.clone();
     other.family = Family::MATCHING.into();
@@ -771,7 +771,7 @@ fn the_reviews_contract_cases() {
         cell: "toy".into(),
         pdk: "sky130A".into(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![MatchingRule {
@@ -830,12 +830,12 @@ fn the_reviews_contract_cases() {
     );
     refused_changed(
         &matching,
-        "its rule `M1/M2: no_unrelated_conductors` falls short, which its words neither accept \
+        "its rule `M1+M2: no_unrelated_conductors` falls short, which its words neither accept \
          nor name",
         |l| l.items[0].over = true,
     );
     refused_changed(&matching, "which its family names no item so", |l| {
-        l.items[1].accepted_as = "M3/M4".into();
+        l.items[1].accepted_as = "M3+M4".into();
     });
 
     // G13: an outcome, an acceptance of its count, named by its item.

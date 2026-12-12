@@ -6,7 +6,15 @@
 //! Each check key in Ledare's invariants and toolbox checks has a validator
 //! here that checks the textual form of an item as the check's failure names
 //! it. No PDK name appears anywhere in this module.
+//!
+//! A device, a net and a matched group are read as references by the crate
+//! `circuit_references` (proposals/names_and_terminals.md, "References"):
+//! a placed block's by the path of its instances, "/" between them, `X1/M3`,
+//! `X1/mid`, `X1/M1+M2`. A text of no reference's form is refused in the
+//! crate's words, which show the forms, as an item of a former spelling,
+//! `X1:M3` or `M1/M2`, is.
 
+use circuit_references::{Leaf, Reference};
 use circuit_rust_proto::ledare::match_group::Electrical;
 
 /// Function validating the item string for one check key; returns `Some(reason)`
@@ -20,9 +28,17 @@ pub type ItemValidator = fn(&str) -> Option<String>;
 const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
 const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
-/// How the symmetry test names a parasitic that it compares with its mirror
-/// image's.
-const PARASITICS: &[&str] = &["capacitance between ", "resistance on "];
+/// What a parasitic that the symmetry test compares with its mirror image's
+/// is, as its report names it (signoff/symmetry/compare.rs): a capacitance
+/// between two nets, or of one, which the report names by the net alone; a
+/// resistance on a net between two terminals, each the pin or a device's
+/// pin, those of a card that may be several devices joined by " or "; and,
+/// of paths that number differently, their count.
+const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", "capacitance between X1/mid", "capacitance between X1/mid and vss" or "resistance on vss between M1.s or M2.s and the pin (2 paths)""#;
+
+/// The substrate's node in a capacitance's words, which the circuit hasn't
+/// and the report names by its own name.
+const SUBSTRATE: &str = "0";
 
 /// Why a placed block's group can't be listed under `symmetry` or `drops`.
 const PLACED: &str = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it";
@@ -90,31 +106,71 @@ fn net_and_layer(item: &str) -> Option<String> {
     None
 }
 
-/// What is wrong with `group` as a matched group's name, or `None`.
-fn group_problem(group: &str) -> Option<String> {
-    let members = group.rsplit_once(':').map_or(group, |(_, after)| after);
-    if members.is_empty()
-        || group.contains(' ')
-        || !members.contains('/')
-        || members.split('/').any(str::is_empty)
-    {
-        return Some(r#"isn't a matched group, its members joined by "/""#.to_string());
+/// What is wrong with `text` as a reference whose leaf `takes`, or `None`:
+/// `form`, the words of what the check takes, where the leaf is of another
+/// form; and those and the crate's refusal, which shows the forms, where
+/// `text` is of none, as an item of a former spelling, `X1:M3`, is.
+fn reference_problem(text: &str, form: &str, takes: fn(&Leaf<'_>) -> bool) -> Option<String> {
+    match Reference::parse(text) {
+        Ok((_, leaf)) if takes(&leaf) => None,
+        Ok(_) => Some(form.to_string()),
+        Err(refusal) => Some(format!("{form}; {refusal}")),
     }
-    None
+}
+
+/// Whether `text`, a reference, is of a placed block: a path before its
+/// leaf.
+fn placed(text: &str) -> bool {
+    !Reference::split(text).path.is_empty()
+}
+
+/// What a matched group is, as the checks name it.
+const GROUP: &str = r#"isn't a matched group as the check names it, its members joined by "+", "M1+M2", after a placed block's path, "X1/M1+M2""#;
+
+/// What is wrong with `group` as a matched group's name, or `None`: its
+/// members joined by "+", after a placed block's path, "M1+M2",
+/// "X1/M1+M2".
+fn group_problem(group: &str) -> Option<String> {
+    reference_problem(group, GROUP, |leaf| matches!(leaf, Leaf::Group(_)))
+}
+
+/// `item` split into a matched group and a rule, as the matching and the
+/// symmetry checks name them; or why it isn't one, the group's problem
+/// where the group is of no form, and none where `item` has no rule.
+fn split_group_and_rule(item: &str) -> Result<(&str, &str), Option<String>> {
+    let Some((group, rule)) = item.rsplit_once(": ") else {
+        return Err(None);
+    };
+    if rule.is_empty() || rule != py_trim(rule) {
+        return Err(None);
+    }
+    if let Some(problem) = group_problem(group) {
+        return Err(Some(format!("{group} {problem}")));
+    }
+    Ok((group, rule))
+}
+
+/// `what`, the form that an item isn't, and why where the group says.
+fn not_of(what: &str, why: Option<String>) -> String {
+    match why {
+        None => what.to_string(),
+        Some(why) => format!("{what}: {why}"),
+    }
 }
 
 /// What is wrong with `item` as a group and a rule of `check`, or `None`.
 fn group_and_rule(item: &str, check: &str, example: &str) -> Option<String> {
-    let Some((group, rule)) = item.rsplit_once(": ") else {
-        return Some(format!(
-            r#"isn't a matched group and a rule, as the check names them: "{example}""#
-        ));
+    let (group, rule) = match split_group_and_rule(item) {
+        Ok(found) => found,
+        Err(why) => {
+            return Some(not_of(
+                &format!(
+                    r#"isn't a matched group and a rule, as the check names them, "{example}""#
+                ),
+                why,
+            ));
+        }
     };
-    if group_problem(group).is_some() || rule.is_empty() || rule != py_trim(rule) {
-        return Some(format!(
-            r#"isn't a matched group and a rule, as the check names them: "{example}""#
-        ));
-    }
     if !match_properties::is_word(rule) {
         return Some(unknown_rule(group, rule, check));
     }
@@ -146,7 +202,7 @@ fn routed(group: &str, rule: &str, check: &str) -> Option<String> {
     } else {
         return None;
     };
-    if group.contains(':') {
+    if placed(group) {
         return Some(format!("{what}, and {group} {PLACED}"));
     }
     Some(format!("{what}: {listed}"))
@@ -183,7 +239,7 @@ fn unknown_rule(group: &str, rule: &str, check: &str) -> String {
         if let Some(route) = routed(group, word, check) {
             return format!("{named}, {route}");
         }
-        if check == "symmetry" && group.contains(':') {
+        if check == "symmetry" && placed(group) {
             return format!("{named}, and {group} {PLACED}");
         }
         return format!(r#"{named}: list "{group}: {word}""#);
@@ -202,27 +258,90 @@ fn unknown_rule(group: &str, rule: &str, check: &str) -> String {
 
 /// What is wrong with `item` as a matching test's shortfall, or `None`.
 fn matching_item(item: &str) -> Option<String> {
-    group_and_rule(item, "matching", "M1/M2: end_dummies")
+    group_and_rule(item, "matching", "M1+M2: end_dummies")
 }
 
-/// What is wrong with `item` as a symmetry test's shortfall, or `None`.
-fn symmetry_item(item: &str) -> Option<String> {
-    if PARASITICS.iter().any(|prefix| item.starts_with(prefix)) {
+/// What is wrong with `text` as a node of a parasitic's words, or `None`:
+/// a net by its reference, `vss`, `M1.d`, `X1/X3/n`, or the substrate's
+/// node.
+fn parasitic_node(text: &str) -> Option<String> {
+    if text == SUBSTRATE {
         return None;
     }
-    let problem = group_and_rule(item, "symmetry", "M1/M2: equal_coupling_per_unit");
-    if let Some(ref msg) = problem
-        && msg.starts_with("isn't")
-    {
-        return Some(
-            r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", nor a matched group and a rule, "M1/M2: equal_coupling_per_unit""#
-                .to_string(),
-        );
+    match Reference::parse(text) {
+        Ok((_, leaf)) if is_net(&leaf) => None,
+        Ok(_) => Some(format!("{text} is no net")),
+        Err(refusal) => Some(refusal.to_string()),
     }
-    if problem.is_none()
-        && let Some((group, _)) = item.rsplit_once(": ")
-        && group.contains(':')
-    {
+}
+
+/// What is wrong with `text` as a terminal of a resistance's words, or
+/// `None`: "the pin", or each device's pin that its card may be, " or "
+/// between them, `M1.d or M2.d`.
+fn parasitic_terminal(text: &str) -> Option<String> {
+    if text == "the pin" {
+        return None;
+    }
+    text.split(" or ")
+        .find_map(|one| match Reference::parse(one) {
+            Ok((_, Leaf::Pin(_))) => None,
+            Ok(_) => Some(format!("{one} is no device's pin")),
+            Err(refusal) => Some(refusal.to_string()),
+        })
+}
+
+/// `words` less the count of paths that number differently, " (2 paths)".
+fn without_paths(words: &str) -> &str {
+    words
+        .strip_suffix(" paths)")
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, count)| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(words, |(rest, _)| rest)
+}
+
+/// What is wrong with `item` as a parasitic's words, `Some(None)` where
+/// they are of its form; `None` where `item` isn't a capacitance's or a
+/// resistance's.
+fn parasitic_item(item: &str) -> Option<Option<String>> {
+    let problem = if let Some(nets) = item.strip_prefix("capacitance between ") {
+        match nets.split_once(" and ") {
+            Some((a, b)) => parasitic_node(a).or_else(|| parasitic_node(b)),
+            None => parasitic_node(nets),
+        }
+    } else {
+        let rest = item.strip_prefix("resistance on ")?;
+        match without_paths(rest).split_once(" between ") {
+            Some((net, terminals)) => {
+                parasitic_node(net).or_else(|| match terminals.split_once(" and ") {
+                    Some((a, b)) => parasitic_terminal(a).or_else(|| parasitic_terminal(b)),
+                    None => Some("it names no two terminals".to_string()),
+                })
+            }
+            None => Some("it names no net and terminals".to_string()),
+        }
+    };
+    Some(problem.map(|why| format!("{PARASITIC}: {why}")))
+}
+
+/// What is wrong with `item` as a symmetry test's shortfall, or `None`: a
+/// parasitic's words, each net and terminal a reference, or a group and a
+/// rule. A coupling placement, which the report keeps as a diagnostic and no
+/// test judges, is no shortfall.
+fn symmetry_item(item: &str) -> Option<String> {
+    if let Some(problem) = parasitic_item(item) {
+        return problem;
+    }
+    let group = match split_group_and_rule(item) {
+        Ok((group, _)) => group,
+        Err(why) => {
+            return Some(not_of(
+                r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", nor a matched group and a rule, "M1+M2: equal_coupling_per_unit""#,
+                why,
+            ));
+        }
+    };
+    let problem = group_and_rule(item, "symmetry", "M1+M2: equal_coupling_per_unit");
+    if problem.is_none() && placed(group) {
         return Some(PLACED.to_string());
     }
     problem
@@ -263,33 +382,32 @@ fn expectation_item(item: &str) -> Option<String> {
 
 /// What is wrong with `item` as a group whose drops fall short, or `None`.
 fn drops_item(item: &str) -> Option<String> {
-    if group_problem(item).is_some() {
-        return Some(r#"isn't a matched group, as the check names them: "M1/M2""#.to_string());
+    if let Some(problem) = group_problem(item) {
+        return Some(problem);
     }
-    if item.contains(':') {
+    if placed(item) {
         return Some(PLACED.to_string());
     }
     None
 }
 
-/// What is wrong with `device` as a check names a device, or `None`.
+/// What is wrong with `device` as a check names a device, or `None`: a
+/// device of the block's own module by its name, "M3", and one of a placed
+/// block by the path of its instances and the device, "X1/M3", as a
+/// reference names it.
 fn device_problem(device: &str) -> Option<String> {
-    let (path, has_colon, name) = match device.rsplit_once(':') {
-        Some((p, n)) => (p, true, n),
-        None => ("", false, device),
-    };
-    if device.contains(' ')
-        || device.contains('.')
-        || name.is_empty()
-        || name.contains('/')
-        || (has_colon && (path.split('/').any(str::is_empty) || path.contains(':')))
-    {
-        return Some(
-            r#"isn't a device as the check names it: a placed block's device by the path of its instances and ":", "X1:M3" or "X1/X3:M3", as the matching test names a placed block's group, not by the flat netlist's name ("XX1.M3") or a cell's path ("X1/M3")"#
-                .to_string(),
-        );
-    }
-    None
+    const DEVICE: &str = r#"isn't a device as the check names it: a device of the block's own module by its name, "M3", and one of a placed block by the path of its instances and the device, "X1/M3" or "X1/X3/M3", not by the flat netlist's name ("XX1.M3")"#;
+    reference_problem(
+        device,
+        DEVICE,
+        |leaf| matches!(leaf, Leaf::Identifier(name) if circuit_names::is_name(name)),
+    )
+}
+
+/// Whether `leaf` names a net: by its identifier, or by the pin that names
+/// it.
+fn is_net(leaf: &Leaf<'_>) -> bool {
+    matches!(leaf, Leaf::Identifier(_) | Leaf::Pin(_))
 }
 
 /// What is wrong with `item` as a voltage check's shortfall, or `None`.
@@ -318,24 +436,13 @@ fn device_and_quantity(item: &str) -> Option<String> {
     None
 }
 
-/// What is wrong with `node` as the voltage check names a node, or `None`.
+/// What is wrong with `node` as a check names a net, or `None`: a net of
+/// the block's own module by its name, "fn", or by the pin that names it,
+/// "M1.d", and one inside a placed block by the path of its instances and
+/// the net, "X1/mid", as a reference names it.
 fn node_problem(node: &str) -> Option<String> {
-    let (path, has_colon, name) = match node.rsplit_once(':') {
-        Some((p, n)) => (p, true, n),
-        None => ("", false, node),
-    };
-    if node.contains(' ')
-        || name.is_empty()
-        || name.contains('/')
-        || (has_colon
-            && (path.split('/').any(str::is_empty) || path.contains(':') || path.contains('.')))
-    {
-        return Some(
-            r#"isn't a node as the check names it: a net of the block's own module by its name, "fn", and one inside a placed block by the path of its instances and ":", "X1:mid" or "X1/X3:mid", not by a cell's path ("X1/mid")"#
-                .to_string(),
-        );
-    }
-    None
+    const NODE: &str = r#"isn't a node as the check names it: a net of the block's own module by its name, "fn", and one inside a placed block by the path of its instances and the net, "X1/mid" or "X1/X3/mid""#;
+    reference_problem(node, NODE, is_net)
 }
 
 /// What is wrong with `item` as the voltage check lists a shortfall, or `None`.
@@ -386,24 +493,24 @@ fn ring_item(item: &str) -> Option<String> {
     None
 }
 
-/// What is wrong with `item` as a U of the U-shaped diffusion's, or `None`.
+/// What is wrong with `item` as a U of the U-shaped diffusion's, or `None`:
+/// the devices on its floor, or its diffusion's nets, of the block's own
+/// cell, joined by "+" in order of their names, as a reference names a
+/// group's members.
 fn u_item(item: &str) -> Option<String> {
-    let names: Vec<&str> = item.split('/').collect();
-    if item.is_empty()
-        || names.iter().any(|name| name.is_empty())
-        || !names.windows(2).all(|pair| pair[0] < pair[1])
-    {
-        return Some(
-            r#"isn't a U as the check names it: the devices on its floor, joined by "/" in order of their names, "M7/MD7", or its diffusion's nets, "vss""#
-                .to_string(),
-        );
+    const U: &str = r#"isn't a U as the check names it: the devices on its floor, of the block's own cell, joined by "+" in order of their names, "M7+MD7", or its diffusion's nets, "vss""#;
+    if let Some(problem) = reference_problem(item, U, |leaf| {
+        is_net(leaf) || matches!(leaf, Leaf::Group(_))
+    }) {
+        return Some(problem);
     }
-    for name in names {
-        if name.contains(':') || device_problem(name).is_some() {
-            return Some(format!(
-                r#"names {name}, which isn't a device of the block's own cell, "M3", nor a net"#
-            ));
-        }
+    if placed(item) {
+        return Some(format!("{U}, of no placed block's path"));
+    }
+    if let Ok((_, Leaf::Group(names))) = Reference::parse(item)
+        && !names.windows(2).all(|pair| pair[0] < pair[1])
+    {
+        return Some(U.to_string());
     }
     None
 }
@@ -453,17 +560,12 @@ fn region_item(item: &str) -> Option<String> {
     if item == "substrate" {
         return None;
     }
+    const FORM: &str = r#"isn't a region as the check names it, "substrate" or an n-well by the first of its devices, "n-well of M7", a placed block's device by the path of its instances and the device, "n-well of X1/M3""#;
     let Some(rest) = item.strip_prefix("n-well of ") else {
-        return Some(
-            r#"isn't a region as the check names it, "substrate" or an n-well by the first of its devices, "n-well of M7", a placed block's device by the path of its instances and ":", "n-well of X1:M3""#
-                .to_string(),
-        );
+        return Some(FORM.to_string());
     };
-    if device_problem(rest).is_some() {
-        return Some(
-            r#"isn't a region as the check names it, "substrate" or an n-well by the first of its devices, "n-well of M7", a placed block's device by the path of its instances and ":", "n-well of X1:M3""#
-                .to_string(),
-        );
+    if let Some(problem) = device_problem(rest) {
+        return Some(format!("{FORM}: {rest} {problem}"));
     }
     None
 }
@@ -479,19 +581,13 @@ fn mos_capacitors_item(item: &str) -> Option<String> {
     None
 }
 
-/// What is wrong with `item` as a net, or `None`.
+/// What is wrong with `item` as a net, or `None`: a net of the block's own
+/// module by its name, "vdd", or by the pin that names it, "M1.d", and one
+/// inside a placed block by the path of its instances and the net,
+/// "X1/mid", as a reference names it.
 fn net(item: &str) -> Option<String> {
-    if item.is_empty()
-        || item.contains(' ')
-        || item.contains(':')
-        || item.split('/').any(str::is_empty)
-    {
-        return Some(
-            r#"isn't a net as the check names it, "vdd", a placed block's other nets by its path, "X1/mid""#
-                .to_string(),
-        );
-    }
-    None
+    const NET: &str = r#"isn't a net as the check names it, "vdd", a placed block's other nets by its path, "X1/mid""#;
+    reference_problem(item, NET, is_net)
 }
 
 /// Item-form validators for every check key in `CHECKS` (`ledare/listing.bzl`).

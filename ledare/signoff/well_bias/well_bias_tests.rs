@@ -173,17 +173,17 @@ fn each_body_off_its_rail() {
                 "its body, the substrate, on a, a SIGNAL port; LU.10 asks for a GROUND port's net"
             ),
             (
-                "X1:R1",
+                "X1/R1",
                 "its body, the substrate, on local of X1, no port of the block; LU.10 asks for a \
                  GROUND port's net"
             ),
             (
-                "X2:M1",
+                "X2/M1",
                 "its body, an n-well, on w of X2, no port of the block; LU.9 asks for a SUPPLY \
                  port's net"
             ),
             (
-                "X2:R1",
+                "X2/R1",
                 "its body, the substrate, on local of X2, no port of the block; LU.10 asks for a \
                  GROUND port's net"
             ),
@@ -208,9 +208,9 @@ fn each_body_off_its_rail() {
             (vec!["D2"], vec!["x"]),
             (vec!["M1"], vec!["vss"]),
             (vec!["R1"], vec!["a"]),
-            (vec!["X1:R1"], vec!["X1:local"]),
-            (vec!["X2:M1"], vec!["X2:w"]),
-            (vec!["X2:R1"], vec!["X2:local"]),
+            (vec!["X1/R1"], vec!["X1/local"]),
+            (vec!["X2/M1"], vec!["X2/w"]),
+            (vec!["X2/R1"], vec!["X2/local"]),
         ]
     );
     assert!(found.iter().all(|f| f.x_um.is_none() && f.y_um.is_none()));
@@ -311,7 +311,7 @@ fn the_second_rings_and_their_findings() {
     let modules = Modules::of(&circuit);
     let rings = second_rings(&cells, |name| modules.get(name)).unwrap();
     let items: Vec<&str> = rings.iter().map(|r| r.item.as_str()).collect();
-    assert_eq!(items, ["second", "S1/second", "X1:second", "X2:second"]);
+    assert_eq!(items, ["second", "S1/second", "X1/second", "X2/second"]);
     let found = ring_findings(&cells, &circuit, &rules()).unwrap();
     let words: Vec<(&str, &str)> = found
         .iter()
@@ -327,7 +327,7 @@ fn the_second_rings_and_their_findings() {
                  ring's"
             ),
             (
-                "X2:second",
+                "X2/second",
                 "its taps, the substrate's, a second ring around ring 'first', on p of X2, no \
                  port of the block; LU.10 asks for a GROUND port's net, as the I/O latch-up rules \
                  ask a second ring's"
@@ -338,7 +338,7 @@ fn the_second_rings_and_their_findings() {
     // Each of its net, as the block names it, and of no device: a
     // subcell's on its cell's nets, a placed cell's own by its path.
     let nets: Vec<&[String]> = found.iter().map(|f| f.nets.as_slice()).collect();
-    assert_eq!(nets, [["a".to_owned()], ["X2:p".to_owned()]]);
+    assert_eq!(nets, [["a".to_owned()], ["X2/p".to_owned()]]);
     assert!(found.iter().all(|f| f.devices.is_empty()));
     assert_eq!(
         ring_findings(&cells, &circuit, &WellBias::default()),
@@ -508,11 +508,11 @@ fn provenance_parts_distinguish_child_own_net_from_port_fed() {
     );
     assert_eq!(wb_top.local_net, "a");
 
-    // Nested child device on child's own internal net: holder "X1", local_item "X2:M_own", port_fed = false.
-    let p_own = by_item["X1/X2:M_own"];
+    // Nested child device on child's own internal net: holder "X1", local_item "X2/M_own", port_fed = false.
+    let p_own = by_item["X1/X2/M_own"];
     assert_eq!(
         (p_own.instance.as_str(), p_own.local_item.as_str()),
-        ("X1", "X2:M_own")
+        ("X1", "X2/M_own")
     );
     let Some(finding_part::Detail::WellBias(wb_own)) = &p_own.detail else {
         panic!("expected WellBias detail");
@@ -528,13 +528,13 @@ fn provenance_parts_distinguish_child_own_net_from_port_fed() {
         ),
         ("LU.9", "SUPPLY", "")
     );
-    assert_eq!(wb_own.local_net, "X2:internal");
+    assert_eq!(wb_own.local_net, "X2/internal");
 
     // Nested child device fed through X1's port `vdd_m` from top's SIGNAL port `a`: port_fed = true!
-    let p_port = by_item["X1/X2:M_port"];
+    let p_port = by_item["X1/X2/M_port"];
     assert_eq!(
         (p_port.instance.as_str(), p_port.local_item.as_str()),
-        ("X1", "X2:M_port")
+        ("X1", "X2/M_port")
     );
     let Some(finding_part::Detail::WellBias(wb_port)) = &p_port.detail else {
         panic!("expected WellBias detail");
@@ -581,10 +581,10 @@ fn provenance_parts_distinguish_child_own_net_from_port_fed() {
             (f.item.as_str(), &f.parts[0])
         })
         .collect();
-    let pr_own = rings_by_item["X1/X2:r_own"];
+    let pr_own = rings_by_item["X1/X2/r_own"];
     assert_eq!(
         (pr_own.instance.as_str(), pr_own.local_item.as_str()),
-        ("X1", "X2:r_own")
+        ("X1", "X2/r_own")
     );
     let Some(finding_part::Detail::WellBias(wbr_own)) = &pr_own.detail else {
         panic!("expected WellBias detail");
@@ -593,13 +593,13 @@ fn provenance_parts_distinguish_child_own_net_from_port_fed() {
     assert!(!wbr_own.port_fed);
     assert_eq!(
         (wbr_own.local_net.as_str(), wbr_own.around.as_str()),
-        ("X2:internal", "inner_own")
+        ("X2/internal", "inner_own")
     );
 
-    let pr_port = rings_by_item["X1/X2:r_port"];
+    let pr_port = rings_by_item["X1/X2/r_port"];
     assert_eq!(
         (pr_port.instance.as_str(), pr_port.local_item.as_str()),
-        ("X1", "X2:r_port")
+        ("X1", "X2/r_port")
     );
     let Some(finding_part::Detail::WellBias(wbr_port)) = &pr_port.detail else {
         panic!("expected WellBias detail");

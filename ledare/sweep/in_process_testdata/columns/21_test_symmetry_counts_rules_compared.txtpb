@@ -10,5 +10,5 @@
 name: "v"
 symmetry {
   symmetric: true
-  groups { group: "C1/C2" not_checked: "not compared yet" }
+  groups { group: "C1+C2" not_checked: "not compared yet" }
 }

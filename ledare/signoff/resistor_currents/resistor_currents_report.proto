@@ -75,7 +75,7 @@ message ResistorCurrentsReport {
 // A resistor's worst current per um of its width against its figure.
 message ResistorCurrentFinding {
   // As known_violations names it, the resistor, a placed block's by the
-  // path of its instances and ":", "R1", "X1:R1"
+  // path of its instances and the resistor, "/" between them, "R1", "X1/R1"
   // (signoff/voltages/voltages.py's `device`).
   string item = 1;
   string device_class = 2;
@@ -104,7 +104,7 @@ message ResistorCurrentFinding {
   // For a resistor inside a placed child: the direct level-1 instance that
   // holds it, its declared child field name (`PoolReadings.child_fields`),
   // its child target (`PoolReadings.children`), and its item path in
-  // `instance`'s own terms (e.g. "X1/X3:R1" -> "X3:R1"). Empty for top-cell
+  // `instance`'s own terms (e.g. "X1/X3/R1" -> "X3/R1"). Empty for top-cell
   // resistors.
   string instance = 14;
   string field = 15;

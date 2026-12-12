@@ -327,20 +327,20 @@ known_violation {
   check: "drops"
   pdk: "sky130A"
   why: "a test of the exceptions file"
-  item { name: "M10/M9" }
+  item { name: "M10+M9" }
 }
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "a test of the exceptions file"
-  item { name: "M2/M1: equal_diffusion_lengths" }
-  item { name: "X1/X3:M1/M2: no_unrelated_conductors" }
+  item { name: "M2+M1: equal_diffusion_lengths" }
+  item { name: "X1/X3/M1+M2: no_unrelated_conductors" }
 }
 known_violation {
   check: "symmetry"
   pdk: "sky130A"
   why: "a test of the exceptions file"
-  item { name: "M1/M2: equal_coupling_per_unit" }
+  item { name: "M1+M2: equal_coupling_per_unit" }
   item { name: "capacitance between M1.d and vss" }
   item { name: "resistance on vss between M1.s and the pin (2 paths)" }
 }
@@ -485,7 +485,7 @@ fn unknown_and_opt_out_checks() {
             "known_violation",
             "mismatches",
             "sky130A",
-            "M1/M2: end_dummies",
+            "M1+M2: end_dummies",
             None,
             WHY,
         )),
@@ -569,7 +569,7 @@ fn tap_contacts_and_contact_coverage() {
     );
     for (check, item) in [
         ("tap_contacts", "substrate"),
-        ("tap_contacts", "n-well of X1:M7"),
+        ("tap_contacts", "n-well of X1/M7"),
         ("contact_coverage", "vdd: diff"),
     ] {
         assert_eq!(
@@ -630,7 +630,10 @@ fn mos_capacitor_area_and_speed_critical_fanout() {
             Some("1.2"),
             WHY,
         )),
-        &["the speed_critical_fanout item 'X1:clk' isn't a net as the check names it"],
+        &[
+            "the speed_critical_fanout item 'X1:clk' isn't a net as the check names it",
+            "'X1:clk' is of no form",
+        ],
     );
     assert_one(
         &problems(&entry_text(
@@ -676,7 +679,7 @@ fn routing_over_resistors_butted_and_source_taps() {
             "guideline_decline",
             "routing_over_resistors",
             "sky130A",
-            "X1:R1",
+            "X1/R1",
             None,
             WHY,
         )),
@@ -699,11 +702,14 @@ fn routing_over_resistors_butted_and_source_taps() {
                 "guideline_decline",
                 check,
                 "gf180mcuD",
-                "X1/M3",
+                "X1:M3",
                 None,
                 WHY,
             )),
-            &["isn't a device as the check names it"],
+            &[
+                "isn't a device as the check names it",
+                "'X1:M3' is of no form",
+            ],
         );
     }
 }
@@ -830,7 +836,7 @@ fn counted_checks_redundant_cuts_and_u_shaped_diffusion() {
             "guideline_decline",
             "u_shaped_diffusion",
             "gf180mcuD",
-            "M7/MD7",
+            "M7+MD7",
             None,
             WHY,
         )),
@@ -841,7 +847,7 @@ fn counted_checks_redundant_cuts_and_u_shaped_diffusion() {
             "guideline_decline",
             "u_shaped_diffusion",
             "gf180mcuD",
-            "MD7/M7",
+            "MD7+M7",
             Some("1"),
             WHY,
         )),
@@ -852,7 +858,7 @@ fn counted_checks_redundant_cuts_and_u_shaped_diffusion() {
             "guideline_decline",
             "u_shaped_diffusion",
             "gf180mcuD",
-            "M7/M7",
+            "M7+M7",
             Some("1"),
             WHY,
         )),
@@ -863,24 +869,36 @@ fn counted_checks_redundant_cuts_and_u_shaped_diffusion() {
             "guideline_decline",
             "u_shaped_diffusion",
             "gf180mcuD",
-            "X1:M7",
+            "X1/M7",
             Some("1"),
             WHY,
         )),
-        &["isn't a device of the block's own cell"],
+        &["of the block's own cell", "of no placed block's path"],
     );
+    // A former spelling, the members joined by "/", is of no form of a U.
     assert_one(
         &problems(&entry_text(
             "guideline_decline",
             "u_shaped_diffusion",
             "gf180mcuD",
             "M7/MD7",
+            Some("1"),
+            WHY,
+        )),
+        &["isn't a U as the check names it", "\"M7+MD7\""],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "M7+MD7",
             Some("2.0"),
             WHY,
         )),
         &["needs at_most as the positive exact count of its Us"],
     );
-    for item in ["M7/MD7", "vss"] {
+    for item in ["M7+MD7", "vss", "M1.d"] {
         assert_eq!(
             problems(&entry_text(
                 "guideline_decline",
@@ -913,11 +931,14 @@ fn matched_cuts() {
             "guideline_decline",
             "matched_cuts",
             "sky130A",
-            "X1/M3: contact",
+            "X1:M3: contact",
             Some("2.0"),
             WHY,
         )),
-        &["isn't a device as the check names it"],
+        &[
+            "isn't a device as the check names it",
+            "'X1:M3' is of no form",
+        ],
     );
     assert_one(
         &problems(&entry_text(
@@ -930,7 +951,7 @@ fn matched_cuts() {
         )),
         &["at_most"],
     );
-    for item in ["M1: contact", "X1:M3: via1", "X1/X3:R2: contact"] {
+    for item in ["M1: contact", "X1/M3: via1", "X1/X3/R2: contact"] {
         assert_eq!(
             problems(&entry_text(
                 "guideline_decline",
@@ -1040,7 +1061,7 @@ fn figure_at_most_and_custom_rules() {
                 "known_violation",
                 "rules",
                 "gf180mcuD",
-                "M1/M2: end_dummies",
+                "M1+M2: end_dummies",
                 None,
                 WHY,
             ),
@@ -1058,7 +1079,7 @@ fn figure_at_most_and_custom_rules() {
                 "known_violation",
                 "rules",
                 "gf180mcuD",
-                "M1/M2: end_dummies",
+                "M1+M2: end_dummies",
                 Some("1.3"),
                 WHY,
             ),
@@ -1072,14 +1093,14 @@ fn figure_at_most_and_custom_rules() {
     );
     assert_one(
         &problems_with(
-            &entry_text("known_violation", "rules", "gf180mcuD", "M1/M2", None, WHY),
+            &entry_text("known_violation", "rules", "gf180mcuD", "M1+M2", None, WHY),
             TestOpts {
                 pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 ..Default::default()
             },
         ),
-        &["'M1/M2' isn't a group and a rule"],
+        &["'M1+M2' isn't a group and a rule"],
     );
     assert_one(
         &problems_with(
@@ -1168,9 +1189,6 @@ fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
             Some("1.3"),
             &[],
         ),
-        ("high_voltage_wells", "sky130A", r"v\tdd", None, &[]),
-        ("device_sizes", "gf180mcuD", r"M1\tA", None, &["gf180mcuD"]),
-        ("matching", "gf180mcuD", r"M1\tA/M2: end_dummies", None, &[]),
         (
             "postlayout",
             "gf180mcuD",
@@ -1190,6 +1208,24 @@ fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
             ),
             Vec::<String>::new(),
             "expected internal tab parity for {check} item {item:?}"
+        );
+    }
+    // A net, a device or a group is a reference, whose names hold no tab.
+    let references: &[ParityCase<'_>] = &[
+        ("high_voltage_wells", "sky130A", r"v\tdd", None, &[]),
+        ("device_sizes", "gf180mcuD", r"M1\tA", None, &["gf180mcuD"]),
+        ("matching", "gf180mcuD", r"M1\tA+M2: end_dummies", None, &[]),
+    ];
+    for &(check, pdk, item, at_most, unfinished) in references {
+        assert_one(
+            &problems_with(
+                &entry_text("known_violation", check, pdk, item, at_most, WHY),
+                TestOpts {
+                    unfinished_pdks: unfinished,
+                    ..Default::default()
+                },
+            ),
+            &["is of no form"],
         );
     }
 
@@ -1219,11 +1255,12 @@ fn voltages() {
     for item in [
         "fn: overshoot",
         "M1.d: PMOS forward bias",
-        "X1:mid: overshoot",
-        "X1/X3:mid: NMOS forward bias",
+        "X1/mid: overshoot",
+        "X1/X3/mid: NMOS forward bias",
+        "X1/M1.d: overshoot",
         "M3: V_GS",
-        "X1:M3: reverse V_DB",
-        "X1/X3:M3: V_DS",
+        "X1/M3: reverse V_DB",
+        "X1/X3/M3: V_DS",
         "R1: V_AB",
         "core: supply",
     ] {
@@ -1279,11 +1316,12 @@ fn voltages() {
     }
     for item in [
         "XX1.M3: V_GS",
-        "X1/M3: V_GS",
-        "X1:: V_GS",
-        "/X1:M3: V_GS",
-        "X1//X3:M3: V_GS",
-        "X1:X3:M3: V_GS",
+        "X1:M3: V_GS",
+        "X1/: V_GS",
+        "/X1/M3: V_GS",
+        "X1//X3/M3: V_GS",
+        "X1/X3:M3: V_GS",
+        "X1/M1+M2: V_GS",
     ] {
         assert_one(
             &problems(&entry_text(
@@ -1294,16 +1332,17 @@ fn voltages() {
                 Some("1.02"),
                 WHY,
             )),
-            &["which isn't a device as the check names it", "\"X1:M3\""],
+            &["which isn't a device as the check names it", "\"X1/M3\""],
         );
     }
     for item in [
-        "X1/mid: overshoot",
-        "X1:: overshoot",
-        "/X1:mid: overshoot",
-        "X1//X3:mid: overshoot",
-        "X1:X3:mid: overshoot",
-        "XX1.X3:mid: PMOS forward bias",
+        "X1:mid: overshoot",
+        "X1/: overshoot",
+        "/X1/mid: overshoot",
+        "X1//X3/mid: overshoot",
+        "X1/X3:mid: overshoot",
+        "XX1.X3/mid: PMOS forward bias",
+        "M1+M2: overshoot",
         "f n: overshoot",
     ] {
         assert_one(
@@ -1315,10 +1354,10 @@ fn voltages() {
                 Some("1.02"),
                 WHY,
             )),
-            &["isn't a node as the check names it", "\"X1:mid\""],
+            &["isn't a node as the check names it", "\"X1/mid\""],
         );
     }
-    for item in ["fn", "M3", "X1:mid"] {
+    for item in ["fn", "M3", "X1/mid"] {
         assert_one(
             &problems(&entry_text(
                 "known_violation",
@@ -1355,7 +1394,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
         ("resistor_currents", "known_violation"),
         ("preferred_resistor_currents", "guideline_decline"),
     ] {
-        for item in ["R1", "X1:R1", "X1/X3:R1"] {
+        for item in ["R1", "X1/R1", "X1/X3/R1"] {
             assert_eq!(
                 problems(&entry_text(kind, check, "sky130A", item, Some("1.2"), WHY)),
                 Vec::<String>::new()
@@ -1365,15 +1404,15 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
             "R1: V_AB",
             "R 1",
             "XX1.R1",
-            "X1/R1",
-            "X1:",
-            "/X1:R1",
-            "X1//X3:R1",
-            "X1:X3:R1",
+            "X1:R1",
+            "X1/",
+            "/X1/R1",
+            "X1//X3/R1",
+            "X1/X3:R1",
         ] {
             assert_one(
                 &problems(&entry_text(kind, check, "sky130A", item, Some("1.2"), WHY)),
-                &["isn't a device as the check names it", "\"X1:M3\""],
+                &["isn't a device as the check names it", "\"X1/M3\""],
             );
         }
         assert_one(
@@ -1405,7 +1444,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
                 &[expected_wrong, &format!("use {kind}")],
             );
         }
-        for item in ["vdd: poly", "X1:mid", "v dd", "/vdd"] {
+        for item in ["vdd: poly", "X1:mid", "v dd", "/vdd", "M1+M2"] {
             assert_one(
                 &problems(&entry_text(
                     kind,
@@ -1439,7 +1478,14 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
             Vec::<String>::new()
         );
     }
-    for item in ["vdd: nwell", "X1:mid", "v dd", "/vdd", "X1//mid"] {
+    for item in [
+        "vdd: nwell",
+        "X1:mid",
+        "v dd",
+        "/vdd",
+        "X1//mid",
+        "X1/M1+M2",
+    ] {
         assert_one(
             &problems(&entry_text(
                 "known_violation",
@@ -1468,8 +1514,8 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
     // hot_carriers
     for item in [
         "M3: V_DS",
-        "X1:M3: bidirectional",
-        "X1/X3:M3: V_DS",
+        "X1/M3: bidirectional",
+        "X1/X3/M3: V_DS",
         "M3: aging-critical",
     ] {
         assert_eq!(
@@ -1528,7 +1574,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
 #[test]
 fn diode_bias_undeclinable() {
     let meta = listing_metadata();
-    for item in ["D1", "X1:D1"] {
+    for item in ["D1", "X1/D1"] {
         assert_one(
             &problems(&entry_text(
                 "known_violation",
@@ -1903,14 +1949,16 @@ fn cli_refuses_malformed_opt_out_follows_and_list_flags() {
 #[test]
 fn matching_symmetry_and_drops() {
     for item in [
-        "M1/M2",
-        "M1/M2 end_dummies",
-        "M1/M2:end_dummies",
+        "M1+M2",
+        "M1+M2 end_dummies",
+        "M1+M2:end_dummies",
         "M1: end_dummies",
-        "M1/M2: ",
-        "M1 /M2: end_dummies",
-        "M1//M2: end_dummies",
-        "X1:: end_dummies",
+        "M1+M2: ",
+        "M1 +M2: end_dummies",
+        "M1++M2: end_dummies",
+        "X1/: end_dummies",
+        "M1/M2: end_dummies",
+        "X1:M1/M2: end_dummies",
     ] {
         assert_one(
             &problems(&entry_text(
@@ -1923,7 +1971,7 @@ fn matching_symmetry_and_drops() {
             )),
             &[
                 &format!("the matching item '{item}' isn't a matched group and a rule"),
-                "\"M1/M2: end_dummies\"",
+                "\"M1+M2: end_dummies\"",
             ],
         );
     }
@@ -1932,7 +1980,7 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: equal_coupling_per_unit",
+            "M1+M2: equal_coupling_per_unit",
             None,
             WHY,
         )),
@@ -1946,12 +1994,12 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: wiring_drop_match",
+            "M1+M2: wiring_drop_match",
             None,
             WHY,
         )),
         &[
-            "lists `wiring_drop_match`, the drops, a check of their own: list the group, M1/M2, \
+            "lists `wiring_drop_match`, the drops, a check of their own: list the group, M1+M2, \
              under drops",
         ],
     );
@@ -1960,16 +2008,17 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "symmetry",
             "gf180mcuD",
-            "M1/M2: wiring_drop_match",
+            "M1+M2: wiring_drop_match",
             None,
             WHY,
         )),
-        &["list the group, M1/M2, under drops"],
+        &["list the group, M1+M2, under drops"],
     );
     for item in [
-        "M1/M2",
+        "M1+M2",
         "coupling between M1.d and vss",
-        "M1/M2 equal_coupling_per_unit",
+        "M1+M2 equal_coupling_per_unit",
+        "M1/M2: equal_coupling_per_unit",
     ] {
         assert_one(
             &problems(&entry_text(
@@ -1982,7 +2031,7 @@ fn matching_symmetry_and_drops() {
             )),
             &[
                 &format!("the symmetry item '{item}' isn't a parasitic as the report names it"),
-                "nor a matched group and a rule, \"M1/M2: equal_coupling_per_unit\"",
+                "nor a matched group and a rule, \"M1+M2: equal_coupling_per_unit\"",
             ],
         );
     }
@@ -1993,53 +2042,53 @@ fn matching_symmetry_and_drops() {
     let formers: [(&str, &str, &[&str]); 9] = [
         (
             "symmetry",
-            "X1:M1/M2: same coupling",
+            "X1/M1+M2: same coupling",
             &[
                 "`same coupling`, which is the symmetry report's former name for \
-               `equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group, which the \
+               `equal_coupling_per_unit`, and X1/M1+M2 is a placed block's group, which the \
                symmetry test compares in its own block, whose own test lists it",
             ],
         ),
         (
             "matching",
-            "X1:M1/M2: same drops",
+            "X1/M1+M2: same drops",
             &[
                 "former name for `wiring_drop_match`, the drops, a check of their own, and \
-               X1:M1/M2 is a placed block's group",
+               X1/M1+M2 is a placed block's group",
             ],
         ),
         (
             "matching",
-            "M1/M2: dummies",
+            "M1+M2: dummies",
             &[
-                "the matching item 'M1/M2: dummies' names `dummies`, which is the matching \
-               report's former name for `end_dummies`: list \"M1/M2: end_dummies\"",
+                "the matching item 'M1+M2: dummies' names `dummies`, which is the matching \
+               report's former name for `end_dummies`: list \"M1+M2: end_dummies\"",
             ],
         ),
         (
             "matching",
-            "X1:M1/M2: same metal",
+            "X1/M1+M2: same metal",
             &[
                 "`same metal`, which is the matching report's former name for \
-               `equal_metal_coverage`: list \"X1:M1/M2: equal_metal_coverage\"",
+               `equal_metal_coverage`: list \"X1/M1+M2: equal_metal_coverage\"",
             ],
         ),
         (
             "matching",
-            "M1/M2: non-minimum size",
-            &["former name for `non_minimum_size`: list \"M1/M2: non_minimum_size\""],
+            "M1+M2: non-minimum size",
+            &["former name for `non_minimum_size`: list \"M1+M2: non_minimum_size\""],
         ),
         (
             "symmetry",
-            "M1/M2: same coupling",
+            "M1+M2: same coupling",
             &[
                 "`same coupling`, which is the symmetry report's former name for \
-               `equal_coupling_per_unit`: list \"M1/M2: equal_coupling_per_unit\"",
+               `equal_coupling_per_unit`: list \"M1+M2: equal_coupling_per_unit\"",
             ],
         ),
         (
             "matching",
-            "M1/M2: same coupling",
+            "M1+M2: same coupling",
             &[
                 "former name for `equal_coupling_per_unit`, which the symmetry check compares: \
                list it under symmetry",
@@ -2047,16 +2096,16 @@ fn matching_symmetry_and_drops() {
         ),
         (
             "matching",
-            "M1/M2: same drops",
+            "M1+M2: same drops",
             &[
                 "`same drops`, which is the symmetry report's former name for \
-               `wiring_drop_match`, the drops, a check of their own: list the group, M1/M2, \
+               `wiring_drop_match`, the drops, a check of their own: list the group, M1+M2, \
                under drops",
             ],
         ),
         (
             "symmetry",
-            "M1/M2: dummies",
+            "M1+M2: dummies",
             &[
                 "former name for `end_dummies`, a geometric rule, which the matching test \
                measures: list it under matching",
@@ -2081,25 +2130,25 @@ fn matching_symmetry_and_drops() {
     let spellings: [(&str, &str, &[&str]); 3] = [
         (
             "matching",
-            "M1/M2: end dummies",
+            "M1+M2: end dummies",
             &[
                 "names `end dummies`, which is no rule's name: a rule is named by its intent's \
-               word, `end_dummies`: list \"M1/M2: end_dummies\"",
+               word, `end_dummies`: list \"M1+M2: end_dummies\"",
             ],
         ),
         (
             "matching",
-            "M1/M2: wiring drop match",
+            "M1+M2: wiring drop match",
             &[
                 "names `wiring drop match`, which is no rule's name: a rule is named by its \
                intent's word, `wiring_drop_match`, the drops, a check of their own: list the \
-               group, M1/M2, under drops",
+               group, M1+M2, under drops",
             ],
         ),
         (
             "symmetry",
-            "X1:M1/M2: equal coupling per unit",
-            &["`equal_coupling_per_unit`, and X1:M1/M2 is a placed block's group"],
+            "X1/M1+M2: equal coupling per unit",
+            &["`equal_coupling_per_unit`, and X1/M1+M2 is a placed block's group"],
         ),
     ];
     for (check, item, parts) in spellings {
@@ -2122,12 +2171,12 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "matching",
             "gf180mcuD",
-            "X1:M1/M2: wiring_drop_match",
+            "X1/M1+M2: wiring_drop_match",
             None,
             WHY,
         )),
         &[
-            "lists `wiring_drop_match`, the drops, a check of their own, and X1:M1/M2 is a placed \
+            "lists `wiring_drop_match`, the drops, a check of their own, and X1/M1+M2 is a placed \
            block's group",
         ],
     );
@@ -2136,18 +2185,18 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: No MIM above",
+            "M1+M2: No MIM above",
             None,
             WHY,
         )),
-        &["\"M1/M2: no_mim_above\""],
+        &["\"M1+M2: no_mim_above\""],
     );
     assert_one(
         &problems(&entry_text(
             "known_violation",
             "matching",
             "gf180mcuD",
-            "M1/M2: closeness",
+            "M1+M2: closeness",
             None,
             WHY,
         )),
@@ -2162,7 +2211,7 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "symmetry",
             "gf180mcuD",
-            "M1/M2: coupling",
+            "M1+M2: coupling",
             None,
             WHY,
         )),
@@ -2176,7 +2225,7 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "symmetry",
             "gf180mcuD",
-            "M1/M2: common_centroid",
+            "M1+M2: common_centroid",
             None,
             WHY,
         )),
@@ -2185,7 +2234,13 @@ fn matching_symmetry_and_drops() {
            under matching",
         ],
     );
-    for item in ["M1/M2: wiring_drop_match", "M1", "M1 / M2", "M1/M2/"] {
+    for item in [
+        "M1+M2: wiring_drop_match",
+        "M1",
+        "M1 + M2",
+        "M1+M2/",
+        "M1/M2",
+    ] {
         assert_one(
             &problems(&entry_text(
                 "known_violation",
@@ -2196,13 +2251,14 @@ fn matching_symmetry_and_drops() {
                 WHY,
             )),
             &[&format!(
-                "the drops item '{item}' isn't a matched group, as the check names them: \"M1/M2\""
+                "the drops item '{item}' isn't a matched group as the check names it, its \
+                 members joined by \"+\", \"M1+M2\""
             )],
         );
     }
     for (check, item) in [
-        ("drops", "X1:M1/M2"),
-        ("symmetry", "X1/X3:M1/M2: equal_coupling_per_unit"),
+        ("drops", "X1/M1+M2"),
+        ("symmetry", "X1/X3/M1+M2: equal_coupling_per_unit"),
     ] {
         assert_one(
             &problems(&entry_text(
@@ -2223,7 +2279,7 @@ fn matching_symmetry_and_drops() {
             "known_violation",
             "drops",
             "gf180mcuD",
-            "M1/M2",
+            "M1+M2",
             Some("1.5"),
             WHY,
         )),
@@ -2231,9 +2287,162 @@ fn matching_symmetry_and_drops() {
     );
 }
 
+/// A parasitic's words, as the symmetry report writes them, its nets and
+/// terminals read as references: the report's words since step 2 of
+/// proposals/names_and_terminals.md pass, and those of before, the flat
+/// netlist's names, a card's devices joined by "+" and a key's ends by "/",
+/// are of no form.
+#[test]
+fn symmetry_parasitics_are_read_as_references() {
+    for item in [
+        "capacitance between M1.d and vss",
+        "capacitance between X1/X3/n and vss",
+        "capacitance between 0 and outn",
+        // A net's capacitance whose pair the report names by the net alone,
+        // as folded_cascode_cut's `p1` and its image `p2`.
+        "capacitance between p1",
+        "capacitance between XC/M1.d",
+        "resistance on vss between M1.s and the pin",
+        "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin",
+        "resistance on x between R1.a or R2.b and the pin (2 paths)",
+        "resistance on outp between M1.d or M1.s and M1.d or M1.s (0 paths)",
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new(),
+            "{item}"
+        );
+    }
+    for (item, named) in [
+        (
+            "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin",
+            "'XX1.XX3.n' is of no form",
+        ),
+        (
+            "resistance on X1/X3/n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin",
+            "'XX1.XX3.M1a+XX1.XX3.M1b.d' is of no form",
+        ),
+        // A flat name one level down, `XX1.mid`, is of a net's form, a pin's,
+        // which no syntax tells from a net that a pin names; two levels down
+        // it is of none.
+        (
+            "capacitance between XX1.XX3.mid and vss",
+            "'XX1.XX3.mid' is of no form",
+        ),
+        (
+            "resistance on outp between M1.d/s and M1.d/s (0 paths)",
+            "'M1.d/s' is of no form",
+        ),
+        (
+            "resistance on vss between M1+M2.d and the pin",
+            "'M1+M2.d' is of no form",
+        ),
+        (
+            "resistance on vss between M1 and the pin",
+            "M1 is no device's pin",
+        ),
+        ("capacitance between M1+M2 and vss", "M1+M2 is no net"),
+        (
+            "capacitance between XX1.XX3.p1",
+            "'XX1.XX3.p1' is of no form",
+        ),
+        ("resistance on vss", "it names no net and terminals"),
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &["isn't a parasitic as the report names it", named],
+        );
+    }
+    // A coupling placement is a diagnostic, which no test judges, and no
+    // shortfall to list.
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "coupling placement of X1/n to vss at M1.d",
+            None,
+            WHY,
+        )),
+        &["nor a matched group and a rule"],
+    );
+}
+
+/// The extraction's program writes a parasitic of the report's words, and
+/// refuses one of the words of before, writing nothing.
+#[test]
+fn the_extraction_refuses_a_parasitic_of_the_former_words() {
+    let tmp = TempDir::new("parasitic_words");
+    let root = tmp.path();
+    let run = |item: &str, out: &Path| -> (i32, String) {
+        let src = root.join("parasitic_exceptions.txtpb");
+        fs::write(
+            &src,
+            format!(
+                "target: \"sample_block\"\nknown_violation {{\n  check: \"symmetry\"\n  \
+                 pdk: \"sky130A\"\n  why: \"w\"\n  item {{ name: \"{item}\" }}\n}}\n"
+            ),
+        )
+        .unwrap();
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=sample_block".to_string(),
+            "--reader=sample_block|sky130A|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args_for(&[("sample_block", &["sky130A"])]));
+        args.push(format!("--out-check=sky130A|symmetry|{}", out.display()));
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        (code, String::from_utf8_lossy(&stderr).into_owned())
+    };
+    for (k, new) in [
+        "resistance on X1/X3/n between X1/X3/M1a.d or X1/X3/M1b.d and the pin",
+        // A net's capacitance that the report names by the net alone, as
+        // folded_cascode_cut's on gf180mcuD.
+        "capacitance between p1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let out = root.join(format!("new{k}/symmetry.binpb"));
+        let (code, stderr) = run(new, &out);
+        assert_eq!(code, 0, "{stderr}");
+        let written =
+            CheckExceptions::decode_from_slice(&fs::read(&out).unwrap()).expect("decode symmetry");
+        assert_eq!(
+            written
+                .items
+                .iter()
+                .map(|it| it.name.as_str())
+                .collect::<Vec<_>>(),
+            [new]
+        );
+    }
+    let former = "resistance on XX1.XX3.n between XX1.XX3.M1a+XX1.XX3.M1b.d and the pin";
+    let out = root.join("former/symmetry.binpb");
+    let (code, stderr) = run(former, &out);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("'XX1.XX3.n' is of no form"), "{stderr}");
+    assert!(!out.exists());
+}
+
 #[test]
 fn devices_tap_distance_well_bias_device_sizes() {
-    for item in ["M3", "X1/X3:M3", "XC:M3", "dummy1"] {
+    for item in ["M3", "X1/X3/M3", "XC/M3", "dummy1"] {
         assert_eq!(
             problems_with(
                 &entry_text(
@@ -2253,16 +2462,17 @@ fn devices_tap_distance_well_bias_device_sizes() {
         );
     }
     for item in [
-        "XC/M3",
-        "X1/X3/M3",
+        "XC:M3",
+        "X1/X3:M3",
         "XXC.M3",
-        "XC:M3.d",
+        "XC/M3.d",
+        "XC/M1+M2",
+        "XC/d[3]",
         "M3 M4",
-        ":M3",
-        "XC:",
-        "XC//X1:M3",
-        "XC:X1/M3",
-        "A:B:M3",
+        "/M3",
+        "XC/",
+        "XC//X1/M3",
+        "A:B/M3",
         "M3: diffusion",
     ] {
         assert_one(
@@ -2303,7 +2513,7 @@ fn devices_tap_distance_well_bias_device_sizes() {
         &["has no at_most"],
     );
     // well_bias
-    for item in ["M1", "X1/X3:M1"] {
+    for item in ["M1", "X1/X3/M1"] {
         assert_eq!(
             problems(&entry_text(
                 "guideline_decline",
@@ -2328,7 +2538,7 @@ fn devices_tap_distance_well_bias_device_sizes() {
         &["has at_most, but well_bias holds no PDK's figure, only rules"],
     );
     // device_sizes (unfinished rule)
-    for item in ["C1", "X1/X3:M1"] {
+    for item in ["C1", "X1/X3/M1"] {
         assert_eq!(
             problems_with(
                 &entry_text(
@@ -2561,7 +2771,7 @@ known_violation {
   check: "matching"
   target: "missing"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2584,7 +2794,7 @@ known_violation {
   target: "a"
   target: "a"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2602,8 +2812,8 @@ known_violation {
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: end_dummies" target: "a" }
-  item { name: "M3/M4: end_dummies" target: "nope" }
+  item { name: "M1+M2: end_dummies" target: "a" }
+  item { name: "M3+M4: end_dummies" target: "nope" }
 }
 "#;
     assert_one(
@@ -2624,7 +2834,7 @@ known_violation {
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: end_dummies" target: "a" target: "a" }
+  item { name: "M1+M2: end_dummies" target: "a" target: "a" }
 }
 "#;
     assert_one(
@@ -2644,8 +2854,8 @@ known_violation {
   check: "matching"
   target: "a"
   why: "w"
-  item { name: "M1/M2: end_dummies" target: "a" }
-  item { name: "M3/M4: end_dummies" target: "b" }
+  item { name: "M1+M2: end_dummies" target: "a" }
+  item { name: "M3+M4: end_dummies" target: "b" }
 }
 "#;
     assert_one(
@@ -2665,7 +2875,7 @@ target: "b"
 known_violation {
   check: "matching"
   why: "w"
-  item { name: "M1/M2: end_dummies" target: "a" }
+  item { name: "M1+M2: end_dummies" target: "a" }
 }
 "#;
     assert_one(
@@ -2690,7 +2900,7 @@ known_violation {
   target: "a"
   target: "b"
   why: "w"
-  item { name: "M1/M2: end_dummies" target: "a" }
+  item { name: "M1+M2: end_dummies" target: "a" }
 }
 "#;
     assert_one(
@@ -2717,7 +2927,7 @@ known_violation {
   pdk: "gf180mcuD"
   pdk: "gf180mcuD"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2733,7 +2943,7 @@ known_violation {
   check: "matching"
   pdk: "ihp-sg13g2"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2746,7 +2956,7 @@ known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2772,7 +2982,7 @@ known_violation {
   pdk: "sky130A"
   target: "b"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_eq!(
@@ -2794,7 +3004,7 @@ known_violation {
   pdk: "gf180mcuD"
   pdk: "sky130A"
   why: "shared across disjoint PDKs"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     let meta = listing_metadata();
@@ -2835,7 +3045,7 @@ known_violation {
             .iter()
             .map(|it| it.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["M1/M2: end_dummies"]
+        vec!["M1+M2: end_dummies"]
     );
     assert!(
         !ext_a
@@ -2848,7 +3058,7 @@ known_violation {
             .iter()
             .map(|it| it.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["M1/M2: end_dummies"]
+        vec!["M1+M2: end_dummies"]
     );
     assert!(
         !ext_b
@@ -2879,7 +3089,7 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
@@ -2905,7 +3115,7 @@ known_violation {
   check: "matching"
   target: "b"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -2931,14 +3141,14 @@ known_violation {
   pdk: "gf180mcuD"
   target: "b"
   why: "w1"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   target: "b"
   why: "w2"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -2949,7 +3159,7 @@ known_violation {
         ),
         &[
             &format!("{SOURCE}:15:"),
-            "b on gf180mcuD lists matching's 'M1/M2: end_dummies' more than once (first at line 8)",
+            "b on gf180mcuD lists matching's 'M1+M2: end_dummies' more than once (first at line 8)",
         ],
     );
 
@@ -2967,7 +3177,7 @@ known_violation {
   pdk: "gf180mcuD"
   target: "b"
   why: "w"
-  item { name: "M1/M2" }
+  item { name: "M1+M2" }
 }
 "#,
             TestOpts {
@@ -3040,7 +3250,7 @@ known_violation {
   pdk: "bogusPDK"
   target: "b"
   why: "w"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#,
             TestOpts {
@@ -3088,12 +3298,12 @@ fn rule_vs_guideline_separation() {
             "known_violation",
             "matching",
             "sky130A",
-            "M1/M2: non_minimum_size",
+            "M1+M2: non_minimum_size",
             None,
             WHY,
         )),
         &[
-            "known_violation on sky130A lists guideline matching's 'M1/M2: non_minimum_size'; use guideline_decline",
+            "known_violation on sky130A lists guideline matching's 'M1+M2: non_minimum_size'; use guideline_decline",
         ],
     );
     assert_eq!(
@@ -3101,7 +3311,7 @@ fn rule_vs_guideline_separation() {
             "guideline_decline",
             "matching",
             "gf180mcuD",
-            "M1/M2: same_well",
+            "M1+M2: same_well",
             None,
             WHY,
         )),
@@ -3112,7 +3322,7 @@ fn rule_vs_guideline_separation() {
             "known_violation",
             "matching",
             "sky130A",
-            "M1/M2: same_well",
+            "M1+M2: same_well",
             None,
             WHY,
         )),
@@ -3123,12 +3333,12 @@ fn rule_vs_guideline_separation() {
             "guideline_decline",
             "matching",
             "sky130A",
-            "M1/M2: same_well",
+            "M1+M2: same_well",
             None,
             WHY,
         )),
         &[
-            "guideline_decline on sky130A lists rule matching's 'M1/M2: same_well'; use known_violation",
+            "guideline_decline on sky130A lists rule matching's 'M1+M2: same_well'; use known_violation",
         ],
     );
 
@@ -3191,7 +3401,7 @@ guideline_decline {
     );
     assert_one(
         &problems(
-            "target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"\"\n  why: \"real\"\n  item { name: \"M1/M2: end_dummies\" }\n}\n",
+            "target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"\"\n  why: \"real\"\n  item { name: \"M1+M2: end_dummies\" }\n}\n",
         ),
         &[&format!("{SOURCE}:5:"), "why"],
     );
@@ -3208,7 +3418,7 @@ guideline_decline {
     );
     assert_one(
         &problems(
-            "target: \"t\"\nknown_violation { check: \"matching\" why: \"w\" item { name: \"M1/M2: end_dummies\" } output { name: \"X_1\" count: 1 } }\n",
+            "target: \"t\"\nknown_violation { check: \"matching\" why: \"w\" item { name: \"M1+M2: end_dummies\" } output { name: \"X_1\" count: 1 } }\n",
         ),
         &["known_violation may not set output"],
     );
@@ -3305,7 +3515,7 @@ known_violation {
   check: "drops"
   pdk: "gf180mcuD"
   why: "w"
-  item { name: "M1/M2" }
+  item { name: "M1+M2" }
 }
 "#;
     assert_one(
@@ -3330,19 +3540,19 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 known_violation {
   check: "matching"
   why: "b"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     assert_one(
         &problems(dup_i),
         &[
             &format!("{SOURCE}:11:"),
-            "t on gf180mcuD lists matching's 'M1/M2: end_dummies' more than once (first at line 6)",
+            "t on gf180mcuD lists matching's 'M1+M2: end_dummies' more than once (first at line 6)",
         ],
     );
 
@@ -3351,13 +3561,13 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "a"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 guideline_decline {
   check: "matching"
   pdk: "gf180mcuD"
   why: "b"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 "#;
     let cross_problems = problems(dup_cross_kind);
@@ -3365,7 +3575,7 @@ guideline_decline {
         cross_problems.iter().any(|p| {
             p.contains(&format!("{SOURCE}:12:"))
                 && p.contains(
-                    "lists matching's 'M1/M2: end_dummies' more than once (first at line 6)",
+                    "lists matching's 'M1+M2: end_dummies' more than once (first at line 6)",
                 )
         }),
         "expected duplicate error across known_violation and guideline_decline, got {cross_problems:?}"
@@ -3605,7 +3815,7 @@ fn fixture_validates_and_extracts_for_both_targets() {
                 .iter()
                 .map(|it| it.name.as_str())
                 .collect::<Vec<_>>(),
-            vec!["M1/M2: interdigitation", "M7/M8: interdigitation"]
+            vec!["M1+M2: interdigitation", "M7+M8: interdigitation"]
         );
         assert!(m.items.iter().all(|it| it.at_most.is_none()));
     }
@@ -5683,14 +5893,14 @@ guideline_decline {{
   pdk: "shared_pdk"
   target: "a"
   why: "{WHY}"
-  item {{ name: "M1/M2: end_dummies" }}
+  item {{ name: "M1+M2: end_dummies" }}
 }}
 known_violation {{
   check: "matching"
   pdk: "shared_pdk"
   target: "b"
   why: "{WHY}"
-  item {{ name: "M1/M2: end_dummies" }}
+  item {{ name: "M1+M2: end_dummies" }}
 }}
 estimate_decline {{
   estimate: "estimated_mismatch"
@@ -5764,7 +5974,7 @@ guideline_decline {{
   check: "matching"
   pdk: "shared_pdk"
   why: "{WHY}"
-  item {{ name: "M1/M2: end_dummies" }}
+  item {{ name: "M1+M2: end_dummies" }}
 }}
 "#
         ),
@@ -5774,7 +5984,7 @@ guideline_decline {{
     assert_eq!(cli::run(&base_args(&mixed_matching), &mut stderr), 1);
     let said = String::from_utf8_lossy(&stderr);
     assert!(
-        said.contains("guideline_decline: b on shared_pdk lists rule matching's 'M1/M2: end_dummies'; use known_violation"),
+        said.contains("guideline_decline: b on shared_pdk lists rule matching's 'M1+M2: end_dummies'; use known_violation"),
         "{said}"
     );
     assert!(!said.contains("a on shared_pdk"), "{said}");
@@ -7288,7 +7498,7 @@ guideline_decline {
   check: "matching"
   pdk: "gf180mcuD"
   why: "guideline decline does not affect effective inputs"
-  item { name: "M1/M2: non_minimum_size" }
+  item { name: "M1+M2: non_minimum_size" }
 }
 unchecked {
   check: "drops"

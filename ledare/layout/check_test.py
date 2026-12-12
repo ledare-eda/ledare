@@ -1645,11 +1645,11 @@ ext2spice -o resistors.spice resistors
             return f"--listed=drops|{path}"
 
         code, printed, _ = symmetry(
-            "mirror", listed_drops("drops_item", items=[("M2/M1", "why")])
+            "mirror", listed_drops("drops_item", items=[("M2+M1", "why")])
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists M1/M2 for drops, whose drops are within their "
+            "known_violations lists M1+M2 for drops, whose drops are within their "
             "limit",
             printed,
         )
@@ -1668,7 +1668,7 @@ ext2spice -o resistors.spice resistors
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "the block's spec declares no DC state (no_operating_point='a fixture "
-            "of a spec that declares no DC state'), so the drops of M1/M2 have "
+            "of a spec that declares no DC state'), so the drops of M1+M2 have "
             "nothing to read",
             printed,
         )

@@ -2460,7 +2460,7 @@ fn reference_measured(
             members: (group.members.iter())
                 .map(|m| match group.path.as_str() {
                     "" => m.clone(),
-                    path => format!("{path}:{m}"),
+                    path => format!("{path}/{m}"),
                 })
                 .collect(),
             ..Default::default()
@@ -3179,13 +3179,13 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
 
         if let Ok(rep) = &actual {
             // Each group's members, as the table's places name devices:
-            // its name's, a placed block's by its path and ":" each.
+            // its name's, a placed block's by its path and "/" each.
             for g in &rep.groups {
-                let (path, joined) = g.name.rsplit_once(':').unwrap_or(("", &g.name));
-                let named: Vec<String> = (joined.split('/'))
+                let (path, joined) = g.name.rsplit_once('/').unwrap_or(("", &g.name));
+                let named: Vec<String> = (joined.split('+'))
                     .map(|m| match path {
                         "" => m.to_string(),
-                        _ => format!("{path}:{m}"),
+                        _ => format!("{path}/{m}"),
                     })
                     .collect();
                 assert_eq!(g.members, named, "seed {seed}: {}", g.name);
@@ -4119,7 +4119,7 @@ fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
     let group = found
         .groups
         .iter()
-        .find(|g| g.name == "X1:R0/R1")
+        .find(|g| g.name == "X1/R0+R1")
         .expect("child matched group");
     let same_wiring = group
         .rules

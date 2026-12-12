@@ -3,31 +3,37 @@
 
 //! How every check of a hazard names a device in its items, as a block
 //! lists it in `known_violations`, as items.py named it
-//! (proposals/done/layout_in_rust.md, step 14a): a crate of its own, which
-//! depends on nothing, with a binding of its own, `ledare.signoff._items`,
-//! so that the sign-off checks' program and the programs of the checks that
-//! read the pool, which carry neither the catalogue nor the sign-off
-//! report's crate, name a device one way (decisions/signoff.md, "A
-//! check's accepted shortfalls are entries of `known_violations`, ...").
+//! (proposals/done/layout_in_rust.md, step 14a): a crate of its own, with a
+//! binding of its own, `ledare.signoff._items`, so that the sign-off
+//! checks' program and the programs of the checks that read the pool,
+//! which carry neither the catalogue nor the sign-off report's crate, name
+//! a device one way (decisions/signoff.md, "A check's accepted shortfalls
+//! are entries of `known_violations`, ..."), written by the references'
+//! crate, `circuit_references` (proposals/names_and_terminals.md,
+//! "References").
 
 /// Device `name` of the module that `instances` place, as an item names
 /// it: of the block's own module by its name, "M3", and of a placed block
-/// by the path of its instances, "/" between them, and ":", "X1:M3",
-/// "X1/X3:M3", as the matching test names a placed block's group.
+/// by the path of its instances and the device, "/" between them, "X1/M3",
+/// "X1/X3/M3", as a reference names it.
 pub fn device<S: AsRef<str>>(instances: &[S], name: &str) -> String {
-    if instances.is_empty() {
-        return name.to_owned();
-    }
-    let mut item = String::new();
-    for (i, instance) in instances.iter().enumerate() {
-        if i > 0 {
-            item.push('/');
-        }
-        item.push_str(instance.as_ref());
-    }
-    item.push(':');
-    item.push_str(name);
-    item
+    circuit_references::join(
+        instances
+            .iter()
+            .map(AsRef::as_ref)
+            .chain(std::iter::once(name)),
+    )
+}
+
+/// A matched group of the module that `instances` place, `members` in
+/// their order, as an item names it: of the block's own module by its
+/// members, "+" between them, "M1+M2", and of a placed block after the path
+/// of its instances, "X1/M1+M2", as a reference names a group.
+pub fn group<S: AsRef<str>, M: AsRef<str>>(instances: &[S], members: &[M]) -> String {
+    device(
+        instances,
+        &circuit_references::group(members.iter().map(AsRef::as_ref)),
+    )
 }
 
 /// A part of a name in natural order: non-digit runs (`Text`) before ASCII
@@ -68,12 +74,12 @@ pub fn natural(name: &str) -> Vec<NamePart> {
 
 /// Device `name` of the module placed at `path`, the instances' names
 /// joined by "/" as `Cell.flat` joins them, "" for the block's own, as an
-/// item names it, as the tap distance does: "M3", "XC:M3", "X1/X3:M3".
+/// item names it, as the tap distance does: "M3", "XC/M3", "X1/X3/M3".
 pub fn flat_device(path: &str, name: &str) -> String {
     if path.is_empty() {
         name.to_owned()
     } else {
-        format!("{path}:{name}")
+        circuit_references::join([path, name])
     }
 }
 
@@ -234,19 +240,26 @@ mod tests {
     #[test]
     fn a_device_of_the_blocks_module_and_of_placed_blocks() {
         assert_eq!(device::<&str>(&[], "M3"), "M3");
-        assert_eq!(device(&["X1"], "M3"), "X1:M3");
-        assert_eq!(device(&["X1", "X3"], "M3"), "X1/X3:M3");
+        assert_eq!(device(&["X1"], "M3"), "X1/M3");
+        assert_eq!(device(&["X1", "X3"], "M3"), "X1/X3/M3");
         // Empty names are kept as they are, as Python's join kept them.
-        assert_eq!(device(&["", ""], ""), "/:");
+        assert_eq!(device(&["", ""], ""), "//");
+    }
+
+    #[test]
+    fn a_group_of_the_blocks_module_and_of_placed_blocks() {
+        assert_eq!(group::<&str, _>(&[], &["M1", "M2"]), "M1+M2");
+        assert_eq!(group(&["X1"], &["M1", "M2"]), "X1/M1+M2");
+        assert_eq!(group(&["X1", "X3"], &["M1", "M2", "M3"]), "X1/X3/M1+M2+M3");
     }
 
     #[test]
     fn names_in_natural_ascii_order() {
-        let mut names = vec!["M10", "M9", "X1/X2:M3", "X1:M3", "a", "M", "M01b", "M1a"];
+        let mut names = vec!["M10", "M9", "X1/X2/M3", "X1/M3", "a", "M", "M01b", "M1a"];
         names.sort_by_cached_key(|n| natural(n));
         assert_eq!(
             names,
-            ["M", "M1a", "M01b", "M9", "M10", "X1/X2:M3", "X1:M3", "a"]
+            ["M", "M1a", "M01b", "M9", "M10", "X1/M3", "X1/X2/M3", "a"]
         );
         assert_eq!(natural("M007"), natural("M7"));
         assert_eq!(natural("0"), vec![NamePart::Number(0, String::new())]);

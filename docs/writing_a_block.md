@@ -1276,11 +1276,11 @@ without resetting the camera or switching mode):
 - **Spec keys** (all optional, any combination; malformed types, non-finite
   numbers, wrong tuple lengths, or unknown keys throw a `TypeError` naming the
   key before mutating state):
-  - `nets`: `string[]` — top-level net names; child-cell nets (e.g. `"XC:outp"`)
+  - `nets`: `string[]` — top-level net names; child-cell nets (e.g. `"XC/outp"`)
     are not addressable and go to `missing.nets`.
-  - `devices`: `string[]` — top-level device or instance names; an instance path
-    such as `"X1:M3"` highlights `"X1"`'s footprint (`"X1"` in `shown.devices`,
-    `"X1:M3"` in `missing.devices`).
+  - `devices`: `string[]` — top-level device or instance names; a placed block's
+    device by the path of its instances, such as `"X1/M3"`, highlights `"X1"`'s
+    footprint (`"X1"` in `shown.devices`, `"X1/M3"` in `missing.devices`).
   - `layer`: `string | null` — Ledare layer name (e.g. `"m1"`, `"diff"`, `"li"`,
     `"mcon"`). Resolves only conductor and device layers present in the scene's
     palette (`nwell`/`pwell`/`dnwell` are excluded from net-highlight polygons
@@ -1646,8 +1646,8 @@ mismatch as the block takes them. The moderate and precise helpers emit those
 requirements by default. It reads two checks from the target's exceptions file
 (below): `symmetry`, a parasitic that differs from its mirror image's, as the
 report names it, `capacitance between M1.d and vss`, and a group's coupling,
-`M0/M1/M2: equal_coupling_per_unit`; and `drops`, a group whose drops fall
-short, or whose members are off at the typical state, `M1/M2`. A mirrored
+`M0+M1+M2: equal_coupling_per_unit`; and `drops`, a group whose drops fall
+short, or whose members are off at the typical state, `M1+M2`. A mirrored
 capacitance comparison is always named by the lexicographically first of the two
 net pairs, even when that side is `0 fF` and has no capacitor card in the
 extracted netlist; if a `known_violation` entry lists the mirror-image name, the
@@ -1711,7 +1711,7 @@ voltage), or else, as GF180MCU's reverse bias, reported unchecked with why. It
 also holds each device's terminals at every time of each activity's period to
 the same figures, an item by its worst at a DC state or over a period. An item
 over its figure, a device and a quantity, `M3: V_GS`, is put there by a node,
-the net of a terminal that an activity kicks past a rail, `fn` or `X1:mid`, or
+the net of a terminal that an activity kicks past a rail, `fn` or `X1/mid`, or
 by two that are as far beyond, as mirror images are, either of which covers it,
 by a forward bias, a junction's (`forward V_DB`), a PMOS's or an NMOS's, or an
 overshoot, any other quantity. It passes if the target's exceptions file lists
@@ -1784,7 +1784,7 @@ strip's width times their number, at the DC states to the PDK's figure
 GF180MCU's HRES.11 and PRES.8, 1 mA per µm each, SKY130's 500 µA where
 `res_high_po`'s models are valid; it reports each resistor's peak over the
 activities unchecked, as neither source says whether its figure is an average,
-an RMS or a peak. A resistor over its figure is listed by name, `R1` or `X1:R1`,
+an RMS or a peak. A resistor over its figure is listed by name, `R1` or `X1/R1`,
 with `at_most`. The preferred resistor current test holds the same currents to
 the current that the PDK prefers, a guideline (`preferred_resistor_currents`):
 SKY130's 100 µA per µm; GF180MCU states none. A resistor over it is listed
@@ -1821,7 +1821,7 @@ most the forward bias that the voltage test allows its junction above its
 cathode, the core NMOS's of an N+ diode in the substrate, the core PMOS's of a
 P+ diode in an n-well, SkyWater's 0.3 V and 0.1 V, and on GF180MCU, which gives
 none, the PDK package's rough estimate, 0.3 V for both. A diode over it, `D1` or
-`X1:D1`, fails the test, and no block lists it: the block keeps the diode
+`X1/D1`, fails the test, and no block lists it: the block keeps the diode
 reverse-biased, or gives the estimate a figure of its own in an
 `estimate_override`, with why, which holds its MOSFETs of that junction too. A
 decline of that estimate fails where it holds a diode. The electromigration
@@ -1922,15 +1922,15 @@ PDK's figure (the worst ratio above 1) or an exact count (`redundant_cuts`,
 `u_shaped_diffusion`). The checks that take them, with their items' forms, are
 `CHECKS` in `ledare/listing.bzl` and validated by `ledare/exceptions/`: so far
 `electromigration`, whose item is a net and a layer, `tap_distance`, a device
-whose diffusion is further from its taps than the PDK allows, `M3`, or `XC:M3`
+whose diffusion is further from its taps than the PDK allows, `M3`, or `XC/M3`
 for one of the block placed as XC, `tap_contacts`, a region whose taps' contacts
 fall short of the PDK's least against its channels, `substrate` or
 `n-well of M7`, its `at_most` the worst ratio of the figure to the value, and
 `contact_coverage`, a net and a layer whose shapes run further without a contact
 than the PDK allows, `vdd: diff`, `vss: li`, the last three of which the
 sign-off test reads, all of which hold a figure; `matching`, a group and a
-geometric rule, `M1/M2: end_dummies`; `symmetry`, a parasitic or a group's
-coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC
+geometric rule, `M1+M2: end_dummies`; `symmetry`, a parasitic or a group's
+coupling; `drops`, a group, `M1+M2`; `drc`, a rule of DRC's decks as the DRC
 test prints it, its name in its deck's report (`M1.1`) or Magic's description of
 it; `antenna`, a hazard that a deck answers, which DRC's action runs too, a rule
 in the same form, which the DRC test tells from DRC's own by the PDK's answer
@@ -1943,7 +1943,7 @@ ask for, in `tap_distance`'s form, which the sign-off test reads too;
 which the sign-off test reads too; `redundant_cuts`, a net and a cut's layer
 with a connection by one cut where two fit, `vdd: mcon`, with exact count in
 `at_most`, which the sign-off test reads too; `u_shaped_diffusion`, devices on
-the floor of a U of COMP (`M7/MD7`, or a generated row dummy's name such as
+the floor of a U of COMP (`M7+MD7`, or a generated row dummy's name such as
 `dummy1`), with exact count in `at_most`; `butted_taps`, a device at a row's
 outer end, `M2`; `source_tap_distance`, a device whose source is off its body,
 `M1`; `guard_rings`, a ring and finding, `pair_ring: top width`;
@@ -1951,7 +1951,7 @@ outer end, `M2`; `source_tap_distance`, a device whose source is off its body,
 conductor lies, `R1`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none; and
 `voltages`, the node that puts a shortfall over its figure and its cause,
-`fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node does, a device
+`fn: overshoot`, `X1/mid: PMOS forward bias`, or, where no node does, a device
 and a quantity, `M3: V_GS`, or a class and its supply, `core: supply`,
 `resistor_currents` and `preferred_resistor_currents`, a resistor, `R1`,
 `poly_currents` and `narrow_poly`, a net whose poly falls short, `vdd`,
@@ -2248,22 +2248,22 @@ known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "a plain pair: the quad decides too slowly (README.md)"
-  item { name: "M1/M2: interdigitation" }
-  item { name: "M1/M2: common_centroid" }
+  item { name: "M1+M2: interdigitation" }
+  item { name: "M1+M2: common_centroid" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"
-  item { name: "M1/M2: end_dummies" }
+  item { name: "M1+M2: end_dummies" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
   why: "the clock's and vdd's columns run over the pair's gates"
-  item { name: "M1/M2: no_unrelated_conductors" }
+  item { name: "M1+M2: no_unrelated_conductors" }
 }
 
 unchecked {
@@ -2272,14 +2272,14 @@ unchecked {
 }
 ```
 
-A group is named by its members joined by `/`, in any order, and a group of a
-block placed in this one by its instance's path,
-`X1:M1/M2: equal_metal_coverage`; a rule by its intent's word, the word that
+A group is named by its members joined by `+`, in any order, and a group of a
+block placed in this one after its instance's path and `/`,
+`X1/M1+M2: equal_metal_coverage`; a rule by its intent's word, the word that
 `without` and `electrical` take
 ([intents.md](intents.md#matching-helpers-and-overrides)). The matching test
 reads the geometric rules under `matching`, and the symmetry test the coupling,
-`M1/M2: equal_coupling_per_unit`, under `symmetry`, and the drops, by group,
-`M1/M2`, under `drops`, of the block's own groups; every entry needs a reason.
+`M1+M2: equal_coupling_per_unit`, under `symmetry`, and the drops, by group,
+`M1+M2`, under `drops`, of the block's own groups; every entry needs a reason.
 The exceptions file's validation refuses a rule that names no intent, and names
 the word for a report's former name for one (`dummies` for `end_dummies`). Each
 test then passes if the items that it reads that fall short are exactly those

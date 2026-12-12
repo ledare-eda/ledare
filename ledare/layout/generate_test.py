@@ -176,7 +176,7 @@ class GenerateTest(unittest.TestCase):
                     [],
                 )
                 (group,) = read.groups
-                self.assertEqual((group.name, group.level), ("M1/M2", "minimal"))
+                self.assertEqual((group.name, group.level), ("M1+M2", "minimal"))
                 self.assertEqual(
                     [r.rule for r in group.rules],
                     [

@@ -550,7 +550,7 @@ fn dac_comparator_view_shows_inherited_children_and_legend() {
 /// `sky130A`) shows Step 4 pool-check inheritance on `Hot carriers`:
 /// - `gf180mcuD`: all 4 `V_DS` shortfalls inherit from `inverter` (X1) and
 ///   `inverter_x3` (X2) with zero parent `hot_carriers` entries;
-/// - `sky130A`: `X1:MP`, `X2:MN`, and `X2:MP` inherit while `X1:MN: V_DS`
+/// - `sky130A`: `X1/MP`, `X2/MN`, and `X2/MP` inherit while `X1/MN: V_DS`
 ///   stays parent-owned (`known violation`) because the buffer drives it
 ///   strictly harder than `inverter`'s own sign-off.
 #[test]
@@ -620,10 +620,10 @@ fn buffer_gf180mcud_and_sky130a_views_show_inherited_hot_carriers_and_legend() {
         .collect();
     assert_eq!(sky_over.len(), 4);
     assert!(
-        sky_over.contains(&("X1:MN: V_DS", Some("known violation"))),
-        "X1:MN: V_DS is strictly worse in buffer and must stay parent-owned: {sky_over:?}"
+        sky_over.contains(&("X1/MN: V_DS", Some("known violation"))),
+        "X1/MN: V_DS is strictly worse in buffer and must stay parent-owned: {sky_over:?}"
     );
-    for inh_name in ["X1:MP: V_DS", "X2:MN: V_DS", "X2:MP: V_DS"] {
+    for inh_name in ["X1/MP: V_DS", "X2/MN: V_DS", "X2/MP: V_DS"] {
         assert!(
             sky_over.contains(&(inh_name, Some("inherited"))),
             "{inh_name} must inherit on sky130A: {sky_over:?}"

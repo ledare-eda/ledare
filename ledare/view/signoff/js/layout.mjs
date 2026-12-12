@@ -9,6 +9,7 @@
 // reader-facing words from `missing` alone (plus `shown` to tell whether a
 // parent instance was highlighted).
 
+import { holderOf } from "../../common/js/references.mjs";
 import { INITIAL_ITEMS_SHOWN } from "./state.mjs";
 
 // Resolves one section's pointer-based `LayoutGroupModel[]` against
@@ -433,8 +434,8 @@ export function describeMissing(result, item) {
     const insideShown = new Map();
     const absent = [];
     for (const dev of missingDevices) {
-      if (dev.includes(":") || dev.includes("/")) {
-        const top = dev.split(/[:/]/)[0];
+      const top = holderOf(dev, "device");
+      if (top !== null) {
         if (shownDevices.includes(top)) {
           if (!insideShown.has(top)) insideShown.set(top, []);
           insideShown.get(top).push(dev);
@@ -468,13 +469,13 @@ export function describeMissing(result, item) {
     const childNets = [];
     const topNets = [];
     for (const net of missingNets) {
-      if (net.includes(":") || net.includes("/")) childNets.push(net);
+      if (holderOf(net, "net") !== null) childNets.push(net);
       else topNets.push(net);
     }
     if (childNets.length > 0) {
       const byTop = new Map();
       for (const net of childNets) {
-        const top = net.split(/[:/]/)[0];
+        const top = holderOf(net, "net");
         if (!byTop.has(top)) byTop.set(top, []);
         byTop.get(top).push(net);
       }

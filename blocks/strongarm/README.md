@@ -430,7 +430,7 @@ of 0.5 µm diffusion 1.3 µm long, narrower than M9's 0.7 µm on one side and M5
 M8's and MD8's its mirror image, which the deck's SH.6 leaves out, as it reads a
 U only where both walls are at least as long as its mouth. The U-shaped
 diffusion's sign-off check reads every U (decisions/signoff.md, "Every U of a
-block's own diffusion and taps ..."), finds these two, `M7/MD7` and `M8/MD8`,
+block's own diffusion and taps ..."), finds these two, `M7+MD7` and `M8+MD8`,
 and the block declines them: the two fingers removed the deep U, and taking out
 the shallow one, as below, leaves the spec unable to run after layout. M9 and
 M10 at 0.5 µm, one width with the run, leave no U: measured through each

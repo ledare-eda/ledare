@@ -2424,9 +2424,11 @@ gates the block's lowering finds among its own shapes already. A group is
 recorded where its block's module states it, asks for no unrelated conductors or
 for equal metal coverage, and has two MOSFET members or more, as the lowering
 holds a leaf's (`intent_groups`); groups are module-local, so none spans a
-child's boundary. Its name is the matching test's, "XC:M1/M2", and its members
-are all of it by their paths, as a waiver names a group whole. Each MOSFET
-member gives:
+child's boundary. Its name is "XC:M1/M2", the matching test's spelling of a
+placed block's group until the matching report took the references' spelling,
+"XC/M1+M2" (proposals/names_and_terminals.md, step 2), which the record takes in
+that step's second pull request; its members are all of it by their paths, as a
+waiver names a group whole. Each MOSFET member gives:
 
 - its terminals' nets in the layout's names, as the matching test measures a
   placed group (`Nets`): a parent only joins a child's nets, so a conductor
@@ -8266,7 +8268,7 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
 - **A placed block's group, by its members' paths.** A parent states the same
   metal of a group of a block that it places, at any depth, by its members'
   paths from its own cell, `same_metal(["X1/M1", "X1/M2"], ...)`, the matching
-  test's group "X1:M1/M2", as it waives one's keep-off; a child's own statement
+  test's group "X1/M1+M2", as it waives one's keep-off; a child's own statement
   binds no placer, as it is a technique of the child's drawing (the user's
   decision 2 of 2026-11-22). A statement names one group whole, of the layout's
   own devices by their names or of one placed block's by their paths, never
@@ -8556,8 +8558,10 @@ C):
   rectangle, by the identity that the placing step recorded; a layout that
   places no block has none, so no leaf changes. A placed block's gates are its
   record's, where the rows put them, moving with the record's row and that row's
-  frame; its group is named as the matching test names it, "no unrelated
-  conductors over XC:M1/M2".
+  frame; its group is named by the record's name, "no unrelated conductors over
+  XC:M1/M2", which the matching report spells "XC/M1+M2"
+  (names_and_terminals.md, step 2) and the record takes in that step's second
+  pull request.
 - **The share before the routing** of a record's member is measured as the
   matching test measures it: the union, over its channels, of the conductors of
   the predicate above, metal and a net's diffusion, taps and poly, of nets other

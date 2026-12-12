@@ -263,7 +263,7 @@ fn fixture_matching_line(
         cell: "fixture".into(),
         pdk: PDK.into(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![MatchingRule {
@@ -467,7 +467,7 @@ fn fixture_symmetry_lines(
         comparisons,
         groups: vec![
             GroupParasitics {
-                group: "M1/M2".into(),
+                group: "M1+M2".into(),
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
@@ -477,7 +477,7 @@ fn fixture_symmetry_lines(
                 ..GroupParasitics::default()
             },
             GroupParasitics {
-                group: "M3/M4".into(),
+                group: "M3+M4".into(),
                 members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {

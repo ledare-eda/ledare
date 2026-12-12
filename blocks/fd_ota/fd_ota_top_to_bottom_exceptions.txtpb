@@ -26,7 +26,7 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "each Miller capacitor is two turned 10 x 15.1 um MIM units, one above the other, in its own row (`c_a` above `tie_cc` above `c_b`) mirrored top to bottom about `tie_cc`, so the two capacitors' units cannot interdigitate"
-  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa+CCb: interdigitation" }
 }
 
 known_violation {
@@ -41,7 +41,7 @@ known_violation {
        "drawn 191.1 x 92.6 um (17,700 um^2) layout by about 35 um, past "
        "max_area's 22,125 um^2, and placing dummy plates within 2.4 um across "
        "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"
-  item { name: "CCa/CCb: end_dummies" }
+  item { name: "CCa+CCb: end_dummies" }
 }
 
 known_violation {
@@ -51,7 +51,7 @@ known_violation {
        "the axis tie (`c_a` above `tie_cc` above `c_b`), keeping each half's "
        "shared bottom plate on its own side of the axis without crossing the "
        "opposite half's plates"
-  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa+CCb: interdigitation" }
 }
 
 known_violation {
@@ -68,7 +68,7 @@ known_violation {
        "about 18,600 um^2 (+36 %, past max_area's 17,037 um^2) and placing "
        "dummy plates within 1.48 um across the live plates' top/bottom straps "
        "to outp/outn and RZa/RZb"
-  item { name: "CCa/CCb: end_dummies" }
+  item { name: "CCa+CCb: end_dummies" }
 }
 
 # The input pair (M1, M2) and the CMFB pair (M11, M12), whose sources, off

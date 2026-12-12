@@ -1662,17 +1662,17 @@ fn statement(finding: &Finding) -> Result<String, Raised> {
         Some(at) => &finding.item[..at],
         None => finding.item.as_str(),
     };
-    let mut parts: Vec<&str> = named.split(':').collect();
-    let device = parts.pop().expect("a part");
+    let named = circuit_references::Reference::split(named);
+    let device = named.leaf;
     let terminal = match finding.quantity.as_str() {
         "forward V_DB" => "d",
         "forward V_SB" => "s",
         other => return Err(Raised::Key(other.to_string())),
     };
-    let place = if parts.is_empty() {
+    let place = if named.path.is_empty() {
         String::new()
     } else {
-        format!(" in {}'s module", parts.join(":"))
+        format!(" in {}'s module", circuit_references::join(&named.path))
     };
     Ok(format!(
         "    forward_biased(\"{device}\", \"{terminal}\", why = \"<why>\"),  # {}{place}",

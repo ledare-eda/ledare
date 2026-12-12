@@ -35,7 +35,7 @@
 //! connects it, so that a child's body on its own port is held where its parent
 //! joins that port. A module of cards, whose bodies it can't see, is its
 //! error. Its item is the device, by its path as every item that names a device
-//! names it (`items.device`: "M3", "X1:M3"). The rule states no figure, so a
+//! names it (`items.device`: "M3", "X1/M3"). The rule states no figure, so a
 //! finding has value, limit and ratio 0, and every one falls short; its
 //! `context` says where the body is and what the rule asks for, and its
 //! `devices` and `nets` the device and its body's net, a second ring's its
@@ -142,7 +142,7 @@ pub type Cells = [Cell];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ring {
     /// The ring, as an item names it: its name, by the path of the
-    /// instances that place its cell ("second", "X1:second").
+    /// instances that place its cell ("second", "X1/second").
     pub item: String,
     /// Whether its taps are a well's, in an n-well, rather than the
     /// substrate's.

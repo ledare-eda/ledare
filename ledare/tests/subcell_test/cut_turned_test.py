@@ -132,7 +132,7 @@ class CutTurnedTest(unittest.TestCase):
     ) -> None:
         for pdk, d in self.drawn.items():
             with self.subTest(pdk=pdk):
-                (group,) = [g for g in d.report.groups if g.name == "M2/M3"]
+                (group,) = [g for g in d.report.groups if g.name == "M2+M3"]
                 short = {r.rule: r for r in group.rules if not r.passed}
                 self.assertEqual(sorted(short), ["gate_direction"])
                 detail = short["gate_direction"].detail

@@ -2057,10 +2057,10 @@ impl Cells {
             for record in sized {
                 let (layer, at) = placed(&frame, record.cut.as_option())?;
                 let path = path_of(self);
-                let device = if path.is_empty() || record.device.is_empty() {
+                let device = if record.device.is_empty() {
                     record.device.clone()
                 } else {
-                    format!("{path}:{}", record.device)
+                    signoff_items::flat_device(&path, &record.device)
                 };
                 let key = (path, scope.to_string(), layer, at);
                 said.sized.entry(key.clone()).or_insert_with(|| {
@@ -2309,10 +2309,10 @@ fn stated_cut_parts(
                 let (sized, sized_device, sized_terminal) = match &s.sized {
                     Some((dev, term)) => (
                         true,
-                        if s.path.is_empty() || dev.is_empty() {
+                        if dev.is_empty() {
                             dev.clone()
                         } else {
-                            format!("{}:{dev}", s.path)
+                            signoff_items::flat_device(&s.path, dev)
                         },
                         term.clone(),
                     ),

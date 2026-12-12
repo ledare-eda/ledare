@@ -504,7 +504,7 @@ fn toy(pdk: &str) -> ProcessInputs {
         pdk: "sky130A".into(),
         groups: vec![
             MatchingGroup {
-                name: "M1/M2".into(),
+                name: "M1+M2".into(),
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![MatchingRule {
@@ -515,7 +515,7 @@ fn toy(pdk: &str) -> ProcessInputs {
                 ..Default::default()
             },
             MatchingGroup {
-                name: "X1/X2".into(),
+                name: "X1+X2".into(),
                 members: vec!["X1".into(), "X2".into()],
                 level: "moderate".into(),
                 unchecked: "its members are instances".into(),
@@ -530,7 +530,7 @@ fn toy(pdk: &str) -> ProcessInputs {
         symmetric: true,
         typical_state: DECLARED.into(),
         groups: vec![GroupParasitics {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![
@@ -796,11 +796,11 @@ fn a_block_that_passes() {
     );
     assert_eq!(
         of(&found, "Matching").result,
-        format!("Every rule met. `X1/X2` not checked: its members are instances. {SIZES}")
+        format!("Every rule met. `X1+X2` not checked: its members are instances. {SIZES}")
     );
     assert_eq!(
         of(&found, "Drops").by,
-        "The same drops of `M1/M2` across their wiring, at the DC state midway"
+        "The same drops of `M1+M2` across their wiring, at the DC state midway"
     );
     assert_eq!(
         of(&found, "Tap distance").result,
@@ -976,7 +976,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     inputs.listed = listed(
         &[
             "drc|M1.1||a stub of the picture's",
-            "matching|M1/M2: end_dummies||no room",
+            "matching|M1+M2: end_dummies||no room",
             "voltages|M3: V_DS|1.09|kicked past the rail",
             "voltages|M4: V_DS|1.09|kicked past the rail",
         ],
@@ -994,7 +994,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         of(&found, "Matching").result,
         format!(
-            "Every other rule met. Accepts `M1/M2: end_dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1+M2: end_dummies`: no room. `X1+X2` not checked: its \
              members are instances. {SIZES}"
         )
     );
@@ -1029,7 +1029,7 @@ fn what_nothing_could_check_in_the_block() {
         .expect("aging")
         .kind = None;
     let instances = MatchingGroup {
-        name: "X1/X2".into(),
+        name: "X1+X2".into(),
         members: vec!["X1".into(), "X2".into()],
         level: "moderate".into(),
         unchecked: "its members are instances".into(),
@@ -1046,7 +1046,7 @@ fn what_nothing_could_check_in_the_block() {
         pdk: "sky130A".into(),
         typical_state: DECLARED.into(),
         groups: vec![GroupParasitics {
-            group: "X1/X2".into(),
+            group: "X1+X2".into(),
             members: vec!["X1".into(), "X2".into()],
             level: "moderate".into(),
             not_checked: "groups of instances aren't compared yet".into(),
@@ -1128,16 +1128,16 @@ fn what_nothing_could_check_in_the_block() {
     );
     assert_eq!(
         of(&found, "Matching").result,
-        "No group checked. `X1/X2` not checked: its members are instances"
+        "No group checked. `X1+X2` not checked: its members are instances"
     );
     assert_eq!(
         of(&found, "Symmetry").result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1/X2` \
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1+X2` \
          not compared: groups of instances aren't compared yet"
     );
     assert_eq!(
         of(&found, "Drops").result,
-        "No compared group asks for the same drops. `X1/X2` not compared: groups of instances \
+        "No compared group asks for the same drops. `X1+X2` not compared: groups of instances \
          aren't compared yet"
     );
     for check in ["Matching", "Symmetry", "Drops", "Aging"] {
@@ -1457,7 +1457,7 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
         .expect("end_dummies")
         .passed = false;
     inputs.listed = listed(
-        &["matching|M1/M2: end_dummies||a test's"],
+        &["matching|M1+M2: end_dummies||a test's"],
         &[],
         Taken::default(),
     );
@@ -1488,8 +1488,8 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
         .passed = false;
     inputs.listed = listed(
         &[
-            "matching|M1/M2: end_dummies||a test's",
-            "matching|M1/M2: non_minimum_size||a test's",
+            "matching|M1+M2: end_dummies||a test's",
+            "matching|M1+M2: non_minimum_size||a test's",
         ],
         &[],
         Taken::default(),
@@ -1641,8 +1641,8 @@ fn rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines() {
     }
     inputs.listed = listed(
         &[
-            "matching|M1/M2: end_dummies||a rule's",
-            "matching|M1/M2: non_minimum_size||a guideline's",
+            "matching|M1+M2: end_dummies||a rule's",
+            "matching|M1+M2: non_minimum_size||a guideline's",
         ],
         &[],
         Taken::default(),

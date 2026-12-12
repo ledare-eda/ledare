@@ -376,7 +376,7 @@ that renames the module and every module that places it, in a schematic's
 `intents` or `Netlist.add_intents`. Validation refuses a name that the module
 doesn't have and a part that is no MOSFET; a PMOS may be stated, as the need is
 the block's whatever the polarity. A child's statement stays its own, held where
-the child is placed, by its path, `X1:M3`. `describe_intents` lists it under
+the child is placed, by its path, `X1/M3`. `describe_intents` lists it under
 `aging`, and `Block.aging_critical` gives the stated devices. Today only the hot
 carrier check reads it (signoff.md, "A MOSFET at its class's least channel
 length that ..."); NBTI and TDDB aren't checked. The author reviews each device
@@ -573,7 +573,7 @@ rejects a group with no properties, which says nothing that a check can act on
 circuit doesn't define (proto3 keeps it; left to the checks, an invalid circuit
 would pass validation), and two unmerged groups with the same members, as a
 group's members name it in reports and in a target's `known_violations`
-(`M1/M2: end_dummies`). *Rejected:* equal total sizes only (would exclude
+(`M1+M2: end_dummies`). *Rejected:* equal total sizes only (would exclude
 ratioed mirrors and arrays); mixed device kinds (have no common unit); duplicate
 groups with competing grades (explicit properties combine unambiguously
 instead).

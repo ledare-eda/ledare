@@ -123,7 +123,7 @@ fn the_capacitors_as_the_block_connects_their_nets() {
                 dummy: false,
             },
             Capacitor {
-                device: "X1:M1".to_owned(),
+                device: "X1/M1".to_owned(),
                 area_um2: 2.0,
                 dummy: false,
             },
@@ -146,9 +146,9 @@ fn a_dummy_on_another_net_is_a_capacitor() {
         devices,
         [
             ("M1", false),
-            ("X1:M1", false),
-            ("X1:dummy1", true),
-            ("X2:dummy1", true)
+            ("X1/M1", false),
+            ("X1/dummy1", true),
+            ("X2/dummy1", true)
         ]
     );
     // Its finding counts the dummies, and names the circuit's devices
@@ -159,7 +159,7 @@ fn a_dummy_on_another_net_is_a_capacitor() {
         "{}",
         finding.context
     );
-    assert_eq!(finding.devices, ["M1", "X1:M1"]);
+    assert_eq!(finding.devices, ["M1", "X1/M1"]);
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn the_finding_against_the_figure() {
         (ITEM, "um^2")
     );
     // Of every capacitor, by its name, a placed block's by its path.
-    assert_eq!(finding.devices, ["M1", "X1:M1"]);
+    assert_eq!(finding.devices, ["M1", "X1/M1"]);
     assert!(finding.nets.is_empty() && finding.x_um.is_none());
     // In another unit of area, converted.
     let converted = findings(&block(), &limit(4e-12, "m^2"), &Dummies::new()).unwrap();
@@ -503,8 +503,8 @@ fn provenance_part_single_direct_child_vs_mixed() {
     let Some(finding_part::Detail::MosCapacitor(mcm)) = &pm.detail else {
         panic!("expected MosCapacitor detail");
     };
-    assert_eq!(mcm.devices, ["X1:M1", "X1:M2", "X2:M1", "X2:M2"]);
-    assert_eq!(mcm.dummies, ["X1:MD1", "X2:MD1"]);
+    assert_eq!(mcm.devices, ["X1/M1", "X1/M2", "X2/M1", "X2/M2"]);
+    assert_eq!(mcm.dummies, ["X1/MD1", "X2/MD1"]);
     assert_eq!(mcm.total_area_nm2, "800000000");
 
     // Child XC capacitor + parent-level dummy -> mixed -> instance is empty!

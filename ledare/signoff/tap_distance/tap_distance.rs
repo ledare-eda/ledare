@@ -15,7 +15,7 @@
 //! children's. A transistor's diffusion is the run of each of its fingers,
 //! which the fingers that share it share; its item is the device, by its
 //! path, as the matching test names a placed block's group
-//! (`signoff_items::flat_device`: "M3", "XC:M3"), a dummy that the cell
+//! (`signoff_items::flat_device`: "M3", "XC/M3"), a dummy that the cell
 //! reports ("dummy1") among them, the worst of its runs; its `devices` the
 //! device, so that the sign-off view can show it, but a dummy that a cell
 //! reports and the circuit doesn't have, which no view of the circuit's
@@ -96,7 +96,7 @@ pub enum Error<E> {
 /// The devices of the cells and the cells that they place that the check
 /// reads (`devices`): each one's class (`classes`), and the dummies that
 /// the cells report and the circuit doesn't have, by their items' names
-/// (`signoff_items::flat_device`: "dummy1", "XC:dummy1").
+/// (`signoff_items::flat_device`: "dummy1", "XC/dummy1").
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Devices {
     pub classes: HashMap<(String, String), String>,

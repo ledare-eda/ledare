@@ -831,7 +831,7 @@ fn matched_cuts_provenance_all_orientations_and_mixed_child_parent_failure() {
             .expect("parent reads");
             let found = parent.matched_findings(&hazard).unwrap();
             assert_eq!(found.len(), 1, "rot={rotation} mirror={mirror}");
-            assert_eq!(found[0].item, "X1:R1: contact");
+            assert_eq!(found[0].item, "X1/R1: contact");
             let normalized: Vec<FindingPart> = found[0]
                 .parts
                 .iter()
@@ -952,7 +952,7 @@ fn matched_cuts_provenance_all_orientations_and_mixed_child_parent_failure() {
         .iter()
         .find(|p| p.instance == "X1")
         .expect("child part for c0");
-    assert_eq!(parent_part.local_item, "X1:R1: contact");
+    assert_eq!(parent_part.local_item, "X1/R1: contact");
     assert_eq!(child_part.local_item, "R1: contact");
     let Some(finding_part::Detail::MatchedCut(pm)) = &parent_part.detail else {
         panic!("expected MatchedCut detail");
@@ -967,7 +967,7 @@ fn matched_cuts_provenance_all_orientations_and_mixed_child_parent_failure() {
 }
 
 /// A failing `matched_cuts` cut inside child `X1` whose metal is shared with a
-/// parent matched device (`R_top`) serves BOTH `X1:R1` (displayed first) and
+/// parent matched device (`R_top`) serves BOTH `X1/R1` (displayed first) and
 /// `R_top`: even though the cut and its immediate `m1`/`m2` pads lie inside
 /// `X1`, holder attribution must require ALL participating owners to belong to
 /// `X1` and therefore assign the shared cut's part to the parent (`instance = ""`).
@@ -1074,8 +1074,8 @@ fn matched_cuts_shared_cut_with_parent_owner_clears_child_holder() {
                 name: "top".to_string(),
                 body: Some(cell::Body::Geometry(Box::new(Geometry {
                     shapes: parent_shapes,
-                    // Waive `R_top` so `held_by` displays `X1:R1` first while
-                    // `cut.owners` still includes both `R_top` and `X1:R1`.
+                    // Waive `R_top` so `held_by` displays `X1/R1` first while
+                    // `cut.owners` still includes both `R_top` and `X1/R1`.
                     no_matched_enclosures: vec![
                         parameters_rust_proto::ledare::NoMatchedEnclosures {
                             devices: vec!["R_top".to_string()],
@@ -1151,14 +1151,14 @@ fn matched_cuts_shared_cut_with_parent_owner_clears_child_holder() {
         .iter()
         .find(|f| f.item.ends_with(": via1"))
         .expect("failing via1 finding");
-    // Child device `X1:R1` is displayed first (the cut lies on X1:R1's metal),
+    // Child device `X1/R1` is displayed first (the cut lies on X1/R1's metal),
     // yet because `R_top` also shares that cut, holder attribution MUST clear to "".
-    assert_eq!(via1_finding.item, "X1:R1: via1");
+    assert_eq!(via1_finding.item, "X1/R1: via1");
     assert!(!via1_finding.parts.is_empty());
     for part in &via1_finding.parts {
         assert_eq!(
             part.instance, "",
-            "shared cut serving both X1:R1 and R_top must belong to parent"
+            "shared cut serving both X1/R1 and R_top must belong to parent"
         );
         assert_eq!(part.transform, MessageField::none());
     }
@@ -1474,7 +1474,7 @@ fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
     .expect("parent_wide reads");
     let wide_found = parent_wide.matched_findings(&hazard).unwrap();
     assert_eq!(wide_found.len(), 1);
-    assert_eq!(wide_found[0].item, "X1:M1: contact");
+    assert_eq!(wide_found[0].item, "X1/M1: contact");
     assert_eq!(wide_found[0].parts.len(), 1);
     assert_eq!(
         wide_found[0].parts[0].instance, "",
@@ -1623,7 +1623,7 @@ fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
             .expect("x2_cells reads");
         let x2_found = x2_cells.matched_findings(&hazard).unwrap();
         assert_eq!(x2_found.len(), 1, "x2_first={x2_first}");
-        assert_eq!(x2_found[0].item, "X1:M1: contact");
+        assert_eq!(x2_found[0].item, "X1/M1: contact");
         assert_eq!(x2_found[0].parts.len(), 1);
         assert_eq!(
             x2_found[0].parts[0].instance, "",
@@ -1823,8 +1823,8 @@ fn routing_over_resistors_provenance_orientations_and_parent_metal_clearing() {
         }
     }
 
-    // Two sibling placements X1 and X2: parent draws m2 crossing X1:R1 while X2:R1 is
-    // crossed only by X2's own m1 -> X1:R1 clears child holder (`instance == ""`), X2:R1 keeps "X2".
+    // Two sibling placements X1 and X2: parent draws m2 crossing X1/R1 while X2/R1 is
+    // crossed only by X2's own m1 -> X1/R1 clears child holder (`instance == ""`), X2/R1 keeps "X2".
     let parent_lib = Library {
         top: "top".to_string(),
         pdk: "gf180mcuD".to_string(),
@@ -1919,11 +1919,11 @@ fn routing_over_resistors_provenance_orientations_and_parent_metal_clearing() {
     .expect("parent reads");
     let found = parent.resistor_routing(&hazard).unwrap();
     assert_eq!(found.len(), 2);
-    let f1 = found.iter().find(|f| f.item == "X1:R1").expect("X1:R1");
-    let f2 = found.iter().find(|f| f.item == "X2:R1").expect("X2:R1");
+    let f1 = found.iter().find(|f| f.item == "X1/R1").expect("X1/R1");
+    let f2 = found.iter().find(|f| f.item == "X2/R1").expect("X2/R1");
     assert_eq!(f1.parts.len(), 1);
     assert_eq!(f1.parts[0].instance, "");
-    assert_eq!(f1.parts[0].local_item, "X1:R1");
+    assert_eq!(f1.parts[0].local_item, "X1/R1");
     let Some(finding_part::Detail::ResistorRouting(r1)) = &f1.parts[0].detail else {
         panic!("expected ResistorRouting detail");
     };

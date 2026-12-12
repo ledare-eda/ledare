@@ -209,7 +209,7 @@ def _flared_device(name: str) -> Fixture:
 def _flared_bare(name: str) -> Fixture:
     """Two 220 nm NMOS fingers M1 and M2 joined by a bare uncontacted internal
     series net `mid` between flared outer pads, finished through production
-    `finish`: one combined U spanning both gates, item 'M1/M2', value = 1,
+    `finish`: one combined U spanning both gates, item 'M1+M2', value = 1,
     devices = ['M1', 'M2']."""
     pdk = pdk_testing.load(name)
     core = pdk.device_class("core")

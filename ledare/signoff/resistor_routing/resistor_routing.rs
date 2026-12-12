@@ -28,7 +28,7 @@
 //!   body, as the cell names them, a placed block's by the nets that its
 //!   instance joins its ports to (`cell.Nets`);
 //! - an item is a resistor, a placed block's by the path of its instances,
-//!   "X1:R1", as every check names a device, its ends on two nets or shorted as
+//!   "X1/R1", as every check names a device, its ends on two nets or shorted as
 //!   a dummy's, whose body couples to what crosses it all the same, a finding
 //!   where any of its strips' area lies over or under another net's conductor,
 //!   with how much of its worst strip's area and on which layers and nets. The

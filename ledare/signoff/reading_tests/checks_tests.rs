@@ -343,7 +343,7 @@ fn the_electromigration_test_reads_the_listed_wires() {
         &at,
         "matching",
         "matching",
-        &[("M1/M2: end_dummies", None, "why")],
+        &[("M1+M2: end_dummies", None, "why")],
     );
     let refused = electromigration_of(
         "electromigration_listed_matching",
@@ -443,7 +443,7 @@ fn symmetry_report() -> SymmetryReport {
             ..Default::default()
         }],
         groups: vec![GroupParasitics {
-            group: "M1/M2".into(),
+            group: "M1+M2".into(),
             level: "moderate".into(),
             rules: vec![
                 rule("equal_coupling_per_unit", 1),
@@ -473,11 +473,11 @@ fn the_symmetry_test_marks_what_it_lists() {
         "symmetry",
         &[
             ("capacitance between M1.d and vss", "accepted"),
-            ("M2/M1: equal_coupling_per_unit", "coupled"),
+            ("M2+M1: equal_coupling_per_unit", "coupled"),
         ],
         None,
     );
-    let drops = listing_file(&at, "drops", &[("M2/M1", "dropped")], None);
+    let drops = listing_file(&at, "drops", &[("M2+M1", "dropped")], None);
     let args = command_line(
         "symmetry",
         &[
@@ -506,7 +506,7 @@ fn the_symmetry_test_marks_what_it_lists() {
         .expect(&said);
     assert_eq!(problems.lines().count(), 1, "{said}");
     assert!(
-        problems.starts_with("  known_violations lists M1/M2 for drops, whose drops are within"),
+        problems.starts_with("  known_violations lists M1+M2 for drops, whose drops are within"),
         "{said}"
     );
     assert!(written.contains("known: \"dropped\""), "{written}");
@@ -576,7 +576,7 @@ fn the_symmetry_test_reads_its_listing_files() {
             "symmetry",
             &[
                 (
-                    "M10/M9: equal_coupling_per_unit",
+                    "M10+M9: equal_coupling_per_unit",
                     "the reference is centre units | all",
                 ),
                 ("capacitance between M1.d and vss", "it's $ wired"),
@@ -586,7 +586,7 @@ fn the_symmetry_test_reads_its_listing_files() {
         listing_file(
             &at,
             "drops",
-            &[("X1:M2/M1", "a placed block's")],
+            &[("X1/M2+M1", "a placed block's")],
             Some("clocked"),
         ),
     ];
@@ -618,13 +618,13 @@ fn the_symmetry_test_reads_its_listing_files() {
     assert_eq!(
         found.rules,
         [(
-            ("M9/M10".to_string(), "equal_coupling_per_unit".to_string()),
+            ("M9+M10".to_string(), "equal_coupling_per_unit".to_string()),
             "the reference is centre units | all".to_string()
         )]
     );
     assert_eq!(
         found.drops,
-        [("X1:M1/M2".to_string(), "a placed block's".to_string())]
+        [("X1/M1+M2".to_string(), "a placed block's".to_string())]
     );
     assert_eq!(unchecked.get("drops").map(String::as_str), Some("clocked"));
     // Each why marked on its own entry, the parasitic's and the rule's.
@@ -634,7 +634,7 @@ fn the_symmetry_test_reads_its_listing_files() {
         &[
             ("capacitance between M1.d and vss", "it's $ wired"),
             (
-                "M2/M1: equal_coupling_per_unit",
+                "M2+M1: equal_coupling_per_unit",
                 "the reference is centre units | all",
             ),
         ],
@@ -656,12 +656,12 @@ fn the_symmetry_test_reads_its_listing_files() {
         ],
         "{written}"
     );
-    let twice = listing_file(&at, "drops", &[("M1/M2", "a"), ("M2/M1", "b")], None);
+    let twice = listing_file(&at, "drops", &[("M1+M2", "a"), ("M2+M1", "b")], None);
     assert_eq!(
         run(&[twice]),
-        Err(Raised::new("ValueError", "drops lists M1/M2 twice"))
+        Err(Raised::new("ValueError", "drops lists M1+M2 twice"))
     );
-    let other = listing_file(&at, "matching", &[("M1/M2: end_dummies", "why")], None);
+    let other = listing_file(&at, "matching", &[("M1+M2: end_dummies", "why")], None);
     let refused = run(&[other]).unwrap_err();
     assert_eq!(refused.class, "ValueError");
     assert!(
@@ -679,7 +679,7 @@ fn matching_report() -> MatchingReport {
         cell: "pair".into(),
         pdk: "sky130A".into(),
         groups: vec![MatchingGroup {
-            name: "M1/M2".into(),
+            name: "M1+M2".into(),
             level: "moderate".into(),
             meets: "minimal".into(),
             rules: vec![
@@ -718,8 +718,8 @@ fn the_matching_test_marks_what_it_lists() {
         &at,
         "matching",
         &[
-            ("M2/M1: end_dummies", "on purpose"),
-            ("M7/M8: end_dummies", "w"),
+            ("M2+M1: end_dummies", "on purpose"),
+            ("M7+M8: end_dummies", "w"),
         ],
         None,
     );
@@ -744,7 +744,7 @@ fn the_matching_test_marks_what_it_lists() {
     );
     assert!(
         written.contains(
-            "unknown: \"M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair\""
+            "unknown: \"M7+M8: end_dummies for matching, but M7+M8 is no matched group of pair\""
         ),
         "{written}"
     );
@@ -753,7 +753,7 @@ fn the_matching_test_marks_what_it_lists() {
         .expect(&said);
     let problems: Vec<&str> = problems.lines().collect();
     assert!(problems[0].contains("declines e"), "{said}");
-    assert!(problems[1..].iter().any(|p| p.contains("M7/M8")), "{said}");
+    assert!(problems[1..].iter().any(|p| p.contains("M7+M8")), "{said}");
     // Of a report of an error, what the target lists isn't read: a listing
     // that isn't there raises nothing.
     let mut failed = matching_report();
@@ -1889,7 +1889,7 @@ fn a_matching_report_s_fields_of_another_wire_type_are_unknown() {
     let listed = listing_file(
         &at,
         "matching",
-        &[("M2/M1: end_dummies", "on purpose")],
+        &[("M2+M1: end_dummies", "on purpose")],
         None,
     );
     assert_unknown_to_the_verdict(

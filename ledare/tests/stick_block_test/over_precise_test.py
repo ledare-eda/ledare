@@ -75,7 +75,7 @@ def _drawn() -> Iterator[_Drawn]:
 def _group(
     report: matching_report_pb2.MatchingReport,
 ) -> matching_report_pb2.MatchingGroup:
-    (group,) = [g for g in report.groups if g.name == "X1:M1/M2"]
+    (group,) = [g for g in report.groups if g.name == "X1/M1+M2"]
     return group
 
 

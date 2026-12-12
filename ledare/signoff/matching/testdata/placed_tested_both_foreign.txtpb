@@ -12,11 +12,11 @@
 cell: "parent_0ea1eee4958a"
 pdk: "gf180mcuD"
 groups {
-  name: "X1:MA/MB"
+  name: "X1/MA+MB"
   module: "shapes_b51082de2784"
   level: "precise"
-  members: "X1:MA"
-  members: "X1:MB"
+  members: "X1/MA"
+  members: "X1/MB"
   rules {
     rule: "unit_devices"
     unit: "um"
@@ -126,11 +126,11 @@ groups {
   meets: "minimal"
 }
 groups {
-  name: "X2:MA/MB"
+  name: "X2/MA+MB"
   module: "shapes_9146a90d9c17"
   level: "moderate"
-  members: "X2:MA"
-  members: "X2:MB"
+  members: "X2/MA"
+  members: "X2/MB"
   rules {
     rule: "unit_devices"
     unit: "um"

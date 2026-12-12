@@ -73,7 +73,7 @@ message VoltagesReport {
   // in the descriptor's order of classes.
   repeated VoltageFinding supplies = 15;
   // Each device's worst of each quantity at the DC states, each device
-  // named by the path of its instances ("X1:M3"), in the order of the
+  // named by the path of its instances ("X1/M3"), in the order of the
   // block's flat netlist, then of `QUANTITIES`.
   repeated VoltageFinding terminals = 16;
   // Each device's worst of each quantity over the activities' periods, at
@@ -130,10 +130,11 @@ message JunctionDiodes {
 // An item that the check measured: its worst value against its figure.
 message VoltageFinding {
   // As known_violations names it, a device or a class and a quantity:
-  // "M3: V_GS", "X1:M3: V_GS", "core: supply".
+  // "M3: V_GS", "X1/M3: V_GS", "core: supply".
   string item = 1;
   // The device as an item names it, a placed block's by the path of its
-  // instances and ":", "X1:M3", "X1/X3:M3" (voltages.py's `device`), or
+  // instances and the device, "/" between them, "X1/M3", "X1/X3/M3"
+  // (voltages.py's `device`), or
   // the class.
   string device = 2;
   string device_class = 3;
@@ -216,7 +217,7 @@ message VoltageFinding {
   // set on `supplies`): the direct level-1 instance that holds the device,
   // its declared child field name (`PoolReadings.child_fields`), its child
   // target (`PoolReadings.children`), the device path in `instance`'s own
-  // terms (e.g. "X1/X3:M3" -> "X3:M3"), and the corresponding local item
+  // terms (e.g. "X1/X3/M3" -> "X3/M3"), and the corresponding local item
   // ("<local_device>: <quantity>"). All empty for top-cell devices and
   // `supplies`.
   string instance = 27;
@@ -228,7 +229,7 @@ message VoltageFinding {
 
 // A junction that the block states its circuit may forward-bias.
 message ForwardBiasStatement {
-  // As a finding's: "M3: forward V_DB", "X1:M3: forward V_SB".
+  // As a finding's: "M3: forward V_DB", "X1/M3: forward V_SB".
   string item = 1;
   // The statement's reason.
   string why = 2;
@@ -269,7 +270,7 @@ message OwnTransientFigure {
 // terms, by the outermost module that has it, as an item names a device: a
 // net of the block's own module, a port's among them, by its name, "fn";
 // one inside a placed block that no port of it carries out by the path of
-// its instances, "X1:mid", "X1/X3:mid" (voltages.py's `placed`). With the
+// its instances, "X1/mid", "X1/X3/mid" (voltages.py's `placed`). With the
 // most that it stood beyond its rail, in volts, at the times where the
 // finding is as bad as its worst, and its voltage there, by which its test
 // holds two nodes' excursions within their tolerances.

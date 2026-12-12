@@ -1883,7 +1883,7 @@ fn stale_statements_for_findings(report: &mut SignoffReport) {
     for at in 0..taken {
         report.stated_matched_cuts.push(StatedMatchedCuts {
             path: format!("X{at}"),
-            devices: vec![format!("X{at}:M1")],
+            devices: vec![format!("X{at}/M1")],
             why: "a stale statement".into(),
             ..Default::default()
         });

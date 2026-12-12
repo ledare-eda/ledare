@@ -8,4 +8,4 @@
 # sym column sweep.py showed (README.md).
 
 name: "v"
-symmetry { groups { group: "C1/C2" not_checked: "not compared yet" } }
+symmetry { groups { group: "C1+C2" not_checked: "not compared yet" } }

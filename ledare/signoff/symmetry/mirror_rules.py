@@ -22,8 +22,8 @@ from ledare.circuit import circuit_pb2
 # them, their intents' words (ledare/circuit/match_properties.rs), with the
 # explicit proto intents that ask for them. A target lists the coupling's
 # shortfalls under `symmetry` in its `known_violations`,
-# "M1/M2: equal_coupling_per_unit", and the drops', a check of their own,
-# under `drops`, by group, "M1/M2".
+# "M1+M2: equal_coupling_per_unit", and the drops', a check of their own,
+# under `drops`, by group, "M1+M2".
 DROPS = "wiring_drop_match"
 COUPLING = "equal_coupling_per_unit"
 RULES = {
@@ -33,10 +33,10 @@ RULES = {
 
 
 def group_name(members: Iterable[str]) -> str:
-    """A matched group's name: its members joined by "/", in the order of
-    their names' letters and numbers (M9 before M10), whatever the order
-    they come in: `M6/M5` is `M5/M6`."""
-    return "/".join(sorted(members, key=_natural))
+    """A matched group's name, as a reference names a group: its members
+    joined by "+", in the order of their names' letters and numbers (M9
+    before M10), whatever the order they come in: `M6+M5` is `M5+M6`."""
+    return "+".join(sorted(members, key=_natural))
 
 
 def _natural(name: str) -> list[tuple[int, str]]:

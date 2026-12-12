@@ -174,7 +174,7 @@ pub struct Unnamed {
 }
 
 /// What holds a cut that the rows drew by its size: its device, as its
-/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's,
+/// cell names it, "" of a dummy's region, "X1/MD3" of a placed block's,
 /// its unprefixed device name in its own cell (`local_device`), and its
 /// terminal (cell.proto's `SizedCut`).
 #[derive(Clone, Debug, PartialEq, Eq)]

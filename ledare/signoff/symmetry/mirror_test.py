@@ -86,7 +86,7 @@ def _judged(
     block's test runs it (processes.py), by what the target lists: under
     `drops`, each group by its name with why, and the drops' opt-out,
     `no_drops`, where it is given; under `symmetry`, each group's rule,
-    "M1/M2: equal_coupling_per_unit", and any mirrored parasitic, "capacitance
+    "M1+M2: equal_coupling_per_unit", and any mirrored parasitic, "capacitance
     between o1 and vss", with why."""
     directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
     path = directory / "symmetry_report.binpb"
@@ -990,8 +990,8 @@ def _rule(group: group_comparisons.Group, rule: str) -> group_comparisons.Rule:
 
 # The banks' groups of all their members, of `_bank`'s default multipliers
 # and of the mirror bank's.
-_BANK = "M0/M1/M2/M3"
-_BANK5 = "M0/M1/M2/M3/M4"
+_BANK = "M0+M1+M2+M3"
+_BANK5 = "M0+M1+M2+M3+M4"
 
 
 def _grouped(
@@ -1204,7 +1204,7 @@ class GroupDropsTest(unittest.TestCase):
                 intent.mirror_parasitics.capacitance = False
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
         found = _groups(spice, block)
-        coupling = _rule(found["M1/M2"], mirror_rules.COUPLING)
+        coupling = _rule(found["M1+M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 0)
         self.assertTrue(coupling.shortfalls)
         self.assertFalse(
@@ -1217,7 +1217,7 @@ class GroupDropsTest(unittest.TestCase):
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.exclude_capacitances.add(a="o2", b="ibias")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
-        coupling = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
+        coupling = _rule(_groups(spice, block)["M1+M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 1)  # vss remains covered by mirror equality.
         self.assertEqual(len(coupling.comparisons), 1)
         self.assertTrue(coupling.shortfalls)
@@ -1227,7 +1227,7 @@ class GroupDropsTest(unittest.TestCase):
         block.module.netlist.intents.extend(
             ParasiticSymmetry(nets=("ibias",), resistance=False).expand()
         )
-        restored = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
+        restored = _rule(_groups(spice, block)["M1+M2"], mirror_rules.COUPLING)
         self.assertEqual(restored.covered, 2)
         self.assertEqual(restored.shortfalls, [])
         self.assertTrue(_compared(spice, block.package).mismatches)
@@ -1238,7 +1238,7 @@ class GroupDropsTest(unittest.TestCase):
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.nets.append("vss")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
-        coupling = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
+        coupling = _rule(_groups(spice, block)["M1+M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 1)
         self.assertEqual(len(coupling.comparisons), 1)
         self.assertTrue(coupling.shortfalls)
@@ -1340,7 +1340,7 @@ class GroupCouplingTest(unittest.TestCase):
             block = _bank(self.pdk, symmetric=symmetric)
             spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
             found = _groups(spice, block, operating)
-            bank, pair = found[_BANK], found["M1/M2"]
+            bank, pair = found[_BANK], found["M1+M2"]
             drops = _rule(bank, mirror_rules.DROPS).comparisons
             self.assertEqual(
                 sum(1 for c in drops if {c.member, c.other} == {"M1", "M2"}), 2
@@ -1366,7 +1366,7 @@ class GroupCouplingTest(unittest.TestCase):
             gate_ff = [c * n for c, n in zip(per_finger, fingers)]
             spice = _bank_netlist(block, [10] * 5, gate_ff)
             found = _groups(spice, block, operating)
-            bank, pair = found[_BANK5], found["M1/M2"]
+            bank, pair = found[_BANK5], found["M1+M2"]
             shortfalls = _rule(bank, mirror_rules.COUPLING).shortfalls
             self.assertEqual(
                 [(c.member, c.other) for c in shortfalls],
@@ -1508,13 +1508,13 @@ class GroupsTest(unittest.TestCase):
         spice.device("M1", "m", "g", "vss", "vss")
         spice.device("M2", "m", "g", "vss", "vss")
         found = _groups(spice.text(), block)
-        transistors, resistors = found["M1/M2"], found["R1/R2"]
-        self.assertEqual(resistors.group, "R1/R2")
+        transistors, resistors = found["M1+M2"], found["R1+R2"]
+        self.assertEqual(resistors.group, "R1+R2")
         self.assertEqual(resistors.not_checked, "")
         self.assertEqual(
             _rule(resistors, mirror_rules.DROPS).not_checked, mirror.NO_SPEC
         )
-        self.assertEqual(transistors.group, "M1/M2")
+        self.assertEqual(transistors.group, "M1+M2")
         self.assertIn("M1 and M2 are in parallel", transistors.not_checked)
 
 
@@ -1948,7 +1948,7 @@ class GroupReportTest(unittest.TestCase):
             self.operating,
             spec_class=_BiasedSpec,
         )
-        judged = _judged(report, {"M2/M1": "the output is far from the pin"})
+        judged = _judged(report, {"M2+M1": "the output is far from the pin"})
         self.assertEqual(judged.problems, [])
         report = judged.report
         self.assertFalse(report.symmetric)
@@ -1956,7 +1956,7 @@ class GroupReportTest(unittest.TestCase):
         (rule,) = group.rules
         self.assertEqual(
             (group.group, group.level, rule.rule),
-            ("M1/M2", "moderate", "wiring_drop_match"),
+            ("M1+M2", "moderate", "wiring_drop_match"),
         )
         self.assertEqual((rule.compared, len(rule.shortfalls)), (2, 1))
         self.assertEqual(rule.known, "the output is far from the pin")
@@ -1970,7 +1970,7 @@ class GroupReportTest(unittest.TestCase):
                 "compare",
                 f"Matched groups of {name} on gf180mcuD: 1 of the 1 compared fall "
                 "short of their declared electrical intents",
-                "  M1/M2 (moderate):",
+                "  M1+M2 (moderate):",
                 "    wiring_drop_match: falls short in 1 of 2 comparisons; the worst, M1 "
                 "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
                 "10 uA per finger, two units at least 5 mV apart at one sigma (95 %); "
@@ -2006,7 +2006,7 @@ class GroupReportTest(unittest.TestCase):
             r"^    equal_coupling_per_unit: met in 4 comparisons; the nearest its limit, "
             r"M\d's drain .* fF apart \(limit .* fF\); 2 more left to the pairs$",
         )
-        at = lines.index("  M1/M2 (precise):")
+        at = lines.index("  M1+M2 (precise):")
         pair_drops, pair_coupling = lines[at + 1], lines[at + 2]
         self.assertRegex(
             pair_drops,
@@ -2058,31 +2058,31 @@ class GroupReportTest(unittest.TestCase):
         ) -> list[str]:
             return _judged(report, drops, rules, no_drops).problems
 
-        self.assertEqual(problems(report, {"M1/M2": ""}), [])
+        self.assertEqual(problems(report, {"M1+M2": ""}), [])
         # The item as known_violations takes it, the group, which an author
         # copies.
         self.assertEqual(
             problems(report),
             [
-                "M1/M2 falls short of the same drops, which known_violations "
+                "M1+M2 falls short of the same drops, which known_violations "
                 "doesn't list for drops on gf180mcuD"
             ],
         )
         self.assertEqual(
             problems(
                 report,
-                {"M1/M2": "", "M1/M3": ""},
+                {"M1+M2": "", "M1+M3": ""},
                 {
-                    ("M1/M2", "equal_coupling_per_unit"): "",
-                    ("M1/M2", "wiring_drop_match"): "",
+                    ("M1+M2", "equal_coupling_per_unit"): "",
+                    ("M1+M2", "wiring_drop_match"): "",
                 },
             ),
             [
-                "known_violations lists M1/M2: equal_coupling_per_unit for symmetry, which "
-                "isn't checked: M1/M2's intents don't ask for it",
-                "known_violations lists M1/M2: wiring_drop_match for symmetry, but the "
-                "drops are a check of their own: list M1/M2 under drops",
-                "known_violations lists M1/M3 for drops, but it is no matched group "
+                "known_violations lists M1+M2: equal_coupling_per_unit for symmetry, which "
+                "isn't checked: M1+M2's intents don't ask for it",
+                "known_violations lists M1+M2: wiring_drop_match for symmetry, but the "
+                "drops are a check of their own: list M1+M2 under drops",
+                "known_violations lists M1+M3 for drops, but it is no matched group "
                 f"of {self.block.name}",
             ],
         )
@@ -2099,9 +2099,9 @@ class GroupReportTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            problems(alike, {"M1/M2": ""}),
+            problems(alike, {"M1+M2": ""}),
             [
-                "known_violations lists M1/M2 for drops, whose drops are within "
+                "known_violations lists M1+M2 for drops, whose drops are within "
                 "their limit: remove it from the list"
             ],
         )
@@ -2117,16 +2117,16 @@ class GroupReportTest(unittest.TestCase):
 
         (problem,) = problems(off)
         self.assertIn(
-            "M1/M2 isn't checked for the same drops, which known_violations "
+            "M1+M2 isn't checked for the same drops, which known_violations "
             "doesn't list for drops on gf180mcuD",
             problem,
         )
         self.assertIn("they are off", problem)
-        self.assertEqual(problems(off, {"M2/M1": "off at the typical state"}), [])
+        self.assertEqual(problems(off, {"M2+M1": "off at the typical state"}), [])
         self.assertEqual(
-            problems(report, {"M1/M2": "", "X1:M4/M3": ""}),
+            problems(report, {"M1+M2": "", "X1/M4+M3": ""}),
             [
-                "known_violations lists X1:M3/M4 for drops, a group of a placed "
+                "known_violations lists X1/M3+M4 for drops, a group of a placed "
                 "block, whose own block's symmetry test compares its drops"
             ],
         )
@@ -2139,15 +2139,15 @@ class GroupReportTest(unittest.TestCase):
                 f"declares {_TYPICAL}, at which the check takes the drops: remove "
                 "it from the target's exceptions file, or, where the file's other "
                 "targets keep it, narrow its entry's `target` to them",
-                "M1/M2 falls short of the same drops, which known_violations "
+                "M1+M2 falls short of the same drops, which known_violations "
                 "doesn't list for drops on gf180mcuD",
             ],
         )
         # A geometric rule is the matching test's.
         self.assertEqual(
-            problems(report, {"M1/M2": ""}, {("M2/M1", "end_dummies"): ""}),
+            problems(report, {"M1+M2": ""}, {("M2+M1", "end_dummies"): ""}),
             [
-                "known_violations lists M1/M2: end_dummies for symmetry, but end_dummies is "
+                "known_violations lists M1+M2: end_dummies for symmetry, but end_dummies is "
                 "a geometric rule, which the matching test measures: list it under "
                 "matching"
             ],
@@ -2175,7 +2175,7 @@ class GroupReportTest(unittest.TestCase):
             _judged(clocked).problems,
             [
                 "the block's spec declares no DC state (no_operating_point='it is "
-                "clocked'), so the drops of M1/M2 have nothing to read: its target "
+                "clocked'), so the drops of M1+M2 have nothing to read: its target "
                 "says so, with why, in its exceptions file: unchecked { check: "
                 '"drops" target: "<target>" why: "<why>" }'
             ],
@@ -2187,14 +2187,14 @@ class GroupReportTest(unittest.TestCase):
             opted.summary[1:],
             [
                 f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
-                "  M1/M2 (moderate):",
+                "  M1+M2 (moderate):",
                 "    wiring_drop_match: unchecked: a clocked mirror",
             ],
         )
         self.assertEqual(
-            _judged(report(_ClockedSpec), {"M1/M2": "x"}, no_drops="y").problems,
+            _judged(report(_ClockedSpec), {"M1+M2": "x"}, no_drops="y").problems,
             [
-                "known_violations lists M1/M2 for drops, but unchecked says that "
+                "known_violations lists M1+M2 for drops, but unchecked says that "
                 "the drops have nothing to read"
             ],
         )
@@ -2202,7 +2202,7 @@ class GroupReportTest(unittest.TestCase):
         self.assertTrue(
             problem.startswith(
                 "the block has no spec, which would declare its DC states, so the "
-                "drops of M1/M2 have nothing to read"
+                "drops of M1+M2 have nothing to read"
             ),
             problem,
         )
@@ -2223,7 +2223,7 @@ class GroupReportTest(unittest.TestCase):
     def test_a_group_s_name(self) -> None:
         """A group is named by its members in their order, M9 before M10,
         as a target lists it in any order of them."""
-        self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
+        self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2+M9+M10")
 
 
 class SymmetryProgramTest(unittest.TestCase):
@@ -2234,7 +2234,7 @@ class SymmetryProgramTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_testing.load("gf180mcuD")
         self.bank = _bank(self.pdk)
-        # Every member at 10 uA a finger: the bank's drops and M1/M2's ask
+        # Every member at 10 uA a finger: the bank's drops and M1+M2's ask
         # for the same unit's spread at the same current, twice.
         self.spice = _bank_netlist(self.bank, [10] * 4, [0, 1.0, 1.0, 2.0])
         self.asked: list[float] = []

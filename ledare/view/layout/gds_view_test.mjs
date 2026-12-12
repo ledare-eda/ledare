@@ -1962,11 +1962,11 @@ test("host-driven focus API at 728px compact width handles nets, devices, instan
   assert.equal(colors.has("#facc15"), true, "focused net outlined in gold");
   assert.equal(colors.has("#93c5fd"), true, "mirror mate net outlined in blue");
 
-  // 2. Devices focus + instance path fallback (`X1:M3` -> lights up `X1`, reports `X1:M3` missing).
+  // 2. Devices focus + instance path fallback (`X1/M3` -> lights up `X1`, reports `X1/M3` missing).
   from = view.recording.calls.length;
-  res = plain(api.focus({ devices: ["M1", "X1:M3"] }));
+  res = plain(api.focus({ devices: ["M1", "X1/M3"] }));
   assert.deepEqual(res.shown.devices, ["M1", "X1"]);
-  assert.deepEqual(res.missing.devices, ["X1:M3"]);
+  assert.deepEqual(res.missing.devices, ["X1/M3"]);
   calls = since(view.recording, from);
   assert.equal(hasDimmingVeil(calls), true);
   colors = strokedColors(calls);
@@ -1976,6 +1976,18 @@ test("host-driven focus API at 728px compact width handles nets, devices, instan
     true,
     "M1 mirror mate M2 outlined in blue",
   );
+
+  // 2a. A placed block's device two levels down lights up its outermost
+  //     instance too; the former spelling, at one level down or two, names no
+  //     instance and is only missing.
+  res = plain(api.focus({ devices: ["X1/X3/M3"] }));
+  assert.deepEqual(res.shown.devices, ["X1"]);
+  assert.deepEqual(res.missing.devices, ["X1/X3/M3"]);
+  for (const former of ["X1:M3", "X1/X3:M3"]) {
+    res = plain(api.focus({ devices: ["M1", former] }));
+    assert.deepEqual(res.shown.devices, ["M1"], former);
+    assert.deepEqual(res.missing.devices, [former], former);
+  }
 
   // 2b. `layer` given with devices alone (no nets) always lands in `missing.layer`
   //     while keeping the device shown (both valid conductor layers like `m1` and unknown `m9`).

@@ -91,8 +91,8 @@ beside it, reads "custom"; ties go to the smaller preset.
 
 The checks name each rule by its intent's word, the same word that `without` and
 `electrical` take: the matching and symmetry reports, the tests' output
-(`M1/M2: end_dummies falls short`) and the sign-off table's items, and a
-target's `known_violations` items, `M1/M2: end_dummies`. Where a rule's name
+(`M1+M2: end_dummies falls short`) and the sign-off table's items, and a
+target's `known_violations` items, `M1+M2: end_dummies`. Where a rule's name
 stands in a sentence, as in a level's label, it is the word in prose, its
 underscores spaces: "minimal without same well", "precise without equal well
 edges"; `no_mim_above` reads "no MIM above" and `non_minimum_size` "non-minimum
@@ -249,7 +249,7 @@ nothing to read, and the block's target says so once, in its exceptions file:
 `unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
 whose members are off at the typical state, is listed by group under `drops` in
 its `known_violation` entries, and a shortfall of the coupling as
-`M1/M2: equal_coupling_per_unit` under `symmetry`.
+`M1+M2: equal_coupling_per_unit` under `symmetry`.
 
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
@@ -411,7 +411,7 @@ GF180MCU's 14.1.4.1 b: a stated device at its class's least length that conducts
 at a high |V_DS| is a finding of its own, `MN: aging-critical`, which a block
 lists only with a reason about the device's stability. A longer device passes.
 Either polarity may be stated; a placed block's statement is named by its path,
-`X1:MN`. `describe_intents` lists it, and `Block.aging_critical` gives the
+`X1/MN`. `describe_intents` lists it, and `Block.aging_critical` gives the
 stated devices.
 
 ## Dummy switches
@@ -532,6 +532,10 @@ structural: M1/M2: symmetry (from Symmetric)
 geometric: M1/M2: common_centroid (from precise_match)
 electrical: M1/M2: wiring_drop_match (from precise_match)
 ```
+
+These lines are the inventory's output, not exceptions items: an exceptions file
+names a group by its members joined by `+`, `M1+M2: common_centroid` under
+`matching` ([writing_a_block.md](writing_a_block.md#build)).
 
 The actual inventory includes every effective intent, not just these example
 lines. Equivalent intents are deduplicated with all contributing sources
