@@ -711,12 +711,16 @@ pub fn compare(
     let top = top(package)?;
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
     // The terminals on each net, the nets in the order first met: the
-    // schematic device's name and terminal, and the node.
+    // schematic device's name and terminal, and the node. A resistor's body
+    // is left out, as a MOSFET's bulk is: it touches nothing but its
+    // capacitances to the substrate, so it carries their charging current
+    // alone, and those capacitances are compared above, each of the
+    // resistor's nets' to the substrate's.
     let extracted = extracted_terminals(cards, package, cells)?;
     let mut terminals: Vec<(&str, Vec<(Named<'_>, &str)>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for (name, on_nets) in &extracted {
-        for terminal in on_nets {
+        for terminal in on_nets.iter().filter(|terminal| terminal.label != "body") {
             let k = *at.entry(terminal.net.as_str()).or_insert_with(|| {
                 terminals.push((terminal.net.as_str(), Vec::new()));
                 terminals.len() - 1

@@ -220,6 +220,101 @@ fn an_omitted_zero_capacitance_keeps_the_same_comparison_name() {
     assert_eq!((mismatch.value, mismatch.mirror_value), (0.0, 1.0));
 }
 
+/// A resistor's body, as a MOSFET's bulk, is left out of the resistances:
+/// a pair of sense resistors from the outputs to `cm`, their bodies on
+/// `vss`, which a transistor on the axis also has its source on, 100 and
+/// 120 ohms of substrate away from the two bodies (fd_ota's M15 beside its
+/// sense resistors on gf180mcuD). Each resistor's capacitance to the
+/// substrate is still compared with its image's, here 2 against 3 fF.
+#[test]
+fn a_resistor_s_body_is_left_out_of_the_resistances_and_its_capacitance_compared() {
+    let resistor = |name: &str, a: &str| Device {
+        name: name.into(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.into(),
+            b: "cm".into(),
+            body: "vss".into(),
+            cell: "rcell".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let nets = ["outp", "outn", "cm", "ct", "vb", "vss"];
+    let package = Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            ports: nets
+                .iter()
+                .map(|n| Port {
+                    name: n.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: nets.iter().map(|n| n.to_string()).collect(),
+                devices: vec![
+                    resistor("R1", "outp"),
+                    resistor("R2", "outn"),
+                    mosfet("M3", "ct", "vb", "vss"),
+                ],
+                intents: vec![
+                    intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "R1".into(),
+                        b: "R2".into(),
+                        ..Default::default()
+                    }))),
+                    intent(intent::Kind::MirrorParasitics(Box::new(MirrorParasitics {
+                        capacitance: true,
+                        resistance: true,
+                        ..Default::default()
+                    }))),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = netlist(&[
+        "XR1 outp.n1 cm.n1 vss.n1 rcell",
+        "XR2 outn.n1 cm.n2 vss.n2 rcell",
+        "XM3 ct vb vss.n3 vss nfet w=1",
+        "C1 outp vss 2f",
+        "C2 outn vss 3f",
+        "R1 outp outp.n1 10",
+        "R2 outn outn.n1 10",
+        "R3 cm cm.n1 5",
+        "R4 cm cm.n2 5",
+        "R5 vss.n3 vss.n1 100",
+        "R6 vss.n3 vss.n2 120",
+    ]);
+    let found = compare(&cards(&read), &package, &HashMap::new()).unwrap();
+    let quantities: Vec<&str> = found.comparisons.iter().map(|c| &*c.quantity).collect();
+    assert!(
+        quantities.iter().all(|q| !q.contains(".body")),
+        "{quantities:?}"
+    );
+    assert!(
+        quantities
+            .iter()
+            .all(|q| !q.starts_with("resistance on vss")),
+        "{quantities:?}"
+    );
+    let mismatched: Vec<(&str, &str)> = found
+        .mismatches
+        .iter()
+        .map(|m| (&*m.quantity, &*m.mirror))
+        .collect();
+    assert_eq!(
+        mismatched,
+        [(
+            "capacitance between outn and vss",
+            "capacitance between outp and vss"
+        )]
+    );
+}
+
 #[test]
 fn paths_that_number_differently_are_a_mismatch() {
     // A second copy of M2, its drain further along outn's network.
