@@ -701,7 +701,7 @@ pub fn cells_block(
     }
     if placed.contains("XS") && placed.contains("XU") {
         let expanded =
-            procedural_finish::intents::expand(&symmetric_intent("XS", "XU")).expect("XS/XU");
+            procedural_finish::intents::expand(&symmetric_intent("XS", "XU")).expect("XS+XU");
         netlist.add_intents(&expanded);
     }
     let all_ports = [

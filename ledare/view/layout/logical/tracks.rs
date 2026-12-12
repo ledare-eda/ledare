@@ -901,11 +901,11 @@ fn make_ir_lane_name(
         if wnets.len() == 2 && net_partner.get(&wnets[0]) == Some(&wnets[1]) {
             let (a, b) = (&wnets[0], &wnets[1]);
             if let Some(rest) = st.strip_prefix(&format!("{a}_")) {
-                format!("{a}/{b} · {rest}")
+                format!("{} · {rest}", circuit_references::group([a, b]))
             } else if let Some(rest) = st.strip_prefix(&format!("{b}_")) {
-                format!("{b}/{a} · {rest}")
+                format!("{} · {rest}", circuit_references::group([b, a]))
             } else {
-                format!("{a}/{b}")
+                circuit_references::group([a, b])
             }
         } else {
             st.replace(".shield.upper", ".sh.up")
@@ -919,7 +919,7 @@ fn make_ir_lane_name(
             .collect::<Vec<_>>()
             .join(" / ")
     } else if !wnets.is_empty() {
-        wnets.join("/")
+        circuit_references::group(&wnets)
     } else {
         "lane".to_owned()
     };
