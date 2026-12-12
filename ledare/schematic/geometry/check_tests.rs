@@ -386,13 +386,19 @@ fn enforces_net_name_form_and_pin_named_nets() {
             .any(|e| e.message.contains("not on the net") && e.message.contains("`M1.d`"))
     );
 
-    // Legacy dotted net name that is NOT exact `<Name>.<Name>` (e.g. `bus[0].tap`) IS allowed!
-    let mut s_bus = s;
-    s_bus.wires[2].net = "bus[0].tap".to_string();
-    assert!(
-        resolve(&s_bus).is_ok(),
-        "legacy dotted bus net name `bus[0].tap` must be allowed"
-    );
+    // A dotted name of no pin's form, a bus's part (`bus[0].tap`) or two
+    // dots (`a.b.c`), is refused: a net's name has a dot only as a pin's.
+    for net in ["bus[0].tap", "a.b.c"] {
+        let mut s_dotted = s.clone();
+        s_dotted.wires[2].net = net.to_string();
+        let errs = resolve(&s_dotted).unwrap_err();
+        assert!(
+            errs.iter().any(|e| e.message.contains(&format!(
+                "net `{net}` has a dot, which a net's name has only as a pin's"
+            ))),
+            "{net}: {errs:?}"
+        );
+    }
 }
 
 #[test]

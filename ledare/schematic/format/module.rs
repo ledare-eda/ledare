@@ -122,6 +122,17 @@ pub(crate) fn check_intents(
         .iter()
         .map(|part| part.name.value.as_str())
         .collect();
+    // Each part's pin with its net, the parts in `pins`' order.
+    let module_pins: Vec<(&str, &str, &str)> = present
+        .parts
+        .iter()
+        .zip(pins)
+        .flat_map(|(part, part_pins)| {
+            part_pins
+                .iter()
+                .map(move |(pin, net)| (part.name.value.as_str(), pin.as_str(), net.as_str()))
+        })
+        .collect();
     for intent in &present.intents {
         let word = word(&intent.kind);
         let (named_parts, named_nets) = named(&intent.kind);
@@ -143,12 +154,19 @@ pub(crate) fn check_intents(
             }
         }
         for name in named_nets {
-            if !connected.contains(name) {
-                failures.push(Diagnostic::new(
-                    intent.range,
-                    format!("`{word}` names `{name}`, which is no net of the module"),
-                ));
+            if connected.contains(name) {
+                continue;
             }
+            // A net is asked for by its one name: another pin on it is
+            // refused with the name to write.
+            let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
+                Some(net) => format!(
+                    "`{word}` names `{name}`, which {}",
+                    schematic_words::on_the_net(net)
+                ),
+                None => format!("`{word}` names `{name}`, which is no net of the module"),
+            };
+            failures.push(Diagnostic::new(intent.range, message));
         }
     }
     failures

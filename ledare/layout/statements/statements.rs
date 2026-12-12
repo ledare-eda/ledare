@@ -2931,11 +2931,51 @@ pub fn generated_problem(
 /// schematic hasn't is refused in these words at whichever step finds it
 /// first (decisions/routing.md, "A net that the schematic hasn't is
 /// refused in one wording, ...").
+///
+/// A net is named by its one name (decisions/schematics.md, "A net's name
+/// is an identifier or the pin that names it, ..."): another pin on it, a
+/// device's terminal or an instance's port by a pin's form (`M3.s`), is
+/// refused with the name to write, "'M3.s' is on the net 'M1.d'; write
+/// 'M1.d'".
 pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
-    if netlist(module).nets.iter().any(|n| n == net) {
+    let netlist = netlist(module);
+    if netlist.nets.iter().any(|n| n == net) {
         return None;
     }
+    if let Some(on) = pin_net(netlist, net) {
+        return Some(format!(
+            "{} is on the net {}; write {}",
+            quoted(net),
+            quoted(on),
+            quoted(on)
+        ));
+    }
     Some(format!("{name} has no net {}", quoted(net)))
+}
+
+/// The net of `netlist`'s pin that `written` names by a pin's form, a
+/// part and its pin (`circuit_references`): a device's terminal, `M3.s`,
+/// or an instance's port, `X1.out`; None where it is of no pin's form or
+/// names no pin of the module.
+fn pin_net<'a>(netlist: &'a Netlist, written: &str) -> Option<&'a str> {
+    let Ok(circuit_references::Leaf::Pin(named)) = circuit_references::Leaf::parse(written) else {
+        return None;
+    };
+    if let Some(device) = netlist.devices.iter().find(|d| d.name == named.part) {
+        return circuit::devices::terminals(device)
+            .ok()?
+            .into_iter()
+            .find(|(terminal, _)| *terminal == named.pin)
+            .map(|(_, net)| net);
+    }
+    netlist
+        .instances
+        .iter()
+        .find(|i| i.name == named.part)?
+        .connections
+        .iter()
+        .find(|c| c.port == named.pin)
+        .map(|c| c.net.as_str())
 }
 
 /// Why block `name`'s layout, whose schematic's module is `module`, can't

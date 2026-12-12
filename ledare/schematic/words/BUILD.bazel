@@ -15,8 +15,9 @@ package(
 # properties the finish reads: their tables, their constructors of the
 # declarations' messages, and the matches that give each intent and each
 # device's kind its word (proposals/done/schematic_format.md, "The words,
-# shared"). On the declarations' and the circuit's protos, and the names of
-# a matched group's properties (`match_properties`), alone.
+# shared"). On the declarations' and the circuit's protos, the names of a
+# matched group's properties (`match_properties`) and the references' syntax
+# (`circuit_references`), which reads a net named by a pin, alone.
 rust_library(
     name = "schematic_words",
     srcs = [
@@ -33,6 +34,8 @@ rust_library(
         "lib_tests.rs",
         "names.rs",
         "names_tests.rs",
+        "nets.rs",
+        "nets_tests.rs",
         "parts.rs",
         "ports.rs",
         "ports_tests.rs",
@@ -42,6 +45,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:match_properties_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
     ],

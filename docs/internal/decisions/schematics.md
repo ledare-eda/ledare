@@ -743,6 +743,41 @@ netlist's check alone (it finds the mistake after layout and in no schematic);
 refusing only what joins a node inside the device's subcircuit (it needs each
 PDK cell's inner nodes, which the grammar doesn't read).
 
+**A net's name is an identifier or the pin that names it, and a net has that one
+name wherever an author asks for it.** A net's name, as a drawing's wire or
+label or a script's net argument states it, is a letter or `_`, then letters,
+digits, `_`, `[` and `]`, or a pin's form, a part, `.` and a pin of it that is
+on the net and is the first of the net's pins in alphabetical order, by bytes
+(`wire("M1.d", ["M3.s", "M1.d"])`, the StrongARM's); a script's `no_connect()`
+meets it as it names its net, `XC.outn`. A dotted name of another pin on the
+net, of no pin on it (`a.b`) or of no pin's form (`a.b.c`, `bus[0].tap`) is
+refused (`schematic_words::dotted_net_problem`, which reads a pin's form by
+`circuit_references`), once the module's pins are on their nets, as a name
+connects the pins that state it and is then held to them: a drawing at the
+wire's or the label's statement, a script at the first pin on the net in the
+order of the text. Where a net is asked for, another pin on it, a device's
+terminal or an instance's port by a pin's form, is refused with the name to
+write: a script's and a drawing's intents, "`sensitive` names `M3.s`, which is
+on the net `M1.d`; write `M1.d`" (`schematic_words::pin_on_net`, `on_the_net`),
+and every step of a layout that refuses a net through `statements::net_problem`,
+"'M3.s' is on the net 'M1.d'; write 'M1.d'" (routing.md, "A net that the
+schematic hasn't is refused in one wording, ..."). A dot means "terminal of"
+(proposals/names_and_terminals.md, "References"), and one net named two ways
+would be two texts where a search, a sign-off item's comparison of strings or a
+reader of a pin's form as a terminal meets one of them. It is a rule of what an
+author writes, not of the circuit: validation, the circuit's messages and
+Ledare's own modules, whose dotted nets no author writes (an extracted block's
+flat `XX1.mid`, the metered testbench's), are as they were, as is Python's
+`Netlist`, which builds testbenches and fixtures. A net named by a pin is
+renamed when an edit gives it an earlier pin, as before; a name of its own is
+the remedy. *Rejected:* one name per file (a file could say `M3.s` where the
+reports say `M1.d`, and a search for the net would miss half of it); the rule in
+validation (it would refuse Ledare's own modules' dotted nets, and a circuit
+holds no place to stand an error at); a check of a name at its call (its pins
+aren't known until the module's are on their nets); any dotted name taken (a
+probe of `M1.d` is to read the terminal, which a net of that name of another pin
+would contradict).
+
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
 blocks' parameter types (a buffer's `first` and `second` are

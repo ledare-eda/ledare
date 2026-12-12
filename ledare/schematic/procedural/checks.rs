@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use circuit_references::pin;
 use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
 use procedural_host::{Diagnostic, Place, nearest};
 use schematic_geometry::symbol_proto::Symbol;
@@ -150,7 +151,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
                 .iter()
                 .filter(|pin| !std::ptr::eq(*pin, open))
                 .collect();
-            let stated = if *net == format!("{}.{}", open.part.name, open.pin) {
+            let stated = if *net == pin(&open.part.name, open.pin) {
                 "no_connect()".to_string()
             } else {
                 format!("no_connect({net:?})")
@@ -243,6 +244,20 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             fail(place, format!("{described} {why}; rename it"));
         }
     }
+    // A net's name of a dot is a pin's, the first of the net's pins in
+    // alphabetical order, as a drawing's is (decisions/schematics.md, "A
+    // net's name is an identifier or the pin that names it, ..."), where the
+    // text first states the net. A port's name has no dot.
+    for (net, pins) in &nets {
+        let on = pins.iter().map(|on| (on.part.name.as_str(), on.pin));
+        if let Some(problem) = schematic_words::dotted_net_problem(net, on) {
+            let first = pins
+                .iter()
+                .min_by_key(|pin| pin.part.place.call.start)
+                .expect("a net is on a pin");
+            fail(&first.part.place, problem);
+        }
+    }
     let parts_stated: Vec<(&Place, &str, String)> = recorder
         .parts
         .iter()
@@ -282,6 +297,13 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
         .copied()
         .chain(port_names.iter().copied())
         .collect();
+    let module_pins: Vec<(&str, &str, &str)> = nets
+        .iter()
+        .flat_map(|(net, pins)| {
+            pins.iter()
+                .map(move |on| (on.part.name.as_str(), on.pin, *net))
+        })
+        .collect();
     for intent in &recorder.intents {
         let word = intent.word;
         let (named_parts, named_nets) = named(&intent.intent);
@@ -294,12 +316,19 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             }
         }
         for name in named_nets {
-            if !module_nets.contains(name) {
-                fail(
-                    &intent.place,
-                    format!("`{word}` names `{name}`, which is no net of the module"),
-                );
+            if module_nets.contains(name) {
+                continue;
             }
+            // A net is asked for by its one name: another pin on it is
+            // refused with the name to write.
+            let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
+                Some(net) => format!(
+                    "`{word}` names `{name}`, which {}",
+                    schematic_words::on_the_net(net)
+                ),
+                None => format!("`{word}` names `{name}`, which is no net of the module"),
+            };
+            fail(&intent.place, message);
         }
     }
     let built_symbol = match &recorder.ports {

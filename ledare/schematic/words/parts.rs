@@ -23,7 +23,7 @@ pub fn pin(pin: &str, net: Net) -> proto::Pin {
 pub fn open_pin(part: &Name, pin: &str, net: Option<Net>) -> proto::Pin {
     let net = match net {
         Some(net) => net.into(),
-        None => format!("{}.{pin}", part.as_str()),
+        None => circuit_references::pin(part.as_str(), pin),
     };
     proto::Pin {
         pin: pin.to_string(),

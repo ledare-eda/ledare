@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use schematic_words::{Name, Net, extracted_device_name};
+use schematic_words::{Name, Net, dotted_net_problem, extracted_device_name};
 use symbol_rust_proto::ledare::schematic as symbol_proto;
 
 use crate::coords::{Direction, GridBox, GridPoint, Transform, Turn};
@@ -136,16 +136,6 @@ fn register_symbol(
     } else {
         used_symbols.insert(id.to_string(), sym.clone());
     }
-}
-
-/// Whether `net_name` has the exact two-identifier pin form `<Name>.<Name>`
-/// (e.g. `M1.d`), as opposed to legacy dotted bus/hierarchical net names such
-/// as `bus[0].tap` or `a.b.c`.
-fn is_pin_form_net_name(net_name: &str) -> bool {
-    let Some((part, pin)) = net_name.split_once('.') else {
-        return false;
-    };
-    Name::part(part).is_ok() && Name::port(pin).is_ok()
 }
 
 /// Borrowed electrical part description shared between connectivity-only
@@ -543,49 +533,16 @@ fn resolve_statements(
             pin_nets.push(row);
         }
 
-        // Exact `<Name>.<Name>` pin-named net form check.
+        // A net's name of a dot is a pin's: one on the net, the first of its
+        // pins in alphabetical order (`dotted_net_problem`).
         for (net_name, &(entry, src)) in &mentioned_nets {
-            if is_pin_form_net_name(net_name) {
-                let pins_on_net = net_pins_with_idx.get(net_name);
-                let first_pin = pins_on_net.and_then(|pins| {
-                    pins.iter()
-                        .map(|(part, pin, _)| format!("{part}.{pin}"))
-                        .min()
-                });
-                let named_pin_present = pins_on_net.is_some_and(|pins| {
-                    pins.iter()
-                        .any(|(part, pin, _)| format!("{part}.{pin}") == *net_name)
-                });
-                match first_pin {
-                    Some(ref first) if first == net_name => {}
-                    Some(first) if !named_pin_present => {
-                        errors.push(GeometryError::new(
-                            entry,
-                            src,
-                            format!(
-                                "net `{net_name}` uses pin-name form, but that pin is not on the net (its alphabetically first pin is `{first}`)"
-                            ),
-                        ));
-                    }
-                    Some(first) => {
-                        errors.push(GeometryError::new(
-                            entry,
-                            src,
-                            format!(
-                                "net `{net_name}` uses pin-name form, but its alphabetically first pin is `{first}`"
-                            ),
-                        ));
-                    }
-                    None => {
-                        errors.push(GeometryError::new(
-                            entry,
-                            src,
-                            format!(
-                                "net `{net_name}` uses pin-name form, but that pin is not on the net"
-                            ),
-                        ));
-                    }
-                }
+            let pins = net_pins_with_idx
+                .get(net_name)
+                .into_iter()
+                .flatten()
+                .map(|(part, pin, _)| (part.as_str(), pin.as_str()));
+            if let Some(problem) = dotted_net_problem(net_name, pins) {
+                errors.push(GeometryError::new(entry, src, problem));
             }
         }
 
