@@ -531,16 +531,30 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 /// names, its probes' voltages, by each probe as its plan spells it, of its
 /// first binding, a look's saves' voltages, by each save as the look spells
 /// it, apart from the probes, which a type is given alone
-/// (proposals/done/looks.md, step 9), and of each terminal that a look meters,
+/// (proposals/done/looks.md, step 9), of each terminal that a look meters,
 /// by its path, its meters' currents, whose sum is the current into it
-/// (step 15).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// (step 15), and of each of its readings of a voltage at a device's
+/// terminal or an instance's pin, in their order, by its path, its nodes'
+/// voltages, none of the ground, each with its weight
+/// (proposals/names_and_terminals.md, step 5).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Labels {
     nets: BTreeMap<String, String>,
     sources: BTreeMap<String, String>,
     probes: BTreeMap<String, String>,
     saves: BTreeMap<String, String>,
     meters: BTreeMap<String, Vec<String>>,
+    readings: Vec<(String, Reading)>,
+}
+
+/// A reading's nodes, each its voltage's label, none of the testbench's
+/// ground, and its weight, in their order, whose weighted sum is the
+/// reading's voltage; and the mean that it is, in words (index.proto's
+/// `Reading`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reading {
+    pub terms: Vec<(Option<String>, f64)>,
+    pub mean: String,
 }
 
 impl Labels {
@@ -570,6 +584,14 @@ impl Labels {
                 "a simulation of {} meters of a look's, bound as {}",
                 meters.len(),
                 bindings.meters.len()
+            ));
+        }
+        let readings = &simulated.simulation.readings;
+        if bindings.readings.len() != readings.len() {
+            return Err(format!(
+                "a simulation of {} readings, bound as {}",
+                readings.len(),
+                bindings.readings.len()
             ));
         }
         let mut found = Labels::default();
@@ -618,7 +640,53 @@ impl Labels {
                 .collect::<Result<Vec<_>, _>>()?;
             found.meters.insert(terminal.clone(), labels);
         }
+        for (path, bound) in readings.iter().zip(&bindings.readings) {
+            if bound.terms.is_empty() {
+                return Err(format!(
+                    "a simulation's reading of {} binds no node",
+                    ledare_literals::quoted(path)
+                ));
+            }
+            let terms = bound
+                .terms
+                .iter()
+                .map(|term| {
+                    let node = match term.node.as_option() {
+                        Some(node) => Some(label("voltage", &node.path)?),
+                        None => None,
+                    };
+                    Ok((node, term.weight))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            found.readings.push((
+                path.clone(),
+                Reading {
+                    terms,
+                    mean: bound.mean.clone(),
+                },
+            ));
+        }
         Ok(found)
+    }
+
+    /// Each of the simulation's readings, by its path, in their order.
+    pub fn readings(&self) -> &[(String, Reading)] {
+        &self.readings
+    }
+
+    /// The reading of `path`, a device's terminal or an instance's pin
+    /// whose voltage the simulation reads; or why it reads none.
+    pub fn reading(&self, path: &str) -> Result<&Reading, String> {
+        self.readings
+            .iter()
+            .find(|(found, _)| found == path)
+            .map(|(_, reading)| reading)
+            .ok_or_else(|| {
+                format!(
+                    "the simulation reads no voltage at {}",
+                    ledare_literals::quoted(path)
+                )
+            })
     }
 
     /// The labels of the currents of the meters of `terminal`, a device's
@@ -768,12 +836,39 @@ pub fn decode_analysis(
             ..Default::default()
         });
     }
-    let mut probes = Vec::with_capacity(lookup.probes.len());
+    let mut probes = Vec::with_capacity(lookup.probes.len() + labels.readings().len());
     for probe in &lookup.probes {
         probes.push(protocol::ProbedResult {
             inside: probe.inside.clone(),
             net: probe.net.clone(),
             values: MessageField::some(required(plot, labels.probe(&probe.path)?, &analysis)?),
+            ..Default::default()
+        });
+    }
+    // Each reading, of the instances and the part's pin that its path names,
+    // `inside` and `net` as a probe's, its terms each its node's vector,
+    // none of the ground, and its weight.
+    for (path, reading) in labels.readings() {
+        let reference = circuit_references::Reference::split(path);
+        let mut terms = Vec::with_capacity(reading.terms.len());
+        for (label, weight) in &reading.terms {
+            terms.push(protocol::WeightedSeries {
+                values: match label {
+                    Some(label) => MessageField::some(required(plot, label, &analysis)?),
+                    None => MessageField::none(),
+                },
+                weight: *weight,
+                ..Default::default()
+            });
+        }
+        probes.push(protocol::ProbedResult {
+            inside: reference
+                .path
+                .iter()
+                .map(|part| (*part).to_string())
+                .collect(),
+            net: reference.leaf.to_string(),
+            terms,
             ..Default::default()
         });
     }

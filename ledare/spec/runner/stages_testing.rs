@@ -173,8 +173,9 @@ pub fn unit_of(kind: &str) -> &'static str {
 /// The bindings of `simulation` of `fixture`, each name that its readers
 /// bind its own path: its testbench's own nets but its ground and its
 /// voltage sources, by their names; its probes and a look's saves, each its
-/// instances and its net, split at each `/`; and its kept devices, each one vector of its
-/// channel current.
+/// instances and its net, split at each `/`; each reading two nodes of weight
+/// 1/2, its path's net's `<pin>.0` and the ground; and its kept devices, each
+/// one vector of its channel current.
 pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) -> Bindings {
     let mut found = Bindings::default();
     let testbench = fixture.testbench.as_option().cloned().unwrap_or_default();
@@ -207,6 +208,30 @@ pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) ->
     for save in &simulation.saves {
         let path: Vec<&str> = save.split('/').collect();
         found.saves.push(bound(&path, &path));
+    }
+    // Each reading two nodes, each of weight 1/2: its path's net's node
+    // `<pin>.0`, and the testbench's ground.
+    for reading in &simulation.readings {
+        let mut path: Vec<String> = reading.split('/').map(str::to_string).collect();
+        if let Some(last) = path.last_mut() {
+            last.push_str(".0");
+        }
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        found.readings.push(index_rust_proto::ledare::sim::Reading {
+            terms: vec![
+                index_rust_proto::ledare::sim::Weighted {
+                    node: buffa::MessageField::some(bound(&path, &path)),
+                    weight: 0.5,
+                    ..Default::default()
+                },
+                index_rust_proto::ledare::sim::Weighted {
+                    weight: 0.5,
+                    ..Default::default()
+                },
+            ],
+            mean: "mean of 2 fingers".to_string(),
+            ..Default::default()
+        });
     }
     // Each meter one source, named after its terminal in the testbench.
     for terminal in &simulation.meters {

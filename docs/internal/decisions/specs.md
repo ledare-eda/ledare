@@ -3073,6 +3073,46 @@ plot, for a series that fits in a request many times over); the two runs'
 vectors named and T computed by the type (the user's decision 8 of 2026-12-10:
 the arithmetic that has to be exact is tested once, in Rust, beside the break).
 
+**A probe's result of a voltage at a terminal or a pin names the vectors of the
+nodes that it reads, each with its weight, and `Result.v` gives their weighted
+sum, in their order; no plot of the runner's own holds the mean
+(proposals/names_and_terminals.md, step 5, "How it reaches a type").** A
+simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
+voltage at a device's terminal or an instance's pin is a reading of weighted
+nodes, ...") reach a type as its probes do, and the pool gate holds each node
+that one reads and its weight as it holds a probe's (`held::meant_bindings`): a
+`ProbedResult` of the path's instances and its part's pin, `inside = ["DUT"]`
+and `net = "M1.g"`, whose `terms` each name a node's vector of the analysis's
+plot, as a `Series` does, with its weight, a node of the testbench's ground
+naming none (`WeightedSeries`, protocol.proto), and whose `values` is unset. The
+runner's decoder writes them of the index's binding (`Bindings.readings`;
+stages.rs, `Labels::readings`, `decode_analysis`), and so does the framework's
+decode extension, which calls it. `Result.v(net, inside)` of a reading's key
+gives the weighted sum (`_weighted`): each node's real and imaginary parts
+apart, times its weight, summed in the terms' order from the first term that has
+a vector, then made one complex array as a plot's parts are; so a reading of one
+node of weight 1, as every reading before layout is, is that node's vector bit
+for bit, and a reading whose nodes are all on the ground is zeros, as the
+ground's net is. A type's code is as it was: it binds a `ledare.Probe`, plans
+the role's path among its probes, and reads
+`result.v(probe.net, inside=probe.inside)`; its program carries each probe whose
+fixture's view marks it a reading (`FixtureView.Probe.reading`, which the
+runner's planning sets) among the simulation's readings (protocol.py,
+`simulation_proto`), so that what the type planned crosses to the compile
+program unchanged but for the list it is in. *Rejected:* a plot of the runner's
+own that holds the mean as a vector of its own, apart from the solver's, whose
+vectors' names stay the lowered deck's alone (netlists_and_simulation.md, "A
+vector is identified by its plot's role, its quantity and its path; ..."): a
+result names one plot, so every plot of a call that reads a terminal would be
+copied whole beside its mean, into a directory that every reader of a result
+finds, a type's program's results' directories, an in-process caller's plots in
+memory, the views and a look's tables, each a reader of plots of a second kind;
+and the views, which read the solvers' plots, would show the mean apart from the
+nodes that make it. The weighted form keeps the plots as the solvers wrote them,
+adds one field to the protocol, and lets each reader that needs the mean, the
+framework, a look's tables and the views, take it of the vectors that it reads
+already.
+
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the
 quantity library and its own extension of the plots' reader, anyone may declare

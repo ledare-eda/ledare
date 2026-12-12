@@ -993,6 +993,97 @@ fn meant_bindings(
             meant(what, bound, &read, "voltage")?;
         }
     }
+    // Its readings of a voltage at a device's terminal or an instance's
+    // pin (proposals/names_and_terminals.md, step 5): each walked by the
+    // reading's walk, a terminal by its units and a pin by step 4's record
+    // of its points' weights, whichever side of a diode it names, and each
+    // node that it reads held as a probe's is, with its weight, a node of the
+    // testbench's ground bound to none.
+    if simulation.readings.len() != bindings.readings.len() {
+        return Err(format!(
+            "{at}: it reads {} voltages at terminals or pins, bound as {}",
+            simulation.readings.len(),
+            bindings.readings.len()
+        ));
+    }
+    for (path, bound) in simulation.readings.iter().zip(&bindings.readings) {
+        let what = format!("reading {path:?}");
+        let testbench = fixture
+            .testbench
+            .as_option()
+            .ok_or_else(|| format!("{at}: its fixture has no testbench"))?;
+        let walked = sim_compile_reading::reading_with(
+            testbench,
+            |module| {
+                (fixture.annotated.iter())
+                    .find(|own| own.module == module)
+                    .and_then(sim_compile_reading::Records::of)
+            },
+            path,
+            |_| Ok(None),
+        )
+        .map_err(|why| format!("{at}: {why}"))?;
+        if walked.terms.len() != bound.terms.len() {
+            return Err(format!(
+                "{at}: its {what} reads {} nodes, bound as {}",
+                walked.terms.len(),
+                bound.terms.len()
+            ));
+        }
+        for (term, weighted) in walked.terms.iter().zip(&bound.terms) {
+            if term.weight.to_bits() != weighted.weight.to_bits() {
+                return Err(format!(
+                    "{at}: its {what} weighs a node {}, where its walk weighs it {}",
+                    weighted.weight, term.weight
+                ));
+            }
+            match (&term.node, weighted.node.as_option()) {
+                (None, None) => {}
+                (Some(node), Some(found)) => {
+                    let read = match node.path() {
+                        Some(probe) => {
+                            let resolved = sim_names::probed(testbench, &probe)
+                                .map_err(|why| refused(&what, &found.name, why))?;
+                            let instances: Vec<String> = resolved
+                                .steps
+                                .iter()
+                                .map(|step| step.instance.clone())
+                                .collect();
+                            within(&instances, &resolved.node)
+                        }
+                        None => format!("v({})", node.node),
+                    };
+                    // Of a simulation that meters a look's terminals, a node
+                    // that a meter carries up is the testbench's net, as a
+                    // probe's.
+                    if !simulation.meters.is_empty()
+                        && names
+                            .deck
+                            .vector(&cells, ResolvedRole::Capture, &read)
+                            .is_err()
+                        && let [net] = found.path.as_slice()
+                    {
+                        meant(&what, found, &format!("v({net})"), "voltage")?;
+                        continue;
+                    }
+                    meant(&what, found, &read, "voltage")?;
+                }
+                (None, Some(found)) => {
+                    return Err(refused(
+                        &what,
+                        &found.name,
+                        "it binds a node where its walk reads the testbench's ground".to_string(),
+                    ));
+                }
+                (Some(node), None) => {
+                    return Err(format!(
+                        "{at}: its {what} binds no node where its walk reads {}",
+                        node.path().unwrap_or_else(|| node.node.clone())
+                    ));
+                }
+            }
+        }
+    }
     // A look's meters, each source the testbench's own (step 15).
     if simulation.meters.len() != bindings.meters.len() {
         return Err(format!(
