@@ -8139,9 +8139,13 @@ node, so the tab reads each curve that it draws of its own binding
 2 fingers", an option the mean that every binding says, and the caption
 (`curveWords`, `described`) what each curve drawn is, the chosen condition's,
 solid, the other check's at it, dashed, and the line's other conditions', faint,
-each of its own stage's and condition's binding, in one description where every
-curve's words are alike, else in a description of each set of curves alike,
-named by their condition and stage as the legend names them, and one caption
+each of its own stage's and condition's binding, of the one list of curves that
+the panels draw and the legend names (`figures`), so that a curve that no panel
+draws, of a condition whose curves the page's budget trimmed or of an analysis
+of the other stage that saves none of the figure's parts, is neither described
+nor named, in one description where every curve's words are alike, else in a
+description of each set of curves alike, named by their condition and stage as
+the legend names them, the faint ones in the legend's words, and one caption
 under the figures where every analysis's descriptions are alike, else each
 analysis's under its own figure; each description chosen by the binding whatever
 its mean's words, which are empty of one node before layout, that the view
@@ -8168,34 +8172,37 @@ caption of the first binding that the tab finds (it said that a reading on the
 ground alone in one measurement is a constant 0 V under another's curve, which a
 saved node moves), or of the chosen stage's alone (it said that `DUT/X1.r`, on
 the ground alone before layout, is a constant 0 V beside the dashed curve after
-layout, half a saved node); opening on the first of the grouped choices (a
-reading that a type appends after `v(out)` would open in its place); a reading
-that no role names among the saved vectors, by its key (the solver saved none of
-it, and its key, `mean:v(DUT/M1.g)`, is the page's own). By default a page keeps
-saved curves only of calls whose type draws no figure (or a figure with no
-panels); `--saved-curves` (and a verification view target's `saved_curves`
-output group) keeps both. Where a call has a figure and its saved analyses were
-omitted on purpose (recorded per call in `cv.om`, distinct from calls that saved
-no vectors and from conditions dropped by `curves::BUDGET`), the "Figure | Saved
-vectors" switch stays and choosing "Saved vectors" shows one short sentence
-saying that the saved vectors were omitted to keep the page small and that the
-page can be built with them, with no command, target label or flag name (the
-program cannot reliably know how it was run); calls that saved no vectors get
-neither switch nor note. The former byte limit (`html::size_target`) counted the
-script and styles, so growth of the script removed saved curves silently without
-letting a reader know they existed. _Rejected:_ a larger size limit (still drops
-curves silently as the script or a block grows); a limit that does not count the
-script (still a silent cutoff between blocks); always carrying both (inflates
-every default page with raw vectors rarely needed beside the type's figure). A
-check's saved curves and its types' figures keep every condition's so long as
-what the page embeds for the check (figures, favoured per-member samples,
-operating points, and embedded saved curves plus the small `cv.om` omission
-record) stays at or below 2 MB (`curves::BUDGET`), keeping default pages to a
-few megabytes instead of tens or hundreds on long-transient blocks (the Miller
-OTA's 45 conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB).
-Calls whose saved vectors the page omits (those with a non-panel-less figure
-when `--saved-curves` is not given) cost the budget only what the page embeds
-for them — their figure, their share of the operating points, and their `cv.om`
+layout, half a saved node); a description of each analysis that holds the
+reading (it described a dashed transient that an AC figure doesn't draw, and
+named the line's other conditions under a legend of the conditions whose curves
+the page keeps); opening on the first of the grouped choices (a reading that a
+type appends after `v(out)` would open in its place); a reading that no role
+names among the saved vectors, by its key (the solver saved none of it, and its
+key, `mean:v(DUT/M1.g)`, is the page's own). By default a page keeps saved
+curves only of calls whose type draws no figure (or a figure with no panels);
+`--saved-curves` (and a verification view target's `saved_curves` output group)
+keeps both. Where a call has a figure and its saved analyses were omitted on
+purpose (recorded per call in `cv.om`, distinct from calls that saved no vectors
+and from conditions dropped by `curves::BUDGET`), the "Figure | Saved vectors"
+switch stays and choosing "Saved vectors" shows one short sentence saying that
+the saved vectors were omitted to keep the page small and that the page can be
+built with them, with no command, target label or flag name (the program cannot
+reliably know how it was run); calls that saved no vectors get neither switch
+nor note. The former byte limit (`html::size_target`) counted the script and
+styles, so growth of the script removed saved curves silently without letting a
+reader know they existed. _Rejected:_ a larger size limit (still drops curves
+silently as the script or a block grows); a limit that does not count the script
+(still a silent cutoff between blocks); always carrying both (inflates every
+default page with raw vectors rarely needed beside the type's figure). A check's
+saved curves and its types' figures keep every condition's so long as what the
+page embeds for the check (figures, favoured per-member samples, operating
+points, and embedded saved curves plus the small `cv.om` omission record) stays
+at or below 2 MB (`curves::BUDGET`), keeping default pages to a few megabytes
+instead of tens or hundreds on long-transient blocks (the Miller OTA's 45
+conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB). Calls whose
+saved vectors the page omits (those with a non-panel-less figure when
+`--saved-curves` is not given) cost the budget only what the page embeds for
+them — their figure, their share of the operating points, and their `cv.om`
 omission record — and check only the `.raw` plot headers without decoding or
 thinning dropped vectors; with `--saved-curves`, saved vectors are embedded and
 charged against `curves::BUDGET` at their embedded JSON/base64 byte size

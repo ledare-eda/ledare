@@ -1236,10 +1236,6 @@ function curvesTab(row, pick) {
     const x = axisOf(stage, analysis.x);
     return { x, y: valuesOf(series, x.length), unit: series[1] };
   };
-  let drawnPanels = false;
-  let drawnDashed = false;
-  let drawnFaint = false;
-  let anyMissingFaint = false;
   // The parts that an analysis's curve is drawn in, each with its words.
   const partsOf = (analysis) =>
     analysis.k === "ac"
@@ -1257,70 +1253,92 @@ function curvesTab(row, pick) {
     partsOf(analysis).every(([part]) =>
       analysis.s.some((s) => s[0] === chosen && s[2] === part),
     );
-  // What each curve that an analysis's figure draws of the chosen vector
-  // is, by its own binding (`bindingIn`, `curveWords`), in sentences: the
-  // chosen condition's, solid, the other check's at it, dashed, and the
-  // line's other conditions', faint, each of its own stage's and
-  // condition's analysis, as a reading's binding can differ between the
-  // stages, before layout on the ground alone and after it half a saved
-  // node. Of curves whose words are alike, the words alone; else each set
-  // of curves alike named as the legend names them, by their condition and
-  // stage, before its words.
-  const described = (measure, index) => {
-    const curves = [];
-    const add = (stage, condition, style) => {
-      const found = callCurves(stage, row.test, condition, measure);
-      const analysis = found && found.a[index];
-      if (analysis && analysis.s.some((s) => s[0] === chosen))
+  // The curves that each analysis's figure draws of the chosen vector, in
+  // each of its panels' parts: the chosen condition's, solid; the other
+  // check's at it, dashed; and the line's other conditions', faint; each
+  // with the words of its own stage's and condition's binding (`bindingIn`,
+  // `curveWords`), as a reading's binding can differ between the stages,
+  // before layout on the ground alone and after it half a saved node. A
+  // curve that no panel draws, as of a condition whose curves the page's
+  // budget trimmed, or of an analysis of the other stage that saves none of
+  // these parts, is left out: the panels, the caption and the legend are all
+  // of these curves.
+  const figures = shown
+    .filter(({ analysis }) => saves(analysis))
+    .map((entry) => {
+      const { measure, analysis, index } = entry;
+      const parts = partsOf(analysis);
+      const curves = [];
+      const add = (stage, condition, style) => {
+        const panels = parts.map(([part]) =>
+          curveAt(stage, condition, measure, index, chosen, part),
+        );
+        if (!panels.some(Boolean)) return;
+        const found = callCurves(stage, row.test, condition, measure);
         curves.push({
-          words: curveWords(bindingIn(analysis, chosen)),
-          name: conditionName(row.test, condition) + ", " + STAGES[stage],
           style,
+          panels,
+          words: curveWords(bindingIn(found.a[index], chosen)),
+          name: conditionName(row.test, condition) + ", " + STAGES[stage],
         });
-    };
-    add(R.stage, pick, "solid");
-    if (theirs) add(theirs, pick, "dashed");
-    for (let i = 0; i < n; i++) if (i !== pick) add(R.stage, i, "faint");
+      };
+      add(R.stage, pick, "solid");
+      if (theirs) add(theirs, pick, "dashed");
+      for (let i = 0; i < n; i++) if (i !== pick) add(R.stage, i, "faint");
+      return { entry, parts, curves };
+    });
+  const styled = (curves, style) => curves.filter((c) => c.style === style);
+  const drawnDashed = figures.some(
+    ({ curves }) => styled(curves, "dashed").length,
+  );
+  const drawnFaint = figures.some(
+    ({ curves }) => styled(curves, "faint").length,
+  );
+  // The faint curves as the legend names them: of fewer than the line's
+  // other conditions in a panel, as where the page's budget trimmed some,
+  // those whose curves the page keeps.
+  const faintWords = figures.some(({ parts, curves }) =>
+    parts.some(
+      (_, k) =>
+        styled(curves, "faint").filter((c) => c.panels[k]).length < n - 1,
+    ),
+  )
+    ? "the conditions whose curves the page keeps"
+    : "the line's other conditions";
+  // What a figure's curves are, in sentences: of curves whose words are
+  // alike, the words alone; else each set of curves alike named as the
+  // legend names them, by their condition and stage, before its words.
+  const described = (curves) => {
     const alike = [];
     for (const { words } of curves)
       if (alike.indexOf(words) < 0) alike.push(words);
     if (alike.length === 1) return [alike[0], NOT_SHOWN_YET];
-    const faint = curves.filter(({ style }) => style === "faint");
+    const faint = styled(curves, "faint");
     const sentences = alike.map((words) => {
       const named = curves.filter((curve) => curve.words === words);
-      const faintNamed = named.filter(({ style }) => style === "faint");
+      const faintNamed = styled(named, "faint");
       const names = named
         .filter(({ style }) => style !== "faint")
         .map(({ name, style }) => name + ", " + style);
       // Every faint curve, as the legend names them; else each by its own.
       if (faintNamed.length && faintNamed.length === faint.length)
-        names.push(
-          (faint.length < n - 1
-            ? "the conditions whose curves the page keeps"
-            : "the line's other conditions") +
-            ", " +
-            STAGES[R.stage] +
-            ", faint",
-        );
+        names.push(faintWords + ", " + STAGES[R.stage] + ", faint");
       else for (const { name } of faintNamed) names.push(name + ", faint");
       return names.join("; ") + ": " + words;
     });
     return sentences.concat([NOT_SHOWN_YET]);
   };
-  // One caption under the figures where every analysis's sentences are
-  // alike, else each analysis's under its own figure, as two measurements
-  // of a line can bind one path apart, one on the testbench's ground alone
-  // and one not.
-  const captions = shown
-    .filter(({ analysis }) => saves(analysis))
-    .map(({ measure, index }) => described(measure, index));
+  // One caption under the figures where every figure's sentences are alike,
+  // else each figure's under it, as two measurements of a line can bind one
+  // path apart, one on the testbench's ground alone and one not.
+  const captions = figures.map(({ curves }) => described(curves));
   const apart = captions.some(
     (said) => said.join(" ") !== captions[0].join(" "),
   );
   for (const entry of shown) {
-    const { measure, analysis, index } = entry;
-    const parts = partsOf(analysis);
-    if (!saves(analysis)) {
+    const { measure, analysis } = entry;
+    const drawn = figures.find((found) => found.entry === entry);
+    if (!drawn) {
       box.appendChild(
         el(
           "p",
@@ -1330,6 +1348,7 @@ function curvesTab(row, pick) {
       );
       continue;
     }
+    const { parts, curves } = drawn;
     box.appendChild(
       el(
         "h4",
@@ -1338,24 +1357,16 @@ function curvesTab(row, pick) {
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );
-    const panels = parts.map(([part, words]) => {
-      const main = curveAt(R.stage, pick, measure, index, chosen, part);
-      const faint = [];
-      for (let i = 0; i < n; i++)
-        if (i !== pick) {
-          const f = curveAt(R.stage, i, measure, index, chosen, part);
-          if (f) faint.push(f);
-          else anyMissingFaint = true;
-        }
-      const dashed = theirs
-        ? curveAt(theirs, pick, measure, index, chosen, part)
-        : null;
-      if (faint.length) drawnFaint = true;
-      if (dashed) drawnDashed = true;
-      drawnPanels = true;
+    const panels = parts.map(([part, words], k) => {
+      const of = (style) =>
+        styled(curves, style)
+          .map((curve) => curve.panels[k])
+          .filter(Boolean);
+      const [main] = of("solid");
+      const [dashed = null] = of("dashed");
       const log = analysis.k === "noise" && part === "";
       return panelOf(
-        { main, faint, other: dashed },
+        { main, faint: of("faint"), other: dashed },
         {
           log,
           unit: main.unit,
@@ -1379,13 +1390,13 @@ function curvesTab(row, pick) {
         },
         left: 76,
         panels,
-        caption: apart ? captionOf(described(measure, index)) : null,
+        caption: apart ? captionOf(described(curves)) : null,
       }),
     );
   }
   const said = apart || !captions.length ? [] : captions[0].slice();
   if (note && !budget) said.push(note);
-  if (drawnPanels)
+  if (figures.length)
     box.appendChild(
       figure({
         panels: [],
@@ -1393,11 +1404,7 @@ function curvesTab(row, pick) {
           row,
           pick,
           drawnDashed ? theirs : null,
-          drawnFaint
-            ? anyMissingFaint
-              ? "the conditions whose curves the page keeps"
-              : "the line's other conditions"
-            : null,
+          drawnFaint ? faintWords : null,
         ),
         caption: captionOf(said),
       }),

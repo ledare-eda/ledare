@@ -503,40 +503,51 @@ test("a line whose roles name no plotted vector opens on the plots' first, a typ
   );
 });
 
+// `DUT/X1.r`, as reading_tests.rs binds it: before layout X1's pin r is on
+// the ground alone, a constant 0 V; after it, its point is half a saved node
+// and half the ground.
+const GROUNDED = ["", [""], [1]];
+const POINT = ["its point", ["", "v(DUT/vss.t1)"], [0.5, 0.5]];
+const CONSTANT_WORDS =
+  "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it.";
+const HALF_WORDS =
+  "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it.";
+const NOT_SHOWN = "How the line's value is read from it is not shown yet.";
+
+// The curves of a probe of `DUT/X1.r`, each stage's AC analyses binding it
+// by `bindings[stage]`.
+function readsX1r(bindings) {
+  const read = JSON.parse(JSON.stringify(CURVES));
+  read.measurements.gain.roles = [["output", "probe", ["DUT/X1.r"], ["a"]]];
+  for (const [stage, result] of Object.entries(read.results))
+    for (const call of Object.values(result.cv.calls))
+      for (const analysis of call.a) {
+        if (analysis.k !== "ac") continue;
+        analysis.s = analysis.s
+          .map((series) =>
+            series[0] === "v(x)"
+              ? ["v(DUT/vss.t1)", ...series.slice(1)]
+              : series,
+          )
+          .concat([
+            ["mean:v(DUT/X1.r)", "dBV", "db", "c", -26],
+            ["mean:v(DUT/X1.r)", "°", "phase", "c", 0],
+          ]);
+        const [mean, nodes, weights] = bindings[stage];
+        analysis.r = [
+          ["mean:v(DUT/X1.r)", mean, nodes, weights, "v(DUT/X1.r)"],
+        ];
+      }
+  return read;
+}
+
 test("a reading bound apart before and after layout describes each drawn curve by its own binding, naming the curves", async () => {
-  // `DUT/X1.r`, as reading_tests.rs binds it: before layout X1's pin r is on
-  // the ground alone, a constant 0 V; after it, its point is half a saved
-  // node and half the ground. The figure draws the chosen stage's curve
-  // solid, the other stage's dashed and the line's other conditions'
-  // faint, so the caption describes each by its own binding, naming them as
-  // the legend does.
-  const grounded = ["", [""], [1]];
-  const point = ["its point", ["", "v(DUT/vss.t1)"], [0.5, 0.5]];
-  // Each stage's AC analyses binding the reading by `bindings[stage]`.
-  const built = (bindings) => {
-    const read = JSON.parse(JSON.stringify(CURVES));
-    read.measurements.gain.roles = [["output", "probe", ["DUT/X1.r"], ["a"]]];
-    for (const [stage, result] of Object.entries(read.results))
-      for (const call of Object.values(result.cv.calls))
-        for (const analysis of call.a) {
-          if (analysis.k !== "ac") continue;
-          analysis.s = analysis.s
-            .map((series) =>
-              series[0] === "v(x)"
-                ? ["v(DUT/vss.t1)", ...series.slice(1)]
-                : series,
-            )
-            .concat([
-              ["mean:v(DUT/X1.r)", "dBV", "db", "c", -26],
-              ["mean:v(DUT/X1.r)", "°", "phase", "c", 0],
-            ]);
-          const [mean, nodes, weights] = bindings[stage];
-          analysis.r = [
-            ["mean:v(DUT/X1.r)", mean, nodes, weights, "v(DUT/X1.r)"],
-          ];
-        }
-    return read;
-  };
+  // The figure draws the chosen stage's curve solid, the other stage's
+  // dashed and the line's other conditions' faint, so the caption describes
+  // each by its own binding, naming them as the legend does.
+  const grounded = GROUNDED;
+  const point = POINT;
+  const built = readsX1r;
   const dom = await load(
     specView("a", "response/gain@1", false, built({ s: grounded, x: point })),
   );
@@ -547,11 +558,9 @@ test("a reading bound apart before and after layout describes each drawn curve b
       curveTab(root).querySelectorAll(".fcap"),
       (caption) => caption.textContent,
     );
-  const constant =
-    "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it.";
-  const half =
-    "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it.";
-  const end = "How the line's value is read from it is not shown yet.";
+  const constant = CONSTANT_WORDS;
+  const half = HALF_WORDS;
+  const end = NOT_SHOWN;
   // After layout chosen: its curve and the other conditions' are half the
   // ground, the dashed curve before layout the ground's alone.
   assert.equal(
@@ -580,6 +589,85 @@ test("a reading bound apart before and after layout describes each drawn curve b
     ),
     [`${half} ${end}`],
   );
+});
+
+test("a reading's caption names only the curves that the figure draws, as its legend does", async () => {
+  // The caption and the legend are of the curves that the panels draw: a
+  // condition whose curves the page's budget trimmed is neither drawn nor
+  // named, and an analysis of the other stage at the same place that saves
+  // no part of this figure's draws no dashed curve, so none is described.
+  // The legend's own row, not the empty one of a figure that has a caption.
+  const legend = (root) =>
+    curveTab(root).querySelector(".clegend[title]").title;
+  const captions = (root) =>
+    Array.from(
+      curveTab(root).querySelectorAll(".fcap"),
+      (caption) => caption.textContent,
+    );
+  // After layout's condition 0 trimmed, as a page past its budget keeps
+  // only some conditions' curves.
+  const trimmed = readsX1r({ s: GROUNDED, x: POINT });
+  delete trimmed.results.x.cv.calls["response/0/gain"];
+  trimmed.results.x.cv.dr = { "sweep/gain": [1, 2], "response/gain": [0] };
+  const dom = await load(specView("a", "response/gain@1", false, trimmed));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(
+    legend(root),
+    "ss, 125 °C, after layout: solid; before layout: dashed; the conditions whose curves the page keeps: faint",
+  );
+  assert.deepEqual(captions(root), [
+    `ss, 125 °C, after layout, solid; the conditions whose curves the page keeps, after layout, faint: ${HALF_WORDS} ss, 125 °C, before layout, dashed: ${CONSTANT_WORDS} ${NOT_SHOWN}`,
+  ]);
+  // A line of two measurements, `gain` and `held`, whose budget trimmed
+  // `held`'s condition 0 alone: the legend names the faint curves as those
+  // that the page keeps, and so does the caption of each figure, the one of
+  // `gain`, which draws all of them, among them, so that the two figures'
+  // curves read alike under one caption.
+  const both = readsX1r({ s: GROUNDED, x: POINT });
+  both.tests.response.m.held = ["gain", "", 0];
+  both.tests.response.e.gain.m = ["gain", "held"];
+  for (const result of Object.values(both.results))
+    for (const key of Object.keys(result.cv.calls)) {
+      const [test, condition] = key.split("/");
+      if (test === "response")
+        result.cv.calls["response/" + condition + "/held"] = JSON.parse(
+          JSON.stringify(result.cv.calls[key]),
+        );
+    }
+  delete both.results.x.cv.calls["response/0/held"];
+  both.results.x.cv.dr = { "sweep/gain": [1, 2], "response/held": [0] };
+  const twice = await load(specView("a", "response/gain@1", false, both));
+  const two = viewOf(twice.window.document, "a");
+  await click(twice, pane(two).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(
+    legend(two),
+    "ss, 125 °C, after layout: solid; before layout: dashed; the conditions whose curves the page keeps: faint",
+  );
+  assert.deepEqual(captions(two), [
+    `ss, 125 °C, after layout, solid; the conditions whose curves the page keeps, after layout, faint: ${HALF_WORDS} ss, 125 °C, before layout, dashed: ${CONSTANT_WORDS} ${NOT_SHOWN}`,
+  ]);
+  // Before layout's analysis at the chosen condition a transient, which
+  // holds the reading but no AC part: no dashed curve, and no description.
+  const transient = readsX1r({ s: GROUNDED, x: POINT });
+  transient.results.s.cv.calls["response/3/gain"].a[0] = {
+    k: "tran",
+    t: "Transient analysis",
+    xn: "time",
+    xu: "s",
+    x: 0,
+    s: [["mean:v(DUT/X1.r)", "V", "", "c", 0]],
+    r: [["mean:v(DUT/X1.r)", ...GROUNDED, "v(DUT/X1.r)"]],
+  };
+  const absent = await load(specView("a", "response/gain@1", false, transient));
+  const other = viewOf(absent.window.document, "a");
+  await click(absent, pane(other).querySelector('.cgrid td[data-cond="3"]'));
+  assert.equal(curveTab(other).querySelectorAll("polyline.oth").length, 0);
+  assert.equal(
+    legend(other),
+    "ss, 125 °C, after layout: solid; the line's other conditions: faint",
+  );
+  assert.deepEqual(captions(other), [`${HALF_WORDS} ${NOT_SHOWN}`]);
 });
 
 test("two measurements of a line that bind a reading apart are each titled and captioned by their own binding", async () => {
