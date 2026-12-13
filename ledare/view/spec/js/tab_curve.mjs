@@ -908,16 +908,114 @@ function spelledOf(label) {
 // The vectors that a measurement's roles name, as their labels in its plots
 // spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
 // current, `i(VIN)`; a probe's voltage, of its path as the role spells it,
-// its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`.
-function roleVectors(instance) {
+// its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`; and
+// of a probe that reads a device's terminal or an instance's pin, the
+// view's own series of its mean, by its key, `mean:v(DUT/M1.g)`, and the
+// nodes that its binding in `analysis` names (`ReadingCurve`, `analysis.r`),
+// whose mean it is, rather than a saved vector of its label, which a dotted
+// name that an extraction keeps would be (proposals/names_and_terminals.md,
+// step 5).
+function roleVectors(instance, analysis) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
     []) {
     for (const name of names) {
-      found.push((binds === "source" ? "i(" : "v(") + name + ")");
+      const label = (
+        (binds === "source" ? "i(" : "v(") +
+        name +
+        ")"
+      ).toLowerCase();
+      const read = ((analysis && analysis.r) || []).filter(
+        ([, , , , vector]) => spelledOf(vector) === label,
+      );
+      if (!read.length) found.push(label);
+      for (const [key, , nodes] of read) {
+        found.push(spelledOf(key));
+        for (const node of nodes) if (node) found.push(spelledOf(node));
+      }
     }
   }
-  return found.map((label) => label.toLowerCase());
+  return found;
+}
+
+// The words that name `vector`, a series' key of `shown`'s analyses, of its
+// bindings in `of`'s, `shown`'s by default: of a reading's own series, its
+// path's label and the mean that it is in words, `v(DUT/M1.g), mean of 2
+// fingers`, where every binding says the same mean, and of none, where a
+// saved vector of `shown` has its label too, `v(DUT/M1.g), its reading`, so
+// that the two read apart; of any other, its label, which never starts with
+// a reading's key's `mean:`.
+function vectorName(shown, vector, of = shown) {
+  const found = of
+    .map(({ analysis }) => bindingIn(analysis, vector))
+    .filter(Boolean);
+  if (!found.length) return vector;
+  const label = found[0][4];
+  const mean = found.every((binding) => binding[1] === found[0][1])
+    ? found[0][1]
+    : "";
+  if (mean) return label + ", " + mean;
+  const saved = shown.some(({ analysis }) =>
+    analysis.s.some((series) => series[0] === label),
+  );
+  return saved ? label + ", its reading" : label;
+}
+
+// The binding of `vector`, a series' key, where it is a reading's own series
+// in `analysis` (`analysis.r`), `[key, mean, nodes, weights, label]`, its
+// mean in words empty of one node before layout; else null. Two analyses
+// of a line, of two measurements, can bind one path apart.
+function bindingIn(analysis, vector) {
+  return (analysis.r || []).find((found) => found[0] === vector) || null;
+}
+
+// Whether `vector` is a reading's own series in one of `shown`'s analyses.
+function isReading(shown, vector) {
+  return shown.some(({ analysis }) => bindingIn(analysis, vector));
+}
+
+// What the curve of `binding`, a reading's in one analysis (`bindingIn`),
+// is, in words, or of null, of a saved vector: of the terms that carry
+// weight alone (`weighted`), the sum of its nodes' saved curves, each times
+// its weight, which the solver saved none of, a node on the ground counted
+// 0 V, whose share it gives, or, where the ground carries all of the weight,
+// a constant 0 V; whatever its mean's words, which are empty of one node
+// before layout.
+function curveWords(binding) {
+  if (!binding) return "The simulated curve as it was saved.";
+  const terms = weighted(binding);
+  if (!terms.some(([node]) => node))
+    return "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it.";
+  if (terms.some(([node]) => !node))
+    return `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(terms)}, adds nothing; the solver saved no curve of it.`;
+  return "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it.";
+}
+
+// What a curve's caption says after what it is.
+const NOT_SHOWN_YET = "How the line's value is read from it is not shown yet.";
+
+// The terms of `reading`'s binding, `[key, mean, nodes, weights, label]`, that
+// carry weight, each `[node, weight]`, a node's label or "" of the ground: a
+// node of weight 0, as a pin's point at a segment's end is, adds nothing to
+// the curve, so the caption's words leave it out.
+function weighted(reading) {
+  const [, , nodes, weights] = reading;
+  return nodes
+    .map((node, index) => [node, weights[index]])
+    .filter(([, weight]) => weight > 0);
+}
+
+// The share of `terms`, a binding's that carry weight (`weighted`), some on
+// a saved node, that is on the testbench's ground, in words: its nodes there
+// of the terms' nodes and their weights' sum, "1 of 2 nodes, 50% of the
+// weight", to three significant digits, and "more than 99.9%" where that
+// rounds it to 100%, as a saved node still adds to the curve.
+function groundShare(terms) {
+  const ground = terms.filter(([node]) => !node);
+  const weight = ground.reduce((sum, [, share]) => sum + share, 0);
+  const percent = Number((weight * 100).toPrecision(3));
+  const shown = percent >= 100 ? "more than 99.9" : `${percent}`;
+  return `${ground.length} of ${terms.length} ${terms.length === 1 ? "node" : "nodes"}, ${shown}% of the weight`;
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
@@ -1056,13 +1154,14 @@ function curvesTab(row, pick) {
     );
     return box;
   }
-  // The vectors to choose among: the roles' first, then the plots' others;
-  // of a noise analysis its output's density, whichever its plot holds
-  // first.
-  const vectors = [];
+  // The vectors to choose among: the roles' first, in the plots' order,
+  // then the plots' others; of a noise analysis its output's density,
+  // whichever its plot holds first. A reading's mean, which the view adds
+  // after the plot's vectors, is moved ahead of the first of the nodes that
+  // it reads, and no further, so that every other vector keeps its place.
   const own = [];
   for (const { measure, analysis } of shown) {
-    const named = roleVectors(row.measures[measure][0]);
+    const named = roleVectors(row.measures[measure][0], analysis);
     if (analysis.k === "noise") named.unshift("output_noise_spectrum");
     for (const series of analysis.s) {
       const vector = series[0];
@@ -1071,12 +1170,45 @@ function curvesTab(row, pick) {
     }
   }
   for (const { analysis } of shown)
+    for (const [vector, , nodes] of analysis.r || []) {
+      const at = own.indexOf(vector);
+      const first = own.findIndex((v) =>
+        nodes.some((node) => node && spelledOf(node) === spelledOf(v)),
+      );
+      if (at >= 0 && first >= 0 && first < at) {
+        own.splice(at, 1);
+        own.splice(first, 0, vector);
+      }
+    }
+  // The plots' others, in the plots' order, which the tab opens on the first
+  // of where no role names a vector of the plots; shown apart, the view's
+  // own series of a reading that no role names, as a type's own reading is,
+  // and then the saved vectors.
+  const others = [];
+  for (const { analysis } of shown)
     for (const series of analysis.s)
-      if (own.indexOf(series[0]) < 0 && vectors.indexOf(series[0]) < 0)
-        vectors.push(series[0]);
-  const choices = own.concat(vectors);
-  const chosen =
-    choices.indexOf(R.vec) >= 0 ? R.vec : own.length ? own[0] : choices[0];
+      if (own.indexOf(series[0]) < 0 && others.indexOf(series[0]) < 0)
+        others.push(series[0]);
+  const readings = others.filter((v) => isReading(shown, v));
+  const vectors = others.filter((v) => !isReading(shown, v));
+  const choices = own.concat(others);
+  const chosen = choices.indexOf(R.vec) >= 0 ? R.vec : choices[0];
+  // A group of options, each named by its words (`vectorName`), never by a
+  // reading's key.
+  const group = (label, list) =>
+    list.length
+      ? el(
+          "optgroup",
+          { label },
+          list.map((v) =>
+            el(
+              "option",
+              { value: v, selected: v === chosen ? "" : null },
+              vectorName(shown, v),
+            ),
+          ),
+        )
+      : null;
   if (choices.length > 1)
     box.appendChild(
       el(
@@ -1086,32 +1218,9 @@ function curvesTab(row, pick) {
         el(
           "select",
           { "data-vec": "1" },
-          own.length
-            ? el(
-                "optgroup",
-                { label: "Named by the measurement" },
-                own.map((v) =>
-                  el(
-                    "option",
-                    { value: v, selected: v === chosen ? "" : null },
-                    v,
-                  ),
-                ),
-              )
-            : null,
-          vectors.length
-            ? el(
-                "optgroup",
-                { label: "Also saved" },
-                vectors.map((v) =>
-                  el(
-                    "option",
-                    { value: v, selected: v === chosen ? "" : null },
-                    v,
-                  ),
-                ),
-              )
-            : null,
+          group("Named by the measurement", own),
+          group("Read at a terminal or a pin", readings),
+          group("Also saved", vectors),
         ),
       ),
     );
@@ -1127,61 +1236,137 @@ function curvesTab(row, pick) {
     const x = axisOf(stage, analysis.x);
     return { x, y: valuesOf(series, x.length), unit: series[1] };
   };
-  let drawnPanels = false;
-  let drawnDashed = false;
-  let drawnFaint = false;
-  let anyMissingFaint = false;
-  for (const { measure, analysis, index } of shown) {
-    const has = (part) =>
-      analysis.s.some((s) => s[0] === chosen && s[2] === part);
-    const parts =
-      analysis.k === "ac"
+  // The parts that an analysis's curve is drawn in, each with its words.
+  const partsOf = (analysis) =>
+    analysis.k === "ac"
+      ? [
+          ["db", "magnitude"],
+          ["phase", "phase in degrees"],
+        ]
+      : analysis.k === "noise"
         ? [
-            ["db", "magnitude"],
-            ["phase", "phase in degrees"],
+            ["", "density"],
+            ["sum", "summed up to each frequency, rms"],
           ]
-        : analysis.k === "noise"
-          ? [
-              ["", "density"],
-              ["sum", "summed up to each frequency, rms"],
-            ]
-          : [["", ""]];
-    if (!parts.every(([part]) => has(part))) {
+        : [["", ""]];
+  const saves = (analysis) =>
+    partsOf(analysis).every(([part]) =>
+      analysis.s.some((s) => s[0] === chosen && s[2] === part),
+    );
+  // The curves that each analysis's figure draws of the chosen vector, in
+  // each of its panels' parts: the chosen condition's, solid; the other
+  // check's at it, dashed; and the line's other conditions', faint; each
+  // with the words of its own stage's and condition's binding (`bindingIn`,
+  // `curveWords`), as a reading's binding can differ between the stages,
+  // before layout on the ground alone and after it half a saved node. A
+  // curve that no panel draws, as of a condition whose curves the page's
+  // budget trimmed, or of an analysis of the other stage that saves none of
+  // these parts, is left out: the panels, the caption and the legend are all
+  // of these curves.
+  const figures = shown
+    .filter(({ analysis }) => saves(analysis))
+    .map((entry) => {
+      const { measure, analysis, index } = entry;
+      const parts = partsOf(analysis);
+      const curves = [];
+      const add = (stage, condition, style) => {
+        const panels = parts.map(([part]) =>
+          curveAt(stage, condition, measure, index, chosen, part),
+        );
+        if (!panels.some(Boolean)) return;
+        const found = callCurves(stage, row.test, condition, measure);
+        curves.push({
+          style,
+          panels,
+          words: curveWords(bindingIn(found.a[index], chosen)),
+          name: conditionName(row.test, condition) + ", " + STAGES[stage],
+        });
+      };
+      add(R.stage, pick, "solid");
+      if (theirs) add(theirs, pick, "dashed");
+      for (let i = 0; i < n; i++) if (i !== pick) add(R.stage, i, "faint");
+      return { entry, parts, curves };
+    });
+  const styled = (curves, style) => curves.filter((c) => c.style === style);
+  const drawnDashed = figures.some(
+    ({ curves }) => styled(curves, "dashed").length,
+  );
+  const drawnFaint = figures.some(
+    ({ curves }) => styled(curves, "faint").length,
+  );
+  // The faint curves as the legend names them: of fewer than the line's
+  // other conditions in a panel, as where the page's budget trimmed some,
+  // those whose curves the page keeps.
+  const faintWords = figures.some(({ parts, curves }) =>
+    parts.some(
+      (_, k) =>
+        styled(curves, "faint").filter((c) => c.panels[k]).length < n - 1,
+    ),
+  )
+    ? "the conditions whose curves the page keeps"
+    : "the line's other conditions";
+  // What a figure's curves are, in sentences: of curves whose words are
+  // alike, the words alone; else each set of curves alike named as the
+  // legend names them, by their condition and stage, before its words.
+  const described = (curves) => {
+    const alike = [];
+    for (const { words } of curves)
+      if (alike.indexOf(words) < 0) alike.push(words);
+    if (alike.length === 1) return [alike[0], NOT_SHOWN_YET];
+    const faint = styled(curves, "faint");
+    const sentences = alike.map((words) => {
+      const named = curves.filter((curve) => curve.words === words);
+      const faintNamed = styled(named, "faint");
+      const names = named
+        .filter(({ style }) => style !== "faint")
+        .map(({ name, style }) => name + ", " + style);
+      // Every faint curve, as the legend names them; else each by its own.
+      if (faintNamed.length && faintNamed.length === faint.length)
+        names.push(faintWords + ", " + STAGES[R.stage] + ", faint");
+      else for (const { name } of faintNamed) names.push(name + ", faint");
+      return names.join("; ") + ": " + words;
+    });
+    return sentences.concat([NOT_SHOWN_YET]);
+  };
+  // One caption under the figures where every figure's sentences are alike,
+  // else each figure's under it, as two measurements of a line can bind one
+  // path apart, one on the testbench's ground alone and one not.
+  const captions = figures.map(({ curves }) => described(curves));
+  const apart = captions.some(
+    (said) => said.join(" ") !== captions[0].join(" "),
+  );
+  for (const entry of shown) {
+    const { measure, analysis } = entry;
+    const drawn = figures.find((found) => found.entry === entry);
+    if (!drawn) {
       box.appendChild(
         el(
           "p",
           { class: "dim" },
-          chosen + " isn't saved by " + analysis.t + ".",
+          vectorName(shown, chosen) + " isn't saved by " + analysis.t + ".",
         ),
       );
       continue;
     }
+    const { parts, curves } = drawn;
     box.appendChild(
       el(
         "h4",
         {},
-        chosen + ", " + analysis.t,
+        vectorName(shown, chosen, [entry]) + ", " + analysis.t,
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );
-    const panels = parts.map(([part, words]) => {
-      const main = curveAt(R.stage, pick, measure, index, chosen, part);
-      const faint = [];
-      for (let i = 0; i < n; i++)
-        if (i !== pick) {
-          const f = curveAt(R.stage, i, measure, index, chosen, part);
-          if (f) faint.push(f);
-          else anyMissingFaint = true;
-        }
-      const dashed = theirs
-        ? curveAt(theirs, pick, measure, index, chosen, part)
-        : null;
-      if (faint.length) drawnFaint = true;
-      if (dashed) drawnDashed = true;
-      drawnPanels = true;
+    const panels = parts.map(([part, words], k) => {
+      const of = (style) =>
+        styled(curves, style)
+          .map((curve) => curve.panels[k])
+          .filter(Boolean);
+      const [main] = of("solid");
+      const [dashed = null] = of("dashed");
       const log = analysis.k === "noise" && part === "";
       return panelOf(
-        { main, faint, other: dashed },
+        { main, faint: of("faint"), other: dashed },
         {
           log,
           unit: main.unit,
@@ -1205,14 +1390,13 @@ function curvesTab(row, pick) {
         },
         left: 76,
         panels,
+        caption: apart ? captionOf(described(curves)) : null,
       }),
     );
   }
-  const said = [
-    "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
-  ];
+  const said = apart || !captions.length ? [] : captions[0].slice();
   if (note && !budget) said.push(note);
-  if (drawnPanels)
+  if (figures.length)
     box.appendChild(
       figure({
         panels: [],
@@ -1220,11 +1404,7 @@ function curvesTab(row, pick) {
           row,
           pick,
           drawnDashed ? theirs : null,
-          drawnFaint
-            ? anyMissingFaint
-              ? "the conditions whose curves the page keeps"
-              : "the line's other conditions"
-            : null,
+          drawnFaint ? faintWords : null,
         ),
         caption: captionOf(said),
       }),

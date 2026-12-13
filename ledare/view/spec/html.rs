@@ -333,11 +333,18 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
             let names: Vec<String> = role.names.iter().map(|n| json_string(n)).collect();
             let _ = write!(
                 out,
-                "[{},{},[{}]]",
+                "[{},{},[{}]",
                 json_string(&role.field),
                 json_string(&role.binds),
                 names.join(",")
             );
+            // Of a probe of a terminal or a pin, the net that each name is
+            // on (`Role.on`).
+            if !role.on.is_empty() {
+                let on: Vec<String> = role.on.iter().map(|n| json_string(n)).collect();
+                let _ = write!(out, ",[{}]", on.join(","));
+            }
+            out.push(']');
         }
         out.push_str("]}");
     }

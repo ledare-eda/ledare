@@ -82,6 +82,9 @@ struct Planned {
     id: String,
     analyses: Vec<Kind>,
     session: Session,
+    /// The voltages that its simulation reads at terminals or pins
+    /// (`Simulation.readings`), which the stage's testing pool binds.
+    readings: Vec<String>,
 }
 
 /// A call `id` of `analyses`, in the session `session`.
@@ -90,6 +93,7 @@ fn called(id: &str, analyses: Vec<Kind>, session: Session) -> Planned {
         id: id.to_string(),
         analyses,
         session,
+        readings: Vec::new(),
     }
 }
 
@@ -124,11 +128,9 @@ fn pool_of(name: &str, calls: Vec<Planned>) -> Pool {
     let planned: Vec<(&str, compile::Fixture, compile::Simulation)> = calls
         .iter()
         .map(|call| {
-            (
-                call.id.as_str(),
-                compile::Fixture::default(),
-                stages_testing::simulation(&call.analyses, &[]),
-            )
+            let mut simulation = stages_testing::simulation(&call.analyses, &[]);
+            simulation.readings = call.readings.clone();
+            (call.id.as_str(), compile::Fixture::default(), simulation)
         })
         .collect();
     let mut stages = stages_testing::Pool::new(&root);
@@ -1575,6 +1577,61 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     assert_eq!(trimmed.dropped.len(), 7);
 }
 
+/// The budget charges a reading's binding as the page writes it, its
+/// series' key and its label both, JSON-escaped: the bytes that bindings add
+/// to the estimate are the bytes that they add to the page's `cv`.
+#[test]
+fn curves_budget_charges_a_readings_binding_as_the_page_writes_it() {
+    let reading = |label: &str, nodes: &[&str], weights: &[f64]| crate::proto::ReadingCurve {
+        vector: label.to_string(),
+        mean: format!("mean of {} points", nodes.len()),
+        nodes: nodes.iter().map(|node| node.to_string()).collect(),
+        weights: weights.to_vec(),
+        series: format!("mean:{label}"),
+        ..Default::default()
+    };
+    let curves_of = |readings: Vec<crate::proto::ReadingCurve>| crate::proto::Curves {
+        // The analysis's sweep, of no point.
+        axes: vec![Vec::new()],
+        calls: vec![crate::proto::CallCurves {
+            test: "t".to_string(),
+            measure: "m".to_string(),
+            analyses: vec![crate::proto::AnalysisCurve {
+                kind: "ac".to_string(),
+                title: "AC analysis".to_string(),
+                x_name: "frequency".to_string(),
+                x_unit: "Hz".to_string(),
+                readings,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // The page's `cv`, as `results_html::json` embeds it.
+    let embedded = |curves: crate::proto::Curves| {
+        let view = crate::proto::BenchView {
+            schematic: buffa::MessageField::some(crate::proto::Results {
+                curves: buffa::MessageField::some(curves),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut rendered = String::new();
+        crate::results_html::json(&view, &mut rendered, false);
+        let cv_start = rendered.find(",\"cv\":{").expect("cv section in JSON");
+        rendered.len() - cv_start
+    };
+    let bare = curves_of(Vec::new());
+    // A label that JSON escapes, a bus's net's, and a node on the ground.
+    let read = curves_of(vec![
+        reading("v(DUT/M1.g)", &["v(DUT/g.t1)", ""], &[0.5, 0.5]),
+        reading(r"v(DUT/X\[3\].q)", &[r"v(DUT/d\[3\])"], &[1.0]),
+    ]);
+    let estimated = crate::curves::bytes(&read) - crate::curves::bytes(&bare);
+    assert_eq!(estimated, embedded(read) - embedded(bare));
+}
+
 /// Step 6 gate case 11: a real mismatch condition (`condition.mismatch == true`)
 /// is skipped at the view's selection step (`Reader::shown`), before opening
 /// its session, for curves, omitted/dropped budget accounting, and operating
@@ -1933,4 +1990,212 @@ fn a_failed_call_gives_its_error_in_place_of_its_curves() {
     assert_eq!(found.calls[0].analyses.len(), 1);
     assert_eq!(found.calls[1].error, format!("session shared: {aborted}"));
     assert!(found.calls[1].analyses.is_empty());
+}
+
+/// A simulation's reading of a voltage at a terminal or a pin
+/// (proposals/names_and_terminals.md, step 5), which the stage's testing pool
+/// binds to its path's node `<pin>.0` and the ground, each of weight 1/2: its
+/// call's curves hold its own series, the weighted mean of its nodes, under
+/// its key, `mean:` and its path's label, beside the plot's, and its
+/// binding, the label, the key, the mean in words and each node's label, the
+/// ground's empty, with its weight.
+#[test]
+fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
+    let times: Vec<f64> = (0..4).map(|i| f64::from(i) * 1e-9).collect();
+    let node = vec![0.2, 0.4, 0.8, 1.6];
+    let pool = pool_of(
+        "curves_reading",
+        vec![Planned {
+            readings: vec!["DUT/M1.g".to_string()],
+            ..tran_call(
+                "t/0/m/0",
+                "read",
+                plot(
+                    "tran",
+                    &[
+                        ("time", times),
+                        ("v(out)", vec![1.0; 4]),
+                        ("v(DUT/M1.g.0)", node.clone()),
+                    ],
+                ),
+            )
+        }],
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
+    assert_eq!(found.calls[0].error, "");
+    let analysis = &found.calls[0].analyses[0];
+    let vectors: Vec<&str> = analysis.series.iter().map(|s| s.vector.as_str()).collect();
+    assert_eq!(vectors, ["v(out)", "v(DUT/M1.g.0)", "mean:v(DUT/M1.g)"]);
+    let mean = match &analysis.series[2].values {
+        Some(Values::Q16(q)) => (q.low, q.high),
+        other => panic!("{other:?}"),
+    };
+    // Half the node's, the ground's half 0 V.
+    assert_eq!(mean, (0.1, 0.8));
+    assert_eq!(analysis.readings.len(), 1);
+    let reading = &analysis.readings[0];
+    assert_eq!(reading.vector, "v(DUT/M1.g)");
+    assert_eq!(reading.series, "mean:v(DUT/M1.g)");
+    assert_eq!(reading.mean, "mean of 2 fingers");
+    assert_eq!(reading.nodes, ["v(DUT/M1.g.0)", ""]);
+    assert_eq!(reading.weights, [0.5, 0.5]);
+}
+
+/// A saved node whose label is a reading's, `v(DUT/M1.d)`, as an extraction
+/// keeps a dotted name on one piece of a split net, and the reading's own
+/// series are apart: the saved one under its label, the reading's under its
+/// key, `mean:v(DUT/M1.d)`, each of its own values.
+#[test]
+fn a_saved_node_of_a_readings_label_doesnt_shadow_its_series() {
+    let path = base("curves_shadowed_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0)]),
+            ("v(DUT/M1.d)", &[(1.0, 0.0), (1.0, 0.0)]),
+            ("v(DUT/M1.d.t1)", &[(0.0, 1.0), (0.0, 1.0)]),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let read = super::Read {
+        vector: "v(DUT/M1.d)".to_string(),
+        mean: "mean of 2 points".to_string(),
+        terms: vec![
+            (Some("v(DUT/M1.d)".to_string()), 0.5),
+            (Some("v(DUT/M1.d.t1)".to_string()), 0.5),
+        ],
+    };
+    let curves =
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read]).expect("curves");
+    let keys: Vec<(&str, &str)> = (curves[0].series.iter())
+        .map(|s| (s.vector.as_str(), s.part.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("v(DUT/M1.d)", "db"),
+            ("v(DUT/M1.d)", "phase"),
+            ("v(DUT/M1.d.t1)", "db"),
+            ("v(DUT/M1.d.t1)", "phase"),
+            ("mean:v(DUT/M1.d)", "db"),
+            ("mean:v(DUT/M1.d)", "phase"),
+        ]
+    );
+    let values = |key: &str, part: &str| {
+        (curves[0].series.iter())
+            .find(|s| s.vector == key && s.part == part)
+            .map(|s| s.values.clone())
+            .expect("a series")
+    };
+    assert_ne!(
+        values("v(DUT/M1.d)", "db"),
+        values("mean:v(DUT/M1.d)", "db")
+    );
+    assert_eq!(curves[0].readings[0].vector, "v(DUT/M1.d)");
+    assert_eq!(curves[0].readings[0].series, "mean:v(DUT/M1.d)");
+}
+
+/// A reading of a saved node of weight 0 beside the ground's whole weight,
+/// as a pin's point at a segment's end has one, is the ground's alone in an
+/// AC analysis, magnitude and phase: the node of weight 0 adds nothing, not
+/// even a -0.0 of its negative values, whose phase would read 180°; its
+/// binding keeps both nodes and their weights.
+#[test]
+fn a_node_of_weight_0_adds_nothing_to_a_readings_ac_curve() {
+    let path = base("curves_weightless_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            (
+                "frequency",
+                &[(1.0, 0.0), (10.0, 0.0), (100.0, 0.0), (1000.0, 0.0)],
+            ),
+            (
+                "v(out)",
+                &[(1.0, 0.0), (-1.0, 0.0), (-0.5, 0.0), (0.2, 0.0)],
+            ),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let curve = |terms: Vec<(Option<String>, f64)>| {
+        let read = super::Read {
+            vector: "v(DUT/X1.vss)".to_string(),
+            mean: String::new(),
+            terms,
+        };
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read])
+            .expect("curves")
+            .remove(0)
+    };
+    let weightless = curve(vec![(Some("v(out)".to_string()), 0.0), (None, 1.0)]);
+    let ground = curve(vec![(None, 1.0)]);
+    let reading = |curve: &crate::proto::AnalysisCurve| {
+        (curve.series.iter())
+            .filter(|s| s.vector == "mean:v(DUT/X1.vss)")
+            .map(|s| (s.part.clone(), s.values.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(reading(&weightless).len(), 2);
+    assert_eq!(reading(&weightless), reading(&ground));
+    assert_eq!(weightless.readings[0].nodes, ["v(out)", ""]);
+    assert_eq!(weightless.readings[0].weights, [0.0, 1.0]);
+}
+
+/// A reading whose nodes are all on the testbench's ground, as the
+/// inverter's `MN.s` before layout, in an AC analysis: its series are the
+/// magnitude and the phase of complex zeros, as any vector's of the plot,
+/// so that the curve tab draws it as it draws them.
+#[test]
+fn a_reading_of_the_ground_alone_in_an_ac_plot_has_its_magnitude_and_phase() {
+    let path = base("curves_ground_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0), (100.0, 0.0)]),
+            ("v(out)", &[(1.0, 0.0), (0.5, -0.5), (0.1, -0.2)]),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let read = super::Read {
+        vector: "v(DUT/MN.s)".to_string(),
+        mean: String::new(),
+        terms: vec![(None, 1.0)],
+    };
+    let curves =
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read]).expect("curves");
+    let parts: Vec<(&str, &str, &str)> = (curves[0].series.iter())
+        .map(|s| (s.vector.as_str(), s.unit.as_str(), s.part.as_str()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("v(out)", "dBV", "db"),
+            ("v(out)", "°", "phase"),
+            ("mean:v(DUT/MN.s)", "dBV", "db"),
+            ("mean:v(DUT/MN.s)", "°", "phase"),
+        ]
+    );
+    assert_eq!(curves[0].readings[0].nodes, [""]);
 }

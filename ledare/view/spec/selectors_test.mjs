@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BENCH,
   FACTS,
   GROUP,
   RESULTS,
@@ -139,6 +140,40 @@ test("what a fixture's view selects lights the roles that bind it", async () => 
       .querySelector('svg.schematic [data-net="out"]')
       .classList.contains("is-sel"),
   );
+});
+
+test("a probe lights by the block's net that it names, and a probe of a terminal or a pin by the net that it is on", async () => {
+  // A probe of a net inside a child's instance, `DUT/XBUF/mid`, lights where
+  // the block's views select the net `XBUF.mid`; a probe of a device's
+  // terminal, `DUT/M1.g`, where they select the net that it is on (`on`,
+  // proposals/names_and_terminals.md, step 5), its port `a`, and not a net
+  // named as the terminal.
+  const lit = async (roles, name) => {
+    const data = JSON.parse(JSON.stringify(BENCH));
+    data.measurements.gain.roles = roles;
+    const dom = await load(view("a", "fixture:follower", false, data));
+    const root = viewOf(dom.window.document, "a");
+    dom.window.dispatchEvent(
+      new dom.window.CustomEvent("ledare:select", {
+        detail: { kind: "net", name, source: "other", group: GROUP },
+      }),
+    );
+    await tick(dom);
+    return root
+      .querySelector('.slot[data-card] tr[data-role="output"]')
+      .classList.contains("hl");
+  };
+  const nested = [["output", "probe", ["DUT/XBUF/mid"]]];
+  assert.ok(await lit(nested, "XBUF.mid"));
+  assert.ok(!(await lit(nested, "XBUF.n")));
+  assert.ok(!(await lit(nested, "mid")));
+  const terminal = [
+    ["output", "probe", ["DUT/M1.g", "DUT/XBUF.i"], ["a", "mid"]],
+  ];
+  assert.ok(await lit(terminal, "a"));
+  assert.ok(await lit(terminal, "mid"));
+  assert.ok(!(await lit(terminal, "M1.g")));
+  assert.ok(!(await lit(terminal, "XBUF.i")));
 });
 
 test("the selectors of the removed sections name the nearest thing of the one view", async () => {
