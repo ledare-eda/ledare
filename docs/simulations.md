@@ -173,7 +173,9 @@ after a transient that a look meters
   analyses save, `v(<net>)` of the testbench's nets but its ground,
   `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, a look's
   meters' among them ([looks.md](looks.md#a-devices-terminal-current)), the
-  probed nets, and the nets that a look saves
+  probed nets, the nodes that a reading of a terminal or a pin reads
+  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), and the
+  nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
   every net inside the testbench's instances, at every level, but their ports,
   by the path of the instances' SPICE names, `x<instance>`: `v(xdut.mid)`,

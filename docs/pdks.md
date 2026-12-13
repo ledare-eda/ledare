@@ -795,6 +795,25 @@ its cell on the same nets by it, comparing it with the schematic's `w·l` and
 `2(w + l)` exactly, and a diode without one, or with one rounded, is of no
 schematic diode's key.
 
+Two more of its fields place what a reading after layout reads
+([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)),
+and neither is in the netlist's text:
+
+- **`Extraction.pins`**: each pin of each block that the layout places, at any
+  depth, by its instance's path, `X1/X3`, and its port's name, with its points,
+  each reading a weighted mean of the netlist's nodes of the pin's net, weights
+  at least 0 that sum to 1, or saying why it is unbound. A reading of an
+  instance's pin takes the mean over its points; one of a pin that the
+  extraction records no point of, or of a point that reads no node, is refused,
+  naming the pin.
+- **`Extraction.passives`**: a point of a PDK resistor's or capacitor's card, by
+  the card's name, in nm in the top cell's frame, which the strip or the plate
+  that the drawn cell records of each device holds. Passives that share their
+  cell, their nets and their sizes, as passives in parallel do, are told apart
+  by it: a reading or a meter of a terminal of one of them is refused where a
+  card of theirs has no point, or one that no strip or plate of theirs holds,
+  naming the card.
+
 ### The LVS tool's configuration
 
 The LVS tool's `config` is a `ledare.toolbox.lvs.LvsConfig`

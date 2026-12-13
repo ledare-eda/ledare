@@ -803,10 +803,18 @@ extraction puts it:
 - a MOSFET's `d`, `g` or `s`: the mean of its fingers' pins, a gate always its
   own, and of both channel pins of each finger where its drain and its source
   are on one net;
-- a PDK resistor's or capacitor's `a` or `b`: the mean of its units' ends, where
-  it is alone of its cell, its nets and its sizes; one that isn't is refused,
-  naming the others, as the extraction doesn't tell their units apart;
-- a PDK diode's diffusion, an N+ diode's cathode `c` and a P+ diode's anode `a`;
+- a PDK resistor's or capacitor's `a` or `b`: the mean of its units' ends, a
+  resistor's end by its net either way round and both ends of each unit where
+  its two ends are on one net, a capacitor's plate by its place in the card. The
+  units are the extraction's cards of the device's key, its cell, its nets and
+  its sizes: every card of the key where the device is alone of it, and of
+  devices that share their key, as passives in parallel do, the cards whose
+  places, the strips and plates of the drawn cells that hold them, give them to
+  it. A card of a shared key that no strip or plate of theirs holds is refused,
+  naming it;
+- a PDK diode's diffusion, an N+ diode's cathode `c` and a P+ diode's anode `a`,
+  where the diode is alone of its key; one that shares its key is refused,
+  naming the others, as no place gives a diode's cards;
 - an instance's pin: the mean over its points, where its parent's extraction
   puts each of its shapes' corners, of each point's weighted nodes;
 - an element that no layout draws, an ideal one: its net.
@@ -818,6 +826,15 @@ before any type runs. A net named after a pin, `M1.d`, is read as the pin's
 terminal so, M1's drain: to read such a net as a net, give it a name of its own
 ([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
 layout and after, `M1.g`.
+
+A reading is the weighted sum of the vectors of the nodes that it reads, which
+the solver's plot holds as they are; no simulator vector is the mean. The
+verification view adds the mean as a curve of its own beside its nodes' curves,
+titled with its label and its mean in words, `v(DUT/M1.g), mean of 2 fingers`,
+and captioned with the ground's share where some of its weight is on the
+fixture's ground. A reading that no role of the line names is offered under
+"Read at a terminal or a pin". The views light the probe at the net that the
+terminal or the pin is on, before layout, as they light a net's probe.
 
 ## A spec
 
