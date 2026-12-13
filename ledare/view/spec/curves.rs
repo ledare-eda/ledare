@@ -935,11 +935,15 @@ fn call_embedded_size(call: &proto::CallCurves) -> usize {
             + crate::html::json_string(&crate::display::unit(&analysis.x_unit)).len()
             + u32_len(analysis.axis)
             + 36;
-        // ,"r":[[<vector>,<mean>,[<nodes>],[<weights>]],...]
+        // ,"r":[[<series>,<mean>,[<nodes>],[<weights>],<vector>],...]: each
+        // node and weight with the comma or `]` after it, and each binding
+        // with its brackets, its fields' commas and the comma or `]` after
+        // it, 9.
         if !analysis.readings.is_empty() {
             bytes += 6;
             for reading in &analysis.readings {
-                bytes += crate::html::json_string(&reading.vector).len()
+                bytes += crate::html::json_string(&reading.series).len()
+                    + crate::html::json_string(&reading.vector).len()
                     + crate::html::json_string(&reading.mean).len()
                     + reading
                         .nodes
@@ -951,7 +955,7 @@ fn call_embedded_size(call: &proto::CallCurves) -> usize {
                         .iter()
                         .map(|weight| num_len(*weight) + 1)
                         .sum::<usize>()
-                    + 10;
+                    + 9;
             }
         }
         for series in &analysis.series {

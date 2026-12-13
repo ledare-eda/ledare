@@ -8115,9 +8115,10 @@ and the label of the reading's path, `mean:v(DUT/MNAP1.g)`, which no saved
 vector's label is, as a label starts with its quantity, so that a saved node of
 the same label, a dotted name that an extraction keeps on one piece of a split
 net, doesn't shadow it, the tab choosing a series by its key and naming it by
-the label, and of a reading of no mean's words whose label a saved vector has,
-as `its reading` (tab_curve.mjs, `vectorName`), and the reading's binding, its
-key, its label, its mean in words and each node's label with its weight
+the label in every option, heading and note, never by its key, and of a reading
+of no mean's words whose label a saved vector has, as `its reading`
+(tab_curve.mjs, `vectorName`), and the reading's binding, its key, its label,
+its mean in words and each node's label with its weight
 (`AnalysisCurve.readings`, `analysis.r`; curves.rs, `reading_key` and
 `read_of`), a node of weight 0 left out of it, as its product of a negative
 value, -0.0, an AC curve's phase would read as 180°; a reading whose nodes are
@@ -8126,29 +8127,40 @@ plot, so that an AC analysis draws its magnitude and phase as any vector's. A
 probe's role names the mean and its nodes (tab_curve.mjs, `roleVectors`), which
 the tab offers in the plots' order as any role's vectors, the mean moved ahead
 of the first of its nodes and no further, so that a measurement's other vectors
-keep the places, and the tab its first vector, that they had before readings;
-the tab says what mean it is, "v(DUT/M1.g), mean of 2 fingers", and its caption,
-chosen by the reading's binding whatever its mean's words, which are empty of
-one node before layout, that the view summed it of its nodes' saved curves, of a
-binding partly on the ground that it counted the ground 0 V and the ground's
-share of its nodes and of the weight, more than 99.9% where three digits would
-round a share beside a saved node to 100%, so that half a saved node's curve
-doesn't read as the node's whole, or, where the ground carries all of the
-weight, that it is a constant 0 V, each of the binding's terms of a weight above
-0 alone, as a node of weight 0, which a pin's point at a segment's end has and
-the compile program keeps, adds nothing to the curve, where a saved vector's
-says that it is the curve as saved; the mean's words title it alone. The
-solvers' plots stay as they are, and the page's mean is of the same arithmetic
-as a type's (decisions on the probe's result, above). A probe of a terminal or a
-pin is lit and read where the block's views select or show the net that it is on
-before layout (`Role.on`, fill.rs's `reading_net`, by the reading's walk of the
-block's circuit), its port `a` or its net inside an instance `XBUF.mid`, as a
-net's probe is of its own net (selectors.mjs's `binds`, tab_schematic's
-`readNets`), and a fixture's view tags the block under test with its path, as
-any probe's; a terminal joined by a dot would name a net that isn't there.
-*Rejected:* the mean computed in the page of its nodes' curves (they reach the
-page thinned and quantized, an AC vector as its magnitude and phase apart, of
-which no mean is the mean of the vectors). By default a page keeps saved curves
+keep the places, and the tab its first vector, that they had before readings; a
+reading that no role names, as a type's own, is offered after them, apart from
+the saved vectors, under "Read at a terminal or a pin", as the solver saved no
+curve of it. Two measurements of a line can bind one path apart, one on the
+testbench's ground alone and one not, so the tab reads each analysis drawn of
+its own binding there (`bindingIn`): its heading says what mean it is,
+"v(DUT/M1.g), mean of 2 fingers", an option the mean that every binding says,
+and its caption (`curveWords`), one under the figures where every analysis's
+words are alike and each analysis's under its own figure where they differ,
+chosen by the binding whatever its mean's words, which are empty of one node
+before layout, that the view summed it of its nodes' saved curves, of a binding
+partly on the ground that it counted the ground 0 V and the ground's share of
+its nodes and of the weight, more than 99.9% where three digits would round a
+share beside a saved node to 100%, so that half a saved node's curve doesn't
+read as the node's whole, or, where the ground carries all of the weight, that
+it is a constant 0 V, each of the binding's terms of a weight above 0 alone, as
+a node of weight 0, which a pin's point at a segment's end has and the compile
+program keeps, adds nothing to the curve, where a saved vector's says that it is
+the curve as saved; the mean's words title it alone. The solvers' plots stay as
+they are, and the page's mean is of the same arithmetic as a type's (decisions
+on the probe's result, above). A probe of a terminal or a pin is lit and read
+where the block's views select or show the net that it is on before layout
+(`Role.on`, fill.rs's `reading_net`, by the reading's walk of the block's
+circuit), its port `a` or its net inside an instance `XBUF.mid`, as a net's
+probe is of its own net (selectors.mjs's `binds`, tab_schematic's `readNets`),
+and a fixture's view tags the block under test with its path, as any probe's; a
+terminal joined by a dot would name a net that isn't there. *Rejected:* the mean
+computed in the page of its nodes' curves (they reach the page thinned and
+quantized, an AC vector as its magnitude and phase apart, of which no mean is
+the mean of the vectors); one caption of the first binding that the tab finds
+(it said that a reading on the ground alone in one measurement is a constant 0 V
+under another's curve, which a saved node moves); a reading that no role names
+among the saved vectors, by its key (the solver saved none of it, and its key,
+`mean:v(DUT/M1.g)`, is the page's own). By default a page keeps saved curves
 only of calls whose type draws no figure (or a figure with no panels);
 `--saved-curves` (and a verification view target's `saved_curves` output group)
 keeps both. Where a call has a figure and its saved analyses were omitted on
@@ -8177,22 +8189,23 @@ omission record — and check only the `.raw` plot headers without decoding or
 thinning dropped vectors; with `--saved-curves`, saved vectors are embedded and
 charged against `curves::BUDGET` at their embedded JSON/base64 byte size
 (base64-encoded series and axes plus their call, analysis, and series JSON
-metadata, matching `results_html`). `--all-curves` (and a verification view
-target's `all_curves` output group) lifts that threshold so every condition
-keeps its curves, figures, operating points, and per-member samples when a
-reader asks for them, independently of `--saved-curves` (with or without
-`--saved-curves`, nothing is trimmed). Once a check's embedded data passes 2 MB,
-it trims non-favoured conditions and keeps curves and figures only for each
-line's favoured conditions (whatever their combined size — 2 MB is the trimming
-threshold, not a hard cap, so a check's favoured conditions alone can pass 2
-MB): its worst before and after layout, the nominal one, the worst measured cell
-of every grid slice (matching the condition grid's `◂` mark, by the report's
-order), and of every value of every varied axis (corner, passive corner,
-temperature, supply, and swept parameters) its worst by the report's order, so
-that every grid slice's worst and each corner, temperature, supply, and swept
-parameter value is seen at its worst. Rust (`curves::grid_layout`) decides each
-test's grid and switch axes once and embeds `g: [rows, cols]` in the page JSON
-for the condition grid (`js/conditions.mjs`) and the Across tab
+metadata, and each reading's binding, its series' key and its label both,
+matching `results_html`; curves.rs, `call_embedded_size`). `--all-curves` (and a
+verification view target's `all_curves` output group) lifts that threshold so
+every condition keeps its curves, figures, operating points, and per-member
+samples when a reader asks for them, independently of `--saved-curves` (with or
+without `--saved-curves`, nothing is trimmed). Once a check's embedded data
+passes 2 MB, it trims non-favoured conditions and keeps curves and figures only
+for each line's favoured conditions (whatever their combined size — 2 MB is the
+trimming threshold, not a hard cap, so a check's favoured conditions alone can
+pass 2 MB): its worst before and after layout, the nominal one, the worst
+measured cell of every grid slice (matching the condition grid's `◂` mark, by
+the report's order), and of every value of every varied axis (corner, passive
+corner, temperature, supply, and swept parameters) its worst by the report's
+order, so that every grid slice's worst and each corner, temperature, supply,
+and swept parameter value is seen at its worst. Rust (`curves::grid_layout`)
+decides each test's grid and switch axes once and embeds `g: [rows, cols]` in
+the page JSON for the condition grid (`js/conditions.mjs`) and the Across tab
 (`js/tab_across.mjs`), so the trimming rule and the view cannot disagree (and
 the reader cannot transpose the grid's axes). Rust also embeds the exact
 per-call list of calls trimmed for size (`Curves.dropped` / `cv.dr`, keyed by

@@ -1577,6 +1577,61 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     assert_eq!(trimmed.dropped.len(), 7);
 }
 
+/// The budget charges a reading's binding as the page writes it, its
+/// series' key and its label both, JSON-escaped: the bytes that bindings add
+/// to the estimate are the bytes that they add to the page's `cv`.
+#[test]
+fn curves_budget_charges_a_readings_binding_as_the_page_writes_it() {
+    let reading = |label: &str, nodes: &[&str], weights: &[f64]| crate::proto::ReadingCurve {
+        vector: label.to_string(),
+        mean: format!("mean of {} points", nodes.len()),
+        nodes: nodes.iter().map(|node| node.to_string()).collect(),
+        weights: weights.to_vec(),
+        series: format!("mean:{label}"),
+        ..Default::default()
+    };
+    let curves_of = |readings: Vec<crate::proto::ReadingCurve>| crate::proto::Curves {
+        // The analysis's sweep, of no point.
+        axes: vec![Vec::new()],
+        calls: vec![crate::proto::CallCurves {
+            test: "t".to_string(),
+            measure: "m".to_string(),
+            analyses: vec![crate::proto::AnalysisCurve {
+                kind: "ac".to_string(),
+                title: "AC analysis".to_string(),
+                x_name: "frequency".to_string(),
+                x_unit: "Hz".to_string(),
+                readings,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // The page's `cv`, as `results_html::json` embeds it.
+    let embedded = |curves: crate::proto::Curves| {
+        let view = crate::proto::BenchView {
+            schematic: buffa::MessageField::some(crate::proto::Results {
+                curves: buffa::MessageField::some(curves),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut rendered = String::new();
+        crate::results_html::json(&view, &mut rendered, false);
+        let cv_start = rendered.find(",\"cv\":{").expect("cv section in JSON");
+        rendered.len() - cv_start
+    };
+    let bare = curves_of(Vec::new());
+    // A label that JSON escapes, a bus's net's, and a node on the ground.
+    let read = curves_of(vec![
+        reading("v(DUT/M1.g)", &["v(DUT/g.t1)", ""], &[0.5, 0.5]),
+        reading(r"v(DUT/X\[3\].q)", &[r"v(DUT/d\[3\])"], &[1.0]),
+    ]);
+    let estimated = crate::curves::bytes(&read) - crate::curves::bytes(&bare);
+    assert_eq!(estimated, embedded(read) - embedded(bare));
+}
+
 /// Step 6 gate case 11: a real mismatch condition (`condition.mismatch == true`)
 /// is skipped at the view's selection step (`Reader::shown`), before opening
 /// its session, for curves, omitted/dropped budget accounting, and operating

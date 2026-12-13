@@ -393,6 +393,152 @@ test("a saved node of a reading's label and the reading's mean are each chosen a
   );
 });
 
+test("a reading that no role names is offered among the readings, by its words, never its key", async () => {
+  // A type's own reading (`readings=`), which the measurement's roles don't
+  // name: the view's own series of its mean is a choice apart from the saved
+  // vectors, named as a role's reading is, and no option's text is a
+  // reading's key.
+  const read = JSON.parse(JSON.stringify(CURVES));
+  for (const result of Object.values(read.results))
+    for (const call of Object.values(result.cv.calls))
+      for (const analysis of call.a) {
+        if (analysis.k !== "ac") continue;
+        analysis.s = analysis.s.concat([
+          ["mean:v(DUT/M1.g)", "dBV", "db", "c", -26],
+          ["mean:v(DUT/M1.g)", "°", "phase", "c", 0],
+        ]);
+        analysis.r = [
+          [
+            "mean:v(DUT/M1.g)",
+            "mean of 2 points",
+            ["v(x)", ""],
+            [0.5, 0.5],
+            "v(DUT/M1.g)",
+          ],
+        ];
+      }
+  const dom = await load(specView("a", "response/gain@1", false, read));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  assert.deepEqual(
+    Array.from(select.querySelectorAll("optgroup"), (g) => [
+      g.label,
+      Array.from(g.querySelectorAll("option"), (o) => [o.value, o.textContent]),
+    ]),
+    [
+      [
+        "Named by the measurement",
+        [
+          ["v(out)", "v(out)"],
+          ["i(VIN)", "i(VIN)"],
+        ],
+      ],
+      [
+        "Read at a terminal or a pin",
+        [["mean:v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 points"]],
+      ],
+      ["Also saved", [["v(x)", "v(x)"]]],
+    ],
+  );
+  const named = () =>
+    Array.from(
+      curveTab(root).querySelectorAll("select[data-vec] option"),
+      (o) => o.textContent,
+    );
+  assert.ok(!named().some((text) => text.startsWith("mean:")), named());
+  select.value = "mean:v(DUT/M1.g)";
+  select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  await tick(dom);
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(DUT/M1.g), mean of 2 points, AC analysis",
+  );
+  assert.ok(!named().some((text) => text.startsWith("mean:")), named());
+});
+
+test("two measurements of a line that bind a reading apart are each titled and captioned by their own binding", async () => {
+  // A line of two measurements, `gain` and `held`, each of whose AC
+  // analyses binds `DUT/M1.g`: the one caption under both said what the
+  // first binding was, a constant 0 V, of a curve that the second's saved
+  // node moves. Each analysis is now titled by its own binding's mean and,
+  // where their words differ, captioned under its own figure; where they
+  // agree, one caption is under both.
+  const twice = (bindings) => {
+    const read = JSON.parse(JSON.stringify(CURVES));
+    read.measurements.gain.roles = [["output", "probe", ["DUT/M1.g"], ["a"]]];
+    read.tests.response.m.held = ["gain", "", 0];
+    read.tests.response.e.gain.m = ["gain", "held"];
+    for (const result of Object.values(read.results)) {
+      const calls = result.cv.calls;
+      for (const key of Object.keys(calls)) {
+        const [test, condition] = key.split("/");
+        if (test === "response")
+          calls["response/" + condition + "/held"] = JSON.parse(
+            JSON.stringify(calls[key]),
+          );
+      }
+      for (const [key, call] of Object.entries(calls))
+        for (const analysis of call.a) {
+          if (analysis.k !== "ac") continue;
+          analysis.s = analysis.s
+            .map((series) =>
+              series[0] === "v(out)"
+                ? ["v(DUT/g.t1)", ...series.slice(1)]
+                : series,
+            )
+            .concat([
+              ["mean:v(DUT/M1.g)", "dBV", "db", "c", -3],
+              ["mean:v(DUT/M1.g)", "°", "phase", "c", 0],
+            ]);
+          const [mean, nodes, weights] = bindings[key.split("/")[2]];
+          analysis.r = [
+            ["mean:v(DUT/M1.g)", mean, nodes, weights, "v(DUT/M1.g)"],
+          ];
+        }
+    }
+    return read;
+  };
+  const shownOf = async (bindings) => {
+    const dom = await load(
+      specView("a", "response/gain@1", false, twice(bindings)),
+    );
+    const root = viewOf(dom.window.document, "a");
+    await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+    const tab = curveTab(root);
+    return {
+      options: Array.from(
+        tab.querySelectorAll("select[data-vec] option"),
+        (o) => o.textContent,
+      ),
+      titles: Array.from(tab.querySelectorAll("h4"), (h) => h.textContent),
+      captions: Array.from(tab.querySelectorAll(".fcap"), (c) => c.textContent),
+    };
+  };
+  const grounded = ["", [""], [1]];
+  const half = ["mean of 2 fingers", ["v(DUT/g.t1)", ""], [0.5, 0.5]];
+  const constant =
+    "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet.";
+  const shared =
+    "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.";
+  const apart = await shownOf({ gain: grounded, held: half });
+  assert.deepEqual(apart.titles, [
+    "v(DUT/M1.g), AC analysis · gain",
+    "v(DUT/M1.g), mean of 2 fingers, AC analysis · held",
+  ]);
+  assert.deepEqual(apart.captions, [constant, shared]);
+  // The choice names the reading without a mean's words that only one of
+  // its bindings says.
+  assert.equal(apart.options[0], "v(DUT/M1.g)");
+  const alike = await shownOf({ gain: half, held: half });
+  assert.deepEqual(alike.titles, [
+    "v(DUT/M1.g), mean of 2 fingers, AC analysis · gain",
+    "v(DUT/M1.g), mean of 2 fingers, AC analysis · held",
+  ]);
+  assert.deepEqual(alike.captions, [shared]);
+  assert.equal(alike.options[0], "v(DUT/M1.g), mean of 2 fingers");
+});
+
 test("a reading's caption is its binding's, whatever its mean's words, the ground's share 0 V and the ground's alone a constant 0 V", async () => {
   // Before layout a reading of one node has no mean's words: its curve is
   // still the view's own, which its caption says by its binding; a binding

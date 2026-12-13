@@ -938,23 +938,22 @@ function roleVectors(instance, analysis) {
   return found;
 }
 
-// The mean that `vector` is, in words, where it is a reading's own series in
-// one of `shown`'s analyses (`analysis.r`): `mean of 2 fingers`; else "".
-function meanOf(shown, vector) {
-  const found = readingOf(shown, vector);
-  return found ? found[1] : "";
-}
-
-// The words that name `vector`, a series' key of `shown`'s analyses: of a
-// reading's own series, its path's label and the mean that it is in words,
-// `v(DUT/M1.g), mean of 2 fingers`, and of no mean's words, where a saved
-// vector has its label too, `v(DUT/M1.g), its reading`, so that the two
-// read apart; of any other, its label.
-function vectorName(shown, vector) {
-  const found = readingOf(shown, vector);
-  if (!found) return vector;
-  const label = found[4];
-  const mean = meanOf(shown, vector);
+// The words that name `vector`, a series' key of `shown`'s analyses, of its
+// bindings in `of`'s, `shown`'s by default: of a reading's own series, its
+// path's label and the mean that it is in words, `v(DUT/M1.g), mean of 2
+// fingers`, where every binding says the same mean, and of none, where a
+// saved vector of `shown` has its label too, `v(DUT/M1.g), its reading`, so
+// that the two read apart; of any other, its label, which never starts with
+// a reading's key's `mean:`.
+function vectorName(shown, vector, of = shown) {
+  const found = of
+    .map(({ analysis }) => bindingIn(analysis, vector))
+    .filter(Boolean);
+  if (!found.length) return vector;
+  const label = found[0][4];
+  const mean = found.every((binding) => binding[1] === found[0][1])
+    ? found[0][1]
+    : "";
   if (mean) return label + ", " + mean;
   const saved = shown.some(({ analysis }) =>
     analysis.s.some((series) => series[0] === label),
@@ -963,15 +962,39 @@ function vectorName(shown, vector) {
 }
 
 // The binding of `vector`, a series' key, where it is a reading's own series
-// in one of `shown`'s analyses (`analysis.r`), `[key, mean, nodes, weights,
-// label]`, its mean in words empty of one node before layout; else null.
-function readingOf(shown, vector) {
-  for (const { analysis } of shown)
-    for (const found of analysis.r || []) if (found[0] === vector) return found;
-  return null;
+// in `analysis` (`analysis.r`), `[key, mean, nodes, weights, label]`, its
+// mean in words empty of one node before layout; else null. Two analyses
+// of a line, of two measurements, can bind one path apart.
+function bindingIn(analysis, vector) {
+  return (analysis.r || []).find((found) => found[0] === vector) || null;
 }
 
-// The terms of `reading`'s binding, `[vector, mean, nodes, weights]`, that
+// Whether `vector` is a reading's own series in one of `shown`'s analyses.
+function isReading(shown, vector) {
+  return shown.some(({ analysis }) => bindingIn(analysis, vector));
+}
+
+// What the curve of `binding`, a reading's in one analysis (`bindingIn`),
+// is, in words, or of null, of a saved vector: of the terms that carry
+// weight alone (`weighted`), the sum of its nodes' saved curves, each times
+// its weight, which the solver saved none of, a node on the ground counted
+// 0 V, whose share it gives, or, where the ground carries all of the weight,
+// a constant 0 V; whatever its mean's words, which are empty of one node
+// before layout.
+function curveWords(binding) {
+  if (!binding) return "The simulated curve as it was saved.";
+  const terms = weighted(binding);
+  if (!terms.some(([node]) => node))
+    return "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it.";
+  if (terms.some(([node]) => !node))
+    return `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(terms)}, adds nothing; the solver saved no curve of it.`;
+  return "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it.";
+}
+
+// What a curve's caption says after what it is.
+const NOT_SHOWN_YET = "How the line's value is read from it is not shown yet.";
+
+// The terms of `reading`'s binding, `[key, mean, nodes, weights, label]`, that
 // carry weight, each `[node, weight]`, a node's label or "" of the ground: a
 // node of weight 0, as a pin's point at a segment's end is, adds nothing to
 // the curve, so the caption's words leave it out.
@@ -1158,13 +1181,38 @@ function curvesTab(row, pick) {
         own.splice(first, 0, vector);
       }
     }
+  // The plots' others: the view's own series of a reading that no role
+  // names, as a type's own reading is, apart, and then the saved vectors.
+  const readings = [];
   for (const { analysis } of shown)
-    for (const series of analysis.s)
-      if (own.indexOf(series[0]) < 0 && vectors.indexOf(series[0]) < 0)
-        vectors.push(series[0]);
-  const choices = own.concat(vectors);
+    for (const series of analysis.s) {
+      const vector = series[0];
+      if (
+        own.indexOf(vector) < 0 &&
+        readings.indexOf(vector) < 0 &&
+        vectors.indexOf(vector) < 0
+      )
+        (isReading(shown, vector) ? readings : vectors).push(vector);
+    }
+  const choices = own.concat(readings, vectors);
   const chosen =
     choices.indexOf(R.vec) >= 0 ? R.vec : own.length ? own[0] : choices[0];
+  // A group of options, each named by its words (`vectorName`), never by a
+  // reading's key.
+  const group = (label, list) =>
+    list.length
+      ? el(
+          "optgroup",
+          { label },
+          list.map((v) =>
+            el(
+              "option",
+              { value: v, selected: v === chosen ? "" : null },
+              vectorName(shown, v),
+            ),
+          ),
+        )
+      : null;
   if (choices.length > 1)
     box.appendChild(
       el(
@@ -1174,32 +1222,9 @@ function curvesTab(row, pick) {
         el(
           "select",
           { "data-vec": "1" },
-          own.length
-            ? el(
-                "optgroup",
-                { label: "Named by the measurement" },
-                own.map((v) =>
-                  el(
-                    "option",
-                    { value: v, selected: v === chosen ? "" : null },
-                    vectorName(shown, v),
-                  ),
-                ),
-              )
-            : null,
-          vectors.length
-            ? el(
-                "optgroup",
-                { label: "Also saved" },
-                vectors.map((v) =>
-                  el(
-                    "option",
-                    { value: v, selected: v === chosen ? "" : null },
-                    v,
-                  ),
-                ),
-              )
-            : null,
+          group("Named by the measurement", own),
+          group("Read at a terminal or a pin", readings),
+          group("Also saved", vectors),
         ),
       ),
     );
@@ -1219,22 +1244,36 @@ function curvesTab(row, pick) {
   let drawnDashed = false;
   let drawnFaint = false;
   let anyMissingFaint = false;
-  for (const { measure, analysis, index } of shown) {
-    const has = (part) =>
-      analysis.s.some((s) => s[0] === chosen && s[2] === part);
-    const parts =
-      analysis.k === "ac"
+  // The parts that an analysis's curve is drawn in, each with its words.
+  const partsOf = (analysis) =>
+    analysis.k === "ac"
+      ? [
+          ["db", "magnitude"],
+          ["phase", "phase in degrees"],
+        ]
+      : analysis.k === "noise"
         ? [
-            ["db", "magnitude"],
-            ["phase", "phase in degrees"],
+            ["", "density"],
+            ["sum", "summed up to each frequency, rms"],
           ]
-        : analysis.k === "noise"
-          ? [
-              ["", "density"],
-              ["sum", "summed up to each frequency, rms"],
-            ]
-          : [["", ""]];
-    if (!parts.every(([part]) => has(part))) {
+        : [["", ""]];
+  const saves = (analysis) =>
+    partsOf(analysis).every(([part]) =>
+      analysis.s.some((s) => s[0] === chosen && s[2] === part),
+    );
+  // What the chosen curve is in each analysis drawn, by its binding there
+  // (`bindingIn`, `curveWords`): one caption under the figures where each
+  // analysis's words are alike, else each analysis's under its own figure,
+  // as two measurements of a line can bind one path apart, one on the
+  // testbench's ground alone and one not.
+  const words = shown
+    .filter(({ analysis }) => saves(analysis))
+    .map(({ analysis }) => curveWords(bindingIn(analysis, chosen)));
+  const apart = words.some((said) => said !== words[0]);
+  for (const entry of shown) {
+    const { measure, analysis, index } = entry;
+    const parts = partsOf(analysis);
+    if (!saves(analysis)) {
       box.appendChild(
         el(
           "p",
@@ -1248,7 +1287,7 @@ function curvesTab(row, pick) {
       el(
         "h4",
         {},
-        vectorName(shown, chosen) + ", " + analysis.t,
+        vectorName(shown, chosen, [entry]) + ", " + analysis.t,
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );
@@ -1293,28 +1332,13 @@ function curvesTab(row, pick) {
         },
         left: 76,
         panels,
+        caption: apart
+          ? captionOf([curveWords(bindingIn(analysis, chosen)), NOT_SHOWN_YET])
+          : null,
       }),
     );
   }
-  // A reading's curve is the view's own, by its binding, whatever its mean's
-  // words, which are empty of one node before layout: the sum of its nodes'
-  // saved curves, each times its weight, which the solver saved none of, a
-  // node on the ground counted 0 V, whose share the caption gives, or, where
-  // the ground carries all of the weight, a constant 0 V; of the terms that
-  // carry weight alone (`weighted`).
-  const reading = readingOf(shown, chosen);
-  const terms = reading ? weighted(reading) : [];
-  const saved = terms.some(([node]) => node);
-  const grounded = terms.some(([node]) => !node);
-  const said = [
-    !reading
-      ? "The simulated curve as it was saved. How the line's value is read from it is not shown yet."
-      : !saved
-        ? "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet."
-        : grounded
-          ? `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(terms)}, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.`
-          : "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
-  ];
+  const said = apart ? [] : [words[0], NOT_SHOWN_YET];
   if (note && !budget) said.push(note);
   if (drawnPanels)
     box.appendChild(
