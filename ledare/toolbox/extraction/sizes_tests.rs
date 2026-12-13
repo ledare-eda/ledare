@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::HashMap;
+
 use buffa::MessageField;
 use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::{Card, Device, Parameter, Parasitic, Size, card};
 use pdk_rust_proto::ledare::{CapacitorClass, Pdk, ResistorClass, SpiceGeometry};
 
-use super::{sized, unit};
+use super::{junctioned, sized, unit};
 
 fn geometry(width: &str, length: &str) -> SpiceGeometry {
     SpiceGeometry {
@@ -213,5 +215,57 @@ fn a_negative_parameter_gives_no_size_whatever_the_unit() {
     assert_eq!(
         sizes(vec![device("X0", "res", &[("w", "-1"), ("l", "-2")])]),
         vec![("X0".to_string(), None)]
+    );
+}
+
+/// The junction that `junctioned` gives each card of `cards`, by its name,
+/// of `junctions`, and whether it has a size.
+fn junctions(cards: Vec<Card>, junctions: &[(&str, (i64, i64))]) -> Vec<Given> {
+    let mut extraction = Extraction {
+        cards,
+        ..Default::default()
+    };
+    sized(&mut extraction, &pdk(), 1e-6).expect("a unit");
+    let by_name: HashMap<String, (i64, i64)> = (junctions.iter())
+        .map(|(name, junction)| ((*name).to_string(), *junction))
+        .collect();
+    junctioned(&mut extraction, &by_name);
+    (extraction.cards.iter())
+        .map(|found| match &found.element {
+            Some(card::Element::Device(device)) => (
+                found.name.clone(),
+                (device.junction.as_option()).map(|j| (j.area_nm2, j.perimeter_nm)),
+                device.size.is_set(),
+            ),
+            _ => (found.name.clone(), None, false),
+        })
+        .collect()
+}
+
+/// A card's name, the area and the perimeter of its junction, and whether
+/// it has a size.
+type Given = (String, Option<(i64, i64)>, bool);
+
+#[test]
+fn a_diode_is_given_its_junction_of_magic_s_records_not_of_its_parameters() {
+    // A junction 1.005 um square, whose card prints its area to six
+    // digits: Magic's record of it gives 1,010,025 nm² (readers.rs's
+    // `diode_junctions`).
+    assert_eq!(
+        junctions(
+            vec![
+                device("X0", "diode", &[("area", "1.01002"), ("perim", "4.02")]),
+                device("X1", "diode", &[("area", "1"), ("perim", "4")]),
+                device("X2", "res", &[("w", "1"), ("l", "2")]),
+            ],
+            &[("X0", (1_010_025, 4020))],
+        ),
+        vec![
+            ("X0".to_string(), Some((1_010_025, 4020)), false),
+            // A card that no record is has none, whatever it prints.
+            ("X1".to_string(), None, false),
+            // A passive keeps its size, and has no junction.
+            ("X2".to_string(), None, true),
+        ]
     );
 }

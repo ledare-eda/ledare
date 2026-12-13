@@ -93,6 +93,7 @@ rust_library(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/toolbox/spice:card_format_rust_proto",
         "//third_party/cpython:math",
+        "//third_party/magic:ext2spice",
         "@crates//:buffa",
         "@crates//:sha2",
     ],

@@ -126,13 +126,16 @@ pub struct Found {
 /// What the extraction found: Magic's netlist, parsed, named and given its
 /// diffusions, and what else it found; where Magic wrote its netlist in the
 /// working directory, which the text written of the extraction's message
-/// replaces; and where each placed block's pin is in the netlist (pins.rs),
-/// which the message records and its text doesn't hold.
+/// replaces; where each placed block's pin is in the netlist (pins.rs); and
+/// each diode's junction, exact, by its card's name
+/// (`readers::diode_junctions`): both of which the message records and its
+/// text doesn't hold.
 pub struct Extracted {
     pub spice: Spice,
     pub found: Found,
     pub netlist: PathBuf,
     pub pins: Vec<extraction_rust_proto::ledare::extraction::Pin>,
+    pub junctions: HashMap<String, (i64, i64)>,
 }
 
 /// `path` for diagnostics, replacing non-UTF-8 bytes with U+FFFD.
@@ -659,6 +662,7 @@ pub fn extract_parasitics(
     }
     let found = readers::points(&spice, &res_ext_text, scale)?;
     let plates = readers::plate_points(&spice, &ext, &res_ext_text, scale, pdk, cards)?;
+    let junctions = readers::diode_junctions(&spice, &ext, &res_ext_text, scale, pdk)?;
     if let Some(words) = readers::check_plates(&spice, &plates, &schematic.turned, pdk)? {
         return Err(Stop::Tool(words));
     }
@@ -778,6 +782,7 @@ pub fn extract_parasitics(
         },
         netlist,
         pins,
+        junctions,
     })
 }
 

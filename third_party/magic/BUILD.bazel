@@ -1,7 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
+load("@rules_license//rules:license.bzl", "license")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -43,6 +46,41 @@ sh_test(
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
     ],
+)
+
+# Magic's licence, of the Rust port of its code below.
+license(
+    name = "license",
+    package_name = "Magic",
+    copyright_notice = "Copyright (C) 1985, 1990 Regents of the University of California.",
+    license_kinds = ["@rules_license//licenses/spdx:HPND-UC-export-US"],
+    license_text = "//third_party/licenses:Magic-LICENSE.txt",
+    package_url = "https://github.com/RTimothyEdwards/magic/tree/8.3.703",
+    package_version = "8.3.703",
+)
+
+# A Rust port of how Magic reads a device's area and perimeter of its .ext
+# file and prints them in an extracted netlist's card (ext2spice.rs), by
+# which the extraction pairs a diode's card with its record
+# (ledare/toolbox/extraction/readers.rs, `diode_junctions`).
+rust_library(
+    name = "ext2spice",
+    srcs = ["ext2spice.rs"],
+    crate_name = "magic_ext2spice",
+    edition = RUST_EDITION,
+    package_metadata = [":license"],
+    visibility = [
+        "//ledare/toolbox/extraction:__pkg__",
+        "//third_party/magic:__pkg__",
+    ],
+)
+
+rust_test(
+    name = "ext2spice_test",
+    size = "small",
+    srcs = ["ext2spice_test.rs"],
+    edition = RUST_EDITION,
+    deps = [":ext2spice"],
 )
 
 license_check(name = "license_query")

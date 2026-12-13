@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Each extracted passive's width and length in whole nanometres, which the
-//! extraction writes on its typed result (extraction.proto's `Device.size`)
-//! in its own unit of length, so that a reader that matches an extracted
-//! passive to a schematic device, the block under test's places
-//! (ledare/layout/places.py) and the symmetry check's drops
+//! Each extracted passive's width and length in whole nanometres, of its
+//! parameters in the netlists' unit of length, and each extracted diode's
+//! junction's area and perimeter in whole square nanometres and nanometres,
+//! of Magic's records of its device (readers.rs's `diode_junctions`), which
+//! the extraction writes on its typed result (extraction.proto's
+//! `Device.size` and `Device.junction`), so that a reader that matches an
+//! extracted passive or diode to a schematic device, the block under test's
+//! places (ledare/spec/dut/places/places.rs) and the symmetry check's drops
 //! (ledare/signoff/symmetry/allocation.rs), reads no setting of the
 //! simulator's (decisions/netlists_and_simulation.md, "Code that reads an
 //! extracted netlist reads its typed result, ...").
@@ -14,7 +17,7 @@ use std::collections::HashMap;
 
 use buffa::MessageField;
 use extraction_rust_proto::ledare::Extraction;
-use extraction_rust_proto::ledare::extraction::{Device, Size, card};
+use extraction_rust_proto::ledare::extraction::{Device, Junction, Size, card};
 use pdk_rust_proto::ledare::Pdk;
 
 #[cfg(test)]
@@ -152,4 +155,25 @@ pub fn sized(extraction: &mut Extraction, pdk: &Pdk, length_unit_m: f64) -> Resu
         };
     }
     Ok(())
+}
+
+/// `extraction` with each device card of `junctions`, by its name, given
+/// its junction (`Device.junction`), its area in nm² and its perimeter in
+/// nm, which the extraction reads of Magic's records of a PDK diode's device
+/// (readers.rs's `diode_junctions`), exact on the grid, where its card's
+/// parameters print them to six digits; each other device without one.
+pub fn junctioned(extraction: &mut Extraction, junctions: &HashMap<String, (i64, i64)>) {
+    for found in &mut extraction.cards {
+        let Some(card::Element::Device(device)) = &mut found.element else {
+            continue;
+        };
+        device.junction = match junctions.get(&found.name) {
+            Some(&(area_nm2, perimeter_nm)) => MessageField::some(Junction {
+                area_nm2,
+                perimeter_nm,
+                ..Default::default()
+            }),
+            None => MessageField::none(),
+        };
+    }
 }

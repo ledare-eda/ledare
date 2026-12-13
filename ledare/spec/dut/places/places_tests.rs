@@ -13,7 +13,7 @@ use circuit_rust_proto::ledare::{
     PdkResistor, Polarity as ProtoPolarity, Port, cards, device, module,
 };
 use extraction_rust_proto::ledare::{Extraction, extraction};
-use pdk_rust_proto::ledare::{CapacitorClass, Pdk, ResistorClass};
+use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, Pdk, ResistorClass};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use super::*;
@@ -2006,4 +2006,199 @@ fn units_preserves_refusal_order_with_cards_leaf() {
             "sub_cards has no netlist",
         )),
     );
+}
+
+/// `pools`' answers, each pool's devices and cards, of `cards` of `package`
+/// on `test_pdk()` with a diode's class, given `sizes` and `junctions` by
+/// card name.
+fn pooled(
+    cards: &[cards::Card],
+    package: &Package,
+    sizes: &[(&str, (i64, i64))],
+    junctions: &[(&str, (i64, i64))],
+) -> Vec<(Vec<String>, Vec<String>, String)> {
+    let mut pdk = test_pdk();
+    pdk.diode_classes.push(DiodeClass {
+        name: "ndiode".to_string(),
+        cell: "diode_n".to_string(),
+        ..Default::default()
+    });
+    let owned = |given: &[(&str, (i64, i64))]| -> BTreeMap<String, (i64, i64)> {
+        given
+            .iter()
+            .map(|(name, size)| ((*name).to_string(), *size))
+            .collect()
+    };
+    let found = pools(
+        &Cards {
+            cards: cards.to_vec(),
+            ..Default::default()
+        },
+        package,
+        &pdk,
+        &owned(sizes),
+        &owned(junctions),
+    )
+    .unwrap();
+    found
+        .into_iter()
+        .map(|pool| (pool.devices, pool.cards, pool.key))
+        .collect()
+}
+
+fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_string()).collect()
+}
+
+#[test]
+fn pools_key_every_passive_and_diode_whatever_varies() {
+    // A leaf of one resistor, placed as X1 on the parent's nets, beside the
+    // parent's own: a resistor of two units alone of its key, two
+    // capacitors of one key, one of another size on the same nets, and
+    // two diodes of one size and one of another.
+    let leaf = netlist_module(
+        "leaf",
+        &["p", "q", "w"],
+        &["p", "q", "w"],
+        vec![res_device("R1", "res_poly", "p", "q", "w", 1000, 9000, 1)],
+        vec![],
+    );
+    let mut bigger = diode_device("D3", "diode_n", "vss", "g");
+    if let Some(device::Kind::PdkDiode(diode)) = &mut bigger.kind {
+        diode.width_nm = 2000;
+    }
+    let top = netlist_module(
+        "top",
+        &["a", "b", "vss", "g"],
+        &["a", "b", "vss", "g"],
+        vec![
+            res_device("R0", "res_poly", "b", "a", "vss", 1000, 5000, 2),
+            cap_device("C2", "cap_mim", "a", "b", 5000, 5000, 1),
+            cap_device("C1", "cap_mim", "a", "b", 5000, 5000, 1),
+            cap_device("C3", "cap_mim", "a", "b", 5000, 8000, 1),
+            diode_device("D1", "diode_n", "vss", "g"),
+            diode_device("D2", "diode_n", "vss", "g"),
+            bigger,
+        ],
+        vec![Instance {
+            name: "X1".to_string(),
+            module: "leaf".to_string(),
+            connections: ["p:a", "q:g", "w:vss"]
+                .iter()
+                .map(|pair| {
+                    let (port, net) = pair.split_once(':').unwrap();
+                    Connection {
+                        port: port.to_string(),
+                        net: net.to_string(),
+                        ..Default::default()
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        }],
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top, leaf],
+        ..Default::default()
+    };
+    let cards = [
+        // R0's two units, either way round, each on a piece of its nets.
+        device_card("X0", "res_poly", &["a.t1", "b.t2", "vss"]),
+        device_card("X1", "res_poly", &["b.t3", "a", "vss.t4"]),
+        device_card("X2", "cap_mim_ext", &["a.t5", "b.t6"]),
+        device_card("X3", "cap_mim_ext", &["a", "b"]),
+        device_card("X4", "cap_mim_ext", &["a", "b"]),
+        // A capacitor turned, of no device's key.
+        device_card("X5", "cap_mim_ext", &["b", "a"]),
+        device_card("X6", "diode_n", &["vss.t1", "g.t1"]),
+        device_card("X7", "diode_n", &["vss", "g"]),
+        device_card("X8", "diode_n", &["vss", "g.t2"]),
+        // A diode the wrong way round, and one without its junction.
+        device_card("X9", "diode_n", &["g", "vss"]),
+        device_card("X10", "diode_n", &["vss", "g"]),
+        // X1/R1, and a resistor of no size.
+        device_card("X11", "res_poly", &["g", "a", "vss"]),
+        device_card("X12", "res_poly", &["a", "g", "vss"]),
+        resistor_parasitic_card("R0", "a", "a.t1", "1"),
+    ];
+    let found = pooled(
+        &cards,
+        &package,
+        &[
+            ("X0", (1000, 5000)),
+            ("X1", (1000, 5000)),
+            ("X2", (5000, 5000)),
+            ("X3", (5000, 5000)),
+            ("X4", (5000, 8000)),
+            ("X5", (5000, 5000)),
+            ("X11", (1000, 9000)),
+        ],
+        &[
+            ("X6", (1_000_000, 4000)),
+            ("X7", (1_000_000, 4000)),
+            ("X8", (2_000_000, 6000)),
+            ("X9", (1_000_000, 4000)),
+        ],
+    );
+    assert_eq!(
+        found,
+        vec![
+            (
+                strings(&["C1", "C2"]),
+                strings(&["X2", "X3"]),
+                "cap_mim on a b, 5 by 5 um".to_string()
+            ),
+            (
+                strings(&["C3"]),
+                strings(&["X4"]),
+                "cap_mim on a b, 5 by 8 um".to_string()
+            ),
+            (
+                strings(&["D1", "D2"]),
+                strings(&["X6", "X7"]),
+                "diode_n on vss g, 1 um2 and 4 um".to_string()
+            ),
+            (
+                strings(&["D3"]),
+                strings(&["X8"]),
+                "diode_n on vss g, 2 um2 and 6 um".to_string()
+            ),
+            (
+                strings(&["R0"]),
+                strings(&["X0", "X1"]),
+                "res_poly on a b vss, 1 by 5 um".to_string()
+            ),
+            (
+                strings(&["X1/R1"]),
+                strings(&["X11"]),
+                "res_poly on a g vss, 1 by 9 um".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn pools_of_a_device_without_cards_and_of_a_block_without_passives() {
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![netlist_module(
+            "top",
+            &["a", "b"],
+            &["a", "b"],
+            vec![cap_device("C1", "cap_mim", "a", "b", 5000, 5000, 1)],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    assert_eq!(
+        pooled(&[], &package, &[], &[]),
+        vec![(
+            strings(&["C1"]),
+            Vec::new(),
+            "cap_mim on a b, 5 by 5 um".to_string()
+        )]
+    );
+    let (_, inverter) = inverter_fixture();
+    assert!(pooled(&[], &inverter, &[], &[]).is_empty());
 }

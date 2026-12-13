@@ -414,6 +414,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     // its parameters in the netlists' unit of length, and which its text
     // doesn't hold.
     extraction::sizes::sized(&mut message, &pdk, cards.length_unit_m).map_err(refused)?;
+    // Each diode's junction, of Magic's records of its device, exact on the
+    // grid, which its text prints rounded.
+    extraction::sizes::junctioned(&mut message, &extracted.junctions);
     // Where each placed block's pin is in the netlist, which its text
     // doesn't hold.
     message.pins = extracted.pins;

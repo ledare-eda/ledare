@@ -124,12 +124,34 @@ message Extraction {
     // parameters give no width or length of at least 1 nm, which a reader
     // that needs it refuses.
     Size size = 4;
+
+    // Its junction's area and perimeter, of a device of a PDK diode's cell,
+    // in whole square nanometres and whole nanometres: of Magic's record of
+    // its device in the `.ext` file, exact on the layout's grid, where the
+    // parameters that its class's `DiodeSpice` names print them rounded,
+    // which pairs the record with the card whose print is Magic's of it
+    // (ledare/toolbox/extraction/readers.rs's `diode_junctions`).
+    // Readers tell a diode's card from another of its cell on the same nets
+    // by it, as a schematic diode's width and length give it, exactly,
+    // without the simulator's configuration (proposals/names_and_terminals.md,
+    // "A diode's card"). Unset of another cell's device. The extraction
+    // refuses a diode's card that no record of Magic's is, a record that no
+    // card is, and cards that print alike two records' junctions that
+    // differ, which Magic prints alike.
+    Junction junction = 5;
   }
 
   // A device's width and length, in whole nanometres.
   message Size {
     int64 width_nm = 1;
     int64 length_nm = 2;
+  }
+
+  // A diode's junction: its area in whole square nanometres and its
+  // perimeter in whole nanometres.
+  message Junction {
+    int64 area_nm2 = 1;
+    int64 perimeter_nm = 2;
   }
 
   message Parameter {
