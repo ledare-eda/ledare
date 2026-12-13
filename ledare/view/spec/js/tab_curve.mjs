@@ -1159,7 +1159,6 @@ function curvesTab(row, pick) {
   // whichever its plot holds first. A reading's mean, which the view adds
   // after the plot's vectors, is moved ahead of the first of the nodes that
   // it reads, and no further, so that every other vector keeps its place.
-  const vectors = [];
   const own = [];
   for (const { measure, analysis } of shown) {
     const named = roleVectors(row.measures[measure][0], analysis);
@@ -1181,22 +1180,19 @@ function curvesTab(row, pick) {
         own.splice(first, 0, vector);
       }
     }
-  // The plots' others: the view's own series of a reading that no role
-  // names, as a type's own reading is, apart, and then the saved vectors.
-  const readings = [];
+  // The plots' others, in the plots' order, which the tab opens on the first
+  // of where no role names a vector of the plots; shown apart, the view's
+  // own series of a reading that no role names, as a type's own reading is,
+  // and then the saved vectors.
+  const others = [];
   for (const { analysis } of shown)
-    for (const series of analysis.s) {
-      const vector = series[0];
-      if (
-        own.indexOf(vector) < 0 &&
-        readings.indexOf(vector) < 0 &&
-        vectors.indexOf(vector) < 0
-      )
-        (isReading(shown, vector) ? readings : vectors).push(vector);
-    }
-  const choices = own.concat(readings, vectors);
-  const chosen =
-    choices.indexOf(R.vec) >= 0 ? R.vec : own.length ? own[0] : choices[0];
+    for (const series of analysis.s)
+      if (own.indexOf(series[0]) < 0 && others.indexOf(series[0]) < 0)
+        others.push(series[0]);
+  const readings = others.filter((v) => isReading(shown, v));
+  const vectors = others.filter((v) => !isReading(shown, v));
+  const choices = own.concat(others);
+  const chosen = choices.indexOf(R.vec) >= 0 ? R.vec : choices[0];
   // A group of options, each named by its words (`vectorName`), never by a
   // reading's key.
   const group = (label, list) =>
@@ -1261,15 +1257,66 @@ function curvesTab(row, pick) {
     partsOf(analysis).every(([part]) =>
       analysis.s.some((s) => s[0] === chosen && s[2] === part),
     );
-  // What the chosen curve is in each analysis drawn, by its binding there
-  // (`bindingIn`, `curveWords`): one caption under the figures where each
-  // analysis's words are alike, else each analysis's under its own figure,
-  // as two measurements of a line can bind one path apart, one on the
-  // testbench's ground alone and one not.
-  const words = shown
+  // What each curve that an analysis's figure draws of the chosen vector
+  // is, by its own binding (`bindingIn`, `curveWords`), in sentences: the
+  // chosen condition's, solid, the other check's at it, dashed, and the
+  // line's other conditions', faint, each of its own stage's and
+  // condition's analysis, as a reading's binding can differ between the
+  // stages, before layout on the ground alone and after it half a saved
+  // node. Of curves whose words are alike, the words alone; else each set
+  // of curves alike named as the legend names them, by their condition and
+  // stage, before its words.
+  const described = (measure, index) => {
+    const curves = [];
+    const add = (stage, condition, style) => {
+      const found = callCurves(stage, row.test, condition, measure);
+      const analysis = found && found.a[index];
+      if (analysis && analysis.s.some((s) => s[0] === chosen))
+        curves.push({
+          words: curveWords(bindingIn(analysis, chosen)),
+          name: conditionName(row.test, condition) + ", " + STAGES[stage],
+          style,
+        });
+    };
+    add(R.stage, pick, "solid");
+    if (theirs) add(theirs, pick, "dashed");
+    for (let i = 0; i < n; i++) if (i !== pick) add(R.stage, i, "faint");
+    const alike = [];
+    for (const { words } of curves)
+      if (alike.indexOf(words) < 0) alike.push(words);
+    if (alike.length === 1) return [alike[0], NOT_SHOWN_YET];
+    const faint = curves.filter(({ style }) => style === "faint");
+    const sentences = alike.map((words) => {
+      const named = curves.filter((curve) => curve.words === words);
+      const faintNamed = named.filter(({ style }) => style === "faint");
+      const names = named
+        .filter(({ style }) => style !== "faint")
+        .map(({ name, style }) => name + ", " + style);
+      // Every faint curve, as the legend names them; else each by its own.
+      if (faintNamed.length && faintNamed.length === faint.length)
+        names.push(
+          (faint.length < n - 1
+            ? "the conditions whose curves the page keeps"
+            : "the line's other conditions") +
+            ", " +
+            STAGES[R.stage] +
+            ", faint",
+        );
+      else for (const { name } of faintNamed) names.push(name + ", faint");
+      return names.join("; ") + ": " + words;
+    });
+    return sentences.concat([NOT_SHOWN_YET]);
+  };
+  // One caption under the figures where every analysis's sentences are
+  // alike, else each analysis's under its own figure, as two measurements
+  // of a line can bind one path apart, one on the testbench's ground alone
+  // and one not.
+  const captions = shown
     .filter(({ analysis }) => saves(analysis))
-    .map(({ analysis }) => curveWords(bindingIn(analysis, chosen)));
-  const apart = words.some((said) => said !== words[0]);
+    .map(({ measure, index }) => described(measure, index));
+  const apart = captions.some(
+    (said) => said.join(" ") !== captions[0].join(" "),
+  );
   for (const entry of shown) {
     const { measure, analysis, index } = entry;
     const parts = partsOf(analysis);
@@ -1332,13 +1379,11 @@ function curvesTab(row, pick) {
         },
         left: 76,
         panels,
-        caption: apart
-          ? captionOf([curveWords(bindingIn(analysis, chosen)), NOT_SHOWN_YET])
-          : null,
+        caption: apart ? captionOf(described(measure, index)) : null,
       }),
     );
   }
-  const said = apart ? [] : [words[0], NOT_SHOWN_YET];
+  const said = apart || !captions.length ? [] : captions[0].slice();
   if (note && !budget) said.push(note);
   if (drawnPanels)
     box.appendChild(

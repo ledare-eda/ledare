@@ -457,6 +457,131 @@ test("a reading that no role names is offered among the readings, by its words, 
   assert.ok(!named().some((text) => text.startsWith("mean:")), named());
 });
 
+test("a line whose roles name no plotted vector opens on the plots' first, a type's own reading among the readings after it", async () => {
+  // Of no role's vector in the plots, the tab opens on the first series in
+  // the plots' order, `v(out)`, as it did before readings were offered,
+  // not on a reading that the view appends after the plot's vectors; the
+  // groups only show the choices.
+  const read = JSON.parse(JSON.stringify(CURVES));
+  read.measurements.gain.roles = [];
+  for (const result of Object.values(read.results))
+    for (const call of Object.values(result.cv.calls))
+      for (const analysis of call.a) {
+        if (analysis.k !== "ac") continue;
+        analysis.s = analysis.s.concat([
+          ["mean:v(DUT/M1.g)", "dBV", "db", "c", -26],
+          ["mean:v(DUT/M1.g)", "°", "phase", "c", 0],
+        ]);
+        analysis.r = [
+          [
+            "mean:v(DUT/M1.g)",
+            "mean of 2 points",
+            ["v(x)", ""],
+            [0.5, 0.5],
+            "v(DUT/M1.g)",
+          ],
+        ];
+      }
+  const dom = await load(specView("a", "response/gain@1", false, read));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  assert.deepEqual(
+    Array.from(select.querySelectorAll("optgroup"), (g) => [
+      g.label,
+      Array.from(g.querySelectorAll("option"), (o) => o.value),
+    ]),
+    [
+      ["Read at a terminal or a pin", ["mean:v(DUT/M1.g)"]],
+      ["Also saved", ["v(out)", "i(VIN)", "v(x)"]],
+    ],
+  );
+  assert.equal(select.value, "v(out)");
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(out), AC analysis",
+  );
+});
+
+test("a reading bound apart before and after layout describes each drawn curve by its own binding, naming the curves", async () => {
+  // `DUT/X1.r`, as reading_tests.rs binds it: before layout X1's pin r is on
+  // the ground alone, a constant 0 V; after it, its point is half a saved
+  // node and half the ground. The figure draws the chosen stage's curve
+  // solid, the other stage's dashed and the line's other conditions'
+  // faint, so the caption describes each by its own binding, naming them as
+  // the legend does.
+  const grounded = ["", [""], [1]];
+  const point = ["its point", ["", "v(DUT/vss.t1)"], [0.5, 0.5]];
+  // Each stage's AC analyses binding the reading by `bindings[stage]`.
+  const built = (bindings) => {
+    const read = JSON.parse(JSON.stringify(CURVES));
+    read.measurements.gain.roles = [["output", "probe", ["DUT/X1.r"], ["a"]]];
+    for (const [stage, result] of Object.entries(read.results))
+      for (const call of Object.values(result.cv.calls))
+        for (const analysis of call.a) {
+          if (analysis.k !== "ac") continue;
+          analysis.s = analysis.s
+            .map((series) =>
+              series[0] === "v(x)"
+                ? ["v(DUT/vss.t1)", ...series.slice(1)]
+                : series,
+            )
+            .concat([
+              ["mean:v(DUT/X1.r)", "dBV", "db", "c", -26],
+              ["mean:v(DUT/X1.r)", "°", "phase", "c", 0],
+            ]);
+          const [mean, nodes, weights] = bindings[stage];
+          analysis.r = [
+            ["mean:v(DUT/X1.r)", mean, nodes, weights, "v(DUT/X1.r)"],
+          ];
+        }
+    return read;
+  };
+  const dom = await load(
+    specView("a", "response/gain@1", false, built({ s: grounded, x: point })),
+  );
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const captions = () =>
+    Array.from(
+      curveTab(root).querySelectorAll(".fcap"),
+      (caption) => caption.textContent,
+    );
+  const constant =
+    "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it.";
+  const half =
+    "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it.";
+  const end = "How the line's value is read from it is not shown yet.";
+  // After layout chosen: its curve and the other conditions' are half the
+  // ground, the dashed curve before layout the ground's alone.
+  assert.equal(
+    curveTab(root).querySelector(".clegend").title,
+    "ss, 125 °C, after layout: solid; before layout: dashed; the line's other conditions: faint",
+  );
+  assert.deepEqual(captions(), [
+    `ss, 125 °C, after layout, solid; the line's other conditions, after layout, faint: ${half} ss, 125 °C, before layout, dashed: ${constant} ${end}`,
+  ]);
+  // Before layout chosen, as the review saw it: the solid curve is the
+  // constant, the dashed one after layout half the ground.
+  await click(dom, pane(root).querySelector('[data-set="stage"][data-v="s"]'));
+  assert.deepEqual(captions(), [
+    `ss, 125 °C, before layout, solid; the line's other conditions, before layout, faint: ${constant} ss, 125 °C, after layout, dashed: ${half} ${end}`,
+  ]);
+  // Where every drawn curve's binding agrees, one description, as before.
+  const alike = await load(
+    specView("a", "response/gain@1", false, built({ s: point, x: point })),
+  );
+  const other = viewOf(alike.window.document, "a");
+  await click(alike, pane(other).querySelector('.cgrid td[data-cond="3"]'));
+  assert.deepEqual(
+    Array.from(
+      curveTab(other).querySelectorAll(".fcap"),
+      (caption) => caption.textContent,
+    ),
+    [`${half} ${end}`],
+  );
+});
+
 test("two measurements of a line that bind a reading apart are each titled and captioned by their own binding", async () => {
   // A line of two measurements, `gain` and `held`, each of whose AC
   // analyses binds `DUT/M1.g`: the one caption under both said what the
