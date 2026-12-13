@@ -610,9 +610,11 @@ where
 /// module lacks, a part that the module reached lacks, a body and a diode's
 /// other side, a terminal that the device hasn't, a pin that the instance's
 /// module hasn't, and after layout what the units' mapping refuses: a
-/// MOSFET's fingers as a break's mapping refuses them (cut.rs), a passive or
-/// a diode that shares its key with another or whose key's cards aren't its
-/// units, and a pin whose points the extraction doesn't bind.
+/// MOSFET's fingers as a break's mapping refuses them (cut.rs), a diode that
+/// shares its key with another, a passive that does where its pool has no
+/// places or a card of it no device by its place, a passive or a diode whose
+/// cards so taken aren't its units ([`pool_cards`]), and a pin whose points
+/// the extraction doesn't bind.
 pub fn reading_with<'a, R, S>(
     package: &'a Package,
     records: R,

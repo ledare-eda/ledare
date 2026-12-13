@@ -498,9 +498,10 @@ look(
   drawn cells that hold them, give them to it. A resistor's end is taken by the
   net that the card's end is on, either way round, its body and a capacitor's
   plate by their place in the card. The build fails, naming the path and the
-  reason, of a resistor whose two ends share a net, which no card's pins tell
-  apart, of a device of a shared key of which a card stands in no strip or plate
-  of theirs, naming the card, and of a device whose cards aren't its units.
+  reason, of either end of a resistor whose two ends share a net, which no
+  card's pins tell apart (its body is metered as any resistor's), of a device of
+  a shared key of which a card stands in no strip or plate of theirs, naming the
+  card, and of a device whose cards aren't its units.
 
 - **Each of the query's calls' simulations meters it**, in every stage of a
   search, beside the type's probes, so the type reads what it reads without the

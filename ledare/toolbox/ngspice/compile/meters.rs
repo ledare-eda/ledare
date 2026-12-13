@@ -455,9 +455,9 @@ pub fn gradient_refused(terminals: &[String], gradient: Option<&Gradient>) -> Re
 /// Refuses a terminal that the walk refuses, of a kind or a name that no
 /// look meters, and, inside a block extracted from its layout, a MOSFET's
 /// whose fingers the block's places don't name one for one or whose drain
-/// and source share a net, and a passive's whose cards the block's pools
-/// don't give it a card a unit or whose ends share a net, each naming the
-/// path and the reason.
+/// and source share a net, a passive's whose cards the block's pools don't
+/// give it a card a unit, and a resistor's end where its ends share a net,
+/// each naming the path and the reason.
 pub fn metered(
     fixture: &ExtractedFixture,
     terminals: &[String],
