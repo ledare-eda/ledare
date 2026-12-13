@@ -634,14 +634,21 @@ fn listed(card: &[&str], piece: &str, class: &str, values: &[(&str, Option<f64>)
 /// its listing, the DUT's `M1` in two cards after layout, `X7` and `X0`, a
 /// card of the DUT that no binding names, `X9`, and the testbench's `VDD`.
 fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
+    captured_probing(name, solved, &[])
+}
+
+/// `captured`, its type's simulation probing `probes`, each bound by its
+/// own path, as the compile program binds a probe.
+fn captured_probing(name: &str, solved: bool, probes: &[&str]) -> (Stored, std::path::PathBuf) {
     let root = scratch(name);
     let mut pool = Pool::new(&root);
     let times = [0.0, 1e-9];
     let point = |value: f64| vec![value];
     let (out, tail, vdd) = (point(0.9), point(0.3), point(-1e-3));
     // X1's `mid`, a net inside a placed block, as an extracted block's flat
-    // node, `XX1.mid`, which the compile program binds by its nested path.
-    let mid = point(0.45);
+    // node, `XX1.mid`, which the compile program binds by its nested path;
+    // and a net `M0.d` of X1's own placed block Y1, `XX1.XY1.M0.d`.
+    let (mid, deep) = (point(0.45), point(0.7));
     let capture = if solved {
         Plot::real(
             "op",
@@ -649,6 +656,7 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
                 ("v(out)", &out),
                 ("v(DUT/tail)", &tail),
                 ("v(DUT/XX1.mid)", &mid),
+                ("v(DUT/XX1.XY1.M0.d)", &deep),
                 ("i(VDD)", &vdd),
             ],
         )
@@ -676,7 +684,7 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
         Vec::new()
     };
     pool.stage(
-        simulations(&[("t/0/m/0", fixture(), simulation(&[tran()], &[]))]),
+        simulations(&[("t/0/m/0", fixture(), simulation(&[tran()], probes))]),
         vec![Session {
             capture: Some(capture),
             devices: vec![Devices {
@@ -697,7 +705,14 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
             bound(&["DUT", "tail"], &["DUT", "tail"]),
             bound(&["DUT", "far"], &["DUT", "far"]),
             bound(&["DUT", "X1", "mid"], &["DUT", "XX1.mid"]),
+            bound(&["DUT", "X1", "Y1", "M0.d"], &["DUT", "XX1.XY1.M0.d"]),
         ],
+        probes: (probes.iter())
+            .map(|probe| {
+                let path: Vec<&str> = probe.split('/').collect();
+                bound(&path, &path)
+            })
+            .collect(),
         sources: vec![bound(&["VDD"], &["VDD"])],
         parts: vec![
             bound(&["DUT", "M1"], &["DUT", "X7"]),
@@ -723,7 +738,7 @@ fn capture_of(
     solved: bool,
     columns: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
-    capture_classified(name, solved, columns, &spec_format::pin_form)
+    capture_classified(name, solved, columns, &spec_format::pin_form, &[])
 }
 
 /// `capture_of`, a terminal's or a pin's path told from a net's by `pins`,
@@ -733,8 +748,9 @@ fn capture_classified(
     solved: bool,
     columns: &[&str],
     pins: &dyn Fn(&str) -> bool,
+    probes: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
-    let (stored, root) = captured(name, solved);
+    let (stored, root) = captured_probing(name, solved, probes);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let columns = columns_of(columns);
@@ -782,22 +798,42 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
 
 /// Of an extracted block, the capture holds a net inside a placed block by
 /// its nested path, as the compile program binds it (bindings.rs,
-/// `part_nets`): `v("DUT/X1/mid")` is read, and the flat node
-/// `v("DUT/XX1.mid")` is refused, naming the nested path to write, in the
-/// words of the look's check (`capture_hint`).
+/// `part_nets`), and a type's probe by its own: `v("DUT/X1/mid")` is read;
+/// the flat node `v("DUT/XX1.mid")` is read of a probe that binds it so, and
+/// of none refused, naming the nested path to write (`capture_hint`); and a
+/// flat node whose nested path the schematic names a terminal by,
+/// `DUT/XX1.XY1.M0.d` of Y1's net `M0.d` beside its device M0's drain, is
+/// refused naming no path, as the bias point refuses that path too.
 #[test]
-fn a_bias_points_net_inside_a_placed_block_is_read_by_its_nested_path_alone() {
-    // The block's schematic names no terminal or pin by either path.
+fn a_bias_points_flat_node_is_read_of_a_binding_of_its_name_or_refused() {
+    // The block's schematic names no terminal or pin by these paths.
     let nets = |_: &str| false;
     let (_, _, directory) =
-        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets).unwrap();
+        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets, &[]).unwrap();
     assert_eq!(
         values_of(&directory, "0.arrow"),
         [("v(DUT/X1/mid)".to_string(), "V".to_string(), 0.45)]
     );
+    let (_, _, directory) = capture_classified(
+        "probed",
+        true,
+        &["v(\"DUT/XX1.mid\")"],
+        &nets,
+        &["DUT/XX1.mid"],
+    )
+    .unwrap();
     assert_eq!(
-        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets).unwrap_err(),
+        values_of(&directory, "0.arrow"),
+        [("v(DUT/XX1.mid)".to_string(), "V".to_string(), 0.45)]
+    );
+    assert_eq!(
+        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets, &[]).unwrap_err(),
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(\"DUT/X1/mid\")"
+    );
+    let drain = |path: &str| path == "DUT/X1/Y1/M0.d";
+    assert_eq!(
+        capture_classified("deep", true, &["v(\"DUT/XX1.XY1.M0.d\")"], &drain, &[]).unwrap_err(),
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.XY1.M0.d): its bindings name no such net or voltage source of what the capture keeps"
     );
 }
 

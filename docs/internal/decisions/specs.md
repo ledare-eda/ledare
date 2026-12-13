@@ -7240,38 +7240,41 @@ check refuses one of a query of a test's bias point or the look's own, whose
 capture holds the block's nets, each at its named node, and no unit's or pin's,
 saying to read the net by its name or the query's analyses (`check_look_with`,
 look_check.rs), and the capture's reader refuses it too (bias.rs). A query of
-the bias point reads its capture, which holds the block's nets by their paths in
+the bias point reads its capture, which binds the block's nets by their paths in
 its schematic, after layout too, as the compile program binds an extracted
-block's nets (bindings.rs, `part_nets`, the node `XX1.mid` as `DUT/X1/mid`), so
-the look's check walks each of its paths strictly, leaving none to the tables
-after layout; an extracted block's flat node, `DUT/XX1.mid`, which the capture
-never held, before step 5 or after, is refused, naming the nested path to write,
-`DUT/X1/mid`, of the first split of its instances' cards from its net that the
-schematic names (look.rs, `nested_spellings` and `capture_hint`), and the
-capture's reader refuses it in the same words where the capture holds the nested
-path (bias.rs). The check of the pool's first round holds a term that the
-schematic names a terminal or a pin by among each simulation's readings alone,
-and any other among its probes, saves and readings, listing its readings beside
-its probes where it reads none (round.rs); the tables read the one by its
-reading's binding alone (`stages::Labels::reading`), never a probe's or a save's
-of a net that the circuit names so, as a net named `M1.d` beside M1's drain is,
-and read it as the framework's `Result.v` does, each node's rows times its
-weight, summed from the first that has a vector, each part of an AC plot apart,
-a node of the testbench's ground 0 V with its weight and a reading of the ground
-alone zeros, and the other, a net's path or a saved node, by its save's binding
-(terms.rs, tables.rs); `<name>_plan` lists each simulation's readings. A test's
-query reads one where the type's simulation reads it, its probe of the path, and
-is refused otherwise in the words of a net that the type doesn't save, saying to
-`simulate` it. Its tests: lowered_tests.rs, the runner's plan tests (tests.rs),
-and the look's tables_tests.rs, calls_tests.rs, activities_tests.rs and
-tests.rs, and the format's look_tests.rs; ledare/tests/look_test's `nand2`,
-whose activity's queries read MNA's drain and MNB's source, on `mid`, the net's
-vector to the bit, and MNA's source, on the ground, 0 V, of a transient and of a
-capture (`activity_test`); framework_tests/private/looks's `grounded`, whose
-query of Buffer's activity reads the first inverter's output and the second's
-input, on mid, mid's vector to the bit, and the first's `vss`, a child's pin on
-the ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read`
-and `read_extracted`, the resistor preamplifier's `recovery` read at its tail
+block's nets (bindings.rs, `part_nets`, the node `XX1.mid` as `DUT/X1/mid`), and
+a type's probes by their own; the look's check leaves an extracted block's flat
+node, `DUT/XX1.mid`, of a query of another netlist to the tables, as it did
+before step 5, and the capture's reader reads it of a binding of its name, a
+probe's among them (`Labels::probe`), or else refuses it, naming the nested path
+to write, `DUT/X1/mid`, where that path is a net that the capture holds and the
+schematic names no terminal or pin by, of the first split of its instances'
+cards from its net that is (look.rs, `nested_spellings` and `capture_hint`;
+bias.rs), and naming none otherwise, as of Y1's net `M0.d` beside its device M0,
+whose nested path, `DUT/X1/Y1/M0.d`, is M0's drain, which the bias point
+refuses. The check of the pool's first round holds a term that the schematic
+names a terminal or a pin by among each simulation's readings alone, and any
+other among its probes, saves and readings, listing its readings beside its
+probes where it reads none (round.rs); the tables read the one by its reading's
+binding alone (`stages::Labels::reading`), never a probe's or a save's of a net
+that the circuit names so, as a net named `M1.d` beside M1's drain is, and read
+it as the framework's `Result.v` does, each node's rows times its weight, summed
+from the first that has a vector, each part of an AC plot apart, a node of the
+testbench's ground 0 V with its weight and a reading of the ground alone zeros,
+and the other, a net's path or a saved node, by its save's binding (terms.rs,
+tables.rs); `<name>_plan` lists each simulation's readings. A test's query reads
+one where the type's simulation reads it, its probe of the path, and is refused
+otherwise in the words of a net that the type doesn't save, saying to `simulate`
+it. Its tests: lowered_tests.rs, the runner's plan tests (tests.rs), and the
+look's tables_tests.rs, calls_tests.rs, activities_tests.rs and tests.rs, and
+the format's look_tests.rs; ledare/tests/look_test's `nand2`, whose activity's
+queries read MNA's drain and MNB's source, on `mid`, the net's vector to the
+bit, and MNA's source, on the ground, 0 V, of a transient and of a capture
+(`activity_test`); framework_tests/private/looks's `grounded`, whose query of
+Buffer's activity reads the first inverter's output and the second's input, on
+mid, mid's vector to the bit, and the first's `vss`, a child's pin on the
+ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read` and
+`read_extracted`, the resistor preamplifier's `recovery` read at its tail
 source's drain and gate, and metered at its drain, whose meter carries the nodes
 that the drain's reading reads up to the testbench, its net's vector to the bit
 before layout, and after it its 16 fingers' mean, 3.8 mV from the tail's named
@@ -7291,10 +7294,11 @@ activity's tables trusting what the stored entry publishes (an activity's query
 of a body or a port's path, which `<name>_check` refuses, would read whatever
 the entry gives where the tables are built without the check); a bias point's
 flat extracted node read by the capture's binding of its nested path (it never
-read so, and one spelling of a net of the capture, its schematic path, keeps the
-check and the tables to the same words, where a query that simulates reads the
-extracted netlist's own nodes, wire pieces among them, which only the flat
-spelling names).
+read so, where a query that simulates reads the extracted netlist's own nodes,
+wire pieces among them, which only the flat spelling names); the look's check
+walking a bias point's paths strictly after layout (it refused a flat node that
+a type's probe binds and the capture holds, and its hint could name a nested
+path that it then refused as a terminal's).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,
