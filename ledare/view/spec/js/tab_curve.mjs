@@ -950,7 +950,9 @@ function readingOf(shown, vector) {
 
 // The share of `reading`'s binding, `[vector, mean, nodes, weights]`, that
 // is on the testbench's ground, in words: its nodes there of all its nodes
-// and their weights' sum, "1 of 2 nodes, 50% of the weight".
+// and their weights' sum, "1 of 2 nodes, 50% of the weight", to three
+// significant digits, and "more than 99.9%" where that rounds a share beside
+// a saved node to 100%.
 function groundShare(reading) {
   const [, , nodes, weights] = reading;
   let count = 0;
@@ -960,8 +962,12 @@ function groundShare(reading) {
     count += 1;
     weight += weights[index];
   });
+  // A share that rounds to 100% while a saved node adds to the curve is
+  // under it: "more than 99.9%", not 100%.
   const percent = Number((weight * 100).toPrecision(3));
-  return `${count} of ${nodes.length} ${nodes.length === 1 ? "node" : "nodes"}, ${percent}% of the weight`;
+  const shown =
+    percent >= 100 && count < nodes.length ? "more than 99.9" : `${percent}`;
+  return `${count} of ${nodes.length} ${nodes.length === 1 ? "node" : "nodes"}, ${shown}% of the weight`;
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,

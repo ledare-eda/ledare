@@ -357,6 +357,23 @@ test("a reading's caption is its binding's, whatever its mean's words, the groun
       "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
     ],
   );
+  // A share of the ground that rounds to 100% beside a saved node is more
+  // than 99.9%, as the saved node still adds to the curve; one under that
+  // rounds as any other.
+  const shareOf = async (ground) =>
+    (
+      await captionOf([
+        "v(DUT/M1.g)",
+        "mean of 2 fingers",
+        ["v(DUT/g.t1)", ""],
+        [1 - ground, ground],
+      ])
+    )[1].match(/its share, (.*), adds nothing/)[1];
+  assert.equal(
+    await shareOf(0.9996),
+    "1 of 2 nodes, more than 99.9% of the weight",
+  );
+  assert.equal(await shareOf(0.9994), "1 of 2 nodes, 99.9% of the weight");
   assert.deepEqual(await captionOf(["v(DUT/M1.g)", "", [""], [1]]), [
     "v(DUT/M1.g), AC analysis",
     "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
