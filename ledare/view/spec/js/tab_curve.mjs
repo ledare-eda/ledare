@@ -948,26 +948,28 @@ function readingOf(shown, vector) {
   return null;
 }
 
-// The share of `reading`'s binding, `[vector, mean, nodes, weights]`, that
-// is on the testbench's ground, in words: its nodes there of all its nodes
-// and their weights' sum, "1 of 2 nodes, 50% of the weight", to three
-// significant digits, and "more than 99.9%" where that rounds a share beside
-// a saved node to 100%.
-function groundShare(reading) {
+// The terms of `reading`'s binding, `[vector, mean, nodes, weights]`, that
+// carry weight, each `[node, weight]`, a node's label or "" of the ground: a
+// node of weight 0, as a pin's point at a segment's end is, adds nothing to
+// the curve, so the caption's words leave it out.
+function weighted(reading) {
   const [, , nodes, weights] = reading;
-  let count = 0;
-  let weight = 0;
-  nodes.forEach((node, index) => {
-    if (node) return;
-    count += 1;
-    weight += weights[index];
-  });
-  // A share that rounds to 100% while a saved node adds to the curve is
-  // under it: "more than 99.9%", not 100%.
+  return nodes
+    .map((node, index) => [node, weights[index]])
+    .filter(([, weight]) => weight > 0);
+}
+
+// The share of `terms`, a binding's that carry weight (`weighted`), some on
+// a saved node, that is on the testbench's ground, in words: its nodes there
+// of the terms' nodes and their weights' sum, "1 of 2 nodes, 50% of the
+// weight", to three significant digits, and "more than 99.9%" where that
+// rounds it to 100%, as a saved node still adds to the curve.
+function groundShare(terms) {
+  const ground = terms.filter(([node]) => !node);
+  const weight = ground.reduce((sum, [, share]) => sum + share, 0);
   const percent = Number((weight * 100).toPrecision(3));
-  const shown =
-    percent >= 100 && count < nodes.length ? "more than 99.9" : `${percent}`;
-  return `${count} of ${nodes.length} ${nodes.length === 1 ? "node" : "nodes"}, ${shown}% of the weight`;
+  const shown = percent >= 100 ? "more than 99.9" : `${percent}`;
+  return `${ground.length} of ${terms.length} ${terms.length === 1 ? "node" : "nodes"}, ${shown}% of the weight`;
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
@@ -1278,16 +1280,20 @@ function curvesTab(row, pick) {
   // A reading's curve is the view's own, by its binding, whatever its mean's
   // words, which are empty of one node before layout: the sum of its nodes'
   // saved curves, each times its weight, which the solver saved none of, a
-  // node on the ground counted 0 V, whose share the caption gives, or of the
-  // ground alone a constant 0 V.
+  // node on the ground counted 0 V, whose share the caption gives, or, where
+  // the ground carries all of the weight, a constant 0 V; of the terms that
+  // carry weight alone (`weighted`).
   const reading = readingOf(shown, chosen);
+  const terms = reading ? weighted(reading) : [];
+  const saved = terms.some(([node]) => node);
+  const grounded = terms.some(([node]) => !node);
   const said = [
     !reading
       ? "The simulated curve as it was saved. How the line's value is read from it is not shown yet."
-      : reading[2].every((node) => !node)
-        ? "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet."
-        : reading[2].some((node) => !node)
-          ? `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(reading)}, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.`
+      : !saved
+        ? "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet."
+        : grounded
+          ? `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(terms)}, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.`
           : "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
   ];
   if (note && !budget) said.push(note);

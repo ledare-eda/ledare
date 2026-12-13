@@ -374,10 +374,38 @@ test("a reading's caption is its binding's, whatever its mean's words, the groun
     "1 of 2 nodes, more than 99.9% of the weight",
   );
   assert.equal(await shareOf(0.9994), "1 of 2 nodes, 99.9% of the weight");
+  const constant =
+    "A constant reading of 0 V: all of the weight that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet.";
   assert.deepEqual(await captionOf(["v(DUT/M1.g)", "", [""], [1]]), [
     "v(DUT/M1.g), AC analysis",
-    "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
+    constant,
   ]);
+  // A node of weight 0, as a pin's point at a segment's end has, adds
+  // nothing, so the words leave it out: a saved node of none beside the
+  // ground's whole weight is a constant 0 V, and a ground node of none
+  // beside a saved node's whole weight is no share of the ground; a
+  // ground node of none beside a share counts in neither its nodes nor its
+  // weight.
+  const saved = ["v(DUT/g.t1)", ""];
+  assert.equal(
+    (await captionOf(["v(DUT/M1.g)", "mean of 2 points", saved, [0, 1]]))[1],
+    constant,
+  );
+  assert.equal(
+    (await captionOf(["v(DUT/M1.g)", "mean of 2 points", saved, [1, 0]]))[1],
+    "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
+  );
+  assert.match(
+    (
+      await captionOf([
+        "v(DUT/M1.g)",
+        "mean of 3 points",
+        ["v(DUT/g.t1)", "", ""],
+        [0.5, 0.5, 0],
+      ])
+    )[1],
+    /its share, 1 of 2 nodes, 50% of the weight, adds nothing/,
+  );
 });
 
 test("the roles' vectors are offered in the plot's order, whatever the roles' order, and the tab opens on the first", async () => {
