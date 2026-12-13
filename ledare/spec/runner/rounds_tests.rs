@@ -204,6 +204,66 @@ fn responses() -> BTreeMap<String, protocol::Response> {
     ])
 }
 
+/// A look's readings of a voltage at a terminal or a pin, of a call's
+/// compile inputs, stand beside each of its simulations' readings, in every
+/// stage (proposals/names_and_terminals.md, step 5, "In a look"): each that
+/// its type doesn't read, once, in their order; and a call of none gathers
+/// what its type planned.
+#[test]
+fn a_calls_readings_stand_beside_its_simulations_readings() {
+    let mut first = first();
+    first
+        .compile_inputs
+        .get_mut("scan")
+        .expect("the scan's inputs")
+        .calls[0]
+        .readings = vec!["DUT/M1.g".to_string(), "DUT/X1.out".to_string()];
+    let mut planned_responses = responses();
+    if let Some(Outcome::Planned(planned)) = &mut planned_responses
+        .get_mut("t/0/s/0")
+        .expect("the scan's response")
+        .outcome
+    {
+        planned.plans[0].readings = vec!["DUT/X1.out".to_string()];
+    }
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &planned_responses,
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
+    let read: Vec<(String, Vec<String>)> = round
+        .simulations
+        .simulations
+        .iter()
+        .map(|simulation| {
+            (
+                simulation.invocation.clone(),
+                simulation.simulation.readings.clone(),
+            )
+        })
+        .collect();
+    let owned = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        read,
+        [
+            ("t/0/a/0".to_string(), owned(&[])),
+            ("t/0/s/0".to_string(), owned(&["DUT/X1.out", "DUT/M1.g"])),
+            ("t/0/s/0".to_string(), owned(&["DUT/M1.g", "DUT/X1.out"])),
+            ("t/1/a/0".to_string(), owned(&[])),
+        ]
+    );
+}
+
 /// A look's saves, of a call's compile inputs, stand beside each of its
 /// simulations' probes, in every stage (proposals/done/looks.md, step 9): each
 /// that its type doesn't probe, once, in their order; a call of none, as

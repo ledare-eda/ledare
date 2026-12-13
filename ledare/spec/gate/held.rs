@@ -41,7 +41,7 @@ use gate_rust_proto::ledare::spec::gate::{
     HeldTable, PoolKind,
 };
 use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Located, Member};
-use pool_gate_resolve::{Cells, Deck, Role as ResolvedRole};
+use pool_gate_resolve::{Cells, Deck, Role as ResolvedRole, TerminalCard};
 use preparation_rust_proto::ledare::spec::Preparation;
 use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, Table, output};
 use result_rust_proto::ledare::sim::{Devices, Record};
@@ -876,21 +876,26 @@ fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Resu
 /// `Deck::card_paths_of`), so that a binding to another node or card of the
 /// deck than its name's fails the gate, whatever comparison follows: of the
 /// testbench's own net `N`, `v(N)`; of its voltage source `S`, `i(vS)`; of
-/// the probe `P`, its node by the fixture's walk (`sim_names::probed`),
-/// `v(x<instance>.….<node>)`; of a net inside instances `[I…, N]`,
-/// `v(x<I>.….N)`; of a part, the card of its names before layout, and after
-/// layout the card of an extracted block whose place, or else unit, names
-/// the part's schematic device (index.proto, `Bindings.parts`); and of each
-/// kept device, of its names, its card, each of whose vectors is its card's
-/// or one of its card's pieces, of the kept quantity, and named by the
-/// table of every analysis's plot that the simulation reads, `analyses`.
+/// the probe `P` and a look's save, its node by the fixture's walk
+/// (`sim_names::probed`), `v(x<instance>.….<node>)`, or, where a look's
+/// meter carries the node up as a port of each subcircuit on its way, the
+/// node that the deck's own instances join it to (`Deck::node_vector`); of
+/// each node of a reading of a voltage at a terminal or a pin, by the
+/// reading's walk, alike, and named by the table of every analysis's plot
+/// that holds voltages; of a net inside instances `[I…, N]`, `v(x<I>.….N)`;
+/// of a part, the card of its names before layout, and after layout the
+/// card of an extracted block whose place, or else unit, names the part's
+/// schematic device (index.proto, `Bindings.parts`); and of each kept
+/// device, of its names, its card, each of whose vectors is its card's or
+/// one of its card's pieces, of the kept quantity, and named by the table of
+/// every analysis's plot that the simulation reads, `analyses`.
 fn meant_bindings(
     at: &str,
     bindings: &Bindings,
     names: &SessionNames,
     simulation: &Simulation,
     fixture: &Fixture,
-    analyses: &[&str],
+    (analyses, plotted): (&[&str], &[(&str, &[HeldColumn])]),
 ) -> Result<(), String> {
     let cells = Cells::default();
     let refused = |what: &str, name: &[String], why: String| {
@@ -975,22 +980,152 @@ fn meant_bindings(
                 .iter()
                 .map(|step| step.instance.clone())
                 .collect();
-            let read = within(&instances, &found.node);
             // Of a simulation that meters a look's terminals, a node that a
             // meter carries up to the testbench is the testbench's net of
             // the meter's positive side, which ngspice names as the
-            // testbench's (proposals/done/looks.md, step 15).
-            if !simulation.meters.is_empty()
-                && names
-                    .deck
-                    .vector(&cells, ResolvedRole::Capture, &read)
-                    .is_err()
-                && let [net] = bound.path.as_slice()
-            {
-                meant(what, bound, &format!("v({net})"), "voltage")?;
-                continue;
-            }
+            // testbench's (proposals/done/looks.md, step 15): the deck's own
+            // connections name it, whatever the binding says.
+            let read = names
+                .deck
+                .node_vector(&instances, &found.node)
+                .map_err(|why| refused(what, &bound.name, why))?;
             meant(what, bound, &read, "voltage")?;
+        }
+    }
+    // Its readings of a voltage at a device's terminal or an instance's
+    // pin (proposals/names_and_terminals.md, step 5): each walked by the
+    // reading's walk, a terminal by its units and a pin by step 4's record
+    // of its points' weights, whichever side of a diode it names, and each
+    // node that it reads held as a probe's is, with its weight, a node of the
+    // testbench's ground bound to none.
+    if simulation.readings.len() != bindings.readings.len() {
+        return Err(format!(
+            "{at}: it reads {} voltages at terminals or pins, bound as {}",
+            simulation.readings.len(),
+            bindings.readings.len()
+        ));
+    }
+    for (path, bound) in simulation.readings.iter().zip(&bindings.readings) {
+        let what = format!("reading {path:?}");
+        // A reading of a terminal that a look's meter meters too reads each
+        // occurrence that the meter moves onto a node of its own at that node,
+        // the meter's negative side, as the deck's own card of the occurrence
+        // joins it (`Deck::terminal_vector`).
+        let metered = simulation.meters.contains(path);
+        let testbench = fixture
+            .testbench
+            .as_option()
+            .ok_or_else(|| format!("{at}: its fixture has no testbench"))?;
+        let walked = sim_compile_reading::reading_with(
+            testbench,
+            |module| {
+                (fixture.annotated.iter())
+                    .find(|own| own.module == module)
+                    .and_then(sim_compile_reading::Records::of)
+            },
+            path,
+            |_| Ok(None),
+        )
+        .map_err(|why| format!("{at}: {why}"))?;
+        if walked.terms.len() != bound.terms.len() {
+            return Err(format!(
+                "{at}: its {what} reads {} nodes, bound as {}",
+                walked.terms.len(),
+                bound.terms.len()
+            ));
+        }
+        for (term, weighted) in walked.terms.iter().zip(&bound.terms) {
+            if term.weight.to_bits() != weighted.weight.to_bits() {
+                return Err(format!(
+                    "{at}: its {what} weighs a node {}, where its walk weighs it {}",
+                    weighted.weight, term.weight
+                ));
+            }
+            // What the deck names the node that the term reads, none of the
+            // testbench's ground: of an occurrence of a metered terminal, the
+            // node that the deck's card of it joins at its terminal, a pin
+            // that was on the ground too, which the meter moves onto a node
+            // of its own; else the node that its walk reads, as a probe's, a
+            // node that a look's meter carries up the testbench's net that the
+            // deck's own connections join it to.
+            let occurrence = term.occurrence.as_ref().filter(|_| metered);
+            let unread = |why: String| match weighted.node.as_option() {
+                Some(found) => refused(&what, &found.name, why),
+                None => format!("{at}: its {what}: {why}"),
+            };
+            let expected: Option<String> = match (occurrence, &term.node) {
+                (Some(occurrence), _) => {
+                    let card = terminal_card(testbench, occurrence).map_err(unread)?;
+                    names
+                        .deck
+                        .terminal_vector(&occurrence.inside, card, occurrence.position)
+                        .map_err(unread)?
+                }
+                (None, None) => None,
+                (None, Some(node)) => Some(match node.path() {
+                    Some(probe) => {
+                        let resolved = sim_names::probed(testbench, &probe).map_err(unread)?;
+                        let instances: Vec<String> = resolved
+                            .steps
+                            .iter()
+                            .map(|step| step.instance.clone())
+                            .collect();
+                        names
+                            .deck
+                            .node_vector(&instances, &resolved.node)
+                            .map_err(unread)?
+                    }
+                    None => format!("v({})", node.node),
+                }),
+            };
+            match (expected, weighted.node.as_option()) {
+                (None, None) => {}
+                (Some(read), Some(found)) => {
+                    meant(&what, found, &read, "voltage")?;
+                    // Its vector is a column of each analysis's stored plot
+                    // but a noise analysis's, whose plot holds no node, as
+                    // the decoder reads it of each, which refuses a result
+                    // whose plot lacks it.
+                    for (index, (role, columns)) in plotted.iter().enumerate() {
+                        if *role == "noise" {
+                            continue;
+                        }
+                        let held = columns.iter().any(|column| {
+                            column.quantity == "voltage" && column.path == found.path
+                        });
+                        if !held {
+                            return Err(refused(
+                                &what,
+                                &found.name,
+                                format!(
+                                    "the plot of its analysis {index}, of {role}, has no column \
+                                     of its vector, the voltage of [{}]",
+                                    found.path.join(", ")
+                                ),
+                            ));
+                        }
+                    }
+                }
+                (None, Some(found)) => {
+                    let why = if occurrence.is_some() {
+                        "it binds a node where the deck's card of its metered terminal joins it \
+                         to the testbench's ground"
+                    } else {
+                        "it binds a node where its walk reads the testbench's ground"
+                    };
+                    return Err(refused(&what, &found.name, why.to_string()));
+                }
+                (Some(read), None) => {
+                    let where_read = match (occurrence, &term.node) {
+                        (None, Some(node)) => format!(
+                            "its walk reads {}",
+                            node.path().unwrap_or_else(|| node.node.clone())
+                        ),
+                        _ => format!("the deck's card of its metered terminal joins it to {read}"),
+                    };
+                    return Err(format!("{at}: its {what} binds no node where {where_read}"));
+                }
+            }
         }
     }
     // A look's meters, each source the testbench's own (step 15).
@@ -1088,6 +1223,48 @@ fn meant_bindings(
     Ok(())
 }
 
+/// The deck's card of `occurrence`, a terminal's of `testbench`, a fixture's
+/// testbench as it is written: an extracted block's card by its name in the
+/// module of cards that the occurrence's instances reach, which the deck
+/// writes as it is named, and a schematic device by its name, the element
+/// whose card the deck names after it (`Deck::card_paths_of`); or why the
+/// testbench has no such card.
+fn terminal_card<'a>(
+    testbench: &'a circuit_rust_proto::ledare::Package,
+    occurrence: &'a sim_compile_reading::Occurrence,
+) -> Result<TerminalCard<'a>, String> {
+    use circuit_rust_proto::ledare::module;
+    let index = match &occurrence.unit {
+        sim_compile_reading::Unit::Device { name, .. } => return Ok(TerminalCard::Element(name)),
+        sim_compile_reading::Unit::Card(index) => *index,
+    };
+    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = (testbench.modules.iter())
+        .map(|found| (found.name.as_str(), found))
+        .collect();
+    let mut module = *modules
+        .get(testbench.top.as_str())
+        .ok_or_else(|| format!("the testbench has no module {}", testbench.top))?;
+    for name in &occurrence.inside {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            return Err(format!("{} has no instance {name}", module.name));
+        };
+        let instance = (netlist.instances.iter())
+            .find(|found| found.name == *name)
+            .ok_or_else(|| format!("{} has no instance {name}", module.name))?;
+        module = *modules
+            .get(instance.module.as_str())
+            .ok_or_else(|| format!("the testbench has no module {}", instance.module))?;
+    }
+    match &module.body {
+        Some(module::Body::Cards(cards)) => cards
+            .cards
+            .get(index)
+            .map(|card| TerminalCard::Named(&card.name))
+            .ok_or_else(|| format!("{} has no card {}", module.name, index + 1)),
+        _ => Err(format!("{} isn't a module of cards", module.name)),
+    }
+}
+
 /// Holds a part's binding `bound` to what its names mean, of its session's
 /// deck `names` and its fixture `fixture`: before layout, the card of its
 /// names, or one of its fingers' cards (`Deck::card_paths_of`); after layout, an extracted block's card, of
@@ -1182,6 +1359,7 @@ fn held_simulation(
     found: &HeldSession,
     names: &SessionNames,
     bindings: &Bindings,
+    pool_tables: &[HeldTable],
 ) -> Result<HeldSimulation, String> {
     let at = format!("{invocation} simulation {position}");
     let analyses = simulation.analyses.as_slice();
@@ -1312,7 +1490,27 @@ fn held_simulation(
         .iter()
         .filter_map(|result| names.results.get(result).map(String::as_str))
         .collect();
-    meant_bindings(&at, bindings, names, simulation, fixture, &plots)?;
+    // Each analysis's role and its stored plot's columns, which a reading's
+    // vectors must be among as the decoder reads them.
+    let mut plotted: Vec<(&str, &[HeldColumn])> = Vec::with_capacity(analyses.len());
+    for (index, analysis) in analyses.iter().enumerate() {
+        let columns = (names.results.get(&outputs.analyses[index]))
+            .and_then(|name| found.files.iter().find(|file| &file.name == name))
+            .and_then(|file| match &file.content {
+                Some(Content::Plot(plot)) => pool_tables.get(plot.table as usize),
+                _ => None,
+            })
+            .ok_or_else(|| format!("{at}: its analysis {index}'s plot has no columns"))?;
+        plotted.push((analysis_role(analysis), columns.columns.as_slice()));
+    }
+    meant_bindings(
+        &at,
+        bindings,
+        names,
+        simulation,
+        fixture,
+        (&plots, &plotted),
+    )?;
     read_records(&at, member, located.seed, placed.rank, names)?;
     Ok(HeldSimulation {
         invocation: invocation.to_string(),
@@ -1592,8 +1790,17 @@ pub fn held_pool(
                     })?;
                 held_simulations.push(
                     held_simulation(
-                        invocation, position, simulation, fixture, found, member, placed, held,
-                        names, bindings,
+                        invocation,
+                        position,
+                        simulation,
+                        fixture,
+                        found,
+                        member,
+                        placed,
+                        held,
+                        names,
+                        bindings,
+                        &tables.tables,
                     )
                     .map_err(at)?,
                 );

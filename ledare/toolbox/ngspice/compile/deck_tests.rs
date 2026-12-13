@@ -3822,6 +3822,61 @@ fn a_meters_refusal_is_reported_before_a_readings() {
     );
 }
 
+/// A simulation that meters anything under a threshold gradient is refused
+/// by `compile_simulation`, naming the meter and the gradient (meters.rs,
+/// `gradient_refused`), as `compile_stage` refuses it: here a drain's meter,
+/// under a gradient of the PMOS threshold, which shifts no NMOS, and of a
+/// block that places none of its fingers, so whatever the gradient shifts.
+#[test]
+fn a_meter_under_a_threshold_gradient_is_refused() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let fixture = extract_fixture(&amplified(&gf)).unwrap();
+    let simulation = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: vec!["DUT/M1.d".to_string()],
+        readings: Vec::new(),
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let condition = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 0,
+        mismatch: false,
+        process: false,
+        values: Vec::new(),
+        gradient: Some(
+            Gradient::new(Parameter::Threshold, Polarity::Pmos, 1.0, 0.0, 10.0).unwrap(),
+        ),
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+    };
+    let refused = compile_simulation(
+        &fixture,
+        &condition,
+        &simulation,
+        &gf,
+        Some(readback::Source::Shown),
+        Some(&devices),
+        &mut SpiceCache::new(),
+    )
+    .unwrap_err();
+    assert!(
+        refused.starts_with(
+            "a look meters 'DUT/M1.d' in a simulation under the condition's PMOS threshold \
+             gradient 10 V/m along (1, 0)"
+        ),
+        "{refused}"
+    );
+}
+
 /// A simulation that breaks a loop runs its AC analysis twice in its deck,
 /// each run's probe's AC magnitudes set before it, of each seed, its second
 /// run's plot after its first's among its outputs, and VIN's AC value

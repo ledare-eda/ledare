@@ -909,15 +909,27 @@ names read what they read.
   finger's meter node, as the compiled deck's card of the finger joins its
   source, at 0 V (acceptance_e2e_test, cards_monte_carlo_e2e_test). A simulation
   of both an invalid reading and an invalid meter reports the meter's refusal,
-  in both entry points (`compile_simulation`, `compile_stage`). *Rejected:*
-  binding a metered occurrence at the positive side (the voltage is the same
-  through the 0 V source, but a reading binds each occurrence to the node at its
-  terminal); a reading of the net's named node after layout (the node of the
-  most capacitance, not the device's); the break's cut node (it leaves out the
-  strap and the gate's poly between it and the fingers, and a device has none
-  where its fingers reach the net by two paths;
-  proposals/names_and_terminals.md, "A terminal of several units"); the mean
-  only where an author asks for it (a bench's validity would depend on its
+  in both entry points (`compile_simulation`, `compile_stage`). A known limit: a
+  simulation that applies a threshold gradient meters nothing. Both entry points
+  refuse each of its meters, naming them and the gradient (meters.rs,
+  `gradient_refused`; meters_tests, deck_tests): the deck writes a shifted
+  finger's gate through a source of the shift, between the meter's node and the
+  finger's pin, where a reading, bound at the meter's node, and the node at the
+  finger's gate, which the pool gate holds a metered gate to, would part, and no
+  look plans a gradient, so the combination is refused rather than followed.
+  Rejected for it: a guard of the gates alone that the writer shifts (it would
+  have to follow the writer's placement lookup, a device's own module's places
+  and an annotated ancestor's places qualified by the device's path, `X1/MN`
+  (netlister.rs), and each of three reviews found another way in which such a
+  guard drifted from it, the last a nested block's gate, `DUT/X1/MN.g`, read
+  across a 1 mV shift's source). *Rejected:* binding a metered occurrence at the
+  positive side (the voltage is the same through the 0 V source, but a reading
+  binds each occurrence to the node at its terminal); a reading of the net's
+  named node after layout (the node of the most capacitance, not the device's);
+  the break's cut node (it leaves out the strap and the gate's poly between it
+  and the fingers, and a device has none where its fingers reach the net by two
+  paths; proposals/names_and_terminals.md, "A terminal of several units"); the
+  mean only where an author asks for it (a bench's validity would depend on its
   layout); the terminal's walk with a reading's rules (a break's and a meter's
   refuse an instance's pin, which a reading takes, and their `Terminal` and
   `Metered` carry what a reading doesn't read).

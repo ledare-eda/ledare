@@ -257,12 +257,25 @@ pub fn card_ids(names: &[&str]) -> Vec<String> {
 }
 
 /// A card of a deck: its name as the deck writes it, its element letter in
-/// lower case, and of an instance its subcircuit.
+/// lower case, of an instance its subcircuit, and the nodes that it joins, in
+/// its card's order, folded, an instance's in its subcircuit's ports' order.
 #[derive(Clone, Debug)]
 struct DeckCard {
     name: String,
     letter: char,
     subcircuit: Option<String>,
+    nodes: Vec<String>,
+}
+
+/// The card of a device whose terminal a reading reads: an extracted
+/// block's card by its name as the block writes it, `X3`, or a schematic
+/// element by its name, `M1`, the one card of its scope whose name is a
+/// letter and then the element's, or each of its fingers' cards where a
+/// gradient splits it (`Deck::card_paths_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalCard<'a> {
+    Named(&'a str),
+    Element(&'a str),
 }
 
 /// The deck's top level or one of its subcircuits: its cards and each one's
@@ -274,6 +287,8 @@ struct Scope {
     ids: Vec<String>,
     by_name: HashMap<String, Vec<usize>>,
     ports: BTreeSet<String>,
+    /// Its ports in the order that its `.subckt` line names them, folded.
+    ordered: Vec<String>,
     nodes: HashMap<String, BTreeSet<String>>,
 }
 
@@ -588,6 +603,7 @@ impl Deck {
                 }
                 deck.scopes.push(Scope {
                     ports: ports.iter().map(|p| p.to_ascii_lowercase()).collect(),
+                    ordered: ports.iter().map(|p| p.to_ascii_lowercase()).collect(),
                     ..Scope::default()
                 });
                 current = deck.scopes.len() - 1;
@@ -937,12 +953,23 @@ impl Deck {
         };
         let (path, scope) = self.instances_of(instances)?;
         let here = &self.scopes[scope];
+        Ok(self
+            .element_cards(scope, own)?
+            .into_iter()
+            .map(|at| {
+                let mut found = path.clone();
+                found.push(here.ids[at].clone());
+                found
+            })
+            .collect())
+    }
+
+    /// The cards of the scope `scope` that the element `own` is, as
+    /// [`Deck::card_paths_of`] finds them: the one whose name is a letter and
+    /// then the element's, or else each of its fingers' cards.
+    fn element_cards(&self, scope: usize, own: &str) -> Result<Vec<usize>, String> {
+        let here = &self.scopes[scope];
         let lower = own.to_ascii_lowercase();
-        let named = |at: usize| {
-            let mut found = path.clone();
-            found.push(here.ids[at].clone());
-            found
-        };
         let whole: Vec<usize> = (0..here.cards.len())
             .filter(|&at| {
                 let name = here.cards[at].name.to_ascii_lowercase();
@@ -950,11 +977,11 @@ impl Deck {
             })
             .collect();
         match whole.as_slice() {
-            [one] => return Ok(vec![named(*one)]),
+            [one] => return Ok(vec![*one]),
             [] => {}
             _ => return Err(format!("the deck has two cards of the element {own} there")),
         }
-        let fingers: Vec<Vec<String>> = (0..here.cards.len())
+        let fingers: Vec<usize> = (0..here.cards.len())
             .filter(|&at| {
                 let name = here.cards[at].name.to_ascii_lowercase();
                 name.get(1..)
@@ -967,7 +994,6 @@ impl Deck {
                         })
                     })
             })
-            .map(named)
             .collect();
         if fingers.is_empty() {
             return Err(format!("the deck has no card of the element {own} there"));
@@ -975,11 +1001,129 @@ impl Deck {
         Ok(fingers)
     }
 
+    /// The vector that ngspice names the voltage at the terminal at
+    /// `position` of `card`, in its card's order, of the subcircuit that a
+    /// fixture's instances `instances` reach: the node that the card joins
+    /// there, named as [`Deck::node_vector`] names it, so that a terminal that
+    /// a look's meter moves onto a node of its own, which the deck carries up
+    /// to the testbench, is named by the meter's side of it, the deck's own
+    /// card says, whatever a binding says; none where the card joins it to
+    /// the ground, which no vector holds. Refused where the deck has no such
+    /// card or terminal, or where an element's fingers' cards join it to two
+    /// nodes.
+    pub fn terminal_vector(
+        &self,
+        instances: &[String],
+        card: TerminalCard<'_>,
+        position: usize,
+    ) -> Result<Option<String>, String> {
+        let (_, scope) = self.instances_of(instances)?;
+        let here = &self.scopes[scope];
+        let cards = match card {
+            TerminalCard::Named(name) => match here.card(&name.to_ascii_lowercase())? {
+                Some(at) => vec![at],
+                None => return Err(format!("the deck has no card {name} there")),
+            },
+            TerminalCard::Element(name) => self.element_cards(scope, name)?,
+        };
+        let mut nodes = BTreeSet::new();
+        for at in &cards {
+            let found = &here.cards[*at];
+            let node = found.nodes.get(position).ok_or_else(|| {
+                format!(
+                    "the card {} joins no node at its terminal {}",
+                    found.name,
+                    position + 1
+                )
+            })?;
+            nodes.insert(node.clone());
+        }
+        let node = match nodes.len() {
+            1 => nodes.pop_first().expect("one node"),
+            _ => {
+                return Err(format!(
+                    "the cards {} join their terminal {} to {} nodes",
+                    cards
+                        .iter()
+                        .map(|at| here.cards[*at].name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    position + 1,
+                    nodes.len()
+                ));
+            }
+        };
+        if node == GROUND {
+            return Ok(None);
+        }
+        let read = self.node_vector(instances, &node)?;
+        Ok((read != format!("v({GROUND})")).then_some(read))
+    }
+
     /// The identities' path of the instances that a fixture's names
     /// `instances` name, each as its card `X<name>` of a subcircuit that the
     /// deck defines; refused, in words, where one names none.
     pub fn instance_path_of(&self, instances: &[String]) -> Result<Vec<String>, String> {
         self.instances_of(instances).map(|(path, _)| path)
+    }
+
+    /// The vector that ngspice names the voltage of `node`, a node of the
+    /// subcircuit that a fixture's instances `instances` reach, each as its
+    /// card `X<name>`, as the deck writes it: `v(x<I>.….<node>)` of a node
+    /// of the subcircuit's own; and of a port of it, as ngspice names a port's
+    /// node as its parent's, the node that the instance's card joins the port
+    /// to, and so up to a scope of which it is no port, `v(<net>)` at the
+    /// top. So a node that a look's meter carries up to the testbench, a port
+    /// of each subcircuit on its way, is named by the deck's own connections,
+    /// whatever a binding says of it; or why the deck has no such instances.
+    pub fn node_vector(&self, instances: &[String], node: &str) -> Result<String, String> {
+        let mut scopes = Vec::with_capacity(instances.len() + 1);
+        let mut cards = Vec::with_capacity(instances.len());
+        let mut scope = 0usize;
+        scopes.push(scope);
+        for instance in instances {
+            let here = &self.scopes[scope];
+            let Some(index) = here.card(&format!("x{}", instance.to_ascii_lowercase()))? else {
+                return Err(format!("the deck has no instance of {instance} there"));
+            };
+            let card = &here.cards[index];
+            let Some(inner) = card
+                .subcircuit
+                .as_deref()
+                .and_then(|target| self.subcircuits.get(&target.to_ascii_lowercase()).copied())
+            else {
+                return Err(format!(
+                    "{} is no instance of a subcircuit that the deck defines",
+                    card.name
+                ));
+            };
+            cards.push(card);
+            scope = inner;
+            scopes.push(scope);
+        }
+        let mut depth = instances.len();
+        let mut named = node.to_ascii_lowercase();
+        while depth > 0 {
+            let Some(at) =
+                (self.scopes[scopes[depth]].ordered.iter()).position(|port| *port == named)
+            else {
+                break;
+            };
+            let card = cards[depth - 1];
+            named = card.nodes.get(at).cloned().ok_or_else(|| {
+                format!(
+                    "the instance {} joins no node to its subcircuit's port {named}",
+                    card.name
+                )
+            })?;
+            depth -= 1;
+        }
+        let mut parts: Vec<String> = instances[..depth]
+            .iter()
+            .map(|instance| format!("x{}", instance.to_ascii_lowercase()))
+            .collect();
+        parts.push(named);
+        Ok(format!("v({})", parts.join(".")))
     }
 
     /// The identities' path of the instances that a fixture's names
@@ -1222,11 +1366,13 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             ));
         }
     };
+    let folded = nodes.iter().map(|node| node.to_ascii_lowercase()).collect();
     Ok((
         DeckCard {
             name: name.to_string(),
             letter,
             subcircuit,
+            nodes: folded,
         },
         nodes,
     ))

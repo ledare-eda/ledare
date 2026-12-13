@@ -29,6 +29,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
+from ledare.schematic.schematic import inp, out
 from ledare.sim import kernel, session_pb2, session_testing
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
@@ -135,6 +136,39 @@ class SimulateTest(unittest.TestCase):
         for result in (first, second):
             (op,) = testing.results_of([result]).sessions[0]
             self.assertAlmostEqual(op.scalar_v("out"), 0.75, places=9)
+
+
+class ReadingTest(unittest.TestCase):
+    def test_a_terminals_voltage_reads_its_net_before_layout(self) -> None:
+        """A simulation's readings of a voltage at a device's terminal
+        (`Simulation.readings`; proposals/names_and_terminals.md, step 5),
+        compiled and solved in the test's process, reach `Result.v` by the
+        instances and the part's pin of their paths: before layout the net
+        that the terminal is on, the instance's own `mid` read as a probe of
+        it reads, bit for bit, and its port's net, the testbench's `out`."""
+        # A module of the testbench's, whose elements no layout draws.
+        halves = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        halves.add("R1", testing.parts.resistor(1e3), a="a", b="mid")
+        halves.add("R2", testing.parts.resistor(1e3), a="mid", b="y")
+        dut = halves.build("halves", [inp("a"), out("y")])
+        bench = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        bench.add("VIN", testing.parts.vsource(1.5), p="in", n="gnd")
+        bench.add("DUT", dut, a="in", y="out")
+        bench.add("RL", testing.parts.resistor(2e3), a="out", b="gnd")
+        block = bench.build("bench", [testing.ground("gnd")])
+        (condition,) = nominal.resolve(pdk_testing.load("gf180mcuD"))
+        plan = simulation_proto(
+            Simulation(analyses=(Op(),), probes=("DUT/mid", "DUT/R1.b", "DUT/R2.b")),
+            frozenset({"DUT/R1.b", "DUT/R2.b"}),
+        )
+        self.assertEqual(list(plan.readings), ["DUT/R1.b", "DUT/R2.b"])
+        (planned,) = compiled(fixture_proto(block), [plan], condition)
+        (result,) = testing.simulate([planned], block)
+        (op,) = testing.results_of([result]).sessions[0]
+        mid = op.v("mid", inside=("DUT",))
+        self.assertAlmostEqual(float(mid[0]), 1.125, places=9)
+        self.assertEqual(op.v("R1.b", inside=("DUT",)).tobytes(), mid.tobytes())
+        self.assertEqual(op.v("R2.b", inside=("DUT",)).tobytes(), op.v("out").tobytes())
 
 
 class CompiledCallsTest(unittest.TestCase):

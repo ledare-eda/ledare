@@ -58,6 +58,7 @@ use sim_compile_reading::{Occurrence, Unit};
 use sim_compile_terminal::MeteredKind;
 
 use crate::adapt::{ExtractedFixture, base_of, break_port, copied_with, moved, path_netlist};
+use crate::gradient::{Gradient, Parameter};
 use crate::spice_writer;
 
 /// A node of the fixture as it is written that a meter carries up to the
@@ -329,6 +330,42 @@ fn reached<'a>(package: &'a Package, inside: &[String]) -> Result<&'a Module, St
             .ok_or_else(|| format!("the testbench has no module {}", quoted(&instance.module)))?;
     }
     Ok(module)
+}
+
+/// Refuses every meter of `terminals`, a simulation's, where `gradient`
+/// shifts a threshold, naming the meters and the gradient. The deck writes
+/// each finger that a threshold gradient shifts through a source of the
+/// shift at its gate (writer/gradient.rs, `shifted`), between the node that
+/// a meter moves the gate onto and the finger's pin, so a reading of a
+/// metered gate, which the compile program binds at the meter's node, and
+/// the node that the deck's card of a finger joins at its gate, which the
+/// pool gate holds it to, would part. No look plans a gradient, so a
+/// simulation of a threshold gradient meters nothing, whatever the gradient
+/// shifts: a guard of the gates alone that the writer shifts would have to
+/// follow its placement lookup, a module's own places and an annotated
+/// ancestor's places of a path, `X1/MN` (netlister.rs), which each review of
+/// one found it drifting from (decisions/netlists_and_simulation.md, the
+/// reading's known limits).
+///
+/// # Errors
+///
+/// The refusal of a simulation of a threshold gradient and a meter.
+pub fn gradient_refused(terminals: &[String], gradient: Option<&Gradient>) -> Result<(), String> {
+    let Some(gradient) = gradient.filter(|found| found.parameter == Parameter::Threshold) else {
+        return Ok(());
+    };
+    if terminals.is_empty() {
+        return Ok(());
+    }
+    let meters: Vec<String> = terminals.iter().map(|path| quoted(path)).collect();
+    Err(format!(
+        "a look meters {} in a simulation under the condition's {}, which writes each \
+         finger that it shifts through a source at its gate, between a meter's node and the \
+         finger's pin, where a reading of a metered gate and the node at its finger's gate \
+         would part; a look meters nothing in a simulation of a threshold gradient",
+        meters.join(", "),
+        gradient.describe()
+    ))
 }
 
 /// Returns `fixture` metered at the terminals `terminals`, each a device's

@@ -115,9 +115,11 @@ def _compile_one(
     bench: Block,
     condition: Condition,
     simulation: Simulation,
+    readings: frozenset[str] = frozenset(),
 ) -> protocol_pb2.PlannedSimulation:
     """Compiles one `Simulation` of `bench` at `condition` by the PDK's
-    compile program, as a call's plan is compiled."""
+    compile program, as a call's plan is compiled, each of its probes that
+    `readings` holds among its readings (`simulation_proto`)."""
     compiled = compile_responses(
         protocol_pb2.CompileInputs(
             fixtures={"bench": fixture_proto(bench)},
@@ -133,7 +135,9 @@ def _compile_one(
             responses=[
                 protocol_pb2.Response(
                     id="c",
-                    planned=protocol_pb2.Planned(plans=[simulation_proto(simulation)]),
+                    planned=protocol_pb2.Planned(
+                        plans=[simulation_proto(simulation, readings)]
+                    ),
                 )
             ]
         ),
@@ -442,6 +446,36 @@ class DecoderParityTest(unittest.TestCase):
         for reader, decoded_results in read.items():
             with self.subTest(reader=reader):
                 self._holds_each_analysis(analyses, decoded_results, waveforms)
+
+    def test_a_reading_is_read_by_each_reader(self) -> None:
+        """A probe of a pin's form, X1's R1's `b`, read as a reading
+        (`Simulation.readings`; proposals/names_and_terminals.md, step 5):
+        before layout the net that it is on, whose vector each reader, of
+        memory and of the files, holds and gives to the bit, as one node of
+        weight 1."""
+        bench = _rc_bench(_nested_dut())
+        (condition,) = nominal.resolve(_PDK)
+        analyses = (Op(), Tran(20e-9, 1e-6))
+        compiled = _compile_one(
+            bench,
+            condition,
+            Simulation(analyses=analyses, probes=("DUT/X1/R1.b",)),
+            frozenset({"DUT/X1/R1.b"}),
+        )
+        (planned,) = compiled.simulation.simulations
+        self.assertEqual(list(planned.simulation.readings), ["DUT/X1/R1.b"])
+        self.assertEqual(list(planned.simulation.probes), [])
+        read, waveforms = _read(self, compiled)
+        for reader, decoded_results in read.items():
+            for index, got in enumerate(decoded_results):
+                with self.subTest(reader=reader, analysis=index):
+                    want = _Want(waveforms[f"0_{index}.raw"])
+                    _assert_same_array(
+                        self,
+                        got.v("R1.b", inside=("DUT", "X1")),
+                        want.v("R1.b", inside=("dut", "x1")),
+                        "v(DUT/X1/R1.b)",
+                    )
 
     def _holds_each_analysis(
         self,

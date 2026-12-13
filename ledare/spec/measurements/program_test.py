@@ -364,6 +364,24 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(alone.located.seed, 0)
         self.assertFalse(compiled.planned.HasField("state"))
 
+    def test_a_probe_that_its_view_reads_a_voltage_at_is_a_reading(self) -> None:
+        # A probe whose path the fixture's view marks a reading, a device's
+        # terminal or an instance's pin, crosses among its simulation's
+        # readings (proposals/names_and_terminals.md, step 5); the type
+        # planned it among its probes, as any.
+        view = fixture_view(fixture_proto(_testbench()), _PDK)
+        view.probes.add(path="DUT/M1.g", inside=["DUT"], net="M1.g", reading=True)
+        planned = Simulation(analyses=(Op(),), probes=("DUT/M1.g", "DUT/mid"))
+        (response,) = program.respond(
+            _Gives(AmplifierOffsetResult(), planned),
+            protocol_pb2.Requests(
+                requests=[_request(_offset())], views={"divider": view}
+            ),
+        ).responses
+        (plan,) = response.planned.plans
+        self.assertEqual(list(plan.probes), ["DUT/mid"])
+        self.assertEqual(list(plan.readings), ["DUT/M1.g"])
+
     def test_a_request_is_refused_with_why(self) -> None:
         wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
         unbound = _request(AmplifierOffsetParameters(inp=Net(name="inp")))

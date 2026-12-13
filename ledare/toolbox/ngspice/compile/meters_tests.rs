@@ -16,6 +16,7 @@ use crate::adapt_tests::{
     amplifier_bench, card_nets, connection, device_of, extracted_bench, instance_in, module_of,
     netlist_of, place_proto, qty,
 };
+use crate::gradient::{Gradient, Parameter, Polarity as GradientPolarity};
 
 /// `path`'s terminals metered of `fixture`, a fixture as built.
 fn metering(
@@ -483,4 +484,39 @@ fn a_simulations_meters_are_held_to_the_contract() {
         [None, Some(MatrixSolver::Sparse)]
     );
     assert_eq!(solvers(Vec::new()), [None, Some(MatrixSolver::Klu)]);
+}
+
+/// Every meter of a simulation under a threshold gradient is refused, of
+/// either polarity, of a gate or another terminal, naming the meters and the
+/// gradient, whatever the gradient shifts: a guard of the shifted gates alone
+/// would have to follow the writer's placement lookup. A gradient of the
+/// current factor, none, and a simulation that meters nothing are no reason
+/// to refuse.
+#[test]
+fn a_meter_under_a_threshold_gradient_is_refused() {
+    let gradient =
+        |parameter, polarity| Gradient::new(parameter, polarity, 1.0, 0.0, 10.0).unwrap();
+    let meters = ["DUT/M1.g".to_string(), "HELP/M3.d".to_string()];
+    for polarity in [GradientPolarity::Nmos, GradientPolarity::Pmos] {
+        let threshold = gradient(Parameter::Threshold, polarity);
+        let refused = super::gradient_refused(&meters, Some(&threshold)).expect_err("refused");
+        assert_eq!(
+            refused,
+            format!(
+                "a look meters 'DUT/M1.g', 'HELP/M3.d' in a simulation under the condition's {}, \
+                 which writes each finger that it shifts through a source at its gate, between a \
+                 meter's node and the finger's pin, where a reading of a metered gate and the \
+                 node at its finger's gate would part; a look meters nothing in a simulation of \
+                 a threshold gradient",
+                threshold.describe()
+            )
+        );
+        assert_eq!(super::gradient_refused(&[], Some(&threshold)), Ok(()));
+    }
+    for other in [
+        Some(gradient(Parameter::CurrentFactor, GradientPolarity::Nmos)),
+        None,
+    ] {
+        assert_eq!(super::gradient_refused(&meters, other.as_ref()), Ok(()));
+    }
 }
