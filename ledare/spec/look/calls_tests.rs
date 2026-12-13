@@ -86,6 +86,17 @@ fn typed(
 
 /// The faults that `round` shows of `look`'s queries, a window `window`.
 fn held_by(look: &str, round: &StageSimulations, window: Option<Window>) -> Vec<String> {
+    held_classified(look, round, window, &spec_format::pin_form)
+}
+
+/// As `held_by`, a terminal's or a pin's path told from a net's by `pins`,
+/// as the block's schematic tells it.
+fn held_classified(
+    look: &str,
+    round: &StageSimulations,
+    window: Option<Window>,
+    pins: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
     chosen_of(look, false, |read, chosen| {
         messages(held(
             read,
@@ -94,6 +105,7 @@ fn held_by(look: &str, round: &StageSimulations, window: Option<Window>) -> Vec<
             |_, _| Ok(window),
             |_, _| false,
             typed,
+            pins,
         ))
     })
     .0
@@ -279,6 +291,36 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes DUT/mid; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
+    // The voltage at a device's terminal is held to the simulation's
+    // readings, its type's probes of it (proposals/names_and_terminals.md,
+    // "In a look"), listed beside its probes where it reads none.
+    let mut read = round_of(vec![tran()], &["DUT/mid"]);
+    read.simulations[0]
+        .simulation
+        .get_or_insert_default()
+        .readings = vec!["DUT/M1.g".to_string()];
+    assert!(held_of("columns = [v(\"DUT/M1.g\")]", &read, None).is_empty());
+    assert_eq!(
+        held_of("columns = [v(\"DUT/M1.d\")]", &read, None),
+        [
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
+        ]
+    );
+    // A type that probes a net named as M1's drain, `DUT/M1.d`, as the
+    // StrongARM has one, through the raw compile interface, saves the net's
+    // vector: a query of the terminal, which the block's schematic names, is
+    // refused, never read of the net's; where the schematic names nothing by
+    // it, an extracted block's node of that name, it is the net's.
+    let net = round_of(vec![tran()], &["DUT/M1.d"]);
+    let look =
+        query("where = temperatures(40), measure = \"nominal\", columns = [v(\"DUT/M1.d\")]");
+    assert_eq!(
+        held_classified(&look, &net, None, &|path: &str| path == "DUT/M1.d"),
+        [
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
+        ]
+    );
+    assert!(held_classified(&look, &net, None, &|_| false).is_empty());
     let noise = round_of(
         vec![analysis(analysis::Kind::Noise(Default::default()))],
         &[],
@@ -377,6 +419,7 @@ fn held_named(keywords: &str, round: &StageSimulations, search: bool) -> Vec<Str
             |_, _| Ok(None),
             |_, _| search,
             typed,
+            &spec_format::pin_form,
         ))
     })
     .0
@@ -846,6 +889,7 @@ fn a_window_is_evaluated_where_a_simulation_that_named_keeps_runs_its_axis() {
                 |_, _| Err("its window starts at 7e-09 s after it stops at 2e-09 s".to_string()),
                 |_, _| false,
                 typed,
+                &spec_format::pin_form,
             ))
         })
         .0
@@ -921,6 +965,7 @@ look(
                 |_, _| Ok(None),
                 |asked, call| crate::searches(&bench, lowered, &types, asked, call),
                 typed,
+                &spec_format::pin_form,
             ))
         })
         .0

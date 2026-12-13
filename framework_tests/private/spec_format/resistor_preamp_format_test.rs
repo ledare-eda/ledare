@@ -144,7 +144,7 @@ fn a_probe_is_a_net_inside_the_block() {
     let refused = diagnostics(&changed, &text("SPEC"));
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains("tail isn't a net inside inputs's block under test"),
+        refused[0].contains("tail isn't inside inputs's block under test"),
         "{refused:?}"
     );
 }

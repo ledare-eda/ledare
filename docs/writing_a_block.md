@@ -431,7 +431,10 @@ description
   declaring one changes the module's hash, and so its cell's name: a block
   declared with other edges is another module, with a cell of its own.
 - Nets that a drawing doesn't label are named after a device's terminal
-  (`M1.d`). Label the ones benches probe or that you will read about in reports.
+  (`M1.d`). Label the ones benches probe or that you will read about in reports:
+  a probe of `DUT/M1.d` reads M1's drain itself, the mean of its fingers' after
+  layout
+  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
 - Every gate needs a path to a port through MOSFET channels (an off switch
   counts) and resistors: the circuit is refused when it is built if a gate's net
   has none, as one that only a capacitor feeds, in the block or in what it

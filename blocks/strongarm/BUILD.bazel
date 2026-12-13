@@ -523,7 +523,8 @@ py_test(
 # ComparatorCycles (bench_calls.py): six shards, each coarsely bisecting
 # V_off from [+10 mV, x] and [-10 mV, x] (<= 50 uV bracket) and then running
 # four six-cycle sessions at V_off +- 0.25 mV serially, including the separate
-# internal-node capture. Its longest shard took 38.4 s (min 33.3 s, avg 36.6 s;
+# internal-node capture, of the input pair's drains, each its fingers' mean,
+# whose places the layout's cells give. Its longest shard took 38.4 s (min 33.3 s, avg 36.6 s;
 # 2026-12-08); medium (300 s timeout), as each ngspice session is bounded at
 # 60 s so one that stalls fails as itself.
 py_test(
@@ -539,6 +540,7 @@ py_test(
         ]
         for suffix in [
             ".gds",
+            "_cells.binpb",
             "_extraction.binpb",
             "_lvs_report.binpb",
         ]

@@ -277,7 +277,9 @@ fn used(calls: &[ActivityCall], named: &TestAxes) -> String {
 }
 
 /// What a stored entry publishes of a path inside the block: the voltage of
-/// a net of its metered testbench, or the current of a 0 V source of it.
+/// a net of its metered testbench, of a net's path or of a device's
+/// terminal's or an instance's pin's, the net that it is on, or the current
+/// of a 0 V source of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Published<'e> {
     /// The testbench's net, `DUT.X1.mid`, or the net that a port of the
@@ -288,17 +290,25 @@ pub enum Published<'e> {
     Source(&'e str),
 }
 
-/// What `entry` publishes of `term`, a path inside the block: of `v`, the
-/// net of its path; of `i`, the meter of the terminal of its path; none
-/// where it publishes neither, as of a net that no device of the block
-/// connects.
+/// What `entry` publishes of `term`, a path inside the block: of `v` of a
+/// net's path, its leaf an identifier, the net of its path; of `v` of a
+/// pin's form, a device's terminal's or an instance's pin's, the net that it
+/// is on (proposals/names_and_terminals.md, "In a look"); of `i`, the meter
+/// of the terminal of its path; none where it publishes neither, as of a net
+/// that no device of the block connects, a body or a pin that its walk
+/// refuses.
 pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Published<'e>> {
     entry.paths.iter().find_map(|found| {
         if found.path != term.name {
             return None;
         }
         match (&found.vector, term.word) {
-            (Some(path::Vector::Net(net)), VOLTAGE) => Some(Published::Net(net.as_str())),
+            (Some(path::Vector::Net(net)), VOLTAGE) if !term.pin() => {
+                Some(Published::Net(net.as_str()))
+            }
+            (Some(path::Vector::Reading(net)), VOLTAGE) if term.pin() => {
+                Some(Published::Net(net.as_str()))
+            }
             (Some(path::Vector::Source(source)), CURRENT) => {
                 Some(Published::Source(source.as_str()))
             }
@@ -311,6 +321,8 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
 pub fn unpublished(entry: &published::Stored, term: &Term) -> String {
     let kind = if term.word == CURRENT {
         "the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")"
+    } else if term.pin() {
+        "the voltage at each terminal of each device of the block but a body, as v(\"DUT/M1.g\"), and at each pin of each instance inside it that is on a net, as v(\"DUT/X1.out\"), each the net that it is on"
     } else {
         "a net that the block's devices connect, by the path of the module that holds it, as v(\"DUT/X1/mid\"), where a port of an instance inside the block is the net that it is on"
     };

@@ -4427,6 +4427,7 @@ _BROKEN_DEPS = [
     "//ledare/sim/compile:compile_rust_proto",
     "//ledare/spec/runner:decode",
     "//ledare/spec/runner:protocol_rust_proto",
+    "//ledare/spec/runner:solved_testing",
     "//ledare/toolbox/ngspice:request_rust_proto",
     "@crates//:buffa",
     "@rules_rust//rust/runfiles",
@@ -4486,6 +4487,47 @@ rust_test(
         "//ledare/sim/compile:terminal",
         "//ledare/sim/waveforms:reader",
         "//ledare/toolbox/ngspice/compile",
+    ],
+)
+
+# The voltage at a device's terminal on real blocks' fixtures, before layout
+# and after (proposals/names_and_terminals.md, step 5), compiled by
+# `ngspice_compile`, solved by the kernel and decoded by the runner's
+# decoder: the StrongARM's decisions on sky130A through the clock's first
+# rising edge, M0's gate of four fingers on the clock, a port's net, its
+# mean held against each finger's trace, which cross half the supply at
+# different times, M0's source on the fixture's ground, and MD9's drain and
+# source on one net; and the OTA's `in_use` follower on each PDK, M3's gate
+# and drain, diode-connected, one net before layout and apart after it.
+# Small: about 7 s (2026-12-12).
+rust_test(
+    name = "readings_test",
+    size = "small",
+    srcs = ["readings_test.rs"],
+    args = _BROKEN_ARGS + [
+        "--schematic=sky130A=$(rlocationpaths :viewed_first_strongarm_sky130A_schematic)",
+        "--postlayout=sky130A=$(rlocationpaths :viewed_first_strongarm_sky130A_postlayout)",
+    ] + [
+        "--first=%s=$(rlocationpaths :ota_first_%s)" % (pdk, pdk)
+        for pdk in _PDKS
+    ] + [
+        "--extracted=%s=$(rlocationpaths :ota_postlayout_first_%s)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = _BROKEN_DATA + [
+        ":viewed_first_strongarm_sky130A_postlayout",
+        ":viewed_first_strongarm_sky130A_schematic",
+    ] + [
+        ":ota_first_" + pdk
+        for pdk in _PDKS
+    ] + [
+        ":ota_postlayout_first_" + pdk
+        for pdk in _PDKS
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = _BROKEN_DEPS + [
+        "//ledare/sim/waveforms:reader",
     ],
 )
 

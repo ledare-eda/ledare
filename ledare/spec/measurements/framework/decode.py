@@ -286,12 +286,18 @@ def fixture_view(
 ) -> protocol_pb2.FixtureView:
     """Builds the `FixtureView` of `fixture` with every probe path in
     `probes` resolved through the runner's Rust walk; raises `ProtocolError`
-    where the fixture is invalid or any probe fails to resolve. `pdk` is read
-    no more (`probed`)."""
+    where the fixture is invalid or any probe fails to resolve. A probe of a
+    diode's terminal is its diffusion's side alone where `pdk` is given, by
+    its diode classes, as the runner's planning and the compile program read
+    it (ledare/spec/runner/lookup.rs, `fixture_view_of`); either side where
+    it isn't."""
     try:
         raw = _decode.fixture_view(
             fixture.SerializeToString(deterministic=True),
             list(probes),
+            None
+            if pdk is None
+            else pdk.descriptor.SerializeToString(deterministic=True),
         )
     except ValueError as error:
         raise ProtocolError(str(error)) from None

@@ -19,7 +19,9 @@ import "ledare/sim/kept.proto";
 message Simulation {
   // In their order; at least one.
   repeated Analysis analyses = 1;
-  // Paths inside instances to save, as a `ledare.Probe` names one.
+  // Paths of nets inside instances to save, as a `ledare.Probe` of a net
+  // names one; one of a device's terminal or an instance's pin is among
+  // `readings`.
   repeated string probes = 2;
   // Sources of the fixture that this simulation drives otherwise, each
   // source once.

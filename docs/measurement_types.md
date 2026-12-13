@@ -102,25 +102,31 @@ block under test, where it breaks the loop.
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
-  source there, `ledare.Probe`, a net inside the block under test by its path,
-  `DUT/tail`, its instances and its net joined by a slash, `DUT/X1/mid`, and
-  `DUT/R1.b` of a net whose name holds a dot, or `ledare.Terminal`, a MOSFET's
-  drain, gate or source inside the block under test by its path, its instances
-  joined by a slash and the device's name and the terminal's by a dot,
-  `DUT/M11.g` (`roles.proto`); a role may be repeated, as OperatingPoint's. The
-  type reads a role through its fixture, `fixture.net(parameters.output)`,
-  `fixture.source(parameters.source)`, `fixture.probe(probe)` or
-  `fixture.terminal(parameters.broken_at)`, which refuse a name that the fixture
-  doesn't have of the role's kind, and the program refuses an instance whose
-  singular role is unbound before it calls the type. The runner finds a terminal
-  in the block's schematic and refuses one that the block lacks before any type
-  runs, so `fixture.terminal` refuses only a path that names no device's
-  terminal. A probe the type saves (`Simulation.probes`), reads where
-  `fixture.probe(probe)` finds it, `result.v(probed.net, inside=probed.inside)`,
-  as the simulator walks to it, and gives by its path inside its instance,
-  `probed.name`, `tail` of `DUT/tail` and `X1/mid` of `DUT/X1/mid`, beside the
-  nets' figures of its kind. A terminal is where a simulation breaks a loop
-  (below). Never name a net by convention.
+  source there, `ledare.Probe`, where a voltage is read inside the block under
+  test by its path, `DUT/tail`, its instances and a net's name joined by a
+  slash, `DUT/X1/mid`, a device's terminal, `DUT/M1.g`, or an instance's pin,
+  `DUT/X1.out`
+  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), or
+  `ledare.Terminal`, a MOSFET's drain, gate or source inside the block under
+  test by its path, its instances joined by a slash and the device's name and
+  the terminal's by a dot, `DUT/M11.g` (`roles.proto`); a role may be repeated,
+  as OperatingPoint's. The type reads a role through its fixture,
+  `fixture.net(parameters.output)`, `fixture.source(parameters.source)`,
+  `fixture.probe(probe)` or `fixture.terminal(parameters.broken_at)`, which
+  refuse a name that the fixture doesn't have of the role's kind, and the
+  program refuses an instance whose singular role is unbound before it calls the
+  type. The runner finds a terminal in the block's schematic and refuses one
+  that the block lacks before any type runs, so `fixture.terminal` refuses only
+  a path that names no device's terminal. A probe the type saves
+  (`Simulation.probes`), reads where `fixture.probe(probe)` finds it,
+  `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
+  and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
+  and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. A probe of
+  a terminal or a pin, `fixture.readings`, is read so with no code of the
+  type's: the framework carries it among the simulation's readings
+  (`Simulation.readings`), and `result.v` gives the weighted sum of the nodes
+  that it reads. A terminal is where a simulation breaks a loop (below). Never
+  name a net by convention.
 
 - **The fixture** is a view of the testbench (`Fixture`, wrapping
   `protocol.proto`'s `FixtureView`): the testbench's own module's nets
@@ -752,7 +758,10 @@ analysis = testing.analysis_result(
     sweep=[0.0, 1e-9, 2e-9],
     voltages={"out": [0.0, 0.9, 1.8]},
     currents={"VDD": [-1e-3, -2e-3, -1e-3]},
-    probes={("DUT", "R1.b"): [0.0, 0.45, 0.9]},  # (*inside, net); net may hold dots
+    probes={("DUT", "mid"): [0.0, 0.45, 0.9]},  # (*inside, net)
+    # The voltage at R1's terminal b, the nodes that it reads with their
+    # weights, keyed as a probe is: (*inside, part.pin).
+    readings={("DUT", "R1.b"): [([0.0, 0.45, 0.9], 1.0)]},
 )
 sim_results = [protocol_pb2.SimulationResult(analyses=[analysis])]
 
@@ -770,9 +779,14 @@ response = testing.call(
         parameters=protocol.pack(parameters),
         extract=protocol_pb2.Extract(results=sim_results),
     ),
-    probes=("DUT/R1.b",),
+    probes=("DUT/mid", "DUT/R1.b"),
 )
 ```
+
+A probe of a net is a path whose leaf is an identifier, `DUT/mid`; a probe whose
+leaf is a pin's form, `DUT/R1.b`, is the voltage at that device's terminal or
+instance's pin, which `testing.call` resolves as a reading, so its synthetic
+values go in `readings=`, not in `probes=`.
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
 Ledare's labels (version 3 of the Arrow plot format): the plot is named by its
@@ -780,23 +794,27 @@ analysis, `op`, `dc`, `ac`, `tran` or `noise`; its sweep comes first, `time` of
 kind `time`, `frequency` of kind `frequency`, or a DC sweep's `sweep` of kind
 `voltage` (a synthetic `"op"` plot keeps a 1-point `sweep` at index 0 too,
 unlike a solve program's, so that `Result.x` reads it); a net's voltage is
-`v(<net>)`, a probe's `v(<inside>/<net>)` (`("DUT", "R1.b")` is `v(DUT/R1.b)`,
+`v(<net>)`, a probe's `v(<inside>/<net>)` (`("DUT", "mid")` is `v(DUT/mid)`,
 each component escaped as a label escapes it, a `\`, `/`, `(`, `)`, `[` or `]`
-by a `\`, so that `("DUT", "d[3]")` is `v(DUT/d\[3\])`) and a voltage source's
-current `i(<source>)`, each by the name that the test gives it; a noise
-analysis's two spectra are `input_noise_spectrum` and then
-`output_noise_spectrum`, both of kind `voltage_density`; and each vector's unit
-is its kind's. The vectors after the sweep come in the order that the test gives
-them, voltages, then currents, then probes: nothing reads a plot by its vectors'
+by a `\`, so that `("DUT", "d[3]")` is `v(DUT/d\[3\])`), each node of a reading
+`v(<inside>/<part.pin>/<n>)`, by its position among the reading's nodes, so that
+the first node of `("DUT", "R1.b")` is `v(DUT/R1.b/0)`, and a node on the
+testbench's ground, given as `None`, none, and a voltage source's current
+`i(<source>)`, each by the name that the test gives it; a noise analysis's two
+spectra are `input_noise_spectrum` and then `output_noise_spectrum`, both of
+kind `voltage_density`; and each vector's unit is its kind's. The vectors after
+the sweep come in the order that the test gives them, voltages, then currents,
+then probes, then each reading's nodes: nothing reads a plot by its vectors'
 order, as the result names each by its position. For AC analyses pass complex
 arrays (or `kind="ac"`; every vector in the plot is stored complex, with `+0.0`
 imaginary parts for real inputs), and for noise analyses pass both
-`output_noise` and `input_noise` (and no voltages, currents, or probes). Two
-voltages whose labels differ only in the case of their letters collide, as no
-circuit has both nets; a top-level net `xDUT.mid` and a probe `("DUT", "mid")`
-don't, as their labels differ. Probe keys are tuples `(*inside, net)` (outermost
-instance first) so a net name containing dots stays unambiguous. NumPy arrays
-must be 1-D, unmasked, and of a real integer, real floating, or (for AC) complex
+`output_noise` and `input_noise` (and no voltages, currents, probes or
+readings). Two voltages whose labels differ only in the case of their letters
+collide, as no circuit has both nets; a top-level net `xDUT.mid` and a probe
+`("DUT", "mid")` don't, as their labels differ. Probe keys are tuples
+`(*inside, net)`, and reading keys `(*inside, part.pin)` (outermost instance
+first), so a net name containing dots stays unambiguous. NumPy arrays must be
+1-D, unmasked, and of a real integer, real floating, or (for AC) complex
 floating dtype. Float64 parts are stored bit for bit in the plot; reading a real
 plot through `Result` returns those exact bits, while reading a complex plot
 applies `Result`'s existing `real + 1j * imag` reconstruction identically in the

@@ -42,25 +42,49 @@ impl Term {
     /// binds: a fixture's net's voltage, a voltage source's current, of a
     /// net inside the block a probe's voltage, by the probe as its type
     /// spells it, or else a look's save's, by the save as the look spells
-    /// it, each one vector; and of a device's terminal, the currents of the
-    /// meters that a look's own pool adds of its pins, whose sum it is
+    /// it, each one vector; of a device's terminal's or an instance's pin's
+    /// voltage, where `pin` says that the block's schematic names it so, the
+    /// simulation's reading of it, its type's or a look's, its nodes'
+    /// voltages and their weights, whose weighted sum it is, and never a
+    /// net's of that name (proposals/names_and_terminals.md, "In a look");
+    /// and of a device's terminal's current, the currents of the meters that
+    /// a look's own pool adds of its pins, whose sum it is
     /// (proposals/done/looks.md, step 15); or why the simulation saves none.
-    pub fn labels<'l>(&self, labels: &'l Labels) -> Result<Labelled<'l>, String> {
+    pub fn labels<'l>(&self, labels: &'l Labels, pin: bool) -> Result<Labelled<'l>, String> {
         match (self.word, self.inside()) {
             (VOLTAGE, false) => labels.net(&self.name).map(Labelled::One),
+            (VOLTAGE, true) if pin => labels
+                .reading(&self.name)
+                .map(|reading| Labelled::Weighted(&reading.terms)),
+            // A net's path, or after layout an extracted block's node of a
+            // pin's form that the block's schematic doesn't name, which a
+            // look saves.
             (VOLTAGE, true) => labels.inside(&self.name).map(Labelled::One),
             (CURRENT, false) => labels.source(&self.name).map(Labelled::One),
             _ => labels.meter(&self.name).map(Labelled::Sum),
         }
     }
+
+    /// Whether it names a path inside the block under test whose leaf is a
+    /// pin's form, `DUT/M1.g`, `DUT/X1.out`, where a net's is an identifier.
+    pub fn pin(&self) -> bool {
+        self.inside()
+            && circuit_references::PinForm::split(
+                circuit_references::Reference::split(&self.name).leaf,
+            )
+            .is_some()
+    }
 }
 
-/// The vectors that a term reads of a plot: one, or of a device's terminal
-/// that a look meters, its pins' meters', whose sum it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The vectors that a term reads of a plot: one; of a device's terminal
+/// that a look meters, its pins' meters', whose sum it is; or of the voltage
+/// at a device's terminal or an instance's pin, its nodes', none of the
+/// testbench's ground, each with its weight, whose weighted sum it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Labelled<'l> {
     One(&'l str),
     Sum(&'l [String]),
+    Weighted(&'l [(Option<String>, f64)]),
 }
 
 /// What a look can do of a net inside the block that a call's type doesn't

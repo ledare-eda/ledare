@@ -9,8 +9,10 @@
 // `ledare.Net inp = 1;` is a role that an instance binds to a net of its
 // fixture. The format's type checker recognizes a role field by its
 // message's full name, `ledare.Net`, `ledare.Source`, `ledare.Probe` or
-// `ledare.Terminal`, without importing this file, so a name here and its
-// meaning stay as they are; a new kind of role is a new message.
+// `ledare.Terminal`, without importing this file, so a name here stays as
+// it is, and its meaning too but `ledare.Probe`'s, which widened from a
+// net's to a voltage read where it is named; a new kind of role is a new
+// message.
 
 syntax = "proto3";
 
@@ -31,12 +33,16 @@ message Source {
   string name = 1;
 }
 
-// A net inside an instance of the fixture's testbench, by its path there,
-// the instance's name, any instances' inside it and the net's, joined by a
-// slash, `DUT/tail` and `DUT/X1/mid`, as the probe walk takes it, the last
-// part the net (ledare/sim/compile/probed.rs): a net of the block under
-// test, which a type saves as a probe and gives by its path inside the
-// instance, `tail` and `X1/mid`.
+// Where a voltage is read inside an instance of the fixture's testbench,
+// by its path there: the instance's name and any instances' inside it,
+// joined by a slash, then a net's name, `DUT/tail` and `DUT/X1/mid`, as
+// the probe walk takes it, the last part the net
+// (ledare/sim/compile/probed.rs), or a device's terminal, the device's name
+// and the terminal's joined by a dot, `DUT/M1.g`, or an instance's pin,
+// `DUT/X1.out`, whose voltage a simulation reads where it is named, as the
+// reading's walk takes it (ledare/sim/compile/reading.rs): of the block
+// under test, which a type saves as a probe and gives by its path inside
+// the instance, `tail`, `X1/mid` and `M1.g`.
 message Probe {
   string name = 1;
 }

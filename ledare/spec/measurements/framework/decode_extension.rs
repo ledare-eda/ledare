@@ -53,7 +53,9 @@ mod _decode {
     use pyo3::types::{PyBytes, PyDict, PyType};
     use sim_driver::{self as driver, Batch, Batched, Simulator, Solving};
     use simulations_rust_proto::ledare::sim::StageSimulations;
-    use spec_decode::lookup::{Lookup, fixture_view as rust_fixture_view, probed as rust_probed};
+    use spec_decode::lookup::{
+        Lookup, fixture_view_of as rust_fixture_view_of, probed as rust_probed,
+    };
     use spec_decode::results::Unread;
     use spec_decode::stages::{self, Stages, decoded_reading, read_backs, refusal};
     use spec_decode::{compile, protocol};
@@ -695,16 +697,23 @@ mod _decode {
     }
 
     /// Builds a serialized `protocol::FixtureView` for `fixture` with
-    /// `probes`.
+    /// `probes`, a reading of a diode's terminal of its diffusion's side
+    /// alone, by `pdk`'s diode classes, a serialized PDK descriptor, where
+    /// it is given, as the runner's planning reads it
+    /// (`spec_decode::lookup::fixture_view_of`).
     #[pyfunction]
-    #[pyo3(signature = (fixture, probes=vec![]))]
+    #[pyo3(signature = (fixture, probes=vec![], pdk=None))]
     fn fixture_view<'py>(
         py: Python<'py>,
         fixture: &[u8],
         probes: Vec<String>,
+        pdk: Option<&[u8]>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let fixture = decode_msg::<compile::Fixture>(fixture, "Fixture")?;
-        let view = rust_fixture_view(&fixture, &probes).map_err(refused)?;
+        let pdk = pdk
+            .map(|bytes| decode_msg::<pdk_rust_proto::ledare::Pdk>(bytes, "Pdk"))
+            .transpose()?;
+        let view = rust_fixture_view_of(&fixture, &probes, pdk.as_ref()).map_err(refused)?;
         Ok(PyBytes::new(py, &view.encode_to_vec()))
     }
 }

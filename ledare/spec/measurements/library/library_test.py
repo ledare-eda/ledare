@@ -1365,8 +1365,11 @@ class LibraryTest(unittest.TestCase):
         )
 
     def test_a_probe_s_net_is_found_as_the_simulator_walks_to_it(self) -> None:
-        # A net whose name holds a dot, the path's last part: DUT's net
-        # R1.b, and X1's inside DUT, each given by its path inside DUT.
+        # A path whose last part is a pin's form reads that terminal, each
+        # given by its path inside DUT (proposals/names_and_terminals.md,
+        # step 5): DUT's R1's b, on the ground, where DUT's net named R1.b,
+        # on R1's a, is at half; and X1's R1's b, X1's net R1.b, at three
+        # quarters.
         found = unpack(
             _measured(
                 "operating_point",
@@ -1378,9 +1381,7 @@ class LibraryTest(unittest.TestCase):
             OperatingPointResult,
         )
         self.assertEqual(sorted(found.voltages), ["R1.b", "X1/R1.b"])
-        self.assertAlmostEqual(
-            value_in(found.voltages["R1.b"], "V") / (_LEVEL / 2), 1, delta=1e-9
-        )
+        self.assertEqual(value_in(found.voltages["R1.b"], "V"), 0.0)
         self.assertAlmostEqual(
             value_in(found.voltages["X1/R1.b"], "V") / (_LEVEL * 3 / 4), 1, delta=1e-9
         )

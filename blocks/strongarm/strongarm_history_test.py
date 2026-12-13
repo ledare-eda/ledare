@@ -24,9 +24,11 @@ on four tracks) on both signs and both layouts.
 
 Each run is the decisions' call of the bench's ComparatorCycles
 (bench_calls.py) at fs, 27 C and that common mode, its differences and its
-transient's step and integration changed, run alone; and again with the
-internal roots M1.d and M10.d saved, its `precharged` nets, checking that
-saving them leaves the decisions alone.
+transient's step and integration changed, run alone; and again reading the
+internal roots, M1's and M10's drains, its `precharged` probes, each the mean
+of its fingers' drains of the extracted layout, whose places the block's cells
+give (proposals/names_and_terminals.md, step 5), checking that reading them
+leaves the decisions alone.
 
 This guards this measured case, not universal reset or offset qualification.
 Keep the full spec's threshold scan, PVT, timing, mismatch and gradient tests.
@@ -69,6 +71,7 @@ STRONGARM_FOUR_TRACKS = block_lib.load("//blocks/strongarm:strongarm_four_tracks
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
 strongarm = STRONGARM.generator
 
+# The internal roots, the input pair's drains, each read at its fingers.
 _ROOTS = ("M1.d", "M10.d")
 _HISTORY_INPUT_V = 10e-3
 _PROBE_OFFSET_V = 0.25e-3
@@ -92,9 +95,12 @@ def _runfile(path: str) -> Path:
 
 def _load(
     variant: str, pdk: Pdk, directory: Path
-) -> tuple[extraction_pb2.Extraction, lvs_report_pb2.LvsReport, StrongArmRequirements]:
+) -> tuple[
+    extraction_pb2.Extraction, lvs_report_pb2.LvsReport, StrongArmRequirements, Path
+]:
     """Read production build outputs, with their own merged target values:
-    the verified extraction, its LVS report and its requirements."""
+    the verified extraction, its LVS report, its requirements and the path
+    of its cells, which give its fingers' places."""
     described = {
         "strongarm": STRONGARM,
         "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
@@ -107,6 +113,7 @@ def _load(
         "layout.gds": _runfile(prefix + ".gds"),
         "extraction.binpb": _runfile(prefix + "_extraction.binpb"),
         "lvs.binpb": _runfile(prefix + "_lvs_report.binpb"),
+        "cells.binpb": _runfile(prefix + "_cells.binpb"),
         "parameters.binpb": target.parameters_file(pdk.name),
         "requirements.binpb": target.requirements_file(pdk.name),
     }
@@ -123,7 +130,7 @@ def _load(
     extraction = extraction_pb2.Extraction.FromString(
         (directory / "extraction.binpb").read_bytes()
     )
-    return extraction, lvs, requirements
+    return extraction, lvs, requirements, directory / "cells.binpb"
 
 
 class HistoryTest(unittest.TestCase):
@@ -131,7 +138,7 @@ class HistoryTest(unittest.TestCase):
         output = Path(os.environ["TEST_UNDECLARED_OUTPUTS_DIR"]) / self._testMethodName
         output.mkdir(parents=True)
         pdk = pdk_testing.load("sky130A")
-        extraction, lvs, required = _load(variant, pdk, output / "inputs")
+        extraction, lvs, required, cells = _load(variant, pdk, output / "inputs")
         described = {
             "strongarm": STRONGARM,
             "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
@@ -144,6 +151,7 @@ class HistoryTest(unittest.TestCase):
             pdk,
             extraction=extraction,
             lvs=lvs,
+            cells=cells,
             stress_estimates=[e.name for e in stress_estimates.load(pdk)],
         )
         condition = Condition(
@@ -225,8 +233,8 @@ class HistoryTest(unittest.TestCase):
                     f"{[value_in(c.decision_time, 's') for c in cycles]} s",
                     flush=True,
                 )
-                # Observe the internals in a separate solve that saves them,
-                # checking that saving them did not change the production
+                # Observe the internals in a separate solve that reads them,
+                # checking that reading them did not change the production
                 # classifications.
                 del parameters.precharged[:]
                 parameters.precharged.extend(Probe(name=f"DUT/{net}") for net in _ROOTS)

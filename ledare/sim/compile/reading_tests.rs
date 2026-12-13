@@ -741,3 +741,262 @@ fn a_diode_connected_devices_gate_and_drain_are_two_readings() {
         })
     );
 }
+
+/// Whether a path names a terminal or a pin of the schematic, before layout
+/// and through an extracted block's schematic after it: a device's terminal,
+/// a body's too, which the reading then refuses, and an instance's pin; not
+/// a part that the module lacks, a pin that the part lacks, a leaf of no
+/// dot, nor a path outside an instance, whose pins' forms a look's `v`
+/// reads as an extracted block's node of that name after layout
+/// (proposals/names_and_terminals.md, "A postlayout look's node keeps its
+/// spelling").
+#[test]
+fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
+    let written = testbench(schematic().modules);
+    let laid_out = testbench(vec![extracted()]);
+    let own = annotated();
+    let records = |module: &str| {
+        (module == "block_extracted")
+            .then(|| Records::of(&own))
+            .flatten()
+    };
+    for path in [
+        "DUT/M1.g",
+        "DUT/M1.b",
+        "DUT/R1.body",
+        "DUT/D1.a",
+        "DUT/X1.q",
+    ] {
+        assert!(super::names_pin(&written, |_| None, path), "{path}");
+        assert!(super::names_pin(&laid_out, records, path), "{path}");
+    }
+    for path in [
+        "DUT/M9.g",
+        "DUT/M1.q",
+        "DUT/X1.zz",
+        "DUT/X9/M1.g",
+        "DUT/mid",
+        "DUT/mid.t3",
+        "DUT/X1/MX.zz",
+        "M1.g",
+    ] {
+        assert!(!super::names_pin(&written, |_| None, path), "{path}");
+        assert!(!super::names_pin(&laid_out, records, path), "{path}");
+    }
+    // A terminal inside a placed block's module.
+    assert!(super::names_pin(&written, |_| None, "DUT/X1/MX.g"));
+    // A module of cards without its records names none.
+    assert!(!super::names_pin(&laid_out, |_| None, "DUT/M1.g"));
+}
+
+/// A block's schematic classifies a path inside it by its element, whatever
+/// the element's name: a device's terminal, a body's too, and an instance's
+/// pin, at any depth; not a net, an extracted block's node of a pin's form,
+/// a part that the module lacks, nor a path of no instance.
+#[test]
+fn a_blocks_schematic_tells_its_terminals_and_pins_from_its_nets() {
+    let pins = super::PinsInside::new(&schematic());
+    for path in [
+        "DUT/M1.g",
+        "XDUT/M1.b",
+        "DUT/D1.a",
+        "DUT/X1.q",
+        "DUT/X1/MX.g",
+    ] {
+        assert!(pins.names(path), "{path}");
+    }
+    for path in [
+        "DUT/mid",
+        "DUT/XX1.mid",
+        "DUT/M9.g",
+        "DUT/X1.zz",
+        "DUT/X1/p",
+        "M1.g",
+    ] {
+        assert!(!pins.names(path), "{path}");
+    }
+}
+
+/// A PDK diode's side that is read, its diffusion's, by its class's
+/// junction: an N+ diode's cathode and a P+ diode's anode; a cell of no
+/// class, or of a class of no junction, is refused.
+#[test]
+fn a_diodes_side_is_its_classs_junctions() {
+    use pdk_rust_proto::ledare::{DiodeClass, Pdk, diode_class};
+    let class = |cell: &str, junction: diode_class::Junction| DiodeClass {
+        cell: cell.to_string(),
+        junction: junction.into(),
+        ..Default::default()
+    };
+    let pdk = Pdk {
+        name: "process".to_string(),
+        diode_classes: vec![
+            class("ndiode", diode_class::Junction::N_IN_SUBSTRATE),
+            class("pdiode", diode_class::Junction::P_IN_NWELL),
+            class("unstated", diode_class::Junction::JUNCTION_UNSPECIFIED),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        super::diode_side(&pdk, "ndiode"),
+        Ok(Some(DiodeSide::Cathode))
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "pdiode"),
+        Ok(Some(DiodeSide::Anode))
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "zener"),
+        Err(
+            "process has no diode class of the cell zener, whose junction says which side is \
+             its diffusion"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        super::diode_side(&pdk, "unstated"),
+        Err(
+            "process's diode class of the cell unstated states no junction, which says which \
+             side is its diffusion"
+                .to_string()
+        )
+    );
+}
+
+/// A block that places X1, of `middle`, which places Y1, of `inner`: Y1's
+/// pin `q` on middle's own net `n`, a pin at two levels; and X1's pin `c` on
+/// the block's net `open`, which nothing else of the block connects, a pin
+/// left open (proposals/names_and_terminals.md, "An instance's pin"). No
+/// shipped fixture places a block in a block or leaves a placed block's pin
+/// open, so these are held here.
+fn nested_schematic() -> Package {
+    Package {
+        modules: vec![
+            netlist(
+                "outer",
+                &PORTS,
+                &["d1", "d2", "g", "open", "vss"],
+                vec![mosfet("M1", "d1", "g", "vss")],
+                vec![instance(
+                    "X1",
+                    "middle",
+                    &[("a", "d1"), ("c", "open"), ("vss", "vss")],
+                )],
+            ),
+            netlist(
+                "middle",
+                &["a", "c", "vss"],
+                &["a", "c", "n", "vss"],
+                vec![mosfet("MN", "n", "a", "vss")],
+                vec![instance(
+                    "Y1",
+                    "inner",
+                    &[("p", "a"), ("q", "n"), ("r", "vss")],
+                )],
+            ),
+            netlist(
+                "inner",
+                &["p", "q", "r"],
+                &["p", "q", "r"],
+                vec![mosfet("MI", "q", "p", "r")],
+                Vec::new(),
+            ),
+        ],
+        top: "outer".to_string(),
+        ..Default::default()
+    }
+}
+
+/// A placed block's pin's record of `instance`, by its path in the block.
+fn placed_pin(instance: &str, name: &str, points: Vec<compile::PinPoint>) -> compile::PlacedPin {
+    compile::PlacedPin {
+        instance: instance.to_string(),
+        pin: name.to_string(),
+        points,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_pin_at_two_levels_and_one_left_open_read_their_nets_and_their_points() {
+    // Before layout, each the net that it is on: Y1's q middle's net n,
+    // inside X1, and X1's c the block's net that nothing else connects.
+    let written = testbench(nested_schematic().modules);
+    let before = |path: &str| reading_with(&written, |_| None, path, cathode);
+    assert_eq!(
+        before("DUT/X1/Y1.q"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT", "X1"], "n"), 1.0)]),
+            mean: String::new(),
+        })
+    );
+    assert_eq!(
+        before("DUT/X1.c"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "open"), 1.0)]),
+            mean: String::new(),
+        })
+    );
+    // After layout, each its points' weighted nodes, as the extraction
+    // records them by the pin's instance path in the block, `X1/Y1`.
+    let cards = Module {
+        name: "outer_extracted".to_string(),
+        ports: ports(&PORTS),
+        body: Some(module::Body::Cards(Box::new(Cards {
+            cards: vec![
+                card_of("X1", "nfet", &["d1", "g", "vss", "vss"]),
+                card_of("X2", "nfet", &["XX1.n", "d1", "vss", "vss"]),
+                card_of("X3", "nfet", &["XX1.n.t1", "d1.t1", "vss", "vss"]),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let annotated = compile::Annotated {
+        module: "outer_extracted".to_string(),
+        schematic: MessageField::some(nested_schematic()),
+        pins: vec![
+            placed_pin(
+                "X1/Y1",
+                "q",
+                vec![
+                    point(&[("XX1.n.t1", 1.0)], ""),
+                    point(&[("XX1.n", 0.5), ("XX1.n.t1", 0.5)], ""),
+                ],
+            ),
+            placed_pin("X1", "c", vec![point(&[("open", 1.0)], "")]),
+        ],
+        ..Default::default()
+    };
+    let laid_out = testbench(vec![cards]);
+    let after = |path: &str| {
+        reading_with(
+            &laid_out,
+            |module| {
+                (module == "outer_extracted")
+                    .then(|| Records::of(&annotated))
+                    .flatten()
+            },
+            path,
+            cathode,
+        )
+    };
+    assert_eq!(
+        after("DUT/X1/Y1.q"),
+        Ok(Reading {
+            terms: terms(&[
+                (node(&["DUT"], "XX1.n.t1"), 0.5),
+                (node(&["DUT"], "XX1.n"), 0.25),
+                (node(&["DUT"], "XX1.n.t1"), 0.25),
+            ]),
+            mean: "mean of 2 points".to_string(),
+        })
+    );
+    assert_eq!(
+        after("DUT/X1.c"),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "open"), 1.0)]),
+            mean: "its point".to_string(),
+        })
+    );
+}

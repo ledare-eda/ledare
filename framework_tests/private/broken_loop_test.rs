@@ -17,7 +17,7 @@
 //! Its arguments: `--pdk=<name>` with each PDK's files as
 //! `--<file>=<name>=<path>`, and `--first=<name>=<path>`, the OTA's pool's
 //! first round's requests and compile inputs on it (`pool_first_requests`),
-//! each a runfiles path (broken_testing.rs).
+//! each a runfiles path (`spec_solved_testing`).
 
 mod broken_testing;
 
@@ -30,7 +30,8 @@ use circuit_rust_proto::ledare::{
 use compile_rust_proto::ledare::sim::{Analysis, Fixture, Simulation, analysis};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 
-use broken_testing::{arguments, compiled_and_solved, directory, hertz, in_use, loop_gain};
+use broken_testing::{hertz, in_use, loop_gain};
+use spec_solved_testing::{arguments, compiled_and_solved, directory};
 
 /// `fixture` with `VIN`'s AC magnitude `ac`; panics where it hasn't the
 /// source, or its AC magnitude isn't `was`.

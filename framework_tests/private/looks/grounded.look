@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "pins": query(
+            activity = "cycling",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("DUT/mid"), v("DUT/X1.y"), v("DUT/X2.a"), v("DUT/X1.vss")],
+            doc = """
+                The voltage at the first inverter's pins, as sign-off simulated the buffer cycling:
+                its output and the second's input, on mid, the net that each is on, and its ground,
+                on the testbench's ground, 0 V.
+            """,
+        ),
+    },
+)

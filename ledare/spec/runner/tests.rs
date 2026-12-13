@@ -2650,8 +2650,8 @@ fn a_search_needs_its_stages_of_the_schedule() {
 /// instance that the look alters, what it writes reads the look's formulas,
 /// the lowered spec's, and what it keeps the bench's, each at the call's
 /// condition; and each call's compile inputs carry the nets that its test
-/// saves and the terminals that it meters (step 15), where a check's carry
-/// none.
+/// saves, the terminals that it meters (step 15) and the terminals and pins
+/// whose voltages it reads, where a check's carry none.
 #[test]
 fn a_looks_instance_reads_its_formulas_and_its_calls_save_its_nets() {
     let types = [probe(false)];
@@ -2810,7 +2810,48 @@ spec(
             ["DUT/R1.a".to_string()].as_slice()
         )
     );
-    // A check's calls save nothing and meter nothing.
+    // A look's voltages at pins' forms (proposals/names_and_terminals.md,
+    // "In a look"): a terminal of the schematic's is read, each call's
+    // compile inputs carrying it; a pin's form that the schematic names no
+    // terminal or pin by, an extracted block's node of that name after
+    // layout, is saved as a net's path is, among the saves, sorted; and a
+    // body is refused before any type runs, by the reading's walk.
+    let reading = Own {
+        readings: BTreeMap::from([(
+            "own".to_string(),
+            vec!["DUT/R1.b".to_string(), "DUT/XX1.mid".to_string()],
+        )]),
+        ..own.clone()
+    };
+    let read = plan_kept(&check, &reading).expect("plans");
+    let call = &read["probe"].compile_inputs.calls[0];
+    assert_eq!(
+        (call.readings.as_slice(), call.saves.as_slice()),
+        (
+            ["DUT/R1.b".to_string()].as_slice(),
+            ["DUT/XX1.mid".to_string(), "DUT/tail".to_string()].as_slice()
+        )
+    );
+    let body = Own {
+        readings: BTreeMap::from([("own".to_string(), vec!["DUT/R1.body".to_string()])]),
+        ..own.clone()
+    };
+    let errors = plan_kept(
+        &Check {
+            block: &passive,
+            pool: check.pool.clone(),
+            ..check
+        },
+        &body,
+    )
+    .expect_err("a body");
+    assert!(
+        errors.iter().any(|why| why.contains(
+            "reading 'DUT/R1.body': 'body' is a resistor's body, the substrate or a well"
+        )),
+        "{errors:?}"
+    );
+    // A check's calls save nothing, meter nothing and read nothing.
     let checked = plan_kept(
         &check,
         &Own {
@@ -2821,6 +2862,7 @@ spec(
     .expect("plans");
     assert!(checked["probe"].compile_inputs.calls[0].saves.is_empty());
     assert!(checked["probe"].compile_inputs.calls[0].meters.is_empty());
+    assert!(checked["probe"].compile_inputs.calls[0].readings.is_empty());
 }
 
 #[test]
@@ -3465,11 +3507,26 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             ("DUT/tail", vec!["DUT"], "tail"),
         ]
     );
+    // A probe of a pin's form is R1's terminal, whose voltage the type's
+    // simulations read, though the block has a net named `R1.b`
+    // (proposals/names_and_terminals.md, "Only what an author writes is
+    // read so"); one of an identifier is a net.
+    assert_eq!(
+        view.probes
+            .iter()
+            .map(|p| (p.path.as_str(), p.reading))
+            .collect::<Vec<_>>(),
+        [("DUT/R1.b", true), ("DUT/tail", false)]
+    );
 
     // Invalid probes (missing net, port of DUT) are refused by `plan` before any type runs.
     for (bad_probe, expected) in [
         ("DUT/missing", "has no instance 'missing' or net 'missing'"),
         ("DUT/out", "'out' is a port of amp_0123456789ab"),
+        (
+            "DUT/R1.q",
+            "reading 'DUT/R1.q': 'q' isn't a terminal of 'R1', whose terminals are a, b",
+        ),
     ] {
         let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
             + &format!(

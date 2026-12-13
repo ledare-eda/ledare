@@ -80,6 +80,7 @@ pub(super) fn rows<'c>(
         pdk,
     };
     let dut = dut_of(loaded, asked.activity);
+    let pins = crate::pins_of(crate::schematic_of(loaded));
     let mut calls = Vec::new();
     let mut plots = Vec::new();
     let mut devices = Vec::new();
@@ -130,6 +131,7 @@ pub(super) fn rows<'c>(
                     columns: &columns,
                     context: &context,
                     window,
+                    pins: &pins,
                 };
                 if query.keep_bias_point {
                     // The operating point that the session kept after its

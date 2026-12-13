@@ -197,6 +197,44 @@ def _extracted_multilevel_dut() -> Block:
     return Block(circuit_pb2.Package(top=module.name, modules=[module]))
 
 
+def _diode_dut() -> Block:
+    """A block of gf180mcuD's N+ diode `D`, its anode `y` on the substrate's
+    side and its cathode `a`, its diffusion's."""
+    module = circuit_pb2.Module(
+        name="diode_dut",
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=[
+            circuit_pb2.Port(
+                name="a",
+                direction=circuit_pb2.Port.INPUT,
+                role=circuit_pb2.Port.SIGNAL,
+            ),
+            circuit_pb2.Port(
+                name="y",
+                direction=circuit_pb2.Port.OUTPUT,
+                role=circuit_pb2.Port.SIGNAL,
+            ),
+        ],
+        netlist=circuit_pb2.Netlist(
+            nets=["a", "y"],
+            devices=[
+                circuit_pb2.Device(
+                    name="D",
+                    pdk_diode=circuit_pb2.PdkDiode(
+                        a="y",
+                        c="a",
+                        cell="diode_nd2ps_03v3",
+                        device_class="ndiode",
+                        width_nm=1000,
+                        length_nm=1000,
+                    ),
+                )
+            ],
+        ),
+    )
+    return Block(circuit_pb2.Package(top=module.name, modules=[module]))
+
+
 def _wrapper() -> Block:
     """`_extracted_multilevel_dut` placed as `DUT` in a schematic block."""
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -1273,13 +1311,16 @@ class DecoderParityTest(unittest.TestCase):
     def test_fixture_view_matches_testbench_and_resolves_probes(self) -> None:
         """`decode.fixture_view` exposes top-module nets, ground, voltage
         sources (excluding current sources), and deduplicated sorted probes
-        across schematic and multi-level extracted SPICE blocks."""
+        across schematic and multi-level extracted SPICE blocks; a probe of a
+        pin's form, `DUT/X1/R1.b`, is R1's terminal, which a module of cards
+        without its schematic names nothing of
+        (proposals/names_and_terminals.md, step 5)."""
         bench = _rc_bench(_extracted_multilevel_dut(), ground_name="vss")
         fixture = fixture_proto(bench)
         view = fixture_view(
             fixture,
             _PDK,
-            ("DUT/X1/X2/tail", "DUT/mid", "DUT/X1/R1.b", "DUT/mid"),
+            ("DUT/X1/X2/tail", "DUT/mid", "DUT/X1/mid", "DUT/mid"),
         )
         self.assertEqual(list(view.nets), list(bench.module.netlist.nets))
         self.assertEqual(view.ground, "vss")
@@ -1292,15 +1333,34 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(
             [(p.path, list(p.inside), p.net) for p in view.probes],
             [
-                ("DUT/X1/R1.b", ["DUT", "X1"], "R1.b"),
                 ("DUT/X1/X2/tail", ["DUT", "X1", "X2"], "tail"),
+                ("DUT/X1/mid", ["DUT", "X1"], "mid"),
                 ("DUT/mid", ["DUT"], "mid"),
             ],
         )
+        with self.assertRaisesRegex(
+            ProtocolError, "is a module of cards without its schematic"
+        ):
+            fixture_view(fixture, _PDK, ("DUT/X1/R1.b",))
         with self.assertRaisesRegex(ProtocolError, "has no net"):
             fixture_view(fixture, _PDK, ("DUT/no_such_net",))
         with self.assertRaisesRegex(ProtocolError, "is a port"):
             fixture_view(fixture, _PDK, ("DUT/a",))
+
+    def test_fixture_view_reads_a_diodes_diffusions_side_of_its_pdk(self) -> None:
+        """Of a PDK, `decode.fixture_view` reads an N+ diode's cathode, its
+        diffusion's side, and refuses its anode, on the substrate, as the
+        runner's planning and the compile program do; without one it reads
+        either side (ledare/spec/runner/lookup.rs, `fixture_view_of`)."""
+        fixture = fixture_proto(_rc_bench(_diode_dut()))
+        (cathode,) = fixture_view(fixture, _PDK, ("DUT/D.c",)).probes
+        self.assertTrue(cathode.reading)
+        with self.assertRaisesRegex(
+            ProtocolError, "an N\\+ diode's anode, the substrate"
+        ):
+            fixture_view(fixture, _PDK, ("DUT/D.a",))
+        (anode,) = fixture_view(fixture, None, ("DUT/D.a",)).probes
+        self.assertTrue(anode.reading)
 
 
 def _op_session(directory: Path, value: float) -> None:
