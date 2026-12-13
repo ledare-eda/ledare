@@ -63,7 +63,7 @@ pub fn device_value(value: i64) -> Option<i64> {
 }
 
 /// What `spcWriteParams` multiplies a device's own area of `parmval` units
-/// squared to (its case `a`, `parm_type` `a` or `a0`) where its parameter
+/// squared to (its case `a`, of the device's own area) where its parameter
 /// carries `factor`, at `es`: the double `parmval · scale · scale · esScale
 /// · esScale · factor · 1E-12`, in that order, of `scale` 1, a flat
 /// layout's, which it prints with `%g`.

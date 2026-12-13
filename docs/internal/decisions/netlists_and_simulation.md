@@ -241,14 +241,13 @@ readers read it:
   that code in Magic's package, under its licence
   (third_party/magic/ext2spice.rs, crate `magic_ext2spice`; decisions.md, "Code
   that translates another project's code keeps its notice"), the reader keeping
-  its own refusals and the pairing: EFbuild.c reads a record's `a` and `p`, or
-  `a0` and `p0` where its cell's declaration gives those keys, through a float,
-  `(int)(0.5 + (float)a)`, which rounds an area past 2^24 units squared to the
-  float's even neighbour; ext2spice scales them by its float `esScale`, the
-  `.ext` file's `scale` record's units per lambda over 100 (5000 on SKY130,
-  whose extraction style gives `lambda 1E6`, and 0.005 on GF180MCU), as the
-  `.ext` file's `parameters` record declares each (`spcWriteParams`): of a
-  factor, SKY130's `a=area*1e+12 p=perim*1e+06`, it prints `%g` of the double
+  its own refusals and the pairing: EFbuild.c reads a record's `a` and `p`
+  through a float, `(int)(0.5 + (float)a)`, which rounds an area past 2^24 units
+  squared to the float's even neighbour; ext2spice scales them by its float
+  `esScale`, the `.ext` file's `scale` record's units per lambda over 100 (5000
+  on SKY130, whose extraction style gives `lambda 1E6`, and 0.005 on GF180MCU),
+  as the `.ext` file's `parameters` record declares each (`spcWriteParams`): of
+  a factor, SKY130's `a=area*1e+12 p=perim*1e+06`, it prints `%g` of the double
   product, `parmval·esScale²·factor·1E-12` and `parmval·esScale·factor·1E-6`,
   six significant digits; of none, GF180MCU's `a=area p=pj`, `esSIvalue` of its
   float in metres, its SI suffix and five decimals, or the more that six
@@ -258,41 +257,47 @@ readers read it:
   22,541,540 units squared, where its exact area prints 5.63539e+14, and
   GF180MCU's two diodes in parallel of 511,224 and 511,225 units squared print
   `area=12.7806p` and `area=12.78062p`, each its own record (extract_tests.rs).
-  A record that no card is, a card that no record is, naming the records on its
-  nodes and what each prints, and cards that print alike two records' junctions
-  that differ are the extraction's refusals, each naming the cell, the nodes,
-  the cards and the records' corners. The last is a known limit: diodes in
-  parallel whose junctions Magic prints alike, area and perimeter, can't be told
-  apart, and no block draws such a pair. Rejected: a window of the print's sixth
-  digit about the exact junction (it refused SKY130's 21.505 by 26.205 µm diode,
-  which Magic's float area puts 525 nm² outside it, and tied GF180MCU's two
-  diodes, whose SI prints keep seven digits); pairing by the order of the `.ext`
-  file's records (ext2spice writes the cards in the order of its hash table of
-  the devices, keyed by their corners, EFvisit.c's `EFVisitDevs`, not the
-  records'). A schematic diode's width and length give the same, `w·l` and
-  `2(w + l)`, which the netlists write in the PDK's units, so that the block
-  under test keys an extracted diode as it keys a passive, without the
-  simulator's parameters' names (`ledare/spec/dut/places/places.rs`, `pools`).
-  Its unit is the passive's size's, whole nanometres, rather than the netlists'
-  units, so that a key compares integers, as the netlists' units differ between
-  PDKs (SKY130's micrometres, GF180MCU's metres) and a float of one is no exact
-  image of the other's. Rejected: reading the card's parameters that the class's
-  `DiodeSpice` names, as a passive's size is read. Magic prints them rounded, so
-  a junction 1.005 µm square, 1,010,025 nm², reads as 1,010,020 nm², and the
-  diode would be of no card's key. The record's integers are exact on the grid,
-  and the card's bytes stay as Magic wrote them. Rejected too: Magic's float
-  scale squared, which rounds an area of about 11 µm² or more to the wrong
-  square nanometre. The block under test carries its PDK passives and diodes by
-  their keys and the cards of each key, every cell's, varying or not
-  (`Annotated.pools`, compile.proto; proposals/names_and_terminals.md, "Whose
-  card a passive's is"), of which a reading of a terminal takes the cards of a
-  device that is its key's only one, and the placed blocks' pins' points, as the
-  extraction records them (`Annotated.pins`), each of an extracted block that
-  has any, so that the annotations of a block of neither are as they were. The
-  pools refuse nothing that the extraction decides, where `units` refuses a pool
-  of a varying cell whose cards aren't its devices' units: a reading refuses a
-  device of a pool of several, or of a pool whose cards aren't its units, by the
-  pool, and nothing else fails.
+  A cell that declares its junction by indexed keys, `a0` and `p0`, is refused,
+  naming the cell and the keys: pinned Magic still writes such a device's record
+  by `a` and `p`, and prints its card's junction as 0, `perim=0 area=0`, beside
+  `p=804 a=40401`, so the extraction reads a diode's junction of `a` and `p`
+  alone, a known limit, which a patch of Magic's `extOutputDevParams` would lift
+  and no shipped PDK needs. A record that no card is, a card that no record is,
+  naming the records on its nodes and what each prints, and cards that print
+  alike two records' junctions that differ are the extraction's refusals, each
+  naming the cell, the nodes, the cards and the records' corners. The last is a
+  known limit: diodes in parallel whose junctions Magic prints alike, area and
+  perimeter, can't be told apart, and no block draws such a pair. Rejected: a
+  window of the print's sixth digit about the exact junction (it refused
+  SKY130's 21.505 by 26.205 µm diode, which Magic's float area puts 525 nm²
+  outside it, and tied GF180MCU's two diodes, whose SI prints keep seven
+  digits); pairing by the order of the `.ext` file's records (ext2spice writes
+  the cards in the order of its hash table of the devices, keyed by their
+  corners, EFvisit.c's `EFVisitDevs`, not the records'). A schematic diode's
+  width and length give the same, `w·l` and `2(w + l)`, which the netlists write
+  in the PDK's units, so that the block under test keys an extracted diode as it
+  keys a passive, without the simulator's parameters' names
+  (`ledare/spec/dut/places/places.rs`, `pools`). Its unit is the passive's
+  size's, whole nanometres, rather than the netlists' units, so that a key
+  compares integers, as the netlists' units differ between PDKs (SKY130's
+  micrometres, GF180MCU's metres) and a float of one is no exact image of the
+  other's. Rejected: reading the card's parameters that the class's `DiodeSpice`
+  names, as a passive's size is read. Magic prints them rounded, so a junction
+  1.005 µm square, 1,010,025 nm², reads as 1,010,020 nm², and the diode would be
+  of no card's key. The record's integers are exact on the grid, and the card's
+  bytes stay as Magic wrote them. Rejected too: Magic's float scale squared,
+  which rounds an area of about 11 µm² or more to the wrong square nanometre.
+  The block under test carries its PDK passives and diodes by their keys and the
+  cards of each key, every cell's, varying or not (`Annotated.pools`,
+  compile.proto; proposals/names_and_terminals.md, "Whose card a passive's is"),
+  of which a reading of a terminal takes the cards of a device that is its key's
+  only one, and the placed blocks' pins' points, as the extraction records them
+  (`Annotated.pins`), each of an extracted block that has any, so that the
+  annotations of a block of neither are as they were. The pools refuse nothing
+  that the extraction decides, where `units` refuses a pool of a varying cell
+  whose cards aren't its devices' units: a reading refuses a device of a pool of
+  several, or of a pool whose cards aren't its units, by the pool, and nothing
+  else fails.
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and

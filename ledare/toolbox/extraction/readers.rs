@@ -651,19 +651,22 @@ fn diode_cells(pdk: &Pdk) -> Result<HashMap<&str, Named>, Raised> {
 }
 
 /// A diode cell's parameters of its area and its perimeter as Magic's .ext
-/// file declares them: each one's key, `a` or `a0` and `p` or `p0`, which
-/// its device records give the parameter by, its name, which its card prints
+/// file declares them, `a` and `p`: each one's name, which its card prints
 /// it by, and its scaling (`magic_ext2spice::declared`).
 #[derive(Clone, Debug)]
 struct Declared {
-    area: (String, String, Scaling),
-    perimeter: (String, String, Scaling),
+    area: (String, Scaling),
+    perimeter: (String, Scaling),
 }
 
 /// The `parameters` records of `ext`, Magic's .ext file, of the cells of
-/// `cells`: each one's area's parameter and perimeter's, by the cell's name,
-/// where it declares both; refused where one isn't a number, or is a factor
-/// of 1, which takes Magic's branch of an offset that it leaves unset.
+/// `cells`: each one's area's parameter, `a`, and perimeter's, `p`, by the
+/// cell's name, where it declares both; refused where one isn't a number,
+/// or is a factor of 1, which takes Magic's branch of an offset that it
+/// leaves unset, and where a cell declares its junction by indexed keys,
+/// `a0` and `p0`, which the extraction doesn't read: pinned Magic still
+/// writes such a device's record by `a` and `p`, and its card's junction
+/// as 0, and no shipped PDK declares one so.
 fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, Declared>, Raised> {
     let mut found = HashMap::new();
     for line in python_format::splitlines(ext) {
@@ -672,13 +675,30 @@ fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, D
             continue;
         }
         let (mut area, mut perimeter) = (None, None);
+        // Its junction's keys of an index, `a0` and `p0`, `a1` and so on.
+        let indexed: Vec<&str> = (given[2..].iter())
+            .filter_map(|parameter| parameter.split_once('=').map(|(key, _)| key))
+            .filter(|key| {
+                key.len() > 1
+                    && key.starts_with(['a', 'p'])
+                    && key[1..].bytes().all(|byte| byte.is_ascii_digit())
+            })
+            .collect();
+        if !indexed.is_empty() {
+            return Err(refused(format!(
+                "Magic's .ext file declares the junction of {} by the indexed keys {}, where the \
+                 extraction reads a diode's junction of `a` and `p` alone: {line}",
+                given[1],
+                indexed.join(", ")
+            )));
+        }
         for parameter in &given[2..] {
             let Some((key, value)) = parameter.split_once('=') else {
                 continue;
             };
             let slot = match key {
-                "a" | "a0" => &mut area,
-                "p" | "p0" => &mut perimeter,
+                "a" => &mut area,
+                "p" => &mut perimeter,
                 _ => continue,
             };
             let (name, scaling) = magic_ext2spice::declared(value)
@@ -690,7 +710,7 @@ fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, D
                         given[1]
                     ))
                 })?;
-            *slot = Some((key.to_string(), name.to_ascii_lowercase(), scaling));
+            *slot = Some((name.to_ascii_lowercase(), scaling));
         }
         if let (Some(area), Some(perimeter)) = (area, perimeter) {
             found.insert(given[1].to_string(), Declared { area, perimeter });
@@ -734,13 +754,13 @@ fn printed_junction(
         })
     };
     let (area, perimeter) = (int(area)?, int(perimeter)?);
-    let area = match declared.area.2 {
+    let area = match declared.area.1 {
         Scaling::Factor(factor) => {
             python_format::format_g(magic_ext2spice::factored_area(area, es, factor))
         }
         Scaling::Offset(offset) => magic_ext2spice::si_area(area, offset, es),
     };
-    let perimeter = match declared.perimeter.2 {
+    let perimeter = match declared.perimeter.1 {
         Scaling::Factor(factor) => {
             python_format::format_g(magic_ext2spice::factored_perimeter(perimeter, es, factor))
         }
@@ -868,17 +888,7 @@ pub fn diode_junctions(
                 .filter(|value| *value > 0)
         };
         let cell = given[2].as_str();
-        // By the keys that its cell's declaration gives them, `a` or `a0`
-        // and `p` or `p0`, as Magic reads them (EFbuild.c,
-        // `efBuildDevice`); `a` and `p` of a cell of none, which is refused
-        // below.
-        let keys = declarations.get(cell).map_or(("a", "p"), |declaration| {
-            (
-                declaration.area.0.as_str(),
-                declaration.perimeter.0.as_str(),
-            )
-        });
-        let (Some(area), Some(perimeter)) = (whole(keys.0), whole(keys.1)) else {
+        let (Some(area), Some(perimeter)) = (whole("a"), whole("p")) else {
             return Err(refused(format!(
                 "a diode's device without its area and perimeter, each a whole number above 0: \
                  {line}"
@@ -897,11 +907,11 @@ pub fn diode_junctions(
             )));
         };
         let named = &cells[cell];
-        if declaration.area.1 != named.area || declaration.perimeter.1 != named.perimeter {
+        if declaration.area.0 != named.area || declaration.perimeter.0 != named.perimeter {
             return Err(refused(format!(
                 "Magic's .ext file declares the junction of {cell} as {} and {}, where the PDK's \
                  diode class names it {} and {}",
-                declaration.area.1, declaration.perimeter.1, named.area, named.perimeter
+                declaration.area.0, declaration.perimeter.0, named.area, named.perimeter
             )));
         }
         let junction = (

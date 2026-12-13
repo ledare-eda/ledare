@@ -480,23 +480,24 @@ fn magic_prints_a_factored_parameter_as_c_s_g() {
     }
 }
 
-/// A cell whose `parameters` record declares its junction by the indexed
-/// keys `a0` and `p0` gives each device record's junction by them, as Magic
-/// reads them (EFbuild.c, `efBuildDevice`), and its card prints as of `a`
-/// and `p`, as pinned Magic printed it when the review replayed the keys.
+/// A cell whose `parameters` record declares its junction by indexed keys,
+/// `a0` and `p0`, is refused, naming the cell and the keys: pinned Magic
+/// still writes the device's record by `a` and `p`, `a=40401 p=804` of the
+/// rounded SKY130 diode, and its card's junction as 0, `perim=0 area=0`,
+/// beside `p=804 a=40401`, which the netlist's reader refuses before this,
+/// as the review's replay showed, so the extraction reads a diode's junction
+/// of `a` and `p` alone. The card here gives only its zeros.
 #[test]
-fn a_junction_declared_by_indexed_keys_is_read_by_them() {
+fn a_junction_declared_by_indexed_keys_is_refused() {
     let head = "scale 1000 1 500000\nparameters dio a0=area*1e+12 p0=pj*1e+06\n";
-    let ext = "device msubckt dio 0 10 1 11 a0=40401 p0=804 \"None\" \"a\" 0 0 \"b\" 0 0\n";
+    let ext = "device msubckt dio 0 10 1 11 a=40401 p=804 \"None\" \"a\" 0 0 \"b\" 0 0\n";
+    let refused =
+        junctions_of(head, "a b", &["X0 a b dio pj=0 area=0"], ext, "").expect_err("indexed keys");
     assert_eq!(
-        junctions_of(
-            head,
-            "a b",
-            &["X0 a b dio pj=4.02e+06 area=1.01002e+12"],
-            ext,
-            ""
-        ),
-        Ok(vec![("X0".to_string(), (1_010_025, 4020))])
+        refused.words,
+        "Magic's .ext file declares the junction of dio by the indexed keys a0, p0, where the \
+         extraction reads a diode's junction of `a` and `p` alone: parameters dio \
+         a0=area*1e+12 p0=pj*1e+06"
     );
 }
 
