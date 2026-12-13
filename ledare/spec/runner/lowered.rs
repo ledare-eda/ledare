@@ -69,7 +69,7 @@
 //! A query's column that reads the voltage at a pin's form inside the block,
 //! a device's terminal, `v("DUT/M1.g")`, or an instance's pin,
 //! `v("DUT/X1.out")`, reads it (`Lowered::readings`;
-//! proposals/names_and_terminals.md, "In a look"), and a net's path, its
+//! proposals/done/names_and_terminals.md, "In a look"), and a net's path, its
 //! leaf an identifier, is saved: each of its calls' simulations, of every
 //! stage, reads it where it is named (`spec_runner::rounds::reading`), and
 //! the planner saves it as a net's path instead where the block's schematic

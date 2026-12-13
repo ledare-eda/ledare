@@ -73,7 +73,7 @@ message CompileCall {
   repeated string meters = 5;
   // The devices' terminals and the instances' pins inside the block under
   // test whose voltages a look's query reads, `DUT/M1.g`, `DUT/X1.out`, each
-  // once, sorted (proposals/names_and_terminals.md, step 5, "In a look"):
+  // once, sorted (proposals/done/names_and_terminals.md, step 5, "In a look"):
   // `gather` gives each of the call's simulations, of every stage, those
   // that its type doesn't read (`Simulation.readings`). Empty of a spec's
   // call, and then no request changes.
@@ -313,7 +313,7 @@ message ProbedResult {
   // instance's pin (`Simulation.readings`), each node that it reads, its
   // vector of the plot, unset of the testbench's ground, and its weight,
   // whose weighted sum, in their order, is its voltage, which `Result.v`
-  // gives (proposals/names_and_terminals.md, "How it reaches a type";
+  // gives (proposals/done/names_and_terminals.md, "How it reaches a type";
   // decisions/specs.md, "A probe's result of a voltage at a terminal or a
   // pin names the vectors of the nodes that it reads, ..."): before layout
   // its net's one, of weight 1. Empty of a net's probe.
@@ -391,6 +391,6 @@ message Probe {
   // voltage a simulation reads (`Simulation.readings`), rather than a net
   // that it probes: a type's program carries each of its simulations'
   // probes of such a path among the simulation's readings
-  // (proposals/names_and_terminals.md, step 5).
+  // (proposals/done/names_and_terminals.md, step 5).
   bool reading = 4;
 }

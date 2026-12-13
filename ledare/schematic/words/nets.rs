@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A net's one name, as an author writes it (proposals/names_and_terminals.md,
-//! "A dotted net name is a pin's" and "A net has one name";
-//! decisions/schematics.md, "A net's name is an identifier or the pin that
-//! names it, ..."): a net's name of a dot is a pin's form, a part, `.` and
-//! a pin of it that is on the net and is the first of the net's pins in
-//! alphabetical order, and where a net is asked for, another pin on it is
-//! refused with the name to write. Each is asked once the module's pins
-//! are on their nets, so that nothing is asked before it is known. A drawing
-//! (ledare/schematic/geometry/check.rs) and a script's host
+//! A net's one name, as an author writes it
+//! (proposals/done/names_and_terminals.md, "A dotted net name is a pin's" and
+//! "A net has one name"; decisions/schematics.md, "A net's name is an
+//! identifier or the pin that names it, ..."): a net's name of a dot is a pin's
+//! form, a part, `.` and a pin of it that is on the net and is the first of the
+//! net's pins in alphabetical order, and where a net is asked for, another pin
+//! on it is refused with the name to write. Each is asked once the module's
+//! pins are on their nets, so that nothing is asked before it is known. A
+//! drawing (ledare/schematic/geometry/check.rs) and a script's host
 //! (ledare/schematic/procedural/checks.rs) hold their wires' and their net
 //! arguments' names to the first, and their intents' nets to the second.
 //! A pin's form is read and written by the references' crate

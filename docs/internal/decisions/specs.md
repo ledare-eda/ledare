@@ -2616,8 +2616,8 @@ side as the planning does) and the type's program carries among its simulation's
 readings (`Simulation.readings`; netlists_and_simulation.md, "A voltage at a
 device's terminal or an instance's pin is a reading of weighted nodes, ..."), so
 that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic names `R1.b`
-(proposals/names_and_terminals.md, step 5, "Only what an author writes is read
-so"). A type gives its figure by its path inside its instance, `tail` of
+(proposals/done/names_and_terminals.md, step 5, "Only what an author writes is
+read so"). A type gives its figure by its path inside its instance, `tail` of
 `DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`
 (`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
 voltages and InputRecovery's `least` and `greatest`, so that a figure keeps the
@@ -2654,8 +2654,8 @@ net of the rest before an instance (a module's net `X1.mid` hid instance X1's
 `mid`, and the checker, which has the block's ports and not its netlist,
 couldn't tell a net's dot from an instance's); a terminal's voltage read through
 a field of a terminal's role, `ledare.Probe` staying a net's
-(proposals/names_and_terminals.md, Decided 13: `DUT/M1.d` would stay a net in a
-probe and a terminal elsewhere, and a role would widen all the same, as
+(proposals/done/names_and_terminals.md, Decided 13: `DUT/M1.d` would stay a net
+in a probe and a terminal elsewhere, and a role would widen all the same, as
 `ledare.Terminal`, a MOSFET's terminal alone, would have to take a passive's
 terminal and an instance's pin, or a third role would; every type that takes
 probes reads a terminal and a pin with no field more, the downstream
@@ -3099,7 +3099,7 @@ the arithmetic that has to be exact is tested once, in Rust, beside the break).
 **A probe's result of a voltage at a terminal or a pin names the vectors of the
 nodes that it reads, each with its weight, and `Result.v` gives their weighted
 sum, in their order; no plot of the runner's own holds the mean
-(proposals/names_and_terminals.md, step 5, "How it reaches a type").** A
+(proposals/done/names_and_terminals.md, step 5, "How it reaches a type").** A
 simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
 voltage at a device's terminal or an instance's pin is a reading of weighted
 nodes, ...") reach a type as its probes do, and the pool gate holds each node
@@ -4348,11 +4348,11 @@ or `label`), `ledare.Source`, a voltage source of the fixture, and
 `ledare.Probe`, a net, a device's terminal or an instance's pin inside the
 fixture's block under test, by its path, `DUT/tail`, `DUT/M1.g` or `DUT/X1.out`,
 a terminal's or a pin's voltage read where it is named
-(proposals/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the one
-place that says what each binds to; the measurement API defines the messages, in
-`ledare/spec/measurements`, and a type's parameters import them.** An instance
-binds a singular role by a string and a repeated one by a list of strings, and
-every singular role is required. A type's description, which
+(proposals/done/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the
+one place that says what each binds to; the measurement API defines the
+messages, in `ledare/spec/measurements`, and a type's parameters import them.**
+An instance binds a singular role by a string and a repeated one by a list of
+strings, and every singular role is required. A type's description, which
 `ledare_measurement` makes, names its roles too, each with its field, its
 reference and whether it is repeated, and the schema refuses a description whose
 roles aren't its parameters' role fields. The format's tests and the OTA's read
@@ -7210,8 +7210,8 @@ where it is named, as a probe of that path reads it: of a query that simulates a
 reading of each of its calls' simulations, apart from its saves, which stay
 nets; of a test's query where the call's type probes it; of an activity's query
 the net that it is on, which the stored entry publishes; and of no query of the
-bias point but an activity's (proposals/names_and_terminals.md, step 5, "In a
-look").** The lowering tells a pin's form by its syntax alone, as it reads no
+bias point but an activity's (proposals/done/names_and_terminals.md, step 5, "In
+a look").** The lowering tells a pin's form by its syntax alone, as it reads no
 circuit: of a query that simulates, each path inside the block whose last part
 is a pin's form, each once, sorted (`Lowered::readings`, `spec_lowered::read`),
 none of a query of the bias point. The planner, which has each call's fixture,
@@ -7223,11 +7223,11 @@ diodes' sides, before any type runs, and writes in the call's compile inputs
 (`CompileCall.readings`), which `gather` gives each of its simulations
 (`rounds::reading`); any other, an extracted block's node of that name after
 layout, `v("DUT/XX1.mid")`, it saves as a net's path, among the saves, sorted,
-as the schematic's reading comes first (proposals/names_and_terminals.md, "A
-postlayout look's node keeps its spelling"). The look's check walks a pin's form
-that the schematic names by the reading's walk on the schematic, refusing a body
-and a diode's other side of every query, and one that it names not as a net's
-path, which a query of another netlist leaves to the tables and any other
+as the schematic's reading comes first (proposals/done/names_and_terminals.md,
+"A postlayout look's node keeps its spelling"). The look's check walks a pin's
+form that the schematic names by the reading's walk on the schematic, refusing a
+body and a diode's other side of every query, and one that it names not as a
+net's path, which a query of another netlist leaves to the tables and any other
 refuses in the reading's words (look.rs, `walked`); the tables of an activity's
 query walk its paths so too, strictly, as its pool simulates the schematic's
 circuit, so that they refuse what the check refuses whatever the stored entry
@@ -7349,18 +7349,18 @@ that the terminal or the pin is on, a kind of its own (`Path.reading`,
 entries.proto; transform.rs, `metered_paths`, a pin's net by the reading's walk
 of the testbench), the ground's by its name; the pool's metered testbench is the
 block's schematic with each terminal on its net through a 0 V source, so that
-the net is the terminal's voltage there (proposals/names_and_terminals.md, step
-5, "In a look"). A diode's both sides are published, and the look's check takes
-its diffusion's alone: it walks a pin's form on the schematic by the reading's
-walk, of the PDK's diodes' sides, which refuses a body and a diode's other side
-of every query (look.rs, `walked`), and the tables read `v` of a pin's form of
-the entry's reading of its path, never of a net's path that a pin names
-(activities.rs, `published`). em_plan's tests hold each published reading bound
-in the stage's index and, simulated, its vector the voltage at the terminal's
-own node. Its plot is its transient's, stored from two of its greatest steps
-before its last period or whole, in the transient's own time, and a window that
-it doesn't reach is refused as a test's is. An activity's call has no figures,
-as no type extracts it, and its status is `measured`; its netlist is
+the net is the terminal's voltage there (proposals/done/names_and_terminals.md,
+step 5, "In a look"). A diode's both sides are published, and the look's check
+takes its diffusion's alone: it walks a pin's form on the schematic by the
+reading's walk, of the PDK's diodes' sides, which refuses a body and a diode's
+other side of every query (look.rs, `walked`), and the tables read `v` of a
+pin's form of the entry's reading of its path, never of a net's path that a pin
+names (activities.rs, `published`). em_plan's tests hold each published reading
+bound in the stage's index and, simulated, its vector the voltage at the
+terminal's own node. Its plot is its transient's, stored from two of its
+greatest steps before its last period or whole, in the transient's own time, and
+a window that it doesn't reach is refused as a test's is. An activity's call has
+no figures, as no type extracts it, and its status is `measured`; its netlist is
 `schematic`, whatever the target's `postlayout`. `keep_bias_point = True` reads
 its stored entry's session's capture, which every simulation keeps ("A look's
 query of the bias point, ...", above). Where the PDK doesn't list the
@@ -8253,8 +8253,8 @@ view's `curves`, of each pool's last plan and results, which the view's actions
 alone take): each analysis that swept something, its plot's vectors, those that
 the measurement's roles name first, which know nothing of the type, so draw no
 limit and no reading. Of a simulation that reads a voltage at a device's
-terminal or an instance's pin (proposals/names_and_terminals.md, step 5), the
-view adds a series of its own beside the plot's, the weighted mean of the
+terminal or an instance's pin (proposals/done/names_and_terminals.md, step 5),
+the view adds a series of its own beside the plot's, the weighted mean of the
 reading's nodes' vectors, of each part apart, under a key of its own, `mean:`
 and the label of the reading's path, `mean:v(DUT/MNAP1.g)`, which no saved
 vector's label is, as a label starts with its quantity, so that a saved node of

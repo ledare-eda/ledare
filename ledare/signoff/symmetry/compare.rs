@@ -584,7 +584,7 @@ fn end<'a>((device, label): Named<'a>) -> Named<'a> {
 /// card may be, by its path in the schematic, with its own pin, as a
 /// reference names a pin, " or " between them: "M1.d", "M1.d or M2.d",
 /// "R1.a or R2.b" of a pair in parallel wired opposite ways, "X1/X3/M1a.d
-/// or X1/X3/M1b.d" of a placed block's (proposals/names_and_terminals.md,
+/// or X1/X3/M1b.d" of a placed block's (proposals/done/names_and_terminals.md,
 /// "A device that one card may be").
 fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) -> String {
     if device == "pin" {

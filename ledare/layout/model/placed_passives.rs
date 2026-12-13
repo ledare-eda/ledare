@@ -9,7 +9,7 @@
 //! (decisions/layout_library.md, "A cell records each strip and each top
 //! plate that it draws, ..."). A post-layout reader gives an extracted
 //! passive's card its device by the unit that holds the card's point
-//! (proposals/names_and_terminals.md, "Whose card a passive's is").
+//! (proposals/done/names_and_terminals.md, "Whose card a passive's is").
 //!
 //! A device of the top cell's module is named as its cell records it, "R1";
 //! one of a placed block's, by the block's instance path and its name, "X1/R1",

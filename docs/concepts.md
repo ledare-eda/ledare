@@ -108,6 +108,31 @@ requirement.
 [Schematic intents](intents.md) explains declarations, matching presets, ratios,
 overrides and inspection of the complete contract.
 
+### Names inside a block
+
+A thing inside a block has one spelling wherever a person writes or reads it: in
+schematics, layouts, benches, specs, looks, exceptions files and reports.
+
+- **`/` means "inside"**: `X1/X3/M3` is device M3 of instance X3 of instance X1,
+  and `X1/mid` is net `mid` of X1.
+- **`.` means "terminal of"**: `M1.d` is M1's drain, `X1/M3.g` the gate of X1's
+  M3, and `X1.out` instance X1's pin `out`.
+- **`+` joins a matched group's members**, `M1+M2`, a placed block's `X1/M1+M2`.
+- **No name holds a colon.** A colon and a space separate an item from its rule
+  or cause in exceptions files and reports, `X1/M1+M2: end_dummies`.
+
+A net has one name: an identifier, or the pin that names it, the first of the
+net's pins in alphabetical order (`M1.d`). Where a net is asked for, another pin
+on it is refused with the name to write. Through instances a net keeps the name
+of the outermost module that has it. See the nets' rule in
+[Drawn schematics](schematic_format.md#geometry-wires-and-labels).
+
+A voltage is read where it is named. In a bench's probe or a look's `v`, an
+identifier reads the net, a device's terminal, `DUT/X1/M1.d`, reads at that
+terminal, and an instance's pin, `DUT/X1.out`, at that pin, before layout and
+after. See
+[A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage).
+
 ## Specs
 
 A spec states the conditions and measurements to check. Expectations record

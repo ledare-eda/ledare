@@ -1950,7 +1950,7 @@ fn bound_as(name: &[&str], path: &[&str]) -> Bound {
 }
 
 /// A simulation's readings of a voltage at a terminal or a pin
-/// (proposals/names_and_terminals.md, step 5) are held as its probes are:
+/// (proposals/done/names_and_terminals.md, step 5) are held as its probes are:
 /// the walk of each, by the reading's walk of the fixture's testbench, gives
 /// the nodes that it reads and their weights, each node bound is the deck's
 /// of its name, the ground's unbound, and each is in the table of each of

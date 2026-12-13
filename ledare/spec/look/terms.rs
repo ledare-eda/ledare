@@ -46,7 +46,7 @@ impl Term {
     /// voltage, where `pin` says that the block's schematic names it so, the
     /// simulation's reading of it, its type's or a look's, its nodes'
     /// voltages and their weights, whose weighted sum it is, and never a
-    /// net's of that name (proposals/names_and_terminals.md, "In a look");
+    /// net's of that name (proposals/done/names_and_terminals.md, "In a look");
     /// and of a device's terminal's current, the currents of the meters that
     /// a look's own pool adds of its pins, whose sum it is
     /// (proposals/done/looks.md, step 15); or why the simulation saves none.

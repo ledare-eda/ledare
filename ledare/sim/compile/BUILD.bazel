@@ -141,7 +141,7 @@ rust_test(
 )
 
 # The reading of a voltage at a device's terminal or an instance's pin
-# (reading.rs; proposals/names_and_terminals.md, step 5): the nodes that it
+# (reading.rs; proposals/done/names_and_terminals.md, step 5): the nodes that it
 # reads and their weights, before layout the net that it is on and after it
 # the mean over its units or its points, which the compile program saves and
 # binds, the runner's planning refuses before any type runs, and the pool

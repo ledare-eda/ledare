@@ -95,8 +95,8 @@ message Simulation {
   repeated string meters = 9;
   // The voltages that it reads at a device's terminal or an instance's pin
   // inside an instance, each written as a probe names one, `DUT/MNAP1.g`,
-  // `DUT/X1.out` (proposals/names_and_terminals.md, "A voltage is read where
-  // it is named"), each once and none of `probes` or `saves`, which hold
+  // `DUT/X1.out` (proposals/done/names_and_terminals.md, "A voltage is read
+  // where it is named"), each once and none of `probes` or `saves`, which hold
   // nets: a type's probe that names a terminal or a pin, which its fixture's
   // view tells, or a look's `v` of one. A compile program resolves each by
   // the reading's walk (ledare/sim/compile/reading.rs), through an extracted
@@ -235,7 +235,7 @@ message Annotated {
   reserved 6;
   // Of an extracted block, its source schematic's PDK resistors, capacitors
   // and diodes by their keys, each key's devices and its cards
-  // (proposals/names_and_terminals.md, "Whose card a passive's is"), every
+  // (proposals/done/names_and_terminals.md, "Whose card a passive's is"), every
   // key of a device of the schematic's, in the order of its first device's
   // path: of which a reading of a passive's or a diode's terminal takes the
   // cards of a device that is its key's only one. Empty where it has none.
@@ -243,8 +243,9 @@ message Annotated {
   // Of an extracted block that places blocks, where each placed block's pin
   // is in its netlist, at any depth (`ledare.Extraction.pins`), in the order
   // in which the layout places the blocks: of which a reading of an
-  // instance's pin takes its points' weights (proposals/names_and_terminals.md,
-  // "An instance's pin"). Empty where it places none.
+  // instance's pin takes its points' weights
+  // (proposals/done/names_and_terminals.md, "An instance's pin"). Empty where
+  // it places none.
   repeated PlacedPin pins = 8;
 }
 
@@ -269,7 +270,7 @@ message Pool {
   // pool, by its path, whose strip or top plate of the drawn cells holds the
   // card's point (`ledare.Geometry.passives`, `ledare.Extraction.passives`),
   // by which a reading of a terminal of a pool of several takes a device's
-  // cards (proposals/names_and_terminals.md, "Whose card a passive's is");
+  // cards (proposals/done/names_and_terminals.md, "Whose card a passive's is");
   // "" of a card with no point, whose point no strip or plate holds, or holds
   // of a device of another pool, which has no device by its place. Empty of a
   // pool of a diode, which has no place, and of a fixture written before

@@ -8,7 +8,7 @@ extraction on each PDK (`Annotated.pools`, ledare/spec/dut/places/places.rs's
 prints its area to six digits too, the two diodes of `two_diodes`, in blocks
 of their own on one net, one pool of two cards, and the parents' placed
 blocks' pins carried from the extraction's typed result (`Annotated.pins`;
-proposals/names_and_terminals.md, step 5)."""
+proposals/done/names_and_terminals.md, step 5)."""
 
 import argparse
 import sys

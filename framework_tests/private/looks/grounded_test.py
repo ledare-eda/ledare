@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables of the buffer's activity (proposals/done/looks.md, step 7),
-read at its inverters' pins (proposals/names_and_terminals.md, step 5): a
+read at its inverters' pins (proposals/done/names_and_terminals.md, step 5): a
 child's pin on a net inside the block, the first inverter's output and the
 second's input, reads that net, `mid`, to the bit, and a child's pin on the
 testbench's ground, the first inverter's `vss`, reads 0 V, where the check

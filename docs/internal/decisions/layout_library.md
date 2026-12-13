@@ -2106,7 +2106,7 @@ none, so a cell that Python builds by hand from the devices' drawings
 none. A post-layout reader gives an extracted passive's card its device by the
 unit that holds the card's point, and a card that no unit holds no device by its
 place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
-proposals/names_and_terminals.md, "Whose card a passive's is").
+proposals/done/names_and_terminals.md, "Whose card a passive's is").
 
 *Rejected:* finding a unit's device at `finish` from the terminal pads that the
 rows name by device, as the turned record finds a capacitor unit's (a resistor's

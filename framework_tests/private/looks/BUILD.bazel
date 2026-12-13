@@ -363,11 +363,11 @@ py_test(
 )
 
 # A look of the buffer's activity read at its inverters' pins
-# (proposals/names_and_terminals.md, step 5, "In a look"; proposals/done/looks.md,
-# step 7), on gf180mcuD, out of its electromigration pool, which the buffer's
-# sign-off builds in `//...`: the first inverter's output and the second's
-# input, on mid, and the first's `vss`, a child's pin on the testbench's
-# ground.
+# (proposals/done/names_and_terminals.md, step 5, "In a look";
+# proposals/done/looks.md, step 7), on gf180mcuD, out of its electromigration
+# pool, which the buffer's sign-off builds in `//...`: the first inverter's
+# output and the second's input, on mid, and the first's `vss`, a child's pin on
+# the testbench's ground.
 ledare_look(
     name = "grounded",
     src = "grounded.look",
@@ -398,8 +398,8 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look's `v` of a device's terminal (proposals/names_and_terminals.md, step
-# 5, "In a look"): the resistor preamplifier's `recovery` measure at its
+# A look's `v` of a device's terminal (proposals/done/names_and_terminals.md,
+# step 5, "In a look"): the resistor preamplifier's `recovery` measure at its
 # nominal condition on sky130A, read at its tail source's drain, `DUT/M0.d`, on
 # the tail that the measure probes, and at its gate, on ibias, and metered at
 # its drain, of one block, in a pool of the look's own. Its check plans its

@@ -31,8 +31,8 @@ helper/declaration. `describe_intents()` names each intent's subject by its
 members joined by "+", whatever the subject is: a matched group's members,
 `M1+M2`, a symmetric or mirrored pair, a dummy switch and its device,
 `MD11+M11`, and a list of nets (the user's decision of 2026-12-12, step 2 of
-proposals/names_and_terminals.md). *Rejected:* "/", which joined them until then
-and now means only "inside" (that proposal's decision 3); "+" for a matched
+proposals/done/names_and_terminals.md). *Rejected:* "/", which joined them until
+then and now means only "inside" (that proposal's decision 3); "+" for a matched
 group alone and another sign for the other subjects ("+" joins a set's members,
 decision 8, and the U-shaped diffusion's items join their nets by it too).
 Provenance stays outside the circuit hash, so equivalent handwritten and helper
@@ -774,14 +774,14 @@ that names a net by another of its pins, or a placed block's net by another of
 its names, is refused as stale, as an item that no check finds, without the name
 to write: a check's findings print the one name, and an item is copied from a
 finding, so the hint adds little. A dot means "terminal of"
-(proposals/names_and_terminals.md, "References"), and one net named two ways
-would be two texts where a search, a sign-off item's comparison of strings or a
-reader of a pin's form as a terminal meets one of them. It is a rule of what an
-author writes, not of the circuit: validation, the circuit's messages and
-Ledare's own modules, whose dotted nets no author writes (an extracted block's
-flat `XX1.mid`, the metered testbench's), are as they were, as is Python's
-`Netlist`, which builds testbenches and fixtures. A net named by a pin is
-renamed when an edit gives it an earlier pin, as before; a name of its own is
+(proposals/done/names_and_terminals.md, "References"), and one net named two
+ways would be two texts where a search, a sign-off item's comparison of strings
+or a reader of a pin's form as a terminal meets one of them. It is a rule of
+what an author writes, not of the circuit: validation, the circuit's messages
+and Ledare's own modules, whose dotted nets no author writes (an extracted
+block's flat `XX1.mid`, the metered testbench's), are as they were, as is
+Python's `Netlist`, which builds testbenches and fixtures. A net named by a pin
+is renamed when an edit gives it an earlier pin, as before; a name of its own is
 the remedy. *Rejected:* the exceptions' extraction given each reader's circuit,
 or each check's refusal of a stale item given the circuit, to tell such an item
 the name to write (a circuit wired into the extraction's action or every check's

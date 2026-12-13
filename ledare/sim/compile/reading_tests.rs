@@ -800,7 +800,7 @@ fn a_diode_connected_devices_gate_and_drain_are_two_readings() {
 /// a part that the module lacks, a pin that the part lacks, a leaf of no
 /// dot, nor a path outside an instance, whose pins' forms a look's `v`
 /// reads as an extracted block's node of that name after layout
-/// (proposals/names_and_terminals.md, "A postlayout look's node keeps its
+/// (proposals/done/names_and_terminals.md, "A postlayout look's node keeps its
 /// spelling").
 #[test]
 fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
@@ -918,7 +918,7 @@ fn a_diodes_side_is_its_classs_junctions() {
 /// A block that places X1, of `middle`, which places Y1, of `inner`: Y1's
 /// pin `q` on middle's own net `n`, a pin at two levels; and X1's pin `c` on
 /// the block's net `open`, which nothing else of the block connects, a pin
-/// left open (proposals/names_and_terminals.md, "An instance's pin"). No
+/// left open (proposals/done/names_and_terminals.md, "An instance's pin"). No
 /// shipped fixture places a block in a block or leaves a placed block's pin
 /// open, so these are held here.
 fn nested_schematic() -> Package {

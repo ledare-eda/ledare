@@ -191,7 +191,7 @@ function namedIn(fixture) {
 // Whether the role [field, binds, names, on] binds what `it` names: a
 // probe the net inside the block that its path names, of a device's
 // terminal or an instance's pin the net that it is on (`on`, by its
-// position; proposals/names_and_terminals.md, step 5).
+// position; proposals/done/names_and_terminals.md, step 5).
 function binds([, kind, names, on], it) {
   if (!it) return false;
   if (kind === "source") return it.kind === "part" && names.includes(it.name);

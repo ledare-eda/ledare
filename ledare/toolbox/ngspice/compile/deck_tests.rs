@@ -3468,7 +3468,7 @@ fn a_looks_saves_follow_the_probes_on_the_save_line() {
     assert!(!changed.is_empty());
 }
 
-/// A simulation's readings (proposals/names_and_terminals.md, step 5) are
+/// A simulation's readings (proposals/done/names_and_terminals.md, step 5) are
 /// resolved on the fixture before layout to the nets that their terminals
 /// and pins are on, through each port to the net that it joins: `RM`'s `b`
 /// on CORE's own `mid`, its `a` on CORE's port `signal`, the testbench's,

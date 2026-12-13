@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A simulation's readings of a voltage at a device's terminal or an
-//! instance's pin (`Simulation.readings`; proposals/names_and_terminals.md, "A
-//! voltage is read where it is named"), each resolved by the reading's walk
-//! (`sim_compile_reading`) to the nodes that it reads, on the fixture as it
-//! is written, before a look's meters edit it, as probes are walked
-//! (`Meters::written`): the deck saves each node among a look's saves
-//! ([`saved_paths`]), and the index binds each reading to its nodes and their
-//! weights (bindings.rs).
+//! instance's pin (`Simulation.readings`;
+//! proposals/done/names_and_terminals.md, "A voltage is read where it is
+//! named"), each resolved by the reading's walk (`sim_compile_reading`) to the
+//! nodes that it reads, on the fixture as it is written, before a look's meters
+//! edit it, as probes are walked (`Meters::written`): the deck saves each node
+//! among a look's saves ([`saved_paths`]), and the index binds each reading to
+//! its nodes and their weights (bindings.rs).
 
 use sim_compile_reading::{DiodeSide, Reading, diode_side, reading_with};
 

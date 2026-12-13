@@ -661,7 +661,7 @@ pub fn fingers(
 /// break after layout finds them ([`cut`]), each its card's position among
 /// the cards and its terminal's among the card's nets, in their order: the
 /// occurrences of the terminal whose voltages a reading after layout takes
-/// the mean of (proposals/names_and_terminals.md, "A terminal of several
+/// the mean of (proposals/done/names_and_terminals.md, "A terminal of several
 /// units"). A drain or a source of a device whose drain and source share a
 /// net is both channel pins of every finger, which no finger's pins tell
 /// apart. Refuses what the break's mapping refuses.

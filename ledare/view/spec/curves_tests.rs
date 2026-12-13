@@ -1993,9 +1993,9 @@ fn a_failed_call_gives_its_error_in_place_of_its_curves() {
 }
 
 /// A simulation's reading of a voltage at a terminal or a pin
-/// (proposals/names_and_terminals.md, step 5), which the stage's testing pool
-/// binds to its path's node `<pin>.0` and the ground, each of weight 1/2: its
-/// call's curves hold its own series, the weighted mean of its nodes, under
+/// (proposals/done/names_and_terminals.md, step 5), which the stage's testing
+/// pool binds to its path's node `<pin>.0` and the ground, each of weight 1/2:
+/// its call's curves hold its own series, the weighted mean of its nodes, under
 /// its key, `mean:` and its path's label, beside the plot's, and its
 /// binding, the label, the key, the mean in words and each node's label, the
 /// ground's empty, with its weight.

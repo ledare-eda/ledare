@@ -227,7 +227,7 @@ test("a probe is found by the label that Ledare's writer gives its voltage, whic
 });
 
 test("a reading's mean and the nodes that its binding names are the measurement's, its mean in words", async () => {
-  // A probe of a device's terminal (proposals/names_and_terminals.md, step
+  // A probe of a device's terminal (proposals/done/names_and_terminals.md, step
   // 5): the curves hold the view's own series of its mean, under its path's
   // label, beside its nodes' vectors, and its binding (`r`); the tab opens on
   // the mean, names its nodes by the measurement too, and says what mean it

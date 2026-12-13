@@ -293,9 +293,9 @@ pub enum Published<'e> {
 /// What `entry` publishes of `term`, a path inside the block: of `v` of a
 /// net's path, its leaf an identifier, the net of its path; of `v` of a
 /// pin's form, a device's terminal's or an instance's pin's, the net that it
-/// is on (proposals/names_and_terminals.md, "In a look"); of `i`, the meter
-/// of the terminal of its path; none where it publishes neither, as of a net
-/// that no device of the block connects, a body or a pin that its walk
+/// is on (proposals/done/names_and_terminals.md, "In a look"); of `i`, the
+/// meter of the terminal of its path; none where it publishes neither, as of a
+/// net that no device of the block connects, a body or a pin that its walk
 /// refuses.
 pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Published<'e>> {
     entry.paths.iter().find_map(|found| {

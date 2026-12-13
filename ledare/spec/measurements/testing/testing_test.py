@@ -141,7 +141,7 @@ class SimulateTest(unittest.TestCase):
 class ReadingTest(unittest.TestCase):
     def test_a_terminals_voltage_reads_its_net_before_layout(self) -> None:
         """A simulation's readings of a voltage at a device's terminal
-        (`Simulation.readings`; proposals/names_and_terminals.md, step 5),
+        (`Simulation.readings`; proposals/done/names_and_terminals.md, step 5),
         compiled and solved in the test's process, reach `Result.v` by the
         instances and the part's pin of their paths: before layout the net
         that the terminal is on, the instance's own `mid` read as a probe of

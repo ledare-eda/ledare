@@ -373,7 +373,7 @@ fn every_row_of_the_design_vector_table() {
 /// A label's path is a reference's: its parts joined by the references'
 /// "inside", which `sim_label` states rather than links, so that the
 /// solver's kernel doesn't link the references' crate
-/// (proposals/names_and_terminals.md, "Vector labels").
+/// (proposals/done/names_and_terminals.md, "Vector labels").
 #[test]
 fn a_labels_separator_is_the_references_inside() {
     assert_eq!(sim_names::label::SEPARATOR, circuit_references::INSIDE);

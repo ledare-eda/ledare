@@ -458,7 +458,7 @@ rust_test(
 )
 
 # The syntax of a reference to something inside a block (references.rs;
-# proposals/names_and_terminals.md, "References"), the crate
+# proposals/done/names_and_terminals.md, "References"), the crate
 # `circuit_references`: a text's path and leaf, a leaf's forms, their writers
 # and a refusal's words. Here, beside the names that it holds a part to, as
 # every reader of a reference (the simulation's walks, sign-off's items, the

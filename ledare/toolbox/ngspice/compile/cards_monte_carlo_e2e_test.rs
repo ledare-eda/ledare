@@ -1717,7 +1717,7 @@ fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> 
 /// attribute, naming the path and the reason (proposals/done/looks.md, step 15):
 /// of a device whose drain and source share a net, every finger's channel
 /// pins are on it; and of a passive of which the block's pools key no card
-/// (proposals/names_and_terminals.md, step 6).
+/// (proposals/done/names_and_terminals.md, step 6).
 #[test]
 fn the_compile_action_refuses_a_meter_after_layout_that_it_cant_attribute() {
     let pdk = RealPdk::Gf180McuD;
@@ -1760,7 +1760,7 @@ fn the_compile_action_refuses_a_meter_after_layout_that_it_cant_attribute() {
     let _ = fs::remove_dir_all(&tmp);
 }
 
-/// A simulation's readings after layout (proposals/names_and_terminals.md,
+/// A simulation's readings after layout (proposals/done/names_and_terminals.md,
 /// step 5), of the extracted inverter whose NMOS's second finger is swapped,
 /// its input at half its supply, compiled and solved on the pinned ngspice
 /// and each PDK's models: the NMOS's drain is each finger's pin on its net,

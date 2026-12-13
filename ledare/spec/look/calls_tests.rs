@@ -292,7 +292,7 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         ]
     );
     // The voltage at a device's terminal is held to the simulation's
-    // readings, its type's probes of it (proposals/names_and_terminals.md,
+    // readings, its type's probes of it (proposals/done/names_and_terminals.md,
     // "In a look"), listed beside its probes where it reads none.
     let mut read = round_of(vec![tran()], &["DUT/mid"]);
     read.simulations[0]

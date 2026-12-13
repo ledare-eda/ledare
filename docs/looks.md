@@ -470,8 +470,8 @@ look(
   by a dot, `DUT/X1/M3.g`. A look meters a MOSFET's `d`, `g`, `s` and `b`, a PDK
   resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and `b`; any other
   device's terminal is refused when the pool plans, before layout and after it,
-  as `<name>_check` shows of the schematic. `v("DUT/M1.d")` stays the net that
-  the schematic names after the pin.
+  as `<name>_check` shows of the schematic. `v("DUT/M1.d")` is the voltage at
+  the same terminal ([Columns](#columns)).
 
 - **A meter is a source of 0 V in the testbench.** The deck moves each pin that
   makes up the terminal onto a node of its own and joins it to the node that it

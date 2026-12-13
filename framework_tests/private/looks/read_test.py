@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's `v` of a device's terminal in a query that simulates, before layout
-and after (proposals/names_and_terminals.md, step 5, "In a look"): the resistor
-preamplifier's `recovery` measure, which probes its tail, read at its tail
-source's drain, M0's, on the tail, and at its gate, on ibias, the drain metered
-too, so that its meter carries up the nodes that its reading reads. Before layout each
-is the net that it is on, to the bit; after layout each is the mean of M0's
-fingers' nodes, the drain's apart from the tail's named node by what the tail's
-current drops along its wiring, within the tolerance that the test states. The
-type's figures are what they are without the readings, which change no
-circuit."""
+and after (proposals/done/names_and_terminals.md, step 5, "In a look"): the
+resistor preamplifier's `recovery` measure, which probes its tail, read at its
+tail source's drain, M0's, on the tail, and at its gate, on ibias, the drain
+metered too, so that its meter carries up the nodes that its reading reads.
+Before layout each is the net that it is on, to the bit; after layout each is
+the mean of M0's fingers' nodes, the drain's apart from the tail's named node by
+what the tail's current drops along its wiring, within the tolerance that the
+test states. The type's figures are what they are without the readings, which
+change no circuit."""
 
 import sys
 import unittest

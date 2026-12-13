@@ -47,8 +47,8 @@
 //!   terminal at its pin's node, so the metered pin itself is read at its own
 //!   node, the meter's negative side, and each other pin on the node that it
 //!   was on, as a probe of that node is, at the positive side
-//!   (`Meters::own`; proposals/names_and_terminals.md, "A terminal of several
-//!   units").
+//!   (`Meters::own`; proposals/done/names_and_terminals.md, "A terminal of
+//!   several units").
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

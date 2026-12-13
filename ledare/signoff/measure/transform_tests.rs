@@ -293,7 +293,7 @@ fn paths_of(
 /// "DUT/X1/M1.d", the current through its 0 V source, by the device's
 /// number in the metered copy; and the voltage at each terminal but a body
 /// and at each pin of an instance inside the block, "DUT/X1.iin", the net
-/// that it is on (proposals/names_and_terminals.md, step 5), the ground's
+/// that it is on (proposals/done/names_and_terminals.md, step 5), the ground's
 /// by its name. Each net and each source is the metered copy's own.
 #[test]
 fn each_path_names_its_vector_in_the_metered_testbench() {

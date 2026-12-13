@@ -450,7 +450,7 @@ fn stored_net_named_as_a_terminal(name: &str) -> (Stored, std::path::PathBuf) {
 /// of the simulation's reading of it alone, never of a net of its name that
 /// the type probes, which the tables refuse; of a pin's form that the
 /// schematic names nothing by, an extracted block's node, the net's vector
-/// is read (proposals/names_and_terminals.md, "In a look").
+/// is read (proposals/done/names_and_terminals.md, "In a look").
 #[test]
 fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
     let refused = read_classified(
@@ -480,7 +480,7 @@ fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
 /// The voltage at a device's terminal that a simulation reads is read by
 /// its reading's binding, the weighted sum of its nodes' vectors, a node of
 /// the testbench's ground 0 V with its weight, a bare term's and a computed
-/// column's alike (proposals/names_and_terminals.md, "In a look").
+/// column's alike (proposals/done/names_and_terminals.md, "In a look").
 #[test]
 fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
     let root = scratch("read");
@@ -923,7 +923,7 @@ fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT/far)"
     );
     // The voltage at a device's terminal, which the look's check refuses
-    // first (proposals/names_and_terminals.md, "In a look").
+    // first (proposals/done/names_and_terminals.md, "In a look").
     let refused = capture_of("bias_terminal", true, &["v(\"DUT/M1.g\")"]).unwrap_err();
     assert_eq!(
         refused,

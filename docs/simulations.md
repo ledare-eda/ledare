@@ -144,13 +144,20 @@ or a transient.
 A session's result is a directory: `session.binpb`, of its request's digest and
 its text outputs, and each plot of ngspice's, a `.raw` output, as an
 [Arrow IPC file](https://arrow.apache.org/docs/format/Columnar.html#ipc-file-format)
-named as the output with `.raw` replaced by `.arrow`: a float64 column of each
-vector, its name in lower case as ngspice writes it and its kind in the field's
-metadata, two columns, its real and its imaginary parts, of each vector of a
-complex plot, and the plot's name in the schema's metadata. Tools that read
-Arrow, as pyarrow, open it. To read a pool's waveforms, don't look for these
-files in Bazel's output tree: write a look, whose tables name each call, its
-condition and its figures beside the plots that it read ([looks.md](looks.md)).
+named as the output with `.raw` replaced by `.arrow`, version 3 of Ledare's plot
+format. The solve program renames each vector of ngspice's raw plot, which the
+deck saves by ngspice's name in lower case, `v(xdut.mid)`, `i(vvdd)`, to
+Ledare's label of it by the request's table of the plot's role: `v(DUT/mid)`, a
+net by its path in the schematic with `/` between its parts, and `i(VDD)`, a
+source by the fixture's name. Each vector is a float64 column named by its
+label, with its label, kind and unit in the field's metadata
+(`ledare.waveforms.name`, `.kind`, `.unit`); a complex plot's are two columns,
+`real(v(DUT/mid))` and `imag(v(DUT/mid))`. The schema's metadata names the plot
+by its role, `op`, `dc`, `ac`, `tran`, `noise`, `capture` or `noise_totals`
+(`ledare.waveforms.plot`). Tools that read Arrow, as pyarrow, open it. To read a
+pool's waveforms, don't look for these files in Bazel's output tree: write a
+look, whose tables name each call, its condition and its figures beside the
+plots that it read ([looks.md](looks.md)).
 
 What it is: the DC solution of the circuit with every independent source at its
 DC value, at the request's condition (its corner, temperature and, of a Monte
@@ -168,22 +175,29 @@ on SPARSE after a `Noise`, after a layout check's transient of an activity and
 after a transient that a look meters
 ([looks.md](looks.md#a-devices-terminal-current)), which solve on it.
 
-- `<s>_op.raw`, kept as `<s>_op.arrow`: a plot named "Operating Point" (plot
-  prefix `operating point`), of one point of real vectors: what the deck's
-  analyses save, `v(<net>)` of the testbench's nets but its ground,
-  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, a look's
-  meters' among them ([looks.md](looks.md#a-devices-terminal-current)), the
-  probed nets, and the nets that a look saves
+- `<s>_op.raw`, kept as `<s>_op.arrow`, of role `capture`: a raw plot that
+  ngspice names "Operating Point" (plot prefix `operating point`), of one point
+  of real vectors: what the deck's analyses save, the testbench's nets but its
+  ground, its voltage sources' currents, `i(VDD)`, a look's meters' among them
+  ([looks.md](looks.md#a-devices-terminal-current)), the probed nets, the nodes
+  that a reading of a terminal or a pin reads
+  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), and the
+  nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
   every net inside the testbench's instances, at every level, but their ports,
-  by the path of the instances' SPICE names, `x<instance>`: `v(xdut.mid)`,
-  `v(xdut.xx1.n1)` for net `n1` of instance X1 of DUT. Of an extracted block,
-  its schematic's nets, by the nodes that the extraction names them by, never
-  the pieces of wire between them (`mid.t3`), so that a net has the same name
-  before and after layout: `v(xdut.xx1.n1)`. Every name is in lower case, as
-  ngspice writes it. A net whose name as the deck saves it, `v(xDUT.xX1.n1)`, is
-  longer than 500 characters is left out, as ngspice aborts on saving one of 515
-  or more.
+  labelled by its path in the schematic, `v(DUT/mid)`, `v(DUT/X1/n1)` for net
+  `n1` of instance X1 of DUT. The deck saves such a net by the path of the
+  instances' SPICE names, `x<instance>`, which ngspice's raw plot names in lower
+  case, `v(xdut.xx1.n1)`. Of an extracted block, it saves its schematic's nets
+  by the nodes that the extraction names them by, and labels each by that node's
+  name, as one part of its path: net `n1` of X1, `v(DUT/X1/n1)` before layout,
+  is `v(DUT/XX1.n1)` after it, where the extraction has flattened X1. A look and
+  the views read either by the schematic's path, through the compile program's
+  binding of the one to the other. These saves of every net never take a piece
+  of wire between nets (`mid.t3`); the nodes that a reading of a terminal or a
+  pin reads, above, may be such pieces. A net whose name as the deck saves it,
+  `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as ngspice aborts
+  on saving one of 515 or more.
 - `<s>_devices.show`: UTF-8 text, ngspice's `show` of every MOSFET, diode,
   behavioural source, voltage and current source, controlled source and inductor
   that ngspice built, at the same operating point (MOSFETs: `id`, `vgs`, `vds`,
@@ -192,12 +206,14 @@ after a transient that a look meters
   capacitors aren't listed, as `show r` and `show c` would list every piece of
   an extracted netlist's wiring.
 - `<s>_<i>_noise.raw`, kept as `<s>_<i>_noise.arrow`, after each `Noise`
-  analysis `<i>`: a plot named "Integrated Noise" (plot prefix
-  `integrated noise`), of one point: `v(onoise_total)` and `v(inoise_total)`,
-  ngspice's rms output and input noise over the analysis's whole band, and the
-  rms output noise that each non-parasitic device contributes over it. The
-  devices' noise powers add up to the total before layout; after layout they add
-  up to less, as the total holds the extraction's wiring resistors too.
+  analysis `<i>`, of role `noise_totals`: a raw plot that ngspice names
+  "Integrated Noise" (plot prefix `integrated noise`), of one point:
+  `output_noise_total` and `input_noise_total`, which ngspice's raw plot names
+  `v(onoise_total)` and `v(inoise_total)`, the rms output and input noise over
+  the analysis's whole band, and the rms output noise that each non-parasitic
+  device contributes over it. The devices' noise powers add up to the total
+  before layout; after layout they add up to less, as the total holds the
+  extraction's wiring resistors too.
 
 Where the operating-point capture's solve fails, as where no Newton iteration
 from the circuit's DC values converges though every analysis did, the session

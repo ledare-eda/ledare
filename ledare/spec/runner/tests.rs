@@ -2810,7 +2810,7 @@ spec(
             ["DUT/R1.a".to_string()].as_slice()
         )
     );
-    // A look's voltages at pins' forms (proposals/names_and_terminals.md,
+    // A look's voltages at pins' forms (proposals/done/names_and_terminals.md,
     // "In a look"): a terminal of the schematic's is read, each call's
     // compile inputs carrying it; a pin's form that the schematic names no
     // terminal or pin by, an extracted block's node of that name after
@@ -3509,7 +3509,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
     );
     // A probe of a pin's form is R1's terminal, whose voltage the type's
     // simulations read, though the block has a net named `R1.b`
-    // (proposals/names_and_terminals.md, "Only what an author writes is
+    // (proposals/done/names_and_terminals.md, "Only what an author writes is
     // read so"); one of an identifier is a net.
     assert_eq!(
         view.probes

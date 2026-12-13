@@ -1666,27 +1666,28 @@ an item's `target` narrows its entry's).
   holds a PDK's figure (the worst ratio to the figure that the block accepts,
   above 1) or an exact count (`redundant_cuts` and `u_shaped_diffusion`).
 - An item that names a device, a net or a group of devices names it as a
-  reference does (proposals/names_and_terminals.md, "References", step 2; the
-  crate `circuit_references`): a device of the block's own module by its name,
-  `M3`, and one of a placed block by the path of its instances, as `Cell.flat`
-  gives it, and the device, "/" between them, `X1/M3`, `X1/X3/M3`; a net alike,
-  `X1/mid`; a matched group by its members joined by "+", after a placed block's
-  path, `M1+M2`, `X1/M1+M2`; so the voltage check's `X1/M3: V_GS`, and the tap
-  distance's (step 5 of proposals/done/signoff.md). Not by the flat netlist's
-  name (`XX1.M3`), which ngspice's flattening gives and the simulations key, so
-  that one device has one name in every check's items, and the one that a
-  layout's statements and a bench's probes give it. `ledare/exceptions/` reads
-  each by the crate and refuses a text of no reference's form in the crate's
-  words, which show the forms; the spelling that this entry took until
-  2026-12-12, `X1:M3`, `X1:M1/M2`, gets that refusal and none of its own
-  (names_and_terminals.md, decision 10). *Rejected:* each check its own form
-  (three were in flight: the flat netlist's, a cell's path and the matching
-  test's, which a block author would learn by check); the matching test's form,
-  `X1:M3`, `X1/X3:M1/M2`, which this entry took until 2026-12-12 (a parent's
-  author met one device as `DUT/X1/M3` in a bench, `X1/M3` in the layout's
-  statements and `X1:M3` in the exceptions file; the colon marked where a path
-  ended before a group whose members a slash joined, which `+` makes needless;
-  the user's decisions 3, 4 and 8 of names_and_terminals.md).
+  reference does (proposals/done/names_and_terminals.md, "References", step 2;
+  the crate `circuit_references`): a device of the block's own module by its
+  name, `M3`, and one of a placed block by the path of its instances, as
+  `Cell.flat` gives it, and the device, "/" between them, `X1/M3`, `X1/X3/M3`; a
+  net alike, `X1/mid`; a matched group by its members joined by "+", after a
+  placed block's path, `M1+M2`, `X1/M1+M2`; so the voltage check's
+  `X1/M3: V_GS`, and the tap distance's (step 5 of proposals/done/signoff.md).
+  Not by the flat netlist's name (`XX1.M3`), which ngspice's flattening gives
+  and the simulations key, so that one device has one name in every check's
+  items, and the one that a layout's statements and a bench's probes give it.
+  `ledare/exceptions/` reads each by the crate and refuses a text of no
+  reference's form in the crate's words, which show the forms; the spelling that
+  this entry took until 2026-12-12, `X1:M3`, `X1:M1/M2`, gets that refusal and
+  none of its own (proposals/done/names_and_terminals.md, decision 10).
+  *Rejected:* each check its own form (three were in flight: the flat netlist's,
+  a cell's path and the matching test's, which a block author would learn by
+  check); the matching test's form, `X1:M3`, `X1/X3:M1/M2`, which this entry
+  took until 2026-12-12 (a parent's author met one device as `DUT/X1/M3` in a
+  bench, `X1/M3` in the layout's statements and `X1:M3` in the exceptions file;
+  the colon marked where a path ended before a group whose members a slash
+  joined, which `+` makes needless; the user's decisions 3, 4 and 8 of
+  proposals/done/names_and_terminals.md).
 - `unchecked` names a check that has nothing to read in the block, the same on
   every PDK: the check requires it there and refuses it where it has something
   to read, so that it can't go stale, and reports "unchecked: <why>". A check
@@ -2998,10 +2999,10 @@ doesn't change for.** No extraction kept a node at a placed block's pin: Magic
 makes a node of a net's network where a device's terminal, a contact, a port or
 a junction needs one, a block's pin is no port of the flat copy, and a port
 would be a pin of the extracted subcircuit, merged with the parent's ports of
-its name (proposals/names_and_terminals.md, "An instance's pin"). So each shape
-of each placed block's pin, at every level, where it stands in the top cell's
-frame, mirrored placements too (toolbox/extraction/flat.rs's `placed_pins`), is
-given to Magic as a point (`extresist point`,
+its name (proposals/done/names_and_terminals.md, "An instance's pin"). So each
+shape of each placed block's pin, at every level, where it stands in the top
+cell's frame, mirrored placements too (toolbox/extraction/flat.rs's
+`placed_pins`), is given to Magic as a point (`extresist point`,
 third_party/magic/extresist_points.patch), its conductor the type that Magic
 reads a label on the shape's GDS layer as. In each tile of that conductor that
 the shape covers, at the point of the tile nearest the shape's lower left
@@ -3373,13 +3374,13 @@ device, and joins a resistor's device to its card by its size as ext2spice
 prints it, of its class's terms, which the PDK's descriptor states.** Devices of
 one cell, size and nets are cards that differ in nothing but their names, so a
 post-layout reader gives a card its device by the strip or the plate of the
-drawn cell that holds its point (proposals/names_and_terminals.md, "Whose card a
-passive's is"). Magic writes the lower left corner of every device that it
-extracts in its `.ext` file, a resistor's body's and a capacitor's top plate's
-as a transistor's channel's, with the size that it measured, in its own units
-and names, `l` and `w`; its resistance extraction writes the line again in its
-`.res.ext` file, with the nodes of the device's terminals and no size, for the
-devices that it gave a terminal another node, not for all (Magic 8.3.703,
+drawn cell that holds its point (proposals/done/names_and_terminals.md, "Whose
+card a passive's is"). Magic writes the lower left corner of every device that
+it extracts in its `.ext` file, a resistor's body's and a capacitor's top
+plate's as a transistor's channel's, with the size that it measured, in its own
+units and names, `l` and `w`; its resistance extraction writes the line again in
+its `.res.ext` file, with the nodes of the device's terminals and no size, for
+the devices that it gave a terminal another node, not for all (Magic 8.3.703,
 `resis/ResPrint.c`, `ResPrintExtDev`). A MIM capacitor's records are joined to
 its card already (readers.rs's `plate_points`, "A cell records each MIM
 capacitor and resistor that it turns a quarter; ..."). A resistor's are joined
@@ -3437,8 +3438,8 @@ records of a card's cell, nodes and size outnumber their cards, the cards take
 the first corners in their order and the rest are dropped, so that a card may
 take a corner that isn't its own. No layout has met either. A card that no
 record is left for has no point, which a post-layout reader refuses a terminal
-of a pooled capacitor by, naming the card (proposals/names_and_terminals.md,
-"The places give each card its device").
+of a pooled capacitor by, naming the card
+(proposals/done/names_and_terminals.md, "The places give each card its device").
 
 *Rejected:* comparing the size in whole nm, the card's number against the
 record's measure and its class's addition (ext2spice rounds a length past a
@@ -4060,57 +4061,57 @@ apart, `R1.a or R2.b` where members in parallel meet one extracted terminal by
 different pins (`Terminal.members`); and of a mirror image with no paths, which
 has no extracted terminal, each device of the comparison's key with each pin
 that the key stands for, a part's ends either way round, `M1.d or M1.s`
-(names_and_terminals.md, "A device that one card may be"). *Rejected:* the flat
-netlist's names, `XX1.XX3.n`, which the words gave until 2026-12-12, a text that
-looks like a reference and isn't one, which the sign-off table bridged to the
-places' names (`flat_forms`); a card's members joined by "+", `M1+M2.d`, which
-reads as a group's terminal now that "+" joins a group's members; the key's pins
-joined by "/", `M1.d/s`, which no reference's form holds. The copies of a device
-with multipliers are compared as sorted lists. A part's two ends are one
-terminal there, as either may be on a net's mirror image. The bulk terminals, a
-MOSFET's bulk and a resistor's body, are left out of the resistances, as no
-current flows through them but what charges their capacitances: a poly
-resistor's body touches only its capacitances to the substrate, so it carries
-their charging current alone, as the matched groups' wiring already takes both,
-carrying no current by the device's kind ("A matched group from moderate up asks
-for the same wiring, ..."). What still compares them is the capacitances'
-comparison, which compares extracted totals: each net's capacitance to the
-substrate's net with its mirror image's, where that image is another net. A
-resistor's capacitance to the substrate counts in the totals of the nets that it
-stands on and isn't compared resistor by resistor: fd_ota's sense strips' share
-on `cm`, which is its own image, falls in one total that nothing compares.
-Resistor bodies were compared until the user's decision of 2026-12-12: Magic
-extracts the substrate as a sheet of the p-well's resistance and a resistor's
-body as a node of its own in it, so the resistance from a transistor's source on
-`vss` to a body depended on where Magic's tiles put the body's node and on which
-neighbouring frame's taps the sheet reached, not on any wiring the layout draws.
-fd_ota's gf180mcuD sense resistors, three strips a side in one row, read 174.6
-against 165.2 ohms from the CMFB's tail on one side of them, twice the
-tolerance, in every arrangement of the strips that saved area; a strip's own tap
-beside it moved them by less than 0.1 ohm. `compare_tests.rs` holds a pair of
-resistors whose bodies stand 100 and 120 ohms of substrate from a source on
-`vss`, compared without them and with their capacitances. Pins of nets on the
-axis are left out too, which are on one side where the parent connects them: the
-block's own pins, as a subcell of its stick diagram leaves none in the flat
-cell, whose wires to where its pins stood are compared as any (`cut_paired`).
-Terminals that the network doesn't connect are an error. With mirrored pairs,
-the map is partial (see above), and a net without a mirror image is left out,
-its capacitances and its resistances, unless the module has symmetric pairs too,
-whose symmetry compares it. Only a block whose own module has symmetric or
-mirrored pairs is compared through a mirror map: a parent without pairs needn't
-use a symmetric block symmetrically, and the block's own test checks it. (The
-members of the block's own matched groups are compared too, also without pairs;
-see "The symmetry test compares the members of matched groups".) Magic's
-extraction of a symmetric layout is not exactly symmetric: the first StrongARM
-layout's capacitances differed by up to 0.035 fF, 0.6 % (GF180MCU) and 0.012 fF,
-1.1 % (SKY130), and its resistances by up to 2 % (0.65 ohms on the tail,
-GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on vdd, SKY130). So
-capacitances may differ by 0.01 fF plus 1 %, which still finds the 0.3 fF (2.5
-%) by which a shared tie ring made the StrongARM's outputs differ, and
-resistances by 1 ohm plus 2 %. A test extracts a mirrored pair and finds no
-difference, and one with a 5 µm wire on one drain and finds it. The test runs
-for every block with a layout, also an unfinished one, and passes trivially
-without `ParasiticSymmetry` intents, or matched groups with electrical
+(proposals/done/names_and_terminals.md, "A device that one card may be").
+*Rejected:* the flat netlist's names, `XX1.XX3.n`, which the words gave until
+2026-12-12, a text that looks like a reference and isn't one, which the sign-off
+table bridged to the places' names (`flat_forms`); a card's members joined by
+"+", `M1+M2.d`, which reads as a group's terminal now that "+" joins a group's
+members; the key's pins joined by "/", `M1.d/s`, which no reference's form
+holds. The copies of a device with multipliers are compared as sorted lists. A
+part's two ends are one terminal there, as either may be on a net's mirror
+image. The bulk terminals, a MOSFET's bulk and a resistor's body, are left out
+of the resistances, as no current flows through them but what charges their
+capacitances: a poly resistor's body touches only its capacitances to the
+substrate, so it carries their charging current alone, as the matched groups'
+wiring already takes both, carrying no current by the device's kind ("A matched
+group from moderate up asks for the same wiring, ..."). What still compares them
+is the capacitances' comparison, which compares extracted totals: each net's
+capacitance to the substrate's net with its mirror image's, where that image is
+another net. A resistor's capacitance to the substrate counts in the totals of
+the nets that it stands on and isn't compared resistor by resistor: fd_ota's
+sense strips' share on `cm`, which is its own image, falls in one total that
+nothing compares. Resistor bodies were compared until the user's decision of
+2026-12-12: Magic extracts the substrate as a sheet of the p-well's resistance
+and a resistor's body as a node of its own in it, so the resistance from a
+transistor's source on `vss` to a body depended on where Magic's tiles put the
+body's node and on which neighbouring frame's taps the sheet reached, not on any
+wiring the layout draws. fd_ota's gf180mcuD sense resistors, three strips a side
+in one row, read 174.6 against 165.2 ohms from the CMFB's tail on one side of
+them, twice the tolerance, in every arrangement of the strips that saved area; a
+strip's own tap beside it moved them by less than 0.1 ohm. `compare_tests.rs`
+holds a pair of resistors whose bodies stand 100 and 120 ohms of substrate from
+a source on `vss`, compared without them and with their capacitances. Pins of
+nets on the axis are left out too, which are on one side where the parent
+connects them: the block's own pins, as a subcell of its stick diagram leaves
+none in the flat cell, whose wires to where its pins stood are compared as any
+(`cut_paired`). Terminals that the network doesn't connect are an error. With
+mirrored pairs, the map is partial (see above), and a net without a mirror image
+is left out, its capacitances and its resistances, unless the module has
+symmetric pairs too, whose symmetry compares it. Only a block whose own module
+has symmetric or mirrored pairs is compared through a mirror map: a parent
+without pairs needn't use a symmetric block symmetrically, and the block's own
+test checks it. (The members of the block's own matched groups are compared too,
+also without pairs; see "The symmetry test compares the members of matched
+groups".) Magic's extraction of a symmetric layout is not exactly symmetric: the
+first StrongARM layout's capacitances differed by up to 0.035 fF, 0.6 %
+(GF180MCU) and 0.012 fF, 1.1 % (SKY130), and its resistances by up to 2 % (0.65
+ohms on the tail, GF180MCU) and 1.3 % (19 of 1500 ohms between latch sources on
+vdd, SKY130). So capacitances may differ by 0.01 fF plus 1 %, which still finds
+the 0.3 fF (2.5 %) by which a shared tie ring made the StrongARM's outputs
+differ, and resistances by 1 ohm plus 2 %. A test extracts a mirrored pair and
+finds no difference, and one with a 5 µm wire on one drain and finds it. The
+test runs for every block with a layout, also an unfinished one, and passes
+trivially without `ParasiticSymmetry` intents, or matched groups with electrical
 properties, which it compares too. Sweeps report it too, in column `sym`. Its
 report keeps every comparison with its limit, passing or not (`comparisons`),
 rather than only the one nearest its limit, which a group's rule keeps: an

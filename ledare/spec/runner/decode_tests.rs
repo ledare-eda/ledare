@@ -342,7 +342,7 @@ fn probes_inside_a_module_of_an_extractions_cards() {
     assert_eq!(cached, found);
     // An author's probe of a pin's form, `DUT/X1/R1.b`, is R1's terminal,
     // which a module of cards without its schematic names nothing of
-    // (proposals/names_and_terminals.md, "Only what an author writes is
+    // (proposals/done/names_and_terminals.md, "Only what an author writes is
     // read so"); the compile contract's walk above takes the leaf whole.
     let view = fixture_view(&fixture, &probes[..3]).expect("view");
     assert_eq!(view.probes.len(), 3);
@@ -422,7 +422,7 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
 /// terminal or an instance's pin, whose voltage a type's simulations read
 /// where it is named: the view marks it a reading, its instances and its
 /// leaf whole, and refuses what the reading's walk refuses, before any type
-/// runs (proposals/names_and_terminals.md, "Only what an author writes is
+/// runs (proposals/done/names_and_terminals.md, "Only what an author writes is
 /// read so"). The net `R1.b`, which R1's pin `b` names, is read so by its
 /// terminal, of the same net before layout.
 #[test]

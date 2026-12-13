@@ -123,7 +123,7 @@ message Bindings {
   // Of each of its simulation's `readings`, in order, the nodes that the
   // voltage at the device's terminal or the instance's pin reads, each with
   // its weight, whose weighted sum in their order is its voltage
-  // (proposals/names_and_terminals.md, "How it reaches a type"). A node is
+  // (proposals/done/names_and_terminals.md, "How it reaches a type"). A node is
   // bound as a probe's is, and may be one that a probe, a look's save or
   // the testbench's own nets bind too.
   repeated Reading readings = 10;

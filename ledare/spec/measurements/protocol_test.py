@@ -293,9 +293,9 @@ class ResultTest(unittest.TestCase):
             result.v("b", inside=("DUT", "R1"))
 
     def test_a_readings_voltage_is_the_weighted_sum_of_its_nodes(self) -> None:
-        # proposals/names_and_terminals.md, step 5: a reading names each node
-        # that it reads, with its weight, the ground's of no vector; `v` sums
-        # them in their order, each part apart.
+        # proposals/done/names_and_terminals.md, step 5: a reading names each
+        # node that it reads, with its weight, the ground's of no vector; `v`
+        # sums them in their order, each part apart.
         tran = testing.analysis_result(
             ground="gnd",
             sweep=[0.0, 1e-9, 2e-9],
@@ -360,7 +360,7 @@ class SimulationPlanTest(unittest.TestCase):
         # A probe whose path the fixture's view reads a voltage at, a
         # device's terminal or an instance's pin, crosses among the
         # simulation's readings, each once, in its order; every other among
-        # its probes (proposals/names_and_terminals.md, step 5).
+        # its probes (proposals/done/names_and_terminals.md, step 5).
         simulation = Simulation(
             (Op(),), probes=("DUT/M1.g", "DUT/mid", "DUT/X1.out", "DUT/M1.g")
         )

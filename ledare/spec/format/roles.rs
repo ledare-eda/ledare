@@ -268,7 +268,7 @@ pub enum Binds {
     /// the block's element's name and any instances' inside it, joined by a
     /// slash, and a net's name, `DUT/tail`, a device's terminal, the
     /// device's and the terminal's names joined by a dot, `DUT/M1.g`, or an
-    /// instance's pin, `DUT/X1.out` (proposals/names_and_terminals.md, "A
+    /// instance's pin, `DUT/X1.out` (proposals/done/names_and_terminals.md, "A
     /// voltage is read where it is named").
     Probe,
     /// A terminal of a device inside the block under test, by its path, the

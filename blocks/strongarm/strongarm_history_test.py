@@ -27,7 +27,7 @@ Each run is the decisions' call of the bench's ComparatorCycles
 transient's step and integration changed, run alone; and again reading the
 internal roots, M1's and M10's drains, its `precharged` probes, each the mean
 of its fingers' drains of the extracted layout, whose places the block's cells
-give (proposals/names_and_terminals.md, step 5), checking that reading them
+give (proposals/done/names_and_terminals.md, step 5), checking that reading them
 leaves the decisions alone.
 
 This guards this measured case, not universal reset or offset qualification.
