@@ -15,6 +15,7 @@ pub mod mismatch;
 pub mod netlister;
 pub mod process;
 pub mod readback;
+pub mod readings;
 pub mod stored;
 pub mod tolerances;
 

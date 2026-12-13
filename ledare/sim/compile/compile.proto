@@ -91,6 +91,25 @@ message Simulation {
   // sign-off's pool has it, it changes no request. A simulation that breaks a
   // loop meters none.
   repeated string meters = 9;
+  // The voltages that it reads at a device's terminal or an instance's pin
+  // inside an instance, each written as a probe names one, `DUT/MNAP1.g`,
+  // `DUT/X1.out` (proposals/names_and_terminals.md, "A voltage is read where
+  // it is named"), each once and none of `probes` or `saves`, which hold
+  // nets: a type's probe that names a terminal or a pin, which its fixture's
+  // view tells, or a look's `v` of one. A compile program resolves each by
+  // the reading's walk (ledare/sim/compile/reading.rs), through an extracted
+  // block's source schematic, fingers' places, pools and pins' points
+  // (`Annotated`), to the nodes that it reads and the weight of each: before
+  // layout the net that it is on, one node of weight 1; after layout a
+  // terminal's units' occurrences, each of weight 1/n, and a pin's points'
+  // nodes, each of its weight over the number of points; a node on the
+  // testbench's ground has none and reads 0 V with its weight. It saves each
+  // node once, among a look's saves, where no vector before it saves the
+  // same node, and binds each reading to its nodes in their order, with
+  // their weights (`Bindings.readings`). Empty, as every simulation of
+  // sign-off's pools has it, it changes no request. A simulation that breaks
+  // a loop reads none.
+  repeated string readings = 10;
 }
 
 message Analysis {

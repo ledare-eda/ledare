@@ -302,6 +302,12 @@ pub struct ExtractedFixture {
     /// Child schematics uncovered only if `driven` drops a `schematic` annotation
     /// carried on the top module itself (matching `protocol.py:379-386`).
     schematics_below_top: Option<HashMap<String, Package>>,
+    /// Of each module of cards that carries any, its PDK passives' and
+    /// diodes' pools (`Annotated.pools`) and its placed blocks' pins'
+    /// points (`Annotated.pins`), by module, which a reading after layout
+    /// reads (readings.rs).
+    pub pools: HashMap<String, Vec<compile::Pool>>,
+    pub pins: HashMap<String, Vec<compile::PlacedPin>>,
 }
 
 impl ExtractedFixture {
@@ -316,6 +322,24 @@ impl ExtractedFixture {
             ));
         }
         Ok(&self.places)
+    }
+
+    /// What the module of cards `module` carries that a reading after layout
+    /// reads, where the fixture carries its source schematic: its schematic,
+    /// its fingers' places, its pools and its pins' points.
+    pub fn records(&self, module: &str) -> Option<sim_compile_reading::Records<'_>> {
+        Some(sim_compile_reading::Records {
+            schematic: self.schematics.get(module)?,
+            places: (self.places.iter())
+                .find(|(name, _)| name == module)
+                .map(|(_, own)| {
+                    own.iter()
+                        .map(|place| (place.instance.as_str(), place.device.as_str()))
+                        .collect()
+                }),
+            pools: self.pools.get(module).map_or(&[], Vec::as_slice),
+            pins: self.pins.get(module).map_or(&[], Vec::as_slice),
+        })
     }
 }
 
@@ -633,6 +657,16 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
         None
     };
 
+    // 3. Each module's pools and pins' points, as it carries them.
+    let pools = (fixture.annotated.iter())
+        .filter(|own| !own.pools.is_empty())
+        .map(|own| (own.module.clone(), own.pools.clone()))
+        .collect();
+    let pins = (fixture.annotated.iter())
+        .filter(|own| !own.pins.is_empty())
+        .map(|own| (own.module.clone(), own.pins.clone()))
+        .collect();
+
     Ok(ExtractedFixture {
         testbench,
         places,
@@ -640,6 +674,8 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
         stress_scales,
         schematics,
         schematics_below_top,
+        pools,
+        pins,
     })
 }
 
@@ -782,6 +818,8 @@ pub fn driven(fixture: &ExtractedFixture, drives: &[Drive]) -> Result<ExtractedF
         stress_scales,
         schematics,
         schematics_below_top: None,
+        pools: fixture.pools.clone(),
+        pins: fixture.pins.clone(),
     })
 }
 
@@ -1056,6 +1094,8 @@ pub(crate) fn moved(
     let units = moved_map(&fixture.units, &became);
     let stress_scales = moved_map(&fixture.stress_scales, &became);
     let schematics = moved_map(&fixture.schematics, &became);
+    let pools = moved_map(&fixture.pools, &became);
+    let pins = moved_map(&fixture.pins, &became);
     ExtractedFixture {
         places,
         units,
@@ -1063,6 +1103,8 @@ pub(crate) fn moved(
         schematics,
         testbench: package,
         schematics_below_top: None,
+        pools,
+        pins,
     }
 }
 
@@ -1421,6 +1463,11 @@ pub struct Simulation {
     /// the deck meters each with 0 V sources in its testbench (meters.rs),
     /// and its transients solve on SPARSE.
     pub meters: Vec<String>,
+    /// The voltages that it reads at a device's terminal or an instance's
+    /// pin (`Simulation.readings`), each once and none of `probes` or
+    /// `saves`: the deck saves each one's nodes among a look's saves, and
+    /// the index binds each to its nodes and their weights (readings.rs).
+    pub readings: Vec<String>,
     pub drives: Vec<Drive>,
     /// Whether the deck saves every BSIM4 device's currents too
     /// (`Simulation.device_currents`, for the hot carrier check's channels).
@@ -1650,6 +1697,13 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
                     quoted(terminal)
                 ));
             }
+            if !message.readings.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} reads no voltage at a terminal or a \
+                     pin, as its result is the loop gain at the break alone",
+                    quoted(terminal)
+                ));
+            }
             if !message.meters.is_empty() {
                 return Err(format!(
                     "a simulation that breaks a loop at {} meters no terminal of a look's, as its \
@@ -1700,6 +1754,24 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             ));
         }
     }
+    // Its readings, each once, of a terminal or a pin, which no probe or
+    // look's save names, as one text names one place.
+    let mut read = HashSet::new();
+    for reading in &message.readings {
+        if message.probes.contains(reading) || message.saves.contains(reading) {
+            return Err(format!(
+                "a simulation reads the voltage at {} and saves a net of that path too: one path \
+                 names one place",
+                quoted(reading)
+            ));
+        }
+        if !read.insert(reading.as_str()) {
+            return Err(format!(
+                "a simulation reads the voltage at {} twice",
+                quoted(reading)
+            ));
+        }
+    }
     // A metered transient solves on SPARSE, as an activity's metered
     // transient does: a net that joins meters alone is the sum of their
     // currents, which KLU's pivoting doesn't hold to its tolerance
@@ -1719,6 +1791,7 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
         probes: message.probes.clone(),
         saves: message.saves.clone(),
         meters: message.meters.clone(),
+        readings: message.readings.clone(),
         drives,
         // The ngspice simulator saves what a simulation keeps by
         // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the

@@ -824,15 +824,19 @@ decks that run a `Noise` analysis; that variant then took 1.8 GB. A look's saves
 list, each resolved as a probe is, their vectors sorted, each once and only
 where no vector before them saves the node, so that a deck of none is the deck
 that it was and their order, which is the order of a look's columns, changes no
-request; the probes keep their order, which is their type's. The save list is
-repeated after each `mc_source`, which re-reads the circuit and resets it (a
-test checks this). Results are cached by deck, keeping the 64 most recent, so a
-long-running process doesn't keep them all. ngspice's `save` takes at most 1,000
-names (`LOTS` in its `cpdefs.h`) and refuses a longer line whole ("save: too
-many args."), so that a lifetime check's testbench that meters every device of a
-large block saved none of its nets' voltages: the deck keeps the list on one
-line while it holds 1,000 names or fewer, and otherwise splits it into lines of
-40, as the capture's (`analysis_saves` in
+request; the probes keep their order, which is their type's. The nodes that a
+simulation's readings of a voltage at a terminal or a pin read
+(`Simulation.readings`; proposals/names_and_terminals.md, step 5) are saved
+among a look's saves, each once, so that a deck of no readings is the deck that
+it was, and a reading of a testbench's net or its ground saves nothing more. The
+save list is repeated after each `mc_source`, which re-reads the circuit and
+resets it (a test checks this). Results are cached by deck, keeping the 64 most
+recent, so a long-running process doesn't keep them all. ngspice's `save` takes
+at most 1,000 names (`LOTS` in its `cpdefs.h`) and refuses a longer line whole
+("save: too many args."), so that a lifetime check's testbench that meters every
+device of a large block saved none of its nets' voltages: the deck keeps the
+list on one line while it holds 1,000 names or fewer, and otherwise splits it
+into lines of 40, as the capture's (`analysis_saves` in
 ledare/toolbox/ngspice/compile/deck.rs;
 ledare/spec/measurements/framework/decks_ngspice_test.py simulates a list of
 1,201). A simulation that breaks a loop saves the same: its probe is the

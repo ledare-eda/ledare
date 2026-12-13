@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use buffa::MessageField;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
-use index_rust_proto::ledare::sim::{Bindings, Bound, Break, Meter, Vectors};
+use index_rust_proto::ledare::sim::{Bindings, Bound, Break, Meter, Reading, Vectors, Weighted};
 use kept_rust_proto::ledare::sim::Kept;
 use ledare_literals::quoted;
 use sim_compile::adapt::{ExtractedFixture, Probe, Simulation};
@@ -181,13 +181,16 @@ pub fn validate_kept(
 /// each terminal's sources, as its meters (`Bindings.meters`), and never as
 /// the fixture's, nor the nets that they add, a probe or a look's save of a
 /// node that a meter carries up to the testbench's net that it is, and no
-/// net inside an instance of such a node, which ngspice names as that net.
+/// net inside an instance of such a node, which ngspice names as that net;
+/// and of each of its readings, `readings`, resolved in its order, its nodes
+/// and their weights (`Bindings.readings`).
 #[allow(clippy::too_many_arguments)]
 pub fn build_bindings(
     fixture: &ExtractedFixture,
     simulation: &Simulation,
     probe: Option<&Probe>,
     meters: Option<&Meters>,
+    readings: &[sim_compile_reading::Reading],
     kept: &[Kept],
     gradient: Option<&Gradient>,
     deck: &DeckModel,
@@ -219,6 +222,71 @@ pub fn build_bindings(
         .iter()
         .map(|save| bound_path(fixture, deck, save, meters))
         .collect::<Result<Vec<_>, _>>()?;
+    // Each reading's nodes, in their order, each bound as a probe's is, and
+    // its ground's share unbound (readings.rs); an occurrence of a terminal
+    // that a look's meter moves onto a node of its own bound to that node, the
+    // meter's negative side, where the node that it was on is the positive
+    // side (meters.rs, `Meters::own`).
+    if readings.len() != simulation.readings.len() {
+        return Err(format!(
+            "a simulation of {} readings, resolved as {}",
+            simulation.readings.len(),
+            readings.len()
+        ));
+    }
+    let mut bound_readings = Vec::with_capacity(readings.len());
+    for reading in readings {
+        let mut terms = Vec::with_capacity(reading.terms.len());
+        for term in &reading.terms {
+            // The meter's own node of a metered occurrence first, whatever the
+            // node that it was on, the testbench's ground too, which no
+            // vector holds where no meter moved it.
+            let own = (term.occurrence.as_ref())
+                .and_then(|occurrence| meters.and_then(|meters| meters.own(occurrence)));
+            let own_path = |own: &str| -> Result<Vec<String>, String> {
+                Ok(vec![deck.top.resolve_node(own)?.unwrap_or(own).to_string()])
+            };
+            let node = match (&term.node, own) {
+                (None, None) => None,
+                // A pin that was on the ground, on a node of the testbench's
+                // own now, named so.
+                (None, Some(own)) => Some(Bound {
+                    name: vec![own.to_string()],
+                    path: own_path(own)?,
+                    ..Default::default()
+                }),
+                (Some(node), own) => {
+                    let mut bound = match node.path() {
+                        Some(path) => bound_path(fixture, deck, &path, meters)?,
+                        None => Bound {
+                            name: vec![node.node.clone()],
+                            path: vec![
+                                deck.top
+                                    .resolve_node(&node.node)?
+                                    .unwrap_or(node.node.as_str())
+                                    .to_string(),
+                            ],
+                            ..Default::default()
+                        },
+                    };
+                    if let Some(own) = own {
+                        bound.path = own_path(own)?;
+                    }
+                    Some(bound)
+                }
+            };
+            terms.push(Weighted {
+                node: node.map_or_else(MessageField::none, MessageField::some),
+                weight: term.weight,
+                ..Default::default()
+            });
+        }
+        bound_readings.push(Reading {
+            terms,
+            mean: reading.mean.clone(),
+            ..Default::default()
+        });
+    }
 
     // 2 & 3. Top-level non-ground nets and top-level voltage sources.
     let grounds: HashSet<&str> = top
@@ -420,6 +488,7 @@ pub fn build_bindings(
         broken: broken.map_or_else(MessageField::none, MessageField::some),
         saves: bound_saves,
         meters: bound_meters,
+        readings: bound_readings,
         ..Default::default()
     })
 }

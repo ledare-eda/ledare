@@ -2436,3 +2436,308 @@ fn a_metered_decks_noise_analysis_solves_and_its_operating_point_holds_the_meter
         let _ = fs::remove_dir_all(&tmp);
     }
 }
+
+/// The fixture of the readings before layout: a block of an NMOS `M1`, its
+/// drain on the block's own net `x`, its gate on the port `inp` and its
+/// source on the ground `vss`, which the testbench grounds, and a resistor
+/// and a capacitor on `x`, its input a pulse at half the supply.
+fn read_fixture(pdk: RealPdk) -> Fixture {
+    let vdd = pdk.vdd();
+    let dut = Module {
+        name: "dut_read".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_inout("inp", port::Role::SIGNAL),
+            port_inout("vdd", port::Role::SUPPLY),
+            port_inout("vss", port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["inp", "vdd", "vss", "x"]
+                .iter()
+                .map(|net| net.to_string())
+                .collect(),
+            devices: vec![
+                Device {
+                    name: "M1".to_string(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "x".to_string(),
+                        g: "inp".to_string(),
+                        s: "vss".to_string(),
+                        b: "vss".to_string(),
+                        polarity: EnumValue::Known(Polarity::NMOS),
+                        device_class: "core".to_string(),
+                        cell: pdk.nmos_cell().to_string(),
+                        finger_width_nm: 1000,
+                        length_nm: 500,
+                        fingers: 2,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                pdk_resistor_dev(
+                    "R1",
+                    "vdd",
+                    "x",
+                    "vss",
+                    pdk.resistor_cell(),
+                    pdk.resistor_width_nm(),
+                ),
+                Device {
+                    name: "C1".to_string(),
+                    kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                        a: "x".to_string(),
+                        b: "vss".to_string(),
+                        device_class: "mim".to_string(),
+                        cell: pdk.capacitor_cell().to_string(),
+                        width_nm: 5000,
+                        length_nm: 5000,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut source = vsource("VIN", "inp", "gnd", 0.5 * vdd);
+    if let Some(device::Kind::VoltageSource(found)) = &mut source.kind {
+        found.value.get_or_insert_default().transient =
+            Some(source_value::Transient::Pulse(Box::new(Pulse {
+                initial: 0.0,
+                pulsed: vdd,
+                delay_s: 1e-9,
+                rise_s: 2e-10,
+                fall_s: 2e-10,
+                width_s: 3e-9,
+                period_s: 1e-8,
+                ..Default::default()
+            })));
+    }
+    let tb = Module {
+        name: "bench_read_000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".to_string(), "inp".to_string(), "vdd".to_string()],
+            devices: vec![source, vsource("VDD", "vdd", "gnd", vdd)],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: "dut_read".to_string(),
+                connections: vec![conn("inp", "inp"), conn("vdd", "vdd"), conn("vss", "gnd")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_read_000000".to_string(),
+            modules: vec![dut, tb],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A simulation's readings before layout (proposals/names_and_terminals.md,
+/// step 5): the voltage at each of a MOSFET's, a PDK resistor's and a PDK
+/// capacitor's terminals is the net that the terminal is on, one node of
+/// weight 1, through each port to the net that it joins. Compiled and solved
+/// on the pinned ngspice and each PDK's models, in an operating point and a
+/// transient: the drain's node, on the block's own net `x`, is the node that
+/// a probe of `x` saves, the same vector of each plot; the gate's and the
+/// resistor's end's, on the block's ports, the testbench's nets `inp` and
+/// `vdd`, which every deck saves; and the source's, on the block's ground
+/// that the testbench grounds, none, 0 V with its weight. Every node that a
+/// reading binds is a vector of each analysis's plot.
+#[test]
+fn a_readings_nodes_before_layout_are_its_nets_vectors() {
+    for pdk in RealPdk::BOTH {
+        let fixture = read_fixture(pdk);
+        let readings: Vec<String> = ["DUT/M1.d", "DUT/M1.g", "DUT/M1.s", "DUT/R1.a", "DUT/C1.a"]
+            .map(String::from)
+            .to_vec();
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: vec![StageSimulation {
+                invocation: "q/0/m/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(Simulation {
+                    analyses: vec![
+                        Analysis {
+                            kind: Some(analysis::Kind::Op(Box::default())),
+                            ..Default::default()
+                        },
+                        Analysis {
+                            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                                step: qty(2e-11, "s"),
+                                stop: qty(6e-9, "s"),
+                                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    probes: vec!["DUT/x".to_string()],
+                    readings: readings.clone(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("readings_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let bindings = simulated.bindings;
+        assert_eq!(bindings.readings.len(), readings.len(), "{}", pdk.name());
+        let one = |at: usize| -> (Option<&index_rust_proto::ledare::sim::Bound>, f64) {
+            let reading = &bindings.readings[at];
+            assert_eq!(reading.terms.len(), 1, "{} {}", pdk.name(), readings[at]);
+            assert_eq!(reading.mean, "", "{}", pdk.name());
+            let term = &reading.terms[0];
+            (term.node.as_option(), term.weight)
+        };
+        // The drain's node is the probe's of `x`, which every reading of
+        // the net's names alike.
+        let (drain, weight) = one(0);
+        assert_eq!(weight, 1.0);
+        let drain = drain.expect("the drain's node");
+        assert_eq!(drain.path, bindings.probes[0].path, "{}", pdk.name());
+        assert_eq!(
+            one(4).0.map(|bound| &bound.path),
+            Some(&drain.path),
+            "{}",
+            pdk.name()
+        );
+        // The gate's and the resistor's end's, the testbench's own nets.
+        for (at, net) in [(1, "inp"), (3, "vdd")] {
+            let (node, weight) = one(at);
+            assert_eq!(weight, 1.0);
+            assert_eq!(
+                node.map(|bound| bound.name.clone()),
+                Some(vec![net.to_string()]),
+                "{}",
+                pdk.name()
+            );
+        }
+        // The source's, the testbench's ground: none, of weight 1.
+        assert_eq!(one(2), (None, 1.0), "{}", pdk.name());
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let lookup =
+            Lookup::for_fixture(simulated.fixture, &simulated.simulation.probes).expect("lookup");
+        let mut analyses = 0;
+        decoded_reading(&simulated, &session, &lookup, |analysis, plot| {
+            analyses += 1;
+            for reading in &bindings.readings {
+                for term in &reading.terms {
+                    let Some(node) = term.node.as_option() else {
+                        continue;
+                    };
+                    let label = sim_label::label("voltage", &node.path).expect("a label");
+                    assert!(
+                        plot.last(&label).is_some(),
+                        "{}: no vector {label}",
+                        pdk.name()
+                    );
+                }
+            }
+            // The drain's vector is the probe's.
+            let probe = analysis.probes[0]
+                .values
+                .as_option()
+                .expect("the probe's series")
+                .vector
+                .expect("its vector");
+            let label = sim_label::label("voltage", &drain.path).expect("a label");
+            assert_eq!(plot.last(&label), Some(probe as usize), "{}", pdk.name());
+            Ok(())
+        })
+        .expect("decoded_reading");
+        assert_eq!(analyses, 2, "{}", pdk.name());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+/// A reading of a terminal that a look's meter meters too, of a pin that
+/// was on the testbench's ground before layout: the meter moves M1's source
+/// onto a node of its own, which the deck saves, and the reading binds that
+/// node, of its weight, the meter's negative side, though the source's net
+/// had no vector; C1's `b`, on the ground and no meter's, reads 0 V unbound.
+/// Compiled and solved on the pinned ngspice and each PDK's models: the
+/// source's node is a vector of the operating point's plot, at 0 V through
+/// the meter's 0 V.
+#[test]
+fn a_metered_pin_that_was_on_the_ground_reads_its_meters_node_before_layout() {
+    for pdk in RealPdk::BOTH {
+        let readings: Vec<String> = ["DUT/M1.s", "DUT/C1.b"].map(String::from).to_vec();
+        let stage_sims = StageSimulations {
+            fixtures: vec![read_fixture(pdk)],
+            simulations: vec![StageSimulation {
+                invocation: "q/0/m/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(Simulation {
+                    analyses: vec![Analysis {
+                        kind: Some(analysis::Kind::Op(Box::default())),
+                        ..Default::default()
+                    }],
+                    meters: vec!["DUT/M1.s".to_string()],
+                    readings: readings.clone(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("readings_metered_ground_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let bindings = simulated.bindings;
+        assert_eq!(bindings.readings.len(), readings.len(), "{}", pdk.name());
+        let source = &bindings.readings[0];
+        assert_eq!(source.terms.len(), 1, "{}", pdk.name());
+        assert_eq!(source.terms[0].weight, 1.0, "{}", pdk.name());
+        let node = source.terms[0].node.as_option().expect("the meter's node");
+        assert_eq!(node.path.len(), 1, "{}: {:?}", pdk.name(), node.path);
+        assert_eq!(node.name, node.path, "{}", pdk.name());
+        // C1's `b`, no meter's, on the ground: unbound.
+        let capacitor = &bindings.readings[1];
+        assert_eq!(capacitor.terms.len(), 1, "{}", pdk.name());
+        assert!(
+            capacitor.terms[0].node.as_option().is_none(),
+            "{}",
+            pdk.name()
+        );
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+        let mut read = f64::NAN;
+        decoded_reading(&simulated, &session, &lookup, |_, plot| {
+            let label = sim_label::label("voltage", &node.path).expect("a label");
+            let index = plot
+                .last(&label)
+                .unwrap_or_else(|| panic!("{}: no vector {label}", pdk.name()));
+            read = match plot.vector(index).expect("vector values") {
+                Values::Real(series) => series.to_vec()[0],
+                Values::Complex { .. } => panic!("a complex operating point"),
+            };
+            Ok(())
+        })
+        .expect("decoded_reading");
+        assert!(read.abs() <= 1e-9, "{}: {read:e} V", pdk.name());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

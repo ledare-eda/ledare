@@ -120,6 +120,30 @@ message Bindings {
   // meters add to the testbench are no source or net of its fixture's, and
   // none of `sources` or `nets`.
   repeated Meter meters = 9;
+  // Of each of its simulation's `readings`, in order, the nodes that the
+  // voltage at the device's terminal or the instance's pin reads, each with
+  // its weight, whose weighted sum in their order is its voltage
+  // (proposals/names_and_terminals.md, "How it reaches a type"). A node is
+  // bound as a probe's is, and may be one that a probe, a look's save or
+  // the testbench's own nets bind too.
+  repeated Reading readings = 10;
+}
+
+// A voltage read at a device's terminal or an instance's pin: each node that
+// it reads, in order, and the mean that it is, in words.
+message Reading {
+  repeated Weighted terms = 1;
+  // What mean it is, as a view says it: `mean of 2 fingers`, `its unit`,
+  // `mean of 3 points`; empty of the net that it is on, before layout.
+  string mean = 2;
+}
+
+// A node that a reading reads, bound as a probe's node is, and its weight;
+// the node unset of the testbench's ground, which no vector holds, whose
+// voltage is 0 V with its weight.
+message Weighted {
+  Bound node = 1;
+  double weight = 2;
 }
 
 // The meters of one terminal of a device: each source, `name` its name in
