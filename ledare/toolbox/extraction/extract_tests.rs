@@ -1181,7 +1181,7 @@ fn each_pdk_s_resistor_is_joined_as_magic_writes_it() {
     // width, its class's fixed one; gf180mcuD's gives both as its card
     // writes them, by the names of its own, and its record given a length
     // past a millimetre, 1000.495 um, its card prints rounded,
-    // `r_length=1.00049m`. sky130A's card of a millimetre or more prints its
+    // `r_length=1.00049m`. sky130A's card from 999.9 um prints its
     // length in kilo-micrometres, `l=1.00016k` of 1000.165 um, which the
     // grammar of Magic's netlist refuses (ext2spice_test.rs holds the print).
     let scale = 0.004999999888241291;

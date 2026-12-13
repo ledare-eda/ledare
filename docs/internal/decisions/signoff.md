@@ -3424,17 +3424,21 @@ points are written in the typed result (`Extraction.passives`), sorted by the
 card's name, which the netlist's text doesn't hold, so the netlist and the
 simulations of it are as they were.
 
-Two known limits. SKY130's card writes a length in micrometres, so that one of a
-millimetre or more takes ext2spice's `k`, `l=1.00016k` of 1000.165 µm, which the
-grammar of Magic's netlist refuses (netlists_and_simulation.md, "Ledare writes
-the SPICE that ngspice reads of an extracted block ...", its values): the
-extraction of such a resistor fails at the netlist's parse, before the join, and
-the join prints it as Magic does (ext2spice_test.rs). And a MIM capacitor's
-record that joins no card, or one more than their cards, is dropped without a
-word by `plate_points`, as it was before the resistors' join, and no layout has
-met it. Its card then has no point, which a post-layout reader refuses a
-terminal of a pooled capacitor by, naming the card
-(proposals/names_and_terminals.md, "The places give each card its device").
+Two known limits. SKY130's card writes a length in micrometres, so that one from
+999.9 µm takes ext2spice's `k`, `l=0.9999k` of 999.9 µm (999.895 µm still prints
+`l=999.89502`) and `l=1.00016k` of 1000.165 µm, which the grammar of Magic's
+netlist refuses (netlists_and_simulation.md, "Ledare writes the SPICE that
+ngspice reads of an extracted block ...", its values): the extraction of such a
+resistor fails at the netlist's parse, before the join, and the join prints it
+as Magic does (ext2spice_test.rs). And a MIM capacitor's records are joined to
+their cards by `plate_points`, as before the resistors' join, which refuses
+none: a record that joins no card is dropped without a word, and where the
+records of a card's cell, nodes and size outnumber their cards, the cards take
+the first corners in their order and the rest are dropped, so that a card may
+take a corner that isn't its own. No layout has met either. A card that no
+record is left for has no point, which a post-layout reader refuses a terminal
+of a pooled capacitor by, naming the card (proposals/names_and_terminals.md,
+"The places give each card its device").
 
 *Rejected:* comparing the size in whole nm, the card's number against the
 record's measure and its class's addition (ext2spice rounds a length past a

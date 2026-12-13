@@ -95,9 +95,9 @@ and by value:
   about 100 pF in nano, over 100 nF in micro and over 100 µF in milli, so each
   of those positions takes all five, as both of ngspice's readings scale each by
   the same power of ten (they may differ in a double's last bits, below). Its
-  `k` and `G`, which values of 1000 and more take, are refused, as no size, area
-  or capacitance of a layout reaches them, but for a SKY130 resistor of a
-  millimetre or more, whose card writes its length in micrometres, a known limit
+  `k` and `G`, which values from just under 1000 take, are refused, as no size,
+  area or capacitance of a layout reaches them, but for a SKY130 resistor from
+  999.9 µm long, whose card writes its length in micrometres, a known limit
   (signoff.md, "The extraction keeps a point of each passive, ..."). The grammar
   took `u` and `p` alone until a downstream block of 0.36 µm transistors sharing
   their diffusion failed extraction on its `as`. An R card's is at least 1 mΩ,

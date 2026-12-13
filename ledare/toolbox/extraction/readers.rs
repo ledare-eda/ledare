@@ -1256,7 +1256,7 @@ type ResistorKey = (String, Vec<String>, Vec<u64>);
 /// (`resistor_offset`): SKY130's `l=l+32` of `poly_high`, 160 nm, as its
 /// class adds. So a resistor past a millimetre, which ext2spice prints to
 /// six digits, joins as a shorter one does: of 1000.495 um, it prints
-/// `r_length=1.00049m` on GF180MCU. (SKY130's of a millimetre prints `k`,
+/// `r_length=1.00049m` on GF180MCU. (SKY130's from 999.9 um prints `k`,
 /// which the grammar of Magic's netlist refuses before this join.)
 ///
 /// Cards and devices that share all of these are paired in the order of
