@@ -2103,9 +2103,11 @@ geometry are as they were; the canonical cell sorts it by its bytes, and a
 golden's hash of what a drawing records holds it. Python's `Drawing` carries
 none, so a cell that Python builds by hand from the devices' drawings
 (sign-off's fixtures) records no unit, as a cell drawn before the record records
-none. A post-layout reader gives an extracted passive's card its device by the
-unit that holds the card's point, and gives a card no unit holds no device by
-its place (proposals/names_and_terminals.md, "Whose card a passive's is").
+none. The record is there for a post-layout reader, which is to give an
+extracted passive's card its device by the unit that holds the card's point, and
+a card that no unit holds no device by its place
+(proposals/names_and_terminals.md, "Whose card a passive's is"); no reader takes
+it yet.
 
 *Rejected:* finding a unit's device at `finish` from the terminal pads that the
 rows name by device, as the turned record finds a capacitor unit's (a resistor's
