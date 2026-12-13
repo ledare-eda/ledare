@@ -817,7 +817,7 @@ and neither is in the netlist's text:
   reads, each with a weight, the weights at least 0 and summing to 1, or why it
   is unbound. A reading of an instance's pin takes the mean over its points,
   each of equal weight, so a tool that writes another number of points of a
-  shape than its tiles reads another voltage. A reading of a pin that the
+  shape than its tiles can read another voltage. A reading of a pin that the
   extraction records no point of, or of a point that reads no node, is refused,
   naming the pin.
 - **`Extraction.passives`**: a point of a PDK resistor's or capacitor's card, by

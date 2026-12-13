@@ -188,10 +188,14 @@ after a transient that a look meters
   labelled by its path in the schematic, `v(DUT/mid)`, `v(DUT/X1/n1)` for net
   `n1` of instance X1 of DUT. The deck saves such a net by the path of the
   instances' SPICE names, `x<instance>`, which ngspice's raw plot names in lower
-  case, `v(xdut.xx1.n1)`. Of an extracted block, it saves its schematic's nets,
-  by the nodes that the extraction names them by, never the pieces of wire
-  between them (`mid.t3`), so that a net has the same label before and after
-  layout: `v(DUT/X1/n1)`. A net whose name as the deck saves it,
+  case, `v(xdut.xx1.n1)`. Of an extracted block, it saves its schematic's nets
+  by the nodes that the extraction names them by, and labels each by that node's
+  name, as one part of its path: net `n1` of X1, `v(DUT/X1/n1)` before layout,
+  is `v(DUT/XX1.n1)` after it, where the extraction has flattened X1. A look and
+  the views read either by the schematic's path, through the compile program's
+  binding of the one to the other. These saves of every net never take a piece
+  of wire between nets (`mid.t3`); the nodes that a reading of a terminal or a
+  pin reads, above, may be such pieces. A net whose name as the deck saves it,
   `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as ngspice aborts
   on saving one of 515 or more.
 - `<s>_devices.show`: UTF-8 text, ngspice's `show` of every MOSFET, diode,
