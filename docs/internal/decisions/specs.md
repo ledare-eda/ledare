@@ -7246,20 +7246,22 @@ block's nets (bindings.rs, `part_nets`, the node `XX1.mid` as `DUT/X1/mid`), and
 a type's probes by their own; the look's check leaves an extracted block's flat
 node, `DUT/XX1.mid`, of a query of another netlist to the tables, as it did
 before step 5, and the capture's reader reads it of a binding of its name, a
-probe's among them (`Labels::probe`), or else refuses it, naming the nested path
-to write, `DUT/X1/mid`, where that path is a net that the capture holds and the
-schematic names no terminal or pin by, of the first split of its instances'
-cards from its net that is (look.rs, `nested_spellings` and `capture_hint`;
-bias.rs), and naming none otherwise, as of Y1's net `M0.d` beside its device M0,
-whose nested path, `DUT/X1/Y1/M0.d`, is M0's drain, which the bias point
-refuses. The check of the pool's first round holds a term that the schematic
-names a terminal or a pin by among each simulation's readings alone, and any
-other among its probes, saves and readings, listing its readings beside its
-probes where it reads none (round.rs); the tables read the one by its reading's
-binding alone (`stages::Labels::reading`), never a probe's or a save's of a net
-that the circuit names so, as a net named `M1.d` beside M1's drain is, and read
-it as the framework's `Result.v` does, each node's rows times its weight, summed
-from the first that has a vector, each part of an AC plot apart, a node of the
+probe's or a look's save's among them (`Labels::inside`), or else refuses it,
+naming the nested path to write, `DUT/X1/mid`, where that path is a net whose
+vector the stored capture holds, as the tables read it, of a binding alone of an
+operating point that wasn't found, whose values are NaN, and the schematic names
+no terminal or pin by, of the first split of its instances' cards from its net
+that is (look.rs, `nested_spellings` and `capture_hint`; bias.rs), and naming
+none otherwise, as of Y1's net `M0.d` beside its device M0, whose nested path,
+`DUT/X1/Y1/M0.d`, is M0's drain, which the bias point refuses. The check of the
+pool's first round holds a term that the schematic names a terminal or a pin by
+among each simulation's readings alone, and any other among its probes, saves
+and readings, listing its readings beside its probes where it reads none
+(round.rs); the tables read the one by its reading's binding alone
+(`stages::Labels::reading`), never a probe's or a save's of a net that the
+circuit names so, as a net named `M1.d` beside M1's drain is, and read it as the
+framework's `Result.v` does, each node's rows times its weight, summed from the
+first that has a vector, each part of an AC plot apart, a node of the
 testbench's ground 0 V with its weight and a reading of the ground alone zeros,
 and the other, a net's path or a saved node, by its save's binding (terms.rs,
 tables.rs); `<name>_plan` lists each simulation's readings. A test's query reads

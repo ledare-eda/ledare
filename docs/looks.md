@@ -430,7 +430,7 @@ look(
   schematic and names it as left to the tables; one that the extracted netlist
   lacks fails the build of the look's pool, which the tables build. A query of
   the bias point reads such a node only where its capture binds that name, as a
-  type's probe of it does ([The bias point](#the-bias-point)).
+  type's probe or a look's save of it does ([The bias point](#the-bias-point)).
 
 - **A device's terminal's or an instance's pin's voltage**, `v("DUT/M1.g")`, is
   read where it is named, not saved: each of the query's calls' simulations
@@ -1064,11 +1064,11 @@ look(
   no probe here, where the decisions' plots refuse it. It names each net inside
   the block by its path in the schematic, after layout too, `v("DUT/X1/mid")`.
   An extracted netlist's flat node, `v("DUT/XX1.mid")`, is read only where a
-  binding names it so, as a type's probe of it, and is otherwise refused when
-  the tables are written, naming the path to write where that path is a net that
-  the capture holds and not a terminal's or a pin's. A term of the schematic
-  that the capture doesn't hold is refused when the tables are written, by its
-  name; `<name>_check` can't prove it.
+  binding names it so, as a type's probe or a look's save of it, and is
+  otherwise refused when the tables are written, naming the path to write where
+  that path is a net whose vector the capture holds and not a terminal's or a
+  pin's. A term of the schematic that the capture doesn't hold is refused when
+  the tables are written, by its name; `<name>_check` can't prove it.
 - **It holds no terminal's or pin's voltage**, `v("DUT/M1.g")`: its nets are
   each at its named node, and no unit's or pin's, so `<name>_check` refuses one,
   saying to read the net that it is on by its name, or the query's analyses. An

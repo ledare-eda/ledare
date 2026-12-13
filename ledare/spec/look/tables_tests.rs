@@ -634,12 +634,17 @@ fn listed(card: &[&str], piece: &str, class: &str, values: &[(&str, Option<f64>)
 /// its listing, the DUT's `M1` in two cards after layout, `X7` and `X0`, a
 /// card of the DUT that no binding names, `X9`, and the testbench's `VDD`.
 fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
-    captured_probing(name, solved, &[])
+    captured_bound(name, solved, &[], &[])
 }
 
-/// `captured`, its type's simulation probing `probes`, each bound by its
-/// own path, as the compile program binds a probe.
-fn captured_probing(name: &str, solved: bool, probes: &[&str]) -> (Stored, std::path::PathBuf) {
+/// `captured`, its type's simulation probing `probes` and the look saving
+/// `saves`, each bound by its own path, as the compile program binds them.
+fn captured_bound(
+    name: &str,
+    solved: bool,
+    probes: &[&str],
+    saves: &[&str],
+) -> (Stored, std::path::PathBuf) {
     let root = scratch(name);
     let mut pool = Pool::new(&root);
     let times = [0.0, 1e-9];
@@ -684,7 +689,14 @@ fn captured_probing(name: &str, solved: bool, probes: &[&str]) -> (Stored, std::
         Vec::new()
     };
     pool.stage(
-        simulations(&[("t/0/m/0", fixture(), simulation(&[tran()], probes))]),
+        simulations(&[(
+            "t/0/m/0",
+            fixture(),
+            compile::Simulation {
+                saves: saves.iter().map(|save| save.to_string()).collect(),
+                ..simulation(&[tran()], probes)
+            },
+        )]),
         vec![Session {
             capture: Some(capture),
             devices: vec![Devices {
@@ -706,10 +718,18 @@ fn captured_probing(name: &str, solved: bool, probes: &[&str]) -> (Stored, std::
             bound(&["DUT", "far"], &["DUT", "far"]),
             bound(&["DUT", "X1", "mid"], &["DUT", "XX1.mid"]),
             bound(&["DUT", "X1", "Y1", "M0.d"], &["DUT", "XX1.XY1.M0.d"]),
+            // X1's `gone`, bound, whose vector the stored capture lacks.
+            bound(&["DUT", "X1", "gone"], &["DUT", "XX1.gone"]),
         ],
         probes: (probes.iter())
             .map(|probe| {
                 let path: Vec<&str> = probe.split('/').collect();
+                bound(&path, &path)
+            })
+            .collect(),
+        saves: (saves.iter())
+            .map(|save| {
+                let path: Vec<&str> = save.split('/').collect();
                 bound(&path, &path)
             })
             .collect(),
@@ -738,7 +758,7 @@ fn capture_of(
     solved: bool,
     columns: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
-    capture_classified(name, solved, columns, &spec_format::pin_form, &[])
+    capture_classified(name, solved, columns, &spec_format::pin_form, (&[], &[]))
 }
 
 /// `capture_of`, a terminal's or a pin's path told from a net's by `pins`,
@@ -748,9 +768,9 @@ fn capture_classified(
     solved: bool,
     columns: &[&str],
     pins: &dyn Fn(&str) -> bool,
-    probes: &[&str],
+    (probes, saves): (&[&str], &[&str]),
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
-    let (stored, root) = captured_probing(name, solved, probes);
+    let (stored, root) = captured_bound(name, solved, probes, saves);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let columns = columns_of(columns);
@@ -798,42 +818,67 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
 
 /// Of an extracted block, the capture holds a net inside a placed block by
 /// its nested path, as the compile program binds it (bindings.rs,
-/// `part_nets`), and a type's probe by its own: `v("DUT/X1/mid")` is read;
-/// the flat node `v("DUT/XX1.mid")` is read of a probe that binds it so, and
-/// of none refused, naming the nested path to write (`capture_hint`); and a
-/// flat node whose nested path the schematic names a terminal by,
-/// `DUT/XX1.XY1.M0.d` of Y1's net `M0.d` beside its device M0's drain, is
-/// refused naming no path, as the bias point refuses that path too.
+/// `part_nets`), and a type's probe and a look's save by their own:
+/// `v("DUT/X1/mid")` is read; the flat node `v("DUT/XX1.mid")` is read of a
+/// probe or a save that binds it so, and of none refused, naming the nested
+/// path to write (`capture_hint`); a flat node whose nested path the
+/// schematic names a terminal by, `DUT/XX1.XY1.M0.d` of Y1's net `M0.d`
+/// beside its device M0's drain, is refused naming no path, as the bias
+/// point refuses that path too; and so is one whose nested path is bound
+/// but whose vector the stored capture lacks, `DUT/XX1.gone`, which the
+/// tables couldn't read. Of a capture whose operating point wasn't found,
+/// whose values are NaN, the hint is the binding's alone.
 #[test]
 fn a_bias_points_flat_node_is_read_of_a_binding_of_its_name_or_refused() {
     // The block's schematic names no terminal or pin by these paths.
     let nets = |_: &str| false;
+    let none: (&[&str], &[&str]) = (&[], &[]);
     let (_, _, directory) =
-        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets, &[]).unwrap();
+        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets, none).unwrap();
     assert_eq!(
         values_of(&directory, "0.arrow"),
         [("v(DUT/X1/mid)".to_string(), "V".to_string(), 0.45)]
     );
-    let (_, _, directory) = capture_classified(
-        "probed",
-        true,
-        &["v(\"DUT/XX1.mid\")"],
-        &nets,
-        &["DUT/XX1.mid"],
-    )
-    .unwrap();
+    for (name, bound) in [
+        ("probed", (&["DUT/XX1.mid"][..], &[][..])),
+        ("saved", (&[][..], &["DUT/XX1.mid"][..])),
+    ] {
+        let (_, _, directory) =
+            capture_classified(name, true, &["v(\"DUT/XX1.mid\")"], &nets, bound).unwrap();
+        assert_eq!(
+            values_of(&directory, "0.arrow"),
+            [("v(DUT/XX1.mid)".to_string(), "V".to_string(), 0.45)],
+            "{name}"
+        );
+    }
+    let hinted = "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(\"DUT/X1/mid\")";
     assert_eq!(
-        values_of(&directory, "0.arrow"),
-        [("v(DUT/XX1.mid)".to_string(), "V".to_string(), 0.45)]
+        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets, none).unwrap_err(),
+        hinted
     );
-    assert_eq!(
-        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets, &[]).unwrap_err(),
-        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(\"DUT/X1/mid\")"
-    );
+    let unbound = |column: &str| {
+        format!(
+            "call t/0/m/0's simulation 0 of stage 0's capture holds no {column}: its bindings name no such net or voltage source of what the capture keeps"
+        )
+    };
     let drain = |path: &str| path == "DUT/X1/Y1/M0.d";
     assert_eq!(
-        capture_classified("deep", true, &["v(\"DUT/XX1.XY1.M0.d\")"], &drain, &[]).unwrap_err(),
-        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.XY1.M0.d): its bindings name no such net or voltage source of what the capture keeps"
+        capture_classified("deep", true, &["v(\"DUT/XX1.XY1.M0.d\")"], &drain, none).unwrap_err(),
+        unbound("v(DUT/XX1.XY1.M0.d)")
+    );
+    assert_eq!(
+        capture_classified("gone", true, &["v(\"DUT/XX1.gone\")"], &nets, none).unwrap_err(),
+        unbound("v(DUT/XX1.gone)")
+    );
+    // Unsolved: the nested path's NaN, and the binding's hint.
+    let (_, _, directory) =
+        capture_classified("unsolved", false, &["v(\"DUT/X1/mid\")"], &nets, none).unwrap();
+    let read = values_of(&directory, "0.arrow");
+    assert!(read.len() == 1 && read[0].2.is_nan(), "{read:?}");
+    assert_eq!(
+        capture_classified("unsolved_flat", false, &["v(\"DUT/XX1.mid\")"], &nets, none)
+            .unwrap_err(),
+        hinted
     );
 }
 

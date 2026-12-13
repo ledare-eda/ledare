@@ -106,12 +106,15 @@ impl Reading<'_> {
     /// activity's call, that of what its stored entry publishes of its
     /// path, a net of its metered testbench or a terminal's meter, none of
     /// a net on the testbench's ground, which no vector holds and which is
-    /// 0 V; or why the capture doesn't hold it.
+    /// 0 V; or why the capture doesn't hold it. `holds` says whether the
+    /// stored capture holds a vector of a label, by which a refusal names a
+    /// nested path to write only where the capture reads it.
     fn captured<'j>(
         &self,
         term: &Term,
         join: &'j Join,
         labels: &'j Labels,
+        holds: &dyn Fn(&str) -> bool,
     ) -> Result<Option<&'j str>, String> {
         if let Some(entry) = self.entry
             && term.inside()
@@ -150,20 +153,23 @@ impl Reading<'_> {
             }
             (VOLTAGE, true) => {
                 let name: Vec<String> = term.name.split('/').map(str::to_string).collect();
+                // Of a net's binding, or of a probe's or a look's save's of
+                // the path.
                 let found = join
                     .net_label(&name)
-                    .or_else(|| labels.probe(&term.name).ok());
+                    .or_else(|| labels.inside(&term.name).ok());
                 // An extracted block's flat node, `DUT/XX1.mid`, that no
-                // binding names, of the nested path that the capture holds,
-                // a net's that the schematic names no terminal or pin by,
-                // which a query of the bias point reads: that path named;
-                // else no path.
+                // binding names, of the nested path that the capture holds
+                // a vector of, a net's that the schematic names no terminal
+                // or pin by, which a query of the bias point reads: that
+                // path named; else no path.
                 if found.is_none()
                     && let Some(nested) =
                         crate::nested_spellings(&term.name)
                             .into_iter()
                             .find(|nested| {
-                                !(self.pins)(&nested.join("/")) && join.net_label(nested).is_some()
+                                !(self.pins)(&nested.join("/"))
+                                    && join.net_label(nested).is_some_and(holds)
                             })
                 {
                     return Err(format!(
@@ -226,10 +232,6 @@ impl Reading<'_> {
         let join =
             Join::of(simulated.bindings, dut).map_err(|why| format!("{}: {why}", self.named()))?;
         let labels = Labels::of(simulated).map_err(|why| format!("{}: {why}", self.named()))?;
-        let mut found_labels = Vec::with_capacity(self.columns.terms.len());
-        for term in &self.columns.terms {
-            found_labels.push(self.captured(term, &join, &labels)?);
-        }
         let devices: &Devices = session.devices(listing).ok_or_else(|| {
             format!(
                 "{}: {} has no listing {listing}",
@@ -242,6 +244,20 @@ impl Reading<'_> {
         // read as stored, its row saying so (proposals/done/looks.md, "A failed
         // simulation is its call's status").
         let cut = session.cut_short(capture);
+        // The stored capture, of an operating point that was found, which
+        // the columns read; none of one that wasn't, whose values are NaN.
+        let plot = if devices.solved && !self.columns.is_empty() {
+            self.opened_capture(&session, capture, cut.is_some())?
+        } else {
+            None
+        };
+        // Whether the stored capture holds a vector of a label; of no plot,
+        // by its binding alone.
+        let holds = |label: &str| plot.as_ref().is_none_or(|plot| plot.last(label).is_some());
+        let mut found_labels = Vec::with_capacity(self.columns.terms.len());
+        for term in &self.columns.terms {
+            found_labels.push(self.captured(term, &join, &labels, &holds)?);
+        }
         let outcome = super::outcome_of(match cut {
             Some(failed) => Outcome::Failed(failed),
             None => Outcome::Completed,
@@ -254,8 +270,7 @@ impl Reading<'_> {
                 Some(found) => found.clone(),
                 None => {
                     let written = self.write_capture(
-                        &session,
-                        capture,
+                        plot.as_ref(),
                         devices.solved,
                         cut.is_some(),
                         &found_labels,
@@ -307,34 +322,28 @@ impl Reading<'_> {
         Ok((row, rows))
     }
 
-    /// Writes the query's columns of the capture of `session`'s file
-    /// `file`, the vectors of their terms labelled `labels`, none of the
-    /// testbench's ground, into a new file of `files`: one row, each column
-    /// of its terms' one value, the ground's 0 V, NaN of each where its
-    /// operating point wasn't found, as `solved` says, or, of a capture
-    /// `cut` short, where ngspice stored none of it; the file's path within
-    /// the tables; or why the capture can't be read or lacks a vector, or a
+    /// Writes the query's columns of `plot`, the stored capture, the
+    /// vectors of their terms labelled `labels`, none of the testbench's
+    /// ground, into a new file of `files`: one row, each column of its
+    /// terms' one value, the ground's 0 V, NaN of each where there is no
+    /// plot, of an operating point that wasn't found, as `solved` says, or
+    /// of a capture `cut` short where ngspice stored none of it; the file's
+    /// path within the tables; or why the capture lacks a vector, or a
     /// column doesn't check.
     fn write_capture(
         &self,
-        session: &Session,
-        file: &str,
+        plot: Option<&Waveforms>,
         solved: bool,
         cut: bool,
         labels: &[Option<&str>],
         files: &mut Files,
     ) -> Result<String, String> {
-        let plot = if solved {
-            self.opened_capture(session, file, cut)?
-        } else {
-            None
-        };
         // Each term's one value and its vector's kind, by its column's name.
         let mut read = BTreeMap::new();
         let mut kinds: BTreeMap<String, String> = BTreeMap::new();
         for (term, label) in self.columns.terms.iter().zip(labels) {
             let (kind, unit) = kind_of(term);
-            let (Some(plot), Some(label)) = (&plot, label) else {
+            let (Some(plot), Some(label)) = (plot, label) else {
                 // The testbench's ground, 0 V, or a placeholder where the
                 // capture holds no value.
                 let value = if plot.is_some() { 0.0 } else { f64::NAN };
@@ -402,8 +411,7 @@ impl Reading<'_> {
         let slices: Vec<&[f64]> = columns.iter().map(|column| column.as_slice()).collect();
         // A capture that is cut short followed an abort in its reading.
         let mark = cut.then(|| {
-            plot.as_ref()
-                .and_then(Waveforms::failed)
+            plot.and_then(Waveforms::failed)
                 .unwrap_or(waveforms_write::FAILED_AFTER)
         });
         files.write(&table, mark, &slices)
