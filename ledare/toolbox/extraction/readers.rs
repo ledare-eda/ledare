@@ -612,21 +612,17 @@ pub fn check_plates(
     )))
 }
 
-/// How a PDK diode's card prints its junction: the names of its area's and
-/// its perimeter's parameters, as its class's `DiodeSpice` names them, lower
-/// case, and the factors that Magic multiplies each by
-/// (`extracted_area_factor`, `extracted_perimeter_factor`).
-struct Printed {
+/// The names of a PDK diode's parameters of its area and its perimeter, as
+/// its class's `DiodeSpice` names them, lower case.
+struct Named {
     area: String,
     perimeter: String,
-    area_factor: f64,
-    perimeter_factor: f64,
 }
 
-/// How each of `pdk`'s diodes' cells prints its junction, by the cell's
-/// name; refused, as extract.rs's `in_netlist_units` refuses it, where a
-/// factor is under 1.
-fn diode_cells(pdk: &Pdk) -> Result<HashMap<&str, Printed>, Raised> {
+/// Each of `pdk`'s diodes' cells' names of its junction's parameters, by the
+/// cell's name; refused, as extract.rs's `in_netlist_units` refuses it, where
+/// a factor is under 1.
+fn diode_cells(pdk: &Pdk) -> Result<HashMap<&str, Named>, Raised> {
     let mut found = HashMap::new();
     for class in &pdk.diode_classes {
         let given = &class.spice;
@@ -644,32 +640,205 @@ fn diode_cells(pdk: &Pdk) -> Result<HashMap<&str, Printed>, Raised> {
         }
         found.insert(
             class.cell.as_str(),
-            Printed {
+            Named {
                 area: given.area.to_ascii_lowercase(),
                 perimeter: given.perimeter.to_ascii_lowercase(),
-                area_factor: given.extracted_area_factor as f64,
-                perimeter_factor: given.extracted_perimeter_factor as f64,
             },
         );
     }
     Ok(found)
 }
 
-/// The significant digits to which Magic's ext2spice prints a parameter
-/// (`%g`), `area=1.01002e+12`.
-const PRINTED_DIGITS: i32 = 6;
+/// How Magic scales a parameter that its .ext file's `parameters` record
+/// declares (extflat/EFbuild.c, `efBuildDeviceParams`): `name*<factor>`, a
+/// factor that `atof` reads, which ext2spice prints with `%g`; or `name`,
+/// `name+<n>` or `name-<n>`, an offset in Magic's units that `atoi` reads,
+/// which it prints with an SI suffix (`esSIvalue`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Scaling {
+    Factor(f64),
+    Offset(i64),
+}
 
-/// Whether Magic prints `exact`, a junction's area in whole nm² or its
-/// perimeter in whole nm, as `printed`, the card's, in nm² or nm: to its six
-/// significant digits, so within half a unit of the sixth of them, either
-/// way at a half, as which way Magic's float rounds one isn't known.
-fn printed_as(exact: i64, printed: f64) -> bool {
-    let exact = exact as f64;
-    if !(printed.is_finite() && exact > 0.0) {
-        return false;
+/// A diode cell's parameters of its area and its perimeter as Magic's .ext
+/// file declares them: each one's name, which its card prints, and its
+/// scaling.
+#[derive(Clone, Debug)]
+struct Declared {
+    area: (String, Scaling),
+    perimeter: (String, Scaling),
+}
+
+/// The `parameters` records of `ext`, Magic's .ext file, of the cells of
+/// `cells`: each one's area's parameter (`a` or `a0`) and perimeter's (`p` or
+/// `p0`), by the cell's name, where it declares both.
+fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, Declared>, Raised> {
+    let mut found = HashMap::new();
+    for line in python_format::splitlines(ext) {
+        let given = words(line);
+        if given.len() < 2 || given[0] != "parameters" || !cells.contains_key(given[1]) {
+            continue;
+        }
+        let (mut area, mut perimeter) = (None, None);
+        for parameter in &given[2..] {
+            let Some((kind, value)) = parameter.split_once('=') else {
+                continue;
+            };
+            let slot = match kind {
+                "a" | "a0" => &mut area,
+                "p" | "p0" => &mut perimeter,
+                _ => continue,
+            };
+            let unread = || {
+                refused(format!(
+                    "Magic's .ext file declares the parameter {parameter} of {}, which the \
+                     extraction can't read: {line}",
+                    given[1]
+                ))
+            };
+            let (name, scaling) = if let Some((name, factor)) = value.split_once('*') {
+                let factor: f64 = factor.parse().map_err(|_| unread())?;
+                // A factor of 1 takes the offset's branch, whose offset
+                // Magic leaves unset.
+                if factor == 1.0 {
+                    return Err(unread());
+                }
+                (name, Scaling::Factor(factor))
+            } else if let Some((name, offset)) = value.split_once('+') {
+                (name, Scaling::Offset(offset.parse().map_err(|_| unread())?))
+            } else if let Some((name, offset)) = value.split_once('-') {
+                let offset: i64 = offset.parse().map_err(|_| unread())?;
+                (name, Scaling::Offset(-offset))
+            } else {
+                (value, Scaling::Offset(0))
+            };
+            *slot = Some((name.to_ascii_lowercase(), scaling));
+        }
+        if let (Some(area), Some(perimeter)) = (area, perimeter) {
+            found.insert(given[1].to_string(), Declared { area, perimeter });
+        }
     }
-    let half = 0.5 * 10f64.powi(exact.log10().floor() as i32 - (PRINTED_DIGITS - 1));
-    (printed - exact).abs() <= half * (1.0 + 1e-9)
+    Ok(found)
+}
+
+/// ext2spice's scale of a length, `esScale`: the third number of the .ext
+/// file's `scale` record, Magic's units per lambda, which EFread.c reads
+/// with `atof` into a float (`EFScale`), over 100, a float
+/// (ext2spice.c, `esScale = EFScale / 100.0` under `ext2spice scale off`):
+/// 5000 on SKY130, whose extraction style gives `lambda 1E6`, and 0.005 on
+/// GF180MCU. None where the file has no such record.
+fn print_scale(ext: &str) -> Option<f32> {
+    python_format::splitlines(ext).into_iter().find_map(|line| {
+        let given = words(line);
+        (given.len() == 4 && given[0] == "scale")
+            .then(|| given[3].parse::<f64>().ok())
+            .flatten()
+            .map(|units| ((units as f32) as f64 / 100.0) as f32)
+    })
+}
+
+/// A device's whole parameter `value` of Magic's .ext file as EFbuild.c
+/// reads it, `(int)(0.5 + (float)atoi(value) * locScale [* locScale])`,
+/// `locScale` 1 where the file's scale is the extraction style's: through a
+/// float, so that an area past 2^24 units squared rounds to the float's
+/// even neighbour, as SKY130's 21.505 by 26.205 um diode's 22,541,541 to
+/// 22,541,540. Refused past an int's range, which `atoi` doesn't read.
+fn magic_int(value: i64) -> Result<i64, Raised> {
+    if value > i64::from(i32::MAX) {
+        return Err(refused(format!(
+            "{value} of Magic's units is past the int that Magic reads it into"
+        )));
+    }
+    Ok((0.5 + f64::from(value as f32)) as i64)
+}
+
+/// `text`, a number with a point, without its trailing zeros and then a
+/// bare point (ext2spice.c, `morphNumericString`).
+fn trimmed(text: String) -> String {
+    if !text.contains('.') {
+        return text;
+    }
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// `value` as ext2spice's `esSIvalue` writes it (ext2spice.c, as Ledare's
+/// `ext2spice_small_values.patch` leaves it): of a float, its SI suffix
+/// chosen at its magnitude and the value scaled to it as a float, then five
+/// decimals, or the more that six significant digits take, its trailing
+/// zeros dropped.
+pub(crate) fn si_value(value: f32) -> String {
+    let magnitude = f64::from(value.abs());
+    // `value *= 1.0E<n>` or `value /= 1.0E<n>`, of a double, into the float.
+    let times = |by: f64| (f64::from(value) * by) as f32;
+    let over = |by: f64| (f64::from(value) / by) as f32;
+    let (value, suffix) = if magnitude < 1.0e-21 {
+        (0.0, None)
+    } else if magnitude < 0.9999e-13 {
+        (times(1.0e15), Some('f'))
+    } else if magnitude < 1.0001e-10 {
+        (times(1.0e12), Some('p'))
+    } else if magnitude < 1.0001e-7 {
+        (times(1.0e9), Some('n'))
+    } else if magnitude < 1.0001e-4 {
+        (times(1.0e6), Some('u'))
+    } else if magnitude < 1.0001e-2 {
+        (times(1.0e3), Some('m'))
+    } else if magnitude > 0.9999e9 {
+        (over(1.0e9), Some('G'))
+    } else if magnitude > 0.9999e3 {
+        (over(1.0e3), Some('k'))
+    } else {
+        (value, None)
+    };
+    let mut decimals = 5;
+    if value != 0.0 {
+        let needed = 5 - f64::from(value).abs().log10().floor() as i32;
+        decimals = decimals.max(needed);
+    }
+    let decimals = usize::try_from(decimals).unwrap_or(5);
+    let text = trimmed(format!("{:.decimals$}", f64::from(value)));
+    match suffix {
+        Some(suffix) => format!("{text}{suffix}"),
+        None => text,
+    }
+}
+
+/// What ext2spice prints of a device's area, `area` of Magic's units
+/// squared, and its perimeter, `perimeter` of its units, at `es`
+/// (`print_scale`), as `declared` scales each (ext2spice.c,
+/// `spcWriteParams`, cases `a` and `p`, of `scale` 1, a flat layout's): of
+/// a factor, `%g` of the double `parmval · scale · scale · esScale · esScale
+/// · factor · 1E-12` (a perimeter's `parmval · scale · esScale · factor ·
+/// 1E-6`), multiplied in that order; of an offset, `esSIvalue` of the float
+/// of `1E-12 · (parmval + offset) · scale · scale · esScale · esScale` (a
+/// perimeter's `1E-6 · (parmval + offset) · scale · esScale`, as Ledare's
+/// `ext2spice_diode_perimeter.patch` corrects it).
+fn printed_junction(
+    area: i64,
+    perimeter: i64,
+    es: f32,
+    declared: &Declared,
+) -> Result<(String, String), Raised> {
+    let (area, perimeter) = (magic_int(area)?, magic_int(perimeter)?);
+    let es = f64::from(es);
+    let scale = 1.0_f64;
+    let area = match declared.area.1 {
+        Scaling::Factor(factor) => {
+            python_format::format_g((area as f64) * scale * scale * es * es * factor * 1e-12)
+        }
+        Scaling::Offset(offset) => {
+            si_value((1e-12 * (area + offset) as f64 * scale * scale * es * es) as f32)
+        }
+    };
+    let perimeter = match declared.perimeter.1 {
+        Scaling::Factor(factor) => {
+            python_format::format_g((perimeter as f64) * scale * es * factor * 1e-6)
+        }
+        Scaling::Offset(offset) => {
+            si_value((1e-6 * (perimeter + offset) as f64 * scale * es) as f32)
+        }
+    };
+    Ok((area, perimeter))
 }
 
 /// Magic's unit of `um_per_unit` micrometres, in whole picometres. Magic
@@ -716,43 +885,47 @@ fn in_nanometres(value: i64, power: u32, pm: i64) -> Result<i64, Raised> {
 ///
 /// They are the `a` and the `p` of Magic's record of its device in the
 /// .ext file, `ext`, in Magic's units (`um_per_unit`), at a unit's whole
-/// picometres (`picometres`). The card prints them to six digits, which
-/// can't key it: a junction 1.005 um square prints `area=1.01002e+12` on
-/// SKY130, where its record gives 40401 units of 5 nm squared, 1,010,025
-/// nm², its schematic's `w·l` exactly.
+/// picometres (`picometres`), exact, where the card prints them rounded: a
+/// junction 1.005 um square prints `area=1.01002e+12` on SKY130, where its
+/// record gives 40401 units of 5 nm squared, 1,010,025 nm², its schematic's
+/// `w·l` exactly.
 ///
 /// A device's nodes are those of its record in the .res.ext file,
 /// `res_ext`, at its corner, which Magic writes of a device one of whose
-/// terminals it gave a network, else those of its record in the .ext file.
-/// A card is a device of its cell on its nodes, in either order, whose
-/// junction its parameters print, in the netlists' unit of length of
-/// `card_format` once the class's factors are divided out, its area and its
-/// perimeter each to Magic's six digits (`printed_as`): so diodes in parallel
-/// are told apart by what each card prints, and those of one junction are
-/// paired in the order of their names and corners.
+/// terminals it gave a network, keeping the .ext record's area and
+/// perimeter (EFbuild.c, `efBuildDevice`), else those of its record in the
+/// .ext file. A card is a device of its cell on its nodes, in either order,
+/// whose area and perimeter it prints as ext2spice prints that record's,
+/// exactly (`printed_junction`, of the .ext file's `scale` and `parameters`
+/// records): so diodes in parallel are told apart by what each card prints,
+/// and those of one junction are paired in the order of their names and
+/// corners.
 ///
 /// # Errors
 ///
 /// A diode's record in the .ext file without its area and perimeter, each a
-/// whole number above 0; a corner that isn't a number; a unit under a
-/// picometre; a junction past 64 bits; a factor of a diode class under 1; a
-/// card without its parts. And, located by cell, nodes, cards and corners:
-/// a card that prints no record's junction on its nodes; cards that print
-/// alike two records' junctions that differ, as diodes in parallel whose
-/// areas differ by less than the print, which can't be told apart (a known
-/// limit, which no block draws); and a record that no card is, or a
-/// junction that more cards print than records give.
+/// whole number above 0, or past an int; a corner that isn't a number; a
+/// unit under a picometre; a junction past 64 bits; a factor of a diode
+/// class under 1; a card without its parts; a .ext file of a diode's record
+/// and no `scale` record, or no `parameters` record of its cell's area and
+/// perimeter that the extraction reads, or one whose names aren't the PDK's
+/// class's. And, located by cell, nodes, cards and corners: a card that
+/// prints no record's junction on its nodes, naming what each record there
+/// prints; cards that print alike the junctions of two records that differ,
+/// as diodes in parallel whose areas Magic prints alike, which can't be told
+/// apart (a known limit, which no block draws); and a record that no card
+/// is, or a junction that more cards print than records give.
 pub fn diode_junctions(
     spice: &Spice,
     ext: &str,
     res_ext: &str,
     um_per_unit: f64,
     pdk: &Pdk,
-    card_format: &CardFormat,
 ) -> Result<HashMap<String, (i64, i64)>, Raised> {
     let cells = diode_cells(pdk)?;
-    let nm_per_unit_length = card_format.length_unit_m * 1e9;
     let pm = picometres(um_per_unit)?;
+    let declarations = declared(ext, &cells)?;
+    let es = print_scale(ext);
     // A diode's `device` line: its words, none of another line.
     let device = |line: &str| -> Option<Vec<String>> {
         let given = words(line);
@@ -768,7 +941,8 @@ pub fn diode_junctions(
         found.sort();
         found
     };
-    type Recorded = ((i64, i64), Vec<String>);
+    // Each record's junction, what ext2spice prints of it, and its nodes.
+    type Recorded = ((i64, i64), (String, String), Vec<String>);
     let mut recorded: HashMap<(String, (i64, i64)), Recorded> = HashMap::new();
     for line in python_format::splitlines(ext) {
         let Some(given) = device(line) else {
@@ -791,11 +965,36 @@ pub fn diode_junctions(
                  {line}"
             )));
         };
+        let cell = given[2].as_str();
+        let Some(es) = es else {
+            return Err(refused(format!(
+                "Magic's .ext file records a diode of {cell} and no scale, by which ext2spice \
+                 prints its junction"
+            )));
+        };
+        let Some(declaration) = declarations.get(cell) else {
+            return Err(refused(format!(
+                "Magic's .ext file records a diode of {cell} and declares no parameters of its \
+                 area and perimeter, as `a=` and `p=`, by which ext2spice prints its junction"
+            )));
+        };
+        let named = &cells[cell];
+        if declaration.area.0 != named.area || declaration.perimeter.0 != named.perimeter {
+            return Err(refused(format!(
+                "Magic's .ext file declares the junction of {cell} as {} and {}, where the PDK's \
+                 diode class names it {} and {}",
+                declaration.area.0, declaration.perimeter.0, named.area, named.perimeter
+            )));
+        }
         let junction = (
             in_nanometres(area, 2, pm)?,
             in_nanometres(perimeter, 1, pm)?,
         );
-        recorded.insert((given[2].clone(), corner), (junction, terminals(line)));
+        let printed = printed_junction(area, perimeter, es, declaration)?;
+        recorded.insert(
+            (cell.to_string(), corner),
+            (junction, printed, terminals(line)),
+        );
     }
     for line in python_format::splitlines(res_ext) {
         let Some(given) = device(line) else {
@@ -803,44 +1002,48 @@ pub fn diode_junctions(
         };
         let corner = nm(&given[3], &given[4], um_per_unit)?;
         if let Some(found) = recorded.get_mut(&(given[2].clone(), corner)) {
-            found.1 = terminals(line);
+            found.2 = terminals(line);
         }
     }
     type Key = (String, Vec<String>);
-    // Each record's junction and corner.
-    type Found = ((i64, i64), (i64, i64));
+    // Each record's junction, what ext2spice prints of it, and its corner.
+    type Found = ((i64, i64), (String, String), (i64, i64));
     let mut devices: BTreeMap<Key, Vec<Found>> = BTreeMap::new();
-    for ((cell, corner), (junction, nodes)) in recorded {
+    for ((cell, corner), (junction, printed, nodes)) in recorded {
         devices
             .entry((cell, nodes))
             .or_default()
-            .push((junction, corner));
+            .push((junction, printed, corner));
     }
-    // Each card's name and its junction as its parameters print it, in nm²
-    // and nm, NaN where it gives none.
-    let mut cards: BTreeMap<Key, Vec<(String, f64, f64)>> = BTreeMap::new();
+    // A number as a card or Magic prints it, NaN where it is none.
+    let number = |text: &str| circuit_cards::number(text, 0).unwrap_or(f64::NAN);
+    // Each card's name and its junction as its parameters print it, the
+    // texts and their numbers.
+    type Printing = (String, (String, String), (f64, f64));
+    let mut cards: BTreeMap<Key, Vec<Printing>> = BTreeMap::new();
     for card in spice.cards() {
         let cell = Card::value(card)?;
-        let Some(printing) = cells.get(cell) else {
+        let Some(named) = cells.get(cell) else {
             continue;
         };
         let parameters = card.parameters();
-        // A parameter's number as the card prints it, the last of a name
-        // given twice; NaN where it gives none.
+        // A parameter as the card prints it, the last of a name given
+        // twice; empty where it gives none.
         let printed = |name: &str| {
             (parameters.iter().rev())
                 .find(|(known, _)| known.eq_ignore_ascii_case(name))
-                .and_then(|(_, value)| circuit_cards::number(value, 0).ok())
-                .unwrap_or(f64::NAN)
+                .map_or(String::new(), |(_, value)| value.to_string())
         };
+        let (area, perimeter) = (printed(&named.area), printed(&named.perimeter));
+        let numbers = (number(&area), number(&perimeter));
         let mut nodes: Vec<String> = (Card::nodes(card).iter())
             .map(|node| bare(node).to_string())
             .collect();
         nodes.sort();
         cards.entry((cell.to_string(), nodes)).or_default().push((
             Card::name(card)?.to_string(),
-            printed(&printing.area) / printing.area_factor * nm_per_unit_length.powi(2),
-            printed(&printing.perimeter) / printing.perimeter_factor * nm_per_unit_length,
+            (area, perimeter),
+            numbers,
         ));
     }
     let corners = |corners: &[(i64, i64)]| -> String {
@@ -856,63 +1059,80 @@ pub fn diode_junctions(
     let mut found = HashMap::new();
     for key in keys {
         let (cell, nodes) = (&key.0, key.1.join(", "));
-        let named = cards.remove(&key).unwrap_or_default();
-        // The records of each junction, by their corners.
+        let named = &cells[cell.as_str()];
+        let printing = cards.remove(&key).unwrap_or_default();
+        let records = devices.remove(&key).unwrap_or_default();
+        // The records of each junction, by their corners, and what
+        // ext2spice prints of each junction.
         let mut by_junction: BTreeMap<(i64, i64), Vec<(i64, i64)>> = BTreeMap::new();
-        for (junction, corner) in devices.remove(&key).unwrap_or_default() {
-            by_junction.entry(junction).or_default().push(corner);
+        let mut prints: BTreeMap<(i64, i64), (String, String)> = BTreeMap::new();
+        for (junction, printed, corner) in &records {
+            by_junction.entry(*junction).or_default().push(*corner);
+            prints.insert(*junction, printed.clone());
         }
+        let printed_as = |printed: &(String, String)| {
+            format!(
+                "{}={} {}={}",
+                named.area, printed.0, named.perimeter, printed.1
+            )
+        };
+        let recorded_as = |junction: &(i64, i64)| {
+            format!(
+                "{} nm² and {} nm at {}, printed {}",
+                junction.0,
+                junction.1,
+                corners(&by_junction[junction]),
+                printed_as(&prints[junction])
+            )
+        };
         // The cards that print each junction, each card one junction's.
         let mut takers: BTreeMap<(i64, i64), Vec<String>> = BTreeMap::new();
-        for (name, area, perimeter) in &named {
-            let alike: Vec<(i64, i64)> = (by_junction.keys())
-                .filter(|(exact_area, exact_perimeter)| {
-                    printed_as(*exact_area, *area) && printed_as(*exact_perimeter, *perimeter)
-                })
-                .copied()
-                .collect();
-            match alike.as_slice() {
+        for (name, texts, numbers) in &printing {
+            let alike = |numbers: &(f64, f64)| {
+                (prints.iter())
+                    .filter(|(_, printed)| {
+                        number(&printed.0) == numbers.0 && number(&printed.1) == numbers.1
+                    })
+                    .map(|(junction, _)| *junction)
+                    .collect::<Vec<(i64, i64)>>()
+            };
+            let junctions = alike(numbers);
+            match junctions.as_slice() {
                 [one] => takers.entry(*one).or_default().push(name.clone()),
                 [] => {
+                    let there = if by_junction.is_empty() {
+                        "it records none there".to_string()
+                    } else {
+                        let each: Vec<String> = by_junction.keys().map(recorded_as).collect();
+                        format!("its records there are {}", each.join("; "))
+                    };
                     return Err(refused(format!(
-                        "the diode card {name} of {cell} on {nodes} prints a junction of {area} \
-                         nm² and {perimeter} nm, which no record of Magic's .ext file of a device \
-                         of the cell on the nodes gives"
+                        "the diode card {name} of {cell} on {nodes} prints {}, which ext2spice \
+                         prints of no record of Magic's .ext file of a device of the cell on \
+                         the nodes: {there}",
+                        printed_as(texts)
                     )));
                 }
                 _ => {
-                    let tied: Vec<&str> = (named.iter())
-                        .filter(|(_, area, perimeter)| {
-                            alike.iter().any(|(exact_area, exact_perimeter)| {
-                                printed_as(*exact_area, *area)
-                                    && printed_as(*exact_perimeter, *perimeter)
-                            })
-                        })
+                    let tied: Vec<&str> = (printing.iter())
+                        .filter(|(_, _, other)| alike(other) == junctions)
                         .map(|(name, _, _)| name.as_str())
                         .collect();
-                    let records: Vec<String> = (alike.iter())
-                        .map(|junction| {
-                            format!(
-                                "{} nm² and {} nm at {}",
-                                junction.0,
-                                junction.1,
-                                corners(&by_junction[junction])
-                            )
-                        })
-                        .collect();
+                    let each: Vec<String> = junctions.iter().map(recorded_as).collect();
                     return Err(refused(format!(
                         "can't tell which junction is whose: the diode cards {} of {cell} on \
-                         {nodes} print alike the junctions of Magic's .ext file's records {}, \
-                         which differ by less than the six digits that a card prints",
+                         {nodes} print {}, which ext2spice prints alike of the junctions of \
+                         Magic's .ext file's records {}",
                         tied.join(", "),
-                        records.join("; ")
+                        printed_as(texts),
+                        each.join("; ")
                     )));
                 }
             }
         }
         // Each record taken by one card, and each card by one record.
-        for (junction, at) in by_junction {
-            let mut names = takers.remove(&junction).unwrap_or_default();
+        for (junction, at) in &by_junction {
+            let mut names = takers.remove(junction).unwrap_or_default();
             if names.len() < at.len() {
                 return Err(refused(format!(
                     "Magic's .ext file records {} diodes of {cell} on {nodes} of {} nm² and {} \
@@ -920,7 +1140,7 @@ pub fn diode_junctions(
                     at.len(),
                     junction.0,
                     junction.1,
-                    corners(&at),
+                    corners(at),
                     names.len()
                 )));
             }
@@ -933,12 +1153,12 @@ pub fn diode_junctions(
                     junction.0,
                     junction.1,
                     at.len(),
-                    corners(&at)
+                    corners(at)
                 )));
             }
             // Cards of one junction are alike, whichever record each is.
             for name in names {
-                found.insert(name, junction);
+                found.insert(name, *junction);
             }
         }
     }
