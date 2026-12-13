@@ -7247,12 +7247,13 @@ a type's probes by their own; the look's check leaves an extracted block's flat
 node, `DUT/XX1.mid`, of a query of another netlist to the tables, as it did
 before step 5, and the capture's reader reads it of a binding of its name, a
 probe's or a look's save's among them (`Labels::inside`), or else refuses it,
-naming the nested path to write, `DUT/X1/mid`, where that path is a net whose
-vector the stored capture holds, as the tables read it, of a binding alone of an
-operating point that wasn't found, whose values are NaN, and the schematic names
-no terminal or pin by, of the first split of its instances' cards from its net
-that is (look.rs, `nested_spellings` and `capture_hint`; bias.rs), and naming
-none otherwise, as of Y1's net `M0.d` beside its device M0, whose nested path,
+naming the nested path to write, `DUT/X1/mid`, the first split of its instances'
+cards from its net that is a net of the schematic, no terminal or pin, that the
+capture binds and, where the capture's plot is stored, whose vector the plot
+holds, as the tables read it, or of the binding alone where no plot is, as of an
+operating point that wasn't found, whose nested path reads the placeholder's NaN
+(look.rs, `nested_spellings` and `capture_hint`; bias.rs), and naming none
+otherwise, as of Y1's net `M0.d` beside its device M0, whose nested path,
 `DUT/X1/Y1/M0.d`, is M0's drain, which the bias point refuses. The check of the
 pool's first round holds a term that the schematic names a terminal or a pin by
 among each simulation's readings alone, and any other among its probes, saves

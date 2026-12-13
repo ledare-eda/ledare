@@ -1064,11 +1064,15 @@ look(
   no probe here, where the decisions' plots refuse it. It names each net inside
   the block by its path in the schematic, after layout too, `v("DUT/X1/mid")`.
   An extracted netlist's flat node, `v("DUT/XX1.mid")`, is read only where a
-  binding names it so, as a type's probe or a look's save of it, and is
-  otherwise refused when the tables are written, naming the path to write where
-  that path is a net whose vector the capture holds and not a terminal's or a
-  pin's. A term of the schematic that the capture doesn't hold is refused when
-  the tables are written, by its name; `<name>_check` can't prove it.
+  binding names it so, as a type's probe or a look's save of it. Otherwise it is
+  refused when the tables are written. The refusal names the nested path to
+  write, `DUT/X1/mid`, where that path is a net of the schematic, not a terminal
+  or a pin, that the capture binds. Where the capture's plot is stored, the plot
+  must also hold that net's vector. Where none is, as where the operating point
+  wasn't found, the binding alone is enough, and the nested path then reads the
+  placeholder's NaN. A term of the schematic that the capture doesn't hold is
+  refused when the tables are written, by its name; `<name>_check` can't prove
+  it.
 - **It holds no terminal's or pin's voltage**, `v("DUT/M1.g")`: its nets are
   each at its named node, and no unit's or pin's, so `<name>_check` refuses one,
   saying to read the net that it is on by its name, or the query's analyses. An
