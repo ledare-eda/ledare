@@ -102,7 +102,7 @@ fn a_path_inside_the_block_is_walked_on_its_schematic() {
     ];
     let strict = |_: &Inside| false;
     assert_eq!(
-        messages(walked(&found, &schematic, &pdk(), &strict).faults),
+        messages(walked(&found, &schematic, &pdk(), &strict, &strict).faults),
         Vec::<String>::new()
     );
     let refused = [
@@ -118,7 +118,7 @@ fn a_path_inside_the_block_is_walked_on_its_schematic() {
         inside("i", "X9/M1.d"),
     ];
     assert_eq!(
-        messages(walked(&refused, &schematic, &pdk(), &strict).faults),
+        messages(walked(&refused, &schematic, &pdk(), &strict, &strict).faults),
         [
             "v(\"DUT/tail\") names nothing of the block's schematic: probe 'DUT/tail': stage has no instance 'tail' or net 'tail'",
             "v(\"DUT/X1/zz\") names nothing of the block's schematic: probe 'DUT/X1/zz': inner has no instance 'zz' or net 'zz'",
@@ -152,7 +152,7 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
         inside("v", "M1.b"),
         inside("i", "M9.d"),
     ];
-    let walk = walked(&found, &schematic, &pdk(), &elsewhere);
+    let walk = walked(&found, &schematic, &pdk(), &elsewhere, &|_| false);
     assert_eq!(
         messages(walk.faults),
         [
@@ -167,6 +167,41 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
             "v(\"DUT/X1/n1.t3\") of query q isn't of the block's schematic, and is left to the look's tables, which read the netlist that its pool simulates: probe 'DUT/X1/n1.t3': inner has no instance 'n1.t3' or net 'n1.t3'",
         ]
     );
+}
+
+/// Of a query of the bias point, whose capture holds the block's nets by
+/// their paths in its schematic, after layout too, a path that the schematic
+/// lacks is refused, never left to the tables: an extracted block's flat
+/// node whose nested path the schematic names, `XX1.n1` of X1's `n1`, with
+/// that path to write, and a piece of a wire, of no nested path, in the
+/// walk's words alone; the nested path itself is walked. Of a query of
+/// another netlist that isn't of the bias point, the flat node is left to
+/// the tables, which read it of that netlist.
+#[test]
+fn a_flat_extracted_node_of_the_bias_point_is_refused_with_its_nested_path() {
+    let schematic = schematic();
+    let found = [
+        inside("v", "XX1.n1"),
+        inside("v", "X1/n1"),
+        inside("v", "y.t1"),
+    ];
+    let walk = walked(&found, &schematic, &pdk(), &|_| false, &|_| true);
+    let reading = "a voltage is read at a device's terminal or an instance's pin by its path, the instances that hold the part, joined by a slash, and the part's name and the pin's, joined by a dot, as DUT/M1.g or DUT/X1.out";
+    assert_eq!(
+        messages(walk.faults),
+        [
+            format!(
+                "v(\"DUT/XX1.n1\") names nothing of the block's schematic: reading 'DUT/XX1.n1': stage has no device or instance 'XX1'; {reading}; a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/n1: write v(\"DUT/X1/n1\")"
+            ),
+            format!(
+                "v(\"DUT/y.t1\") names nothing of the block's schematic: reading 'DUT/y.t1': stage has no device or instance 'y'; {reading}"
+            ),
+        ]
+    );
+    assert!(walk.left.is_empty());
+    let left = walked(&found[..1], &schematic, &pdk(), &|_| true, &|_| false);
+    assert!(left.faults.is_empty());
+    assert_eq!(left.left.len(), 1);
 }
 
 /// An activity's tables refuse what its check refuses of its paths, whatever

@@ -428,7 +428,9 @@ look(
   cards finds, or a flat net such as `DUT/XX1.mid`, of a pin's form that the
   schematic names no terminal or pin by. `<name>_check` can't walk it on the
   schematic and names it as left to the tables; one that the extracted netlist
-  lacks fails the build of the look's pool, which the tables build.
+  lacks fails the build of the look's pool, which the tables build. A query of
+  the bias point names the block's nets by their paths in the schematic alone
+  ([The bias point](#the-bias-point)).
 
 - **A device's terminal's or an instance's pin's voltage**, `v("DUT/M1.g")`, is
   read where it is named, not saved: each of the query's calls' simulations
@@ -785,8 +787,9 @@ A column is an expression over the vectors of one plot, evaluated row by row: a
   after it. After layout, a pin's form that the schematic names no terminal or
   pin by is the extracted block's node of that name, `v("DUT/XX1.mid")`
   ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)),
-  which a query of the bias point looks up among the capture's nets. A
-  terminal's current, `i("DUT/M1.d")`, is a column of a query that simulates
+  which a query of the bias point refuses, naming the schematic's path to write,
+  `v("DUT/X1/mid")` ([The bias point](#the-bias-point)). A terminal's current,
+  `i("DUT/M1.d")`, is a column of a query that simulates
   ([A device's terminal current](#a-devices-terminal-current)) and of an
   activity's query ([A query of an activity](#a-query-of-an-activity)), never of
   a test's, whose pool meters nothing.
@@ -1058,9 +1061,13 @@ look(
   sources, and every net inside the block that the deck could name, before
   layout each but those whose path is too long for ngspice, after layout the
   schematic's nets that the extraction kept a node of. So `v("DUT/tail")` needs
-  no probe here, where the decisions' plots refuse it. A term that the capture
-  doesn't hold is refused when the tables are written, by its name;
-  `<name>_check` can't prove it.
+  no probe here, where the decisions' plots refuse it. It names each net inside
+  the block by its path in the schematic, after layout too: `v("DUT/X1/mid")`,
+  never the extracted netlist's flat node `v("DUT/XX1.mid")` or a piece of a
+  wire, which `<name>_check` refuses, naming the path to write where the
+  schematic has one. A term of the schematic that the capture doesn't hold is
+  refused when the tables are written, by its name; `<name>_check` can't prove
+  it.
 - **It holds no terminal's or pin's voltage**, `v("DUT/M1.g")`: its nets are
   each at its named node, and no unit's or pin's, so `<name>_check` refuses one,
   saying to read the net that it is on by its name, or the query's analyses. An

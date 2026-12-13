@@ -69,6 +69,7 @@ rust_library(
         "//ledare/sim:result_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:reading",
+        "//ledare/sim/compile:vectors",
         "//ledare/sim/names",
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:table",

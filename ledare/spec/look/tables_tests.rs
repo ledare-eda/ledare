@@ -639,10 +639,18 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
     let times = [0.0, 1e-9];
     let point = |value: f64| vec![value];
     let (out, tail, vdd) = (point(0.9), point(0.3), point(-1e-3));
+    // X1's `mid`, a net inside a placed block, as an extracted block's flat
+    // node, `XX1.mid`, which the compile program binds by its nested path.
+    let mid = point(0.45);
     let capture = if solved {
         Plot::real(
             "op",
-            &[("v(out)", &out), ("v(DUT/tail)", &tail), ("i(VDD)", &vdd)],
+            &[
+                ("v(out)", &out),
+                ("v(DUT/tail)", &tail),
+                ("v(DUT/XX1.mid)", &mid),
+                ("i(VDD)", &vdd),
+            ],
         )
     } else {
         Plot::real("op", &[("no_operating_point", &point(1.0))])
@@ -688,6 +696,7 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
         part_nets: vec![
             bound(&["DUT", "tail"], &["DUT", "tail"]),
             bound(&["DUT", "far"], &["DUT", "far"]),
+            bound(&["DUT", "X1", "mid"], &["DUT", "XX1.mid"]),
         ],
         sources: vec![bound(&["VDD"], &["VDD"])],
         parts: vec![
@@ -714,6 +723,17 @@ fn capture_of(
     solved: bool,
     columns: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
+    capture_classified(name, solved, columns, &spec_format::pin_form)
+}
+
+/// `capture_of`, a terminal's or a pin's path told from a net's by `pins`,
+/// as the block's schematic tells it.
+fn capture_classified(
+    name: &str,
+    solved: bool,
+    columns: &[&str],
+    pins: &dyn Fn(&str) -> bool,
+) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
     let (stored, root) = captured(name, solved);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
@@ -729,7 +749,7 @@ fn capture_of(
         columns: &columns,
         context: &Plain,
         window: seconds(0.0, 1.0),
-        pins: &spec_format::pin_form,
+        pins,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -758,6 +778,27 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
             (vector.name.clone(), vector.unit.clone(), value)
         })
         .collect()
+}
+
+/// Of an extracted block, the capture holds a net inside a placed block by
+/// its nested path, as the compile program binds it (bindings.rs,
+/// `part_nets`): `v("DUT/X1/mid")` is read, and the flat node
+/// `v("DUT/XX1.mid")` is refused, naming the nested path to write, in the
+/// words of the look's check (`capture_hint`).
+#[test]
+fn a_bias_points_net_inside_a_placed_block_is_read_by_its_nested_path_alone() {
+    // The block's schematic names no terminal or pin by either path.
+    let nets = |_: &str| false;
+    let (_, _, directory) =
+        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets).unwrap();
+    assert_eq!(
+        values_of(&directory, "0.arrow"),
+        [("v(DUT/X1/mid)".to_string(), "V".to_string(), 0.45)]
+    );
+    assert_eq!(
+        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets).unwrap_err(),
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(\"DUT/X1/mid\")"
+    );
 }
 
 #[test]

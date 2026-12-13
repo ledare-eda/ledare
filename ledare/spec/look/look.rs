@@ -271,7 +271,10 @@ pub fn activities_walked(
         })
         .cloned()
         .collect();
-    walked(&activities, schematic, pdk, &|_| false).faults
+    let captured = |found: &Inside| {
+        (look.queries.iter()).any(|asked| asked.name == found.query && asked.keep_bias_point)
+    };
+    walked(&activities, schematic, pdk, &|_| false, &captured).faults
 }
 
 /// The PDK of `loaded`'s block under test.
@@ -327,15 +330,21 @@ pub fn check(
     let pins = pins_of(Some(schematic));
     // A query whose pool reads another netlist than the schematic, of a
     // test or one that simulates, after layout or of a block whose
-    // children's forms its pool splices in; never an activity's.
+    // children's forms its pool splices in; never an activity's, nor a
+    // query of the bias point, whose capture holds the block's nets by their
+    // paths in its schematic alone (`captured`).
+    let captured = |found: &Inside| {
+        (read.queries.iter()).any(|asked| asked.name == found.query && asked.keep_bias_point)
+    };
     let elsewhere = |found: &Inside| {
         (sources.postlayout || spliced)
+            && !captured(found)
             && read.queries.iter().any(|asked| {
                 asked.name == found.query
                     && !matches!(asked.source, Some(query::Source::Activity(_)))
             })
     };
-    let walk = walked(&found.inside, schematic, pdk, &elsewhere);
+    let walk = walked(&found.inside, schematic, pdk, &elsewhere, &captured);
     faults.extend(walk.faults);
     // Each query's to the first round of the pool that it reads. The
     // formulas of values, which a window and a column read.
@@ -1147,12 +1156,16 @@ pub struct Walked {
 /// form that it names no terminal or pin by, an extracted block's node of
 /// that name, of a query whose pool reads another netlist, which `elsewhere`
 /// says, is left to the look's tables, which read that netlist; any other
-/// that it lacks is refused.
+/// that it lacks is refused, and of a query of the bias point, which
+/// `captured` says, whose capture holds the block's nets by their paths in
+/// the schematic, an extracted block's flat node is refused naming its
+/// nested path where the schematic names one (`nested_spellings`).
 pub fn walked(
     inside: &[Inside],
     schematic: &Package,
     pdk: &Pdk,
     elsewhere: &dyn Fn(&Inside) -> bool,
+    captured: &dyn Fn(&Inside) -> bool,
 ) -> Walked {
     let mut found_walked = Walked::default();
     for found in inside {
@@ -1195,17 +1208,74 @@ pub fn walked(
                 ),
             ));
         } else {
+            // Of a query of the bias point, an extracted block's flat node
+            // whose nested path the schematic names, which its capture holds
+            // by that path.
+            let nested = (found.word == VOLTAGE && captured(found))
+                .then(|| {
+                    let placed = placed(schematic, &found.element);
+                    nested_spellings(&format!("{}/{}", found.element, found.path))
+                        .into_iter()
+                        .find(|nested| sim_names::probed(&placed, &nested.join("/")).is_ok())
+                })
+                .flatten();
             found_walked.faults.push((
                 found.at,
                 format!(
-                    "{} names nothing of the block's schematic: {}",
+                    "{} names nothing of the block's schematic: {}{}",
                     found.term,
-                    unread.unwrap_or(why)
+                    unread.unwrap_or(why),
+                    nested.map_or(String::new(), |nested| format!(
+                        "; {}",
+                        capture_hint(&nested)
+                    ))
                 ),
             ));
         }
     }
     found_walked
+}
+
+/// The nested spellings of `path`, a path inside the block whose leaf is an
+/// extracted block's flat node, `DUT/XX1.mid`: its leaf read as instances'
+/// cards, each `X` and an instance's name, then a net, joined by the deck's
+/// hierarchy, as an extracted netlist names a node of a net inside a placed
+/// block, `["DUT", "X1", "mid"]`, the path by which the compile program binds
+/// a captured net (bindings.rs, `part_nets`). Each split of the cards from the
+/// net, as a net's name may hold a dot, the most instances first; none of a
+/// leaf of no instance's card.
+pub(crate) fn nested_spellings(path: &str) -> Vec<Vec<String>> {
+    let Some((instances, leaf)) = path.rsplit_once('/') else {
+        return Vec::new();
+    };
+    let pieces: Vec<&str> = leaf.split(sim_vectors::HIERARCHY).collect();
+    let mut found = Vec::new();
+    for cards in (1..pieces.len()).rev() {
+        let names: Option<Vec<&str>> = (pieces[..cards].iter())
+            .map(|card| {
+                card.strip_prefix(sim_vectors::INSTANCE_CARD)
+                    .filter(|name| !name.is_empty())
+            })
+            .collect();
+        let Some(names) = names else {
+            continue;
+        };
+        let mut nested: Vec<String> = instances.split('/').map(str::to_string).collect();
+        nested.extend(names.into_iter().map(str::to_string));
+        nested.push(pieces[cards..].join(&sim_vectors::HIERARCHY.to_string()));
+        found.push(nested);
+    }
+    found
+}
+
+/// Why a query of the bias point reads a net by `nested`, its path in the
+/// block's schematic, and not by an extracted block's flat node: the words
+/// that the look's check and its tables both give.
+pub(crate) fn capture_hint(nested: &[String]) -> String {
+    let path = nested.join("/");
+    format!(
+        "a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as {path}: write v(\"{path}\")"
+    )
 }
 
 /// `schematic`, a block's, placed as `element` in a testbench of it alone,

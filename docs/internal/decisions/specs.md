@@ -7233,18 +7233,26 @@ query walk its paths so too, strictly, as its pool simulates the schematic's
 circuit, so that they refuse what the check refuses whatever the stored entry
 publishes (look.rs, `activities_walked`). Which path names a device's terminal
 or an instance's pin the look's program tells by the block's schematic
-(`sim_compile_reading::names_pin_inside`, look.rs `pin_of`), and the runner's
-`check` alike, the format's check, which has no schematic, by the form alone
-(`spec_format::pin_form`); of the schematic's, the format's check refuses one of
-a query of a test's bias point or the look's own, whose capture holds the
-block's nets, each at its named node, and no unit's or pin's, saying to read the
-net by its name or the query's analyses (`check_look_with`, look_check.rs), and
-the capture's reader refuses it too (bias.rs), where an extracted block's node
-of a pin's form that the schematic names nothing by, `DUT/XX1.mid`, is a net
-that the capture holds. The check of the pool's first round holds a term that
-the schematic names a terminal or a pin by among each simulation's readings
-alone, and any other among its probes, saves and readings, listing its readings
-beside its probes where it reads none (round.rs); the tables read the one by its
+(`sim_compile_reading::PinsInside::names`, look.rs `pins_of`), and the runner's
+look check (`lowered_look`) alike, the format's check, which has no schematic,
+by the form alone (`spec_format::pin_form`); of the schematic's, the format's
+check refuses one of a query of a test's bias point or the look's own, whose
+capture holds the block's nets, each at its named node, and no unit's or pin's,
+saying to read the net by its name or the query's analyses (`check_look_with`,
+look_check.rs), and the capture's reader refuses it too (bias.rs). A query of
+the bias point reads its capture, which holds the block's nets by their paths in
+its schematic, after layout too, as the compile program binds an extracted
+block's nets (bindings.rs, `part_nets`, the node `XX1.mid` as `DUT/X1/mid`), so
+the look's check walks each of its paths strictly, leaving none to the tables
+after layout; an extracted block's flat node, `DUT/XX1.mid`, which the capture
+never held, before step 5 or after, is refused, naming the nested path to write,
+`DUT/X1/mid`, of the first split of its instances' cards from its net that the
+schematic names (look.rs, `nested_spellings` and `capture_hint`), and the
+capture's reader refuses it in the same words where the capture holds the nested
+path (bias.rs). The check of the pool's first round holds a term that the
+schematic names a terminal or a pin by among each simulation's readings alone,
+and any other among its probes, saves and readings, listing its readings beside
+its probes where it reads none (round.rs); the tables read the one by its
 reading's binding alone (`stages::Labels::reading`), never a probe's or a save's
 of a net that the circuit names so, as a net named `M1.d` beside M1's drain is,
 and read it as the framework's `Result.v` does, each node's rows times its
@@ -7278,11 +7286,15 @@ after layout names by its name there, would be refused); the bias point read at
 a terminal (its capture holds the block's nets at their named nodes, and no
 unit's or pin's node); a pin's form told by its syntax alone in the tables and
 the round's check (a net named `M1.d` beside M1's drain, which a type probes or
-a look saves, would answer a query of the drain with the net's vector, and an
-extracted node of a pin's form, `DUT/XX1.mid`, be refused of the bias point); an
+a look saves, would answer a query of the drain with the net's vector); an
 activity's tables trusting what the stored entry publishes (an activity's query
 of a body or a port's path, which `<name>_check` refuses, would read whatever
-the entry gives where the tables are built without the check).
+the entry gives where the tables are built without the check); a bias point's
+flat extracted node read by the capture's binding of its nested path (it never
+read so, and one spelling of a net of the capture, its schematic path, keeps the
+check and the tables to the same words, where a query that simulates reads the
+extracted netlist's own nodes, wire pieces among them, which only the flat
+spelling names).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,

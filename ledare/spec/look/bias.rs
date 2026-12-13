@@ -150,8 +150,25 @@ impl Reading<'_> {
             }
             (VOLTAGE, true) => {
                 let name: Vec<String> = term.name.split('/').map(str::to_string).collect();
-                join.net_label(&name)
-                    .or_else(|| labels.probe(&term.name).ok())
+                let found = join
+                    .net_label(&name)
+                    .or_else(|| labels.probe(&term.name).ok());
+                // An extracted block's flat node, `DUT/XX1.mid`, which the
+                // capture holds by its nested path, as the look's check
+                // refuses it.
+                if found.is_none()
+                    && let Some(nested) = crate::nested_spellings(&term.name)
+                        .into_iter()
+                        .find(|nested| join.net_label(nested).is_some())
+                {
+                    return Err(format!(
+                        "{}'s capture holds no {}: {}",
+                        self.named(),
+                        term.column(),
+                        crate::capture_hint(&nested)
+                    ));
+                }
+                found
             }
             (CURRENT, false) => join.source_label(&term.name),
             _ => {
