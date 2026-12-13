@@ -51,14 +51,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use buffa::MessageField;
 use circuit_rust_proto::ledare::cards::card;
 use circuit_rust_proto::ledare::{
-    Connection, Device, Module, Package, Polarity, SourceValue, VoltageSource, device, module,
+    Connection, Device, Module, Package, SourceValue, VoltageSource, device, module,
 };
 use ledare_literals::quoted;
 use sim_compile_reading::{Occurrence, Unit};
 use sim_compile_terminal::MeteredKind;
 
 use crate::adapt::{ExtractedFixture, base_of, break_port, copied_with, moved, path_netlist};
-use crate::gradient::{self, Gradient, Parameter};
+use crate::gradient::{Gradient, Parameter};
 use crate::spice_writer;
 
 /// A node of the fixture as it is written that a meter carries up to the
@@ -333,17 +333,22 @@ fn reached<'a>(package: &'a Package, inside: &[String]) -> Result<&'a Module, St
 }
 
 /// Refuses a meter of a MOSFET's gate, of `terminals` of `fixture`, that
-/// `gradient`, a gradient of the threshold of the MOSFET's polarity, shifts.
-/// The deck writes each of the MOSFET's fingers' gates through a source of
-/// the threshold's shift (writer/gradient.rs, `shifted`), between the node
-/// that the meter moves the gate onto and the finger's pin, so a reading of
-/// the gate, which the compile program binds at the meter's node, and the
-/// node that the deck's card of a finger joins at its gate, which the pool
-/// gate holds it to, would part. No look plans a gradient, so the
-/// combination is refused rather than followed (decisions/netlists_and_simulation.md,
-/// the reading's known limits). A MOSFET's polarity is its schematic
-/// device's, before layout the testbench's and after it the extracted
-/// block's source schematic's.
+/// `gradient`, a gradient of a threshold, shifts. The deck writes each
+/// finger that the gradient shifts through a source of the threshold's shift
+/// at its gate (writer/gradient.rs, `shifted`), between the node that the
+/// meter moves the gate onto and the finger's pin, so a reading of the gate,
+/// which the compile program binds at the meter's node, and the node that
+/// the deck's card of a finger joins at its gate, which the pool gate holds
+/// it to, would part. No look plans a gradient, so the combination is
+/// refused rather than followed (decisions/netlists_and_simulation.md, the
+/// reading's known limits). A device is shifted as the writer shifts it: by
+/// the places of its fingers that its module carries (`fixture.places`),
+/// each of the gradient's polarity (spice_writer.rs, `shifted_with_names`),
+/// before layout the module that holds the schematic device and the
+/// device's name, after layout the extracted block's module of cards and
+/// the schematic device's path inside the block (`Place.device`). A MOSFET
+/// of a module of no places, as a bench's helper, is written unshifted, so
+/// its gate's meter is no reason to refuse.
 ///
 /// # Errors
 ///
@@ -362,53 +367,29 @@ pub fn gradient_refused(
         if found.kind != MeteredKind::Mosfet || found.terminal != "g" {
             continue;
         }
-        // The module that holds the schematic device, and its name.
-        let (package, inside, name) = match &found.extracted {
+        // The module whose places the writer shifts the device's fingers
+        // by, and the device as its places name it.
+        let (module, device) = match &found.extracted {
             None => (
-                &fixture.testbench,
-                found.inside.clone(),
-                found.device.clone(),
+                reached(&fixture.testbench, &found.inside)?.name.as_str(),
+                found.device.as_str(),
             ),
-            Some(extracted) => {
-                let schematic = fixture.schematics.get(&extracted.module).ok_or_else(|| {
-                    format!(
-                        "terminal {}: {} has no schematic",
-                        quoted(path),
-                        extracted.module
-                    )
-                })?;
-                let mut parts: Vec<String> =
-                    extracted.device.split('/').map(str::to_string).collect();
-                let name = parts.pop().unwrap_or_default();
-                (schematic, parts, name)
-            }
+            Some(extracted) => (extracted.module.as_str(), extracted.device.as_str()),
         };
-        let module = reached(package, &inside)?;
-        let polarity = match &module.body {
-            Some(module::Body::Netlist(netlist)) => netlist
-                .devices
-                .iter()
-                .find(|device| device.name == name)
-                .and_then(|device| match &device.kind {
-                    Some(device::Kind::Mosfet(mosfet)) => mosfet.polarity.as_known(),
-                    _ => None,
-                }),
-            _ => None,
-        };
-        let (shifted, word) = match polarity {
-            Some(Polarity::NMOS) => (gradient.polarity == gradient::Polarity::Nmos, "NMOS"),
-            Some(Polarity::PMOS) => (gradient.polarity == gradient::Polarity::Pmos, "PMOS"),
-            Some(Polarity::POLARITY_UNSPECIFIED) | None => (false, ""),
-        };
+        let shifted = (fixture.places.iter())
+            .filter(|(name, _)| name == module)
+            .flat_map(|(_, own)| own)
+            .any(|place| place.device == device && place.polarity == gradient.polarity);
         if shifted {
             return Err(format!(
                 "terminal {}: a look meters the gate of {}, which the condition's gradient of \
-                 the {word} threshold shifts through a source at each finger's gate, between \
+                 the {} threshold shifts through a source at each finger's gate, between \
                  the meter's node and the finger's pin, where a reading of the gate and the \
                  node at the finger's gate would part; a look meters no gate that a threshold \
                  gradient shifts",
                 quoted(path),
-                quoted(&found.device)
+                quoted(&found.device),
+                gradient.polarity.upper()
             ));
         }
     }

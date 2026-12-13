@@ -3822,20 +3822,33 @@ fn a_meters_refusal_is_reported_before_a_readings() {
     );
 }
 
-/// A simulation that meters an NMOS's gate under a gradient of the NMOS
-/// threshold is refused by `compile_simulation`, naming the terminal and the
-/// device (meters.rs, `gradient_refused`), as `compile_stage` refuses it.
+/// Of a placed block under test beside a bench's helper of no places, as
+/// the review's reproduction has them: a meter of the block's NMOS gate under
+/// a gradient of the NMOS threshold is refused by `compile_simulation`,
+/// naming the terminal and the device (meters.rs, `gradient_refused`), as
+/// `compile_stage` refuses it, since the writer shifts each of its fingers by
+/// its place; and a meter of the helper's NMOS gate is accepted, as the
+/// writer writes the helper unshifted, its gate's card on the meter's node
+/// and no source of a shift at it, the block's finger's alone shifted.
 #[test]
 fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
     let gf = load_pdk("GF180MCUD_PDK");
     let devices = load_cd("GF180MCUD_CELL_DEVICES");
     let mut fixture = amplified(&gf);
-    for module in &mut fixture
-        .testbench
-        .as_option_mut()
-        .expect("a testbench")
-        .modules
-    {
+    let testbench = fixture.testbench.as_option_mut().expect("a testbench");
+    // The helper, the block's module copied under a name of its own, which
+    // carries no places, beside the block on the bench's nets.
+    let mut helper = testbench.modules[0].clone();
+    helper.name = "help_000000000000".to_string();
+    testbench.modules.push(helper);
+    let Some(module::Body::Netlist(bench)) = &mut testbench.modules[1].body else {
+        panic!("the bench's netlist");
+    };
+    let mut help = bench.instances[0].clone();
+    help.name = "HELP".to_string();
+    help.module = "help_000000000000".to_string();
+    bench.instances.push(help);
+    for module in &mut testbench.modules {
         if let Some(module::Body::Netlist(netlist)) = &mut module.body {
             for device in &mut netlist.devices {
                 if let Some(device::Kind::Mosfet(mosfet)) = &mut device.kind {
@@ -3844,13 +3857,28 @@ fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
             }
         }
     }
+    // The block's one finger placed, as its layout generator places it.
+    fixture.annotated = vec![compile::Annotated {
+        module: "amp_000000000000".to_string(),
+        places: MessageField::some(compile::Places {
+            places: vec![compile::Place {
+                device: "M1".to_string(),
+                polarity: "nmos".to_string(),
+                x: MessageField::some(qty(1e5, "nm")),
+                y: MessageField::some(qty(0.0, "nm")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
     let fixture = extract_fixture(&fixture).unwrap();
-    let simulation = Simulation {
+    let simulation = |gate: &str| Simulation {
         analyses: vec![Analysis::Op],
         probes: Vec::new(),
         saves: Vec::new(),
-        meters: vec!["DUT/M1.g".to_string()],
-        readings: vec!["DUT/M1.g".to_string()],
+        meters: vec![gate.to_string()],
+        readings: vec![gate.to_string()],
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3871,20 +3899,38 @@ fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
     };
-    let refused = compile_simulation(
-        &fixture,
-        &condition,
-        &simulation,
-        &gf,
-        None,
-        Some(&devices),
-        &mut SpiceCache::new(),
-    )
-    .unwrap_err();
+    let compiled = |gate: &str| {
+        compile_simulation(
+            &fixture,
+            &condition,
+            &simulation(gate),
+            &gf,
+            Some(readback::Source::Shown),
+            Some(&devices),
+            &mut SpiceCache::new(),
+        )
+    };
+    let refused = compiled("DUT/M1.g").unwrap_err();
     assert!(
-        refused.starts_with("terminal 'DUT/M1.g': a look meters the gate of 'M1'"),
+        refused.starts_with("terminal 'DUT/M1.g': a look meters the gate of 'M1'")
+            && refused.contains("gradient of the NMOS threshold"),
         "{refused}"
     );
+    let deck = compiled("HELP/M1.g")
+        .expect("the helper's meter")
+        .request
+        .deck;
+    // The block's finger's gate through its shift's source, and no other:
+    // the helper's card on the meter's node itself.
+    let shifts: Vec<&str> = (deck.lines())
+        .filter(|line| line.contains("_gradient "))
+        .collect();
+    assert_eq!(
+        shifts,
+        ["VXM1_f0_gradient inp XM1_f0_gradient_gate DC 0.001"],
+        "{deck}"
+    );
+    assert!(deck.contains("\nXM1 out M1_g vss vss "), "{deck}");
 }
 
 /// A simulation that breaks a loop runs its AC analysis twice in its deck,

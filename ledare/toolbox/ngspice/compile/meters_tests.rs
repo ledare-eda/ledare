@@ -14,8 +14,8 @@ use compile_rust_proto::ledare::sim as compile;
 use super::{Lifted, metered};
 use crate::adapt::extract_fixture;
 use crate::adapt_tests::{
-    amplifier_bench, card_nets, connection, device_of, extracted_bench, instance_in, module_of,
-    netlist_of, place_proto, qty,
+    amplifier_bench, card_nets, connection, device_of, extracted_bench, instance_in, instance_of,
+    module_of, netlist_of, place_proto, qty,
 };
 use crate::gradient::{Gradient, Parameter, Polarity as GradientPolarity};
 
@@ -505,10 +505,12 @@ fn nmos(package: &mut Package, module: &str, name: &str) {
 }
 
 /// A meter of an NMOS's gate under a gradient of the NMOS threshold is
-/// refused, before layout and after: the deck would write each finger's
-/// gate through a source of the shift, between the meter's node and the
-/// finger's pin. A gradient of the PMOS threshold or of the current factor,
-/// none, and a meter of the NMOS's drain are no reason to refuse.
+/// refused, before layout and after, where its module places its fingers:
+/// the deck would write each finger's gate through a source of the shift,
+/// between the meter's node and the finger's pin. A gradient of the PMOS
+/// threshold or of the current factor, none, a meter of the NMOS's drain,
+/// and a meter of the gate of a bench's helper's NMOS, whose module places
+/// none, which the writer writes unshifted, are no reason to refuse.
 #[test]
 fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
     let gradient =
@@ -525,7 +527,8 @@ fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
         "amp_0123456789ab",
         "M1",
     );
-    for bench in [before, after] {
+    for mut bench in [before, after] {
+        helped(bench.testbench.as_option_mut().unwrap());
         let found = extract_fixture(&bench).expect("the fixture");
         let gate = ["DUT/M1.g".to_string()];
         let refused = super::gradient_refused(
@@ -549,13 +552,40 @@ fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
                 Ok(())
             );
         }
-        assert_eq!(
-            super::gradient_refused(
-                &found,
-                &["DUT/M1.d".to_string()],
-                Some(&gradient(Parameter::Threshold, GradientPolarity::Nmos)),
-            ),
-            Ok(())
-        );
+        for path in ["DUT/M1.d", "HELP/M3.g"] {
+            assert_eq!(
+                super::gradient_refused(
+                    &found,
+                    &[path.to_string()],
+                    Some(&gradient(Parameter::Threshold, GradientPolarity::Nmos)),
+                ),
+                Ok(()),
+                "{path}"
+            );
+        }
     }
+}
+
+/// `package`, a testbench, with a helper beside its block under test: an
+/// instance `HELP` of a module of its own, a copy of the stage's, of an NMOS
+/// `M3`, which no annotation places.
+fn helped(package: &mut Package) {
+    let mut helper = (package.modules.iter())
+        .find(|found| found.name == "stage_0123456789ab")
+        .expect("the stage")
+        .clone();
+    helper.name = "help_0123456789ab".to_string();
+    package.modules.push(helper);
+    nmos(package, "help_0123456789ab", "M3");
+    let bench = (package.modules.iter_mut())
+        .find(|found| found.name == "bench_0123456789ab")
+        .expect("the bench");
+    let Some(module::Body::Netlist(netlist)) = &mut bench.body else {
+        panic!("a netlist");
+    };
+    netlist.instances.push(instance_of(
+        "HELP",
+        "help_0123456789ab",
+        &[("a", "inp"), ("vss", "vss")],
+    ));
 }

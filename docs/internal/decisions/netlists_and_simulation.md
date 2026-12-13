@@ -916,18 +916,24 @@ names read what they read.
   meter's node, and the node at the finger's gate, which the pool gate holds a
   metered gate to, would part; both entry points refuse it, naming the terminal
   and the device (meters.rs, `gradient_refused`), as no look plans a gradient,
-  rather than follow the shift's source. *Rejected:* binding a metered
-  occurrence at the positive side (the voltage is the same through the 0 V
-  source, but a reading binds each occurrence to the node at its terminal); a
-  reading of the net's named node after layout (the node of the most
-  capacitance, not the device's); the break's cut node (it leaves out the strap
-  and the gate's poly between it and the fingers, and a device has none where
-  its fingers reach the net by two paths; proposals/names_and_terminals.md, "A
-  terminal of several units"); the mean only where an author asks for it (a
-  bench's validity would depend on its layout); the terminal's walk with a
-  reading's rules (a break's and a meter's refuse an instance's pin, which a
-  reading takes, and their `Terminal` and `Metered` carry what a reading doesn't
-  read).
+  rather than follow the shift's source. The refusal is the writer's own rule of
+  what it shifts: a device whose module carries places of its fingers of the
+  gradient's polarity, before layout the schematic device's and after it the
+  module of cards' places of the schematic device's path (spice_writer.rs,
+  `shifted_with_names`), so a meter of the gate of a bench's helper, whose
+  module places none and which the writer writes unshifted, is accepted beside a
+  placed block whose gate is refused (meters_tests, deck_tests). *Rejected:*
+  binding a metered occurrence at the positive side (the voltage is the same
+  through the 0 V source, but a reading binds each occurrence to the node at its
+  terminal); a reading of the net's named node after layout (the node of the
+  most capacitance, not the device's); the break's cut node (it leaves out the
+  strap and the gate's poly between it and the fingers, and a device has none
+  where its fingers reach the net by two paths;
+  proposals/names_and_terminals.md, "A terminal of several units"); the mean
+  only where an author asks for it (a bench's validity would depend on its
+  layout); the terminal's walk with a reading's rules (a break's and a meter's
+  refuse an instance's pin, which a reading takes, and their `Terminal` and
+  `Metered` carry what a reading doesn't read).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
