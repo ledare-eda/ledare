@@ -3368,6 +3368,91 @@ the `.ext` file's nor the `.res.ext` file's); LVS's netlists (netgen merges
 parallel fingers into one device, and the netlist extracted for it has no places
 either).
 
+**The extraction keeps a point of each passive, the corner that Magic gives its
+device, and joins a resistor's device to its card by its size as ext2spice
+prints it, of its class's terms, which the PDK's descriptor states.** Devices of
+one cell, size and nets are cards that differ in nothing but their names, so a
+post-layout reader gives a card its device by the strip or the plate of the
+drawn cell that holds its point (proposals/names_and_terminals.md, "Whose card a
+passive's is"). Magic writes the lower left corner of every device that it
+extracts in its `.ext` file, a resistor's body's and a capacitor's top plate's
+as a transistor's channel's, with the size that it measured, in its own units
+and names, `l` and `w`; its resistance extraction writes the line again in its
+`.res.ext` file, with the nodes of the device's terminals and no size, for the
+devices that it gave a terminal another node, not for all (Magic 8.3.703,
+`resis/ResPrint.c`, `ResPrintExtDev`). A MIM capacitor's records are joined to
+its card already (readers.rs's `plate_points`, "A cell records each MIM
+capacitor and resistor that it turns a quarter; ..."). A resistor's are joined
+by a join of their own (readers.rs's `resistor_points`), as its card states its
+size in other terms:
+
+- the two files' records by cell and corner;
+- the record's size as ext2spice prints it in the card's terms, as a diode's
+  junction is printed (netlists_and_simulation.md, "Code that reads an extracted
+  netlist reads its typed result, ...", its diodes' junctions): the port of
+  Magic's code (third_party/magic/ext2spice.rs, `si_length`) reads the record's
+  `l`, and its `w` where the card writes a width, through a float, and writes
+  each as `spcWriteParams` writes it, `esSIvalue` of `1E-6·(l + offset)·esScale`
+  at the `.ext` file's `scale`, of the offset that its `parameters` record
+  declares. The declaration must be the class's terms, or the record is refused,
+  naming both: the card's names (`SpiceGeometry`, GF180MCU's `r_length` and
+  `r_width`), the length plus what the extraction tool adds to it to write the
+  card's (`ResistorClass.extracted_length_added_nm`: SKY130's tech file writes
+  `l=l+0.16` of `poly_high`, which its `.ext` file declares as `l=l+32` of its
+  units, 160 nm; GF180MCU's `l=r_length` as measured, 0), and the width as
+  measured. A class of a fixed width (SKY130's `poly_high`, of which neither
+  file gives a width) is compared by its length alone;
+- the record's terminals in the card's order: the `.res.ext` file gives the
+  substrate, the body, the source and the drain, of which ext2spice writes the
+  source, the drain and then the substrate, the body being the device's
+  identifier alone (`ext2spice/ext2spice.c`, `DEV_RSUBCKT`);
+- the netlist's cards of the class's cell by their nodes and the numbers that
+  they print of the class's parameters, and the cards and records that share
+  cell, nodes and printed size each sorted, by name and by corner, and paired in
+  that order, as the transistors' and the plates' are.
+
+A record that joins no card, of the `.res.ext` file without the `.ext` file's at
+its corner, or of no card of its cell, nodes and printed size, or one more than
+their cards, is refused, naming it, so that a join that fails isn't taken for a
+device without a point; a card that no record is left for has no point. The size
+is compared as printed, not in nm: ext2spice prints six significant digits, so
+that a resistor past a millimetre prints rounded, GF180MCU's of 1000.495 µm
+`r_length=1.00049m`, as pinned Magic writes it (extract_tests.rs). Records of
+one cell and nodes whose sizes print alike are cards that differ in nothing but
+their names, which are paired as the cards of resistors in parallel are. The
+points are written in the typed result (`Extraction.passives`), sorted by the
+card's name, which the netlist's text doesn't hold, so the netlist and the
+simulations of it are as they were.
+
+Two known limits. SKY130's card writes a length in micrometres, so that one from
+999.9 µm takes ext2spice's `k`, `l=0.9999k` of 999.9 µm (999.895 µm still prints
+`l=999.89502`) and `l=1.00016k` of 1000.165 µm, which the grammar of Magic's
+netlist refuses (netlists_and_simulation.md, "Ledare writes the SPICE that
+ngspice reads of an extracted block ...", its values): the extraction of such a
+resistor fails at the netlist's parse, before the join, and the join prints it
+as Magic does (ext2spice_test.rs). And a MIM capacitor's records are joined to
+their cards by `plate_points`, as before the resistors' join, which refuses
+none: a record that joins no card is dropped without a word, and where the
+records of a card's cell, nodes and size outnumber their cards, the cards take
+the first corners in their order and the rest are dropped, so that a card may
+take a corner that isn't its own. No layout has met either. A card that no
+record is left for has no point, which a post-layout reader refuses a terminal
+of a pooled capacitor by, naming the card (proposals/names_and_terminals.md,
+"The places give each card its device").
+
+*Rejected:* comparing the size in whole nm, the card's number against the
+record's measure and its class's addition (ext2spice rounds a length past a
+millimetre, 1000.165 µm to 1000.16, so a resistor that long joined no card); the
+`.ext` file's `parameters` records or the tech file as the source of a class's
+terms (the descriptor states each class's card's names and fixed width, which
+the drawing and the netlists read, and the card's length is the class's fact
+beside them; ext2spice prints by the declaration, which is held to them);
+joining a resistor's records to its cards by their nodes alone (two resistors in
+parallel of two sizes would take each other's corners); refusing a card that no
+record is left for (Magic writes no record of a device whose terminals kept
+their nodes, which no layout gets wrong); the points in the netlist's marks, as
+a transistor's are (the text, and every deck written of it, would change).
+
 **An extracted block keeps the schematic's port order in both its module and its
 SPICE subcircuit interface.** LVS matches the ports by name; Magic's order is
 incidental. Reordering only the module would connect a positional SPICE instance

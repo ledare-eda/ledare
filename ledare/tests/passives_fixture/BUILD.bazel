@@ -413,6 +413,7 @@ _CHECK_SCRIPTS = [
             "//ledare:units",
             "//ledare:units_py_pb2",
             "//ledare/circuit:cards",
+            "//ledare/circuit:extraction_py_pb2",
             "//ledare/circuit:extraction_testing",
             "//ledare/layout:cells",
             "//ledare/layout:child_cells",

@@ -4,9 +4,9 @@
 //! What the extraction reads of Magic's `.ext` and `.res.ext` files (see
 //! Magic's ext(5)), as extraction.py read them: each transistor's point
 //! (`points`), each MIM capacitor's top plate (`plate_points`), the
-//! substrate's nodes (`substrates`) and the nodes' locations (`nodes`); and
-//! each diode's junction, exact (`diode_junctions`), which the Python didn't
-//! read.
+//! substrate's nodes (`substrates`) and the nodes' locations (`nodes`); and,
+//! which the Python didn't read, each diode's junction, exact
+//! (`diode_junctions`), and each PDK resistor's point (`resistor_points`).
 //! Words are Python's `str.split`'s, quoted nodes `re.findall(r'"([^"]*)"')`'s,
 //! numbers Rust's parse's and Python's `round`'s; what Python raised, it raises.
 
@@ -1091,6 +1091,391 @@ pub fn diode_junctions(
         }
     }
     Ok(found)
+}
+
+/// How a PDK resistor's card states its size, by its class (`ResistorClass`):
+/// its length's and its width's parameters, lower case, as the card writes
+/// them (`SpiceGeometry`), the width's empty where the class has a fixed
+/// width, which its card doesn't write; and what the extraction adds to the
+/// length that Magic measures to write the card's
+/// (`extracted_length_added_nm`), in nm.
+struct ResistorTerms<'a> {
+    length: String,
+    width: String,
+    length_added_nm: i64,
+    class: &'a str,
+}
+
+/// The terms of each of `pdk`'s resistor classes, by its cell, the last
+/// class's of a cell.
+fn resistor_terms(pdk: &Pdk) -> HashMap<&str, ResistorTerms<'_>> {
+    (pdk.resistor_classes.iter())
+        .filter(|class| !class.cell.is_empty())
+        .map(|class| {
+            (
+                class.cell.as_str(),
+                ResistorTerms {
+                    length: class.spice.length.to_ascii_lowercase(),
+                    width: class.spice.width.to_ascii_lowercase(),
+                    length_added_nm: class.extracted_length_added_nm,
+                    class: class.name.as_str(),
+                },
+            )
+        })
+        .collect()
+}
+
+/// A resistor cell's parameters of its length and its width as Magic's .ext
+/// file declares them, `l` and `w`: each one's name, which its card prints
+/// it by, and its scaling (`magic_ext2spice::declared`), None where the file
+/// declares no such parameter.
+type Lengths = (Option<(String, Scaling)>, Option<(String, Scaling)>);
+
+/// The `parameters` records of `ext`, Magic's .ext file, of the cells of
+/// `terms`: each one's length's and width's parameters, by the cell's name;
+/// refused where one's factor or offset isn't a number.
+fn resistor_declared(
+    ext: &str,
+    terms: &HashMap<&str, ResistorTerms<'_>>,
+) -> Result<HashMap<String, Lengths>, Raised> {
+    let mut found = HashMap::new();
+    for line in python_format::splitlines(ext) {
+        let given = words(line);
+        if given.len() < 2 || given[0] != "parameters" || !terms.contains_key(given[1]) {
+            continue;
+        }
+        let mut lengths: Lengths = (None, None);
+        for parameter in &given[2..] {
+            let Some((key, value)) = parameter.split_once('=') else {
+                continue;
+            };
+            let slot = match key {
+                "l" => &mut lengths.0,
+                "w" => &mut lengths.1,
+                _ => continue,
+            };
+            let (name, scaling) = magic_ext2spice::declared(value).ok_or_else(|| {
+                refused(format!(
+                    "Magic's .ext file declares the parameter {parameter} of {}, which the \
+                     extraction can't read: {line}",
+                    given[1]
+                ))
+            })?;
+            *slot = Some((name.to_ascii_lowercase(), scaling));
+        }
+        found.insert(given[1].to_string(), lengths);
+    }
+    Ok(found)
+}
+
+/// The offset, in Magic's units, that ext2spice adds to the length of a
+/// resistor of `cell` to print it, by the .ext file's declaration of the
+/// cell's size, `declared`, where that is its class's terms, `held`, at `pm`
+/// picometres a unit: its length by the class's name of it, plus the length
+/// that the class adds; its width, where the class writes one, by the
+/// class's name of it, as measured. Refused where it isn't, naming both:
+/// ext2spice prints a card by the .ext file's declaration, and the class
+/// states the card's terms.
+fn resistor_offset(
+    cell: &str,
+    declared: Option<&Lengths>,
+    held: &ResistorTerms<'_>,
+    pm: i64,
+) -> Result<i64, Raised> {
+    let Some((length, width)) = declared else {
+        return Err(refused(format!(
+            "Magic's .ext file records a resistor of {cell} and declares no parameters of its \
+             size, by which ext2spice prints it"
+        )));
+    };
+    // How the .ext file declares the cell's length or width, `what`.
+    let as_declared = |what: &str, given: &Option<(String, Scaling)>| match given {
+        None => format!("declares no parameter of the {what} of {cell}"),
+        Some((name, Scaling::Offset(offset))) => {
+            format!("declares the {what} of {cell} as {name} plus {offset} of Magic's units")
+        }
+        Some((name, Scaling::Factor(factor))) => {
+            format!("declares the {what} of {cell} as {name} times {factor}")
+        }
+    };
+    let added = match length {
+        Some((name, Scaling::Offset(offset))) if *name == held.length => {
+            Some((*offset, in_nanometres(*offset, 1, pm)?))
+        }
+        _ => None,
+    };
+    let offset = match added {
+        Some((offset, nm)) if nm == held.length_added_nm => offset,
+        _ => {
+            return Err(refused(format!(
+                "Magic's .ext file {}, where the PDK's resistor class {} writes its card's {} \
+                 as the length that Magic measures plus {} nm",
+                as_declared("length", length),
+                held.class,
+                held.length,
+                held.length_added_nm
+            )));
+        }
+    };
+    let as_measured = matches!(width, Some((name, Scaling::Offset(0))) if *name == held.width);
+    if !held.width.is_empty() && !as_measured {
+        return Err(refused(format!(
+            "Magic's .ext file {}, where the PDK's resistor class {} writes its card's {} as \
+             the width that Magic measures",
+            as_declared("width", width),
+            held.class,
+            held.width
+        )));
+    }
+    Ok(offset)
+}
+
+/// A resistor's record of Magic's files, as `resistor_points` joins it: its
+/// cell, its terminals' nodes in its card's order, and its size as its card
+/// prints it, the bits of the number of each of its class's parameters, the
+/// length's and then any width's.
+type ResistorKey = (String, Vec<String>, Vec<u64>);
+
+/// The PDK resistors of `spice`, the netlist that Magic extracted with
+/// resistance, parsed, before its nets are named, each by its name with a
+/// point of its body, the lower left corner that Magic gives its device, in
+/// nm (proposals/names_and_terminals.md, "Whose card a passive's is").
+///
+/// A card is the device of its cell of the .res.ext file, `res_ext`, at that
+/// corner, in Magic's units (`um_per_unit`), whose terminals are the card's
+/// nodes in order, which ext2spice writes as the device's source, its drain
+/// and then its substrate, the body's node that the .res.ext file gives
+/// after the substrate being no terminal of the card; and whose size the
+/// card prints as ext2spice prints that of the .ext file's (`ext`) device at
+/// the corner, by the numbers of its class's parameters (`ResistorTerms`).
+/// The port of Magic's code reads the record's length, and its width where
+/// the class writes one, through a float (`device_value`), and writes each
+/// as ext2spice writes it (`si_length`), at the scale of the .ext file's
+/// `scale` record (`print_scale`) and the length's offset of its
+/// `parameters` record, which must declare the class's terms
+/// (`resistor_offset`): SKY130's `l=l+32` of `poly_high`, 160 nm, as its
+/// class adds. So a resistor past a millimetre, which ext2spice prints to
+/// six digits, joins as a shorter one does: of 1000.495 um, it prints
+/// `r_length=1.00049m` on GF180MCU. (SKY130's from 999.9 um prints `k`,
+/// which the grammar of Magic's netlist refuses before this join.)
+///
+/// Cards and devices that share all of these are paired in the order of
+/// their names and corners: devices of one cell and nodes whose sizes print
+/// alike are cards that differ in nothing but their names. A card that no
+/// device is left for, as Magic's resistance extraction writes a device
+/// again only where it gave a terminal another node, has no point; a device
+/// that joins no card is refused, naming it, so that a join that fails
+/// isn't taken for a card without a point.
+///
+/// # Errors
+///
+/// A device of the .res.ext file that joins no card, or that the .ext file
+/// gives no device at the corner of; a resistor's device of the .ext file
+/// without its length, or without the width that its class's card writes,
+/// each a whole number above 0, or past an int; a .ext file of a resistor's
+/// device and no `scale` record, or whose `parameters` record of its cell
+/// declares its size otherwise than its class's terms, or by a factor or an
+/// offset that isn't a number; a corner that isn't a number; a unit under a
+/// picometre; or a card without its parts.
+pub fn resistor_points(
+    spice: &Spice,
+    ext: &str,
+    res_ext: &str,
+    um_per_unit: f64,
+    pdk: &Pdk,
+) -> Result<HashMap<String, (i64, i64)>, Raised> {
+    let terms = resistor_terms(pdk);
+    let pm = picometres(um_per_unit)?;
+    let declarations = resistor_declared(ext, &terms)?;
+    let es = print_scale(ext);
+    // A resistor's `device` line: its words, none of another line.
+    let device = |line: &str| -> Option<Vec<String>> {
+        let given = words(line);
+        (given.len() >= 7 && given[0] == "device" && terms.contains_key(given[2]))
+            .then(|| given.into_iter().map(String::from).collect())
+    };
+    // A number as a card or ext2spice prints it, by its bits; NaN's where
+    // it is none.
+    let number = |text: &str| circuit_cards::number(text, 0).unwrap_or(f64::NAN).to_bits();
+    // What ext2spice prints of a device's size: each of its class's
+    // parameters, its name and its text.
+    type Printed = Vec<(String, String)>;
+    // What it prints of each device of the .ext file, by its cell and corner.
+    let mut printed: HashMap<(String, (i64, i64)), Printed> = HashMap::new();
+    for line in python_format::splitlines(ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let cell = given[2].as_str();
+        let held = &terms[cell];
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        // Its parameters, the words before its first terminal.
+        let parameters: HashMap<&str, &str> = (given[7..].iter())
+            .take_while(|word| !word.contains('"'))
+            .filter_map(|word| word.split_once('='))
+            .collect();
+        let Some(es) = es else {
+            return Err(refused(format!(
+                "Magic's .ext file records a resistor of {cell} and no scale, by which \
+                 ext2spice prints its size"
+            )));
+        };
+        let offset = resistor_offset(cell, declarations.get(cell), held, pm)?;
+        // What ext2spice prints of its length or its width, `what`, of the
+        // record's parameter `key` and `offset`.
+        let print = |what: &str, key: &str, offset: i64| -> Result<String, Raised> {
+            let Some(value) = (parameters.get(key))
+                .and_then(|value| value.parse::<i64>().ok())
+                .filter(|value| *value > 0)
+            else {
+                return Err(refused(format!(
+                    "a resistor's device of class {} without its {what}, a whole number above \
+                     0: {line}",
+                    held.class
+                )));
+            };
+            let read = magic_ext2spice::device_value(value).ok_or_else(|| {
+                refused(format!(
+                    "{value} of Magic's units is past the int that Magic reads it into"
+                ))
+            })?;
+            Ok(magic_ext2spice::si_length(read, offset, es))
+        };
+        let mut sizes = vec![(held.length.clone(), print("length", "l", offset)?)];
+        if !held.width.is_empty() {
+            sizes.push((held.width.clone(), print("width", "w", 0)?));
+        }
+        printed.insert((cell.to_string(), corner), sizes);
+    }
+    // Each device of the .res.ext file by its key: what ext2spice prints of
+    // its size, and its corners.
+    let mut by_device: HashMap<ResistorKey, (String, Vec<(i64, i64)>)> = HashMap::new();
+    for line in python_format::splitlines(res_ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let cell = given[2].clone();
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        // The substrate, the body and the two terminals, each in quotes, of
+        // the words joined again by blanks.
+        let joined = given.join(" ");
+        let nodes: Vec<&str> = quoted(&joined).into_iter().map(bare).collect();
+        let [substrate, _body, source, drain] = nodes[..] else {
+            return Err(refused(format!(
+                "a resistor's device of {} nodes, where Magic writes four: {line}",
+                nodes.len()
+            )));
+        };
+        let Some(sizes) = printed.get(&(cell.clone(), corner)) else {
+            return Err(refused(format!(
+                "a resistor's device of Magic's resistance extraction at ({}, {}) nm, of {cell}, \
+                 joins no device of the .ext file there: {line}",
+                corner.0, corner.1
+            )));
+        };
+        let terminals = [source, drain, substrate].map(String::from).to_vec();
+        let numbers = sizes.iter().map(|(_, text)| number(text)).collect();
+        let text: Vec<String> = (sizes.iter())
+            .map(|(name, text)| format!("{name}={text}"))
+            .collect();
+        (by_device.entry((cell, terminals, numbers)))
+            .or_insert_with(|| (text.join(" "), Vec::new()))
+            .1
+            .push(corner);
+    }
+    let mut by_card: Vec<(ResistorKey, Vec<String>)> = Vec::new();
+    let mut at: HashMap<ResistorKey, usize> = HashMap::new();
+    for card in spice.cards() {
+        let cell = Card::value(card)?;
+        let Some(held) = terms.get(cell) else {
+            continue;
+        };
+        let parameters = card.parameters();
+        // The bits of a parameter's number as the card prints it, the last
+        // of a name given twice; None where it gives none, or no number.
+        let size = |name: &str| {
+            (parameters.iter().rev())
+                .find(|(known, _)| known.eq_ignore_ascii_case(name))
+                .and_then(|(_, value)| circuit_cards::number(value, 0).ok())
+                .map(f64::to_bits)
+        };
+        let Some(length) = size(&held.length) else {
+            continue;
+        };
+        let mut numbers = vec![length];
+        if !held.width.is_empty() {
+            let Some(width) = size(&held.width) else {
+                continue;
+            };
+            numbers.push(width);
+        }
+        let nodes: Vec<String> = (Card::nodes(card).iter())
+            .map(|node| bare(node).to_string())
+            .collect();
+        let key = (cell.to_string(), nodes, numbers);
+        let name = Card::name(card)?.to_string();
+        match at.get(&key) {
+            Some(&k) => by_card[k].1.push(name),
+            None => {
+                at.insert(key.clone(), by_card.len());
+                by_card.push((key, vec![name]));
+            }
+        }
+    }
+    let mut found = HashMap::new();
+    for (key, mut names) in by_card {
+        let Some((text, mut corners)) = by_device.remove(&key) else {
+            continue;
+        };
+        corners.sort_unstable();
+        names.sort();
+        if corners.len() > names.len() {
+            let (cell, nodes, _) = &key;
+            return Err(unjoined(
+                cell,
+                nodes,
+                &text,
+                corners[names.len()],
+                names.len(),
+            ));
+        }
+        for (name, corner) in names.into_iter().zip(corners) {
+            found.insert(name, corner);
+        }
+    }
+    // A device that joins no card: the first by its cell, nodes, printed
+    // size and corner.
+    type Left = ((String, Vec<String>, String), (i64, i64));
+    let mut left: Vec<Left> = (by_device.into_iter())
+        .flat_map(|((cell, nodes, _), (text, corners))| {
+            (corners.into_iter())
+                .map(move |corner| ((cell.clone(), nodes.clone(), text.clone()), corner))
+        })
+        .collect();
+    left.sort();
+    if let Some(((cell, nodes, text), corner)) = left.first() {
+        return Err(unjoined(cell, nodes, text, *corner, 0));
+    }
+    Ok(found)
+}
+
+/// The refusal of a resistor's device of Magic's resistance extraction that
+/// joins no card: its cell, its nodes in its card's order, its size as
+/// ext2spice prints it, `printed`, and its corner, and how many cards of all
+/// of these there are, each joined to a device before it.
+fn unjoined(
+    cell: &str,
+    nodes: &[String],
+    printed: &str,
+    (x, y): (i64, i64),
+    cards: usize,
+) -> Raised {
+    refused(format!(
+        "a resistor's device of Magic's resistance extraction at ({x}, {y}) nm joins no card of \
+         the netlist: {cell} on {} of {printed}, as ext2spice prints its record, where the \
+         netlist has {cards} such cards, each joined to a device before it",
+        nodes.join(" ")
+    ))
 }
 
 /// The names of the substrate nodes of a .ext file, with and without the

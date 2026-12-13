@@ -902,8 +902,10 @@ no such cut exists. A net that its parent draws nothing of, as a block's pin
 left open with `no_connect()`, is named at the block's pin. Each placed block's
 pin is recorded beside the netlist, which doesn't change for it, at points of
 its net's network, each a weighted mean of the netlist's nodes
-(`Extraction.pins`; Magic is patched to carry them).
-[Details](decisions/signoff.md#net-names);
+(`Extraction.pins`; Magic is patched to carry them), and so is a point of each
+passive's card, its device's corner, a resistor's joined to its card by its size
+as ext2spice prints it, of the terms that the PDK's descriptor states
+(`Extraction.passives`). [Details](decisions/signoff.md#net-names);
 [extraction](decisions/signoff.md#extraction);
 [a break](decisions/netlists_and_simulation.md#the-simulator), "A break moves a
 device's terminal onto a node of its own, ...".

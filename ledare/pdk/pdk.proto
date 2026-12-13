@@ -190,6 +190,15 @@ message ResistorClass {
   SpiceGeometry spice = 8;
   // Whether this class's models give its thermal noise, with its source.
   ResistorNoise noise = 11;
+  // What the extraction tool adds to the length that it measures of a
+  // strip, its device record's `l`, to write its card's length (`spice`'s
+  // `length`), in nm: SKY130's Magic tech file writes `l=l+0.16` of its
+  // poly resistors, the 80 nm at each end of the body that its DRC counts
+  // as part of the heads; 0 where the card writes the length as measured.
+  // The extraction joins a resistor's device record to its card by its size
+  // as ext2spice prints it, holding the Magic .ext file's declaration of the
+  // length to this (ledare/toolbox/extraction/readers.rs, `resistor_points`).
+  int64 extracted_length_added_nm = 12;
 }
 
 // A kind of PDK capacitor, e.g. "mim".

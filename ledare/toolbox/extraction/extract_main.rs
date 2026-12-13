@@ -417,9 +417,10 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     // Each diode's junction, of Magic's records of its device, exact on the
     // grid, which its text prints rounded.
     extraction::sizes::junctioned(&mut message, &extracted.junctions);
-    // Where each placed block's pin is in the netlist, which its text
-    // doesn't hold.
+    // Where each placed block's pin is in the netlist, and a point of each
+    // passive's card, which its text doesn't hold.
     message.pins = extracted.pins;
+    message.passives = extracted.passives;
     extract::connected(&extracted.spice, &gds, &extracted.netlist)
         .map_err(|stop| logged(stop, &place))?;
     let written = path("extraction").expect("required");
