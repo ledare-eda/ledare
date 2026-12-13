@@ -457,13 +457,13 @@ device ndiode dio 0 0 1 1 a=511225 p=2860 \"VSUBS\" \"k\" 240 0 \"VSUBS\" 0 0
     );
 }
 
-/// ext2spice's two prints of a number: C's `%g`, six significant digits,
-/// halves to even of the double's exact value, its exponent of two digits,
-/// which Python's `g` is (`python_format::format_g`); and `esSIvalue`'s of
-/// a float, five decimals, or the more that six significant digits take,
-/// with its SI suffix.
+/// ext2spice's print of a factored parameter, C's `%g`: six significant
+/// digits, halves to even of the double's exact value, its exponent of two
+/// digits, which Python's `g` is (`python_format::format_g`). Its print with
+/// an SI suffix is the port's, which `//third_party/magic:ext2spice_test`
+/// holds.
 #[test]
-fn magic_prints_a_number_as_c_and_its_si_writer_do() {
+fn magic_prints_a_factored_parameter_as_c_s_g() {
     for (value, printed) in [
         (0.0, "0"),
         (1e-5, "1e-05"),
@@ -478,17 +478,26 @@ fn magic_prints_a_number_as_c_and_its_si_writer_do() {
     ] {
         assert_eq!(python_format::format_g(value), printed, "{value}");
     }
-    for (value, printed) in [
-        (0.0_f32, "0"),
-        (12.7806e-12, "12.7806p"),
-        (1.43e-5, "14.3u"),
-        (5.05516e-18, "0.00505516f"),
-        (2e9, "2G"),
-        (1500.0, "1.5k"),
-        (0.5, "0.5"),
-    ] {
-        assert_eq!(readers::si_value(value), printed, "{value}");
-    }
+}
+
+/// A cell whose `parameters` record declares its junction by the indexed
+/// keys `a0` and `p0` gives each device record's junction by them, as Magic
+/// reads them (EFbuild.c, `efBuildDevice`), and its card prints as of `a`
+/// and `p`, as pinned Magic printed it when the review replayed the keys.
+#[test]
+fn a_junction_declared_by_indexed_keys_is_read_by_them() {
+    let head = "scale 1000 1 500000\nparameters dio a0=area*1e+12 p0=pj*1e+06\n";
+    let ext = "device msubckt dio 0 10 1 11 a0=40401 p0=804 \"None\" \"a\" 0 0 \"b\" 0 0\n";
+    assert_eq!(
+        junctions_of(
+            head,
+            "a b",
+            &["X0 a b dio pj=4.02e+06 area=1.01002e+12"],
+            ext,
+            ""
+        ),
+        Ok(vec![("X0".to_string(), (1_010_025, 4020))])
+    );
 }
 
 #[test]

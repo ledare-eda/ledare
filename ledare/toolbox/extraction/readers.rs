@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use circuit::devices;
+use magic_ext2spice::Scaling;
 use magic_netlist::{Card as Parsed, Spice};
 use net_names::{Card, Raised};
 use pdk_rust_proto::ledare::Pdk;
@@ -649,29 +650,20 @@ fn diode_cells(pdk: &Pdk) -> Result<HashMap<&str, Named>, Raised> {
     Ok(found)
 }
 
-/// How Magic scales a parameter that its .ext file's `parameters` record
-/// declares (extflat/EFbuild.c, `efBuildDeviceParams`): `name*<factor>`, a
-/// factor that `atof` reads, which ext2spice prints with `%g`; or `name`,
-/// `name+<n>` or `name-<n>`, an offset in Magic's units that `atoi` reads,
-/// which it prints with an SI suffix (`esSIvalue`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Scaling {
-    Factor(f64),
-    Offset(i64),
-}
-
 /// A diode cell's parameters of its area and its perimeter as Magic's .ext
-/// file declares them: each one's name, which its card prints, and its
-/// scaling.
+/// file declares them: each one's key, `a` or `a0` and `p` or `p0`, which
+/// its device records give the parameter by, its name, which its card prints
+/// it by, and its scaling (`magic_ext2spice::declared`).
 #[derive(Clone, Debug)]
 struct Declared {
-    area: (String, Scaling),
-    perimeter: (String, Scaling),
+    area: (String, String, Scaling),
+    perimeter: (String, String, Scaling),
 }
 
 /// The `parameters` records of `ext`, Magic's .ext file, of the cells of
-/// `cells`: each one's area's parameter (`a` or `a0`) and perimeter's (`p` or
-/// `p0`), by the cell's name, where it declares both.
+/// `cells`: each one's area's parameter and perimeter's, by the cell's name,
+/// where it declares both; refused where one isn't a number, or is a factor
+/// of 1, which takes Magic's branch of an offset that it leaves unset.
 fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, Declared>, Raised> {
     let mut found = HashMap::new();
     for line in python_format::splitlines(ext) {
@@ -681,38 +673,24 @@ fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, D
         }
         let (mut area, mut perimeter) = (None, None);
         for parameter in &given[2..] {
-            let Some((kind, value)) = parameter.split_once('=') else {
+            let Some((key, value)) = parameter.split_once('=') else {
                 continue;
             };
-            let slot = match kind {
+            let slot = match key {
                 "a" | "a0" => &mut area,
                 "p" | "p0" => &mut perimeter,
                 _ => continue,
             };
-            let unread = || {
-                refused(format!(
-                    "Magic's .ext file declares the parameter {parameter} of {}, which the \
-                     extraction can't read: {line}",
-                    given[1]
-                ))
-            };
-            let (name, scaling) = if let Some((name, factor)) = value.split_once('*') {
-                let factor: f64 = factor.parse().map_err(|_| unread())?;
-                // A factor of 1 takes the offset's branch, whose offset
-                // Magic leaves unset.
-                if factor == 1.0 {
-                    return Err(unread());
-                }
-                (name, Scaling::Factor(factor))
-            } else if let Some((name, offset)) = value.split_once('+') {
-                (name, Scaling::Offset(offset.parse().map_err(|_| unread())?))
-            } else if let Some((name, offset)) = value.split_once('-') {
-                let offset: i64 = offset.parse().map_err(|_| unread())?;
-                (name, Scaling::Offset(-offset))
-            } else {
-                (value, Scaling::Offset(0))
-            };
-            *slot = Some((name.to_ascii_lowercase(), scaling));
+            let (name, scaling) = magic_ext2spice::declared(value)
+                .filter(|(_, scaling)| *scaling != Scaling::Factor(1.0))
+                .ok_or_else(|| {
+                    refused(format!(
+                        "Magic's .ext file declares the parameter {parameter} of {}, which the \
+                         extraction can't read: {line}",
+                        given[1]
+                    ))
+                })?;
+            *slot = Some((key.to_string(), name.to_ascii_lowercase(), scaling));
         }
         if let (Some(area), Some(perimeter)) = (area, perimeter) {
             found.insert(given[1].to_string(), Declared { area, perimeter });
@@ -721,122 +699,52 @@ fn declared(ext: &str, cells: &HashMap<&str, Named>) -> Result<HashMap<String, D
     Ok(found)
 }
 
-/// ext2spice's scale of a length, `esScale`: the third number of the .ext
-/// file's `scale` record, Magic's units per lambda, which EFread.c reads
-/// with `atof` into a float (`EFScale`), over 100, a float
-/// (ext2spice.c, `esScale = EFScale / 100.0` under `ext2spice scale off`):
-/// 5000 on SKY130, whose extraction style gives `lambda 1E6`, and 0.005 on
-/// GF180MCU. None where the file has no such record.
+/// ext2spice's scale of a length, `esScale`, of the .ext file's `scale`
+/// record (`magic_ext2spice::es_scale`): 5000 on SKY130, whose extraction
+/// style gives `lambda 1E6`, and 0.005 on GF180MCU. None where the file has
+/// no such record.
 fn print_scale(ext: &str) -> Option<f32> {
     python_format::splitlines(ext).into_iter().find_map(|line| {
         let given = words(line);
         (given.len() == 4 && given[0] == "scale")
-            .then(|| given[3].parse::<f64>().ok())
+            .then(|| magic_ext2spice::es_scale(given[3]))
             .flatten()
-            .map(|units| ((units as f32) as f64 / 100.0) as f32)
     })
-}
-
-/// A device's whole parameter `value` of Magic's .ext file as EFbuild.c
-/// reads it, `(int)(0.5 + (float)atoi(value) * locScale [* locScale])`,
-/// `locScale` 1 where the file's scale is the extraction style's: through a
-/// float, so that an area past 2^24 units squared rounds to the float's
-/// even neighbour, as SKY130's 21.505 by 26.205 um diode's 22,541,541 to
-/// 22,541,540. Refused past an int's range, which `atoi` doesn't read.
-fn magic_int(value: i64) -> Result<i64, Raised> {
-    if value > i64::from(i32::MAX) {
-        return Err(refused(format!(
-            "{value} of Magic's units is past the int that Magic reads it into"
-        )));
-    }
-    Ok((0.5 + f64::from(value as f32)) as i64)
-}
-
-/// `text`, a number with a point, without its trailing zeros and then a
-/// bare point (ext2spice.c, `morphNumericString`).
-fn trimmed(text: String) -> String {
-    if !text.contains('.') {
-        return text;
-    }
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
-/// `value` as ext2spice's `esSIvalue` writes it (ext2spice.c, as Ledare's
-/// `ext2spice_small_values.patch` leaves it): of a float, its SI suffix
-/// chosen at its magnitude and the value scaled to it as a float, then five
-/// decimals, or the more that six significant digits take, its trailing
-/// zeros dropped.
-pub(crate) fn si_value(value: f32) -> String {
-    let magnitude = f64::from(value.abs());
-    // `value *= 1.0E<n>` or `value /= 1.0E<n>`, of a double, into the float.
-    let times = |by: f64| (f64::from(value) * by) as f32;
-    let over = |by: f64| (f64::from(value) / by) as f32;
-    let (value, suffix) = if magnitude < 1.0e-21 {
-        (0.0, None)
-    } else if magnitude < 0.9999e-13 {
-        (times(1.0e15), Some('f'))
-    } else if magnitude < 1.0001e-10 {
-        (times(1.0e12), Some('p'))
-    } else if magnitude < 1.0001e-7 {
-        (times(1.0e9), Some('n'))
-    } else if magnitude < 1.0001e-4 {
-        (times(1.0e6), Some('u'))
-    } else if magnitude < 1.0001e-2 {
-        (times(1.0e3), Some('m'))
-    } else if magnitude > 0.9999e9 {
-        (over(1.0e9), Some('G'))
-    } else if magnitude > 0.9999e3 {
-        (over(1.0e3), Some('k'))
-    } else {
-        (value, None)
-    };
-    let mut decimals = 5;
-    if value != 0.0 {
-        let needed = 5 - f64::from(value).abs().log10().floor() as i32;
-        decimals = decimals.max(needed);
-    }
-    let decimals = usize::try_from(decimals).unwrap_or(5);
-    let text = trimmed(format!("{:.decimals$}", f64::from(value)));
-    match suffix {
-        Some(suffix) => format!("{text}{suffix}"),
-        None => text,
-    }
 }
 
 /// What ext2spice prints of a device's area, `area` of Magic's units
 /// squared, and its perimeter, `perimeter` of its units, at `es`
-/// (`print_scale`), as `declared` scales each (ext2spice.c,
-/// `spcWriteParams`, cases `a` and `p`, of `scale` 1, a flat layout's): of
-/// a factor, `%g` of the double `parmval · scale · scale · esScale · esScale
-/// · factor · 1E-12` (a perimeter's `parmval · scale · esScale · factor ·
-/// 1E-6`), multiplied in that order; of an offset, `esSIvalue` of the float
-/// of `1E-12 · (parmval + offset) · scale · scale · esScale · esScale` (a
-/// perimeter's `1E-6 · (parmval + offset) · scale · esScale`, as Ledare's
-/// `ext2spice_diode_perimeter.patch` corrects it).
+/// (`print_scale`), as `declared` scales each: the port of Magic's code
+/// reads each value through a float (`device_value`) and multiplies it as
+/// ext2spice does (`factored_area`, `si_area` and their perimeters'); a
+/// factor's product is printed with C's `%g`, which is Python's `g`
+/// (`python_format::format_g`). Refused past an int, which Magic doesn't
+/// read.
 fn printed_junction(
     area: i64,
     perimeter: i64,
     es: f32,
     declared: &Declared,
 ) -> Result<(String, String), Raised> {
-    let (area, perimeter) = (magic_int(area)?, magic_int(perimeter)?);
-    let es = f64::from(es);
-    let scale = 1.0_f64;
-    let area = match declared.area.1 {
-        Scaling::Factor(factor) => {
-            python_format::format_g((area as f64) * scale * scale * es * es * factor * 1e-12)
-        }
-        Scaling::Offset(offset) => {
-            si_value((1e-12 * (area + offset) as f64 * scale * scale * es * es) as f32)
-        }
+    let int = |value: i64| {
+        magic_ext2spice::device_value(value).ok_or_else(|| {
+            refused(format!(
+                "{value} of Magic's units is past the int that Magic reads it into"
+            ))
+        })
     };
-    let perimeter = match declared.perimeter.1 {
+    let (area, perimeter) = (int(area)?, int(perimeter)?);
+    let area = match declared.area.2 {
         Scaling::Factor(factor) => {
-            python_format::format_g((perimeter as f64) * scale * es * factor * 1e-6)
+            python_format::format_g(magic_ext2spice::factored_area(area, es, factor))
         }
-        Scaling::Offset(offset) => {
-            si_value((1e-6 * (perimeter + offset) as f64 * scale * es) as f32)
+        Scaling::Offset(offset) => magic_ext2spice::si_area(area, offset, es),
+    };
+    let perimeter = match declared.perimeter.2 {
+        Scaling::Factor(factor) => {
+            python_format::format_g(magic_ext2spice::factored_perimeter(perimeter, es, factor))
         }
+        Scaling::Offset(offset) => magic_ext2spice::si_perimeter(perimeter, offset, es),
     };
     Ok((area, perimeter))
 }
@@ -959,13 +867,23 @@ pub fn diode_junctions(
                 .and_then(|value| value.parse::<i64>().ok())
                 .filter(|value| *value > 0)
         };
-        let (Some(area), Some(perimeter)) = (whole("a"), whole("p")) else {
+        let cell = given[2].as_str();
+        // By the keys that its cell's declaration gives them, `a` or `a0`
+        // and `p` or `p0`, as Magic reads them (EFbuild.c,
+        // `efBuildDevice`); `a` and `p` of a cell of none, which is refused
+        // below.
+        let keys = declarations.get(cell).map_or(("a", "p"), |declaration| {
+            (
+                declaration.area.0.as_str(),
+                declaration.perimeter.0.as_str(),
+            )
+        });
+        let (Some(area), Some(perimeter)) = (whole(keys.0), whole(keys.1)) else {
             return Err(refused(format!(
                 "a diode's device without its area and perimeter, each a whole number above 0: \
                  {line}"
             )));
         };
-        let cell = given[2].as_str();
         let Some(es) = es else {
             return Err(refused(format!(
                 "Magic's .ext file records a diode of {cell} and no scale, by which ext2spice \
@@ -979,11 +897,11 @@ pub fn diode_junctions(
             )));
         };
         let named = &cells[cell];
-        if declaration.area.0 != named.area || declaration.perimeter.0 != named.perimeter {
+        if declaration.area.1 != named.area || declaration.perimeter.1 != named.perimeter {
             return Err(refused(format!(
                 "Magic's .ext file declares the junction of {cell} as {} and {}, where the PDK's \
                  diode class names it {} and {}",
-                declaration.area.0, declaration.perimeter.0, named.area, named.perimeter
+                declaration.area.1, declaration.perimeter.1, named.area, named.perimeter
             )));
         }
         let junction = (
