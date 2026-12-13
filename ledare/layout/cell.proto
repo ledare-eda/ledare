@@ -268,9 +268,9 @@ message Geometry {
   // reader carries into the cell's frame through the placement
   // (ledare/layout/model/placed_passives.rs). A post-layout reader gives an
   // extracted passive's card its device by the strip or plate that holds the
-  // card's point (proposals/names_and_terminals.md, "Whose card a passive's
-  // is"). Empty of a cell drawn before the record, and of one that no passive
-  // row draws.
+  // card's point (proposals/done/names_and_terminals.md, "Whose card a
+  // passive's is"). Empty of a cell drawn before the record, and of one that no
+  // passive row draws.
   repeated PassiveUnit passives = 32;
 }
 

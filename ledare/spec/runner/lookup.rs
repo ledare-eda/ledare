@@ -12,7 +12,7 @@
 //! A probe's path as an author writes it whose leaf is a pin's form,
 //! `DUT/M1.g` or `DUT/X1.out`, names a device's terminal or an instance's
 //! pin, whose voltage is read where it is named (`reads_pin`,
-//! `reading_probe`; proposals/names_and_terminals.md, "Only what an author
+//! `reading_probe`; proposals/done/names_and_terminals.md, "Only what an author
 //! writes is read so"): its fixture's view marks it a reading, which a
 //! type's program carries among its simulation's readings, and the reading's
 //! walk refuses what it doesn't read before any type runs.

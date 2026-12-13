@@ -232,13 +232,13 @@ readers read it:
   and that has none is refused, as #170 refused one whose parameters gave none.
 - Each PDK diode's junction, its area in whole square nanometres and its
   perimeter in whole nanometres, is the message's too (`Device.junction`,
-  proposals/names_and_terminals.md, step 5, "A diode's card"): the extraction
-  reads them of Magic's record of the diode's device in its `.ext` file, its `a`
-  and `p` in Magic's units, at a unit's whole picometres, and pairs the record
-  with its card by their cell and nodes, as it pairs a MIM capacitor's plate,
-  and by what the card prints of the junction, its area and its perimeter, each
-  exactly what pinned Magic's ext2spice prints of the record, so that diodes in
-  parallel are told apart by what their cards print
+  proposals/done/names_and_terminals.md, step 5, "A diode's card"): the
+  extraction reads them of Magic's record of the diode's device in its `.ext`
+  file, its `a` and `p` in Magic's units, at a unit's whole picometres, and
+  pairs the record with its card by their cell and nodes, as it pairs a MIM
+  capacitor's plate, and by what the card prints of the junction, its area and
+  its perimeter, each exactly what pinned Magic's ext2spice prints of the
+  record, so that diodes in parallel are told apart by what their cards print
   (ledare/toolbox/extraction/readers.rs, `diode_junctions` and
   `printed_junction`). It prints them as Magic's code does, by a Rust port of
   that code in Magic's package, under its licence
@@ -294,21 +294,21 @@ readers read it:
   which rounds an area of about 11 µm² or more to the wrong square nanometre.
   The block under test carries its PDK passives and diodes by their keys and the
   cards of each key, every cell's, varying or not (`Annotated.pools`,
-  compile.proto; proposals/names_and_terminals.md, "Whose card a passive's is"),
-  of which a reading of a terminal takes the cards of a device that is its key's
-  only one, and of a passive's pool of several the cards that their places give
-  the device (`Pool.placed`: the device whose strip or top plate of the drawn
-  cells, `Geometry.passives`, holds the card's point, `Extraction.passives`;
-  places.rs's `place_cards`), and the placed blocks' pins' points, as the
-  extraction records them (`Annotated.pins`), each of an extracted block that
-  has any, so that the annotations of a block of neither are as they were. The
-  pools refuse nothing that the extraction decides, where `units` refuses a pool
-  of a varying cell whose cards aren't its devices' units: a reading refuses a
-  device of a pool of several of which a card has no device by its place, naming
-  the card, a diode's pool of several, which has no places, or a device whose
-  cards so taken aren't its units, and nothing else fails. Monte Carlo's dealing
-  (`units`) and the matching test read no place
-  (proposals/names_and_terminals.md, Decided 15).
+  compile.proto; proposals/done/names_and_terminals.md, "Whose card a passive's
+  is"), of which a reading of a terminal takes the cards of a device that is its
+  key's only one, and of a passive's pool of several the cards that their places
+  give the device (`Pool.placed`: the device whose strip or top plate of the
+  drawn cells, `Geometry.passives`, holds the card's point,
+  `Extraction.passives`; places.rs's `place_cards`), and the placed blocks'
+  pins' points, as the extraction records them (`Annotated.pins`), each of an
+  extracted block that has any, so that the annotations of a block of neither
+  are as they were. The pools refuse nothing that the extraction decides, where
+  `units` refuses a pool of a varying cell whose cards aren't its devices'
+  units: a reading refuses a device of a pool of several of which a card has no
+  device by its place, naming the card, a diode's pool of several, which has no
+  places, or a device whose cards so taken aren't its units, and nothing else
+  fails. Monte Carlo's dealing (`units`) and the matching test read no place
+  (proposals/done/names_and_terminals.md, Decided 15).
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and
@@ -460,8 +460,8 @@ is the terminal or the pin, read where it is named ("A voltage at a device's
 terminal or an instance's pin is a reading of weighted nodes, ...", below), so
 the walk of a net by its name, dotted or not, is the compile contract's, of the
 probes that a type's simulation states, a look's saves and the nets that
-Ledare's own planners probe (proposals/names_and_terminals.md, step 5, "Only
-what an author writes is read so"). The path was written with dots before,
+Ledare's own planners probe (proposals/done/names_and_terminals.md, step 5,
+"Only what an author writes is read so"). The path was written with dots before,
 `DUT.X1.mid`, and the walk then tried a net of the whole rest of the path before
 an instance of its first part, at each level, as a path split at dots made a net
 named after a terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
@@ -472,11 +472,11 @@ module of cards, such as an extracted layout, the rest of the path names the
 node of its flat netlist inside the cards of its instances, `XX1.mid` of
 `X1/mid`. Both walks, and the terminal's below, split a path by the references'
 syntax, the crate `circuit_references` (ledare/circuit/references.rs;
-proposals/names_and_terminals.md, step 0): at its last slash into its instances
-and its leaf, which the probe's walk takes whole and the terminal's splits at
-its first dot. The crate stands in ledare/circuit, beside the names that it
-holds a part to and below every reader of a reference, sign-off's and the
-layout's among them, and resolves nothing, so it links no circuit message. A
+proposals/done/names_and_terminals.md, step 0): at its last slash into its
+instances and its leaf, which the probe's walk takes whole and the terminal's
+splits at its first dot. The crate stands in ledare/circuit, beside the names
+that it holds a part to and below every reader of a reference, sign-off's and
+the layout's among them, and resolves nothing, so it links no circuit message. A
 probe of a net that doesn't exist is an error, not a missing vector later, and
 so is a probe of a port inside an instance (`DUT/y`): ngspice has no node of
 that name, as the port's node is the parent's net. A dotted path has no refusal
@@ -720,7 +720,7 @@ a PDK capacitor's `a` or `b`; after layout a MOSFET's of every finger that the
 extracted block's places name, its drain or source by the net of the finger's
 channel pin, and a PDK resistor's or capacitor's of each of its cards, a pool's
 of several by their places, or refused (proposals/done/looks.md, step 15, "A
-device's terminal current"; proposals/names_and_terminals.md, step 6).** A
+device's terminal current"; proposals/done/names_and_terminals.md, step 6).** A
 look's query that simulates names the terminals whose currents its columns read,
 `i("DUT/M1.d")`, in the compile contract beside its saves, each once, sorted
 (`Simulation.meters`, compile.proto; specs.md, "A look's query that simulates
@@ -855,20 +855,20 @@ carries up is a port there, which the probe walk refuses); a passive's terminal
 after layout by the block's units (a record of which cards vary with it for
 mismatch: two parallel passives of a kind take their cards by the order of their
 paths and the cards', which says nothing of which card is whose; the cards'
-places do, step 6 of proposals/names_and_terminals.md), and a passive written as
-cards in series (it would need a mapping of its ends; the extraction writes a
-card a unit); a meter's own walk (two walks of one path would drift, and the
-break's already resolves a terminal through an extracted block's schematic); a
-copy for each instance whatever its edit (two instances of one module metered
-alike would be two modules of one content, which the copy's name, its content's,
-can't tell apart).
+places do, step 6 of proposals/done/names_and_terminals.md), and a passive
+written as cards in series (it would need a mapping of its ends; the extraction
+writes a card a unit); a meter's own walk (two walks of one path would drift,
+and the break's already resolves a terminal through an extracted block's
+schematic); a copy for each instance whatever its edit (two instances of one
+module metered alike would be two modules of one content, which the copy's name,
+its content's, can't tell apart).
 
 **A voltage at a device's terminal or an instance's pin is a reading of weighted
 nodes, which the compile contract carries in a list of its own and the compile
 program resolves by a walk of its own to the nodes that it saves and binds, each
 with its weight; before layout the net that it is on, after layout the mean over
 the terminal's units' occurrences or over the pin's points
-(proposals/names_and_terminals.md, step 5, "A voltage is read where it is
+(proposals/done/names_and_terminals.md, step 5, "A voltage is read where it is
 named").** A simulation names each reading by its path, as a probe is written,
 `DUT/MNAP1.g` or `DUT/X1.out` (`Simulation.readings`, compile.proto), apart from
 its probes and a look's saves, which hold nets by the names that the circuit
@@ -997,8 +997,8 @@ names read what they read.
   after layout (the node of the most capacitance, not the device's); the break's
   cut node (it leaves out the strap and the gate's poly between it and the
   fingers, and a device has none where its fingers reach the net by two paths;
-  proposals/names_and_terminals.md, "A terminal of several units"); the mean
-  only where an author asks for it (a bench's validity would depend on its
+  proposals/done/names_and_terminals.md, "A terminal of several units"); the
+  mean only where an author asks for it (a bench's validity would depend on its
   layout); the terminal's walk with a reading's rules (a break's and a meter's
   refuse an instance's pin, which a reading takes, and their `Terminal` and
   `Metered` carry what a reading doesn't read).
@@ -1177,9 +1177,9 @@ the solve program of the same commit writes. Version 2 was a cutover from 1,
 whose names and kinds were ngspice's, as step 6's gate lists the commit before
 with that commit's own readers (proposals/done/pdk_packages.md, "Version 2, a
 cutover"); version 3 from 2, whose labels joined a path's parts by `.` and
-escaped a dot inside one (proposals/names_and_terminals.md, "Vector labels"),
-which reran every simulation, as the kernel writes the labels. A record batch is
-a range of consecutive points, every one but the last of
+escaped a dot inside one (proposals/done/names_and_terminals.md, "Vector
+labels"), which reran every simulation, as the kernel writes the labels. A
+record batch is a range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -1349,11 +1349,11 @@ the user's decisions 24 and 26):
 - **The label** is computed by one function (`sim_names::label`, decision 24):
   each `\`, `/`, `(`, `)`, `[` or `]` inside a path component is prefixed with
   `\`, components are joined with `/`, the references' "inside"
-  (proposals/names_and_terminals.md, "Vector labels"), and the quantity takes
-  one of four forms: `<quantity>` without a path, `v(<path>)` for `voltage`,
-  `i(<path>)` for `current`, and `<path>[<quantity>]` for any other quantity
-  with a path (`v(DUT.mid)` of a top-level net beside `v(DUT/mid)` of `mid`
-  inside `DUT`, `v(DUT/X1/M1.d)`, `v(DUT/XX1.mid)`, `v(DUT/d\[3\])`,
+  (proposals/done/names_and_terminals.md, "Vector labels"), and the quantity
+  takes one of four forms: `<quantity>` without a path, `v(<path>)` for
+  `voltage`, `i(<path>)` for `current`, and `<path>[<quantity>]` for any other
+  quantity with a path (`v(DUT.mid)` of a top-level net beside `v(DUT/mid)` of
+  `mid` inside `DUT`, `v(DUT/X1/M1.d)`, `v(DUT/XX1.mid)`, `v(DUT/d\[3\])`,
   `DUT/M1[saved_igs]`, `METERED3[channel_current]`). A dot is a part's own, a
   net's that a pin names or an extracted block's flat net's, and isn't escaped:
   the separator is. `sim_label` states the separator rather than linking the

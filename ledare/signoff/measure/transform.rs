@@ -568,7 +568,7 @@ pub enum MeteredVector {
     Net(String),
     Source(String),
     /// The voltage at a device's terminal or an instance's pin: of the
-    /// testbench's net that it is on (proposals/names_and_terminals.md,
+    /// testbench's net that it is on (proposals/done/names_and_terminals.md,
     /// step 5).
     Reading(String),
 }
@@ -629,7 +629,7 @@ pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>,
     // The voltage at each terminal but a body, of the net that it is on,
     // the device's terminals in the order of its meters'; then at each pin of
     // each instance inside the block, by the reading's walk of `bench`, sorted
-    // by their paths (proposals/names_and_terminals.md, step 5).
+    // by their paths (proposals/done/names_and_terminals.md, step 5).
     for device in &found {
         let mut named = vec![placed.name.as_str()];
         named.extend(device.instances.iter().map(String::as_str));

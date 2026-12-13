@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A voltage read where it is named (proposals/names_and_terminals.md, "A
+//! A voltage read where it is named (proposals/done/names_and_terminals.md, "A
 //! voltage is read where it is named"): of a device's terminal, `DUT/M1.g`,
 //! or of an instance's pin, `DUT/X1.out`, inside an instance of a testbench,
 //! the nodes that it reads and the weight of each, whose weighted sum is its
@@ -22,7 +22,7 @@
 //! - **A node on the testbench's ground** has no vector and reads 0 V, and
 //!   keeps its weight; no reading drops its share and spreads it over the
 //!   rest.
-//! - **Which terminals** (proposals/names_and_terminals.md, "Which
+//! - **Which terminals** (proposals/done/names_and_terminals.md, "Which
 //!   terminals"): a MOSFET's `g`, `s` and `d`; a PDK resistor's and capacitor's
 //!   `a` and `b`; a PDK diode's diffusion's side, an N+ diode's cathode `c` and
 //!   a P+ diode's anode `a`, as its class's junction says; and each terminal
@@ -134,7 +134,7 @@ pub enum Unit {
 }
 
 /// The occurrence of a terminal that a term reads, a unit's pin that is the
-/// terminal (proposals/names_and_terminals.md, "A terminal of several
+/// terminal (proposals/done/names_and_terminals.md, "A terminal of several
 /// units"): the instances of the testbench, as it is written, that reach the
 /// module that holds it, its unit there, and its position among the unit's
 /// pins in a card's order, a card's net's or a device's terminal's, `d`, `g`,
@@ -428,7 +428,7 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
 /// terminal of that name, a body's too, or an instance there whose module
 /// has a port of that name. A look's `v` of a pin's form that names none
 /// is the extracted block's node of that name, which the cards' walk finds
-/// (proposals/names_and_terminals.md, "A postlayout look's node keeps its
+/// (proposals/done/names_and_terminals.md, "A postlayout look's node keeps its
 /// spelling"); one that names one is read where it is named, or refused
 /// there (`reading_with`).
 pub fn names_pin<'a, R>(package: &'a Package, records: R, path: &str) -> bool
@@ -466,9 +466,9 @@ where
 /// terminal or an instance's pin of the schematic (`names_pin`) from a net's
 /// path: the classification of a pin's form by the schematic, so that an
 /// extracted block's node of a pin's form, `DUT/XX1.mid`, which the
-/// schematic names nothing by, is a net's (proposals/names_and_terminals.md,
-/// "In a look"). It is placed once, as a look classifies each term of each
-/// call by it.
+/// schematic names nothing by, is a net's
+/// (proposals/done/names_and_terminals.md, "In a look"). It is placed once, as
+/// a look classifies each term of each call by it.
 pub struct PinsInside {
     placed: Package,
 }
@@ -994,11 +994,11 @@ pub fn passive_pins(
 }
 
 /// The cards of `local`'s key in `pool`, by their names, that are `local`'s,
-/// `units` of them, a card a unit (proposals/names_and_terminals.md, "Whose
-/// card a passive's is"): every card of the key, where `local` is its key's
-/// only device; else, of a pool of several, whose cards the extraction keys
-/// alike, those whose places give them to `local` (`Pool.placed`, the strip
-/// or plate of the drawn cells that holds each card's point). Refuses, by
+/// `units` of them, a card a unit (proposals/done/names_and_terminals.md,
+/// "Whose card a passive's is"): every card of the key, where `local` is its
+/// key's only device; else, of a pool of several, whose cards the extraction
+/// keys alike, those whose places give them to `local` (`Pool.placed`, the
+/// strip or plate of the drawn cells that holds each card's point). Refuses, by
 /// the reading or the meter `named`, a pool of several that has no places, a
 /// diode's, or of which a card has no device by its place, naming the card,
 /// and a device whose cards so taken aren't its units.

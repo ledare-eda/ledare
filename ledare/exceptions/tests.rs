@@ -2289,7 +2289,7 @@ fn matching_symmetry_and_drops() {
 
 /// A parasitic's words, as the symmetry report writes them, its nets and
 /// terminals read as references: the report's words since step 2 of
-/// proposals/names_and_terminals.md pass, and those of before, the flat
+/// proposals/done/names_and_terminals.md pass, and those of before, the flat
 /// netlist's names, a card's devices joined by "+" and a key's ends by "/",
 /// are of no form.
 #[test]

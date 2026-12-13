@@ -4491,7 +4491,7 @@ rust_test(
 )
 
 # The voltage at a device's terminal on real blocks' fixtures, before layout
-# and after (proposals/names_and_terminals.md, step 5), compiled by
+# and after (proposals/done/names_and_terminals.md, step 5), compiled by
 # `ngspice_compile`, solved by the kernel and decoded by the runner's
 # decoder: the StrongARM's decisions on sky130A through the clock's first
 # rising edge, M0's gate of four fingers on the clock, a port's net, its

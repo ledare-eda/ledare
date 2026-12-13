@@ -445,7 +445,7 @@ look(
 /// A query that simulates reads the voltage at each pin's form whose
 /// voltage a column reads, itself or through a column formula, a device's
 /// terminal, `v("DUT/M1.g")`, or an instance's pin, `v("DUT/X1.out")`
-/// (proposals/names_and_terminals.md, "In a look"): sorted, each once,
+/// (proposals/done/names_and_terminals.md, "In a look"): sorted, each once,
 /// whatever the columns' order, apart from the nets that it saves, of
 /// identifiers; none of the bias point's, which the look's check refuses,
 /// and none of a test's query, which plans nothing. An extracted block's

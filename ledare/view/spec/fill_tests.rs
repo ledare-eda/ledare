@@ -1238,7 +1238,7 @@ spec(
 
 /// The net that a probe of a device's terminal or an instance's pin is on
 /// before layout, as the block's own views name it (`fill::reading_net`;
-/// proposals/names_and_terminals.md, step 5): a port's, through every port
+/// proposals/done/names_and_terminals.md, step 5): a port's, through every port
 /// that the terminal's net is of; a net inside the block's instances by
 /// them and its name joined by a dot; and none of a net's probe, of a body,
 /// which no reading takes, and of what the block hasn't.

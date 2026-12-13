@@ -87,7 +87,7 @@ message ElectromigrationEntries {
       // pin inside the block, `DUT/X1.out`: of the testbench's net that it
       // is on, as a net's is named, as the metered testbench is the block's
       // schematic with each terminal on its net through a 0 V source
-      // (proposals/names_and_terminals.md, step 5, "In a look"). None of a
+      // (proposals/done/names_and_terminals.md, step 5, "In a look"). None of a
       // body, a MOSFET's `b` or a resistor's `body`, which no reading takes.
       string reading = 4;
     }

@@ -275,7 +275,7 @@ pub fn metering(
 
 /// `simulation` with the readings of a look's, `readings`, each once, in
 /// their order, which the planner sorts, of those that its type doesn't read
-/// (`Simulation.readings`; proposals/names_and_terminals.md, step 5, "In a
+/// (`Simulation.readings`; proposals/done/names_and_terminals.md, step 5, "In a
 /// look"): a look's readings stand beside the type's, in every simulation of
 /// every stage. The compile program refuses them of a simulation that breaks
 /// a loop.

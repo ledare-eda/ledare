@@ -5,8 +5,8 @@
 //! (`sim_label::label`) gives the voltage of each of a few probes before
 //! layout, so that the Curve tab's `roleVectors` is held to the writer's
 //! labels rather than to labels written by hand
-//! (proposals/names_and_terminals.md, "Vector labels"): one line of each, the
-//! probe as a role spells it, a tab and its vector's label. A probe's path
+//! (proposals/done/names_and_terminals.md, "Vector labels"): one line of each,
+//! the probe as a role spells it, a tab and its vector's label. A probe's path
 //! is its reference's parts (`circuit_references::Reference::split`), as the
 //! probe walk resolves it to the identity of the net that it names.
 
@@ -16,7 +16,7 @@ use std::process::ExitCode;
 /// The probes, as a role spells them: a net inside the block under test, a
 /// net whose name holds a dot, a net inside an instance named by a pin, a
 /// bus's net, whose brackets the label escapes, and a net inside a child's
-/// instance, `DUT/XBUF/mid` (proposals/names_and_terminals.md, step 5).
+/// instance, `DUT/XBUF/mid` (proposals/done/names_and_terminals.md, step 5).
 const PROBES: [&str; 5] = [
     "DUT/mid",
     "DUT/mid.tap",

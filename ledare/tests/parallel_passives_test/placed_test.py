@@ -4,8 +4,8 @@
 """That `parallel_caps`'s post-layout block under test gives each card of its
 capacitors in parallel the device whose top plate holds it on each PDK
 (`Pool.placed`; ledare/spec/dut/places/places.rs's `place_cards`;
-proposals/names_and_terminals.md, step 6): X1/C0 and X2/C0 share a key, as do
-X1/C1 and X2/C1, and their places give each device one card of its key, its
+proposals/done/names_and_terminals.md, step 6): X1/C0 and X2/C0 share a key, as
+do X1/C1 and X2/C1, and their places give each device one card of its key, its
 own plate's."""
 
 import argparse

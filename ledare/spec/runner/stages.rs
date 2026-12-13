@@ -536,7 +536,7 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 /// (step 15), and of each of its readings of a voltage at a device's
 /// terminal or an instance's pin, in their order, by its path, its nodes'
 /// voltages, none of the ground, each with its weight
-/// (proposals/names_and_terminals.md, step 5).
+/// (proposals/done/names_and_terminals.md, step 5).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Labels {
     nets: BTreeMap<String, String>,

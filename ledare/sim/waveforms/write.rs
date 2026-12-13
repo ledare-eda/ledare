@@ -28,7 +28,7 @@ use arrow_schema::{DataType, Field, Metadata, Schema, SchemaRef};
 /// [`VERSION_KEY`] and which the reader requires: 3, whose plots and vectors
 /// are named in Ledare's words, a plot by its role and a vector by its
 /// label, kind and unit, a label's path's parts joined by `/`
-/// (proposals/names_and_terminals.md, "Vector labels"), where 2's were
+/// (proposals/done/names_and_terminals.md, "Vector labels"), where 2's were
 /// joined by `.` and 1's names were ngspice's
 /// (proposals/done/pdk_packages.md, "Version 2, a cutover").
 pub const VERSION: &str = "3";

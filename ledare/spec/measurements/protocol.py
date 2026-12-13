@@ -311,7 +311,7 @@ def simulation_proto(
     device's terminal or an instance's pin that its fixture's view reads a
     voltage at (`FixtureView.Probe.reading`), among the simulation's
     readings (`Simulation.readings`), each once, in their order, and each
-    other among its probes, the nets (proposals/names_and_terminals.md,
+    other among its probes, the nets (proposals/done/names_and_terminals.md,
     step 5)."""
     checked = taken(simulation)
     if not checked.analyses:

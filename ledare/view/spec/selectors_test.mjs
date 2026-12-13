@@ -146,7 +146,7 @@ test("a probe lights by the block's net that it names, and a probe of a terminal
   // A probe of a net inside a child's instance, `DUT/XBUF/mid`, lights where
   // the block's views select the net `XBUF.mid`; a probe of a device's
   // terminal, `DUT/M1.g`, where they select the net that it is on (`on`,
-  // proposals/names_and_terminals.md, step 5), its port `a`, and not a net
+  // proposals/done/names_and_terminals.md, step 5), its port `a`, and not a net
   // named as the terminal.
   const lit = async (roles, name) => {
     const data = JSON.parse(JSON.stringify(BENCH));

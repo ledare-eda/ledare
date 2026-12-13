@@ -1226,7 +1226,7 @@ impl Reading<'_> {
     /// a reading of one node of weight 1 is that node's rows bit for bit; a
     /// node of the testbench's ground, of no vector, is 0 V, which keeps its
     /// weight and adds nothing, and a reading of the ground alone is zeros
-    /// (proposals/names_and_terminals.md, step 5). A node that the plot
+    /// (proposals/done/names_and_terminals.md, step 5). A node that the plot
     /// lacks fails the tables' build, as the deck saves each.
     fn weighted(
         &self,

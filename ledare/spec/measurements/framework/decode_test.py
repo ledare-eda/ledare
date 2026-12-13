@@ -487,7 +487,7 @@ class DecoderParityTest(unittest.TestCase):
 
     def test_a_reading_is_read_by_each_reader(self) -> None:
         """A probe of a pin's form, X1's R1's `b`, read as a reading
-        (`Simulation.readings`; proposals/names_and_terminals.md, step 5):
+        (`Simulation.readings`; proposals/done/names_and_terminals.md, step 5):
         before layout the net that it is on, whose vector each reader, of
         memory and of the files, holds and gives to the bit, as one node of
         weight 1."""
@@ -1314,7 +1314,7 @@ class DecoderParityTest(unittest.TestCase):
         across schematic and multi-level extracted SPICE blocks; a probe of a
         pin's form, `DUT/X1/R1.b`, is R1's terminal, which a module of cards
         without its schematic names nothing of
-        (proposals/names_and_terminals.md, step 5)."""
+        (proposals/done/names_and_terminals.md, step 5)."""
         bench = _rc_bench(_extracted_multilevel_dut(), ground_name="vss")
         fixture = fixture_proto(bench)
         view = fixture_view(

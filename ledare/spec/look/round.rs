@@ -113,7 +113,7 @@ pub fn kept(named: &[String], name: Option<&str>) -> bool {
 /// rules, as it reads no analysis's plot. A term that `pins` says names a
 /// device's terminal or an instance's pin of the block's schematic is a
 /// reading of the simulation's alone, never a probe's or a save's of a net
-/// of that name (proposals/names_and_terminals.md, "In a look").
+/// of that name (proposals/done/names_and_terminals.md, "In a look").
 #[allow(clippy::too_many_arguments)]
 pub fn held<'c, 'l: 'c>(
     look: &Look,
@@ -211,7 +211,7 @@ pub fn held<'c, 'l: 'c>(
                     // a reading of a device's terminal or an instance's pin,
                     // its type's or a look's, which a terminal or a pin that
                     // the schematic names is alone
-                    // (proposals/names_and_terminals.md, "In a look").
+                    // (proposals/done/names_and_terminals.md, "In a look").
                     let read = if pins(&term.name) {
                         simulation.readings.contains(&term.name)
                     } else {

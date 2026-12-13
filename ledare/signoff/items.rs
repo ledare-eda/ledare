@@ -9,7 +9,7 @@
 //! which carry neither the catalogue nor the sign-off report's crate, name
 //! a device one way (decisions/signoff.md, "A check's accepted shortfalls
 //! are entries of `known_violations`, ..."), written by the references'
-//! crate, `circuit_references` (proposals/names_and_terminals.md,
+//! crate, `circuit_references` (proposals/done/names_and_terminals.md,
 //! "References").
 
 /// Device `name` of the module that `instances` place, as an item names

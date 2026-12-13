@@ -913,8 +913,8 @@ function spelledOf(label) {
 // view's own series of its mean, by its key, `mean:v(DUT/M1.g)`, and the
 // nodes that its binding in `analysis` names (`ReadingCurve`, `analysis.r`),
 // whose mean it is, rather than a saved vector of its label, which a dotted
-// name that an extraction keeps would be (proposals/names_and_terminals.md,
-// step 5).
+// name that an extraction keeps would be
+// (proposals/done/names_and_terminals.md, step 5).
 function roleVectors(instance, analysis) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||

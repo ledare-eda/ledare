@@ -4,7 +4,7 @@
 //! Escaped vector labels and Arrow column field names
 //! (proposals/done/pdk_packages.md, "Ledare's names", user's decision 24),
 //! a label's path written as a reference's, its parts joined by `/`
-//! (proposals/names_and_terminals.md, "Vector labels").
+//! (proposals/done/names_and_terminals.md, "Vector labels").
 
 use crate::identity::{NameError, Part, is_quantity, quantities};
 

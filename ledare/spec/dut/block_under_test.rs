@@ -636,9 +636,9 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     // Of an extracted block, every PDK passive and diode of its schematic by
     // its key, with the cards of its key, and where each placed block's pin
     // is in its netlist, which a reading of a terminal or a pin takes
-    // (proposals/names_and_terminals.md, "Whose card a passive's is" and "An
-    // instance's pin"); none of a block that has none, whose annotations are
-    // as they were.
+    // (proposals/done/names_and_terminals.md, "Whose card a passive's is" and
+    // "An instance's pin"); none of a block that has none, whose annotations
+    // are as they were.
     let dut_body = &dut_records::top_module(&dut_package)
         .map_err(Error::new)?
         .body;

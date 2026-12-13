@@ -439,7 +439,7 @@ fn refuses_fingers_that_reach_nothing_else_of_their_net() {
     );
 }
 
-/// A reading's fingers (proposals/names_and_terminals.md, "A terminal of
+/// A reading's fingers (proposals/done/names_and_terminals.md, "A terminal of
 /// several units"): a gate by its position, a drain by the net of its
 /// finger's channel pin, X2's swapped; and of a device whose drain and
 /// source share a net, both channel pins of every finger, as no finger's

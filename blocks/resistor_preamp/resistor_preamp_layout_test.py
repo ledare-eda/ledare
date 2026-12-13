@@ -21,7 +21,7 @@ junction that the reduction takes out, each held to Magic's own runs
 (`PinPointsTest`); and a reading of the supply parent's placed `vdd` and
 `ibias`, `DUT/X.vdd`, as the PDK's compile program binds it, is each of
 those points' nodes at its weight over the number of points
-(proposals/names_and_terminals.md, step 5).
+(proposals/done/names_and_terminals.md, step 5).
 
 What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
@@ -502,7 +502,7 @@ def _bound(
     supply parent extracted as `extraction`, placed as `DUT` in a testbench
     of it alone, its ports on nets of their names, as a post-layout pool
     places a block, annotated by its schematic and its placed blocks' pins'
-    points (`Annotated.pins`; proposals/names_and_terminals.md, step 5)."""
+    points (`Annotated.pins`; proposals/done/names_and_terminals.md, step 5)."""
     pdk = pdk_testing.load(_PDK)
     schematic = fixture_proto(parent(params(), pdk)).testbench
     (top,) = [m for m in schematic.modules if m.name == schematic.top]

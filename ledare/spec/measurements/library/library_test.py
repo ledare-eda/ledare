@@ -1366,7 +1366,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_a_probe_s_net_is_found_as_the_simulator_walks_to_it(self) -> None:
         # A path whose last part is a pin's form reads that terminal, each
-        # given by its path inside DUT (proposals/names_and_terminals.md,
+        # given by its path inside DUT (proposals/done/names_and_terminals.md,
         # step 5): DUT's R1's b, on the ground, where DUT's net named R1.b,
         # on R1's a, is at half; and X1's R1's b, X1's net R1.b, at three
         # quarters.

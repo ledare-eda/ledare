@@ -1239,7 +1239,7 @@ type ResistorKey = (String, Vec<String>, Vec<u64>);
 /// The PDK resistors of `spice`, the netlist that Magic extracted with
 /// resistance, parsed, before its nets are named, each by its name with a
 /// point of its body, the lower left corner that Magic gives its device, in
-/// nm (proposals/names_and_terminals.md, "Whose card a passive's is").
+/// nm (proposals/done/names_and_terminals.md, "Whose card a passive's is").
 ///
 /// A card is the device of its cell of the .res.ext file, `res_ext`, at that
 /// corner, in Magic's units (`um_per_unit`), whose terminals are the card's

@@ -50,7 +50,7 @@ class Frame:
 
 def pair_name(net: str, counterpart: str) -> str:
     """A net and its counterpart as the report names them: joined by "+", as
-    a reference joins a set's members (proposals/names_and_terminals.md,
+    a reference joins a set's members (proposals/done/names_and_terminals.md,
     "References"), where "/" would read as a path, `a+b`; a net that is its
     own counterpart by its one name."""
     return net if net == counterpart else f"{net}+{counterpart}"

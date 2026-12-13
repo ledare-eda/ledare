@@ -119,7 +119,7 @@ test("How it is measured: the fixture's voltages and the read source's current",
 
 test("How it is measured: a probe tags the block under test with its path, of a terminal or a pin too", async () => {
   // A probe of a net inside a child's instance, `DUT/XBUF/mid`, and of a
-  // device's terminal, `DUT/M1.g` (proposals/names_and_terminals.md, step
+  // device's terminal, `DUT/M1.g` (proposals/done/names_and_terminals.md, step
   // 5), each tag the block under test's part by its role and its path.
   const page = opView((data) => {
     data.measurements.gain.roles = [

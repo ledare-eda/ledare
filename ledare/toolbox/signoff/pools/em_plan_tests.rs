@@ -1417,7 +1417,7 @@ fn published_paths(found: &ElectromigrationEntries) -> Vec<(String, path::Vector
 /// "DUT/X1/mid", each device's terminal current, "DUT/X1/M1.d", and the
 /// voltage at each terminal but a body and at each pin of an instance inside
 /// the block, "DUT/X1.iin", the net that it is on
-/// (proposals/names_and_terminals.md, step 5), among them. The testbench's
+/// (proposals/done/names_and_terminals.md, step 5), among them. The testbench's
 /// ground, which a port of the block is on, has no binding, as no vector
 /// holds it.
 #[test]

@@ -1143,13 +1143,13 @@ pub struct Walked {
 /// inside the block, which the walk of a probe's path finds; the voltage at
 /// a device's terminal or an instance's pin that the schematic names, of a
 /// pin's form, which the reading's walk reads, of `pdk`'s diodes' sides, and
-/// refuses of a body or a diode's other side (proposals/names_and_terminals.md,
-/// "In a look"); and a device's terminal's current, of a device by its path
-/// and a terminal of it. A net's path that the schematic lacks, or a pin's
-/// form that it names no terminal or pin by, an extracted block's node of
-/// that name, of a query whose pool reads another netlist, which `elsewhere`
-/// says, is left to the look's tables, which read that netlist; any other
-/// that it lacks is refused.
+/// refuses of a body or a diode's other side
+/// (proposals/done/names_and_terminals.md, "In a look"); and a device's
+/// terminal's current, of a device by its path and a terminal of it. A net's
+/// path that the schematic lacks, or a pin's form that it names no terminal or
+/// pin by, an extracted block's node of that name, of a query whose pool reads
+/// another netlist, which `elsewhere` says, is left to the look's tables, which
+/// read that netlist; any other that it lacks is refused.
 pub fn walked(
     inside: &[Inside],
     schematic: &Package,

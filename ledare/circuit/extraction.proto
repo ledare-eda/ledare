@@ -144,11 +144,11 @@ message Extraction {
     // (ledare/toolbox/extraction/readers.rs's `diode_junctions`).
     // Readers tell a diode's card from another of its cell on the same nets
     // by it, as a schematic diode's width and length give it, exactly,
-    // without the simulator's configuration (proposals/names_and_terminals.md,
-    // "A diode's card"). Unset of another cell's device. The extraction
-    // refuses a diode's card that no record of Magic's is, a record that no
-    // card is, and cards that print alike two records' junctions that
-    // differ, which Magic prints alike.
+    // without the simulator's configuration
+    // (proposals/done/names_and_terminals.md, "A diode's card"). Unset of
+    // another cell's device. The extraction refuses a diode's card that no
+    // record of Magic's is, a record that no card is, and cards that print
+    // alike two records' junctions that differ, which Magic prints alike.
     Junction junction = 5;
   }
 

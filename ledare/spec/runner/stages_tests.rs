@@ -924,8 +924,8 @@ fn a_looks_save_reaches_its_reader_and_no_type() {
 }
 
 /// A simulation's reading of a voltage at a device's terminal or an
-/// instance's pin (proposals/names_and_terminals.md, step 5) decodes for its
-/// type to a probe of the path's instances and the part's pin, whose terms
+/// instance's pin (proposals/done/names_and_terminals.md, step 5) decodes for
+/// its type to a probe of the path's instances and the part's pin, whose terms
 /// name each node's vector of the plot with its weight, the ground's of
 /// none, in the binding's order; its labels give them by its path; and a
 /// simulation whose bindings hold other readings than its plan's is refused.

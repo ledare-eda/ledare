@@ -22,7 +22,7 @@ test("Schematic: a probe's net strong, of a terminal or a pin the net that it is
   // A probe of the block's net `tail` reads it; of a net inside a child's
   // instance, `DUT/XBUF/mid`, a net that the block's own view hasn't, none of
   // its nets; and of a device's terminal, `DUT/M1.s`, the net that the
-  // terminal is on (`on`; proposals/names_and_terminals.md, step 5).
+  // terminal is on (`on`; proposals/done/names_and_terminals.md, step 5).
   const strong = async (roles) => {
     const page = opView((data) => {
       data.measurements.gain.roles = roles;

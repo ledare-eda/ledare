@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The syntax of a reference to something inside a block, the crate
-//! `circuit_references` (proposals/names_and_terminals.md, "References"):
+//! `circuit_references` (proposals/done/names_and_terminals.md, "References"):
 //! `/` means "inside", `.` "terminal of" and `+` joins a matched group's
 //! members. It resolves nothing and needs no circuit: what a leaf names is
 //! its place's to say and the circuit's to hold.

@@ -142,7 +142,7 @@ pub fn pin_form(path: &str) -> bool {
 /// schematic, by which a query of the bias point is refused the voltage at
 /// one, where an extracted block's node of a pin's form, which the
 /// schematic names nothing by, is a net's that the capture holds
-/// (proposals/names_and_terminals.md, "In a look").
+/// (proposals/done/names_and_terminals.md, "In a look").
 pub fn check_look_with(
     look: &Look,
     bench: &Bench,
@@ -555,8 +555,8 @@ impl Checker<'_> {
             // The voltage at a device's terminal or an instance's pin, which
             // the capture of a test's bias point or the look's own doesn't
             // hold; an activity's capture holds the net that it is on, as
-            // its stored entry publishes it (proposals/names_and_terminals.md,
-            // "In a look").
+            // its stored entry publishes it
+            // (proposals/done/names_and_terminals.md, "In a look").
             if word == VOLTAGE && pins(&term) && asked.keep_bias_point && kind != Kind::Activity {
                 self.error(
                     file,

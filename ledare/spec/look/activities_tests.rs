@@ -225,7 +225,7 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
     let entry = &entries.stored[0];
     // M1's drain names a net and a terminal, and a voltage of its pin's form
     // is the terminal's, the net that it is on, as its current is the
-    // terminal's (proposals/names_and_terminals.md, "In a look").
+    // terminal's (proposals/done/names_and_terminals.md, "In a look").
     assert_eq!(
         published(entry, &term("v", "DUT/M1.d")),
         Some(Published::Net("DUT.M1.d"))

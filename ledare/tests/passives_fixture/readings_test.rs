@@ -6,7 +6,7 @@
 //! each block's block under test placed in a testbench of DC sources,
 //! compiled by `ngspice_compile`, solved by the kernel at its operating
 //! point and decoded by the runner's decoder, or refused by the reading's
-//! walk (proposals/names_and_terminals.md, step 5;
+//! walk (proposals/done/names_and_terminals.md, step 5;
 //! decisions/netlists_and_simulation.md, "A voltage at a device's terminal or
 //! an instance's pin is a reading of weighted nodes, ..."):
 //!

@@ -724,8 +724,8 @@ impl Planner<'_> {
         for probe in &call_probes {
             // A device's terminal or an instance's pin, whose voltage its
             // simulations read, walked before any type runs
-            // (proposals/names_and_terminals.md, "Only what an author writes
-            // is read so").
+            // (proposals/done/names_and_terminals.md, "Only what an author
+            // writes is read so").
             if reads_pin(probe) {
                 resolved_probes.push(self.lookups.resolve_reading(
                     &measurement.name,
@@ -749,7 +749,7 @@ impl Planner<'_> {
         // A look's voltages at pins' forms: of a device's terminal or an
         // instance's pin of the block's schematic, a reading, walked before
         // any type runs; of any other, the extracted block's node of that
-        // name, a save (proposals/names_and_terminals.md, "A postlayout
+        // name, a save (proposals/done/names_and_terminals.md, "A postlayout
         // look's node keeps its spelling").
         let mut saves = saves.to_vec();
         let mut read = Vec::with_capacity(readings.len());

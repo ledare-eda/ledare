@@ -14,7 +14,7 @@ stored entry's session kept, its devices by their cards; columns
 computed of a stored entry's transient and of its capture; a window of
 its capture, which isn't evaluated (step 13); and the voltage at a device's
 terminal, the net that it is on, of a transient and of a capture
-(proposals/names_and_terminals.md, step 5)."""
+(proposals/done/names_and_terminals.md, step 5)."""
 
 import sys
 import unittest
@@ -226,7 +226,7 @@ class ActivityTest(unittest.TestCase):
         # The voltage at a device's terminal is the net of the metered
         # testbench that the terminal is on, as its meter joins it there,
         # to the bit, and of a terminal on the ground 0 V
-        # (proposals/names_and_terminals.md, step 5, "In a look").
+        # (proposals/done/names_and_terminals.md, step 5, "In a look").
         (row,) = plots_of("terminals")
         plot = DUMPS.plot(row["file"].strip('"'))
         self.assertEqual(

@@ -1367,7 +1367,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     );
 
     // Its readings, each once, of no probe's or look's save's path
-    // (proposals/names_and_terminals.md, step 5).
+    // (proposals/done/names_and_terminals.md, step 5).
     let read = simulation_of(&compile::Simulation {
         readings: vec!["X1/M1.g".to_string(), "X1/X2.out".to_string()],
         ..sim_proto.clone()

@@ -287,7 +287,7 @@ class Fixture:
         instance's pin, whose voltage a simulation reads rather than a net's
         (`FixtureView.Probe.reading`): the program carries each among its
         simulation's readings (`Simulation.readings`), and a type reads it as
-        any probe, by `Result.v` (proposals/names_and_terminals.md, step
+        any probe, by `Result.v` (proposals/done/names_and_terminals.md, step
         5)."""
         return self._readings
 

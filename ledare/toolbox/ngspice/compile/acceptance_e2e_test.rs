@@ -2543,17 +2543,17 @@ fn read_fixture(pdk: RealPdk) -> Fixture {
     }
 }
 
-/// A simulation's readings before layout (proposals/names_and_terminals.md,
-/// step 5): the voltage at each of a MOSFET's, a PDK resistor's and a PDK
-/// capacitor's terminals is the net that the terminal is on, one node of
-/// weight 1, through each port to the net that it joins. Compiled and solved
-/// on the pinned ngspice and each PDK's models, in an operating point and a
-/// transient: the drain's node, on the block's own net `x`, is the node that
-/// a probe of `x` saves, the same vector of each plot; the gate's and the
-/// resistor's end's, on the block's ports, the testbench's nets `inp` and
-/// `vdd`, which every deck saves; and the source's, on the block's ground
-/// that the testbench grounds, none, 0 V with its weight. Every node that a
-/// reading binds is a vector of each analysis's plot.
+/// A simulation's readings before layout
+/// (proposals/done/names_and_terminals.md, step 5): the voltage at each of a
+/// MOSFET's, a PDK resistor's and a PDK capacitor's terminals is the net that
+/// the terminal is on, one node of weight 1, through each port to the net that
+/// it joins. Compiled and solved on the pinned ngspice and each PDK's models,
+/// in an operating point and a transient: the drain's node, on the block's own
+/// net `x`, is the node that a probe of `x` saves, the same vector of each
+/// plot; the gate's and the resistor's end's, on the block's ports, the
+/// testbench's nets `inp` and `vdd`, which every deck saves; and the source's,
+/// on the block's ground that the testbench grounds, none, 0 V with its weight.
+/// Every node that a reading binds is a vector of each analysis's plot.
 #[test]
 fn a_readings_nodes_before_layout_are_its_nets_vectors() {
     for pdk in RealPdk::BOTH {

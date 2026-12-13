@@ -8,7 +8,7 @@
 //! it. No PDK name appears anywhere in this module.
 //!
 //! A device, a net and a matched group are read as references by the crate
-//! `circuit_references` (proposals/names_and_terminals.md, "References"):
+//! `circuit_references` (proposals/done/names_and_terminals.md, "References"):
 //! a placed block's by the path of its instances, "/" between them, `X1/M3`,
 //! `X1/mid`, `X1/M1+M2`. A text of no reference's form is refused in the
 //! crate's words, which show the forms, as an item of a former spelling,

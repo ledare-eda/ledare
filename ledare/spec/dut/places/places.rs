@@ -44,7 +44,7 @@
 //! - [`pools`]: every PDK resistor, capacitor and diode of the schematic by
 //!   its key, with the extracted cards of the key, of which a reading of a
 //!   terminal takes the cards of a device that is its key's only one
-//!   (proposals/names_and_terminals.md, "Whose card a passive's is").
+//!   (proposals/done/names_and_terminals.md, "Whose card a passive's is").
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1186,7 +1186,7 @@ fn resistor_nets(nets: Vec<String>) -> Result<Vec<String>, Error> {
 /// extracted netlist's `cards`, by its key, with the cards of its key, of
 /// every cell, varying or not: a pool of one device is that device's, every
 /// card of its key its unit; a pool of several says which cards are theirs
-/// and nothing of which is whose (proposals/names_and_terminals.md, "Whose
+/// and nothing of which is whose (proposals/done/names_and_terminals.md, "Whose
 /// card a passive's is"). A passive's key is its cell, its nets in the flat
 /// netlist, a resistor's ends either way round and its body, a capacitor's
 /// plates in their order, and its width and length; a diode's is its cell,
@@ -1344,7 +1344,7 @@ pub fn pools(
 /// left corner of its device, held as a rectangle holds its own lower left
 /// corner; "" of a card with no point, whose point no unit or more than one
 /// holds, or a unit of a device of another pool
-/// (proposals/names_and_terminals.md, "Whose card a passive's is"). It
+/// (proposals/done/names_and_terminals.md, "Whose card a passive's is"). It
 /// refuses nothing: a reading of a terminal of a pool of several refuses a
 /// card of its pool without a device by its place, naming it, and nothing
 /// else reads it. Monte Carlo's dealing (`units`) and the matching test read

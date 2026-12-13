@@ -826,7 +826,7 @@ where no vector before them saves the node, so that a deck of none is the deck
 that it was and their order, which is the order of a look's columns, changes no
 request; the probes keep their order, which is their type's. The nodes that a
 simulation's readings of a voltage at a terminal or a pin read
-(`Simulation.readings`; proposals/names_and_terminals.md, step 5) are saved
+(`Simulation.readings`; proposals/done/names_and_terminals.md, step 5) are saved
 among a look's saves, each once, so that a deck of no readings is the deck that
 it was, and a reading of a testbench's net or its ground saves nothing more. The
 save list is repeated after each `mc_source`, which re-reads the circuit and
