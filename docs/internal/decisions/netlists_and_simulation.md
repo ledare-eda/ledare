@@ -257,16 +257,18 @@ readers read it:
   22,541,540 units squared, where its exact area prints 5.63539e+14, and
   GF180MCU's two diodes in parallel of 511,224 and 511,225 units squared print
   `area=12.7806p` and `area=12.78062p`, each its own record (extract_tests.rs).
-  A cell that declares its junction by indexed keys, `a0` and `p0`, is refused,
-  naming the cell and the keys: pinned Magic still writes such a device's record
-  by `a` and `p`, and prints its card's junction as 0, `perim=0 area=0`, beside
-  `p=804 a=40401`, so the extraction reads a diode's junction of `a` and `p`
-  alone, a known limit, which a patch of Magic's `extOutputDevParams` would lift
-  and no shipped PDK needs. A record that no card is, a card that no record is,
-  naming the records on its nodes and what each prints, and cards that print
-  alike two records' junctions that differ are the extraction's refusals, each
-  naming the cell, the nodes, the cards and the records' corners. The last is a
-  known limit: diodes in parallel whose junctions Magic prints alike, area and
+  A cell that declares a diode's junction by indexed keys, `a0` and `p0`, is
+  refused, usually by the SPICE card's parameters, before the `.ext` file's
+  declaration is read: pinned Magic still writes such a device's record by `a`
+  and `p`, and prints its card's junction as 0, `perim=0 area=0`, beside
+  `p=804 a=40401`, which the parse of Magic's netlist refuses as outside its
+  grammar. The extraction reads a diode's junction of `a` and `p` alone, a known
+  limit, which a patch of Magic's `extOutputDevParams` would lift and no shipped
+  PDK needs. A record that no card is, a card that no record is, naming the
+  records on its nodes and what each prints, and cards that print alike two
+  records' junctions that differ are the extraction's refusals, each naming the
+  cell, the nodes, the cards and the records' corners. The last is a known
+  limit: diodes in parallel whose junctions Magic prints alike, area and
   perimeter, can't be told apart, and no block draws such a pair. Rejected: a
   window of the print's sixth digit about the exact junction (it refused
   SKY130's 21.505 by 26.205 µm diode, which Magic's float area puts 525 nm²
