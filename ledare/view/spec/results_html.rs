@@ -880,13 +880,16 @@ fn curves_json(
                     let nodes: Vec<String> = reading.nodes.iter().map(|node| js(node)).collect();
                     let weights: Vec<String> =
                         reading.weights.iter().map(|weight| num(*weight)).collect();
+                    // Its series' key first, by which the tab chooses its
+                    // series, and its label last, by which it names it.
                     let _ = write!(
                         out,
-                        "[{},{},[{}],[{}]]",
-                        js(&reading.vector),
+                        "[{},{},[{}],[{}],{}]",
+                        js(&reading.series),
                         js(&reading.mean),
                         nodes.join(","),
-                        weights.join(",")
+                        weights.join(","),
+                        js(&reading.vector)
                     );
                 }
                 out.push(']');

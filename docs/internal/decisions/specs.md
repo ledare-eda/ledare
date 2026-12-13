@@ -8110,9 +8110,15 @@ the measurement's roles name first, which know nothing of the type, so draw no
 limit and no reading. Of a simulation that reads a voltage at a device's
 terminal or an instance's pin (proposals/names_and_terminals.md, step 5), the
 view adds a series of its own beside the plot's, the weighted mean of the
-reading's nodes' vectors, of each part apart, under the label of the reading's
-path, `v(DUT/MNAP1.g)`, and the reading's binding, its mean in words and each
-node's label with its weight (`AnalysisCurve.readings`, `analysis.r`; curves.rs,
+reading's nodes' vectors, of each part apart, under a key of its own, `mean:`
+and the label of the reading's path, `mean:v(DUT/MNAP1.g)`, which no saved
+vector's label is, as a label starts with its quantity, so that a saved node of
+the same label, a dotted name that an extraction keeps on one piece of a split
+net, doesn't shadow it, the tab choosing a series by its key and naming it by
+the label, and of a reading of no mean's words whose label a saved vector has,
+as `its reading` (tab_curve.mjs, `vectorName`), and the reading's binding, its
+key, its label, its mean in words and each node's label with its weight
+(`AnalysisCurve.readings`, `analysis.r`; curves.rs, `reading_key` and
 `read_of`), a node of weight 0 left out of it, as its product of a negative
 value, -0.0, an AC curve's phase would read as 180°; a reading whose nodes are
 all on the ground, or that weighs none elsewhere, is zeros, complex of a complex

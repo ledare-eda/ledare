@@ -910,9 +910,11 @@ function spelledOf(label) {
 // current, `i(VIN)`; a probe's voltage, of its path as the role spells it,
 // its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`; and
 // of a probe that reads a device's terminal or an instance's pin, the
-// view's own series of its mean, `v(DUT/M1.g)`, and the nodes that its
-// binding in `analysis` names (`ReadingCurve`, `analysis.r`), whose mean it
-// is (proposals/names_and_terminals.md, step 5).
+// view's own series of its mean, by its key, `mean:v(DUT/M1.g)`, and the
+// nodes that its binding in `analysis` names (`ReadingCurve`, `analysis.r`),
+// whose mean it is, rather than a saved vector of its label, which a dotted
+// name that an extraction keeps would be (proposals/names_and_terminals.md,
+// step 5).
 function roleVectors(instance, analysis) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
@@ -923,10 +925,14 @@ function roleVectors(instance, analysis) {
         name +
         ")"
       ).toLowerCase();
-      found.push(label);
-      for (const [vector, , nodes] of (analysis && analysis.r) || [])
-        if (spelledOf(vector) === label)
-          for (const node of nodes) if (node) found.push(spelledOf(node));
+      const read = ((analysis && analysis.r) || []).filter(
+        ([, , , , vector]) => spelledOf(vector) === label,
+      );
+      if (!read.length) found.push(label);
+      for (const [key, , nodes] of read) {
+        found.push(spelledOf(key));
+        for (const node of nodes) if (node) found.push(spelledOf(node));
+      }
     }
   }
   return found;
@@ -939,9 +945,26 @@ function meanOf(shown, vector) {
   return found ? found[1] : "";
 }
 
-// The binding of `vector` where it is a reading's own series in one of
-// `shown`'s analyses (`analysis.r`), `[vector, mean, nodes, weights]`, its
-// mean in words empty of one node before layout; else null.
+// The words that name `vector`, a series' key of `shown`'s analyses: of a
+// reading's own series, its path's label and the mean that it is in words,
+// `v(DUT/M1.g), mean of 2 fingers`, and of no mean's words, where a saved
+// vector has its label too, `v(DUT/M1.g), its reading`, so that the two
+// read apart; of any other, its label.
+function vectorName(shown, vector) {
+  const found = readingOf(shown, vector);
+  if (!found) return vector;
+  const label = found[4];
+  const mean = meanOf(shown, vector);
+  if (mean) return label + ", " + mean;
+  const saved = shown.some(({ analysis }) =>
+    analysis.s.some((series) => series[0] === label),
+  );
+  return saved ? label + ", its reading" : label;
+}
+
+// The binding of `vector`, a series' key, where it is a reading's own series
+// in one of `shown`'s analyses (`analysis.r`), `[key, mean, nodes, weights,
+// label]`, its mean in words empty of one node before layout; else null.
 function readingOf(shown, vector) {
   for (const { analysis } of shown)
     for (const found of analysis.r || []) if (found[0] === vector) return found;
@@ -1159,7 +1182,7 @@ function curvesTab(row, pick) {
                   el(
                     "option",
                     { value: v, selected: v === chosen ? "" : null },
-                    meanOf(shown, v) ? v + ", " + meanOf(shown, v) : v,
+                    vectorName(shown, v),
                   ),
                 ),
               )
@@ -1216,7 +1239,7 @@ function curvesTab(row, pick) {
         el(
           "p",
           { class: "dim" },
-          chosen + " isn't saved by " + analysis.t + ".",
+          vectorName(shown, chosen) + " isn't saved by " + analysis.t + ".",
         ),
       );
       continue;
@@ -1225,11 +1248,7 @@ function curvesTab(row, pick) {
       el(
         "h4",
         {},
-        (meanOf(shown, chosen)
-          ? chosen + ", " + meanOf(shown, chosen)
-          : chosen) +
-          ", " +
-          analysis.t,
+        vectorName(shown, chosen) + ", " + analysis.t,
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );

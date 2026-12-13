@@ -1352,6 +1352,15 @@ fn reads_of(simulated: &Simulated) -> Result<Vec<Read>, String> {
         .collect()
 }
 
+/// The key of the series of a reading whose path's voltage is labelled
+/// `label`, `mean:v(DUT/M1.d)`: no saved vector's label, which starts with
+/// its quantity, `v(` or `i(`, so that a saved node of the reading's label
+/// doesn't shadow its series in the curve tab, which chooses a series by
+/// its key (`ReadingCurve.series`).
+pub(crate) fn reading_key(label: &str) -> String {
+    format!("mean:{label}")
+}
+
 /// The values of `read`, a reading, of `plot`: the weighted sum of its
 /// nodes' vectors, each part apart, in their order, a node of the ground's
 /// adding nothing, and none of weight 0 either, which the binding keeps:
@@ -1499,15 +1508,16 @@ fn curves_of(
     let mut readings = Vec::new();
     if kind != "noise" {
         for read in reads {
+            let key = reading_key(&read.vector);
             match read_of(plot, read, x.len())? {
                 Copied::Complex(values) => {
                     let db: Vec<f64> = values
                         .iter()
                         .map(|(re, im)| 20.0 * re.hypot(*im).max(1e-30).log10())
                         .collect();
-                    columns.push((read.vector.clone(), "dBV".into(), "db".into(), db, false));
+                    columns.push((key.clone(), "dBV".into(), "db".into(), db, false));
                     columns.push((
-                        read.vector.clone(),
+                        key.clone(),
                         "°".into(),
                         "phase".into(),
                         unwrapped(&values),
@@ -1515,16 +1525,11 @@ fn curves_of(
                     ));
                 }
                 Copied::Real(values) => {
-                    columns.push((
-                        read.vector.clone(),
-                        "V".into(),
-                        String::new(),
-                        values,
-                        false,
-                    ));
+                    columns.push((key.clone(), "V".into(), String::new(), values, false));
                 }
             }
             readings.push(proto::ReadingCurve {
+                series: key,
                 vector: read.vector.clone(),
                 mean: read.mean.clone(),
                 nodes: (read.terms.iter())

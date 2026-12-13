@@ -1941,8 +1941,9 @@ fn a_failed_call_gives_its_error_in_place_of_its_curves() {
 /// (proposals/names_and_terminals.md, step 5), which the stage's testing pool
 /// binds to its path's node `<pin>.0` and the ground, each of weight 1/2: its
 /// call's curves hold its own series, the weighted mean of its nodes, under
-/// its path's label, beside the plot's, and its binding, the mean in words
-/// and each node's label, the ground's empty, with its weight.
+/// its key, `mean:` and its path's label, beside the plot's, and its
+/// binding, the label, the key, the mean in words and each node's label, the
+/// ground's empty, with its weight.
 #[test]
 fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
     let times: Vec<f64> = (0..4).map(|i| f64::from(i) * 1e-9).collect();
@@ -1970,7 +1971,7 @@ fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
     assert_eq!(found.calls[0].error, "");
     let analysis = &found.calls[0].analyses[0];
     let vectors: Vec<&str> = analysis.series.iter().map(|s| s.vector.as_str()).collect();
-    assert_eq!(vectors, ["v(out)", "v(DUT/M1.g.0)", "v(DUT/M1.g)"]);
+    assert_eq!(vectors, ["v(out)", "v(DUT/M1.g.0)", "mean:v(DUT/M1.g)"]);
     let mean = match &analysis.series[2].values {
         Some(Values::Q16(q)) => (q.low, q.high),
         other => panic!("{other:?}"),
@@ -1980,9 +1981,71 @@ fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
     assert_eq!(analysis.readings.len(), 1);
     let reading = &analysis.readings[0];
     assert_eq!(reading.vector, "v(DUT/M1.g)");
+    assert_eq!(reading.series, "mean:v(DUT/M1.g)");
     assert_eq!(reading.mean, "mean of 2 fingers");
     assert_eq!(reading.nodes, ["v(DUT/M1.g.0)", ""]);
     assert_eq!(reading.weights, [0.5, 0.5]);
+}
+
+/// A saved node whose label is a reading's, `v(DUT/M1.d)`, as an extraction
+/// keeps a dotted name on one piece of a split net, and the reading's own
+/// series are apart: the saved one under its label, the reading's under its
+/// key, `mean:v(DUT/M1.d)`, each of its own values.
+#[test]
+fn a_saved_node_of_a_readings_label_doesnt_shadow_its_series() {
+    let path = base("curves_shadowed_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0)]),
+            ("v(DUT/M1.d)", &[(1.0, 0.0), (1.0, 0.0)]),
+            ("v(DUT/M1.d.t1)", &[(0.0, 1.0), (0.0, 1.0)]),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let read = super::Read {
+        vector: "v(DUT/M1.d)".to_string(),
+        mean: "mean of 2 points".to_string(),
+        terms: vec![
+            (Some("v(DUT/M1.d)".to_string()), 0.5),
+            (Some("v(DUT/M1.d.t1)".to_string()), 0.5),
+        ],
+    };
+    let curves =
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read]).expect("curves");
+    let keys: Vec<(&str, &str)> = (curves[0].series.iter())
+        .map(|s| (s.vector.as_str(), s.part.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("v(DUT/M1.d)", "db"),
+            ("v(DUT/M1.d)", "phase"),
+            ("v(DUT/M1.d.t1)", "db"),
+            ("v(DUT/M1.d.t1)", "phase"),
+            ("mean:v(DUT/M1.d)", "db"),
+            ("mean:v(DUT/M1.d)", "phase"),
+        ]
+    );
+    let values = |key: &str, part: &str| {
+        (curves[0].series.iter())
+            .find(|s| s.vector == key && s.part == part)
+            .map(|s| s.values.clone())
+            .expect("a series")
+    };
+    assert_ne!(
+        values("v(DUT/M1.d)", "db"),
+        values("mean:v(DUT/M1.d)", "db")
+    );
+    assert_eq!(curves[0].readings[0].vector, "v(DUT/M1.d)");
+    assert_eq!(curves[0].readings[0].series, "mean:v(DUT/M1.d)");
 }
 
 /// A reading of a saved node of weight 0 beside the ground's whole weight,
@@ -2028,7 +2091,7 @@ fn a_node_of_weight_0_adds_nothing_to_a_readings_ac_curve() {
     let ground = curve(vec![(None, 1.0)]);
     let reading = |curve: &crate::proto::AnalysisCurve| {
         (curve.series.iter())
-            .filter(|s| s.vector == "v(DUT/X1.vss)")
+            .filter(|s| s.vector == "mean:v(DUT/X1.vss)")
             .map(|s| (s.part.clone(), s.values.clone()))
             .collect::<Vec<_>>()
     };
@@ -2075,8 +2138,8 @@ fn a_reading_of_the_ground_alone_in_an_ac_plot_has_its_magnitude_and_phase() {
         [
             ("v(out)", "dBV", "db"),
             ("v(out)", "°", "phase"),
-            ("v(DUT/MN.s)", "dBV", "db"),
-            ("v(DUT/MN.s)", "°", "phase"),
+            ("mean:v(DUT/MN.s)", "dBV", "db"),
+            ("mean:v(DUT/MN.s)", "°", "phase"),
         ]
     );
     assert_eq!(curves[0].readings[0].nodes, [""]);

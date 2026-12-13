@@ -247,15 +247,16 @@ test("a reading's mean and the nodes that its binding names are the measurement'
                 : series,
           )
           .concat([
-            ["v(DUT/M1.g)", "dBV", "db", "c", -3],
-            ["v(DUT/M1.g)", "°", "phase", "c", 0],
+            ["mean:v(DUT/M1.g)", "dBV", "db", "c", -3],
+            ["mean:v(DUT/M1.g)", "°", "phase", "c", 0],
           ]);
         analysis.r = [
           [
-            "v(DUT/M1.g)",
+            "mean:v(DUT/M1.g)",
             "mean of 2 fingers",
             ["v(DUT/g.t1)", "v(DUT/g.t2)"],
             [0.5, 0.5],
+            "v(DUT/M1.g)",
           ],
         ];
       }
@@ -274,7 +275,7 @@ test("a reading's mean and the nodes that its binding names are the measurement'
     [
       "Named by the measurement",
       [
-        ["v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 fingers"],
+        ["mean:v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 fingers"],
         ["v(DUT/g.t1)", "v(DUT/g.t1)"],
         ["v(DUT/g.t2)", "v(DUT/g.t2)"],
       ],
@@ -305,6 +306,93 @@ test("a reading's mean and the nodes that its binding names are the measurement'
   );
 });
 
+test("a saved node of a reading's label and the reading's mean are each chosen and drawn apart", async () => {
+  // An extraction can keep a dotted name, `M1.g`, on one piece of a split
+  // net, so that a plot saves `v(DUT/M1.g)` beside the reading's own series,
+  // which the view keys `mean:v(DUT/M1.g)` (`ReadingCurve.series`): each is
+  // a choice of its own, and each draws its own values under its own title,
+  // where a choice by the label drew the saved node under the mean's.
+  const shadowed = (mean) => {
+    const read = JSON.parse(JSON.stringify(CURVES));
+    read.measurements.gain.roles = [["output", "probe", ["DUT/M1.g"], ["a"]]];
+    for (const result of Object.values(read.results))
+      for (const call of Object.values(result.cv.calls))
+        for (const analysis of call.a) {
+          if (analysis.k !== "ac") continue;
+          analysis.s = analysis.s
+            .filter((series) => series[0] !== "v(out)" && series[0] !== "v(x)")
+            .concat([
+              ["v(DUT/M1.g)", "dBV", "db", "c", 0],
+              ["v(DUT/M1.g)", "°", "phase", "c", 0],
+              ["v(DUT/M1.g.t1)", "dBV", "db", "c", -6.02],
+              ["v(DUT/M1.g.t1)", "°", "phase", "c", 90],
+              ["mean:v(DUT/M1.g)", "dBV", "db", "c", -3.01],
+              ["mean:v(DUT/M1.g)", "°", "phase", "c", 45],
+            ]);
+          analysis.r = [
+            [
+              "mean:v(DUT/M1.g)",
+              mean,
+              ["v(DUT/M1.g)", "v(DUT/M1.g.t1)"],
+              [0.5, 0.5],
+              "v(DUT/M1.g)",
+            ],
+          ];
+        }
+    return read;
+  };
+  const dom = await load(
+    specView("a", "response/gain@1", false, shadowed("mean of 2 points")),
+  );
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  assert.deepEqual(
+    Array.from(select.querySelectorAll("option")).map((o) => [
+      o.value,
+      o.textContent,
+    ]),
+    [
+      ["mean:v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 points"],
+      ["v(DUT/M1.g)", "v(DUT/M1.g)"],
+      ["v(DUT/M1.g.t1)", "v(DUT/M1.g.t1)"],
+      ["i(VIN)", "i(VIN)"],
+    ],
+  );
+  const title = () => curveTab(root).querySelector("h4").textContent;
+  // The chosen condition's values that each panel draws, magnitude and
+  // phase, at the sweep's first point.
+  const drawn = () =>
+    Array.from(
+      descriptionOf(curveTab(root).querySelector(".lv-figure")).panels,
+      (panel) => panel.series.find((series) => series.role === "chosen").y[0],
+    );
+  assert.equal(title(), "v(DUT/M1.g), mean of 2 points, AC analysis");
+  assert.deepEqual(drawn(), [-3.01, 45]);
+  select.value = "v(DUT/M1.g)";
+  select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  await tick(dom);
+  assert.equal(title(), "v(DUT/M1.g), AC analysis");
+  assert.deepEqual(drawn(), [0, 0]);
+  assert.equal(
+    curveTab(root).querySelector(".fcap").textContent,
+    "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
+  );
+  // Of no mean's words, the reading's name says that it is the reading.
+  const plain = await load(
+    specView("a", "response/gain@1", false, shadowed("")),
+  );
+  const other = viewOf(plain.window.document, "a");
+  await click(plain, pane(other).querySelector('.cgrid td[data-cond="3"]'));
+  assert.deepEqual(
+    Array.from(
+      curveTab(other).querySelectorAll("select[data-vec] option"),
+      (o) => o.textContent,
+    ).slice(0, 2),
+    ["v(DUT/M1.g), its reading", "v(DUT/M1.g)"],
+  );
+});
+
 test("a reading's caption is its binding's, whatever its mean's words, the ground's share 0 V and the ground's alone a constant 0 V", async () => {
   // Before layout a reading of one node has no mean's words: its curve is
   // still the view's own, which its caption says by its binding; a binding
@@ -325,10 +413,12 @@ test("a reading's caption is its binding's, whatever its mean's words, the groun
                 : series,
             )
             .concat([
-              ["v(DUT/M1.g)", "dBV", "db", "c", -3],
-              ["v(DUT/M1.g)", "°", "phase", "c", 0],
+              ["mean:v(DUT/M1.g)", "dBV", "db", "c", -3],
+              ["mean:v(DUT/M1.g)", "°", "phase", "c", 0],
             ]);
-          analysis.r = [binding];
+          // The page's binding: its series' key first, its label last.
+          const [label, ...rest] = binding;
+          analysis.r = [["mean:" + label, ...rest, label]];
         }
     const dom = await load(specView("a", "response/gain@1", false, read));
     const root = viewOf(dom.window.document, "a");

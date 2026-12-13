@@ -336,15 +336,21 @@ message AnalysisCurve {
   repeated ReadingCurve readings = 7;
 }
 
-// A reading's curve: the label of its path's voltage, `v(DUT/MNAP1.g)`, which
-// names its own series, the weighted sum of its nodes' vectors; the mean that
-// it is, in words, `mean of 2 fingers`; and the label of each node's vector,
-// empty of the testbench's ground, with its weight, in their order.
+// A reading's curve: the label of its path's voltage, `v(DUT/MNAP1.g)`, by
+// which the view names its own series, the weighted sum of its nodes'
+// vectors; the mean that it is, in words, `mean of 2 fingers`; the label of
+// each node's vector, empty of the testbench's ground, with its weight, in
+// their order; and the key of its own series among the analysis's, `mean:`
+// and the label (`series`), which no saved vector's label is, as a label
+// starts with its quantity, so that a saved node of the same label, a dotted
+// name that an extraction keeps on one piece of a split net, doesn't shadow
+// it.
 message ReadingCurve {
   string vector = 1;
   string mean = 2;
   repeated string nodes = 3;
   repeated double weights = 4;
+  string series = 5;
 }
 
 // A vector of a plot, or one view of it.
