@@ -332,68 +332,40 @@ fn reached<'a>(package: &'a Package, inside: &[String]) -> Result<&'a Module, St
     Ok(module)
 }
 
-/// Refuses a meter of a MOSFET's gate, of `terminals` of `fixture`, that
-/// `gradient`, a gradient of a threshold, shifts. The deck writes each
-/// finger that the gradient shifts through a source of the threshold's shift
-/// at its gate (writer/gradient.rs, `shifted`), between the node that the
-/// meter moves the gate onto and the finger's pin, so a reading of the gate,
-/// which the compile program binds at the meter's node, and the node that
-/// the deck's card of a finger joins at its gate, which the pool gate holds
-/// it to, would part. No look plans a gradient, so the combination is
-/// refused rather than followed (decisions/netlists_and_simulation.md, the
-/// reading's known limits). A device is shifted as the writer shifts it: by
-/// the places of its fingers that its module carries (`fixture.places`),
-/// each of the gradient's polarity (spice_writer.rs, `shifted_with_names`),
-/// before layout the module that holds the schematic device and the
-/// device's name, after layout the extracted block's module of cards and
-/// the schematic device's path inside the block (`Place.device`). A MOSFET
-/// of a module of no places, as a bench's helper, is written unshifted, so
-/// its gate's meter is no reason to refuse.
+/// Refuses every meter of `terminals`, a simulation's, where `gradient`
+/// shifts a threshold, naming the meters and the gradient. The deck writes
+/// each finger that a threshold gradient shifts through a source of the
+/// shift at its gate (writer/gradient.rs, `shifted`), between the node that
+/// a meter moves the gate onto and the finger's pin, so a reading of a
+/// metered gate, which the compile program binds at the meter's node, and
+/// the node that the deck's card of a finger joins at its gate, which the
+/// pool gate holds it to, would part. No look plans a gradient, so a
+/// simulation of a threshold gradient meters nothing, whatever the gradient
+/// shifts: a guard of the gates alone that the writer shifts would have to
+/// follow its placement lookup, a module's own places and an annotated
+/// ancestor's places of a path, `X1/MN` (netlister.rs), which each review of
+/// one found it drifting from (decisions/netlists_and_simulation.md, the
+/// reading's known limits).
 ///
 /// # Errors
 ///
-/// The refusal, naming the terminal and the device; or what the meter's walk
-/// refuses of a terminal.
-pub fn gradient_refused(
-    fixture: &ExtractedFixture,
-    terminals: &[String],
-    gradient: Option<&Gradient>,
-) -> Result<(), String> {
+/// The refusal of a simulation of a threshold gradient and a meter.
+pub fn gradient_refused(terminals: &[String], gradient: Option<&Gradient>) -> Result<(), String> {
     let Some(gradient) = gradient.filter(|found| found.parameter == Parameter::Threshold) else {
         return Ok(());
     };
-    for path in terminals {
-        let found = sim_compile_terminal::metered(&fixture.testbench, path, &fixture.schematics)?;
-        if found.kind != MeteredKind::Mosfet || found.terminal != "g" {
-            continue;
-        }
-        // The module whose places the writer shifts the device's fingers
-        // by, and the device as its places name it.
-        let (module, device) = match &found.extracted {
-            None => (
-                reached(&fixture.testbench, &found.inside)?.name.as_str(),
-                found.device.as_str(),
-            ),
-            Some(extracted) => (extracted.module.as_str(), extracted.device.as_str()),
-        };
-        let shifted = (fixture.places.iter())
-            .filter(|(name, _)| name == module)
-            .flat_map(|(_, own)| own)
-            .any(|place| place.device == device && place.polarity == gradient.polarity);
-        if shifted {
-            return Err(format!(
-                "terminal {}: a look meters the gate of {}, which the condition's gradient of \
-                 the {} threshold shifts through a source at each finger's gate, between \
-                 the meter's node and the finger's pin, where a reading of the gate and the \
-                 node at the finger's gate would part; a look meters no gate that a threshold \
-                 gradient shifts",
-                quoted(path),
-                quoted(&found.device),
-                gradient.polarity.upper()
-            ));
-        }
+    if terminals.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let meters: Vec<String> = terminals.iter().map(|path| quoted(path)).collect();
+    Err(format!(
+        "a look meters {} in a simulation under the condition's {}, which writes each \
+         finger that it shifts through a source at its gate, between a meter's node and the \
+         finger's pin, where a reading of a metered gate and the node at its finger's gate \
+         would part; a look meters nothing in a simulation of a threshold gradient",
+        meters.join(", "),
+        gradient.describe()
+    ))
 }
 
 /// Returns `fixture` metered at the terminals `terminals`, each a device's

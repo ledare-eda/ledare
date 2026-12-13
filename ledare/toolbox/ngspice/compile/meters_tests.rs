@@ -5,17 +5,16 @@
 //! copies on their paths, the meters in the testbench, the nodes that they
 //! carry up, and the refusals.
 
-use buffa::EnumValue;
 use circuit_rust_proto::ledare::{
-    Device, Package, PdkCapacitor, PdkResistor, Polarity, SourceValue, device, module,
+    Device, Package, PdkCapacitor, PdkResistor, SourceValue, device, module,
 };
 use compile_rust_proto::ledare::sim as compile;
 
 use super::{Lifted, metered};
 use crate::adapt::extract_fixture;
 use crate::adapt_tests::{
-    amplifier_bench, card_nets, connection, device_of, extracted_bench, instance_in, instance_of,
-    module_of, netlist_of, place_proto, qty,
+    amplifier_bench, card_nets, connection, device_of, extracted_bench, instance_in, module_of,
+    netlist_of, place_proto, qty,
 };
 use crate::gradient::{Gradient, Parameter, Polarity as GradientPolarity};
 
@@ -487,105 +486,37 @@ fn a_simulations_meters_are_held_to_the_contract() {
     assert_eq!(solvers(Vec::new()), [None, Some(MatrixSolver::Klu)]);
 }
 
-/// `package`'s MOSFET `name` of the module `module` made an NMOS.
-fn nmos(package: &mut Package, module: &str, name: &str) {
-    let found = (package.modules.iter_mut())
-        .find(|found| found.name == module)
-        .expect("the module");
-    let Some(module::Body::Netlist(netlist)) = &mut found.body else {
-        panic!("a netlist");
-    };
-    let device = (netlist.devices.iter_mut())
-        .find(|device| device.name == name)
-        .expect("the device");
-    let Some(device::Kind::Mosfet(mosfet)) = &mut device.kind else {
-        panic!("a MOSFET");
-    };
-    mosfet.polarity = EnumValue::Known(Polarity::NMOS);
-}
-
-/// A meter of an NMOS's gate under a gradient of the NMOS threshold is
-/// refused, before layout and after, where its module places its fingers:
-/// the deck would write each finger's gate through a source of the shift,
-/// between the meter's node and the finger's pin. A gradient of the PMOS
-/// threshold or of the current factor, none, a meter of the NMOS's drain,
-/// and a meter of the gate of a bench's helper's NMOS, whose module places
-/// none, which the writer writes unshifted, are no reason to refuse.
+/// Every meter of a simulation under a threshold gradient is refused, of
+/// either polarity, of a gate or another terminal, naming the meters and the
+/// gradient, whatever the gradient shifts: a guard of the shifted gates alone
+/// would have to follow the writer's placement lookup. A gradient of the
+/// current factor, none, and a simulation that meters nothing are no reason
+/// to refuse.
 #[test]
-fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
+fn a_meter_under_a_threshold_gradient_is_refused() {
     let gradient =
         |parameter, polarity| Gradient::new(parameter, polarity, 1.0, 0.0, 10.0).unwrap();
-    let mut before = amplifier_bench();
-    nmos(
-        before.testbench.as_option_mut().unwrap(),
-        "amp_0123456789ab",
-        "M1",
-    );
-    let mut after = extracted_bench(true);
-    nmos(
-        after.annotated[0].schematic.as_option_mut().unwrap(),
-        "amp_0123456789ab",
-        "M1",
-    );
-    for mut bench in [before, after] {
-        helped(bench.testbench.as_option_mut().unwrap());
-        let found = extract_fixture(&bench).expect("the fixture");
-        let gate = ["DUT/M1.g".to_string()];
-        let refused = super::gradient_refused(
-            &found,
-            &gate,
-            Some(&gradient(Parameter::Threshold, GradientPolarity::Nmos)),
-        )
-        .expect_err("a shifted gate");
-        assert!(
-            refused.starts_with("terminal 'DUT/M1.g': a look meters the gate of 'M1'")
-                && refused.contains("gradient of the NMOS threshold"),
-            "{refused}"
+    let meters = ["DUT/M1.g".to_string(), "HELP/M3.d".to_string()];
+    for polarity in [GradientPolarity::Nmos, GradientPolarity::Pmos] {
+        let threshold = gradient(Parameter::Threshold, polarity);
+        let refused = super::gradient_refused(&meters, Some(&threshold)).expect_err("refused");
+        assert_eq!(
+            refused,
+            format!(
+                "a look meters 'DUT/M1.g', 'HELP/M3.d' in a simulation under the condition's {}, \
+                 which writes each finger that it shifts through a source at its gate, between a \
+                 meter's node and the finger's pin, where a reading of a metered gate and the \
+                 node at its finger's gate would part; a look meters nothing in a simulation of \
+                 a threshold gradient",
+                threshold.describe()
+            )
         );
-        for other in [
-            Some(gradient(Parameter::Threshold, GradientPolarity::Pmos)),
-            Some(gradient(Parameter::CurrentFactor, GradientPolarity::Nmos)),
-            None,
-        ] {
-            assert_eq!(
-                super::gradient_refused(&found, &gate, other.as_ref()),
-                Ok(())
-            );
-        }
-        for path in ["DUT/M1.d", "HELP/M3.g"] {
-            assert_eq!(
-                super::gradient_refused(
-                    &found,
-                    &[path.to_string()],
-                    Some(&gradient(Parameter::Threshold, GradientPolarity::Nmos)),
-                ),
-                Ok(()),
-                "{path}"
-            );
-        }
+        assert_eq!(super::gradient_refused(&[], Some(&threshold)), Ok(()));
     }
-}
-
-/// `package`, a testbench, with a helper beside its block under test: an
-/// instance `HELP` of a module of its own, a copy of the stage's, of an NMOS
-/// `M3`, which no annotation places.
-fn helped(package: &mut Package) {
-    let mut helper = (package.modules.iter())
-        .find(|found| found.name == "stage_0123456789ab")
-        .expect("the stage")
-        .clone();
-    helper.name = "help_0123456789ab".to_string();
-    package.modules.push(helper);
-    nmos(package, "help_0123456789ab", "M3");
-    let bench = (package.modules.iter_mut())
-        .find(|found| found.name == "bench_0123456789ab")
-        .expect("the bench");
-    let Some(module::Body::Netlist(netlist)) = &mut bench.body else {
-        panic!("a netlist");
-    };
-    netlist.instances.push(instance_of(
-        "HELP",
-        "help_0123456789ab",
-        &[("a", "inp"), ("vss", "vss")],
-    ));
+    for other in [
+        Some(gradient(Parameter::CurrentFactor, GradientPolarity::Nmos)),
+        None,
+    ] {
+        assert_eq!(super::gradient_refused(&meters, other.as_ref()), Ok(()));
+    }
 }
