@@ -29,7 +29,8 @@ use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{Package, module};
 use compile_rust_proto::ledare::sim as compile;
 use dut_places::{
-    Tree, attach_places, placed_pins_proto, places_proto, pools, pools_proto, units, units_proto,
+    Tree, attach_places, place_cards, placed_pins_proto, places_proto, pools, pools_proto, units,
+    units_proto,
 };
 #[cfg(test)]
 use dut_records::encode_block_under_test;
@@ -641,7 +642,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     let dut_body = &dut_records::top_module(&dut_package)
         .map_err(Error::new)?
         .body;
-    let (found_pools, found_pins) = match (&extracted_block, dut_body) {
+    let (mut found_pools, found_pins) = match (&extracted_block, dut_body) {
         (Some(extracted), Some(module::Body::Cards(cards))) => (
             pools(
                 cards,
@@ -655,6 +656,18 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         ),
         _ => (Vec::new(), Vec::new()),
     };
+    // Each card's device by its place: the strip or plate of the drawn
+    // cells that holds its point, which a reading of a terminal of a pool of
+    // several takes.
+    if let (Some(tree), Some(extracted)) = (&tree, &extracted_block) {
+        let units = dut_places::drawn_passives(tree).map_err(|_| {
+            Error::new(format!(
+                "a strip or a plate of {} stands past the 64 bits of a length in nm",
+                dut_package.top
+            ))
+        })?;
+        place_cards(&mut found_pools, &units, &extracted.passives);
+    }
 
     let annotated = compile::Annotated {
         module: dut_package.top.clone(),

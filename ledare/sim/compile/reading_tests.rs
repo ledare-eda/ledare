@@ -637,6 +637,58 @@ fn a_passive_alone_of_its_key_reads_its_card_and_one_that_shares_it_is_refused()
     assert!(refused.contains("a MOSFET's body"), "{refused}");
 }
 
+/// A reading after layout of `path` where the pool of C1 and C2 gives its
+/// cards, X8 and X9, the devices `placed` by their places.
+fn placed_after(path: &str, placed: &[&str]) -> Result<Reading, String> {
+    let package = testbench(vec![extracted()]);
+    let mut own = annotated();
+    own.pools[0].placed = placed.iter().map(|device| (*device).to_string()).collect();
+    unplaced(reading_with(
+        &package,
+        |module| {
+            (module == "block_extracted")
+                .then(|| Records::of(&own))
+                .flatten()
+        },
+        path,
+        cathode,
+    ))
+}
+
+#[test]
+fn a_passive_that_shares_its_key_reads_the_cards_that_its_places_give_it() {
+    // X8 stands in C2's plate, X9 in C1's.
+    assert_eq!(
+        placed_after("DUT/C1.a", &["C2", "C1"]),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "mid.t8"), 1.0)]),
+            mean: "its unit".to_string(),
+        })
+    );
+    assert_eq!(
+        placed_after("DUT/C2.a", &["C2", "C1"]),
+        Ok(Reading {
+            terms: terms(&[(node(&["DUT"], "mid"), 1.0)]),
+            mean: "its unit".to_string(),
+        })
+    );
+    // A card of the pool with no device by its place, named.
+    let refused = placed_after("DUT/C2.a", &["C2", ""]).unwrap_err();
+    assert!(
+        refused.contains(
+            "C2 shares its key, its key, with C1, and the extraction's card X9 of the key has no \
+             device by its place"
+        ),
+        "{refused}"
+    );
+    // A device whose places give it other than its units.
+    let refused = placed_after("DUT/C1.a", &["C2", "C2"]).unwrap_err();
+    assert!(
+        refused.contains("C1 has 1 unit in the schematic, and 0 of its key's cards"),
+        "{refused}"
+    );
+}
+
 #[test]
 fn an_instances_pin_reads_the_mean_of_its_points_weighted_nodes() {
     assert_eq!(

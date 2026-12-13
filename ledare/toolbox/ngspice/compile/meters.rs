@@ -18,7 +18,11 @@
 //!   sum. Inside a block extracted from its layout, a MOSFET's terminal is
 //!   each finger's that the block's places name, as a break after layout
 //!   finds them (`sim_compile_cut::fingers`), a drain or a source by the net
-//!   of the finger's channel pin; a passive's is refused.
+//!   of the finger's channel pin; a PDK passive's, each pin of its cards
+//!   that the block's pools give it, all of its key's or, of a pool of
+//!   several, those whose places give them to it, a resistor's end by its
+//!   net either way round, its body and a capacitor's plate by position
+//!   (`sim_compile_reading::passive_pins`).
 //! - **The edit**, on the driven fixture's copy, as a break's is
 //!   (adapt.rs, `broken`): each module on a pin's path, the one that holds
 //!   it and each that holds an instance on the path, is copied, named by
@@ -233,14 +237,7 @@ fn pins(fixture: &ExtractedFixture, path: &str, term: usize) -> Result<Vec<Pin>,
         }]);
     };
     if found.kind != MeteredKind::Mosfet {
-        return Err(format!(
-            "terminal {}: {}, a {}, is inside a block extracted from its layout, whose \
-             passives' cards no place names, by which a meter would find them: a look meters a \
-             passive's terminal before layout alone",
-            quoted(path),
-            quoted(&found.device),
-            found.kind.word()
-        ));
+        return passive(fixture, path, term, &found, extracted, base);
     }
     let module = fixture
         .testbench
@@ -292,6 +289,82 @@ fn pins(fixture: &ExtractedFixture, path: &str, term: usize) -> Result<Vec<Pin>,
                 _ => None,
             }
             .ok_or_else(|| format!("terminal {}: a finger's card has no such pin", quoted(path)))?;
+            Ok(Pin {
+                term,
+                at: at.clone(),
+                edit: Edit::Card {
+                    at: card_at,
+                    position,
+                },
+                node,
+                base: base.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The pins of the terminal `path`, `found`, of a PDK passive inside
+/// `extracted`, a block extracted from its layout, its place `term` among the
+/// meters: each pin of its cards that the block's pools give it
+/// (`sim_compile_reading::passive_pins`), all of its key's where it is its
+/// key's only device, else those whose places give them to it, a resistor's
+/// end by its net either way round, its body and a capacitor's plate by its
+/// position. Refuses what that refuses, and a resistor's end where its ends
+/// are on one net, which no card's pins tell apart, whose current a meter of
+/// one end can't part from the other's.
+fn passive(
+    fixture: &ExtractedFixture,
+    path: &str,
+    term: usize,
+    found: &sim_compile_terminal::Metered,
+    extracted: &sim_compile_terminal::Extracted,
+    base: String,
+) -> Result<Vec<Pin>, String> {
+    let named = format!("terminal {}", quoted(path));
+    let module = fixture
+        .testbench
+        .modules
+        .iter()
+        .find(|module| module.name == extracted.module)
+        .ok_or_else(|| format!("the testbench has no module {}", quoted(&extracted.module)))?;
+    let records = fixture
+        .records(&extracted.module)
+        .ok_or_else(|| format!("{named}: {} has no schematic", extracted.module))?;
+    let pins = sim_compile_reading::passive_pins(
+        &named,
+        module,
+        &records,
+        &extracted.device,
+        found.position,
+        None,
+        found.kind == MeteredKind::PdkResistor,
+    )?;
+    if pins.both {
+        return Err(format!(
+            "{named}: {}'s ends are on one net, so that no card's pins tell its a from its b, \
+             and a meter takes one end's current",
+            extracted.device
+        ));
+    }
+    let Some(module::Body::Cards(cards)) = &module.body else {
+        return Err(format!(
+            "{named}: {} isn't a module of cards",
+            extracted.module
+        ));
+    };
+    let at = found.inside[..extracted.reached].to_vec();
+    pins.pins
+        .into_iter()
+        .map(|(card_at, position)| {
+            let node = match cards
+                .cards
+                .get(card_at)
+                .and_then(|found| found.element.as_ref())
+            {
+                Some(card::Element::Device(device)) => device.nets.get(position).cloned(),
+                _ => None,
+            }
+            .ok_or_else(|| format!("{named}: a card has no such pin"))?;
             Ok(Pin {
                 term,
                 at: at.clone(),
@@ -380,9 +453,11 @@ pub fn gradient_refused(terminals: &[String], gradient: Option<&Gradient>) -> Re
 /// goes, with what the fixture carries of it.
 ///
 /// Refuses a terminal that the walk refuses, of a kind or a name that no
-/// look meters, and, inside a block extracted from its layout, a passive's
-/// and a MOSFET's whose fingers the block's places don't name one for one or
-/// whose drain and source share a net, each naming the path and the reason.
+/// look meters, and, inside a block extracted from its layout, a MOSFET's
+/// whose fingers the block's places don't name one for one or whose drain
+/// and source share a net, a passive's whose cards the block's pools don't
+/// give it a card a unit, and a resistor's end where its ends share a net,
+/// each naming the path and the reason.
 pub fn metered(
     fixture: &ExtractedFixture,
     terminals: &[String],

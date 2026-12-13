@@ -296,13 +296,19 @@ readers read it:
   cards of each key, every cell's, varying or not (`Annotated.pools`,
   compile.proto; proposals/names_and_terminals.md, "Whose card a passive's is"),
   of which a reading of a terminal takes the cards of a device that is its key's
-  only one, and the placed blocks' pins' points, as the extraction records them
-  (`Annotated.pins`), each of an extracted block that has any, so that the
-  annotations of a block of neither are as they were. The pools refuse nothing
-  that the extraction decides, where `units` refuses a pool of a varying cell
-  whose cards aren't its devices' units: a reading refuses a device of a pool of
-  several, or of a pool whose cards aren't its units, by the pool, and nothing
-  else fails.
+  only one, and of a passive's pool of several the cards that their places give
+  the device (`Pool.placed`: the device whose strip or top plate of the drawn
+  cells, `Geometry.passives`, holds the card's point, `Extraction.passives`;
+  places.rs's `place_cards`), and the placed blocks' pins' points, as the
+  extraction records them (`Annotated.pins`), each of an extracted block that
+  has any, so that the annotations of a block of neither are as they were. The
+  pools refuse nothing that the extraction decides, where `units` refuses a pool
+  of a varying cell whose cards aren't its devices' units: a reading refuses a
+  device of a pool of several of which a card has no device by its place, naming
+  the card, a diode's pool of several, which has no places, or a device whose
+  cards so taken aren't its units, and nothing else fails. Monte Carlo's dealing
+  (`units`) and the matching test read no place
+  (proposals/names_and_terminals.md, Decided 15).
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and
@@ -710,14 +716,16 @@ where planning makes it the one call's error).
 each pin that makes up the terminal, which the deck compiler adds by the break's
 walk and copies, the terminal's current the sum of the sources' currents; before
 layout a MOSFET's `d`, `g`, `s` or `b`, a PDK resistor's `a`, `b` or `body`, or
-a PDK capacitor's `a` or `b`; after layout a MOSFET's alone, of every finger
-that the extracted block's places name, its drain or source by the net of the
-finger's channel pin, or refused (proposals/done/looks.md, step 15, "A device's
-terminal current").** A look's query that simulates names the terminals whose
-currents its columns read, `i("DUT/M1.d")`, in the compile contract beside its
-saves, each once, sorted (`Simulation.meters`, compile.proto; specs.md, "A
-look's query that simulates meters each device's terminal ..."), and the ngspice
-simulator's compile program meters them on the driven fixture's copy
+a PDK capacitor's `a` or `b`; after layout a MOSFET's of every finger that the
+extracted block's places name, its drain or source by the net of the finger's
+channel pin, and a PDK resistor's or capacitor's of each of its cards, a pool's
+of several by their places, or refused (proposals/done/looks.md, step 15, "A
+device's terminal current"; proposals/names_and_terminals.md, step 6).** A
+look's query that simulates names the terminals whose currents its columns read,
+`i("DUT/M1.d")`, in the compile contract beside its saves, each once, sorted
+(`Simulation.meters`, compile.proto; specs.md, "A look's query that simulates
+meters each device's terminal ..."), and the ngspice simulator's compile program
+meters them on the driven fixture's copy
 (ledare/toolbox/ngspice/compile/meters.rs, `metered`):
 
 - **The pins.** The terminal is found by the walk that a break's shares
@@ -739,10 +747,18 @@ simulator's compile program meters them on the driven fixture's copy
   the block (`net_names::net`). It refuses, by the path and the reason, a device
   that no place names, a finger that two name or whose pins don't match so, a
   drain or a source of a device whose drain and source share a net (the
-  StrongARM's MD7 to MD10), which no finger's pins tell apart, and any passive.
-  The compile program refuses these where it edits the cards, and the stage's
-  compile action fails with the words. That a device's places name each of its
-  fingers is held where the places are made from the extraction
+  StrongARM's MD7 to MD10), which no finger's pins tell apart. A PDK resistor's
+  or capacitor's terminal is each pin of the cards that the block's pools give
+  the device (`Annotated.pools`; ledare/sim/compile/reading.rs, `passive_pins`),
+  all of its key's where it is its key's only device, else those that their
+  places give it (`Pool.placed`), a card a unit, as a reading takes them: a
+  resistor's end by its net either way round, its body and a capacitor's plate
+  by their positions. It refuses a resistor's end where its ends share a net,
+  which no card's pins tell apart, a device of a pool of several of which a card
+  has no device by its place, naming the card, and cards that aren't the
+  device's units. The compile program refuses these where it edits the cards,
+  and the stage's compile action fails with the words. That a device's places
+  name each of its fingers is held where the places are made from the extraction
   (ledare/spec/dut/places/places.rs); the compile program holds only that it
   finds a finger, so a fixture whose places were written otherwise and name some
   of a device's fingers would meter those alone.
@@ -836,15 +852,16 @@ every terminal on the net, not the device's); a meter of each `_f<i>` card under
 a gradient (no look plans a gradient, and the meter of their shared pin is their
 sum exactly); probes resolved on the metered fixture (a node that a meter
 carries up is a port there, which the probe walk refuses); a passive's terminal
-after layout (its cards are named by the block's units, a record of which cards
-vary with it for mismatch: two parallel passives of a kind take their cards by
-the order of their paths and the cards', which says nothing of which card is
-whose, and a passive written as cards in series would need a mapping of its
-ends); a meter's own walk (two walks of one path would drift, and the break's
-already resolves a terminal through an extracted block's schematic); a copy for
-each instance whatever its edit (two instances of one module metered alike would
-be two modules of one content, which the copy's name, its content's, can't tell
-apart).
+after layout by the block's units (a record of which cards vary with it for
+mismatch: two parallel passives of a kind take their cards by the order of their
+paths and the cards', which says nothing of which card is whose; the cards'
+places do, step 6 of proposals/names_and_terminals.md), and a passive written as
+cards in series (it would need a mapping of its ends; the extraction writes a
+card a unit); a meter's own walk (two walks of one path would drift, and the
+break's already resolves a terminal through an extracted block's schematic); a
+copy for each instance whatever its edit (two instances of one module metered
+alike would be two modules of one content, which the copy's name, its content's,
+can't tell apart).
 
 **A voltage at a device's terminal or an instance's pin is a reading of weighted
 nodes, which the compile contract carries in a list of its own and the compile
@@ -888,17 +905,19 @@ names read what they read.
   `reading_fingers`), a gate by its position and a drain or a source by net, and
   of a device whose drain and source share a net, both channel pins of every
   finger; a PDK passive's or diode's terminal is each card's pin of the device's
-  pool (`Annotated.pools`) where the device is its key's only one and its cards
-  are its units, a resistor's end by its net either way round, both ends where
-  they share a net, a capacitor's plate and a diode's side by their positions;
-  an instance's pin is each of its points' weighted nodes (`Annotated.pins`). A
-  terminal's occurrences each weigh 1/n of n, and a point's node its weight over
-  the number of the pin's points. Each node is carried up through the ports that
-  it is of as before layout, and a node on the testbench's ground has none and
-  reads 0 V with its weight, which no other node takes a share of. The walk
-  refuses a device of a pool of several, naming the others, a pool whose cards
-  aren't the device's units, a pin of a point that reads no node, naming the
-  point, and what the break's mapping refuses.
+  pool (`Annotated.pools`) where the device is its key's only one, or of a
+  passive's pool of several each card's that its place gives the device
+  (`Pool.placed`), its cards its units, a resistor's end by its net either way
+  round, both ends where they share a net, a capacitor's plate and a diode's
+  side by their positions; an instance's pin is each of its points' weighted
+  nodes (`Annotated.pins`). A terminal's occurrences each weigh 1/n of n, and a
+  point's node its weight over the number of the pin's points. Each node is
+  carried up through the ports that it is of as before layout, and a node on the
+  testbench's ground has none and reads 0 V with its weight, which no other node
+  takes a share of. The walk refuses a device of a pool of several of which a
+  card has no device by its place, naming the others and the card, a diode's
+  pool of several, cards that aren't the device's units, a pin of a point that
+  reads no node, naming the point, and what the break's mapping refuses.
 
 - **The deck saves each node once** among a look's saves, sorted, where no
   vector before it saves the same node, and a net of the testbench's own, which

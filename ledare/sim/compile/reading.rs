@@ -15,7 +15,8 @@
 //!   terminal, of weight 1/n of n: a MOSFET's fingers by the break's mapping
 //!   (cut.rs, `reading_fingers`), a passive's and a diode's cards by the
 //!   block's pools (`Annotated.pools`), of a device that is its key's only
-//!   one. A pin reads the mean over its points of each point's weighted nodes
+//!   one, or a passive's of a pool of several by their places
+//!   (`Pool.placed`). A pin reads the mean over its points of each point's weighted nodes
 //!   (`Annotated.pins`), each node's weight its point's over the number of
 //!   points.
 //! - **A node on the testbench's ground** has no vector and reads 0 V, and
@@ -609,9 +610,11 @@ where
 /// module lacks, a part that the module reached lacks, a body and a diode's
 /// other side, a terminal that the device hasn't, a pin that the instance's
 /// module hasn't, and after layout what the units' mapping refuses: a
-/// MOSFET's fingers as a break's mapping refuses them (cut.rs), a passive or
-/// a diode that shares its key with another or whose key's cards aren't its
-/// units, and a pin whose points the extraction doesn't bind.
+/// MOSFET's fingers as a break's mapping refuses them (cut.rs), a diode that
+/// shares its key with another, a passive that does where its pool has no
+/// places or a card of it no device by its place, a passive or a diode whose
+/// cards so taken aren't its units ([`pool_cards`]), and a pin whose points
+/// the extraction doesn't bind.
 pub fn reading_with<'a, R, S>(
     package: &'a Package,
     records: R,
@@ -840,14 +843,10 @@ fn weighted(nodes: Vec<String>, pins: &[(usize, usize)]) -> Vec<Weighed> {
 /// The nodes of the terminal at `position` of `local`, a PDK passive's or
 /// diode's path in `schematic` of `units` units and of `kind`, in `cards`, a
 /// module of cards extracted from a layout of `schematic`, and the mean that
-/// they make, in words: of the cards of its key in the block's pools
-/// (`own.pools`), where it is its key's only device and they are a card a
-/// unit, each card's pin by its position, a resistor's end by its net either
-/// way round and both ends of each card where its ends are on one net, as
-/// they can't be told apart. Refuses a device that no pool holds, one that
-/// shares its key with another, whose cards the extraction keys alike, one
-/// whose key's cards aren't its units, and a card whose pin isn't on the
-/// device's net, each by the reading `named`.
+/// they make, in words: of its cards' pins ([`passive_pins`]), a resistor's
+/// end by its net either way round and both ends of each card where its ends
+/// are on one net, as they can't be told apart. Refuses what
+/// [`passive_pins`] refuses, each by the reading `named`.
 #[allow(clippy::too_many_arguments)]
 fn passive(
     named: &str,
@@ -858,6 +857,54 @@ fn passive(
     units: i32,
     kind: Kind,
 ) -> Result<(Vec<Weighed>, String), String> {
+    let ends = matches!(kind, Kind::Resistor(_));
+    let found = passive_pins(named, cards, own, local, position, Some(units), ends)?;
+    let mean = if found.both {
+        format!(
+            "mean of both ends of {}",
+            plural(found.count, "unit", "units")
+        )
+    } else {
+        mean_of(found.count, "unit", "units")
+    };
+    Ok((weighted(nodes_of(cards, &found.pins)?, &found.pins), mean))
+}
+
+/// The pins of a PDK passive's or diode's terminal after layout
+/// ([`passive_pins`]): each a card's place among the module's cards and its
+/// pin's among the card's nets; whether a resistor's ends, on one net, are
+/// both taken of each card; and how many cards.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassivePins {
+    pub pins: Vec<(usize, usize)>,
+    pub both: bool,
+    pub count: usize,
+}
+
+/// The pins of the terminal at `position` of `local`, a PDK passive's or
+/// diode's path in `own.schematic` of `units` units, its multiplier where
+/// none is given, in `cards`, a module of
+/// cards extracted from a layout of that schematic: of its cards of its key
+/// in the block's pools (`own.pools`, [`pool_cards`]), all of the key's
+/// where it is its key's only device, else those that their places give it,
+/// a card a unit; each card's pin by its position, or, of a resistor's end
+/// (`ends`), by its net either way round, and both ends of each card where
+/// its ends are on one net, as they can't be told apart. Refuses a device
+/// that no pool holds, what [`pool_cards`] refuses, and a card whose pin isn't
+/// on the device's net, each by the reading or the meter `named`.
+///
+/// # Errors
+///
+/// As said.
+pub fn passive_pins(
+    named: &str,
+    cards: &Module,
+    own: &Records<'_>,
+    local: &str,
+    position: usize,
+    units: Option<i32>,
+    ends: bool,
+) -> Result<PassivePins, String> {
     let Some(pool) = own
         .pools
         .iter()
@@ -869,38 +916,20 @@ fn passive(
             cards.name
         ));
     };
-    if pool.devices.len() > 1 {
-        let others: Vec<&str> = (pool.devices.iter())
-            .filter(|device| *device != local)
-            .map(String::as_str)
-            .collect();
-        return Err(format!(
-            "{named}: {local} shares its key, {}, with {}, so that the extraction's cards of the \
-             key are theirs together and which of them are {local}'s isn't known",
-            pool.key,
-            others.join(", ")
-        ));
-    }
-    if usize::try_from(units).ok() != Some(pool.cards.len()) {
-        return Err(format!(
-            "{named}: {local} has {units} {} in the schematic, and the extraction has {} {} of \
-             its key, {}, where a reading takes a card a unit",
-            if units == 1 { "unit" } else { "units" },
-            pool.cards.len(),
-            if pool.cards.len() == 1 {
-                "card"
-            } else {
-                "cards"
-            },
-            pool.key
-        ));
-    }
     let schematic_words = |raised: net_names::Raised| {
         format!("{named}: the schematic of {}: {}", cards.name, raised.words)
     };
     let devices =
         net_names::schematic_devices_with_paths(own.schematic).map_err(schematic_words)?;
-    let Some(device) = devices.iter().find(|found| found.path == local) else {
+    let device = devices.iter().find(|found| found.path == local);
+    let units = match (units, device.map(|found| &found.message.kind)) {
+        (Some(units), _) => units,
+        (None, Some(Some(device::Kind::PdkResistor(resistor)))) => resistor.multiplier,
+        (None, Some(Some(device::Kind::PdkCapacitor(capacitor)))) => capacitor.multiplier,
+        (None, _) => 1,
+    };
+    let taken = pool_cards(named, pool, local, units)?;
+    let Some(device) = device else {
         return Err(format!(
             "{named}: the schematic of {} has no device {}",
             cards.name,
@@ -915,14 +944,15 @@ fn passive(
             position + 1
         ));
     };
-    // A resistor's ends on one net can't be told apart: both are read.
-    let both = matches!(kind, Kind::Resistor(_)) && nets.first() == nets.get(1);
+    // A resistor's ends on one net can't be told apart: both are taken.
+    let by_net = ends && position < 2;
+    let both = by_net && nets.first() == nets.get(1);
     let flat_nets = net_names::flat_nets(own.schematic).map_err(schematic_words)?;
     let Some(module::Body::Cards(found)) = &cards.body else {
         return Err(format!("{named}: {} isn't a module of cards", cards.name));
     };
     let mut pins: Vec<(usize, usize)> = Vec::new();
-    for name in &pool.cards {
+    for name in &taken {
         let Some(at) = found.cards.iter().position(|card| card.name == *name) else {
             return Err(format!(
                 "{named}: {}'s pools name a card {name} that it lacks",
@@ -940,10 +970,12 @@ fn passive(
                 .get(end)
                 .is_some_and(|node| net_names::net(node, &flat_nets) == *net)
         };
-        let ends: Vec<usize> = match kind {
-            Kind::Resistor(_) if both => vec![0, 1],
-            Kind::Resistor(_) => (0..2).filter(|&end| on(end)).collect(),
-            Kind::Capacitor(_) | Kind::Diode | Kind::Mosfet | Kind::Undrawn => vec![position],
+        let ends: Vec<usize> = if both {
+            vec![0, 1]
+        } else if by_net {
+            (0..2).filter(|&end| on(end)).collect()
+        } else {
+            vec![position]
         };
         if ends.len() != if both { 2 } else { 1 } || !ends.iter().all(|&end| on(end)) {
             return Err(format!(
@@ -954,13 +986,89 @@ fn passive(
         }
         pins.extend(ends.into_iter().map(|end| (at, end)));
     }
-    let count = pool.cards.len();
-    let mean = if both {
-        format!("mean of both ends of {}", plural(count, "unit", "units"))
-    } else {
-        mean_of(count, "unit", "units")
-    };
-    Ok((weighted(nodes_of(cards, &pins)?, &pins), mean))
+    Ok(PassivePins {
+        pins,
+        both,
+        count: taken.len(),
+    })
+}
+
+/// The cards of `local`'s key in `pool`, by their names, that are `local`'s,
+/// `units` of them, a card a unit (proposals/names_and_terminals.md, "Whose
+/// card a passive's is"): every card of the key, where `local` is its key's
+/// only device; else, of a pool of several, whose cards the extraction keys
+/// alike, those whose places give them to `local` (`Pool.placed`, the strip
+/// or plate of the drawn cells that holds each card's point). Refuses, by
+/// the reading or the meter `named`, a pool of several that has no places, a
+/// diode's, or of which a card has no device by its place, naming the card,
+/// and a device whose cards so taken aren't its units.
+///
+/// # Errors
+///
+/// As said.
+pub fn pool_cards<'p>(
+    named: &str,
+    pool: &'p compile::Pool,
+    local: &str,
+    units: i32,
+) -> Result<Vec<&'p str>, String> {
+    let units_word = |count: i32| if count == 1 { "unit" } else { "units" };
+    if pool.devices.len() == 1 {
+        if usize::try_from(units).ok() != Some(pool.cards.len()) {
+            return Err(format!(
+                "{named}: {local} has {units} {} in the schematic, and the extraction has {} {} \
+                 of its key, {}, where a reading takes a card a unit",
+                units_word(units),
+                pool.cards.len(),
+                if pool.cards.len() == 1 {
+                    "card"
+                } else {
+                    "cards"
+                },
+                pool.key
+            ));
+        }
+        return Ok(pool.cards.iter().map(String::as_str).collect());
+    }
+    let others: Vec<&str> = (pool.devices.iter())
+        .filter(|device| *device != local)
+        .map(String::as_str)
+        .collect();
+    if pool.placed.is_empty() {
+        return Err(format!(
+            "{named}: {local} shares its key, {}, with {}, so that the extraction's cards of the \
+             key are theirs together and which of them are {local}'s isn't known",
+            pool.key,
+            others.join(", ")
+        ));
+    }
+    let placed = |at: usize| pool.placed.get(at).map_or("", String::as_str);
+    if let Some(at) = (0..pool.cards.len()).find(|&at| placed(at).is_empty()) {
+        return Err(format!(
+            "{named}: {local} shares its key, {}, with {}, and the extraction's card {} of the \
+             key has no device by its place, no strip or plate of theirs holding its point, so \
+             which of the key's cards are {local}'s isn't known",
+            pool.key,
+            others.join(", "),
+            pool.cards[at]
+        ));
+    }
+    let taken: Vec<&str> = (0..pool.cards.len())
+        .filter(|&at| placed(at) == local)
+        .map(|at| pool.cards[at].as_str())
+        .collect();
+    if usize::try_from(units).ok() != Some(taken.len()) {
+        return Err(format!(
+            "{named}: {local} has {units} {} in the schematic, and {} of its key's cards, {}, \
+             which it shares with {}, stand in its strips or plates, where a reading takes a card \
+             a unit",
+            units_word(units),
+            taken.len(),
+            pool.key,
+            others.join(", ")
+        ));
+    }
+    Ok(taken)
 }
 
 /// `count` and its noun: `1 unit`, `2 units`.

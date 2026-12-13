@@ -491,7 +491,17 @@ look(
   source share a net, which no finger's pins tell apart; its gate and body are
   metered as any device's. That the places name every finger of a device is
   checked where they are made from the block's extraction; the build meters the
-  fingers that they name.
+  fingers that they name. **After layout a PDK resistor's or capacitor's
+  terminal is every card's** of its key: of a device that its key's cell, size
+  and nets give alone, each card of the key; of devices that share their key, as
+  passives in parallel do, the cards whose places, the strips and plates of the
+  drawn cells that hold them, give them to it. A resistor's end is taken by the
+  net that the card's end is on, either way round, its body and a capacitor's
+  plate by their place in the card. The build fails, naming the path and the
+  reason, of either end of a resistor whose two ends share a net, which no
+  card's pins tell apart (its body is metered as any resistor's), of a device of
+  a shared key of which a card stands in no strip or plate of theirs, naming the
+  card, and of a device whose cards aren't its units.
 
 - **Each of the query's calls' simulations meters it**, in every stage of a
   search, beside the type's probes, so the type reads what it reads without the
@@ -1625,9 +1635,6 @@ search's later stages have it.
 
 A look doesn't do these yet:
 
-- **A passive's terminal current after layout.** An extracted block's places
-  name its MOSFETs' fingers and none of its passives' cards, so a meter can't
-  tell which card is whose. Read it before layout.
 - **A device's static channel current**, `sign(vd − vs)·|id|`, without its
   capacitive currents. `i("DUT/M1.d")` is the whole current into the drain.
 - **A device's terminal current in a test's query**, which no check meters.

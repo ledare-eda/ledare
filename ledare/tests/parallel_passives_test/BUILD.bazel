@@ -159,4 +159,24 @@ py_test(
     ],
 )
 
+# That `parallel_caps`'s post-layout block under test gives each card of its
+# capacitors in parallel its device by its place (placed_test.py;
+# proposals/names_and_terminals.md, step 6). Small: it reads built files.
+[
+    py_test(
+        name = "placed_test_" + pdk,
+        size = "small",
+        srcs = ["placed_test.py"],
+        args = ["--pdk=" + pdk],
+        data = [":parallel_caps_block_under_test_files"],
+        main = "placed_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/spec/dut:dut_py_pb2",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
+
 license_check(name = "license_query")

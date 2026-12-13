@@ -265,6 +265,16 @@ message Pool {
   // The key, in words: its cell on its nets, and its size, as the places'
   // refusals name it, `ppolyf_u on a b vss, 1 by 10 um`.
   string key = 3;
+  // Each card's device by its place, in `cards`' order: the device of the
+  // pool, by its path, whose strip or top plate of the drawn cells holds the
+  // card's point (`ledare.Geometry.passives`, `ledare.Extraction.passives`),
+  // by which a reading of a terminal of a pool of several takes a device's
+  // cards (proposals/names_and_terminals.md, "Whose card a passive's is");
+  // "" of a card with no point, whose point no strip or plate holds, or holds
+  // of a device of another pool, which has no device by its place. Empty of a
+  // pool of a diode, which has no place, and of a fixture written before
+  // places were, whose pools of several a reading refuses as they are.
+  repeated string placed = 4;
 }
 
 // As `ledare.Extraction.Pin`, which it is wire-identical to: a pin of a

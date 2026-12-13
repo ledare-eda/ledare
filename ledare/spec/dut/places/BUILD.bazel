@@ -34,6 +34,7 @@ rust_library(
         "//ledare/layout/model:cell_box_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:placed_passives_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulator_facts_rust_proto",
         "//ledare/quantity:format_um_rust",
