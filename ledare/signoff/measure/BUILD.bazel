@@ -83,6 +83,7 @@ rust_library(
         "//ledare/signoff/voltages:devices_rust",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:raw_plot",
+        "//ledare/sim/compile:reading",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
