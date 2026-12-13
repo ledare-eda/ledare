@@ -1985,6 +1985,59 @@ fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
     assert_eq!(reading.weights, [0.5, 0.5]);
 }
 
+/// A reading of a saved node of weight 0 beside the ground's whole weight,
+/// as a pin's point at a segment's end has one, is the ground's alone in an
+/// AC analysis, magnitude and phase: the node of weight 0 adds nothing, not
+/// even a -0.0 of its negative values, whose phase would read 180°; its
+/// binding keeps both nodes and their weights.
+#[test]
+fn a_node_of_weight_0_adds_nothing_to_a_readings_ac_curve() {
+    let path = base("curves_weightless_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            (
+                "frequency",
+                &[(1.0, 0.0), (10.0, 0.0), (100.0, 0.0), (1000.0, 0.0)],
+            ),
+            (
+                "v(out)",
+                &[(1.0, 0.0), (-1.0, 0.0), (-0.5, 0.0), (0.2, 0.0)],
+            ),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let curve = |terms: Vec<(Option<String>, f64)>| {
+        let read = super::Read {
+            vector: "v(DUT/X1.vss)".to_string(),
+            mean: String::new(),
+            terms,
+        };
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read])
+            .expect("curves")
+            .remove(0)
+    };
+    let weightless = curve(vec![(Some("v(out)".to_string()), 0.0), (None, 1.0)]);
+    let ground = curve(vec![(None, 1.0)]);
+    let reading = |curve: &crate::proto::AnalysisCurve| {
+        (curve.series.iter())
+            .filter(|s| s.vector == "v(DUT/X1.vss)")
+            .map(|s| (s.part.clone(), s.values.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(reading(&weightless).len(), 2);
+    assert_eq!(reading(&weightless), reading(&ground));
+    assert_eq!(weightless.readings[0].nodes, ["v(out)", ""]);
+    assert_eq!(weightless.readings[0].weights, [0.0, 1.0]);
+}
+
 /// A reading whose nodes are all on the testbench's ground, as the
 /// inverter's `MN.s` before layout, in an AC analysis: its series are the
 /// magnitude and the phase of complex zeros, as any vector's of the plot,
