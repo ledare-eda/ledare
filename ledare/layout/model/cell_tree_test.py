@@ -573,6 +573,19 @@ class MadeLibrariesTest(unittest.TestCase):
                 ],
                 top="top",
             ),
+            "a strip of no area before a subcell's turn": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        passives=[
+                            cell_pb2.PassiveUnit(device="R1", rect=_unit()),
+                            cell_pb2.PassiveUnit(device="R1", rect=cell_pb2.Rect()),
+                        ],
+                        subcells=[cell_pb2.SubcellScope(rotation=30)],
+                    )
+                ],
+                top="top",
+            ),
         }
         for case, library in cases.items():
             with self.subTest(case=case):

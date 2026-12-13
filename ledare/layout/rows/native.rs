@@ -716,6 +716,10 @@ pub struct Placement {
     /// whose count its device's size sets, each with what holds it
     /// (`devices::Sized`; placement.proto's `Placed.sized_cuts`).
     pub sized: Vec<devices::Sized>,
+    /// Each resistor's strip and each capacitor's top plate that the
+    /// passive rows draw, with its device, where the rows put it
+    /// (`passives::Unit`; placement.proto's `Placed.passives`).
+    pub units: Vec<passives::Unit>,
     /// The cuts of each head that `Given::single_at` names, which the rows
     /// drew with one cut, each by the head's pin (placement.proto's
     /// `Placed.head_cuts`).
@@ -772,6 +776,12 @@ fn moved_sized(sized: &[devices::Sized], dx: i64, dy: i64) -> Vec<devices::Sized
             ..s.clone()
         })
         .collect()
+}
+
+/// `units`, a passive drawing's strips and plates, each moved as [`moved`]
+/// moves a shape.
+fn moved_units(units: &[passives::Unit], dx: i64, dy: i64) -> Vec<passives::Unit> {
+    units.iter().map(|u| u.at(u.rect.moved(dx, dy))).collect()
 }
 
 /// Python's `re.fullmatch(r"[A-Za-z0-9_]+", name)`.
@@ -1411,6 +1421,7 @@ fn moved_drawing(drawing: &Drawing, dy: i64) -> Drawing {
         turnable: drawing.turnable,
         clearance: drawing.clearance,
         sized: moved_sized(&drawing.sized, 0, dy),
+        units: moved_units(&drawing.units, 0, dy),
     }
 }
 
@@ -1657,6 +1668,7 @@ fn resistor_row(
         turnable: drawing.turnable,
         clearance: drawing.clearance,
         sized: moved_sized(&drawing.sized, dx, 0),
+        units: moved_units(&drawing.units, dx, 0),
     })
 }
 
@@ -2309,6 +2321,12 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
                 })
             })
             .collect::<Placing<_>>()?,
+        units: (drawing.units.iter())
+            .map(|u| {
+                let plate = Shape::new("", u.rect, "");
+                Ok(u.at(moved(&turn(&plate)?, dx, dy).rect))
+            })
+            .collect::<Placing<_>>()?,
     };
     Ok((drawn, rules.bottom.clone()))
 }
@@ -2380,6 +2398,7 @@ fn diode_row(given: &Given<'_>, declaration: &Diodes) -> Placing<Drawing> {
         turnable: drawing.turnable,
         clearance: drawing.clearance,
         sized: moved_sized(&drawing.sized, dx, 0),
+        units: moved_units(&drawing.units, dx, 0),
     })
 }
 
@@ -5323,6 +5342,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
     let mut sized: Vec<devices::Sized> = Vec::new();
+    let mut units: Vec<passives::Unit> = Vec::new();
     for r in &placed {
         match r {
             Stacked::Row(r) => {
@@ -5333,6 +5353,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             Stacked::Drawing(d) => {
                 shapes.extend(d.shapes.iter().cloned());
                 sized.extend(d.sized.iter().cloned());
+                units.extend(d.units.iter().cloned());
             }
         }
     }
@@ -5582,6 +5603,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         device_class: stored_class,
         viewed,
         sized,
+        units,
         head_cuts,
         cell_shapes,
     })
@@ -7249,6 +7271,7 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
         viewed: native.viewed.mapped(|s| moved(s, dx, dy)),
         sized: moved_sized(&native.sized, dx, dy),
+        units: moved_units(&native.units, dx, dy),
         head_cuts: (native.head_cuts.iter())
             .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
             .collect(),
@@ -7469,6 +7492,10 @@ fn merged(
         sized: placed
             .iter()
             .flat_map(|n| n.sized.iter().cloned())
+            .collect(),
+        units: placed
+            .iter()
+            .flat_map(|n| n.units.iter().cloned())
             .collect(),
         head_cuts: placed
             .iter()

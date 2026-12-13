@@ -214,6 +214,7 @@ pub fn drawn(
     }
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
+    let mut plates: Vec<passives::Unit> = Vec::new();
     let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for (place, name) in all_places.iter().enumerate() {
         if name == EMPTY_PLACE {
@@ -247,6 +248,9 @@ pub fn drawn(
         let moved = |rect: Rect| -> Result<Rect> { Ok(turned(rect, angle)?.moved(dx, dy)) };
         for s in &unit.shapes {
             shapes.push(Shape::new(&s.layer, moved(s.rect)?, &s.net));
+        }
+        for u in &unit.units {
+            plates.push(u.at(moved(u.rect)?));
         }
         let plate = plate.moved(dx, dy);
         let middle = tech.snap_down(devices::floor(plate.x0 + plate.x1, 2)?)?;
@@ -304,6 +308,7 @@ pub fn drawn(
         turnable: false,
         clearance: rules.space_nm,
         sized: Vec::new(),
+        units: plates.iter().map(|u| u.at(u.rect.moved(dx, 0))).collect(),
     })
 }
 

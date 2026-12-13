@@ -258,6 +258,29 @@ message Geometry {
   // the words of the drawing's refusal of a frame among several: what a frame of
   // its placer that relies on it quotes. "" otherwise.
   string axis_unsettled = 31;
+  // Each strip of a PDK resistor and each top plate of a MIM capacitor that
+  // the cell's drawing draws, with its device and where it stands in the
+  // cell's frame (decisions/layout_library.md, "A cell records each strip
+  // and each top plate that it draws, ..."): the rows' passive rows record
+  // them as they draw them, and each flatten moves a subcell's into the
+  // cell's frame, so that a block's cell holds those of its own drawing and
+  // of its subcells. A block that the cell places keeps its own, which a
+  // reader carries into the cell's frame through the placement
+  // (ledare/layout/model/placed_passives.rs). A post-layout reader gives an
+  // extracted passive's card its device by the strip or plate that holds the
+  // card's point (proposals/names_and_terminals.md, "Whose card a passive's
+  // is"). Empty of a cell drawn before the record, and of one that no passive
+  // row draws.
+  repeated PassiveUnit passives = 32;
+}
+
+// A strip of a PDK resistor or a top plate of a MIM capacitor that a cell
+// draws (`Geometry.passives`): its device, by its name in the cell's module
+// ("R1"), and its rectangle in the cell's frame, a strip's body, between its
+// heads, or the plate.
+message PassiveUnit {
+  string device = 1;
+  Rect rect = 2;
 }
 
 // A frame's strip of a layout of several frames (`Geometry.strips`): its

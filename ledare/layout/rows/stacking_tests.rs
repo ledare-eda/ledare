@@ -1159,6 +1159,7 @@ fn rows_of_cells_stack_by_their_shapes_where_they_face_but_a_meets_pins_join() {
                 turnable: false,
                 clearance: 0,
                 sized: Vec::new(),
+                units: Vec::new(),
             })
         };
         let found = offsets(
@@ -1186,6 +1187,7 @@ fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() 
             turnable: true,
             clearance: rules.space_nm,
             sized: Vec::new(),
+            units: Vec::new(),
         });
         // A resistor's of a marker alone, which every layer keeps its
         // clearance from.
@@ -1195,6 +1197,7 @@ fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() 
             turnable: true,
             clearance: 700,
             sized: Vec::new(),
+            units: Vec::new(),
         });
         // An NMOS row whose extent ends at its diffusion, its gate's poly
         // 0.8 um past it either way, and `more` beside them.
@@ -1993,6 +1996,7 @@ fn mim(tech: &Tech) -> Stacked {
         turnable: true,
         clearance: rules.space_nm,
         sized: Vec::new(),
+        units: Vec::new(),
     })
 }
 
@@ -2005,6 +2009,7 @@ fn thin_resistor() -> Stacked {
         turnable: true,
         clearance: 700,
         sized: Vec::new(),
+        units: Vec::new(),
     })
 }
 
@@ -3093,6 +3098,7 @@ fn a_drawing_s_clearance_past_the_reach_reads_every_row() {
             turnable: false,
             clearance: i64::MIN,
             sized: Vec::new(),
+            units: Vec::new(),
         }),
     ];
     let ends = |windowed: bool| {
