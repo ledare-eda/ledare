@@ -783,7 +783,12 @@ every such device. Ledare reads no unit of length of the simulator's to size an
 extracted passive, so a passive without a size, or with one not above 0, is
 refused where its size is needed: by a Monte Carlo sample that deals its
 mismatch after layout, and by the symmetry check's drops where passives in
-parallel share a net.
+parallel share a net. A reading or a meter of a passive's terminal after layout
+needs it too: the typed size, with the card's cell and nets, decides which
+schematic device's key, its pool, a card is in, and a card without one is in
+none, so its device's reading finds fewer cards of its key than its units and is
+refused, whatever point `Extraction.passives` gives the card. Within a pool that
+several devices share, the point then gives each card its device (below).
 
 It gives each device of a PDK diode's cell its junction, `Device.junction`: its
 area in whole square nanometres and its perimeter in whole nanometres, above 0,
@@ -800,19 +805,28 @@ Two more of its fields place what a reading after layout reads
 and neither is in the netlist's text:
 
 - **`Extraction.pins`**: each pin of each block that the layout places, at any
-  depth, by its instance's path, `X1/X3`, and its port's name, with its points,
-  each reading a weighted mean of the netlist's nodes of the pin's net, weights
-  at least 0 that sum to 1, or saying why it is unbound. A reading of an
-  instance's pin takes the mean over its points; one of a pin that the
+  depth, by its instance's path, `X1/X3`, and its port's name, with its points.
+  Of each of the pin's shapes, in the order of the block's cell, there is a
+  point in each tile of the shape's conductor that the shape covers, at the
+  point of the tile nearest the shape's lower left corner, where Magic would put
+  a port's node (Ledare's Magic records them by `extresist point`). A shape that
+  no tile of its net's network covers has one point, at its lower left corner,
+  which reads the net's one node where the net is one node in the netlist and is
+  unbound otherwise. A point carries its shape's index, its place in nm in the
+  top cell's frame, and either the netlist's nodes of the pin's net that it
+  reads, each with a weight, the weights at least 0 and summing to 1, or why it
+  is unbound. A reading of an instance's pin takes the mean over its points,
+  each of equal weight, so a tool that writes another number of points of a
+  shape than its tiles reads another voltage. A reading of a pin that the
   extraction records no point of, or of a point that reads no node, is refused,
   naming the pin.
 - **`Extraction.passives`**: a point of a PDK resistor's or capacitor's card, by
   the card's name, in nm in the top cell's frame, which the strip or the plate
-  that the drawn cell records of each device holds. Passives that share their
-  cell, their nets and their sizes, as passives in parallel do, are told apart
-  by it: a reading or a meter of a terminal of one of them is refused where a
-  card of theirs has no point, or one that no strip or plate of theirs holds,
-  naming the card.
+  that the drawn cell records of each device holds. Passives whose cards fall in
+  one pool by their cell, nets and typed sizes, as passives in parallel do, are
+  told apart by it: a reading or a meter of a terminal of one of them is refused
+  where a card of the pool has no point, or one that no strip or plate of theirs
+  holds, naming the card.
 
 ### The LVS tool's configuration
 

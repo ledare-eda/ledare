@@ -140,18 +140,22 @@ Checks used below:
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
   junction geometry, limited to what the spec measures. The block's post-layout
   spec check, when it builds the shared fixture for its tests, maps each
-  extracted passive whose cell the PDK lists for mismatch or has a loaded Ledare
-  mismatch estimate for (even if the block declines that estimate) by pooling
-  schematic passives on the flat netlist that an extracted card can't be told
-  apart among — capacitors by cell, ordered top and bottom plates' nets and size
-  in whole nm; resistors by cell, unordered end nets, body net and size in whole
-  nm — and dealing each pool's cards in netlist order to its devices by name,
-  each as many as its multiplier ([simulations.md](simulations.md#populations)).
-  Each mapped passive's width and length must equal its schematic device's in
-  whole nm (even for resistors, where LVS allows a size tolerance); a passive of
-  another cell isn't mapped and has no such check; a card missing its size, of
-  no candidate's plate order or size, or a pool whose count differs from its
-  multipliers' sum is refused (even for nominal tests).
+  extracted passive for Monte Carlo's mismatch whose cell the PDK lists for
+  mismatch or has a loaded Ledare mismatch estimate for (even if the block
+  declines that estimate) by pooling schematic passives on the flat netlist that
+  an extracted card can't be told apart among — capacitors by cell, ordered top
+  and bottom plates' nets and size in whole nm; resistors by cell, unordered end
+  nets, body net and size in whole nm — and dealing each pool's cards in netlist
+  order to its devices by name, each as many as its multiplier
+  ([simulations.md](simulations.md#populations)). Each mapped passive's width
+  and length must equal its schematic device's in whole nm (even for resistors,
+  where LVS allows a size tolerance); a passive of another cell isn't mapped for
+  mismatch and has no such check; a card missing its size, of no candidate's
+  plate order or size, or a pool whose count differs from its multipliers' sum
+  is refused (even for nominal tests). A reading or a meter of a passive's
+  terminal doesn't use this dealing: it takes every PDK passive's cards by its
+  key, and those of passives that share a key by their places
+  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,

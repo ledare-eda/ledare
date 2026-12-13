@@ -815,8 +815,12 @@ extraction puts it:
 - a PDK diode's diffusion, an N+ diode's cathode `c` and a P+ diode's anode `a`,
   where the diode is alone of its key; one that shares its key is refused,
   naming the others, as no place gives a diode's cards;
-- an instance's pin: the mean over its points, where its parent's extraction
-  puts each of its shapes' corners, of each point's weighted nodes;
+- an instance's pin: the mean over its points, each of equal weight, of each
+  point's weighted mean of the extracted nodes that stand for it. The parent's
+  extraction makes a point of each of the pin's shapes in each tile of the
+  shape's conductor that the shape covers, at the point of the tile nearest the
+  shape's lower left corner, where Magic would put a port's node, so a shape
+  over several tiles gives several points;
 - an element that no layout draws, an ideal one: its net.
 
 A node on the fixture's ground reads 0 V and keeps its weight. A body, a
