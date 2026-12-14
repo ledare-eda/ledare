@@ -182,6 +182,7 @@ fn nominal() -> SimulatorConfig {
         mismatch: false,
         estimated: Vec::new(),
         mismatch_models: false,
+        mismatch_mask: None,
     }
 }
 

@@ -1283,6 +1283,18 @@ pub fn emit_metered_deck(
     } else {
         None
     };
+    // A mask names devices of the testbench and takes an extracted block's
+    // pools whole, whoever compiles it (mask.rs).
+    if let Some(mask) = &sim.mismatch_mask {
+        if !mismatch_models {
+            return Err(
+                "a mismatch mask is a Monte Carlo sample's, of mismatch on a PDK, and the \
+                 simulation is no such sample"
+                    .to_string(),
+            );
+        }
+        crate::mask::check(mask, fixture)?;
+    }
     if reading.is_some()
         && dealer.is_none()
         && let Some(pdk) = pdk
@@ -1331,6 +1343,7 @@ pub fn emit_metered_deck(
                 None
             },
             estimated: &sim.estimated,
+            mask: sim.mismatch_mask.as_ref(),
             stress_scales: Some(&fixture.stress_scales),
             stressed: Some(stressed),
             counted: Some(&mut counted),

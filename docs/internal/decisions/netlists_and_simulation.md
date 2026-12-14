@@ -448,6 +448,62 @@ bench states it); the bounds left to each simulator's compiler (a value that one
 simulator realises and another silently doesn't would make a bench's meaning the
 simulator's).
 
+**A Monte Carlo sample's condition can say which devices draw mismatch
+(`Condition.mismatch_mask`): `only` those at or under its paths, every device
+but those (`without`), or none (`none`), each device that draws taking the
+values that the sample without a mask deals it.** Its paths are references from
+the testbench, as a look's terms write a net and as a draw's identity begins
+(`DUT/MFP`, `DUT/XC`, `DUT/XC/MFP`; the crate `circuit_references`): each part
+an instance's name and the leaf a device's or an instance's, at least one,
+strictly sorted and none under another. A pin's form (`DUT/M1.d`) and a group's
+(`DUT/M1+M2`) are refused in the references' words, as is a text of no form, so
+that a path names a device or what holds devices. A mask is a sample's of
+mismatch: a condition that carries one without `mismatch` or a sample is
+refused. Every caller of a compile program is held to one contract (for the
+ngspice simulator, ledare/toolbox/ngspice/compile/mask.rs, read where the
+condition is and checked where the deck is written):
+
+- Each path names an instance or a device of the testbench; inside a block
+  extracted from its layout, one of its source schematic's
+  (`Annotated.schematic`) under the block's placement, so that a group of a
+  device that varies and one that doesn't, a diode or a cell that varies not, is
+  accepted alike before and after layout, and a typo is refused rather than
+  dealing nothing (`only`) or everything (`without`). A direct caller's module
+  of cards without its schematic names its units' devices alone.
+- `only` that selects no device of a cell that varies is refused, as `none` says
+  that; `without` that leaves none deals none, as `none` does.
+- After layout, `only` or `without` that selects some of a pool's devices and
+  not others (`Annotated.pools`), at any placement of its module, is refused,
+  naming the pool's devices and its key: dealing gives a pool's cards to its
+  devices in path order, not by the places that a reading of a terminal takes of
+  them (`Pool.placed`), so such a mask would vary cards that aren't the
+  devices'. A pool is held whole whatever its cell, though one of a cell that
+  doesn't vary deals nothing to split, as a rule of pools is simpler to state
+  than one of cells; a pool of one is a device's own, and a direct caller's
+  module of cards without pools has none to split.
+
+Unset, as every check's sample has it, the mask changes no request, session
+digest or report. Testbench paths keep `ledare/sim/compile` free of
+`//ledare/spec`. How the ngspice simulator deals under a mask is its own
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+"A Monte Carlo sample's mask deals mismatch to the devices that it selects
+alone, ..."). *Why:* a mismatch budget attributes a check's spread to groups of
+devices by simulating its samples with a group's devices alone varying, or every
+device but the group's, seed for seed, which a downstream project did by editing
+the `alterparam` lines of the build's binary requests by hand, outside the build
+([mismatch_budget.md](../../proposals/mismatch_budget.md), step 1; a look's
+`monte_carlo(...)` states it in step 2). *Rejected:* paths from the block under
+test (a fixture's devices, a `driver(dut())` copy's among them, would be implied
+rather than named); cells, classes or parameters rather than devices (a budget's
+group is devices, and parameters' names are the PDK's); an extracted block's
+paths checked against its units alone (a device that doesn't vary has none, so a
+group would pass before layout and be refused after it); a pool's cards dealt by
+their order to the devices that a mask splits it into (cards that aren't the
+selected devices' would vary); a split pool's cards dealt by their places
+(`Pool.placed` names no device of a card of no place, and dealing every pool by
+place would redeal every extracted sample's passives); a pool held whole only
+where its cell varies (see above).
+
 **Probes walk the circuit.** A probe of a net is the path to the net, its parts
 joined by a slash, `DUT/X1/mid`: the last part is the net, and the parts before
 it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot

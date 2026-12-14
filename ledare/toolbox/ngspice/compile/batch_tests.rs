@@ -23,8 +23,9 @@ use circuit_rust_proto::ledare::{
     Port, SourceValue, Switch, Vccs, Vcvs, VoltageSource, cards, device, module, port,
 };
 use compile_rust_proto::ledare::sim::{
-    Ac, Analysis, Annotated, Condition, Dc, Drive, Fixture, Gradient, Noise, Place, Places,
-    Simulation, Tran, Unit, Units, analysis, gradient, tran,
+    Ac, Analysis, Annotated, Condition, Dc, Drive, Fixture, Gradient, MismatchMask, Noise,
+    PathList, Place, Places, Simulation, Tran, Unit, Units, analysis, gradient, mismatch_mask,
+    tran,
 };
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::Compiled;
@@ -6915,4 +6916,362 @@ fn a_simulations_name_changes_no_request() {
             }
         }
     }
+}
+
+/// A mismatch mask of `only` `paths`.
+fn mask_only(paths: &[&str]) -> MismatchMask {
+    MismatchMask {
+        kind: Some(mismatch_mask::Kind::Only(Box::new(PathList {
+            paths: paths.iter().map(|path| (*path).to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// A mismatch mask of every device but those at or under `paths`.
+fn mask_without(paths: &[&str]) -> MismatchMask {
+    MismatchMask {
+        kind: Some(mismatch_mask::Kind::Without(Box::new(PathList {
+            paths: paths.iter().map(|path| (*path).to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The mask in which no device draws.
+fn mask_none() -> MismatchMask {
+    MismatchMask {
+        kind: Some(mismatch_mask::Kind::None(true)),
+        ..Default::default()
+    }
+}
+
+/// A testbench of a pair, two devices that vary, `DUT/MA` and `DUT/MB`, an
+/// NMOS and a PMOS between the supplies, their gates on VIN.
+fn pair_fixture(pdk: RealPdk) -> Fixture {
+    let pair = Module {
+        name: "pair".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_inout("vdd", port::Role::SUPPLY),
+            port_inout("vss", port::Role::GROUND),
+            port_inout("inp", port::Role::SIGNAL),
+            port_inout("out", port::Role::SIGNAL),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["vdd", "vss", "inp", "out"].map(String::from).to_vec(),
+            devices: vec![
+                mosfet_dev(
+                    "MA",
+                    "out",
+                    "inp",
+                    "vss",
+                    "vss",
+                    Polarity::NMOS,
+                    pdk.nmos_cell(),
+                    1,
+                ),
+                mosfet_dev(
+                    "MB",
+                    "out",
+                    "inp",
+                    "vdd",
+                    "vdd",
+                    Polarity::PMOS,
+                    pdk.pmos_cell(),
+                    1,
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tb = Module {
+        name: "bench_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["gnd", "vdd", "inp", "out"].map(String::from).to_vec(),
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", 1.8, 0.0),
+                vsource("VIN", "inp", "gnd", 0.9, 1.0),
+                ideal_cap("CLOAD", "out", "gnd", 1e-12),
+            ],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: "pair".to_string(),
+                connections: [
+                    ("vdd", "vdd"),
+                    ("vss", "gnd"),
+                    ("inp", "inp"),
+                    ("out", "out"),
+                ]
+                .into_iter()
+                .map(|(port, net)| Connection {
+                    port: port.to_string(),
+                    net: net.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_000000000000".to_string(),
+            modules: vec![pair, tb],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Seed `sample` of the PDK's session that holds it, under `mask`.
+fn masked_condition(sample: u32, mask: Option<MismatchMask>) -> Condition {
+    Condition {
+        mismatch_mask: mask.map_or_else(MessageField::none, MessageField::some),
+        ..mc_condition(sample, Vec::new())
+    }
+}
+
+/// Each of `stage`'s simulations' set, session and request, in order.
+fn sessions_of(stage: &StageOutput) -> Vec<(String, String, Vec<u8>)> {
+    stage
+        .compiled
+        .simulations
+        .iter()
+        .map(|located| {
+            let member = &stage.compiled.members[located.member as usize];
+            let request = stage.requests[&member.set][&member.session].clone();
+            (member.set.clone(), member.session.clone(), request)
+        })
+        .collect()
+}
+
+/// A budget's transient queries, whose sessions merge nothing (proposals/
+/// mismatch_budget.md, "Sessions and cache reuse"), on both PDKs: the query
+/// without a mask writes the check's requests, to the byte, whatever other
+/// queries' masks are beside it, and an edit of one group's paths changes
+/// that group's requests alone.
+#[test]
+fn a_transient_cohorts_unmasked_requests_are_the_checks_and_one_groups_edit_is_its_own() {
+    for pdk in RealPdk::BOTH {
+        let config = pdk.load_config();
+        let label = config.pdk.name.clone();
+        let fixture = rich_schematic_fixture(pdk, false);
+        let tran = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                    step: qty(1e-9, "s"),
+                    stop: qty(10e-9, "s"),
+                    method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            probes: vec!["DUT/X1/mid".to_string()],
+            ..Default::default()
+        };
+        let stage = |masks: &[Option<MismatchMask>]| {
+            let simulations = masks
+                .iter()
+                .enumerate()
+                .map(|(position, mask)| StageSimulation {
+                    invocation: format!("q{position}/0/a/0"),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(masked_condition(3, mask.clone())),
+                    simulation: MessageField::some(tran.clone()),
+                    ..Default::default()
+                })
+                .collect();
+            let simulations = StageSimulations {
+                fixtures: vec![fixture.clone()],
+                simulations,
+                ..Default::default()
+            };
+            compile_stage(&config, &simulations, 0, None)
+                .unwrap_or_else(|err| panic!("{label}: {err:?}"))
+        };
+        let check = sessions_of(&stage(&[None]));
+        let feet = Some(mask_only(&["DUT/MP1"]));
+        let first = Some(mask_only(&["DUT/X1/MN1"]));
+        let first_edited = Some(mask_only(&["DUT/MP1", "DUT/X1/MN1"]));
+        let rest = Some(mask_without(&["DUT/MP1", "DUT/X1/MN1"]));
+        let budget = sessions_of(&stage(&[
+            None,
+            feet.clone(),
+            first.clone(),
+            rest.clone(),
+            Some(mask_none()),
+        ]));
+        let edited = sessions_of(&stage(&[None, feet, first_edited, rest, Some(mask_none())]));
+        // The unmasked query is the check's, request and session.
+        assert_eq!(budget[0], check[0], "{label}");
+        assert_eq!(budget[0].0, SET_MISMATCH, "{label}");
+        // Each query its own session, of its own request.
+        let names: BTreeSet<&String> = budget.iter().map(|(_, name, _)| name).collect();
+        assert_eq!(names.len(), budget.len(), "{label}");
+        // The edit of one group changes its own request alone.
+        for position in [0, 1, 3, 4] {
+            assert_eq!(edited[position], budget[position], "{label}: {position}");
+        }
+        assert_ne!(edited[2], budget[2], "{label}");
+    }
+}
+
+/// A budget's operating points and AC analyses, whose sessions merge a
+/// stage's members of one shared deck (proposals/mismatch_budget.md,
+/// "Sessions and cache reuse"), on both PDKs, of a pair of devices that
+/// vary: members of one mask at two drives merge; masks that deal
+/// differently never merge, as each binds its own draws in the shared
+/// lines; and `only` of one device and `without` of the other deal alike,
+/// one request at one drive and one session at two.
+#[test]
+fn an_op_or_ac_cohort_merges_members_of_masks_that_deal_alike_alone() {
+    for pdk in RealPdk::BOTH {
+        let config = pdk.load_config();
+        let label = config.pdk.name.clone();
+        let fixture = pair_fixture(pdk);
+        for kind in [
+            analysis::Kind::Op(Box::default()),
+            analysis::Kind::Ac(Box::new(Ac {
+                start: qty(1e3, "Hz"),
+                stop: qty(1e6, "Hz"),
+                points_per_decade: 5,
+                ..Default::default()
+            })),
+        ] {
+            let driven = |volts: f64| Simulation {
+                analyses: vec![Analysis {
+                    kind: Some(kind.clone()),
+                    ..Default::default()
+                }],
+                drives: vec![Drive {
+                    source: "VIN".to_string(),
+                    value: MessageField::some(SourceValue {
+                        dc: volts,
+                        ac_magnitude: 1.0,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let cases = [
+                (None, 0.7),
+                (None, 0.9),
+                (Some(mask_only(&["DUT/MA"])), 0.7),
+                (Some(mask_without(&["DUT/MB"])), 0.9),
+                (Some(mask_only(&["DUT/MB"])), 0.7),
+                (Some(mask_none()), 0.9),
+                (Some(mask_without(&["DUT/MB"])), 0.7),
+                (Some(mask_only(&["DUT/MA", "DUT/MB"])), 0.9),
+            ];
+            let simulations = StageSimulations {
+                fixtures: vec![fixture.clone()],
+                simulations: cases
+                    .iter()
+                    .enumerate()
+                    .map(|(position, (mask, volts))| StageSimulation {
+                        invocation: "t/0/a/0".to_string(),
+                        position: u32::try_from(position).expect("a test's positions"),
+                        fixture: 0,
+                        condition: MessageField::some(masked_condition(3, mask.clone())),
+                        simulation: MessageField::some(driven(*volts)),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            let stage = compile_stage(&config, &simulations, 0, None)
+                .unwrap_or_else(|err| panic!("{label}: {err:?}"));
+            let found = sessions_of(&stage);
+            let member = |position: usize| stage.compiled.simulations[position].member;
+            let session = |position: usize| &found[position].1;
+            // One mask's two drives merge, of no mask and of `only` of MA.
+            assert_eq!(session(0), session(1), "{label}");
+            assert_ne!(member(0), member(1), "{label}");
+            assert_eq!(session(2), session(3), "{label}");
+            // `only` of MA and `without` of MB at one drive are one request.
+            assert_eq!(member(2), member(6), "{label}");
+            // A mask that selects both is no mask.
+            assert_eq!(member(7), member(1), "{label}");
+            // Masks that deal differently never merge.
+            let apart: BTreeSet<&String> = [0, 2, 4, 5].map(session).into_iter().collect();
+            assert_eq!(apart.len(), 4, "{label}: {found:?}");
+        }
+    }
+}
+
+/// The batch interface reports a mask's refusal as a simulation's, in the
+/// references' words of a pin's form and a group's, of a path that names
+/// nothing, and of a mask of a condition that is no sample of mismatch.
+#[test]
+fn a_stage_refuses_a_masks_paths_outside_its_contract() {
+    let config = RealPdk::Sky130A.load_config();
+    let fixture = pair_fixture(RealPdk::Sky130A);
+    let op = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let refused = |condition: Condition| {
+        let simulations = StageSimulations {
+            fixtures: vec![fixture.clone()],
+            simulations: vec![StageSimulation {
+                invocation: "t/0/a/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(condition),
+                simulation: MessageField::some(op.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        match compile_stage(&config, &simulations, 0, None) {
+            Err(batch_compile::BatchError::Compile(errors)) => errors,
+            other => panic!("not refused: {:?}", other.map(|_| ())),
+        }
+    };
+    let pin = refused(masked_condition(1, Some(mask_only(&["DUT/MA.d"]))));
+    assert_eq!(pin.len(), 1);
+    assert!(
+        pin[0].starts_with(
+            "t/0/a/0 simulation 0: 'DUT/MA.d' is a pin's form, MA.d, which names a terminal, not \
+             a device or an instance"
+        ),
+        "{pin:?}"
+    );
+    let group = refused(masked_condition(1, Some(mask_without(&["DUT/MA+MB"]))));
+    assert!(
+        group[0].starts_with("t/0/a/0 simulation 0: 'DUT/MA+MB' is a group's form, MA+MB"),
+        "{group:?}"
+    );
+    assert_eq!(
+        refused(masked_condition(1, Some(mask_only(&["DUT/MC"])))),
+        vec![
+            "t/0/a/0 simulation 0: a mismatch mask's path 'DUT/MC' names no instance or device \
+             of the testbench: DUT has none named MC"
+                .to_string()
+        ]
+    );
+    assert_eq!(
+        refused(Condition {
+            mismatch_mask: MessageField::some(mask_none()),
+            ..nominal_condition()
+        }),
+        vec![
+            "t/0/a/0 simulation 0: a mismatch mask is a Monte Carlo sample's, of mismatch, and \
+             the condition is no such sample"
+                .to_string()
+        ]
+    );
 }

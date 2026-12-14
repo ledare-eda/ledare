@@ -1096,21 +1096,24 @@ its `stress_scale` to its copies;
 [netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md#netlists),
 "Under Monte Carlo, a module of cards placed more than once is cloned once per
 instance path, ...") — is written once per path; a dummy, no unit, takes the
-models' nominal values. Monte Carlo samples simulate in solver actions of their
-own, which depend on the copy, so that the others don't. Their members name the
-models, the set that their sessions simulate with (`Member.set`), not their
-requests: the solve program reads requests, and only the compile program and
-readers need the set. So a result is named by its session's name and its set,
-and a request that sessions simulate with both is simulated with each. Values
-are written to 12 significant digits, so that a machine's last bit of libm
-doesn't change a request. A sample's values are held to this definition, not to
-CPython's bits: the inverse normal is written from AS 241's published method and
-the sum from Shewchuk's, neither a translation of CPython's, which would carry
-its notice (../decisions.md, "Code that translates another project's code keeps
-its notice"), and a sample whose dealt values a change moves simulates again
-rather than a quirk being kept (the lead's words: "accept resimulation rather
-than keeping weirdness"; proposals/done/measurement_api.md, Decided 4). None
-moved: Rust's values matched Python's across all 12,642 spec-pool Monte Carlo
+models' nominal values. A sample's condition can leave devices out of the
+dealing, each that it keeps dealt as here (the entry "A Monte Carlo sample's
+mask deals mismatch to the devices that it selects alone, ..."). Monte Carlo
+samples simulate in solver actions of their own, which depend on the copy, so
+that the others don't. Their members name the models, the set that their
+sessions simulate with (`Member.set`), not their requests: the solve program
+reads requests, and only the compile program and readers need the set. So a
+result is named by its session's name and its set, and a request that sessions
+simulate with both is simulated with each. Values are written to 12 significant
+digits, so that a machine's last bit of libm doesn't change a request. A
+sample's values are held to this definition, not to CPython's bits: the inverse
+normal is written from AS 241's published method and the sum from Shewchuk's,
+neither a translation of CPython's, which would carry its notice
+(../decisions.md, "Code that translates another project's code keeps its
+notice"), and a sample whose dealt values a change moves simulates again rather
+than a quirk being kept (the lead's words: "accept resimulation rather than
+keeping weirdness"; proposals/done/measurement_api.md, Decided 4). None moved:
+Rust's values matched Python's across all 12,642 spec-pool Monte Carlo
 simulations, with zero changed requests, when `LedareMeasurementCompile`
 switched to `:compile_rust`, and across every draw of the symmetry calibration.
 A deck spells a float in Ledare's format, the spelling of Python's `repr`, as
@@ -1254,6 +1257,50 @@ estimate's (the figure changes only with the PDK, as the copy does, and a block
 declines or overrides an estimate, not a PDK's figure); an estimate that rests
 on the Xyce figure, the same PDK's figure (decision 1's (b), which the user
 didn't take).
+
+**A Monte Carlo sample's mask deals mismatch to the devices that it selects
+alone, each its own draws, and changes nothing else of the sample's deck**
+(`Condition.mismatch_mask`, whose contract every compile program holds:
+[netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md#the-simulator),
+"A Monte Carlo sample's condition can say which devices draw mismatch, ...").
+The netlister's dealer (`Mismatch`, netlister.rs) asks the mask of each device
+by the path from the testbench that its units' identities begin with
+(`DUT/X1/M1`; after layout, a unit's device under its module's placement),
+before it deals. A device that the mask selects draws as the sample without a
+mask deals it: each unit's normal value is of the seed and the same identity, so
+that its values are the unmasked deck's at every seed to the bit, though its
+deck parameter (`ledare_mm_<n>`) is numbered among the draws that the mask
+deals. A device that it leaves out takes no draw and writes no `mm_<param>`,
+which the copy of the models takes as 0, its nominal values on the mismatch
+models; and everything else of the sample stays: a passive's `par`, which the
+copy divides its added or estimated coefficient by, so that its card is the
+unmasked one's but for its draw; each extracted card's unit, cell and
+varying-or-declined check; the copies of a module placed more than once
+(`per_instance`), with their stress scales and origins, even where a mask deals
+one copy alone; `.param ledare_sign=1` and its `alterparam` at each seed, of no
+draw under `none`; and the read-back of the stress in both of its passes, in
+which a device left out has no draw to negate and one selected negates as it
+does without a mask, so that it holds of both alike. The estimates and added
+mismatches that the index records of a simulation (`Located.estimates` and
+`added`) are those of the devices that the mask selects: a declined estimate's
+by the paths of the schematic devices of its cell, which `note_declined` walks
+by placement under a mask, and by module without one, as before. `only` that
+selects no device that varies is refused there, its deck dealing no draw;
+`without` that leaves none writes `none`'s deck, to the byte. So masks that deal
+alike write one deck, one request that a stage's members share by its digest;
+masks that deal differently bind different draws in an operating point's or an
+AC analysis's shared lines, which `preparation_merge` never merges; a mask that
+selects every device writes the deck of no mask; and no mask writes what it
+wrote before, request, digest and index (deck_tests.rs, batch_tests.rs and
+cards_monte_carlo_e2e_test.rs on both PDKs, and the pool gate's listing at step
+1 of proposals/mismatch_budget.md). *Rejected:* each left-out device's draws
+dealt and set to 0 at each seed (every masked deck as long as the unmasked
+one's, setting each left-out draw again at each seed, and `none` no longer the
+deck of no draw); `mm_<param>=0` written on a left-out device (the copy's
+default, in more text); the ordinary models for `none` (their small differences
+from the mismatch models would enter a budget's residual, which the matched
+baseline is subtracted from); a left-out passive's `par` dropped (its card would
+differ from the unmasked one's beyond its draw).
 
 **Every deck selects the KLU solver, and each analysis its tolerance, which an
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with

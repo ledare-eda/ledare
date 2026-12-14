@@ -33,6 +33,8 @@ rust_library(
         "deck_tests.rs",
         "leaves_tests.rs",
         "lib.rs",
+        "mask.rs",
+        "mask_tests.rs",
         "meters.rs",
         "meters_tests.rs",
         "mismatch.rs",
@@ -59,6 +61,8 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:extraction_cards_rust",
         "//ledare/circuit:magic_netlist_rust",
+        "//ledare/circuit:names_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/pdk:cell_devices_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
@@ -584,8 +588,12 @@ rust_test(
 # draws, operating-point join, and `gf180mcuD` stress read-back; and a look's
 # meter of an extracted MOSFET whose fingers' drain and source the extraction
 # swapped, summed in the right sign, and the compile action's refusals of a
-# meter after layout (proposals/done/looks.md, step 15). Measured ~7.9 s at
-# `--test-threads=1` (2026-12-11); small (60 s timeout).
+# meter after layout (proposals/done/looks.md, step 15); and a mismatch mask
+# after layout, its draws, its stress read-back and its refusals
+# (proposals/mismatch_budget.md, step 1). Measured ~7.9 s at
+# `--test-threads=1` (2026-12-11), before the mask's tests, which took 7.8 s of
+# 33.7 s at a 1-minute load of 25 to 37 (2026-12-14): about 10 s at a low load
+# by the other tests' ratio; small (60 s timeout).
 rust_test(
     name = "cards_monte_carlo_e2e_test",
     size = "small",
