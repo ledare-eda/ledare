@@ -1231,31 +1231,43 @@ own decoder and the alignment required, dropping each before the next, so that
 whatever arrow-rs would refuse of a column read later (as a batch's variadic
 buffer counts, which `open` accepted until a review found it) it refuses now, as
 does what a later arrow-rs adds to the checks of the path that a whole decode
-and a projected one share: where `open` returns a file, any vector of it, in any
-projection, reads without an error of the file's, but for a check that a later
-release made of a projection alone, which its upgrade's tests would show.
-Decoding reads no value, only each batch's metadata: 0.05 s and about 1 MiB
-allocated for a plot of 810 vectors and 276,600 points in 215 batches. It
-decodes the columns asked for alone, giving each as its batches' slices of the
-map. Its `open` and `open_file` are unsafe, as `memmap2`'s mapping is: their
-caller promises that the file is neither modified nor truncated from the call
-until it has returned and everything read of it is gone, whether it returns the
-file or an error, which a Bazel output meets while the build that reads it runs,
-and which no API can enforce on another process; a file that another process may
-rewrite is read from a private copy, which the reader makes (`private_copy`,
-which the runner's `Stages::session`, a type's program's `_plots` and
-`waveforms_dump` use): a file created with mode 0600 in a directory that it
-creates with mode 0700, both unlinked before anything is copied into it, so that
-no process of another user can reach it and, once unlinked, none can name it; a
-process of the same user is outside what a file's permissions can exclude. Its
-errors say whose they are (`Fault`): the machine's, a file that won't open, its
-metadata or a map that the system refuses, and the data's, all else. The reader
-is a crate apart from the writer, as `raw_plot` is from the kernel: the kernel
-is to link the writer, and then an edit of the reader reruns no simulation, and
-the kernel links no map and no decoder. The writer links `arrow-ipc`,
-`arrow-array`, `arrow-buffer`, `arrow-schema` and what they need, 25 crates, the
-reader `memmap2` besides, from a crate repository of their own, `@arrow_crates`,
-pinned exactly ("Rust crates come from crates.io through crate_universe, ..." in
+and a projected one share, and verifies that each non-empty column's decoded
+buffer borrows directly from the byte offset in the map stated by the batch's
+flatbuffer `buffers` vector: where `open` returns a file, any vector, column
+slice or point of it reads without an error of the file's. Decoding reads no
+value, only each batch's metadata: 0.05 s and about 1 MiB allocated for a plot
+of 810 vectors and 276,600 points in 215 batches. Each opened batch retains only
+its starting row, body offset, flatbuffer `buffers` vector offset, and row count
+(32 bytes per batch); subsequent reads (`vector`, `column`, `column_from`,
+`value`, `values`) binary-search the batch by row and index the mapped
+flatbuffer `buffers` array directly in `O(1)` per batch per column, giving each
+series as zero-copy `ScalarBuffer<f64>` slices of the map without re-running
+`FileDecoder` (whose `RecordBatchDecoder::skip_field` walks all `C` schema
+fields per batch even under a single-column projection, causing `O(C² · B)`
+scaling on wide sign-off plots). *Rejected:* caching a heap table of
+`(batch, column)` offsets at `open` (uses `O(B · C)` heap memory when the mapped
+flatbuffer `buffers` array already supports `O(1)` random access); dropping the
+one-time `arrow-rs` full-batch decode at `open` (loses defense-in-depth
+validation against forged files and `arrow-rs` invariants). Its `open` and
+`open_file` are unsafe, as `memmap2`'s mapping is: their caller promises that
+the file is neither modified nor truncated from the call until it has returned
+and everything read of it is gone, whether it returns the file or an error,
+which a Bazel output meets while the build that reads it runs, and which no API
+can enforce on another process; a file that another process may rewrite is read
+from a private copy, which the reader makes (`private_copy`, which the runner's
+`Stages::session`, a type's program's `_plots` and `waveforms_dump` use): a file
+created with mode 0600 in a directory that it creates with mode 0700, both
+unlinked before anything is copied into it, so that no process of another user
+can reach it and, once unlinked, none can name it; a process of the same user is
+outside what a file's permissions can exclude. Its errors say whose they are
+(`Fault`): the machine's, a file that won't open, its metadata or a map that the
+system refuses, and the data's, all else. The reader is a crate apart from the
+writer, as `raw_plot` is from the kernel: the kernel is to link the writer, and
+then an edit of the reader reruns no simulation, and the kernel links no map and
+no decoder. The writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`,
+`arrow-schema` and what they need, 25 crates, the reader `memmap2` besides, from
+a crate repository of their own, `@arrow_crates`, pinned exactly ("Rust crates
+come from crates.io through crate_universe, ..." in
 [PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
 own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
 every analysis, a noise analysis's spectra and totals among them, signed zeros,

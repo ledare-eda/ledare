@@ -1321,3 +1321,210 @@ fn a_private_copys_directory_and_file_admit_no_other_user() {
     assert_eq!(file_mode & 0o077, 0, "{file_mode:o}");
     assert_eq!(file_mode & 0o600, 0o600, "{file_mode:o}");
 }
+
+#[test]
+fn direct_slicing_matches_empty_batches_and_special_floats() {
+    // Interleaved empty and non-empty batches [0, 3, 0, 2, 0] with special
+    // IEEE-754 bit patterns: direct slicing preserves exact slice boundaries,
+    // borrowing, bit patterns, and edge-case error checks.
+    let fields: Vec<Field> = [("time", "time", "s"), ("v(a)", "voltage", "V")]
+        .into_iter()
+        .map(|(name, kind, unit)| {
+            Field::new(name, DataType::Float64, false).with_metadata(
+                [(NAME_KEY, name), (KIND_KEY, kind), (UNIT_KEY, unit)]
+                    .into_iter()
+                    .collect::<Metadata>(),
+            )
+        })
+        .collect();
+    let schema = Arc::new(
+        Schema::new(fields).with_metadata(
+            [(VERSION_KEY, VERSION), (PLOT_KEY, "Transient Analysis")]
+                .into_iter()
+                .collect::<Metadata>(),
+        ),
+    );
+    let col0_batches: [&[f64]; 5] = [&[], &[0.0, 1.0, 2.0], &[], &[3.0, 4.0], &[]];
+    let col1_batches: [&[f64]; 5] = [
+        &[],
+        &[-0.0, f64::NAN, f64::INFINITY],
+        &[],
+        &[f64::NEG_INFINITY, f64::MIN_POSITIVE],
+        &[],
+    ];
+    let mut writer =
+        FileWriter::try_new_with_options(Vec::new(), &schema, options()).expect("writer");
+    for (c0, c1) in col0_batches.iter().zip(&col1_batches) {
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(Float64Array::from(c0.to_vec())) as ArrayRef,
+                Arc::new(Float64Array::from(c1.to_vec())) as ArrayRef,
+            ],
+        )
+        .expect("batch");
+        writer.write(&batch).expect("written");
+    }
+    let bytes = writer.into_inner().expect("finished");
+    let file = read("empty_batches.arrow", &bytes).expect("read");
+    assert_eq!(file.batch_rows(), vec![0, 3, 0, 2, 0]);
+    assert_eq!(file.points(), 5);
+
+    // Cross-check bit-for-bit against arrow-rs's FileReader.
+    let arrow_reader =
+        ipc::reader::FileReader::try_new(std::io::Cursor::new(&bytes), None).expect("arrow reader");
+    let mut expected = [Vec::<u64>::new(), Vec::<u64>::new()];
+    for batch in arrow_reader {
+        let batch = batch.expect("arrow batch");
+        for (col, out) in expected.iter_mut().enumerate() {
+            let values = batch
+                .column(col)
+                .as_any()
+                .downcast_ref::<Float64Array>()
+                .expect("float64");
+            out.extend(values.values().iter().map(|v| v.to_bits()));
+        }
+    }
+
+    let expected_slice_lens: [&[usize]; 6] = [
+        &[0, 3, 0, 2, 0],
+        &[2, 0, 2, 0],
+        &[1, 0, 2, 0],
+        &[2, 0],
+        &[1, 0],
+        &[],
+    ];
+    for (col, want) in expected.iter().enumerate() {
+        for (row, &want_lens) in expected_slice_lens.iter().enumerate() {
+            let series = file.column_from(col, row).expect("column_from");
+            assert!(file.borrows(&series), "col {col} row {row}");
+            let lens: Vec<usize> = series.slices().map(<[f64]>::len).collect();
+            assert_eq!(lens, want_lens, "col {col} row {row}");
+            let got: Vec<u64> = series.to_vec().iter().map(|v| v.to_bits()).collect();
+            assert_eq!(got, want[row..], "col {col} row {row}");
+        }
+        for (row, &want_bits) in want.iter().enumerate() {
+            assert_eq!(
+                file.value(col, row).expect("value").to_bits(),
+                want_bits,
+                "col {col} row {row}"
+            );
+        }
+    }
+    let cols = [1, 0, 1];
+    let rows = [4, 0, 2, 3, 2];
+    let got = file.values(&cols, &rows).expect("values");
+    for (ci, &col) in cols.iter().enumerate() {
+        for (ri, &row) in rows.iter().enumerate() {
+            assert_eq!(got[ci][ri].to_bits(), expected[col][row]);
+        }
+    }
+    assert_eq!(file.values(&[], &[0, 4]).expect("empty cols").len(), 0);
+    assert_eq!(
+        file.values(&[0, 1], &[]).expect("empty rows"),
+        vec![vec![], vec![]]
+    );
+    assert!(
+        file.values(&[2], &[])
+            .is_err_and(|e| e.0.contains("has 2 columns"))
+    );
+    assert!(
+        file.values(&[], &[5])
+            .is_err_and(|e| e.0.contains("has 5 points"))
+    );
+}
+
+#[test]
+fn wide_multi_batch_direct_reads_match_all_columns() {
+    // 2,048 columns across 8 batches of 16 rows: exercises O(1) direct buffer
+    // indexing across every column and batch boundary without re-running
+    // FileDecoder::read_record_batch's O(columns) skip_field loop.
+    let num_cols = 2048usize;
+    let num_batches = 8usize;
+    let rows_per = 16usize;
+    let total_points = num_batches * rows_per;
+    let fields: Vec<Field> = (0..num_cols)
+        .map(|c| {
+            let name = if c == 0 {
+                "time".to_string()
+            } else {
+                format!("v(n{c})")
+            };
+            let (kind, unit) = if c == 0 {
+                ("time", "s")
+            } else {
+                ("voltage", "V")
+            };
+            Field::new(&name, DataType::Float64, false).with_metadata(
+                [
+                    (NAME_KEY, name.as_str()),
+                    (KIND_KEY, kind),
+                    (UNIT_KEY, unit),
+                ]
+                .into_iter()
+                .collect::<Metadata>(),
+            )
+        })
+        .collect();
+    let schema = Arc::new(
+        Schema::new(fields).with_metadata(
+            [(VERSION_KEY, VERSION), (PLOT_KEY, "Transient Analysis")]
+                .into_iter()
+                .collect::<Metadata>(),
+        ),
+    );
+    let mut writer =
+        FileWriter::try_new_with_options(Vec::new(), &schema, options()).expect("writer");
+    for b in 0..num_batches {
+        let arrays: Vec<ArrayRef> = (0..num_cols)
+            .map(|c| {
+                let vals: Vec<f64> = (0..rows_per)
+                    .map(|r| {
+                        let row = b * rows_per + r;
+                        (c as f64) * 1024.0 + (row as f64)
+                    })
+                    .collect();
+                Arc::new(Float64Array::from(vals)) as ArrayRef
+            })
+            .collect();
+        let batch = RecordBatch::try_new(schema.clone(), arrays).expect("batch");
+        writer.write(&batch).expect("written");
+    }
+    let bytes = writer.into_inner().expect("finished");
+    let file = read("wide.arrow", &bytes).expect("read");
+    assert_eq!(file.columns().len(), num_cols);
+    assert_eq!(file.points(), total_points);
+    for col in 0..num_cols {
+        let start = col % (total_points + 1);
+        let series = file.column_from(col, start).expect("column_from");
+        assert!(file.borrows(&series), "col {col}");
+        assert_eq!(series.len(), total_points - start, "col {col}");
+        let mut row = start;
+        for slice in series.slices() {
+            for &v in slice {
+                assert_eq!(
+                    v.to_bits(),
+                    ((col as f64) * 1024.0 + (row as f64)).to_bits()
+                );
+                row += 1;
+            }
+        }
+        assert_eq!(row, total_points);
+        let probe = (col * 7) % total_points;
+        assert_eq!(
+            file.value(col, probe).expect("value").to_bits(),
+            ((col as f64) * 1024.0 + (probe as f64)).to_bits()
+        );
+    }
+    let query_cols = [num_cols - 1, 0, num_cols / 2, num_cols - 1];
+    let query_rows = [total_points - 1, rows_per - 1, rows_per, 0];
+    let got = file.values(&query_cols, &query_rows).expect("values");
+    for (ci, &col) in query_cols.iter().enumerate() {
+        for (ri, &row) in query_rows.iter().enumerate() {
+            assert_eq!(
+                got[ci][ri].to_bits(),
+                ((col as f64) * 1024.0 + (row as f64)).to_bits()
+            );
+        }
+    }
+}
