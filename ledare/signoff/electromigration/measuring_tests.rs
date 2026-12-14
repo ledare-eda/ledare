@@ -9144,9 +9144,9 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
             RESPONSE_BUDGET_BYTES,
             None,
         );
-        // Scale down row count by 10x to keep the unit test fast while verifying
-        // the exact per-row allocated CSR capacity without doubling overflow.
-        let sample_rows = 4_096usize;
+        // Use 200 unique rows (40,000 nonzeros, just above 32,768 so unchecked
+        // `Vec` doubling would jump to 65,536 and breach the 256 MiB budget).
+        let sample_rows = 200usize;
         let sample_vals: Vec<f64> = (0..sample_rows * regs)
             .map(|k| (k as f64 + 1.0) * 1e-4)
             .collect();
@@ -9199,6 +9199,114 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
             tile * live_per_row <= RESPONSE_BUDGET_BYTES,
             "grouped 34-period buffered live bytes ({} for tile={tile}) must stay strictly inside RESPONSE_BUDGET_BYTES",
             tile * live_per_row
+        );
+    }
+    // Concrete capacity check for unpruned grouped `figures_over` (2 cols,
+    // 34 distinct held periods, every row uncertified): deduplication indexes
+    // directly into `found`/`uncertain_by_period` with exact-capacity vectors,
+    // keeping peak memory strictly inside `RESPONSE_BUDGET_BYTES`.
+    {
+        let regs = 2usize;
+        let n_act = 34usize;
+        let extra = switching_tile_extra_bytes(regs, true);
+        let tile = response_tile_rows_with_budget(
+            200_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        let sample_rows = 512usize;
+        let sample_resp: Vec<f64> = (0..sample_rows * regs)
+            .map(|k| ((k % 97) as f64 + 1.0) * 1e-3)
+            .collect();
+        let prep = PreparedResponse::new(matrix(&sample_resp, sample_rows, regs));
+        let mut enterings: Vec<Entering> = Vec::with_capacity(n_act);
+        let mut active_meta: Vec<Switching> = Vec::with_capacity(n_act);
+        for p in 0..n_act {
+            // Equal opposite peaks with unequal directional averages (`up != down`)
+            // trigger peak-tie uncertainty on every row while distinct `t1` keeps
+            // all 34 periods non-deduplicated.
+            let t1 = 1e-9 + (p as f64) * 1e-12;
+            enterings.push(Entering {
+                state: format!("p{p}"),
+                condition: String::new(),
+                times: Some(vec![0.0, t1, 1.1 * t1, 2.0 * t1]),
+                amperes: vec![
+                    (0i64, vec![1e-3, 1e-3, -1e-3, 1e-3]),
+                    (1i64, vec![0.0, 0.0, 0.0, 0.0]),
+                ],
+                gross: HashMap::new(),
+                left_out: HashMap::new(),
+            });
+            active_meta.push(Switching {
+                i: p,
+                points: 4,
+                carried: Ok((1e-3, 1e-3)),
+                switched: vec![true, true],
+            });
+        }
+        let states: Vec<State<'_>> = enterings.iter().map(State::Held).collect();
+        let active_refs: Vec<&Switching> = active_meta.iter().collect();
+        let switching_ids: Vec<usize> = (0..n_act).collect();
+        let ats_amps: Vec<HashMap<i64, &[f64]>> = enterings
+            .iter()
+            .map(|e| e.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+            .collect();
+        let ats = Ats {
+            states: &states,
+            amperes: ats_amps,
+            dc: &[],
+            switching: &switching_ids,
+        };
+        let peak_certs = vec![
+            Some(PeakCert {
+                row_scale: 1e-2,
+                bi_limit: 1e-4,
+            });
+            sample_rows
+        ];
+        let mut uncertain_by_period: Vec<Vec<usize>> = (0..n_act).map(|_| Vec::new()).collect();
+        let found = figures_over(
+            &sample_resp,
+            &active_refs,
+            &[0, 1],
+            &ats,
+            None,
+            Some((&peak_certs, &mut uncertain_by_period)),
+        )
+        .expect("unpruned grouped figures_over succeeds");
+        assert!(
+            uncertain_by_period.iter().all(|u| u.len() == sample_rows),
+            "every row in every period should be marked uncertified"
+        );
+        let found_bytes: usize = found
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<f64>());
+        let unc_bytes: usize = uncertain_by_period
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<usize>());
+        let peak_sample_bytes = sample_resp
+            .capacity()
+            .saturating_mul(std::mem::size_of::<f64>())
+            .saturating_add(prep.allocated_bytes())
+            .saturating_add(found_bytes)
+            .saturating_add(unc_bytes)
+            .saturating_add(sample_rows.saturating_mul(
+                std::mem::size_of::<Option<PeakCert>>()
+                    + 2 * std::mem::size_of::<bool>()
+                    + std::mem::size_of::<usize>(),
+            ));
+        let peak_per_row = peak_sample_bytes.div_ceil(sample_rows);
+        assert!(
+            tile * peak_per_row <= RESPONSE_BUDGET_BYTES,
+            "unpruned grouped 34-period peak ({} for tile={tile}, peak_per_row={peak_per_row}) must stay strictly inside RESPONSE_BUDGET_BYTES",
+            tile * peak_per_row
         );
     }
 }

@@ -1848,7 +1848,8 @@ pub(crate) fn switching_tile_extra_bytes(regions_count: usize, grouped: bool) ->
     if grouped {
         base.saturating_add(
             std::mem::size_of::<Option<PeakCert>>()
-                + std::mem::size_of::<bool>()
+                + 2 * std::mem::size_of::<bool>()
+                + std::mem::size_of::<usize>()
                 + std::mem::size_of::<f64>(),
         )
     } else {
@@ -2840,8 +2841,19 @@ fn refine_uncertain_rows(
     Ok(())
 }
 
-/// Recomputes switching figures using the original ungrouped regions for only
-/// the `(row, period)` pairs whose grouped peak direction was uncertified
+/// Collects indices where `flags[idx]` is `true` into an exact-capacity `Vec`
+/// so index vectors never double past their true length under memory budgets.
+fn collect_true_indices(flags: &[bool]) -> Vec<usize> {
+    let count = flags.iter().filter(|&&flag| flag).count();
+    let mut out = Vec::with_capacity(count);
+    for (idx, &flag) in flags.iter().enumerate() {
+        if flag {
+            out.push(idx);
+        }
+    }
+    out
+}
+
 /// Shared grouped period evaluation cached in `by_key` / `held_cache` and
 /// retained in `buffered` until per-period ungrouped refinement finishes.
 type CachedPrunedPeriod = Rc<(PrunedPeriod, Vec<usize>)>;
@@ -3167,16 +3179,11 @@ fn eval_and_record_tile_pruned(
                     .as_deref()
                     .map(|certs| (certs, unc_buf.as_mut_slice())),
             );
-            let mut unc_rows: Vec<usize> = if grouped {
-                unc_buf
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(idx, &flag)| flag.then_some(idx))
-                    .collect()
+            let unc_rows: Vec<usize> = if grouped {
+                collect_true_indices(&unc_buf)
             } else {
                 Vec::new()
             };
-            unc_rows.shrink_to_fit();
             Rc::new((res, unc_rows))
         };
 
@@ -3268,12 +3275,7 @@ fn eval_and_record_tile_pruned(
             // `buffered` without allocating a second copy.
             response.clear();
             response.shrink_to_fit();
-            let mut uncertain_local: Vec<usize> = ever_uncertain
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, &flag)| flag.then_some(idx))
-                .collect();
-            uncertain_local.shrink_to_fit();
+            let uncertain_local = collect_true_indices(&ever_uncertain);
             drop(ever_uncertain);
             let live_bytes = buffered_pruned_live_bytes(&buffered)
                 .saturating_add(
@@ -3341,11 +3343,7 @@ fn eval_grouped_tile(
                 ever_uncertain[idx] = true;
             }
         }
-        let uncertain_local: Vec<usize> = ever_uncertain
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, &flag)| flag.then_some(idx))
-            .collect();
+        let uncertain_local = collect_true_indices(&ever_uncertain);
         (found, uncertain_local, uncertain_by_period)
     };
     if !uncertain_local.is_empty() {
@@ -3814,29 +3812,49 @@ fn figures_over(
             .collect();
         match certify.as_mut() {
             Some((peak_scales, uncertain_by_period)) => {
-                // Deduplicate identical held periods and certify each distinct
-                // period independently so refinement is scoped per `(row, period)`.
-                let mut first: HashMap<(usize, Vec<u64>, Vec<u64>), usize> = HashMap::new();
-                let mut distinct_results: Vec<(Vec<f64>, Vec<usize>)> = Vec::new();
-                for (&k, &period) in held.iter().zip(&periods) {
-                    let hkey = (
-                        period.w.columns,
-                        period.w.values.iter().map(|v| v.to_bits()).collect(),
-                        period.times.iter().map(|v| v.to_bits()).collect(),
-                    );
-                    let at = *first.entry(hkey).or_insert_with(|| {
+                // Deduplicate identical held periods by indexing directly into
+                // `found` and `uncertain_by_period` (no second copy of period
+                // figures or uncertainty indices) so grouped unpruned retries
+                // stay strictly within `RESPONSE_BUDGET_BYTES`.
+                let mut by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
+                for (pos, (&k, &period)) in held.iter().zip(&periods).enumerate() {
+                    let mut hasher = DefaultHasher::new();
+                    period.w.columns.hash(&mut hasher);
+                    for &v in period.w.values {
+                        v.to_bits().hash(&mut hasher);
+                    }
+                    for &t in period.times {
+                        t.to_bits().hash(&mut hasher);
+                    }
+                    let bucket = by_hash.entry(hasher.finish()).or_default();
+                    let matched = bucket.iter().copied().find(|&prev_pos| {
+                        let prev = periods[prev_pos];
+                        prev.w.columns == period.w.columns
+                            && prev.w.values.len() == period.w.values.len()
+                            && prev.times.len() == period.times.len()
+                            && prev
+                                .w
+                                .values
+                                .iter()
+                                .zip(period.w.values)
+                                .all(|(a, b)| a.to_bits() == b.to_bits())
+                            && prev
+                                .times
+                                .iter()
+                                .zip(period.times)
+                                .all(|(a, b)| a.to_bits() == b.to_bits())
+                    });
+                    if let Some(prev_pos) = matched {
+                        let first_k = held[prev_pos];
+                        found[k] = found[first_k].clone();
+                        uncertain_by_period[k] = uncertain_by_period[first_k].clone();
+                    } else {
                         unc_buf.fill(false);
                         let figs = prepared.over_period_checked(period, peak_scales, &mut unc_buf);
-                        let unc_rows: Vec<usize> = unc_buf
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(idx, &flag)| flag.then_some(idx))
-                            .collect();
-                        distinct_results.push((figs, unc_rows));
-                        distinct_results.len() - 1
-                    });
-                    found[k] = Some(distinct_results[at].0.clone());
-                    uncertain_by_period[k] = distinct_results[at].1.clone();
+                        found[k] = Some(figs);
+                        uncertain_by_period[k] = collect_true_indices(&unc_buf);
+                        bucket.push(pos);
+                    }
                 }
             }
             None => {
@@ -3849,31 +3867,17 @@ fn figures_over(
     }
     // The periods derived, one at a time, each period once of every state
     // that it is (`Derive::key`), reusing `prepared` across all periods and
-    // evicting cached keys on their final use.
-    let mut derived_remaining: HashMap<usize, usize> = HashMap::new();
-    for period in active {
-        if let Some(key) = ats.states[period.i].key() {
-            *derived_remaining.entry(key).or_insert(0) += 1;
-        }
-    }
-    let mut by_key: HashMap<usize, (Vec<f64>, Vec<usize>)> = HashMap::new();
+    // indexing cached results directly in `found` / `uncertain_by_period`
+    // without holding a second cache copy.
+    let mut by_key: HashMap<usize, usize> = HashMap::new();
     for (k, period) in active.iter().enumerate() {
         let Some(key) = ats.states[period.i].key() else {
             continue;
         };
-        let rem = derived_remaining
-            .get_mut(&key)
-            .expect("derived key counted");
-        *rem -= 1;
-        let keep_cached = *rem > 0;
-        if let Some((figures, unc_rows)) = if keep_cached {
-            by_key.get(&key).cloned()
-        } else {
-            by_key.remove(&key)
-        } {
-            found[k] = Some(figures);
+        if let Some(&first_k) = by_key.get(&key) {
+            found[k] = found[first_k].clone();
             if let Some((_, uncertain_by_period)) = certify.as_mut() {
-                uncertain_by_period[k] = unc_rows;
+                uncertain_by_period[k] = uncertain_by_period[first_k].clone();
             }
             continue;
         }
@@ -3883,26 +3887,18 @@ fn figures_over(
             w: matrix(&values, regions, width),
             times: &times,
         };
-        let (figures, unc_rows) = match certify.as_mut() {
-            Some((peak_scales, _)) => {
+        match certify.as_mut() {
+            Some((peak_scales, uncertain_by_period)) => {
                 unc_buf.fill(false);
                 let figs = prepared.over_period_checked(one, peak_scales, &mut unc_buf);
-                let unc_rows: Vec<usize> = unc_buf
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(idx, &flag)| flag.then_some(idx))
-                    .collect();
-                (figs, unc_rows)
+                found[k] = Some(figs);
+                uncertain_by_period[k] = collect_true_indices(&unc_buf);
             }
-            None => (prepared.over_period(one), Vec::new()),
-        };
-        if let Some((_, uncertain_by_period)) = certify.as_mut() {
-            uncertain_by_period[k] = unc_rows.clone();
+            None => {
+                found[k] = Some(prepared.over_period(one));
+            }
         }
-        if keep_cached {
-            by_key.insert(key, (figures.clone(), unc_rows));
-        }
-        found[k] = Some(figures);
+        by_key.insert(key, k);
     }
     Ok(found
         .into_iter()
