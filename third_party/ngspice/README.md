@@ -711,10 +711,11 @@ math overflows with `if (*res == HUGE)` while `<math.h>` functions (`pow`,
 `sinh`, `cosh`) return `HUGE_VAL` (`+inf`), macOS builds silently let
 `pow`/`^`/`sinh` overflows pass as `+inf` instead of `E_PARMVAL` (breaking
 `ifeval_discarded_errors_test` on macOS) and falsely rejected any finite
-B-source intermediate equal to `MAXFLOAT`. Every `HUGE` user in ngspice includes
-`ngspice/ngspice.h` first. [`huge_val_test`](huge_val_test.py) fails without the
-patch on macOS; Linux binaries are unchanged, while macOS simulator binaries
-change and rerun cached simulations; not upstreamed.
+B-source intermediate equal to `MAXFLOAT`. Every `HUGE` caller in ngspice
+includes `ngspice/ngspice.h` before any use of `HUGE`.
+[`huge_val_test`](huge_val_test.py) fails without the patch on macOS; Linux
+behavior is unchanged, while macOS simulator binaries change and rerun cached
+simulations; not upstreamed.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
@@ -860,7 +861,8 @@ its file's own).
     `//third_party/ngspice:klu_btf_mna_matching_test`.
 13. Check whether `src/include/ngspice/ngspice.h` still guards
     `#define HUGE HUGE_VAL` with `#ifndef HUGE` after `#include <math.h>`; drop
-    `huge_val.patch` if upstream defines `HUGE` as `HUGE_VAL` unconditionally
-    (or switches `PTeval` to `HUGE_VAL`/`isinf`), and run
+    `huge_val.patch` only if upstream defines `HUGE` as `HUGE_VAL`
+    unconditionally (or removes `HUGE` from both producers such as `ptfuncs.c`
+    and consumers such as `ifeval.c`), and run
     `//third_party/ngspice:huge_val_test` and
     `//third_party/ngspice:ifeval_discarded_errors_test`.

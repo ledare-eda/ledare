@@ -25,8 +25,6 @@ from pathlib import Path
 
 from python.runfiles import Runfiles
 
-_MAXFLOAT = float.fromhex("0x1.fffffep+127")  # 3.4028234663852886e+38
-
 
 def _run_ngspice(deck: str) -> subprocess.CompletedProcess[str]:
     files = Runfiles.Create()
@@ -86,16 +84,17 @@ echo sim_status=$sim_status
                 self.assertIn("in line b1", ran.stderr)
 
     def test_maxfloat_intermediate_value_is_not_rejected(self) -> None:
-        # `v(in) * 1.0` evaluates in `PT_TIMES` to exact `MAXFLOAT`
-        # (`3.4028234663852886e+38`), then scales down to ~3.4028 V. Without
-        # huge_val.patch on macOS, `PTeval` compares `*res == HUGE` (`MAXFLOAT`)
-        # and falsely reports `out of range for *`.
-        maxfloat_str = repr(_MAXFLOAT)
-        deck = f"""\
+        # Construct exact IEEE-754 `MAXFLOAT` = `(2^24 - 1) * 2^104`
+        # (`0x1.fffffep+127`) using 8-digit integer factors so ngspice's
+        # `%18.10e` B-source literal reformatting (`inpcom.c`) cannot round the
+        # literal away and the tree cannot constant-fold away `v(in)`. Without
+        # huge_val.patch on macOS, the final `* 67108864` in `PT_TIMES` hits
+        # `*res == HUGE` (`MAXFLOAT`) and falsely reports `out of range for *`.
+        deck = """\
 * Exact MAXFLOAT intermediate in B-source must succeed cleanly
 .options klu
 Vin in 0 DC 1
-B1 out 0 V=1e-38 * ((v(in) * {maxfloat_str}) * 1)
+B1 out 0 V=(((((v(in) * 16777215) * 67108864) * 67108864) * 67108864) * 67108864) / 67108864 / 67108864 / 67108864 / 67108864 / 16777215
 R1 out 0 1k
 .control
 set numdgt=15
@@ -111,7 +110,7 @@ print v(out)
         self.assertNotIn("Error:", ran.stderr)
         self.assertNotIn("out of range", ran.stderr)
         vals = _printed_values(ran.stdout)
-        self.assertAlmostEqual(vals["v(out)"], _MAXFLOAT * 1e-38, places=10)
+        self.assertAlmostEqual(vals["v(out)"], 1.0, places=12)
 
 
 if __name__ == "__main__":

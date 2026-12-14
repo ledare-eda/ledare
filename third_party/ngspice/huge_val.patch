@@ -20,8 +20,8 @@ arithmetic overflows in B-source parse trees. Because `<math.h>` functions
 `E_PARMVAL` (breaking `//third_party/ngspice:ifeval_discarded_errors_test` on
 macOS) and falsely treated any finite B-source subexpression equal to
 `MAXFLOAT` as out of range. Every file in ngspice that uses `HUGE` includes
-`ngspice/ngspice.h` first; redefining `HUGE` as `HUGE_VAL` leaves Linux
-binaries byte-identical and makes macOS match Linux across all `HUGE` callers.
+`ngspice/ngspice.h` before any use of `HUGE`; redefining `HUGE` as `HUGE_VAL`
+preserves Linux behavior and makes macOS match Linux across all `HUGE` callers.
 
 diff --git a/src/include/ngspice/ngspice.h b/src/include/ngspice/ngspice.h
 --- a/src/include/ngspice/ngspice.h

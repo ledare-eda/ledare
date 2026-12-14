@@ -2339,9 +2339,9 @@ skipping the fallback. Because `PTeval` (`src/spicelib/parser/ifeval.c`) checks
 overflows as `E_PARMVAL` (failing 13 of 16 subtests in
 `//third_party/ngspice:ifeval_discarded_errors_test` on macOS) and falsely
 rejected any finite B-source subexpression equal to `MAXFLOAT`. Every file in
-ngspice that uses `HUGE` includes `ngspice/ngspice.h` first, so `#undef HUGE`
-before `#define HUGE HUGE_VAL` leaves Linux binaries byte-identical and makes
-macOS match Linux across all `HUGE` callers. Regressed by
+ngspice that uses `HUGE` includes `ngspice/ngspice.h` before any use of `HUGE`,
+so `#undef HUGE` before `#define HUGE HUGE_VAL` preserves Linux behavior and
+makes macOS match Linux across all `HUGE` callers. Regressed by
 `//third_party/ngspice:huge_val_test` and
 `//third_party/ngspice:ifeval_discarded_errors_test`. *Rejected:* patching only
 `ifeval.c` (leaves `ptfuncs.c`, `ckttrunc.c`, `cmath1.c`, and plotting sentinels
