@@ -1628,6 +1628,11 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// at a terminal, running each analysis twice ([`runs`]), the second run's
 /// plot after the first's among its outputs; each analysis saving `probes`
 /// and then a look's saves, `look_saves` ([`saved`]).
+///
+/// It doesn't hold a mismatch mask in `sim` to `fixture`: a caller holds it
+/// first (`mask::check`), against the fixture before a drive, a break or a
+/// meter edits it, as [`compile_simulation`] and batch.rs do. Nor do
+/// [`lowered_metered`], [`emit_deck`] or [`emit_metered_deck`].
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
