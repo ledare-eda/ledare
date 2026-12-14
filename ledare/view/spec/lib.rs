@@ -13,7 +13,9 @@
 //!   (`spec_fixtures`);
 //! - [`results`] adds a spec check's results to it, of the check's reports
 //!   and its pool's extractions, `statistic` what a line's statistic is,
-//!   [`curves`] what its pool's simulations saved, and [`op`] the operating
+//!   `samples` a line of groups' samples, as the run computed each group's
+//!   statistic from them, [`curves`] what its pool's simulations saved,
+//!   and [`op`] the operating
 //!   point that each kept, on the block's schematic;
 //! - [`html`] writes it as a page or a fragment, with [`fixture_view`]'s
 //!   views of the fixtures, the schematic view's, and the inline script, `js/*.mjs` bundled, which draws a spec view's
@@ -32,6 +34,7 @@ pub mod live;
 pub mod op;
 pub mod results;
 pub mod results_html;
+pub(crate) mod samples;
 pub mod select;
 pub(crate) mod statistic;
 pub mod summary;

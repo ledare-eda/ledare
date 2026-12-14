@@ -215,6 +215,18 @@ pub(crate) fn nominal(conditions: &[proto::Condition]) -> i64 {
 /// Per-member bound and estimate converted onto the samples' axis, by key.
 type MemberMarks<'a> = Vec<(&'a str, Option<[Option<f64>; 2]>)>;
 
+/// The cell of `line` whose figures `samples`' marks are of: its
+/// condition's, or of a line of groups its group's (`Samples.group`).
+fn sampled_cell<'l>(line: &'l proto::Line, samples: &proto::Samples) -> Option<&'l proto::Cell> {
+    match samples.group {
+        Some(group) => line
+            .groups
+            .get(group as usize)
+            .and_then(|found| found.cell.as_option()),
+        None => line.cells.get(samples.condition as usize),
+    }
+}
+
 /// What the script reads of the results: per test, its conditions, its
 /// nominal one and its expectations; per check, its lines, its samples,
 /// errors and notes, its calls' curves and its types' figures; unless
@@ -479,7 +491,7 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 && !axis.is_empty()
                 && !unit.is_empty()
                 && let Some(line) = lines_by_key.get(&(s.test.as_str(), s.label.as_str()))
-                && let Some(cell) = line.cells.get(s.condition as usize)
+                && let Some(cell) = sampled_cell(line, s)
                 && cell.measured
             {
                 let shown_line_unit = units
@@ -563,10 +575,16 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                     }
                 }
             }
+            // Its key: its line's and its condition, or of a line of groups
+            // `g` and its group's position, which no condition's is.
+            let place = match s.group {
+                Some(group) => format!("g{group}"),
+                None => s.condition.to_string(),
+            };
             let _ = write!(
                 out,
                 "{}:{{\"s\":{},\"v\":[{}],\"m\":{},\"sd\":{},\"mt\":{},\"sdt\":{},\"u\":{},\"e\":{},\"ax\":{}",
-                js(&format!("{}/{}@{}", s.test, s.label, s.condition)),
+                js(&format!("{}/{}@{place}", s.test, s.label)),
                 js(&s.statistic),
                 values.join(","),
                 num(mean),
@@ -599,7 +617,7 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             }
             let judged_key = lines_by_key
                 .get(&(s.test.as_str(), s.label.as_str()))
-                .and_then(|line| line.cells.get(s.condition as usize))
+                .and_then(|line| sampled_cell(line, s))
                 .and_then(|cell| cell.every_key.as_deref());
             let member_entries: Vec<(&str, String)> = s
                 .members

@@ -4,7 +4,7 @@
 // Which tabs a line's detail has, and which one shows.
 
 import { data, layoutView, stages } from "./context.mjs";
-import { hasCurves, pointOf, samplesOf } from "./data.mjs";
+import { hasCurves, hasGroupSamples, pointOf, samplesOf } from "./data.mjs";
 import { chosenRow, instances, other, pickOf } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
 
@@ -29,7 +29,8 @@ export function tabsOf() {
       return unwatched({ options, first: null });
     const pick = pickOf(row);
     const curves = hasCurves(row);
-    const found = samplesOf(row, pick);
+    // Of a line of groups, its groups' samples, each group's own.
+    const found = view.groups ? hasGroupSamples(row) : samplesOf(row, pick);
     if (curves) options.push(["curve", "Curve"]);
     if (view.cells.length > 1 && !view.mixed)
       options.push(["across", "Across conditions"]);

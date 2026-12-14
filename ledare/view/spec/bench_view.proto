@@ -632,6 +632,13 @@ message Samples {
   // `geometric_moments`); else `mean` and `sigma` are their arithmetic
   // moments.
   bool geometric = 14;
+  // Of a line of groups of its test's conditions, the group's position
+  // among `Line.groups`, whose cell its marks read: the samples that the
+  // run computed that group's statistic from, taken from the run's own
+  // evaluation (`spec_runner::evaluation::Evaluation::samples`), and
+  // `axis` that group's measurement's (`Sampled.axis`); `condition` then
+  // unset. None of a line of conditions.
+  optional uint32 group = 15;
 }
 
 // One member of a `worst(...)` expectation in a cell, in the line's unit.

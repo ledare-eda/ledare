@@ -66,6 +66,8 @@ rust_library(
         "results_html.rs",
         "results_html_tests.rs",
         "results_tests.rs",
+        "samples.rs",
+        "samples_tests.rs",
         "select.rs",
         "select_tests.rs",
         "statistic.rs",

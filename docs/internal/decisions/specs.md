@@ -8232,6 +8232,54 @@ grid, its strip and its values across them, would name a group by a condition);
 the argument's expression in the words (the report records the reduction and its
 derived value's name, not the expression, and the line's claim writes it).
 
+**The verification view draws a statistic's samples that the run computed it
+from, which the runner gives of the one function that its statistic takes them
+of (`Evaluation::samples`, of `Reading::sample_figures`), at one of its test's
+conditions or at a group of them; a line held at groups draws each group's own,
+bound to its group's cell (proposals/done/spec_reductions.md, step 6).** A
+statistic of a reduction of each sample, the mirror bank's
+`3 * sigma(drift_outa)`, is computed of each sample's reduction over its group's
+conditions, the samples paired by their numbers ("A statistic reads a derived
+value of each sample, ..."), which the view's own reading of a line's samples
+didn't do: it decoded each sample's result and evaluated the statistic's
+argument itself, handing the runner only plain derived values
+(`Evaluation::derived`), found no Monte Carlo measure named in `drift_outa` and
+drew nothing. So the runner's statistic takes its figures from `sample_figures`,
+and `Evaluation::samples` gives them, its literal formulas read as their
+literals as an expression's statistic reads them, at a condition or at a group
+(`SampledAt`), the group's case read at its first condition as
+`Evaluation::group` reads it, so that what the view draws and what the run
+computed can't differ. The view's line of groups (`samples::group_samples`)
+takes each group's figures there, of the statistic of the expectation that the
+group is of, of `each({...})` its key's entry (`statistic::line_statistic`), and
+draws them by the rules that it draws a condition's by (results.rs,
+`drawn_unit`, `drawn_values`, `moments`): an entry a group (`Samples.group`),
+its marks its group's cell's and its axis its own measurement's
+(`Sampled.axis`), keyed in the page's data `test/label@g<n>`, which no
+condition's key is, so that a page of no such line keeps its bytes; its Samples
+tab draws each group's histogram under the group's name. Where the run gives no
+samples, the entry says why in the run's words (`Samples.error`), the words that
+it records of the group's error, as of a sample that the pool extracted no
+result of or a member that isn't finite at a sample; a sample that doesn't
+convert to the drawn unit, or isn't finite in it, is a note and never a value
+drawn. A line at conditions keeps the view's own reading (results.rs,
+`samples`), for its output would change: of a sample whose call failed the run
+says its file's place and the call's id,
+`test.spec:12:5: mismatch/0/gains/1: ValueError: diverged`, where the view says
+`sample 1: ValueError: diverged`, and of a measure read beside the population
+`n: nominal failed`; what the view can't evaluate, as layout or process data
+that it doesn't carry, is a note where the run's would be an error; and the
+members of `worst(...)` and the keys of `each(...)` across a collection, which
+the view finds of each sample's crossing, would need the runner's crossing
+(`crossing_figures_with`) at a key. *Rejected:* the view's own reading extended
+to pair samples across a group's conditions (a third copy of the grouping rules,
+beside the checker's `axes` and `reduced_over` and the runner's `groups.rs` and
+`Evaluation::group`, and a second of how a statistic takes its samples, which
+could draw other samples than the estimate's); the samples recorded in the
+report (every report would grow by each statistic's samples at each condition
+and group, for a view that reads the same extractions as the run, and the record
+of a reduction of each sample keeps no sample's value by step 6).
+
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in; by default a page omits saved curves of every call whose type draws

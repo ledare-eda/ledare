@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
+  RESULTS,
   button,
   click,
   load,
@@ -95,6 +96,107 @@ test("a statistic's samples: their histogram, its marks and figures", async () =
     for (const b of marked.slice(i + 1))
       assert.ok(!hit(a, b), "labels overlap");
   });
+});
+
+// The page's data of mismatch's spread held at two groups, tt and ss, each
+// with its own samples (results_html.rs, `Samples.group`): tt's from 40 to
+// 100 mV/V, ss's from 200 to 260 mV/V, or of ss its run's error where
+// `erred`.
+function groupedSpread(erred) {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  const of = (from) =>
+    Array.from({ length: 30 }, (_, i) => from + (0.06 * i) / 29);
+  for (const k of ["s", "x"]) {
+    const found = data.results[k];
+    const spread = found.lines.find(
+      (l) => l.t === "mismatch" && l.l === "spread",
+    );
+    const measured = spread.c[0];
+    spread.c = [];
+    spread.w = -1;
+    spread.gr = [
+      { n: "tt, over temperature", cs: [0], c: { ...measured } },
+      erred
+        ? { n: "ss, over temperature", cs: [0], c: { e: erred } }
+        : {
+            n: "ss, over temperature",
+            cs: [0],
+            c: { ...measured, v: 0.3, t: "0.3", ok: 0, mg: -0.2 },
+          },
+    ];
+    spread.wg = erred ? 0 : 1;
+    spread.rd = [
+      "at each corner (2 groups)",
+      "drift, of each sample the peak-to-peak over temperature",
+    ];
+    const base = found.smp["mismatch/spread@0"];
+    delete found.smp["mismatch/spread@0"];
+    found.smp["mismatch/spread@g0"] = { ...base, v: of(0.04) };
+    found.smp["mismatch/spread@g1"] = erred
+      ? { ...base, v: [], e: erred }
+      : { ...base, v: of(0.2), m: 0.23, mt: "0.23 V/V" };
+  }
+  return data;
+}
+
+test("a line of groups draws each group's samples, its own, under its name", async () => {
+  const dom = await load(
+    specView("a", "mismatch/spread", false, groupedSpread(null)),
+  );
+  const root = viewOf(dom.window.document, "a");
+  const detail = pane(root).querySelector(".rdetail");
+  assert.equal(
+    detail.querySelector('[data-set="tab"][aria-pressed="true"]').dataset.v,
+    "samples",
+  );
+  assert.deepEqual(texts(detail, ".smember span"), [
+    "tt, over temperature.",
+    "Worst, ss, over temperature.",
+  ]);
+  const figures = Array.from(detail.querySelectorAll(".lv-figure"));
+  assert.equal(figures.length, 2);
+  // Each histogram's bars within its own group's samples, of 30 each.
+  figures.forEach((found, i) => {
+    const panel = found.ledareFigure.description.panels[0];
+    const scale = panel.x.unit === "mV/V" ? 1000 : 1;
+    const [lo, hi] = [
+      [0.04, 0.1],
+      [0.2, 0.26],
+    ][i].map((v) => v * scale);
+    const bars = panel.series[0].bars;
+    assert.equal(
+      bars.reduce((n, b) => n + b.n, 0),
+      30,
+    );
+    const step = bars[0].x1 - bars[0].x0;
+    for (const b of bars)
+      assert.ok(
+        b.x0 >= lo - step && b.x1 <= hi + step,
+        `group ${i}: a bar from ${b.x0} to ${b.x1} outside ${lo} to ${hi}`,
+      );
+    assert.ok(
+      found.textContent.includes(
+        ["at tt, over temperature", "at ss, over temperature"][i],
+      ),
+      found.textContent,
+    );
+  });
+});
+
+test("a group whose samples the run couldn't have says why, and draws none", async () => {
+  const why =
+    "test.spec:13:17: peak_to_peak(...) over temperature at corner ss: its member at temperature 125 degC gives no value of sample 2: test.spec:13:44: drift/3/gains/2: the pool extracted no result of it";
+  const dom = await load(
+    specView("a", "mismatch/spread", false, groupedSpread(why)),
+  );
+  const root = viewOf(dom.window.document, "a");
+  const detail = pane(root).querySelector(".rdetail");
+  assert.equal(detail.querySelectorAll(".lv-figure").length, 1);
+  assert.deepEqual(texts(detail, ".pane p.bad, .smember span"), [
+    "Worst, tt, over temperature.",
+    "ss, over temperature.",
+    why,
+  ]);
 });
 
 // The report's figures on the samples' axis, by the mapping that the page's

@@ -27,7 +27,7 @@ import { R, memo } from "./state.mjs";
 import { across } from "./tab_across.mjs";
 import { curveTab } from "./tab_curve.mjs";
 import { how } from "./tab_how.mjs";
-import { samples } from "./tab_samples.mjs";
+import { groupSamples, samples } from "./tab_samples.mjs";
 import { tabShown } from "./tabs.mjs";
 import { wholeSoon } from "./whole_pixels.mjs";
 
@@ -132,7 +132,12 @@ export function fillPane(target, name) {
     fillIn(target, across(row, pick));
     fitFiguresSoon(target);
   } else if (name === "samples") {
-    fillIn(target, samples(row, pick, samplesOf(row, pick)));
+    fillIn(
+      target,
+      row.c.groups
+        ? groupSamples(row)
+        : samples(row, pick, samplesOf(row, pick)),
+    );
     fitFiguresSoon(target);
   } else if (name === "how") {
     fillIn(target, how(row, stages.length ? pick : undefined));
