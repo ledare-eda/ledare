@@ -5423,13 +5423,56 @@ mod groups {
 
     #[test]
     fn a_margin_in_plain_db_is_written_in_db_alone_whatever_word_made_it() {
-        // A gain held in dB, 3 dB over its least, through power_db or
-        // amplitude_db, converting the field itself or through a derived
-        // value that names the conversion, or of a product of a field: plain
-        // dB says no ratio, so its margin has no percentage, and it ranks as
-        // an amplitude's, by 20 dB a decade, as every margin in plain dB
-        // does.
+        // A gain held in dB, 3 dB over its least at the test's one
+        // condition, through power_db or amplitude_db, converting the field
+        // itself or through a derived value that names the conversion, or of
+        // a product of a field: plain dB says no ratio, so its margin has no
+        // percentage, in the summary's "Tightest" and the page's data alike,
+        // and it ranks as an amplitude's, by 20 dB a decade, as every margin
+        // in plain dB does. A level in dBm, 3 dB over its least, has its
+        // power's percentage written.
         let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
+        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+        let held = |derived: &str, value: &str, unit: &str| {
+            let text = spec(
+                "",
+                &format!(
+                    "                at_least({value}, q(\"10 {unit}\"), label = \"power\"),\n"
+                ),
+            )
+            .replace(
+                "            measures = [gain := bench().gain],\n",
+                &format!("            measures = [gain := bench().gain],\n{derived}"),
+            )
+            .replace(
+                "pvt = corners(\"tt\", \"ss\") * temperatures(-40, 125)",
+                "pvt = corners(\"tt\") * temperatures(-40)",
+            );
+            let text: &'static str = Box::leak(text.into_boxed_str());
+            let mut m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
+            m.unit = unit.into();
+            let found = view(
+                text,
+                vec![m.clone()],
+                vec![summary("power", &[m])],
+                Vec::new(),
+                Vec::new(),
+            );
+            let (_, power_line) = line(&found, "power");
+            let [cell] = power_line.cells.as_slice() else {
+                panic!("{value}: one condition, not {:?}", power_line.cells);
+            };
+            assert!(cell.measured, "{value}: {cell:?}");
+            let words = crate::summary::render(&found);
+            let tightest = words
+                .lines()
+                .find(|l| l.starts_with("  Tightest: "))
+                .unwrap_or_else(|| panic!("{value}: no tightest line in\n{words}"))
+                .to_string();
+            let page =
+                crate::html::render(&found, &crate::html::Options::default(), true, "results");
+            (cell.clone(), tightest, page)
+        };
         for (derived, value) in [
             ("", "power_db(gain.gain)"),
             ("            derived = [g := power_db(gain.gain)],\n", "g"),
@@ -5440,42 +5483,27 @@ mod groups {
             ),
             ("", "power_db(gain.gain * 2)"),
         ] {
-            let text = spec(
-                "",
-                &format!("                at_least({value}, q(\"10 dB\"), label = \"power\"),\n"),
-            )
-            .replace(
-                "            measures = [gain := bench().gain],\n",
-                &format!("            measures = [gain := bench().gain],\n{derived}"),
-            );
-            let text: &'static str = Box::leak(text.into_boxed_str());
-            let m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
-            let found = view(
-                text,
-                vec![m.clone()],
-                vec![summary("power", &[m])],
-                Vec::new(),
-                Vec::new(),
-            );
-            let (_, power_line) = line(&found, "power");
-            let cell = power_line
-                .cells
-                .iter()
-                .find(|cell| cell.measured)
-                .expect("a measured cell");
+            let (cell, tightest, page) = held(derived, value, "dB");
             assert!(cell.ranked && !cell.from_decibels, "{value}: {cell:?}");
             assert!(
                 (cell.tightness - amplitude).abs() < 1e-12,
                 "{value}: {}",
                 cell.tightness
             );
-            // Nor do the summary's "Tightest" and the page's data write one.
-            let words = crate::summary::render(&found);
-            assert!(!words.contains('≈'), "{value}: {words}");
-            let page =
-                crate::html::render(&found, &crate::html::Options::default(), true, "results");
+            assert_eq!(
+                tightest, "  Tightest: response/power at tt, -40 °C, margin +3 dB",
+                "{value}"
+            );
             assert!(!page.contains("\"td\":1"), "{value}");
         }
+        let (cell, tightest, page) = held("", "to(gain.high * q(\"1 mA\"), \"dBm\")", "dBm");
+        assert!(cell.ranked && cell.from_decibels, "{cell:?}");
+        assert!((cell.tightness - power).abs() < 1e-12, "{}", cell.tightness);
+        assert_eq!(
+            tightest,
+            "  Tightest: response/power at tt, -40 °C, margin +3 dB (≈ +99.5%)"
+        );
+        assert!(page.contains("\"td\":1"));
     }
 
     #[test]

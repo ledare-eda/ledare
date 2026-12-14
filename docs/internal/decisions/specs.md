@@ -2437,7 +2437,10 @@ have no percentage for the same reason), and a place on the field's axis, in its
 linear unit or in the dB that its type plots it in at its unit's power degree,
 needs that ratio. So the figure of every gain that a spec holds in dB, which
 converts it, shows the gain without the limit, which the line's strip, value and
-margin still show. A line that judges a field as it is, on an axis in dB, has
+margin still show; the page marks the line converted (`bc`), so that the
+figure's caption, of its own figure or a fallback, gives no axis as the reason
+that the limit is missing, as it does of a field judged as it is that no axis of
+the figure places. A line that judges a field as it is, on an axis in dB, has
 its bound in the field's unit before it is placed (results_html.rs,
 `field_limits`), as like units cancel since the proposal's step 5 and a limit of
 `100 W/W` or `10000 %` on a gain in `V/V` is the gain's 100, at 40 dB, which the

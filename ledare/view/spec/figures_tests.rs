@@ -132,7 +132,8 @@ fn a_line_that_converts_a_placed_field_to_db_draws_no_limit_on_it() {
     // gain.gain, a gain in V/V that the figure draws in dB, held in plain dB
     // through amplitude_db or power_db: plain dB doesn't say which ratio its
     // limit is of, so no limit stands on the field's figure, which the line
-    // still judges and shows; and the line carries no field's unit.
+    // still judges and shows, marked converted (`bc`) so that the figure
+    // gives no axis as the reason; and the line carries no field's unit.
     let spec = |value: &str| -> &'static str {
         let text = crate::testing::SPEC.replace(
             "at_least(amplitude_db(gain.gain), r().min_gain",
@@ -159,7 +160,10 @@ fn a_line_that_converts_a_placed_field_to_db_draws_no_limit_on_it() {
     for value in ["amplitude_db(gain.gain)", "power_db(gain.gain)"] {
         let (found, line) = page(value);
         assert_eq!(line.field_unit, "", "{value}");
-        assert!(found.contains("\"bf\":[\"gain\",\"gain\"]"), "{value}");
+        assert!(
+            found.contains("\"bf\":[\"gain\",\"gain\"],\"bc\":1"),
+            "{value}"
+        );
         assert!(!found.contains("\"fl\":{\"m\":"), "{value}: {found}");
     }
     // Of any other expression of the field, it judges none.
@@ -219,6 +223,8 @@ fn a_bare_limit_of_no_dimension_stands_where_the_fields_figure_would() {
             ("V/V", unit)
         );
         assert!(found.contains(at), "{unit}: {found}");
+        // Judged as it is, it isn't marked converted.
+        assert!(!found.contains("\"bc\":"), "{unit}");
         // high reads a field that no figure places; spread is a statistic.
         let high = &found[found.find("\"l\":\"high\"").expect("high")..];
         assert!(!high[..high.find("]}").expect("its end")].contains("\"fl\""));

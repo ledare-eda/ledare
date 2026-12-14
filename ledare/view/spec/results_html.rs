@@ -1451,9 +1451,11 @@ pub(crate) fn matched_collection<'a>(
 /// A line of a check, its figures in `unit`, its rank tightest first and
 /// its group (`results::tightest_first`), each cell's tightness where it
 /// has one and whether it is of a margin in dB; the field that its
-/// expectation judges bare, where it does, `bf`; where it crosses a
-/// keyed-curve collection, `mc`; and where a figure places
-/// that field on an axis, its limit at each condition in that axis's unit.
+/// expectation judges bare, where it does, `bf`, and whether it converts
+/// that field to dB, `bc`, whose limit no figure draws; where it crosses a
+/// keyed-curve collection, `mc`; and where a figure places that field on
+/// an axis, of a line that judges it as it is, its limit at each condition
+/// in that axis's unit.
 fn line_json(
     view: &BenchView,
     line: &proto::Line,
@@ -1693,9 +1695,13 @@ fn line_json(
         );
     }
     let judged = expectation.and_then(judged_field);
+    let converts = expectation.is_some_and(converts_judged_field);
     if let Some(found) = judged.as_ref() {
         let (measure, field) = found.pair();
         let _ = write!(out, ",\"bf\":[{},{}]", js(measure), js(field));
+        if converts {
+            out.push_str(",\"bc\":1");
+        }
         let member_key = match found {
             JudgedField::Member(_, _, key) => Some(key.as_str()),
             JudgedField::Each(..) => line.key.as_deref(),
@@ -1714,7 +1720,7 @@ fn line_json(
     // figure: plain dB doesn't say which ratio the limit is of, so nothing
     // places it on the field's axis.
     if let Some((measure, field)) = judged.as_ref().map(JudgedField::pair)
-        && !expectation.is_some_and(converts_judged_field)
+        && !converts
         && let Some(cells) = field_limits(line, unit, places, measure, field)
     {
         // Each cell's places, `[panel, "x" or "y", low, high]`.

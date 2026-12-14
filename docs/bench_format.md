@@ -384,7 +384,7 @@ follower = fixture(
     and none is open at the start, compact: its claim on one line, the rest
     behind "more": its value and margin at the chosen condition, its conditions
     as a grid of corners by temperatures or a list, the figure that its type
-    shows of its result with the line's limit on it
+    shows of its result, with the line's limit on it where the units place it
     ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
     what its simulations saved (an AC analysis's magnitude and phase, a DC
     sweep's or a transient's vectors, a noise density and its sum), the chosen

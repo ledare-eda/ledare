@@ -2158,6 +2158,54 @@ test("a dropped figure whose own field place is absent explains why no limit is 
   );
 });
 
+test("a line that converts its field to dB gives no axis as the reason that its limit isn't drawn, on its own figure or a fallback", async () => {
+  // gain held as amplitude_db(gain.gain), as results.rs writes it: the
+  // field judged (`bf`) and converted (`bc`), and no limit on its figure
+  // (no `fl`). Condition 0 shows its own figure; condition 2's was
+  // dropped, so it shows a fallback.
+  const caption = async (focus, converts) => {
+    const data = JSON.parse(JSON.stringify(FIGURES));
+    for (const [stage, k] of [
+      ["s", 1],
+      ["x", 0.97],
+    ]) {
+      const found = withFigures(CURVES.results[stage], k);
+      delete found.fg.calls["response/2/gain"];
+      found.lines = found.lines.map((l) => {
+        if (l.l !== "gain") return l;
+        const judged = { ...l, bf: ["gain", "gain"] };
+        delete judged.fl;
+        if (converts) judged.bc = 1;
+        return judged;
+      });
+      data.results[stage] = found;
+    }
+    const dom = await load(specView("a", focus, false, data));
+    const root = viewOf(dom.window.document, "a");
+    const [gain] = figureTab(root).querySelectorAll("svg.plot");
+    assert.equal(gain.querySelectorAll("line.lim").length, 0, focus);
+    assert.equal(gain.querySelectorAll("rect.zonef").length, 0, focus);
+    return figureTab(root).querySelector("details.howread .fcap").textContent;
+  };
+  for (const focus of ["response/gain@0", "response/gain@2"]) {
+    const converted = await caption(focus, true);
+    assert.ok(
+      converted.includes("gain is the gain at the lowest frequency."),
+      focus + ": " + converted,
+    );
+    assert.ok(
+      !converted.includes("No limit of this line is drawn"),
+      focus + ": " + converted,
+    );
+    // The same line judged as it is, its limit undrawn, still says why.
+    const bare = await caption(focus, false);
+    assert.ok(
+      bare.includes("No limit of this line is drawn: this"),
+      focus + ": " + bare,
+    );
+  }
+});
+
 test("a marker with an infinite explicit value keeps it in its label instead of falling back to coordinates", async () => {
   const data = JSON.parse(JSON.stringify(FIGURES));
   const after = withFigures(CURVES.results.x, 0.97);
