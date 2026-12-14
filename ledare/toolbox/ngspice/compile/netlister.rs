@@ -1151,13 +1151,14 @@ pub fn circuit(
     // `only` that selects no device of a cell that varies would deal nothing,
     // as `none` does.
     if let Some(mm) = &mismatch_state
-        && let Some(MismatchMask::Only(paths)) = mm.mask
+        && let Some(mask) = mm.mask
+        && mask.is_only()
         && mm.dealer.draws.is_empty()
     {
         return Err(format!(
             "a mismatch mask's only, {}, selects no device of a cell that varies: a sample in \
              which no device draws is none",
-            paths.join(", ")
+            mask.paths().join(", ")
         ));
     }
 

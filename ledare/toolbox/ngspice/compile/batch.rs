@@ -505,6 +505,12 @@ pub fn compile_stage(
             // Validate `kept` against the driven fixture first so a bad
             // quantity or non-MOSFET is reported directly rather than masked.
             let sim_cfg = condition.simulator_config(&process)?;
+            // A mask's paths name what the stage's fixture has, before a
+            // drive, a break or a meter edits it: a source that one adds is
+            // the compiler's (mask.rs, `check`).
+            if let Some(mask) = &sim_cfg.mismatch_mask {
+                sim_compile::mask::check(mask, fixture)?;
+            }
             let driven_fixture = adapt::driven(fixture, &simulation.drives)?;
             // A break edits the driven fixture's copy, its probe in the
             // testbench (adapt.rs, `broken`).

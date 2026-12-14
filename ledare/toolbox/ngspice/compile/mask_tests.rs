@@ -49,19 +49,26 @@ fn read(mask: &compile::MismatchMask) -> Result<MismatchMask, String> {
 
 #[test]
 fn a_masks_paths_are_references_of_devices_and_instances_sorted_and_apart() {
+    let read_only = read(&only(&["DUT/MFN", "DUT/MFP", "DUT/XC/M1", "VDD"])).unwrap();
     assert_eq!(
-        read(&only(&["DUT/MFN", "DUT/MFP", "DUT/XC/M1", "VDD"])),
-        Ok(MismatchMask::Only(
-            ["DUT/MFN", "DUT/MFP", "DUT/XC/M1", "VDD"]
-                .map(String::from)
-                .to_vec()
-        ))
+        (read_only.word(), read_only.paths()),
+        (
+            "only",
+            &["DUT/MFN", "DUT/MFP", "DUT/XC/M1", "VDD"].map(String::from)[..]
+        )
+    );
+    assert!(read_only.is_only());
+    assert_eq!(
+        Ok(read_only),
+        MismatchMask::only(["DUT/MFN", "DUT/MFP", "DUT/XC/M1", "VDD"])
     );
     assert_eq!(
         read(&without(&["DUT/XC"])),
-        Ok(MismatchMask::Without(vec!["DUT/XC".to_string()]))
+        MismatchMask::without(["DUT/XC"])
     );
-    assert_eq!(read(&none()), Ok(MismatchMask::None));
+    assert_eq!(read(&none()), Ok(MismatchMask::none()));
+    assert_eq!(MismatchMask::none().word(), "none");
+    assert!(MismatchMask::none().paths().is_empty());
 
     // The kind's own refusals.
     assert_eq!(
@@ -179,7 +186,7 @@ fn a_mask_selects_the_devices_at_or_under_its_paths() {
     ] {
         assert_eq!(only.selects(device), inside, "{device}");
         assert_eq!(without.selects(device), !inside, "{device}");
-        assert!(!MismatchMask::None.selects(device), "{device}");
+        assert!(!MismatchMask::none().selects(device), "{device}");
     }
 }
 
@@ -200,7 +207,7 @@ fn a_condition_carries_a_mask_of_a_monte_carlo_sample_of_mismatch_alone() {
     };
     assert_eq!(
         condition(3, true, only(&["DUT/M1"])).unwrap().mismatch_mask,
-        Some(MismatchMask::Only(vec!["DUT/M1".to_string()]))
+        Some(MismatchMask::only(["DUT/M1"]).unwrap())
     );
     let refused = "a mismatch mask is a Monte Carlo sample's, of mismatch, and the condition is \
                    no such sample"
@@ -239,7 +246,7 @@ fn a_masks_paths_name_instances_and_devices_of_the_schematic_testbench() {
         check(&read(&only(paths)).unwrap(), &fixture).unwrap();
         check(&read(&without(paths)).unwrap(), &fixture).unwrap();
     }
-    check(&MismatchMask::None, &fixture).unwrap();
+    check(&MismatchMask::none(), &fixture).unwrap();
     assert_eq!(
         check(&read(&only(&["DUT/M2"])).unwrap(), &fixture),
         Err(
@@ -372,10 +379,71 @@ fn a_mask_takes_an_extracted_blocks_pools_whole() {
         Err(split.replace("only", "without"))
     );
     // `none` splits nothing.
-    check(&MismatchMask::None, &fixture).unwrap();
+    check(&MismatchMask::none(), &fixture).unwrap();
 
     // A block without pools has none to split.
     bench.annotated[0].pools = Vec::new();
     let fixture = extract_fixture(&bench).unwrap();
     check(&read(&only(&["DUT/X1"])).unwrap(), &fixture).unwrap();
+}
+
+/// A mask made in Rust is held to the syntax and order that one read is:
+/// no mask of another syntax can be made, and a condition made in Rust
+/// carries one only as a Monte Carlo sample of mismatch.
+#[test]
+fn a_mask_made_in_rust_is_held_to_the_read_ones_contract() {
+    let empty: [&str; 0] = [];
+    assert_eq!(MismatchMask::without(empty), read(&without(&[])));
+    assert_eq!(MismatchMask::only(empty), read(&only(&[])));
+    for paths in [
+        &["DUT/M1.d"][..],
+        &["DUT/M1+M2"],
+        &["DUT/MFP", "DUT/MFN"],
+        &["DUT/X1", "DUT/X1/M3"],
+        &["DUT/M1", "DUT/M1"],
+    ] {
+        assert_eq!(
+            MismatchMask::only(paths.iter().copied()),
+            read(&only(paths))
+        );
+        assert_eq!(
+            MismatchMask::without(paths.iter().copied()),
+            read(&without(paths))
+        );
+        assert!(
+            MismatchMask::only(paths.iter().copied()).is_err(),
+            "{paths:?}"
+        );
+    }
+
+    let pdk = crate::adapt_tests::load_pdk("SKY130A_PDK");
+    let condition = |sample: u32, mismatch: bool| crate::adapt::Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample,
+        mismatch,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+        mismatch_mask: Some(MismatchMask::none()),
+    };
+    for (sample, mismatch) in [(0, true), (0, false), (3, false)] {
+        assert_eq!(
+            condition(sample, mismatch).simulator_config(&pdk),
+            Err(crate::mask::NO_SAMPLE.to_string()),
+            "sample {sample}, mismatch {mismatch}"
+        );
+    }
+    assert_eq!(
+        condition(3, true)
+            .simulator_config(&pdk)
+            .expect("a sample of mismatch")
+            .mismatch_mask,
+        Some(MismatchMask::none())
+    );
 }

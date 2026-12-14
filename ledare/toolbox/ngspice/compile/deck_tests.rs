@@ -4248,7 +4248,6 @@ fn masked_sample(pdk: &Process, mask: Option<crate::mask::MismatchMask>) -> Simu
 #[test]
 fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_selects() {
     use crate::mask::MismatchMask;
-    let paths = |paths: &[&str]| paths.iter().map(|p| (*p).to_string()).collect::<Vec<_>>();
     for (pdk_name, env) in [("sky130A", "SKY130A_PDK"), ("gf180mcuD", "GF180MCUD_PDK")] {
         let pdk = load_pdk(env);
         let fixture = monte_carlo_block(pdk_name);
@@ -4294,9 +4293,9 @@ fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_
 
         // Every device selected: the deck of no mask, byte for byte.
         for mask in [
-            MismatchMask::Without(paths(&["VDD"])),
-            MismatchMask::Only(paths(&["DUT"])),
-            MismatchMask::Only(paths(&["DUT/M1", "DUT/X1", "DUT/X2"])),
+            MismatchMask::without(["VDD"]).unwrap(),
+            MismatchMask::only(["DUT"]).unwrap(),
+            MismatchMask::only(["DUT/M1", "DUT/X1", "DUT/X2"]).unwrap(),
         ] {
             let (found, _, _) = deck(Some(mask.clone()));
             let found = found.expect("a mask of every device");
@@ -4308,7 +4307,7 @@ fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_
         }
 
         // No device: none, and without of every device that varies.
-        let (none, none_deck, _) = deck(Some(MismatchMask::None));
+        let (none, none_deck, _) = deck(Some(MismatchMask::none()));
         let none = none.expect("none");
         let none_deck = none_deck.expect("none");
         assert!(
@@ -4320,8 +4319,8 @@ fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_
                 .is_empty()
         );
         for mask in [
-            MismatchMask::Without(paths(&["DUT"])),
-            MismatchMask::Without(paths(&["DUT/M1", "DUT/X1/M3", "DUT/X2"])),
+            MismatchMask::without(["DUT"]).unwrap(),
+            MismatchMask::without(["DUT/M1", "DUT/X1/M3", "DUT/X2"]).unwrap(),
         ] {
             let (found, _, _) = deck(Some(mask.clone()));
             assert_eq!(
@@ -4354,7 +4353,7 @@ fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_
 
         // One child: its draws, each at each seed the value that the deck
         // of no mask sets.
-        let (one, one_deck, _) = deck(Some(MismatchMask::Only(paths(&["DUT/X1"]))));
+        let (one, one_deck, _) = deck(Some(MismatchMask::only(["DUT/X1"]).unwrap()));
         let one = one.expect("one child");
         let one_dealer = one_deck.expect("one child").dealer.expect("a dealer");
         assert_eq!(one_dealer.draws.len(), full_dealer.draws.len() / 3);
@@ -4383,9 +4382,11 @@ fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_
 }
 
 /// Every caller of the deck compiler is held to the mask's contract: a
-/// mask of a simulation that is no sample of mismatch, a path that names
-/// nothing, and `only` of no device that varies are refused where the deck
-/// is written.
+/// mask of a simulation that is no sample of mismatch and `only` of no
+/// device that varies are refused where the deck is written; a path that
+/// names nothing of the caller's fixture is refused where a simulation is
+/// compiled, on the fixture before a meter or a break edits it, so that a
+/// source that a meter adds to the testbench is no path of a mask's.
 #[test]
 fn a_deck_refuses_a_mask_outside_its_contract() {
     use crate::mask::MismatchMask;
@@ -4408,9 +4409,10 @@ fn a_deck_refuses_a_mask_outside_its_contract() {
         )
         .unwrap_err()
     };
-    let only = |path: &str| MismatchMask::Only(vec![path.to_string()]);
+    let only = |paths: &[&str]| MismatchMask::only(paths.iter().copied()).expect("a mask");
+    let without = |paths: &[&str]| MismatchMask::without(paths.iter().copied()).expect("a mask");
     let nominal = SimulatorConfig {
-        mismatch_mask: Some(MismatchMask::None),
+        mismatch_mask: Some(MismatchMask::none()),
         ..default_sim()
     };
     assert_eq!(
@@ -4421,38 +4423,75 @@ fn a_deck_refuses_a_mask_outside_its_contract() {
     assert_eq!(
         refused(&SimulatorConfig {
             mismatch: false,
-            ..masked_sample(&pdk, Some(MismatchMask::None))
+            ..masked_sample(&pdk, Some(MismatchMask::none()))
         }),
         refused(&nominal)
     );
     assert_eq!(
-        refused(&masked_sample(&pdk, Some(only("DUT/X3/M3")))),
-        "a mismatch mask's path 'DUT/X3/M3' names no instance or device of the testbench: DUT \
-         has none named X3"
-    );
-    assert_eq!(
-        refused(&masked_sample(&pdk, Some(only("DUT/R1")))),
+        refused(&masked_sample(&pdk, Some(only(&["DUT/R1"])))),
         "a mismatch mask's only, DUT/R1, selects no device of a cell that varies: a sample in \
          which no device draws is none"
     );
-    // A device that doesn't vary is accepted beside one that does.
-    lowered(
-        &fixture,
-        &masked_sample(
+
+    // Compiled: each path is the caller's fixture's.
+    let condition = |mask: MismatchMask| Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 3,
+        mismatch: true,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+        mismatch_mask: Some(mask),
+    };
+    let simulation = |meters: &[&str]| Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: meters.iter().map(|m| (*m).to_string()).collect(),
+        readings: Vec::new(),
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let compiled = |mask: MismatchMask, meters: &[&str]| {
+        compile_simulation(
+            &fixture,
+            &condition(mask),
+            &simulation(meters),
             &pdk,
-            Some(MismatchMask::Only(
-                ["DUT/M1", "DUT/R1", "VDD"].map(String::from).to_vec(),
-            )),
-        ),
-        &[Analysis::Op],
-        &[],
-        &[],
-        None,
-        false,
-        Some(&pdk),
-        None,
-        None,
-        &mut cache,
-    )
-    .expect("a device that varies and two that don't");
+            None,
+            None,
+            &mut SpiceCache::new(),
+        )
+    };
+    assert_eq!(
+        compiled(only(&["DUT/X3/M3"]), &[]).unwrap_err(),
+        "a mismatch mask's path 'DUT/X3/M3' names no instance or device of the testbench: DUT \
+         has none named X3"
+    );
+    // A device that doesn't vary is accepted beside one that does.
+    compiled(only(&["DUT/M1", "DUT/R1", "VDD"]), &[]).expect("one that varies, two that don't");
+    // A meter's source is the compiler's, metered or not.
+    let terminals = ["DUT/M1.d".to_string()];
+    let (_, meters) = crate::meters::metered(&fixture, &terminals).expect("metered");
+    let source = (*meters.sources().first().expect("a meter's source")).to_string();
+    assert!(source.starts_with("meter_"), "{source}");
+    let named = format!(
+        "a mismatch mask's path '{source}' names no instance or device of the testbench: the \
+         testbench has none named {source}"
+    );
+    for meters in [&[][..], &["DUT/M1.d"]] {
+        assert_eq!(
+            compiled(without(&[source.as_str()]), meters).unwrap_err(),
+            named,
+            "{meters:?}"
+        );
+    }
+    compiled(without(&["DUT/M1"]), &["DUT/M1.d"]).expect("a metered sample's mask");
 }

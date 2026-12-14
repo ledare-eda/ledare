@@ -1272,35 +1272,36 @@ that its values are the unmasked deck's at every seed to the bit, though its
 deck parameter (`ledare_mm_<n>`) is numbered among the draws that the mask
 deals. A device that it leaves out takes no draw and writes no `mm_<param>`,
 which the copy of the models takes as 0, its nominal values on the mismatch
-models; and everything else of the sample stays: a passive's `par`, which the
-copy divides its added or estimated coefficient by, so that its card is the
-unmasked one's but for its draw; each extracted card's unit, cell and
-varying-or-declined check; the copies of a module placed more than once
-(`per_instance`), with their stress scales and origins, even where a mask deals
-one copy alone; `.param ledare_sign=1` and its `alterparam` at each seed, of no
-draw under `none`; and the read-back of the stress in both of its passes, in
-which a device left out has no draw to negate and one selected negates as it
-does without a mask, so that it holds of both alike. The estimates and added
-mismatches that the index records of a simulation (`Located.estimates` and
-`added`) are those of the devices that the mask selects: a declined estimate's
-by the paths of the schematic devices of its cell, which `note_declined` walks
-by placement under a mask, and by module without one, as before. `only` that
-selects no device that varies is refused there, its deck dealing no draw;
-`without` that leaves none writes `none`'s deck, to the byte. So masks that deal
-alike write one deck, one request that a stage's members share by its digest;
-masks that deal differently bind different draws in an operating point's or an
-AC analysis's shared lines, which `preparation_merge` never merges; a mask that
-selects every device writes the deck of no mask; and no mask writes what it
-wrote before, request, digest and index (deck_tests.rs, batch_tests.rs and
-cards_monte_carlo_e2e_test.rs on both PDKs, and the pool gate's listing at step
-1 of proposals/mismatch_budget.md). *Rejected:* each left-out device's draws
-dealt and set to 0 at each seed (every masked deck as long as the unmasked
-one's, setting each left-out draw again at each seed, and `none` no longer the
-deck of no draw); `mm_<param>=0` written on a left-out device (the copy's
-default, in more text); the ordinary models for `none` (their small differences
-from the mismatch models would enter a budget's residual, which the matched
-baseline is subtracted from); a left-out passive's `par` dropped (its card would
-differ from the unmasked one's beyond its draw).
+models; and everything else of the sample stays: a passive's `par`, its count of
+units, which the copy's added, estimated or restored mismatch takes in its
+denominator as `sqrt(area * par)`, so that its card is the unmasked one's but
+for its draw; each extracted card's unit, cell and varying-or-declined check;
+the copies of a module placed more than once (`per_instance`), with their stress
+scales and origins, even where a mask deals one copy alone;
+`.param ledare_sign=1` and its `alterparam` at each seed, of no draw under
+`none`; and the read-back of the stress in both of its passes, in which a device
+left out has no draw to negate and one selected negates as it does without a
+mask, so that it holds of both alike. The estimates and added mismatches that
+the index records of a simulation (`Located.estimates` and `added`) are those of
+the devices that the mask selects: a declined estimate's by the paths of the
+schematic devices of its cell, which `note_declined` walks by placement under a
+mask, and by module without one, as before. `only` that selects no device that
+varies is refused there, its deck dealing no draw; `without` that leaves none
+writes `none`'s deck, to the byte. So masks that deal alike write one deck, one
+request that a stage's members share by its digest; masks that deal differently
+bind different draws in an operating point's or an AC analysis's shared lines,
+which `preparation_merge` never merges; a mask that selects every device writes
+the deck of no mask; and no mask writes what it wrote before, request, digest
+and index (deck_tests.rs, batch_tests.rs and cards_monte_carlo_e2e_test.rs on
+both PDKs, and the pool gate's listing at step 1 of
+proposals/mismatch_budget.md). *Rejected:* each left-out device's draws dealt
+and set to 0 at each seed (every masked deck as long as the unmasked one's,
+setting each left-out draw again at each seed, and `none` no longer the deck of
+no draw); `mm_<param>=0` written on a left-out device (the copy's default, in
+more text); the ordinary models for `none` (their small differences from the
+mismatch models would enter a budget's residual, which the matched baseline is
+subtracted from); a left-out passive's `par` dropped (its card would differ from
+the unmasked one's beyond its draw).
 
 **Every deck selects the KLU solver, and each analysis its tolerance, which an
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with

@@ -591,12 +591,13 @@ rust_test(
 # meter after layout (proposals/done/looks.md, step 15); and a mismatch mask
 # after layout, its draws, its stress read-back and its refusals
 # (proposals/mismatch_budget.md, step 1). Measured ~7.9 s at
-# `--test-threads=1` (2026-12-11), before the mask's tests, which took 7.8 s of
-# 33.7 s at a 1-minute load of 25 to 37 (2026-12-14): about 10 s at a low load
-# by the other tests' ratio; small (60 s timeout).
+# `--test-threads=1` (2026-12-11), before the mask's tests; with them, uncached,
+# 22.5 s beside two other tests and 29.2 s beside 41 (2026-12-15), and 33.7 s
+# at a 1-minute load of 25 to 37 (2026-12-14). Four times 22.5 s is past
+# small's 60 s; medium (300 s timeout).
 rust_test(
     name = "cards_monte_carlo_e2e_test",
-    size = "small",
+    size = "medium",
     srcs = ["cards_monte_carlo_e2e_test.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).

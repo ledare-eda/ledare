@@ -2535,11 +2535,11 @@ fn unnumbered(text: &str) -> String {
 }
 
 fn only(paths: &[&str]) -> MismatchMask {
-    MismatchMask::Only(paths.iter().map(|path| (*path).to_string()).collect())
+    MismatchMask::only(paths.iter().copied()).expect("a mask's paths")
 }
 
 fn without(paths: &[&str]) -> MismatchMask {
-    MismatchMask::Without(paths.iter().map(|path| (*path).to_string()).collect())
+    MismatchMask::without(paths.iter().copied()).expect("a mask's paths")
 }
 
 /// Each device that a mask selects draws what the sample without a mask
@@ -2624,7 +2624,7 @@ fn a_mask_deals_its_devices_the_draws_of_the_sample_without_one() {
 
     // Masks that deal alike write one text: none and without every device,
     // and only of one inverter and without the other.
-    let (none, none_dealer) = masked(&pkg, &sky, Some(&MismatchMask::None), None, &[]);
+    let (none, none_dealer) = masked(&pkg, &sky, Some(&MismatchMask::none()), None, &[]);
     let none = none.expect("none");
     assert!(none_dealer.draws.is_empty());
     assert!(!none.contains("mm_"));
@@ -2734,7 +2734,7 @@ fn a_masked_passive_keeps_its_par_and_its_cells_provenance_is_the_selected_devic
     let (none, dealer) = masked(
         &pkg,
         &gf,
-        Some(&MismatchMask::None),
+        Some(&MismatchMask::none()),
         None,
         std::slice::from_ref(&estimated),
     );
@@ -2755,7 +2755,7 @@ fn a_masked_passive_keeps_its_par_and_its_cells_provenance_is_the_selected_devic
         (Some(only(&["dut/C", "dut/R"])), estimate.clone()),
         (Some(without(&["dut/R"])), BTreeSet::new()),
         (Some(without(&["VDD"])), estimate.clone()),
-        (Some(MismatchMask::None), BTreeSet::new()),
+        (Some(MismatchMask::none()), BTreeSet::new()),
     ] {
         let (text, dealer) = masked(
             &pkg,

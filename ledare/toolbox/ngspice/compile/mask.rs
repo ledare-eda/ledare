@@ -4,11 +4,15 @@
 //! Which devices of a Monte Carlo sample draw mismatch
 //! (`ledare.sim.MismatchMask`; proposals/mismatch_budget.md, "Compiler
 //! boundary contract"), held to the same contract for every caller of the
-//! deck compiler: a mask's paths' syntax and order where a condition is read
-//! ([`MismatchMask::from_proto`], adapt.rs), each path's existence and the
-//! extracted blocks' pools taken whole where a deck is written ([`check`],
-//! deck.rs), and which devices draw where the netlister deals
-//! ([`MismatchMask::selects`], netlister.rs).
+//! deck compiler: a mask's paths' syntax and order wherever one is made
+//! ([`MismatchMask::from_proto`], [`MismatchMask::only`] and
+//! [`MismatchMask::without`], so that no mask is of another syntax), a mask
+//! of a Monte Carlo sample of mismatch alone (adapt.rs and deck.rs), each
+//! path's existence and the extracted blocks' pools taken whole on the
+//! fixture as its caller gives it, before a drive, a break or a meter edits it
+//! ([`check`], called by deck.rs's `compile_simulation` and batch.rs), and
+//! which devices draw where the netlister deals ([`MismatchMask::selects`],
+//! netlister.rs).
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,23 +25,65 @@ use ledare_literals::quoted;
 use crate::adapt::ExtractedFixture;
 use crate::mismatch::Unit;
 
+/// The refusal of a mask of a condition that is no Monte Carlo sample of
+/// mismatch.
+pub const NO_SAMPLE: &str =
+    "a mismatch mask is a Monte Carlo sample's, of mismatch, and the condition is no such sample";
+
 /// The form of a mask's path, as a refusal shows it.
 pub const PATH_FORM: &str = "a mismatch mask's path is the instances that hold what it names, \
      outermost first, each followed by /, then a device's or an instance's name: DUT/MFP, DUT/XC, \
      DUT/XC/MFP";
 
 /// Which devices of a Monte Carlo sample draw mismatch: those at or under
-/// `Only`'s paths, every device but those at or under `Without`'s, or none.
+/// `only`'s paths, every device but those at or under `without`'s, or none.
 /// A path is at or under another where it is the other, or the other
-/// followed by [`INSIDE`] begins it.
+/// followed by [`INSIDE`] begins it. Made only of paths whose syntax and
+/// order it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MismatchMask {
+pub struct MismatchMask(Selection);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Selection {
     Only(Vec<String>),
     Without(Vec<String>),
     None,
 }
 
 impl MismatchMask {
+    /// The mask of only the devices at or under `paths`.
+    ///
+    /// # Errors
+    ///
+    /// As [`MismatchMask::from_proto`]'s of its paths.
+    pub fn only<I, S>(paths: I) -> Result<Self, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let paths: Vec<String> = paths.into_iter().map(Into::into).collect();
+        Ok(Self(Selection::Only(read_paths("only", &paths)?)))
+    }
+
+    /// The mask of every device but those at or under `paths`.
+    ///
+    /// # Errors
+    ///
+    /// As [`MismatchMask::from_proto`]'s of its paths.
+    pub fn without<I, S>(paths: I) -> Result<Self, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let paths: Vec<String> = paths.into_iter().map(Into::into).collect();
+        Ok(Self(Selection::Without(read_paths("without", &paths)?)))
+    }
+
+    /// The mask in which no device draws.
+    pub fn none() -> Self {
+        Self(Selection::None)
+    }
+
     /// `message` read, its paths' syntax and order held.
     ///
     /// # Errors
@@ -49,12 +95,12 @@ impl MismatchMask {
     pub fn from_proto(message: &compile::MismatchMask) -> Result<Self, String> {
         match &message.kind {
             Some(compile::mismatch_mask::Kind::Only(list)) => {
-                Ok(Self::Only(read_paths("only", &list.paths)?))
+                Self::only(list.paths.iter().cloned())
             }
             Some(compile::mismatch_mask::Kind::Without(list)) => {
-                Ok(Self::Without(read_paths("without", &list.paths)?))
+                Self::without(list.paths.iter().cloned())
             }
-            Some(compile::mismatch_mask::Kind::None(true)) => Ok(Self::None),
+            Some(compile::mismatch_mask::Kind::None(true)) => Ok(Self::none()),
             Some(compile::mismatch_mask::Kind::None(false)) => {
                 Err("a mismatch mask's none is true where it is set".to_string())
             }
@@ -64,28 +110,33 @@ impl MismatchMask {
 
     /// Its keyword: `only`, `without` or `none`.
     pub fn word(&self) -> &'static str {
-        match self {
-            Self::Only(_) => "only",
-            Self::Without(_) => "without",
-            Self::None => "none",
+        match &self.0 {
+            Selection::Only(_) => "only",
+            Selection::Without(_) => "without",
+            Selection::None => "none",
         }
     }
 
     /// Its paths, none of `none`.
     pub fn paths(&self) -> &[String] {
-        match self {
-            Self::Only(paths) | Self::Without(paths) => paths,
-            Self::None => &[],
+        match &self.0 {
+            Selection::Only(paths) | Selection::Without(paths) => paths,
+            Selection::None => &[],
         }
+    }
+
+    /// Whether it is `only`'s, which must select a device that varies.
+    pub fn is_only(&self) -> bool {
+        matches!(self.0, Selection::Only(_))
     }
 
     /// Whether the device at `device`, its path from the testbench
     /// (`DUT/X1/M1`), draws.
     pub fn selects(&self, device: &str) -> bool {
-        match self {
-            Self::Only(paths) => paths.iter().any(|path| at_or_under(device, path)),
-            Self::Without(paths) => !paths.iter().any(|path| at_or_under(device, path)),
-            Self::None => false,
+        match &self.0 {
+            Selection::Only(paths) => paths.iter().any(|path| at_or_under(device, path)),
+            Selection::Without(paths) => !paths.iter().any(|path| at_or_under(device, path)),
+            Selection::None => false,
         }
     }
 }
@@ -175,7 +226,9 @@ fn syntax(path: &str) -> Result<(), String> {
 /// of its module (`Annotated.pools`). A module of cards's paths are those of
 /// its source schematic (`Annotated.schematic`), or, of one that carries
 /// none, those of its units' devices; a module of cards that carries no
-/// pools has none to split.
+/// pools has none to split. `fixture` is the caller's, before a drive, a
+/// break or a meter edits it: a source that a break or a meter adds to the
+/// testbench is the compiler's, which no mask names.
 ///
 /// # Errors
 ///
@@ -195,7 +248,7 @@ pub fn check(mask: &MismatchMask, fixture: &ExtractedFixture) -> Result<(), Stri
         let parts: Vec<&str> = path.split(INSIDE).collect();
         found(path, &parts, 0, top, &modules, Some(fixture))?;
     }
-    if matches!(mask, MismatchMask::None) {
+    if mask.paths().is_empty() {
         return Ok(());
     }
     let mut placed: Vec<String> = Vec::new();

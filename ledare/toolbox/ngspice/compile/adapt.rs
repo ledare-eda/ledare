@@ -24,7 +24,7 @@ use ledare_literals::quoted;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::gradient::{Gradient, Place};
-use crate::mask::MismatchMask;
+use crate::mask::{self, MismatchMask};
 use crate::mismatch::{Estimated, Unit};
 use crate::spice_writer;
 
@@ -119,11 +119,7 @@ impl Condition {
     pub fn from_proto(message: &compile::Condition) -> Result<Self, String> {
         let mismatch_mask = match message.mismatch_mask.as_option() {
             Some(_) if !message.mismatch || message.sample == 0 => {
-                return Err(
-                    "a mismatch mask is a Monte Carlo sample's, of mismatch, and the condition \
-                     is no such sample"
-                        .to_string(),
-                );
+                return Err(mask::NO_SAMPLE.to_string());
             }
             Some(found) => Some(MismatchMask::from_proto(found)?),
             None => None,
@@ -194,7 +190,14 @@ impl Condition {
     /// session is its `session_seeds` where the condition gives them, as
     /// the symmetry calibration's planner gives its own (symmetry_plan.rs's
     /// `session_seeds`), and otherwise the PDK's chunk that holds the sample.
+    /// It refuses a mismatch mask of a condition that is no Monte Carlo
+    /// sample of mismatch, as [`Condition::from_proto`] does.
     pub fn simulator_config(&self, pdk: &Process) -> Result<SimulatorConfig, String> {
+        // A condition that its caller made, not read, is held to the mask's
+        // precondition here.
+        if self.mismatch_mask.is_some() && (!self.mismatch || self.sample == 0) {
+            return Err(mask::NO_SAMPLE.to_string());
+        }
         let simulation = &pdk.simulation;
         let mut params = Vec::new();
         if self.mismatch {

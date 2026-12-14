@@ -460,10 +460,13 @@ strictly sorted and none under another. A pin's form (`DUT/M1.d`) and a group's
 that a path names a device or what holds devices. A mask is a sample's of
 mismatch: a condition that carries one without `mismatch` or a sample is
 refused. Every caller of a compile program is held to one contract (for the
-ngspice simulator, ledare/toolbox/ngspice/compile/mask.rs, read where the
-condition is and checked where the deck is written):
+ngspice simulator, ledare/toolbox/ngspice/compile/mask.rs, which makes a mask of
+valid paths alone, read or built in Rust, and checks it where a simulation is
+compiled and where its deck is written):
 
-- Each path names an instance or a device of the testbench; inside a block
+- Each path names an instance or a device of the testbench as the caller gives
+  it, before a drive, a break or a meter edits it, so that a source that a break
+  or a meter adds, the compiler's, is no path of a mask's; inside a block
   extracted from its layout, one of its source schematic's
   (`Annotated.schematic`) under the block's placement, so that a group of a
   device that varies and one that doesn't, a diode or a cell that varies not, is
