@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The plans' listings of a look of an unfinished variant's library,
-`strongarm_four_tracks_library` (ledare/look.bzl, `block_name`): before
-layout, each query reads the variant's spec pool or the look's own of the
-schematic netlist, and after layout, the variant's spec pool and the look's
-own of its extracted netlist, which its layout, extraction and LVS give.
-Nothing solves."""
+`strongarm_four_tracks_library` (ledare/look.bzl, `block_name`): each plan
+builds, after layout of the variant's extraction, and lists each query of
+the variant's spec pool or the look's own, and one session of the look's
+own. The program names the netlist from `--postlayout` alone, so the
+listing can't tell which pools' files it read: tail_four_tracks's
+`look_plan_inputs_test`s hold those. Nothing solves."""
 
 import sys
 import unittest

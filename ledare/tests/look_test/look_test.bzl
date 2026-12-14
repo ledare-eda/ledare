@@ -8,7 +8,8 @@ that its action reads the block under test before its children's forms are
 spliced into it; that no file that it reads, at any depth, is made by a
 layout's, its extraction's, its LVS's or a splice's action; and that its
 action selects the spec's tests as the runner of the pool that its queries
-of tests read selects them."""
+of tests read selects them; and that a look's plan reads the pools of its
+netlist."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
@@ -367,4 +368,45 @@ look_own_pool_test = analysistest.make(
         "spliced_from": attr.string_list(),
         "stages": attr.int(mandatory = True),
     },
+)
+
+# The arguments of a look's `<name>_plan`'s action that name the files of the
+# pools that it reads (ledare/look.bzl, `_look_plan_impl`).
+_PLAN_INPUTS = [
+    "--block",
+    "--first-simulations",
+    "--own-first-simulations",
+    "--own-first-compiled",
+    "--check-first-compiled",
+]
+
+def _plan_inputs_impl(ctx):
+    env = analysistest.begin(ctx)
+    plans = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareLookPlan"]
+    asserts.equals(env, 1, len(plans), "the plan's actions")
+    if plans:
+        owners = {found.path: str(found.owner) for found in plans[0].inputs.to_list()}
+        named = {}
+        for argument in plans[0].argv:
+            flag, _, path = argument.partition("=")
+            if flag in _PLAN_INPUTS:
+                named[flag] = owners.get(path, "not an input: " + path)
+        asserts.equals(
+            env,
+            {flag: str(Label(owner)) for flag, owner in ctx.attr.owners.items()},
+            named,
+            "the targets that make the files that the plan's arguments name",
+        )
+    return analysistest.end(env)
+
+# Tests that a look's `<name>_plan`, the target under test, names in its
+# action's arguments of the pools that it reads, `--block`, the first
+# round's `--first-simulations` and the look's own pool's and the block's
+# check's, files made by `owners`, by argument: before layout, the pools of
+# the schematic netlist, and after layout, of the extracted one. The
+# program prints which netlist a pool is of from `--postlayout` alone, so
+# its listing can't tell them apart.
+look_plan_inputs_test = analysistest.make(
+    _plan_inputs_impl,
+    attrs = {"owners": attr.string_dict(mandatory = True)},
 )

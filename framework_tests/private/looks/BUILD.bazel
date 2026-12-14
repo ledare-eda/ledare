@@ -4,7 +4,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/look:look.bzl", "ledare_look")
-load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_reaches_test")
+load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_plan_inputs_test", "look_reaches_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A look of a real block (proposals/done/looks.md, step 4; "A worked exploration",
@@ -207,9 +207,10 @@ ledare_look(
 )
 
 # Each check reaches the variant's pools under its name without
-# `_library`.
+# `_library`. Small: an analysis test, under 2 s (2026-12-15).
 look_reaches_test(
     name = "tail_four_tracks_reaches_test",
+    size = "small",
     checked = ":tail_four_tracks_check",
     pools = {"spec_pool": "//blocks/strongarm:strongarm_four_tracks_gf180mcuD_simulations"},
     target_under_test = ":tail_four_tracks_check",
@@ -217,6 +218,7 @@ look_reaches_test(
 
 look_reaches_test(
     name = "tail_four_tracks_extracted_reaches_test",
+    size = "small",
     checked = ":tail_four_tracks_extracted_check",
     pools = {
         "postlayout_pool": "//blocks/strongarm:strongarm_four_tracks_gf180mcuD_postlayout_simulations",
@@ -225,8 +227,45 @@ look_reaches_test(
     target_under_test = ":tail_four_tracks_extracted_check",
 )
 
-# Each plan's listing reads the variant's pools of its netlist. Not
-# `manual`: the plans compile the pools' first rounds and solve nothing;
+# Each plan's action reads the pools of its netlist: the block under test
+# and the first round of the variant's spec pool, and of the look's own,
+# and the variant's check's first round that the look's own is held
+# against, each a file of its pool's first round, before layout of the
+# schematic netlist and after it of the extracted one. The listing that the
+# plan prints can't tell them apart (`look_plan_inputs_test`). Small: an
+# analysis test, under 2 s (2026-12-15).
+_SCHEMATIC = "//blocks/strongarm:strongarm_four_tracks_gf180mcuD_simulations_plan_0"
+
+look_plan_inputs_test(
+    name = "tail_four_tracks_plan_inputs_test",
+    size = "small",
+    owners = {
+        "--block": _SCHEMATIC,
+        "--check-first-compiled": _SCHEMATIC,
+        "--first-simulations": _SCHEMATIC,
+        "--own-first-compiled": "//framework_tests/private/looks:tail_four_tracks_simulations_plan_0",
+        "--own-first-simulations": "//framework_tests/private/looks:tail_four_tracks_simulations_plan_0",
+    },
+    target_under_test = ":tail_four_tracks_plan",
+)
+
+_EXTRACTED = "//blocks/strongarm:strongarm_four_tracks_gf180mcuD_postlayout_simulations_plan_0"
+
+look_plan_inputs_test(
+    name = "tail_four_tracks_extracted_plan_inputs_test",
+    size = "small",
+    owners = {
+        "--block": _EXTRACTED,
+        "--check-first-compiled": _EXTRACTED,
+        "--first-simulations": _EXTRACTED,
+        "--own-first-compiled": "//framework_tests/private/looks:tail_four_tracks_extracted_postlayout_simulations_plan_0",
+        "--own-first-simulations": "//framework_tests/private/looks:tail_four_tracks_extracted_postlayout_simulations_plan_0",
+    },
+    target_under_test = ":tail_four_tracks_extracted_plan",
+)
+
+# Each plan builds and lists the look's queries, of the pools that the
+# tests above hold its action to read. Not `manual`: the plans compile the pools' first rounds and solve nothing;
 # after layout, of the variant's extraction, which its own checks build in
 # `//...`. Seconds.
 py_test(
