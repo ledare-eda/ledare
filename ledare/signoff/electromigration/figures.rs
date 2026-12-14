@@ -27,8 +27,8 @@ use crate::worst::{self, Matrix};
 /// currents read once for them all.
 const LANES: usize = 4;
 
-/// Sentinel in [`PreparedResponse::row_map`] for a row whose finite
-/// coefficients are all `0.0`.
+/// Sentinel in `row_map` inside [`PreparedResponse::new`] for a row whose
+/// finite coefficients are all `0.0`.
 const ZERO_ROW: u32 = u32::MAX;
 
 /// How many times' currents [`tile_packed_of`] accumulates together for each
@@ -563,6 +563,29 @@ impl<'a> PreparedResponse<'a> {
             };
         }
 
+        let mut total_nnz = 0usize;
+        for &c in response.values {
+            if !c.is_finite() {
+                return Self {
+                    response,
+                    all_finite: false,
+                    zero_rows: Vec::new(),
+                    unique_rows: Vec::new(),
+                    unique_counts: Vec::new(),
+                    unique_terms: Vec::new(),
+                    unique_abs_sum: Vec::new(),
+                    group_offsets: vec![0],
+                    group_rows: Vec::new(),
+                    sparse_offsets: vec![0],
+                    sparse_regions: Vec::new(),
+                    sparse_coeffs: Vec::new(),
+                };
+            }
+            if c != 0.0 {
+                total_nnz += 1;
+            }
+        }
+
         let mut row_map = vec![ZERO_ROW; rows];
         let mut zero_rows = Vec::new();
         let mut unique_rows: Vec<u32> = Vec::new();
@@ -570,9 +593,11 @@ impl<'a> PreparedResponse<'a> {
         let mut unique_terms: Vec<u32> = Vec::new();
         let mut unique_abs_sum: Vec<f64> = Vec::new();
 
+        // Pre-reserve exact `total_nnz` (`unique_nnz <= total_nnz <= rows * regions`)
+        // so CSR buffers never double past `12 * regions` bytes/row at peak.
         let mut sparse_offsets: Vec<usize> = vec![0];
-        let mut sparse_regions: Vec<u32> = Vec::new();
-        let mut sparse_coeffs: Vec<f64> = Vec::new();
+        let mut sparse_regions: Vec<u32> = Vec::with_capacity(total_nnz);
+        let mut sparse_coeffs: Vec<f64> = Vec::with_capacity(total_nnz);
         let mut by_hash: HashMap<u64, usize> = HashMap::new();
         let mut next_in_bucket: Vec<usize> = Vec::new();
         let mut row_key: Vec<(u32, u64)> = Vec::new();
@@ -582,22 +607,6 @@ impl<'a> PreparedResponse<'a> {
             row_key.clear();
             let mut abs_sum = 0.0f64;
             for (col, &c) in row.iter().enumerate() {
-                if !c.is_finite() {
-                    return Self {
-                        response,
-                        all_finite: false,
-                        zero_rows: Vec::new(),
-                        unique_rows: Vec::new(),
-                        unique_counts: Vec::new(),
-                        unique_terms: Vec::new(),
-                        unique_abs_sum: Vec::new(),
-                        group_offsets: vec![0],
-                        group_rows: Vec::new(),
-                        sparse_offsets: vec![0],
-                        sparse_regions: Vec::new(),
-                        sparse_coeffs: Vec::new(),
-                    };
-                }
                 if c != 0.0 {
                     row_key.push((col as u32, c.to_bits()));
                     abs_sum += c.abs();
@@ -679,6 +688,9 @@ impl<'a> PreparedResponse<'a> {
         drop(cursor);
         drop(row_map);
 
+        sparse_regions.shrink_to_fit();
+        sparse_coeffs.shrink_to_fit();
+
         Self {
             response,
             all_finite: true,
@@ -697,12 +709,29 @@ impl<'a> PreparedResponse<'a> {
 
     /// Conservative worst-case per-row memory overhead (bytes) of building and
     /// querying a [`PreparedResponse`] over a dense unique `rows × regions`
-    /// tile (CSR `sparse_regions` + `sparse_coeffs` = `12 * regions`, plus
-    /// per-row metadata and `over_period_pruned` upper-bound scratch).
+    /// tile: exact-reserved CSR `sparse_regions` + `sparse_coeffs`
+    /// (`12 * regions`), plus per-row metadata, `over_period_pruned` scratch,
+    /// and single-period sparse output growth slack (`192` bytes/row).
     pub(crate) fn extra_bytes_per_row(regions_count: usize) -> usize {
         regions_count
             .saturating_mul(std::mem::size_of::<u32>() + std::mem::size_of::<f64>())
-            .saturating_add(128)
+            .saturating_add(192)
+    }
+
+    /// Allocated heap capacity in bytes held by this [`PreparedResponse`]
+    /// (for budget regression tests).
+    #[cfg(test)]
+    pub(crate) fn allocated_bytes(&self) -> usize {
+        self.zero_rows.capacity() * std::mem::size_of::<u32>()
+            + self.unique_rows.capacity() * std::mem::size_of::<u32>()
+            + self.unique_counts.capacity() * std::mem::size_of::<u32>()
+            + self.unique_terms.capacity() * std::mem::size_of::<u32>()
+            + self.unique_abs_sum.capacity() * std::mem::size_of::<f64>()
+            + self.group_offsets.capacity() * std::mem::size_of::<usize>()
+            + self.group_rows.capacity() * std::mem::size_of::<u32>()
+            + self.sparse_offsets.capacity() * std::mem::size_of::<usize>()
+            + self.sparse_regions.capacity() * std::mem::size_of::<u32>()
+            + self.sparse_coeffs.capacity() * std::mem::size_of::<f64>()
     }
 
     /// Number of unique non-zero rows after exact deduplication (for tests).
@@ -1341,6 +1370,8 @@ impl<'a> PreparedResponse<'a> {
             );
         }
 
+        out_row_ids.shrink_to_fit();
+        out_values.shrink_to_fit();
         PrunedPeriod::Sparse {
             rows: out_row_ids,
             values: out_values,

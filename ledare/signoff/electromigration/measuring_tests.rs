@@ -9109,11 +9109,15 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
         "expected comp0_switching_error, got {comp_err:?}"
     );
 
-    // 6. Response tile budget sizing accounts for `PreparedResponse` CSR and
-    //    grouped metadata so live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`.
+    // 6. Capacity-based response tile budget checks: verify actual allocated
+    //    CSR capacities and mixed-certification `buffered` capacities stay
+    //    strictly within `RESPONSE_BUDGET_BYTES` for both dense high-region
+    //    tiles and many-period grouped tiles (e.g. 2 grouped cols, 34 periods,
+    //    1 uncertain + 33 certified).
     for (rows, regs, n_act, grouped) in [
         (900_000usize, 2usize, 4usize, true),
         (900_000, 2, 4, false),
+        (200_000, 2, 34, true),
         (100_000, 200, 1, true),
         (100_000, 200, 4, false),
     ] {
@@ -9124,6 +9128,77 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
         assert!(
             tile * actual_per_row <= RESPONSE_BUDGET_BYTES,
             "tile={tile} * actual_per_row={actual_per_row} exceeds RESPONSE_BUDGET_BYTES for ({rows}, {regs}, {n_act}, grouped={grouped})"
+        );
+    }
+    // Concrete capacity check for the dense 200-region, 4-period ungrouped tile:
+    // response buffer + actual `PreparedResponse` CSR capacity + 4 periods.
+    {
+        let regs = 200usize;
+        let n_act = 4usize;
+        let extra = switching_tile_extra_bytes(regs, false);
+        let tile = response_tile_rows_with_budget(
+            100_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        // Scale down row count by 10x to keep the unit test fast while verifying
+        // the exact per-row allocated CSR capacity without doubling overflow.
+        let sample_rows = 4_096usize;
+        let sample_vals: Vec<f64> = (0..sample_rows * regs)
+            .map(|k| (k as f64 + 1.0) * 1e-4)
+            .collect();
+        let prep = PreparedResponse::new(matrix(&sample_vals, sample_rows, regs));
+        let csr_per_row = prep.allocated_bytes().div_ceil(sample_rows);
+        let scaled_total = tile * (regs * 8 + csr_per_row + n_act * 36);
+        assert!(
+            scaled_total <= RESPONSE_BUDGET_BYTES,
+            "dense 200-region tile={tile} scaled_total={scaled_total} exceeds RESPONSE_BUDGET_BYTES (csr_per_row={csr_per_row})"
+        );
+    }
+    // Concrete capacity check for mixed-certification grouped fallback (2 cols,
+    // 34 periods, 1 uncertain period + 33 certified periods): `buffered` is
+    // reused directly without a secondary per-row `Vec<Vec<...>>` expansion.
+    {
+        let regs = 2usize;
+        let n_act = 34usize;
+        let extra = switching_tile_extra_bytes(regs, true);
+        let tile = response_tile_rows_with_budget(
+            200_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        let sample_rows = 1_024usize;
+        let mut buffered: Vec<CachedPrunedPeriod> = Vec::with_capacity(n_act);
+        for p in 0..n_act {
+            let mut rows_vec: Vec<u32> = (0..sample_rows as u32).collect();
+            let mut vals_vec: Vec<[f64; FIGURES]> = vec![[1.0; FIGURES]; sample_rows];
+            rows_vec.shrink_to_fit();
+            vals_vec.shrink_to_fit();
+            let mut unc = if p == 0 {
+                (0..sample_rows).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            unc.shrink_to_fit();
+            buffered.push(Rc::new((
+                PrunedPeriod::Sparse {
+                    rows: rows_vec,
+                    values: vals_vec,
+                },
+                unc,
+            )));
+        }
+        let live_per_row = buffered_pruned_live_bytes(&buffered).div_ceil(sample_rows);
+        assert!(
+            tile * live_per_row <= RESPONSE_BUDGET_BYTES,
+            "grouped 34-period buffered live bytes ({} for tile={tile}) must stay strictly inside RESPONSE_BUDGET_BYTES",
+            tile * live_per_row
         );
     }
 }

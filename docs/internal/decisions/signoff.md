@@ -6869,10 +6869,11 @@ testing peak separation against `1e-5 * peak + 1e-10 * scale` where
 `scale = (unit * here_count * largest).max(part_l1)` covers typical solver and
 readout rounding and large-scale cancellation (with `1e-14` symmetric-direction
 and `1e-12` dead-stub shortcuts gated on `1e-10 * scale <= 1e-3 * bi_limit`) —
-and falls back to the original ungrouped solve for any uncertified row, dropping
-the outer grouped response buffer and deducting live figure bytes from
-`RESPONSE_BUDGET_BYTES` before tiling fallback recomputation and patching those
-rows before recording into `Worst`. Components without any group of size at
+and falls back to the original ungrouped solve for any uncertified
+`(row, period)` pair (leaving certified periods at their grouped figures),
+dropping the outer grouped response buffer and deducting live figure bytes from
+`RESPONSE_BUDGET_BYTES` before tiling fallback recomputation and recording or
+patching those entries into `Worst`. Components without any group of size at
 least two stay on the exact ungrouped fast path, and `no_pin` remains on the
 original regions. *Rejected:* grouping `State::Derived` alone (breaks
 bit-for-bit `State::Held == State::Derived` parity); grouping without a peak-tie
@@ -6911,23 +6912,32 @@ first so bounds are tight even on period 0, and skips exact integration and
 `worst::record_row` only for rows strictly below `(1 - 1e-4)` of the current
 layer worst key, store maximum value, and limit `1.0`, at or after each layer's
 earliest proven-active row (preserving `by_layer` ordering) and above the
-noise-floor pre-filter (`10 * NOISE`). Grouped runs certify peak direction per
-`(row, period)` pair so certified periods keep their grouped figures regardless
-of whether a dominated period is pruned, tighten lower bounds conservatively
-(`min(up, down) - 1e-8 * scale` on uncertified rows, and zero lower-bound
-tightening on ill-formed grouped periods), share repeated periods via `Rc` with
-last-use eviction, pack tiles in bounded ~1 MiB chunks, include
-`PreparedResponse` CSR and grouped metadata in `RESPONSE_BUDGET_BYTES` tile
-sizing, and release outer buffers before ungrouped refinement. Components stream
-one at a time in exact original order (`O(nodes)` component memory and unchanged
-component error precedence); at the end of a net, `pruned_layers_verified`
-checks every pruned layer's final `judged`, `named`, and over-limit rows against
-the true `zero = names.zero()`, truncating net problems and re-measuring the net
-without pruning if any pruned layer ends within the noise floor. *Rejected:*
-scaling `nnz == 1` rows directly from `sums(w_k)` without exact refinement
-(introduces 1–2 ULP drift on winning rows and breaks exact golden parity);
-skipping `by_layer` earliest-row tracking or end-of-net noise-floor verification
-(can reorder layers when leading rows carry tiny currents or alter
+noise-floor pre-filter (`10 * NOISE`). Grouped runs intentionally certify peak
+direction per `(row, period)` pair (rather than recomputing certified periods
+row-wide when an unrelated dominated period is uncertified): certified periods
+keep their grouped figures (within ~1 ULP of ungrouped, the same guarantee as
+all other certified rows under `RegionGroups`), uncertified `(row, period)`
+pairs fall back to exact ungrouped evaluation, and both pruned-vs-unpruned and
+`State::Held`-vs-`State::Derived` stay bit-for-bit identical. Grouped runs also
+tighten lower bounds conservatively (`min(up, down) - 1e-8 * scale` on
+uncertified rows, and zero lower-bound tightening on ill-formed grouped
+periods), share repeated periods via `Rc` with last-use eviction, pack tiles in
+bounded ~1 MiB chunks, pre-reserve exact `total_nnz` for `PreparedResponse` CSR
+arrays, read certified figures directly from `buffered` during fallback without
+a secondary per-row copy, include `PreparedResponse` CSR and grouped metadata in
+`RESPONSE_BUDGET_BYTES` tile sizing, and release outer buffers before ungrouped
+refinement. Components stream one at a time in exact original order (`O(nodes)`
+component memory and unchanged component error precedence); at the end of a net,
+`pruned_layers_verified` checks every pruned layer's final `judged`, `named`,
+and over-limit rows against the true `zero = names.zero()`, truncating net
+problems and re-measuring the net without pruning if any pruned layer ends
+within the noise floor. *Rejected:* scaling `nnz == 1` rows directly from
+`sums(w_k)` without exact refinement (introduces 1–2 ULP drift on winning rows
+and breaks exact golden parity); preserving row-wide grouped fallback across
+unrelated dominated periods (defeats pruning on grouped nets or perturbs a
+certified period by 1 ULP depending on whether an unrelated dominated activity
+is present); skipping `by_layer` earliest-row tracking or end-of-net noise-floor
+verification (can reorder layers when leading rows carry tiny currents or alter
 `Names::first` tie-breaking on noise-floor layers); and updating `PruneBounds`
 from raw uncertified grouped `bi` figures (a flipped grouped peak direction
 could overstate a layer's lower bound and prune the true winner before ungrouped

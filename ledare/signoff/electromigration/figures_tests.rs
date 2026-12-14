@@ -1556,4 +1556,21 @@ fn over_period_pruned_seeds_prunes_and_preserves_over_limit_and_ordering() {
         grouped_bounds.layer_earliest_active,
         [usize::MAX, usize::MAX]
     );
+
+    // Dense unique CSR construction must pre-reserve exact `total_nnz` so
+    // `PreparedResponse::allocated_bytes()` stays strictly within its budgeted
+    // `rows * PreparedResponse::extra_bytes_per_row(regions)` envelope.
+    let (dense_rows, dense_regs) = (5_000usize, 200usize);
+    let dense_vals: Vec<f64> = (0..dense_rows * dense_regs)
+        .map(|k| (k as f64 + 1.0) * 1e-3)
+        .collect();
+    let dense_prep = PreparedResponse::new(matrix(&dense_vals, dense_regs));
+    assert_eq!(dense_prep.unique_nonzero_rows(), dense_rows);
+    let budgeted = dense_rows * PreparedResponse::extra_bytes_per_row(dense_regs);
+    assert!(
+        dense_prep.allocated_bytes() <= budgeted,
+        "CSR allocated {} bytes exceeds budgeted {} bytes",
+        dense_prep.allocated_bytes(),
+        budgeted
+    );
 }
