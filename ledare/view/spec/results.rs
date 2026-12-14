@@ -1983,14 +1983,40 @@ impl Filler<'_> {
                 .filter(|e| same_test(&e.test, &test.name) && !e.group_conditions.is_empty())
                 .filter_map(|e| e.expectation.and_then(|at| usize::try_from(at).ok()))
                 .collect();
-            // Each row in the spec's order of its expectations: of each, the
-            // rows that are of it alone, then, of one that no row is of, its
-            // placeholder; then the rows of several expectations or of none,
-            // as the report gives them, never guessed.
-            let mut labels: Vec<Row> = Vec::new();
-            let is_of = |owners: &[(usize, Option<String>)], i: usize| {
-                owners.iter().any(|(at, _)| *at == i)
+            // Whether the test erred at one of its conditions, which an
+            // expectation held at each condition may have stopped at.
+            let erred_at_condition = report.errors.iter().any(|e| {
+                same_test(&e.test, &test.name)
+                    && e.condition.is_set()
+                    && e.group_conditions.is_empty()
+                    && e.label.is_empty()
+            });
+            // Each key's label and key of an expectation of `each(...)`,
+            // `shown`: its members', or of a pattern the collection's keys
+            // where the view has them; none of any other.
+            let keyed = |i: usize, shown: &proto::Expectation| -> Vec<(String, Option<String>)> {
+                if !shown.members.is_empty() {
+                    return shown
+                        .members
+                        .iter()
+                        .map(|member| (member.label.clone(), Some(member.key.clone())))
+                        .collect();
+                }
+                if !shown.label.contains("{}") {
+                    return Vec::new();
+                }
+                keys(i)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|key| (bounds::keyed_label(&shown.label, &key), Some(key)))
+                    .collect()
             };
+            // Each row in the spec's order of its expectations: of each, the
+            // rows that are of it alone, then, of one that erred, a row of
+            // each of its keys that no row is of, or of one that no row is
+            // of, its placeholder; then the rows of several expectations or
+            // of none, as the report gives them, never guessed.
+            let mut labels: Vec<Row> = Vec::new();
             for (i, expectation) in spec_test.expectations.iter().enumerate() {
                 for (label, owners) in &reported {
                     if matches!(owners.as_slice(), [(at, _)] if *at == i) {
@@ -2003,50 +2029,70 @@ impl Filler<'_> {
                         ));
                     }
                 }
-                if reported.iter().any(|(_, owners)| is_of(owners, i)) {
+                // Its keys that a row is of.
+                let rowed: Vec<&Option<String>> = reported
+                    .iter()
+                    .flat_map(|(_, owners)| owners.iter().filter(|(at, _)| *at == i))
+                    .map(|(_, key)| key)
+                    .collect();
+                // Whether it erred, as the report records it: of one held at
+                // groups, at a group of its own; of one held at each
+                // condition, its test at a condition.
+                let erred_here = if grouped_at.contains(&i) {
+                    erred_at.contains(&i)
+                } else {
+                    erred_at_condition
+                };
+                let shown = test.expectations.get(i);
+                if !rowed.is_empty() {
+                    // Of one that erred, a row of each of its keys after the
+                    // last that a row is of, which its errors err: of
+                    // `each(...)` the run records its keys in their order,
+                    // keeps the measurements of those before one whose
+                    // record raised, and records none of those after it.
+                    if erred_here && let Some(shown) = shown {
+                        let each = keyed(i, shown);
+                        let after = each
+                            .iter()
+                            .rposition(|(_, key)| rowed.contains(&key))
+                            .map_or(0, |last| last + 1);
+                        for (label, key) in each.into_iter().skip(after) {
+                            labels.push((
+                                label,
+                                Some(expectation),
+                                Owner::Of(i, key.clone()),
+                                vec![(i, key)],
+                                false,
+                            ));
+                        }
+                    }
                     continue;
                 }
                 // Of an expectation held at groups that erred, as its
                 // errors record it: a row of each of its labels, its
                 // members' or, of a pattern, the collection's keys where the
                 // view has them, else its own, which its errors err.
-                let shown = test.expectations.get(i);
-                let grouped_error = erred_at.contains(&i);
-                match (shown, grouped_error) {
-                    (Some(shown), true) if !shown.members.is_empty() => {
-                        for member in &shown.members {
-                            let key = Some(member.key.clone());
-                            labels.push((
-                                member.label.clone(),
-                                Some(expectation),
-                                Owner::Of(i, key.clone()),
-                                vec![(i, key)],
-                                false,
-                            ));
-                        }
-                    }
-                    (Some(shown), true)
-                        if shown.label.contains("{}")
-                            && keys(i).is_some_and(|found| !found.is_empty()) =>
-                    {
-                        for key in keys(i).unwrap_or_default() {
-                            let key = Some(key);
-                            labels.push((
-                                bounds::keyed_label(&shown.label, key.as_deref().unwrap_or("")),
-                                Some(expectation),
-                                Owner::Of(i, key.clone()),
-                                vec![(i, key)],
-                                false,
-                            ));
-                        }
-                    }
-                    _ => labels.push((
+                let each = shown
+                    .filter(|_| erred_at.contains(&i))
+                    .map(|shown| keyed(i, shown))
+                    .unwrap_or_default();
+                if each.is_empty() {
+                    labels.push((
                         expectation.label.clone(),
                         Some(expectation),
                         Owner::Of(i, None),
                         vec![(i, None)],
                         false,
-                    )),
+                    ));
+                }
+                for (label, key) in each {
+                    labels.push((
+                        label,
+                        Some(expectation),
+                        Owner::Of(i, key.clone()),
+                        vec![(i, key)],
+                        false,
+                    ));
                 }
             }
             for (label, owners) in &reported {

@@ -31,6 +31,64 @@ use crate::testing::{
     message, pdk, probe, probe_result_with_outputs, quantity,
 };
 
+/// A test of one group, tt over two temperatures, as the mirror bank's
+/// drift is, whose `each({...})` holds three keys' drifts: outa's, which
+/// records; flat's, whose samples don't spread, so that its record raises
+/// and the run stops; and outb's, after it, which the run never records.
+const ONE_GROUP: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "drift": test(
+            conditions = corners("tt") * temperatures(-40, 125),
+            measures = [gains := monte_carlo(bench().gain, samples = 4)],
+            derived = [
+                outa_drift := peak_to_peak(gains.outputs["outa"].low, over = "temperature", per = "corner"),
+                flat_drift := peak_to_peak(gains.outputs["flat"].low, over = "temperature", per = "corner"),
+                outb_drift := peak_to_peak(gains.outputs["outb"].low, over = "temperature", per = "corner"),
+            ],
+            expect = [
+                at_most(
+                    each({"outa": 3 * sigma(outa_drift), "flat": 3 * sigma(flat_drift), "outb": 3 * sigma(outb_drift)}),
+                    q("10 V"),
+                    label = "low_drift_3sigma_{}",
+                ),
+            ],
+        ),
+    },
+)
+"#;
+
+/// The same test's keys held at each of its conditions: the high's spread,
+/// which records, and flat's, whose samples at each condition are one
+/// value, so that its record raises at every condition.
+const AT_CONDITIONS: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "drift": test(
+            conditions = corners("tt") * temperatures(-40, 125),
+            measures = [gains := monte_carlo(bench().gain, samples = 4)],
+            expect = [
+                at_most(
+                    each({"high": 3 * sigma(gains.high), "flat": 3 * sigma(gains.outputs["flat"].low)}),
+                    q("10 V"),
+                    label = "spread_{}",
+                ),
+            ],
+        ),
+    },
+)
+"#;
+
 /// A test of two corners at two temperatures, each group a corner, whose
 /// lines read each sample's drift over temperature: the 3 sigma of the
 /// gain's, of each output's low, `each({...})`, as the mirror bank's
@@ -141,13 +199,25 @@ fn drifts(pool: Pool, corner: usize, which: usize) -> Vec<f64> {
         .collect()
 }
 
-/// The check of `SPEC` on `netlist`: its report, as the runner records each
-/// case at its conditions (`Evaluation::test`) and each of its groups'
-/// (`Evaluation::group`), of the groups that it plans (`report::cases`), of
-/// the results of `pool`, its errors and a summary of each label, its worst
-/// its largest bound; and the pool's extractions of them, but of `unread`,
-/// which the view alone lacks.
+/// The check of `SPEC` on `netlist` (`checked_of`).
 fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results::Check {
+    checked_of(SPEC, netlist, pool, unread)
+}
+
+/// The check of `spec`, of the test `drift`, on `netlist`: its report, as
+/// the runner records each case at its conditions (`Evaluation::test`) and
+/// each of its groups' (`Evaluation::group`), of the groups that it plans
+/// (`report::cases`), of the results of `pool`, its errors and a summary of
+/// each label, its worst its largest bound; and the pool's extractions of
+/// them, but of `unread`, which the view alone lacks. Each call's outputs
+/// are outa's, outb's and flat's, whose low is 0.2 V cold and 0.21 V hot of
+/// every sample, so that its drifts don't spread.
+fn checked_of(
+    spec: &'static str,
+    netlist: Netlist,
+    pool: Pool,
+    unread: Option<&str>,
+) -> crate::results::Check {
     let descriptors = descriptors();
     let descriptor_pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
     let parameters = message(
@@ -184,7 +254,7 @@ fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results
         },
         Text {
             path: "test.spec",
-            text: SPEC,
+            text: spec,
         },
         Block {
             block,
@@ -221,7 +291,11 @@ fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results
                     gain,
                     high,
                     &[],
-                    &[("outa", outa, 1.0), ("outb", outb, 1.0)],
+                    &[
+                        ("outa", outa, 1.0),
+                        ("outb", outb, 1.0),
+                        ("flat", if hot { 0.21 } else { 0.2 }, 1.0),
+                    ],
                 ),
             ));
         }
@@ -247,26 +321,26 @@ fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results
     };
     let cases = spec_runner::report::cases(test, &resolved, &expanded, &spec.spec_formulas)
         .expect("its cases");
-    let points = cases.points.as_ref().expect("its points");
     let vdds: Vec<f64> = resolved
         .iter()
         .map(|condition| condition.vdd(&pdk).expect("vdd"))
         .collect();
-    let grouping = Grouping {
+    // Its conditions' points, of a test that holds an expectation at groups.
+    let points = cases.points.as_ref();
+    let grouping = points.map(|points| Grouping {
         conditions: &resolved,
         vdds: &vdds,
         points,
-    };
+    });
     let mut report = SpecReport {
         netlist: EnumValue::from(netlist),
         module: "amp_0".to_string(),
         ..Default::default()
     };
-    assert!(
-        cases.at_conditions,
-        "high_typical is held at each condition"
-    );
     for (index, condition) in resolved.iter().enumerate() {
+        if !cases.at_conditions {
+            break;
+        }
         let recorded = evaluation.test(test, index, condition, vdds[index]);
         report.measurements.extend(recorded.measurements);
         if let Some(message) = recorded.error {
@@ -279,7 +353,9 @@ fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results
         }
     }
     for case in &cases.grouped {
-        assert_eq!(case.groups, [vec![0, 1], vec![2, 3]], "a group a corner");
+        let (Some(points), Some(grouping)) = (points, grouping.as_ref()) else {
+            panic!("a test that holds an expectation at groups has its points");
+        };
         for members in &case.groups {
             let recorded = evaluation.group(
                 test,
@@ -287,7 +363,7 @@ fn checked(netlist: Netlist, pool: Pool, unread: Option<&str>) -> crate::results
                 case.expectation,
                 &case.kept,
                 members,
-                &grouping,
+                grouping,
             );
             report.measurements.extend(recorded.measurements);
             if let Some(message) = recorded.error {
@@ -360,14 +436,32 @@ const BEFORE: Pool = Pool {
     no_number: None,
 };
 
-/// The view of `before`, and of `after` where given, its results before
-/// layout and after it, and the page's data.
+/// The view of `SPEC` (`viewed_of`).
 fn viewed(
     before: crate::results::Check,
     after: Option<crate::results::Check>,
 ) -> (proto::Results, Option<proto::Results>, String) {
-    let view = made_of_bench(BENCH, SPEC, Some(before), after, Vec::new(), false, false)
-        .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    viewed_of(SPEC, before, after)
+}
+
+/// The view of `spec` of `before`, and of `after` where given.
+fn made_view(
+    spec: &'static str,
+    before: crate::results::Check,
+    after: Option<crate::results::Check>,
+) -> proto::BenchView {
+    made_of_bench(BENCH, spec, Some(before), after, Vec::new(), false, false)
+        .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")))
+}
+
+/// The view of `spec` of `before`, and of `after` where given, its results
+/// before layout and after it, and the page's data.
+fn viewed_of(
+    spec: &'static str,
+    before: crate::results::Check,
+    after: Option<crate::results::Check>,
+) -> (proto::Results, Option<proto::Results>, String) {
+    let view = made_view(spec, before, after);
     let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
     let results = view
         .schematic
@@ -408,17 +502,22 @@ fn recorded_error<'r>(report: &'r SpecReport, label: &str, conditions: &[i32]) -
 }
 
 /// The text of the page's data of the samples `key` (`drift/<row>@<place>`)
-/// of the check `check` (`s` before layout, `x` after it), from its key to
-/// the brace that closes it.
+/// of the check `check` (`s` before layout, `x` after it), found in that
+/// check's samples alone, from its key to the brace that closes it.
 fn page_entry<'p>(page: &'p str, check: &str, key: &str) -> &'p str {
     let checks = page.find("\"results\":{").expect("the page's results");
     let from = checks
         + page[checks..]
             .find(&format!("\"{check}\":{{\"lines\":["))
             .unwrap_or_else(|| panic!("no check {check} in the page's data"));
+    // The check's object ends at its errors, which follow its samples.
+    let to = from
+        + page[from..]
+            .find("},\"err\":[")
+            .unwrap_or_else(|| panic!("the check {check}'s data doesn't close"));
     let quoted = format!("\"{key}\":{{");
     let start = from
-        + page[from..]
+        + page[from..to]
             .find(&quoted)
             .unwrap_or_else(|| panic!("{key}: no samples in the page's data of {check}"));
     let end = page[start..].find('}').expect("its data closes");
@@ -797,4 +896,187 @@ fn a_change_of_prefix_keeps_a_geometric_sigma_a_factor() {
             .expect("a number");
         assert!(near(sd, drawn_factor(values), 1e-12), "{key}: {entry}");
     }
+}
+
+#[test]
+fn keys_after_one_whose_record_raised_have_rows_of_the_runs_error() {
+    // One group: the run records outa's spread, flat's record raises as its
+    // drifts don't spread, and the run stops there, recording nothing of
+    // outb. outa keeps its row and its histogram; flat and outb each have a
+    // row, which shows the error that the run recorded at the group and
+    // draws nothing; and the headline doesn't say that every line passes.
+    let check = checked_of(ONE_GROUP, Netlist::SCHEMATIC, BEFORE, None);
+    let report = check.reports[0].clone();
+    let recorded: Vec<&str> = report
+        .measurements
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(recorded, ["low_drift_3sigma_outa"]);
+    let error = recorded_error(&report, "low_drift_3sigma_{}", &[0, 1]);
+    let view = made_view(ONE_GROUP, check, None);
+    let results = view.schematic.as_option().expect("the check's results");
+    let outa = group_of(results, "low_drift_3sigma_outa", 0);
+    assert_eq!(
+        (outa.error.as_str(), outa.note.as_str()),
+        ("", ""),
+        "{outa:?}"
+    );
+    let in_mv: Vec<f64> = drifts(BEFORE, 0, 1)
+        .iter()
+        .map(|v| quantity::convert(*v, "V", &outa.unit).expect("converts"))
+        .collect();
+    assert_eq!(outa.values, in_mv);
+    for label in ["low_drift_3sigma_flat", "low_drift_3sigma_outb"] {
+        let line = results
+            .lines
+            .iter()
+            .find(|l| l.test == "drift" && l.label == label)
+            .unwrap_or_else(|| panic!("{label}: no row"));
+        let cell = line.groups[0].cell.as_option().expect("a cell");
+        assert!(!cell.measured, "{label}");
+        assert_eq!(cell.error, error, "{label}");
+        assert!(!line.passed, "{label}");
+        let samples = group_of(results, label, 0);
+        assert_eq!(samples.error, error, "{label}");
+        assert!(samples.values.is_empty(), "{label}");
+    }
+    let words = crate::summary::render(&view);
+    assert!(
+        words.contains("1 of 3 expectations pass"),
+        "{}",
+        words
+            .lines()
+            .find(|l| l.starts_with("Results"))
+            .unwrap_or(&words)
+    );
+}
+
+#[test]
+fn a_key_whose_record_raised_at_every_condition_has_a_row_of_the_tests_errors() {
+    // At each condition the run records high's spread, flat's record raises
+    // and the test stops: flat, of no measurement anywhere, has a row whose
+    // cells show the test's error at each condition, as it erred there.
+    let check = checked_of(AT_CONDITIONS, Netlist::SCHEMATIC, BEFORE, None);
+    let report = check.reports[0].clone();
+    assert!(
+        report.measurements.iter().all(|m| m.label == "spread_high"),
+        "{:?}",
+        report.measurements
+    );
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    let view = made_view(AT_CONDITIONS, check, None);
+    let results = view.schematic.as_option().expect("the check's results");
+    let flat = results
+        .lines
+        .iter()
+        .find(|l| l.test == "drift" && l.label == "spread_flat")
+        .expect("flat's row");
+    let shown: Vec<(&str, bool)> = flat
+        .cells
+        .iter()
+        .map(|c| (c.error.as_str(), c.measured))
+        .collect();
+    assert_eq!(shown, [(errors[0], false), (errors[1], false)]);
+    assert!(!flat.passed);
+    let words = crate::summary::render(&view);
+    let headline = words
+        .lines()
+        .find(|l| l.starts_with("Results"))
+        .expect("the headline");
+    assert!(
+        headline.contains(" of 2 expectations pass") && !headline.contains("2 of 2"),
+        "{headline}"
+    );
+}
+
+#[test]
+fn rows_of_one_label_keep_their_own_samples_by_their_ids() {
+    // Two rows of one label, as a key that only the run knows may give one
+    // beside a literal label: each row's samples name its row as the line
+    // does (`assign_rows`), and the page's data keys each by its row's id,
+    // with its own values, or its own error.
+    let view = made_view(SPEC, checked(Netlist::SCHEMATIC, BEFORE, None), None);
+    let mut results = view.schematic.as_option().expect("results").clone();
+    // Each line's id as `results` leaves it, before `assign_rows` names it:
+    // of the expectations that it is of.
+    let at = results
+        .lines
+        .iter()
+        .position(|l| l.label == "gain_drift_3sigma")
+        .expect("the line");
+    results.lines[at].row = "0".into();
+    let mut other = results.lines[at].clone();
+    other.row = "9".into();
+    results.lines.push(other);
+    let mut theirs: Vec<proto::Samples> = Vec::new();
+    for samples in results
+        .samples
+        .iter_mut()
+        .filter(|s| s.label == "gain_drift_3sigma")
+    {
+        samples.row = "0".into();
+        let mut copy = samples.clone();
+        copy.row = "9".into();
+        if copy.group == Some(1) {
+            copy.values.clear();
+            copy.error = "the other row's error".into();
+        } else {
+            copy.values = copy.values.iter().map(|v| v * 2.0).collect();
+        }
+        theirs.push(copy);
+    }
+    results.samples.extend(theirs);
+    crate::results::assign_rows(&view.tests, Some(&mut results), None);
+    let rows: Vec<&str> = results
+        .lines
+        .iter()
+        .filter(|l| l.label == "gain_drift_3sigma")
+        .map(|l| l.row.as_str())
+        .collect();
+    assert_eq!(rows, ["#0", "#9"]);
+    let mut named: Vec<(&str, Option<u32>)> = results
+        .samples
+        .iter()
+        .filter(|s| s.label == "gain_drift_3sigma")
+        .map(|s| (s.row.as_str(), s.group))
+        .collect();
+    named.sort_unstable();
+    assert_eq!(
+        named,
+        [
+            ("#0", Some(0)),
+            ("#0", Some(1)),
+            ("#9", Some(0)),
+            ("#9", Some(1))
+        ]
+    );
+    let mut shared = view.clone();
+    shared.schematic = MessageField::some(results);
+    let mut data = String::new();
+    crate::results_html::json(&shared, &mut data, false);
+    let values = |key: &str| -> Vec<f64> {
+        page_numbers(page_entry(&data, "s", key), "v")
+            .expect("values")
+            .into_iter()
+            .map(|v| v.expect("a value"))
+            .collect()
+    };
+    let own = |group: usize| drifts(BEFORE, group, 0);
+    assert_eq!(values("drift/#0@g0"), own(0));
+    assert_eq!(values("drift/#0@g1"), own(1));
+    let doubled: Vec<f64> = own(0).iter().map(|v| v * 2.0).collect();
+    assert_eq!(values("drift/#9@g0"), doubled);
+    let erred = page_entry(&data, "s", "drift/#9@g1");
+    assert_eq!(
+        page_field(erred, "e"),
+        Some("the other row's error"),
+        "{erred}"
+    );
+    assert_eq!(values("drift/#9@g1"), Vec::<f64>::new());
+    assert!(
+        !data.contains("\"drift/gain_drift_3sigma@"),
+        "no entry by the label"
+    );
 }
