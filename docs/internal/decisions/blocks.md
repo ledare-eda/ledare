@@ -726,10 +726,10 @@ providers, and the aspects would no longer reach the code).
 or variant, whose other targets are declared under the name without the suffix,
 so no block's or variant's own name ends in `_library`.** An unfinished block or
 variant, or one without a spec, is `<name>_library`, and `<name>` fails to build
-(`_library` in ledare.bzl), while its checks, pools, layout and every other
-target keep their names, `<name>_...`. `ledare_look` derives the labels of a
-block's pools, circuit, layout, extraction, LVS report and
-`<name>_block_under_test_files` from the block's name ("`ledare_block` and
+(`_library` in ledare.bzl), while its checks, pools, layout, extraction and LVS
+report, which a look reads, keep their names, `<name>_...`. `ledare_look`
+derives the labels of a block's pools, circuit, layout, extraction, LVS report
+and `<name>_block_under_test_files` from the block's name ("`ledare_block` and
 `ledare_variant` are Bazel symbolic macros, ...", above), and strips the suffix
 first (`block_name`, ledare/block_targets.bzl), so that a look of
 `:<name>_library` reads what the target's checks build, as a budget of an
