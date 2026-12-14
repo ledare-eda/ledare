@@ -9399,6 +9399,7 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             None,
             NetworkBudgets::streaming(),
             |network| -> Result<(), Refused> {
+                SUPER_TILE_STATS.with(|s| s.set((0, 0)));
                 let res_s = measure_net_with_pruning(
                     &network,
                     &mut reading_s,
@@ -9408,6 +9409,7 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
                     groups,
                     true,
                 )?;
+                let (super_ok, super_fb) = SUPER_TILE_STATS.with(std::cell::Cell::get);
                 let res_d = measure_net_with_pruning(
                     &network,
                     &mut reading_d,
@@ -9418,7 +9420,14 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
                     false,
                 )?;
                 assert_eq!(res_s.is_some(), res_d.is_some());
-                if let (Some((amp_s, worst_s, _)), Some((amp_d, worst_d, _))) = (res_s, res_d) {
+                if let (Some((amp_s, worst_s, retried_s)), Some((amp_d, worst_d, _))) =
+                    (res_s, res_d)
+                {
+                    assert!(!retried_s, "superposition net unexpectedly retried unpruned");
+                    assert!(
+                        super_ok > 0 && super_fb == 0,
+                        "expected superposition tiles to complete without fallback (ok={super_ok}, fb={super_fb})"
+                    );
                     assert_eq!(amp_s.to_bits(), amp_d.to_bits());
                     let drawn = Drawn::of_with_transforms(&network, cell, &[], None);
                     let layers_s = layers(&network, &worst_s, &drawn, states)?;
@@ -9642,8 +9651,10 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             "super_tile_height={tile} peak={peak} exceeds RESPONSE_BUDGET_BYTES for ({rows}, D={num_targets}, K={regs}, dc={dc_kept}, sw={has_sw})"
         );
     }
-    // Worst-case doubled record + DC uncertainty buffers fit comfortably inside
-    // `SUPER_RECORDS_BUDGET_BYTES`.
+    // Worst-case doubled record + DC uncertainty buffers and single-row
+    // compaction scratch fit inside `SUPER_RECORDS_BUDGET_BYTES`, and sizing a
+    // dense 4,000 × 4,000 switching refinement tile after reserving
+    // `SUPER_RECORDS_BUDGET_BYTES` stays strictly inside `RESPONSE_BUDGET_BYTES`.
     let sw_rec_cap = SUPER_MAX_RECORDS.next_power_of_two() * std::mem::size_of::<SuperRecord>();
     let dc_unc_cap = SUPER_MAX_DC_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<usize>()
         + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<usize>>();
@@ -9651,6 +9662,96 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
         sw_rec_cap + dc_unc_cap <= SUPER_RECORDS_BUDGET_BYTES,
         "sw_rec_cap={sw_rec_cap} + dc_unc_cap={dc_unc_cap} exceeds SUPER_RECORDS_BUDGET_BYTES"
     );
+    let refine_regs = 4_000usize;
+    let refine_rows = 4_000usize;
+    let refine_extra = switching_tile_extra_bytes(refine_regs, false);
+    let refine_reserve = SUPER_RECORDS_BUDGET_BYTES + refine_rows * FIGURES * 8;
+    let refine_budget = RESPONSE_BUDGET_BYTES.saturating_sub(refine_reserve);
+    let refine_sub = response_tile_rows_with_budget(
+        refine_rows,
+        refine_regs,
+        1,
+        refine_extra,
+        refine_budget,
+        None,
+    );
+    let refine_peak =
+        refine_sub * (response_bytes_per_row(refine_regs, 1) + refine_extra) + refine_reserve;
+    assert!(
+        refine_peak <= RESPONSE_BUDGET_BYTES,
+        "refinement peak={refine_peak} exceeds RESPONSE_BUDGET_BYTES (sub={refine_sub})"
+    );
+
+    // 7. Huge injection on a weak edge (`g = 1e-100`, `I = 1e250` on `g_0`):
+    //    `L_0` drops `g_0`'s RHS while direct grounding of the other node
+    //    overflows potential (`1e350`) to `NotFinite`. `can_superpose_exit_run`
+    //    must reject the component via the RHS-potential bound.
+    {
+        let ov_net = Network {
+            net: "ov".to_string(),
+            nodes: 2,
+            a: vec![0],
+            b: vec![1],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0],
+            face_factor: vec![1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let ov_comp = [0usize, 1];
+        let ov_member = vec![true, true];
+        let ov_conds = [1e-100];
+        let ov_feeds = Feeds {
+            nodes: vec![0],
+            regions: vec![],
+            node_shares: vec![vec![]],
+            region_shares: vec![],
+        };
+        let ov_comp_feeds = ComponentFeeds {
+            member: ov_member,
+            ons: vec![0],
+            dc_here: vec![0],
+            here: vec![],
+            active: vec![],
+            share: HashMap::new(),
+        };
+        let ov_into = vec![vec![1e250]];
+        let ov_exits = [
+            Exit {
+                name: "e0".to_string(),
+                nodes: vec![0],
+            },
+            Exit {
+                name: "e1".to_string(),
+                nodes: vec![1],
+            },
+        ];
+        assert!(
+            can_superpose_exit_run(
+                &ov_net,
+                &ov_feeds,
+                &ov_comp_feeds,
+                &ov_conds,
+                &ov_into,
+                None,
+                true,
+                ov_comp.len(),
+                &ov_exits,
+            )
+            .is_none(),
+            "huge DC injection on 1e-100 S edge must disqualify superposition so potential overflow is preserved"
+        );
+    }
 
     // 6. Extreme conductance ratio (3-node path `1.0` and `1e-18`): grounding
     //    the middle node is nonsingular while grounding the weak-edge endpoint

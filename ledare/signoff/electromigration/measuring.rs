@@ -3586,13 +3586,23 @@ const SUPER_MAX_RECORDS: usize = 1 << 18;
 const SUPER_MAX_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<(u32, u32)>();
 const SUPER_MAX_DC_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<usize>();
 
-/// Conductance scale and conditioning bounds for single-node exit
-/// superposition so grounding ANY single node in the connected component
-/// cannot round an LU Schur-complement pivot to zero or overflow/underflow.
+/// Conductance scale, conditioning, and RHS-potential bounds for single-node
+/// exit superposition so grounding ANY single node in the connected component
+/// cannot round an LU Schur-complement pivot to zero or overflow/underflow
+/// potentials on any exit's solve.
 const SUPER_MIN_CONDUCTANCE: f64 = 1e-100;
 const SUPER_MAX_CONDUCTANCE: f64 = 1e100;
 const SUPER_MAX_DIAG_RATIO: f64 = 1e8;
 const SUPER_MAX_PIVOT_RATIO: f64 = 1e12;
+const SUPER_MAX_POTENTIAL_BOUND: f64 = 1e150;
+
+#[cfg(test)]
+thread_local! {
+    /// `(completed_tiles, fallback_tiles)` observed inside
+    /// `measure_single_node_exit_run` so parity tests can verify superposition
+    /// actually completed without silently falling back to direct per-exit solves.
+    static SUPER_TILE_STATS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
 
 /// Pre-checked inputs enabling single-node exit superposition on a contiguous
 /// run of `>= 2` single-node exits.
@@ -3684,8 +3694,19 @@ fn can_superpose_exit_run(
     {
         return None;
     }
-    // Every DC entry and component sum on `comp.ons` must be finite so a
-    // non-finite value sitting on `g_0` cannot skip a later exit's RHS error.
+    // Upper bound on effective resistance between any two nodes in the
+    // connected component: `R_eff(u, g_e) <= (component_len - 1) / g_min`, so
+    // `max_u |v_u| <= max_r_eff * ||b||_1` for every single-node grounding.
+    // Requiring `max_r_eff * ||b||_1 <= SUPER_MAX_POTENTIAL_BOUND` (1e150)
+    // guarantees no exit's direct solve can overflow `f64::MAX` while `L_0`
+    // stays finite.
+    let max_r_eff = ((component_len - 1) as f64) / g_min;
+    if !max_r_eff.is_finite() || max_r_eff > SUPER_MAX_POTENTIAL_BOUND {
+        return None;
+    }
+    // Every DC entry and component sum on `comp.ons` must be finite and within
+    // the potential overflow guard so a non-finite value or huge injection
+    // sitting on `g_0` cannot skip a later exit's RHS/solve error.
     let mut i_tot_dc = Vec::with_capacity(comp.dc_here.len());
     let mut dc_l1 = Vec::with_capacity(comp.dc_here.len());
     for &j in &comp.dc_here {
@@ -3699,22 +3720,39 @@ fn can_superpose_exit_run(
             tot += v;
             l1 += v.abs();
         }
-        if !tot.is_finite() || !l1.is_finite() {
+        let dc_pot_ub = l1 * max_r_eff;
+        if !tot.is_finite()
+            || !l1.is_finite()
+            || l1 > SUPER_MAX_CONDUCTANCE
+            || !dc_pot_ub.is_finite()
+            || dc_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+        {
             return None;
         }
         i_tot_dc.push(tot);
         dc_l1.push(l1);
     }
     // Every switching share and column total on `comp.here` / `basis` must be
-    // finite so no exit's RHS validation error can differ from `g_0`.
+    // finite and within the potential overflow guard so no exit's RHS or solve
+    // error can differ from `g_0`.
     for &k in &comp.here {
+        let mut col_l1 = 0.0f64;
         for &(n, s) in &feeds.region_shares[k] {
-            if comp.member[feeds.nodes[n] as usize] && !s.is_finite() {
-                return None;
+            if comp.member[feeds.nodes[n] as usize] {
+                if !s.is_finite() {
+                    return None;
+                }
+                col_l1 += s.abs();
             }
         }
         let sh = *comp.share.get(&k)?;
-        if !sh.is_finite() {
+        let sw_pot_ub = col_l1 * max_r_eff;
+        if !sh.is_finite()
+            || !col_l1.is_finite()
+            || col_l1 > SUPER_MAX_CONDUCTANCE
+            || !sw_pot_ub.is_finite()
+            || sw_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+        {
             return None;
         }
     }
@@ -3722,13 +3760,21 @@ fn can_superpose_exit_run(
         let mut totals = Vec::with_capacity(b.basis_shares.len());
         for col in &b.basis_shares {
             let mut sum_s = 0.0f64;
+            let mut col_l1 = 0.0f64;
             for &(_, s) in col {
                 if !s.is_finite() {
                     return None;
                 }
                 sum_s += s;
+                col_l1 += s.abs();
             }
-            if !sum_s.is_finite() {
+            let sw_pot_ub = col_l1 * max_r_eff;
+            if !sum_s.is_finite()
+                || !col_l1.is_finite()
+                || col_l1 > SUPER_MAX_CONDUCTANCE
+                || !sw_pot_ub.is_finite()
+                || sw_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+            {
                 return None;
             }
             totals.push(sum_s);
@@ -4154,6 +4200,7 @@ fn refine_superposed_uncertain_exit(
     layer_map: &NetLayerMap,
     bounds: &mut PruneBounds,
     sw_records: &mut Vec<SuperRecord>,
+    pending_uncertain_rows: &HashSet<u32>,
 ) -> Result<bool, Refused> {
     if unc_entries.is_empty() {
         return Ok(true);
@@ -4198,6 +4245,12 @@ fn refine_superposed_uncertain_exit(
     let ungrouped_dedup = solved_e.deduplicate_sparse(&feeds.nodes, all_regions, ungrouped_entries);
     solved_e.validate_rhs_sparse(&ungrouped_dedup, &feeds.nodes, ungrouped_entries)?;
     let extra_bytes = switching_tile_extra_bytes(all_regions, false);
+    let min_sub_rows = unc_rows.len().min(4);
+    let min_sub_bytes = min_sub_rows
+        .saturating_mul(response_bytes_per_row(all_regions, 1).saturating_add(extra_bytes));
+    if options.response_tile.is_none() && min_sub_bytes > fallback_budget {
+        return Ok(false);
+    }
     let sub_height = response_tile_rows_with_budget(
         unc_rows.len(),
         all_regions,
@@ -4215,12 +4268,11 @@ fn refine_superposed_uncertain_exit(
         let needed = sub_rows
             .checked_mul(all_regions)
             .ok_or_else(|| Raised::Memory("superposition fallback buffer overflow".to_string()))?;
+        sub_resp.clear();
         if sub_resp.capacity() < needed {
-            sub_resp
-                .try_reserve_exact(needed - sub_resp.len())
-                .map_err(|_| {
-                    Raised::Memory("Unable to allocate superposition fallback tile".to_string())
-                })?;
+            sub_resp.try_reserve_exact(needed).map_err(|_| {
+                Raised::Memory("Unable to allocate superposition fallback tile".to_string())
+            })?;
         }
         sub_resp.resize(needed, 0.0);
         fill_response_rows(
@@ -4283,7 +4335,12 @@ fn refine_superposed_uncertain_exit(
                         row_limits: &row_limits,
                         row_scales: None,
                     };
-                    compact_super_records(sw_records, &prune_spec, bounds);
+                    compact_super_records(
+                        sw_records,
+                        &prune_spec,
+                        bounds,
+                        Some(pending_uncertain_rows),
+                    );
                     if sw_records.len() >= (SUPER_MAX_RECORDS * 3) / 4 {
                         return Ok(false);
                     }
@@ -4512,6 +4569,11 @@ fn measure_single_node_exit_run(
             &mut u_bounds,
         )?;
         if !shifts_ok {
+            #[cfg(test)]
+            SUPER_TILE_STATS.with(|s| {
+                let (ok, fb) = s.get();
+                s.set((ok, fb + 1));
+            });
             u_table.clear();
             u_table.shrink_to_fit();
             u_bounds.clear();
@@ -4552,6 +4614,7 @@ fn measure_single_node_exit_run(
         if let Some(dedup_0) = sw_dedup_0.as_ref() {
             let mut unc_by_exit: Vec<Vec<(u32, u32)>> =
                 (0..num_exits).map(|_| Vec::new()).collect();
+            let mut pending_uncertain_rows: HashSet<u32> = HashSet::new();
             let mut total_unc_count = 0usize;
             {
                 let needed = tile_rows.checked_mul(regions_count).ok_or_else(|| {
@@ -4634,6 +4697,7 @@ fn measure_single_node_exit_run(
                             records: &mut sw_records,
                             max_records: SUPER_MAX_RECORDS,
                             uncertain_exits: &mut period_unc_buf,
+                            pending_uncertain_rows: &mut pending_uncertain_rows,
                             uncertain_count: total_unc_count,
                             max_uncertain: SUPER_MAX_UNCERTAIN,
                         };
@@ -4659,6 +4723,7 @@ fn measure_single_node_exit_run(
                             records: &mut sw_records,
                             max_records: SUPER_MAX_RECORDS,
                             uncertain_exits: &mut period_unc_buf,
+                            pending_uncertain_rows: &mut pending_uncertain_rows,
                             uncertain_count: total_unc_count,
                             max_uncertain: SUPER_MAX_UNCERTAIN,
                         };
@@ -4685,8 +4750,39 @@ fn measure_single_node_exit_run(
 
             // Phase 1b: Direct ungrouped refinement for any uncertified
             // `(exit, period, local_row)` pairs (`response_0` and `prepared_0`
-            // are already dropped).
+            // are already dropped). Reserve the full `SUPER_RECORDS_BUDGET_BYTES`
+            // headroom (covering record growth to `SUPER_MAX_RECORDS`,
+            // `unc_by_exit`, `pending_uncertain_rows`, and compaction scratch)
+            // plus `row_limits` before sizing the refinement sub-tile.
             if !tile_fallback && total_unc_count > 0 {
+                let records_and_unc_reserve = SUPER_RECORDS_BUDGET_BYTES
+                    .max(
+                        sw_records
+                            .capacity()
+                            .saturating_mul(std::mem::size_of::<SuperRecord>())
+                            .saturating_add(
+                                unc_by_exit
+                                    .capacity()
+                                    .saturating_mul(std::mem::size_of::<Vec<(u32, u32)>>()),
+                            )
+                            .saturating_add(
+                                unc_by_exit
+                                    .iter()
+                                    .map(Vec::capacity)
+                                    .sum::<usize>()
+                                    .saturating_mul(std::mem::size_of::<(u32, u32)>()),
+                            )
+                            .saturating_add(
+                                pending_uncertain_rows
+                                    .capacity()
+                                    .saturating_mul(std::mem::size_of::<u32>() + 1),
+                            ),
+                    )
+                    .saturating_add(
+                        tile_rows
+                            .saturating_mul(FIGURES)
+                            .saturating_mul(std::mem::size_of::<f64>()),
+                    );
                 for (e, unc_entries) in unc_by_exit.iter().enumerate() {
                     if unc_entries.is_empty() {
                         continue;
@@ -4699,23 +4795,7 @@ fn measure_single_node_exit_run(
                             f64,
                         )>(
                         )))
-                        .saturating_add(
-                            sw_records
-                                .capacity()
-                                .saturating_mul(std::mem::size_of::<SuperRecord>()),
-                        )
-                        .saturating_add(
-                            unc_by_exit
-                                .capacity()
-                                .saturating_mul(std::mem::size_of::<Vec<(u32, u32)>>()),
-                        )
-                        .saturating_add(
-                            unc_by_exit
-                                .iter()
-                                .map(Vec::capacity)
-                                .sum::<usize>()
-                                .saturating_mul(std::mem::size_of::<(u32, u32)>()),
-                        );
+                        .saturating_add(records_and_unc_reserve);
                     let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
                     let ok = refine_superposed_uncertain_exit(
                         network,
@@ -4739,6 +4819,7 @@ fn measure_single_node_exit_run(
                         layer_map,
                         bounds,
                         &mut sw_records,
+                        &pending_uncertain_rows,
                     )?;
                     if !ok {
                         tile_fallback = true;
@@ -5029,6 +5110,11 @@ fn measure_single_node_exit_run(
         }
 
         if tile_fallback {
+            #[cfg(test)]
+            SUPER_TILE_STATS.with(|s| {
+                let (ok, fb) = s.get();
+                s.set((ok, fb + 1));
+            });
             drop(dc_overrides);
             drop(dc_surviving_rows);
             drop(dc_0);
@@ -5137,6 +5223,11 @@ fn measure_single_node_exit_run(
                 }
             }
         }
+        #[cfg(test)]
+        SUPER_TILE_STATS.with(|s| {
+            let (ok, fb) = s.get();
+            s.set((ok + 1, fb));
+        });
         sync_bounds_from_worst(n_sec, layer_map, worst, bounds);
         r0 = r1;
     }

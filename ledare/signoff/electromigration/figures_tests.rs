@@ -1676,11 +1676,13 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
     let mut bounds = PruneBounds::with_rows(4, rows);
     let mut records = Vec::new();
     let mut unc_exits: Vec<Vec<u32>> = (0..exit_target.len()).map(|_| Vec::new()).collect();
+    let mut pending_unc = HashSet::new();
     let mut sink = SuperPeriodSink {
         period: 0,
         records: &mut records,
         max_records: 1024,
         uncertain_exits: &mut unc_exits,
+        pending_uncertain_rows: &mut pending_unc,
         uncertain_count: 0,
         max_uncertain: 1024,
     };
@@ -1743,6 +1745,7 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
         records: &mut records,
         max_records: 1024,
         uncertain_exits: &mut unc_exits,
+        pending_uncertain_rows: &mut pending_unc,
         uncertain_count: 0,
         max_uncertain: 1024,
     };
@@ -1786,7 +1789,7 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
         },
     ];
     let mut comp_bounds = PruneBounds::with_rows(4, rows);
-    compact_super_records(&mut comp_recs, &prune_spec, &mut comp_bounds);
+    compact_super_records(&mut comp_recs, &prune_spec, &mut comp_bounds, None);
     let kept_periods: Vec<u32> = comp_recs.iter().map(|r| r.period).collect();
     assert_eq!(kept_periods, vec![0, 2, 3]);
 }
@@ -1859,11 +1862,13 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         let mut bounds = PruneBounds::with_rows(1, rows);
         let mut records = Vec::new();
         let mut unc_exits = vec![Vec::new(), Vec::new()];
+        let mut pending_unc = HashSet::new();
         let mut sink = SuperPeriodSink {
             period: 0,
             records: &mut records,
             max_records: 1024,
             uncertain_exits: &mut unc_exits,
+            pending_uncertain_rows: &mut pending_unc,
             uncertain_count: 0,
             max_uncertain: 1024,
         };
@@ -1904,12 +1909,27 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         };
         let mut bounds = PruneBounds::with_rows(1, 1);
         let mut compacted = orig.clone();
-        compact_super_records(&mut compacted, &prune_spec, &mut bounds);
+        compact_super_records(&mut compacted, &prune_spec, &mut bounds, None);
         assert_eq!(
             compacted.len(),
             orig.len(),
             "contiguous 0.75e-9 staircase has no >2*ROUNDING gap and must not drop records"
         );
+
+        // Also test withholding periods 3..=5 (simulating deferred Phase 1b
+        // refinement on row 0): because row 0 is in `pending_uncertain_rows`,
+        // compaction preserves periods 1..=2 so restoring periods 3..=5 before
+        // replay produces the exact same `over()` verdict and `kept.key`.
+        let mut pending = HashSet::new();
+        pending.insert(0u32);
+        let mut withheld: Vec<SuperRecord> = orig
+            .iter()
+            .copied()
+            .filter(|rec| !(3..=5).contains(&rec.period))
+            .collect();
+        compact_super_records(&mut withheld, &prune_spec, &mut bounds, Some(&pending));
+        withheld.extend(orig[3..=5].iter().copied());
+        withheld.sort_unstable_by_key(|rec| (rec.exit, rec.period));
 
         let replay = |recs: &[SuperRecord]| -> (f64, bool, Option<worst::Named>) {
             let mut key = f64::NEG_INFINITY;
@@ -1939,10 +1959,14 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         };
         let (k_orig, over_orig, named_orig) = replay(&orig);
         let (k_comp, over_comp, named_comp) = replay(&compacted);
+        let (k_withheld, over_withheld, named_withheld) = replay(&withheld);
         assert!(over_orig, "uncompacted staircase must be over limit");
         assert_eq!(over_comp, over_orig);
         assert_eq!(k_comp.to_bits(), k_orig.to_bits());
         assert_eq!(named_comp, named_orig);
+        assert_eq!(over_withheld, over_orig);
+        assert_eq!(k_withheld.to_bits(), k_orig.to_bits());
+        assert_eq!(named_withheld, named_orig);
     }
 
     // 3. Surviving `u_span > 0` noise clusters must not collapse higher exits
@@ -1993,11 +2017,13 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         let mut bounds = PruneBounds::with_rows(1, rows);
         let mut records = Vec::new();
         let mut unc_exits = vec![Vec::new(); 3];
+        let mut pending_unc = HashSet::new();
         let mut sink = SuperPeriodSink {
             period: 0,
             records: &mut records,
             max_records: 1024,
             uncertain_exits: &mut unc_exits,
+            pending_uncertain_rows: &mut pending_unc,
             uncertain_count: 0,
             max_uncertain: 1024,
         };

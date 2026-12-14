@@ -15,8 +15,8 @@
 //! rounded exact sum where the products' rounding leaves it open, and an
 //! exact one, in integers, where the roundings tie.
 
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use num_bigint::BigInt;
@@ -591,6 +591,7 @@ pub(crate) struct SuperPeriodSink<'a> {
     pub records: &'a mut Vec<SuperRecord>,
     pub max_records: usize,
     pub uncertain_exits: &'a mut [Vec<u32>],
+    pub pending_uncertain_rows: &'a mut HashSet<u32>,
     pub uncertain_count: usize,
     pub max_uncertain: usize,
 }
@@ -856,12 +857,15 @@ fn record_metrics(figs: [f64; FIGURES], lims: &[f64]) -> RecordMetrics {
 /// Compacts buffered `SuperRecord`s in place without changing any final
 /// `Worst` / `Names` outcome:
 ///
-/// 1. Sorts records into replay order `(row, exit, period)` and drops records
-///    now strictly dominated by the monotonically tightened global `bounds`
-///    (`row_can_prune_with_margin`), while keeping any prunable record bridged
-///    within `2 * ROUNDING` of a surviving record on the same row plus each
-///    surviving row's first finite and largest-value record;
-/// 2. Within each surviving contiguous `(row, exit)` group, drops obsolete
+/// 1. Sorts records into replay order `(row, exit, period)`. Any row present in
+///    `pending_uncertain_rows` (rows with deferred uncertified periods not yet
+///    replayed into `records`) is preserved verbatim without dropping records so
+///    deferred refinements can never bridge a gap opened during compaction;
+/// 2. Drops records on complete rows now strictly dominated by the monotonically
+///    tightened global `bounds` (`row_can_prune_with_margin`), while keeping any
+///    prunable record bridged within `2 * ROUNDING` of a surviving record on the
+///    same row plus each surviving row's first finite and largest-value record;
+/// 3. Within each surviving contiguous `(row, exit)` group, drops obsolete
 ///    quieter periods ONLY strictly below a clean `> 2 * ROUNDING` key gap
 ///    beneath the `1e-5` (`10 × TIES`) `Names::band` floor, while always
 ///    retaining the first finite record (`Names::first`), the `max_val` record
@@ -873,6 +877,7 @@ pub(crate) fn compact_super_records(
     records: &mut Vec<SuperRecord>,
     spec: &PruneTileSpec<'_>,
     bounds: &mut PruneBounds,
+    pending_uncertain_rows: Option<&HashSet<u32>>,
 ) {
     if records.is_empty() {
         return;
@@ -893,6 +898,14 @@ pub(crate) fn compact_super_records(
         while r1 < records.len() && records[r1].row == row_id {
             r1 += 1;
         }
+        if pending_uncertain_rows.is_some_and(|pending| pending.contains(&row_id)) {
+            for idx in r0..r1 {
+                records[write] = records[idx];
+                write += 1;
+            }
+            r0 = r1;
+            continue;
+        }
         let r = row_id as usize;
         let lid = spec.row_layer[r] as usize;
         let lims = &spec.row_limits[r * FIGURES..(r + 1) * FIGURES];
@@ -900,8 +913,12 @@ pub(crate) fn compact_super_records(
 
         metrics_buf.clear();
         keep_a.clear();
-        metrics_buf.reserve(row_len.saturating_sub(metrics_buf.capacity()));
-        keep_a.reserve(row_len.saturating_sub(keep_a.capacity()));
+        if metrics_buf.capacity() < row_len {
+            metrics_buf.reserve_exact(row_len);
+        }
+        if keep_a.capacity() < row_len {
+            keep_a.reserve_exact(row_len);
+        }
 
         let mut any_kept_a = false;
         let mut any_prunable_a = false;
@@ -947,6 +964,9 @@ pub(crate) fn compact_super_records(
                 keep_a.fill(true);
             } else {
                 order_buf.clear();
+                if order_buf.capacity() < row_len {
+                    order_buf.reserve_exact(row_len);
+                }
                 for (local, m) in metrics_buf.iter().enumerate() {
                     if !keep_a[local] && m.chosen_key.is_finite() && m.chosen_key > 0.0 {
                         order_buf.push((m.chosen_key, local));
@@ -977,12 +997,20 @@ pub(crate) fn compact_super_records(
         while local < row_len {
             let exit_id = records[r0 + local].exit;
             survivors.clear();
-            while local < row_len && records[r0 + local].exit == exit_id {
-                if keep_a[local] {
-                    survivors.push(local);
-                }
-                local += 1;
+            let mut exit_end = local;
+            while exit_end < row_len && records[r0 + exit_end].exit == exit_id {
+                exit_end += 1;
             }
+            let exit_len = exit_end - local;
+            if survivors.capacity() < exit_len {
+                survivors.reserve_exact(exit_len);
+            }
+            for (idx, &kept) in keep_a.iter().enumerate().take(exit_end).skip(local) {
+                if kept {
+                    survivors.push(idx);
+                }
+            }
+            local = exit_end;
             if survivors.is_empty() {
                 continue;
             }
@@ -1017,6 +1045,9 @@ pub(crate) fn compact_super_records(
             }
             let band_floor = max_key * (1.0 - 1e-5);
             keep_b.clear();
+            if keep_b.capacity() < survivors.len() {
+                keep_b.reserve_exact(survivors.len());
+            }
             keep_b.resize(survivors.len(), false);
             let mut min_high_chosen = f64::INFINITY;
             for (pos, &s_idx) in survivors.iter().enumerate() {
@@ -1036,6 +1067,9 @@ pub(crate) fn compact_super_records(
                 continue;
             }
             order_buf.clear();
+            if order_buf.capacity() < survivors.len() {
+                order_buf.reserve_exact(survivors.len());
+            }
             for (pos, &s_idx) in survivors.iter().enumerate() {
                 if !keep_b[pos] {
                     let m = metrics_buf[s_idx];
@@ -1081,7 +1115,12 @@ fn push_super_record(
     figs: [f64; FIGURES],
 ) -> SuperPeriodStatus {
     if sink.records.len() >= sink.max_records {
-        compact_super_records(sink.records, spec, bounds);
+        compact_super_records(
+            sink.records,
+            spec,
+            bounds,
+            Some(sink.pending_uncertain_rows),
+        );
         // Require at least 25% headroom after compaction to avoid O(N^2)
         // repeated compaction thrashing on genuinely dense all-tied inputs.
         if sink.records.len() >= (sink.max_records * 3) / 4 {
@@ -1103,6 +1142,7 @@ fn push_super_uncertain(sink: &mut SuperPeriodSink<'_>, exit: u16, r: usize) -> 
         return SuperPeriodStatus::BudgetExceeded;
     }
     sink.uncertain_exits[exit as usize].push(r as u32);
+    sink.pending_uncertain_rows.insert(r as u32);
     sink.uncertain_count += 1;
     SuperPeriodStatus::Ok
 }
