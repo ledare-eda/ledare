@@ -502,6 +502,60 @@ pub(crate) fn record_row<const N: usize>(
     names.add_row(row, &current, values, limits, first)
 }
 
+/// Single-row equivalent of [`record_range`] for a variable-width batch of
+/// `values` all judged against the same scalar `limit` (used by DC single-node
+/// exit superposition), matching [`BatchRecorder`] bit-for-bit.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_row_uniform_limit(
+    kept: RowKept<'_>,
+    names: &mut Names,
+    row: usize,
+    values: &[f64],
+    limit: f64,
+    first: i64,
+    current_buf: &mut Vec<f64>,
+    limit_buf: &mut Vec<f64>,
+) -> Result<(), Raised> {
+    let columns = values.len();
+    if columns == 0 {
+        return Err(Raised::Value(
+            "zero-size array to reduction operation maximum which has no identity".to_string(),
+        ));
+    }
+    if first < 0 || first.checked_add(columns as i64 - 1).is_none() {
+        return Err(Raised::Value(
+            "columns past what an int64 names".to_string(),
+        ));
+    }
+    if row >= names.len() {
+        return Err(Raised::Index(format!(
+            "index {row} is out of bounds for axis 0 with size {}",
+            names.len()
+        )));
+    }
+    current_buf.clear();
+    limit_buf.clear();
+    current_buf.reserve(columns.saturating_sub(current_buf.capacity()));
+    limit_buf.reserve(columns.saturating_sub(limit_buf.capacity()));
+    for &v in values {
+        current_buf.push(converted(v, limit));
+        limit_buf.push(limit);
+    }
+    let grown = 1.0 + ROUNDING;
+    let most = max(current_buf).unwrap_or(f64::NEG_INFINITY);
+    let column = (0..columns)
+        .find(|&c| current_buf[c] * grown >= most)
+        .unwrap_or(0);
+    let (chosen, measured) = (current_buf[column], values[column]);
+    if chosen > *kept.key * grown && measured > 0.0 {
+        *kept.key = chosen;
+        *kept.value = measured;
+        *kept.limit = limit;
+        *kept.by = first + column as i64;
+    }
+    names.add_row(row, current_buf, values, limit_buf, first)
+}
+
 /// worst.py's `record` of one kind of row: each row's figures, `value` a
 /// row each and a column for each state, condition, set of resistances,
 /// exit and figure from `first` on, against `limits`, a row each whose

@@ -9310,3 +9310,334 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
         );
     }
 }
+
+#[test]
+fn single_node_exit_superposition_matches_direct_across_cases() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD tech");
+
+    let assert_layers_close = |a: &[LayerCurrent], b: &[LayerCurrent], max_rel: f64| {
+        assert_eq!(a.len(), b.len(), "layer count mismatch");
+        for (la, lb) in a.iter().zip(b) {
+            assert_eq!(la.layer, lb.layer);
+            assert_eq!(
+                la.worst.as_option().is_some(),
+                lb.worst.as_option().is_some()
+            );
+            assert_eq!(la.over.len(), lb.over.len());
+            let mut pairs: Vec<(&WireCurrent, &WireCurrent)> = Vec::new();
+            if let (Some(wa), Some(wb)) = (la.worst.as_option(), lb.worst.as_option()) {
+                pairs.push((wa, wb));
+            }
+            for (wa, wb) in la.over.iter().zip(&lb.over) {
+                pairs.push((wa, wb));
+            }
+            for (wa, wb) in pairs {
+                assert_eq!(wa.state, wb.state);
+                assert_eq!(wa.condition, wb.condition);
+                assert_eq!(wa.resistances, wb.resistances);
+                assert_eq!(wa.exit, wb.exit);
+                assert_eq!(wa.figure, wb.figure);
+                assert_eq!(wa.judged_figure, wb.judged_figure);
+                assert_eq!(wa.cuts, wb.cuts);
+                assert_eq!(wa.width_um.to_bits(), wb.width_um.to_bits());
+                assert_eq!(wa.x_um.to_bits(), wb.x_um.to_bits());
+                assert_eq!(wa.y_um.to_bits(), wb.y_um.to_bits());
+                assert_eq!(wa.limit_ma.to_bits(), wb.limit_ma.to_bits());
+                for (va, vb) in [(wa.value_ma, wb.value_ma), (wa.ratio, wb.ratio)] {
+                    let rel = (va - vb).abs() / va.abs().max(vb.abs()).max(1e-30);
+                    assert!(
+                        rel <= max_rel,
+                        "layer {} value mismatch: {va:.17e} vs {vb:.17e} (rel={rel:.3e} > {max_rel:.3e})",
+                        la.layer
+                    );
+                }
+            }
+        }
+    };
+
+    let compare_super_vs_direct = |cell: &Cell,
+                                   rules: &Rules,
+                                   states: &[State<'_>],
+                                   options: SolveOptions,
+                                   groups: Option<&RegionGroups>,
+                                   max_rel: f64| {
+        let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+        let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
+        let amperes: Vec<HashMap<i64, &[f64]>> = states
+            .iter()
+            .map(|state| match state {
+                State::Held(e) => e.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+                State::Derived(_) => HashMap::new(),
+            })
+            .collect();
+        let ats = Ats {
+            states,
+            amperes,
+            dc: &dc,
+            switching: &switching,
+        };
+        let mut reading_s = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut reading_d = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut probs_s = Vec::new();
+        let mut probs_d = Vec::new();
+        let mut checked = 0usize;
+        each_network_with_budgets(
+            cell,
+            rules,
+            MeshSize::UNIT,
+            3.0,
+            None,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            NetworkBudgets::streaming(),
+            |network| -> Result<(), Refused> {
+                let res_s = measure_net_with_pruning(
+                    &network,
+                    &mut reading_s,
+                    &ats,
+                    &mut probs_s,
+                    options,
+                    groups,
+                    true,
+                )?;
+                let res_d = measure_net_with_pruning(
+                    &network,
+                    &mut reading_d,
+                    &ats,
+                    &mut probs_d,
+                    options,
+                    groups,
+                    false,
+                )?;
+                assert_eq!(res_s.is_some(), res_d.is_some());
+                if let (Some((amp_s, worst_s, _)), Some((amp_d, worst_d, _))) = (res_s, res_d) {
+                    assert_eq!(amp_s.to_bits(), amp_d.to_bits());
+                    let drawn = Drawn::of_with_transforms(&network, cell, &[], None);
+                    let layers_s = layers(&network, &worst_s, &drawn, states)?;
+                    let layers_d = layers(&network, &worst_d, &drawn, states)?;
+                    assert_layers_close(&layers_s, &layers_d, max_rel);
+                    checked += 1;
+                }
+                Ok(())
+            },
+        )
+        .expect("network walk");
+        assert_eq!(probs_s, probs_d);
+        assert!(checked > 0);
+    };
+
+    // 1. Multi-pin power trunk (3 pins -> 1 joined multi-node exit + 9 single-node
+    //    exits) with BOTH DC and switching states, multi-region grouping,
+    //    repeated periods, and forced small tiling/chunking.
+    let mut sketch = Sketch::default();
+    let d0 = sketch.add("diff", rect(0, 0, 400, 400), "vdd");
+    let d1 = sketch.add("diff", rect(0, 800, 400, 1200), "vdd");
+    let d2 = sketch.add("diff", rect(2400, 0, 2800, 400), "vdd");
+    let d3 = sketch.add("diff", rect(4800, 0, 5200, 400), "vdd");
+    for r in [
+        rect(0, 0, 400, 400),
+        rect(0, 800, 400, 1200),
+        rect(2400, 0, 2800, 400),
+        rect(4800, 0, 5200, 400),
+    ] {
+        sketch.add("nplus", r, "");
+    }
+    sketch.add("contact", rect(90, 90, 310, 310), "vdd");
+    sketch.add("contact", rect(90, 890, 310, 1110), "vdd");
+    sketch.add("contact", rect(2490, 90, 2710, 310), "vdd");
+    sketch.add("contact", rect(4890, 90, 5110, 310), "vdd");
+    sketch.add("m1", rect(0, 0, 5600, 400), "vdd");
+    sketch.add("m1", rect(0, 400, 400, 1200), "vdd");
+    sketch.add("via1", rect(100, 90, 360, 310), "vdd");
+    sketch.add("via1", rect(2500, 90, 2760, 310), "vdd");
+    sketch.add("via1", rect(4900, 90, 5160, 310), "vdd");
+    sketch.add("m2", rect(0, 0, 5600, 400), "vdd");
+    sketch.pin("vdd", "m2", rect(0, 0, 600, 400));
+    sketch.pin("vdd", "m2", rect(2400, 0, 3000, 400));
+    sketch.pin("vdd", "m2", rect(4800, 0, 5400, 400));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+    let groups = RegionGroups::from_groups([[d0, d1]]);
+
+    let dc0 = entering(
+        None,
+        &[
+            (d0, vec![0.4 * MA]),
+            (d1, vec![0.4 * MA]),
+            (d2, vec![0.2 * MA]),
+            (d3, vec![0.3 * MA]),
+        ],
+    );
+    let dc1 = entering(
+        None,
+        &[
+            (d0, vec![0.8 * MA]),
+            (d1, vec![0.8 * MA]),
+            (d2, vec![-0.1 * MA]),
+            (d3, vec![0.5 * MA]),
+        ],
+    );
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let sw0 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 0.6 * MA, 0.0, -0.3 * MA, 0.0]),
+            (d1, vec![0.0, 0.6 * MA, 0.0, -0.3 * MA, 0.0]),
+            (d2, vec![0.0, 0.2 * MA, 0.5 * MA, -0.1 * MA, 0.0]),
+            (d3, vec![0.0, 0.3 * MA, -0.2 * MA, 0.4 * MA, 0.0]),
+        ],
+    );
+    let sw1 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 4.0 * MA, 0.0, -2.0 * MA, 0.0]),
+            (d1, vec![0.0, 4.0 * MA, 0.0, -2.0 * MA, 0.0]),
+            (d2, vec![0.0, 0.5 * MA, 1.0 * MA, -0.5 * MA, 0.0]),
+            (d3, vec![0.0, 1.0 * MA, 0.0, -0.5 * MA, 0.0]),
+        ],
+    );
+    let sw2 = sw1.clone();
+    // Asymmetric equal-peak tie period to exercise per-exit peak certification.
+    let tie_times = vec![0.0, 2e-9, 2.2e-9, 4e-9];
+    let sw_tie = entering(
+        Some(tie_times),
+        &[
+            (d0, vec![MA, MA, -MA, MA]),
+            (d1, vec![MA, MA, -MA, MA]),
+            (d2, vec![0.0, 0.0, 0.0, 0.0]),
+            (d3, vec![0.0, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let mixed_states = [
+        State::Held(&dc0),
+        State::Held(&dc1),
+        State::Held(&sw0),
+        State::Held(&sw1),
+        State::Held(&sw2),
+        State::Held(&sw_tie),
+    ];
+    for (opts, grp) in [
+        (SolveOptions::default(), None),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            None,
+        ),
+        (SolveOptions::default(), Some(&groups)),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            Some(&groups),
+        ),
+    ] {
+        compare_super_vs_direct(&cell, &rules, &mixed_states, opts, grp, 1e-8);
+    }
+
+    // 2. DC-only multi-pin net (exercises DC-only superposition + DC pruning +
+    //    `record_row_uniform_limit` + `pruned_layers_verified`).
+    let dc_only = [State::Held(&dc0), State::Held(&dc1)];
+    compare_super_vs_direct(
+        &cell,
+        &rules,
+        &dc_only,
+        SolveOptions {
+            solve_chunk: Some(1),
+            response_tile: Some(4),
+        },
+        None,
+        1e-8,
+    );
+
+    // 3. Symmetric 2-pin net: verifies chronological tie-breaking (exit 0 wins
+    //    over symmetric exit 1) in both DC and switching.
+    let mut sym = Sketch::default();
+    let sd = sym.add("diff", rect(1000, 0, 1400, 400), "sym");
+    sym.add("nplus", rect(1000, 0, 1400, 400), "");
+    sym.add("contact", rect(1090, 90, 1310, 310), "sym");
+    sym.add("m1", rect(0, 0, 2400, 400), "sym");
+    sym.pin("sym", "m1", rect(0, 0, 400, 400));
+    sym.pin("sym", "m1", rect(2000, 0, 2400, 400));
+    let sym_cell = sym.cell();
+    let sym_rules = rules_of(&tech, &sym_cell);
+    let sym_dc = entering(None, &[(sd, vec![0.5 * MA])]);
+    let sym_sw = entering(
+        Some(vec![0.0, 1e-9, 2e-9]),
+        &[(sd, vec![0.0, 0.5 * MA, 0.0])],
+    );
+    compare_super_vs_direct(
+        &sym_cell,
+        &sym_rules,
+        &[State::Held(&sym_dc), State::Held(&sym_sw)],
+        SolveOptions::default(),
+        None,
+        1e-8,
+    );
+
+    // 4. Non-finite DC entry on `g_0` must NOT be masked when exit 0 grounds
+    //    `g_0`: superposition declines and falls back to direct per-exit solves
+    //    so exit 1 reports the exact `NotFinite` RHS error.
+    let bad_dc = entering(
+        None,
+        &[
+            (d0, vec![f64::NAN]),
+            (d1, vec![0.1 * MA]),
+            (d2, vec![0.1 * MA]),
+            (d3, vec![0.1 * MA]),
+        ],
+    );
+    let bad_err = measure_states(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &[State::Held(&dc0), State::Held(&bad_dc)],
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect_err("non-finite DC entry must still fail");
+    assert!(
+        matches!(bad_err, Refused::Solve(solve::Error::NotFinite(_))),
+        "expected Solve::NotFinite, got {bad_err:?}"
+    );
+
+    // 5. `super_tile_height` memory budget checks across wide exit/region/DC
+    //    counts verify peak live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`.
+    for (rows, num_targets, regs, dc_kept, has_sw) in [
+        (100_000usize, 110usize, 200usize, 20usize, true),
+        (100_000, 511, 200, 75, true),
+        (200_000, 511, 2, 200, true),
+        (200_000, 511, 0, 200, false),
+    ] {
+        let tile = super_tile_height(rows, num_targets, regs, dc_kept, has_sw, None);
+        let u_bytes = num_targets * 8 + 16;
+        let sw_bytes = if has_sw {
+            regs * 8 + PreparedResponse::extra_bytes_per_row(regs) + 288
+        } else {
+            0
+        };
+        let dc_bytes = dc_kept * 8 + if dc_kept > 0 { 64 } else { 0 };
+        let rec_reserve = if has_sw {
+            SUPER_RECORDS_BUDGET_BYTES
+        } else {
+            0
+        };
+        let peak = tile * (u_bytes + sw_bytes.max(dc_bytes)) + rec_reserve;
+        assert!(
+            peak <= RESPONSE_BUDGET_BYTES,
+            "super_tile_height={tile} peak={peak} exceeds RESPONSE_BUDGET_BYTES for ({rows}, D={num_targets}, K={regs}, dc={dc_kept}, sw={has_sw})"
+        );
+    }
+}

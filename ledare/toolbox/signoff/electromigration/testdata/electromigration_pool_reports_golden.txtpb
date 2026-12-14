@@ -64,9 +64,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451610549
+          value_ma: 0.3225806451612905
           limit_ma: 0.67
-          ratio: 0.48146364949411175
+          ratio: 0.48146364949446335
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -535,9 +535,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903221091
+          value_ma: 64.51612903225809
           limit_ma: 0.67
-          ratio: 96.29272989882224
+          ratio: 96.29272989889267
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -551,9 +551,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903221091
+          value_ma: 64.51612903225809
           limit_ma: 0.67
-          ratio: 96.29272989882224
+          ratio: 96.29272989889267
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -1058,9 +1058,9 @@ reports {
           }
         }
         over {
-          value_ma: 14.427346884856528
+          value_ma: 14.427346884859151
           limit_ma: 0.67
-          ratio: 21.533353559487352
+          ratio: 21.53335355949127
           width_um: 0.6931810730249348
           x_um: 1.08
           y_um: 0.18
@@ -2108,9 +2108,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451610549
+          value_ma: 0.3225806451612905
           limit_ma: 0.67
-          ratio: 0.48146364949411175
+          ratio: 0.48146364949446335
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -2553,9 +2553,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451610549
+          value_ma: 0.3225806451612905
           limit_ma: 0.335
-          ratio: 0.9629272989882235
+          ratio: 0.9629272989889267
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -3054,9 +3054,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451610549
+          value_ma: 0.3225806451612905
           limit_ma: 0.67
-          ratio: 0.48146364949411175
+          ratio: 0.48146364949446335
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -3841,9 +3841,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.4645161290319187
+          value_ma: 0.46451612903225825
           limit_ma: 2.09
-          ratio: 0.2222565210679037
+          ratio: 0.22225652106806618
           width_um: 0.31
           x_um: -0.725
           y_um: 0.05
@@ -4404,9 +4404,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 0.5357142857119215
+          value_ma: 0.5357142857142688
           limit_ma: 0.67
-          ratio: 0.7995735607640618
+          ratio: 0.7995735607675654
           width_um: 0.28
           x_um: -1.81
           y_um: 0.725
@@ -4573,9 +4573,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 0.5357142857139972
+          value_ma: 0.535714285714265
           limit_ma: 0.67
-          ratio: 0.7995735607671599
+          ratio: 0.7995735607675597
           width_um: 0.28
           x_um: -1.81
           y_um: 0.135
@@ -6025,9 +6025,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285659407
+          value_ma: 142.8571428571387
           limit_ma: 0.67
-          ratio: 213.21961620387174
+          ratio: 213.21961620468463
           width_um: 0.28
           x_um: -1.81
           y_um: 0.725
@@ -6039,9 +6039,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285659407
+          value_ma: 142.8571428571387
           limit_ma: 0.67
-          ratio: 213.21961620387174
+          ratio: 213.21961620468463
           width_um: 0.28
           x_um: -1.81
           y_um: 0.725
@@ -7182,9 +7182,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285707854
+          value_ma: 142.85714285713777
           limit_ma: 0.67
-          ratio: 213.21961620459481
+          ratio: 213.21961620468323
           width_um: 0.28
           x_um: -1.81
           y_um: 0.135
@@ -7196,9 +7196,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285707854
+          value_ma: 142.85714285713777
           limit_ma: 0.67
-          ratio: 213.21961620459481
+          ratio: 213.21961620468323
           width_um: 0.28
           x_um: -1.81
           y_um: 0.135
@@ -9827,9 +9827,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285659407
+          value_ma: 142.8571428571387
           limit_ma: 0.67
-          ratio: 213.21961620387174
+          ratio: 213.21961620468463
           width_um: 0.28
           x_um: -1.81
           y_um: 0.725
@@ -9841,9 +9841,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285659407
+          value_ma: 142.8571428571387
           limit_ma: 0.67
-          ratio: 213.21961620387174
+          ratio: 213.21961620468463
           width_um: 0.28
           x_um: -1.81
           y_um: 0.725
@@ -11032,9 +11032,9 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285707854
+          value_ma: 142.85714285713777
           limit_ma: 0.67
-          ratio: 213.21961620459481
+          ratio: 213.21961620468323
           width_um: 0.28
           x_um: -1.81
           y_um: 0.135
@@ -11046,9 +11046,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285707854
+          value_ma: 142.85714285713777
           limit_ma: 0.67
-          ratio: 213.21961620459481
+          ratio: 213.21961620468323
           width_um: 0.28
           x_um: -1.81
           y_um: 0.135
