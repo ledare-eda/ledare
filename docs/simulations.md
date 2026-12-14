@@ -498,12 +498,13 @@ to the commands that Ledare's compiler writes, its file names or its plots.
 The control section runs after the netlist is read, so where it sets an option
 with an `option` line, that line overrides the same option set by a `.options`
 line in the netlist. The deck sets some options there before an analysis, such
-as a transient's `option reltol=1e-3` and `option method=trap`, an operating
-point's `reltol`, and `option sparse` or `option klu` where an analysis solves
-on SPARSE. To change one of those, edit its `option` line, or add your own
-`option` line before the analysis; an option that the control section doesn't
-set, a `.options` line in the netlist sets. The deck's `.spiceinit`, the PDK's
-startup lines such as `set ngbehavior=hsa`, applies as it does for the solver.
+as a transient's `option reltol=1e-3`, `option trtol=1` and
+`option method=trap`, an operating point's `reltol`, and `option sparse` or
+`option klu` where an analysis solves on SPARSE. To change one of those, edit
+its `option` line, or add your own `option` line before the analysis; an option
+that the control section doesn't set, a `.options` line in the netlist sets. The
+deck's `.spiceinit`, the PDK's startup lines such as `set ngbehavior=hsa`,
+applies as it does for the solver.
 
 ### Running it
 
