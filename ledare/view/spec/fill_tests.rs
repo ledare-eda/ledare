@@ -93,6 +93,64 @@ fn a_limit_that_reads_the_condition_ranges_over_the_tests_conditions() {
     assert!(vdd.varies);
 }
 
+/// A limit that is one figure at every condition is one, whatever ratio
+/// each condition's value of it says that it is of: a table over an axis of
+/// `q("0 dB")` and `amplitude_db(1)` is 0 dB at both, fixed, and the line
+/// states it, as a ratio takes no part in a value's equality (decisions/
+/// specs.md, "A value in dB carries the ratio that its word says it is of,
+/// ...").
+#[test]
+fn a_limit_of_one_figure_whatever_its_ratio_is_fixed() {
+    let spec: &'static str = Box::leak(
+        SPEC.replace(
+            "reference = q(\"1 V\")",
+            "reference = q(\"1 V\")\nfloor = {0: q(\"0 dB\"), 1: amplitude_db(1)}[condition()[\"mode\"]]",
+        )
+        .replace(
+            "        \"area\": test(",
+            "        \"moded\": test(\n            conditions = sweep(\"mode\", q(\"0 1\"), q(\"1 1\")),\n            measures = [moded := bench().gain],\n            expect = [at_least(amplitude_db(moded.gain), floor, label = \"floor\")],\n        ),\n        \"area\": test(",
+        )
+        .into_boxed_str(),
+    );
+    let view = made_of(spec, None, None).unwrap_or_else(|errors| panic!("{errors:?}"));
+    let floor = view
+        .tests
+        .iter()
+        .flat_map(|test| test.expectations.iter())
+        .find(|e| e.label == "floor")
+        .expect("the floor");
+    let limit = floor.limits[0].evaluated.as_option();
+    assert!(
+        matches!(
+            limit.and_then(|l| l.value.as_ref()),
+            Some(evaluated::Value::Fixed(_))
+        ),
+        "{limit:?}"
+    );
+    // One figure, not a range of 0 dB to 0 dB.
+    assert_eq!(shown(limit), "0 dB at each of its 2 conditions");
+    assert!(crate::results::stated_limit(floor).is_some(), "{floor:?}");
+}
+
+/// Values that differ in the ratio that each says alone are one figure,
+/// fixed, where a limit takes them at its conditions (`ranged`): 0 dB of a
+/// literal and of `amplitude_db(1)` are 0 dB, never a range of 0 dB to 0 dB.
+#[test]
+fn values_that_differ_in_their_ratio_alone_are_one_figure() {
+    use quantity::evaluator::{Decibels, Ratio, Value};
+    let literal = Value::new(0.0, "dB");
+    let word = Value {
+        ratio: Ratio::Of(Decibels::Amplitude),
+        ..Value::new(0.0, "dB")
+    };
+    for values in [[literal.clone(), word.clone()], [word, literal]] {
+        match super::ranged(&values) {
+            evaluated::Value::Fixed(fixed) => assert_eq!(fixed.text, "0 dB"),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 #[test]
 fn a_tests_conditions_resolve_as_a_check_resolves_them() {
     let view = made();

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use circuit_rust_proto::ledare::{Package, Port, device, module};
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, TypedLimits,
+    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, TypedSpec,
     check_typed, read_bench, read_spec,
 };
 
@@ -60,8 +60,10 @@ pub struct Loaded {
     pub types: Vec<MeasurementType>,
     pub pool: Arc<DescriptorPool>,
     pub messages: Messages,
-    /// The unit that the checker types each expectation's limit in.
-    pub typed: TypedLimits,
+    /// What the checker types of the spec that its run takes: the unit of
+    /// each expectation's limit, and the ratio of a read of each table and
+    /// dict by key, which `spec_formulas` hold.
+    pub typed: TypedSpec,
     pub schema: Schema,
 }
 
@@ -156,7 +158,9 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         None => messages,
     };
     let bench_formulas = Formulas::of(&read.formulas, bench.path).map_err(one)?;
-    let spec_formulas = Formulas::of(&specified.formulas, spec.path).map_err(one)?;
+    let spec_formulas = Formulas::of(&specified.formulas, spec.path)
+        .map_err(one)?
+        .with_ratios(&typed.ratios);
     Ok(Loaded {
         bench_formulas,
         spec_formulas,

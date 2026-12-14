@@ -72,13 +72,13 @@
 //! as is one to a power of 0 or less.
 //!
 //! A value in dB carries beside its unit which ratio it is of where a word
-//! says so (`Decibels`; decisions/specs.md, "A value in dB carries the ratio
-//! that its word says it is of, ..."): `check` decides it of each node,
-//! once, from its operation and its operands' (`Checked::decibels`), and
-//! `evaluate` gives it with the value (`Value::decibels`), so that a reader
-//! of a value or of its record never reads an expression's text for it. It
-//! is said of a value, never checked against it, and changes nothing that
-//! an expression computes or refuses.
+//! says so (`Ratio`, `Decibels`; decisions/specs.md, "A value in dB carries
+//! the ratio that its word says it is of, ..."): `check` decides it of each
+//! node, once, from its operation and its operands' (`Checked::ratio`), and
+//! `evaluate` gives it with the value (`Value::ratio`), so that a reader of
+//! a value or of its record never reads an expression's text for it. It is
+//! said of a value, never checked against it, takes no part in a value's
+//! equality, and changes nothing that an expression computes or refuses.
 //!
 //! A power's exponent is a number; a dimensioned base's exponent is a
 //! constant, numbers, dimensionless quantities and arithmetic of them, read
@@ -256,10 +256,10 @@ pub trait Units {
     }
 
     /// Of a name whose value is in dB, the ratio that it is of, as the
-    /// expression that gave it says (`Decibels`): none, unless a scope
-    /// says so, as of a requirement or a literal.
-    fn decibels(&self, _name: &[String]) -> Option<Decibels> {
-        None
+    /// expression that gave it says (`Ratio`): unsaid, unless a scope says
+    /// otherwise, as of a requirement or a literal.
+    fn ratio(&self, _name: &[String]) -> Ratio {
+        Ratio::Unsaid
     }
 }
 
@@ -271,12 +271,12 @@ pub trait Values {
 
 /// A value and its unit: what an evaluation gives, and a scope's values;
 /// and of a value in dB, the ratio that the expression that gave it says
-/// that it is of (`Decibels`), none of a value that `new` makes.
-#[derive(Clone, PartialEq, Debug)]
+/// that it is of (`Ratio`), unsaid of a value that `new` makes.
+#[derive(Clone, Debug)]
 pub struct Value {
     pub value: f64,
     pub unit: String,
-    pub decibels: Option<Decibels>,
+    pub ratio: Ratio,
 }
 
 impl Value {
@@ -284,8 +284,19 @@ impl Value {
         Value {
             value,
             unit: unit.to_string(),
-            decibels: None,
+            ratio: Ratio::Unsaid,
         }
+    }
+}
+
+/// Two values are equal where their numbers and their units are, whatever
+/// ratio each says that it is of: a ratio is said of a value, never part of
+/// what it is, so that `q("0 dB")` and `amplitude_db(1)` are one value, as
+/// a limit of one at each condition is one figure (decisions/specs.md, "A
+/// value in dB carries the ratio that its word says it is of, ...").
+impl PartialEq for Value {
+    fn eq(&self, other: &Value) -> bool {
+        self.value == other.value && self.unit == other.unit
     }
 }
 
@@ -297,24 +308,24 @@ impl Units for BTreeMap<String, String> {
 }
 
 /// The units of values by their paths' parts, and the ratio that each in
-/// dB is of, as each value says (`Value::decibels`): what an evaluation of
+/// dB is of, as each value says (`Value::ratio`): what an evaluation of
 /// the values that it reads checks against.
 impl Units for BTreeMap<Vec<String>, Value> {
     fn unit(&self, name: &[String]) -> Option<String> {
         self.get(name).map(|value| value.unit.clone())
     }
 
-    fn decibels(&self, name: &[String]) -> Option<Decibels> {
-        self.get(name).and_then(|value| value.decibels)
+    fn ratio(&self, name: &[String]) -> Ratio {
+        self.get(name).map_or(Ratio::Unsaid, |value| value.ratio)
     }
 }
 
-/// Units of a scope, `units`, with the ratio that the names in `decibels`,
+/// Units of a scope, `units`, with the ratio that the names in `ratios`,
 /// by their paths' parts, are of, which a checker that keeps the two apart
 /// gives a check.
 pub struct Said<'a, U> {
     pub units: &'a U,
-    pub decibels: &'a BTreeMap<Vec<String>, Decibels>,
+    pub ratios: &'a BTreeMap<Vec<String>, Ratio>,
 }
 
 impl<U: Units> Units for Said<'_, U> {
@@ -326,11 +337,11 @@ impl<U: Units> Units for Said<'_, U> {
         self.units.complex(name)
     }
 
-    fn decibels(&self, name: &[String]) -> Option<Decibels> {
-        self.decibels
+    fn ratio(&self, name: &[String]) -> Ratio {
+        self.ratios
             .get(name)
             .copied()
-            .or_else(|| self.units.decibels(name))
+            .unwrap_or_else(|| self.units.ratio(name))
     }
 }
 
@@ -383,9 +394,9 @@ pub struct Checked<L> {
     unit: String,
     /// Whether its value is complex, of a row of an AC plot (`rows`).
     complex: bool,
-    /// Of a value in dB or a level, the ratio that it is of, where its
+    /// Of a value in dB or a level, the ratio that it is of, as its
     /// operation says (`said`).
-    decibels: Option<Decibels>,
+    ratio: Ratio,
     step: Step<L>,
 }
 
@@ -395,12 +406,12 @@ impl<L> Checked<L> {
         &self.unit
     }
 
-    /// Of a value in dB, the ratio that it is of where its words say so, of
-    /// amplitudes or of powers; of a level, its unit's (`level_decibels`);
-    /// none of any other value, and of one in dB that nothing says of
-    /// (`said`).
-    pub fn decibels(&self) -> Option<Decibels> {
-        self.decibels
+    /// Of a value in dB, the ratio that its words say that it is of, of
+    /// amplitudes or of powers, or that they disagree; of a level, its
+    /// unit's (`level_decibels`); unsaid of any other value, and of one in
+    /// dB that nothing says of (`said`).
+    pub fn ratio(&self) -> Ratio {
+        self.ratio
     }
 
     /// Whether the expression's value is complex, as a row of an AC plot's
@@ -538,34 +549,62 @@ pub fn level_decibels(unit: &str) -> Option<Decibels> {
     }
 }
 
-/// The ratio that values say alike, `said` of each: the one that those
-/// which say one agree on, as a literal in dB, which says none, leaves a
-/// gain in dB what its word says; none where two say different ones, or
-/// none says any.
-pub fn agreed(said: impl IntoIterator<Item = Option<Decibels>>) -> Option<Decibels> {
-    let mut found = None;
-    for each in said.into_iter().flatten() {
-        match found {
-            None => found = Some(each),
-            Some(first) if first != each => return None,
-            Some(_) => {}
+/// What a value in dB says of the ratio that it is of: nothing, as a
+/// literal in dB, a requirement and a linear value; one word's ratio, or a
+/// level's, an amplitude's or a power's (`Decibels`); or that words
+/// disagree, an amplitude's and a power's, as of `amplitude_db(a) *
+/// power_db(b)`, which nothing that composes it after makes either.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum Ratio {
+    #[default]
+    Unsaid,
+    Of(Decibels),
+    Conflict,
+}
+
+impl Ratio {
+    /// What `self` and `other`, the operands of one operation or the
+    /// members of one reduction, say together: what one says where the
+    /// other says nothing, as a literal in dB beside a gain leaves the gain
+    /// its word's; one word's of two of it; and a conflict of two words
+    /// that differ, or of either a conflict, which nothing after resolves.
+    /// It is the same however values are grouped and ordered, so that
+    /// `(a * p) * r` and `a * (p * r)` say one thing.
+    pub fn with(self, other: Ratio) -> Ratio {
+        match (self, other) {
+            (Ratio::Unsaid, said) | (said, Ratio::Unsaid) => said,
+            (Ratio::Of(a), Ratio::Of(b)) if a == b => Ratio::Of(a),
+            _ => Ratio::Conflict,
         }
     }
-    found
+
+    /// The ratio that it says, of one word or a level; none where it says
+    /// none, and where words disagree.
+    pub fn decibels(self) -> Option<Decibels> {
+        match self {
+            Ratio::Of(said) => Some(said),
+            Ratio::Unsaid | Ratio::Conflict => None,
+        }
+    }
+}
+
+/// What values say together of the ratio that they are of, `said` of each,
+/// each beside the others (`Ratio::with`): unsaid of none.
+pub fn agreed(said: impl IntoIterator<Item = Ratio>) -> Ratio {
+    said.into_iter().fold(Ratio::Unsaid, Ratio::with)
 }
 
 /// The ratio that a value in `unit` is of, where what made it says `said`:
 /// of a level against a reference, alone or of a density, its unit's
 /// (`level_decibels`), whatever is said; of a value in dB, `said`; of any
-/// other value, of a unit that the registry doesn't read too, none.
-pub fn decibels_of(unit: &str, said: Option<Decibels>) -> Option<Decibels> {
+/// other value, of a unit that the registry doesn't read too, unsaid.
+pub fn decibels_of(unit: &str, said: Ratio) -> Ratio {
     if let Some(level) = level_decibels(unit) {
-        return Some(level);
+        return Ratio::Of(level);
     }
-    let parsed = parse(unit).ok()?;
-    match crate::FieldKind::of(&parsed.kind) {
-        crate::FieldKind::Decibel => said,
-        _ => None,
+    match parse(unit).map(|parsed| crate::FieldKind::of(&parsed.kind)) {
+        Ok(crate::FieldKind::Decibel) => said,
+        _ => Ratio::Unsaid,
     }
 }
 
@@ -860,7 +899,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         }
         self.depth += 1;
         let checked = self.node(expr).map(|mut checked| {
-            checked.decibels = decibels_of(&checked.unit, self.said(&checked));
+            checked.ratio = decibels_of(&checked.unit, self.said(&checked));
             checked
         });
         self.depth -= 1;
@@ -871,26 +910,27 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
     /// which its unit then keeps where it is in dB (`decibels_of`), each
     /// node's once: `amplitude_db(...)` an amplitude's and `power_db(...)` a
     /// power's; a name what its scope says; a literal nothing, of a level
-    /// its unit what it says; a product, a quotient and `min` and `max` what
-    /// their operands agree on (`agreed`), so that values in dB of two words
-    /// say neither; a power, a conversion and a sign what their operand
-    /// says; every other function, of a value of no dB, nothing.
-    fn said(&self, checked: &Checked<L>) -> Option<Decibels> {
+    /// its unit what it says; a sum, a difference, a product, a quotient and
+    /// `min` and `max` what their operands say together (`agreed`), so that
+    /// values in dB of two words say that they disagree; a power, a
+    /// conversion and a sign what their operand says; every other function,
+    /// of a value of no dB, nothing.
+    fn said(&self, checked: &Checked<L>) -> Ratio {
         match &checked.step {
-            Step::Constant(_) => None,
-            Step::Name(path) => self.units.decibels(path),
-            Step::Negate(operand) | Step::Convert { operand, .. } => operand.decibels,
-            Step::Power { base, .. } => base.decibels,
-            Step::Binary { left, right, .. } => agreed([left.decibels, right.decibels]),
+            Step::Constant(_) => Ratio::Unsaid,
+            Step::Name(path) => self.units.ratio(path),
+            Step::Negate(operand) | Step::Convert { operand, .. } => operand.ratio,
+            Step::Power { base, .. } => base.ratio,
+            Step::Binary { left, right, .. } => left.ratio.with(right.ratio),
             Step::Call {
                 function: Function::ToDecibels(of),
                 ..
-            } => Some(*of),
+            } => Ratio::Of(*of),
             Step::Call {
                 function: Function::Min | Function::Max,
                 args,
-            } => agreed(args.iter().map(|(arg, _)| arg.decibels)),
-            Step::Call { .. } => None,
+            } => agreed(args.iter().map(|(arg, _)| arg.ratio)),
+            Step::Call { .. } => Ratio::Unsaid,
         }
     }
 
@@ -900,7 +940,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             at: at.clone(),
             unit,
             complex: false,
-            decibels: None,
+            ratio: Ratio::Unsaid,
             step,
         };
         match &expr.node {
@@ -1005,7 +1045,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: unit.to_string(),
                 complex: checked.complex,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Convert {
                     operand: Box::new(checked),
                     convert,
@@ -1051,7 +1091,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             at: at.clone(),
             unit,
             complex: self.units.complex(path),
-            decibels: None,
+            ratio: Ratio::Unsaid,
             step,
         };
         match self.units.unit(path) {
@@ -1336,7 +1376,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Power {
                     base: Box::new(base),
                     convert,
@@ -1384,7 +1424,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: "1".to_string(),
                 complex: true,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Power {
                     base: Box::new(base),
                     convert,
@@ -1414,7 +1454,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: base.unit.clone(),
                 complex: false,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1444,7 +1484,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1521,7 +1561,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
-                decibels: None,
+                ratio: Ratio::Unsaid,
                 step: Step::Call { function, args },
             };
         let Some(function) = function else {
@@ -1532,7 +1572,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                     at: at.clone(),
                     unit: "1".to_string(),
                     complex: false,
-                    decibels: None,
+                    ratio: Ratio::Unsaid,
                     step: Step::Power {
                         base: Box::new(arg),
                         convert,
@@ -1768,7 +1808,7 @@ fn binary<L: Clone>(
         at: at.clone(),
         unit,
         complex: false,
-        decibels: None,
+        ratio: Ratio::Unsaid,
         step: Step::Binary {
             op,
             logarithmic,
@@ -1889,7 +1929,7 @@ fn quotient_of(left: &str, right: &str) -> Result<Composed, String> {
 }
 
 /// `checked`'s value given `values`: in its unit, of the ratio that it says
-/// a value in dB is of (`Checked::decibels`), with nothing to check of
+/// a value in dB is of (`Checked::ratio`), with nothing to check of
 /// units; an error where a value is out of an operation's domain, where a
 /// result isn't finite, or where the scope lacks a name's value or gives one
 /// that doesn't convert to the unit that the name was checked in, which it is
@@ -1901,7 +1941,7 @@ pub fn evaluate<L: Clone + fmt::Display>(
     Ok(Value {
         value: value(checked, values, false)?,
         unit: checked.unit.clone(),
-        decibels: checked.decibels,
+        ratio: checked.ratio,
     })
 }
 
@@ -1918,7 +1958,7 @@ pub fn evaluate_allowing_nonfinite<L: Clone + fmt::Display>(
     Ok(Value {
         value: value(checked, values, true)?,
         unit: checked.unit.clone(),
-        decibels: checked.decibels,
+        ratio: checked.ratio,
     })
 }
 

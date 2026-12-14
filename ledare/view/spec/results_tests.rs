@@ -5575,12 +5575,13 @@ mod groups {
             let text: &'static str = Box::leak(text.into_boxed_str());
             let mut m = measured("response", "spread", "tt", -40.0, 9.0, 6.0);
             // As the run records it, of the ratio of its samples' values.
+            use quantity::evaluator::{Decibels, Ratio};
             let said = if !written {
-                None
+                Ratio::Conflict
             } else if tightness == power {
-                Some(quantity::evaluator::Decibels::Power)
+                Ratio::Of(Decibels::Power)
             } else {
-                Some(quantity::evaluator::Decibels::Amplitude)
+                Ratio::Of(Decibels::Amplitude)
             };
             m.decibels = expectations::estimates::recorded_ratio(said);
             m.sampled = MessageField::some(Sampled {

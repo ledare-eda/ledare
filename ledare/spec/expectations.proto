@@ -74,7 +74,7 @@ message Statistic {
   SampleAxis axis = 15;
   // Of a statistic in dB or a level, the ratio that it is of, its samples',
   // as their typing says and its arithmetic keeps it (bounds::arithmetic,
-  // `Typed::decibels`); unset where nothing says, as of one that spec.py
-  // made.
+  // `Typed::ratio`), of samples whose words disagree a conflict; unset where
+  // nothing says, as of one that spec.py made.
   DecibelRatio decibels = 16;
 }

@@ -8674,11 +8674,17 @@ fn a_label_is_typed_in_one_unit_by_every_expectation_that_states_it() {
     );
     assert_eq!(found, Vec::new());
     assert_eq!(
-        typed.get(&("response".to_string(), 3)).map(String::as_str),
+        typed
+            .limits
+            .get(&("response".to_string(), 3))
+            .map(String::as_str),
         Some("V")
     );
     assert_eq!(
-        typed.get(&("response".to_string(), 1)).map(String::as_str),
+        typed
+            .limits
+            .get(&("response".to_string(), 1))
+            .map(String::as_str),
         Some("rad")
     );
     // Two expectations that share a label are typed in one unit, however
@@ -8743,7 +8749,10 @@ fn a_label_shared_across_a_swept_axis_is_typed_by_the_first_typing() {
         &schema(),
     );
     assert_eq!(
-        typed.get(&("response".to_string(), 3)).map(String::as_str),
+        typed
+            .limits
+            .get(&("response".to_string(), 3))
+            .map(String::as_str),
         Some("mV")
     );
     // Typed in V by its first typing, it shares no label with one in mV.

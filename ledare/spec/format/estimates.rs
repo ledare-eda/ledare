@@ -165,7 +165,7 @@ impl Walk<'_> {
                     unit: checked.unit().to_string(),
                     difference: false,
                     axis: Axis::Off,
-                    decibels: checked.decibels(),
+                    ratio: checked.ratio(),
                 },
                 exact: expression_exact(expr, self.fixed),
             });

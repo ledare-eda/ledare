@@ -939,7 +939,9 @@ fn the_page_writes_each_margin_in_db_as_the_ratio_that_the_run_records() {
                 "{label}: a margin of {} dB, not {margin}",
                 cell.margin
             );
-            if cell.from_decibels != written || (cell.tightness - tightness).abs() >= 1e-9 {
+            // Finite and near, a NaN failing too.
+            let near = cell.tightness.is_finite() && (cell.tightness - tightness).abs() < 1e-9;
+            if cell.from_decibels != written || !near {
                 disagree.push(format!(
                     "{label}: a margin of {margin} dB is {tightness}, written {written}, the \
                      view's {} ({})",
@@ -949,4 +951,51 @@ fn the_page_writes_each_margin_in_db_as_the_ratio_that_the_run_records() {
         }
     }
     assert_eq!(disagree, Vec::<String>::new(), "{}", disagree.join("\n"));
+}
+
+/// A line writes its margin in dB as a percentage only where every one of
+/// its measurements records the same ratio: of measurements of an
+/// amplitude's, written as an amplitude's; where one records a power's,
+/// words that disagree or none, in dB alone and ranked as an amplitude's,
+/// so that no percentage stands for a ratio that one of them isn't of.
+#[test]
+fn a_line_writes_a_percentage_only_where_every_measurement_records_one_ratio() {
+    use measurement_rust_proto::ledare::DecibelRatio;
+    let amplitude = |margin: f64| 10f64.powf(margin / 20.0) - 1.0;
+    for (second, written, word) in [
+        (DecibelRatio::AMPLITUDE_RATIO, true, "amplitude"),
+        (DecibelRatio::POWER_RATIO, false, ""),
+        (DecibelRatio::CONFLICTING_RATIOS, false, ""),
+        (DecibelRatio::DECIBEL_RATIO_UNSPECIFIED, false, ""),
+    ] {
+        // The gain line at its three measured conditions, an amplitude's,
+        // but its second as `second`.
+        let mut check = crate::testing::check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        check.reports[0].measurements[1].decibels = EnumValue::from(second);
+        let view = crate::testing::made_of(crate::testing::SPEC, Some(check), None)
+            .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+        let line = view
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .find(|line| line.label == "gain")
+            .expect("the gain's line")
+            .clone();
+        assert_eq!(line.decibels, word, "{second:?}");
+        let measured: Vec<&crate::proto::Cell> =
+            line.cells.iter().filter(|cell| cell.measured).collect();
+        assert_eq!(measured.len(), 3, "{second:?}");
+        for cell in measured {
+            assert_eq!(cell.from_decibels, written, "{second:?}");
+            assert!(
+                cell.tightness.is_finite()
+                    && (cell.tightness - amplitude(cell.margin)).abs() < 1e-12,
+                "{second:?}: {} for a margin of {}",
+                cell.tightness,
+                cell.margin
+            );
+        }
+    }
 }

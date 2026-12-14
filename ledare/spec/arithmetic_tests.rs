@@ -25,7 +25,7 @@ fn typed(operand: Operand, unit: &str, difference: bool) -> Typed {
         unit: unit.to_string(),
         difference,
         axis,
-        decibels: quantity::evaluator::level_decibels(unit),
+        ratio: quantity::evaluator::level_decibels(unit).map_or(Ratio::Unsaid, Ratio::Of),
     }
 }
 
@@ -101,7 +101,7 @@ fn an_operator_takes_a_step_by_its_operands_kinds() {
 #[test]
 fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
     let of = |name: &str, unit: &str| {
-        of_samples(name, unit, None).map(|gives| (gives.typed, gives.unit_of))
+        of_samples(name, unit, Ratio::Unsaid).map(|gives| (gives.typed, gives.unit_of))
     };
     assert_eq!(
         of("sigma", "degC"),
@@ -120,7 +120,7 @@ fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
         of(crate::GEOMETRIC_SIGMA, "dBm"),
         Ok((
             Typed {
-                decibels: Some(Decibels::Power),
+                ratio: Ratio::Of(quantity::evaluator::Decibels::Power),
                 ..typed(Operand::GeometricSpread, "dB", false)
             },
             UnitOf::Fixed
@@ -321,7 +321,7 @@ fn a_step_says_where_its_figures_stand_on_the_samples_axis() {
     assert_eq!(axis(Step::Absolute, &off, With::Nothing), Axis::Off);
     // A statistic of samples stands as its name says.
     let of = |name: &str, unit: &str| {
-        of_samples(name, unit, None)
+        of_samples(name, unit, Ratio::Unsaid)
             .expect("a statistic")
             .typed
             .axis
@@ -338,38 +338,38 @@ fn a_step_says_where_its_figures_stand_on_the_samples_axis() {
 /// whatever is said of the samples.
 #[test]
 fn a_statistic_in_db_is_of_its_samples_ratio() {
-    use Decibels::{Amplitude, Power};
-    let of = |name: &str, unit: &str, said: Option<Decibels>| {
+    use quantity::evaluator::Decibels::{Amplitude, Power};
+    use quantity::evaluator::Ratio::{Conflict, Of, Unsaid};
+    let of = |name: &str, unit: &str, said: Ratio| {
         of_samples(name, unit, said)
             .expect("a statistic")
             .typed
-            .decibels
+            .ratio
     };
     for (name, unit, said, expected) in [
-        (
-            crate::GEOMETRIC_SIGMA,
-            "dB",
-            Some(Amplitude),
-            Some(Amplitude),
-        ),
-        (crate::GEOMETRIC_MEAN, "dB", Some(Power), Some(Power)),
-        (crate::GEOMETRIC_SIGMA, "dB", None, None),
+        (crate::GEOMETRIC_SIGMA, "dB", Of(Amplitude), Of(Amplitude)),
+        (crate::GEOMETRIC_MEAN, "dB", Of(Power), Of(Power)),
+        (crate::GEOMETRIC_SIGMA, "dB", Unsaid, Unsaid),
+        // Of samples whose words disagree, a conflict.
+        (crate::GEOMETRIC_SIGMA, "dB", Conflict, Conflict),
         // Of levels, their unit's, whatever is said.
-        (crate::GEOMETRIC_SIGMA, "dBV", None, Some(Amplitude)),
-        (crate::GEOMETRIC_MEAN, "dBm", None, Some(Power)),
-        (crate::GEOMETRIC_SIGMA, "dBm", Some(Amplitude), Some(Power)),
+        (crate::GEOMETRIC_SIGMA, "dBV", Unsaid, Of(Amplitude)),
+        (crate::GEOMETRIC_MEAN, "dBm", Unsaid, Of(Power)),
+        (crate::GEOMETRIC_SIGMA, "dBm", Of(Amplitude), Of(Power)),
         // A factor of linear samples is in 1, of no ratio.
-        (crate::GEOMETRIC_SIGMA, "V", Some(Power), None),
-        ("sigma", "V", None, None),
-        ("mean", "V", Some(Amplitude), None),
+        (crate::GEOMETRIC_SIGMA, "V", Of(Power), Unsaid),
+        ("sigma", "V", Unsaid, Unsaid),
+        ("mean", "V", Of(Amplitude), Unsaid),
     ] {
         assert_eq!(of(name, unit, said), expected, "{name} of {unit}, {said:?}");
     }
-    let spread = of_samples(crate::GEOMETRIC_SIGMA, "dB", Some(Power))
-        .expect("a statistic")
-        .typed;
-    let raised = step(Step::Raise, &spread, With::Number).expect("a power");
-    assert_eq!(raised.typed.decibels, Some(Power));
+    for said in [Of(Power), Conflict] {
+        let spread = of_samples(crate::GEOMETRIC_SIGMA, "dB", said)
+            .expect("a statistic")
+            .typed;
+        let raised = step(Step::Raise, &spread, With::Number).expect("a power");
+        assert_eq!(raised.typed.ratio, said);
+    }
 }
 
 /// A product and a quotient are in the product and the quotient of their

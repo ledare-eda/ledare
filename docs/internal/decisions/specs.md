@@ -898,65 +898,97 @@ to `V`: a choice that an expectation makes, converting to its limit's unit); `1`
 kept in a product (`1*V` is `V`, spelled longer).
 
 **A value in dB carries the ratio that its word says it is of, an amplitude's or
-a power's, beside its unit: the quantity crate decides it once, of each node
-that it types (`Checked::decibels`), the checker and the run each take it from
-there, the run records it of each measurement (`Measurement.decibels`), and the
-verification view reads the record; it is shown, and never computes, refuses or
-is checked against anything.** dB doesn't say whether its ratio is of amplitudes
-or of powers, and the word that converts a ratio does (proposals/done/
+a power's, beside its unit, or that its words disagree: the quantity crate
+decides it once, of each node that it types (`Checked::ratio`), the checker and
+the run each take it from there, a read of a table or a dict by key as the
+checker types it, the run records it of each measurement
+(`Measurement.decibels`), and the verification view reads the record; it is
+shown, and never computes, refuses, is checked against anything or decides any
+value's equality.** dB doesn't say whether its ratio is of amplitudes or of
+powers, and the word that converts a ratio does (proposals/done/
 decibels_and_ratios.md, "Where a number can mean two things, the word that uses
 it says which"); the view needs it to write a margin in dB as a percentage of
 its ratio, at 20 or 10 dB a decade, and to rank a line by it. It is
-`quantity::evaluator::Decibels`, `Amplitude` or `Power`, whose decibels a decade
-the view's margin and a converted field's bound read (`multiplier`), and which
-the conversions name (`Function::ToDecibels`). `check` sets it of each node, of
-its operation and its operands' (`said`), through one rule of the unit
+`quantity::evaluator::Ratio`: unsaid, of one word's ratio, `Decibels`,
+`Amplitude` or `Power`, whose decibels a decade the view's margin and a
+converted field's bound read (`multiplier`) and which the conversions name
+(`Function::ToDecibels`), or a conflict. `check` sets it of each node, of its
+operation and its operands' (`said`), through one rule of the unit
 (`decibels_of`): of a level against a reference, alone or of a density, `dBm`,
 `dBV` or `dBm/Hz`, its linear unit's power degree, a power's of `W` and an
 amplitude's of `V`, whatever made it, the one rule of a level's ratio
 (`level_decibels`), which the view's ratio of a level's line reads too; of a
-value in dB alone, what its operation says; of any other value, none. So
+value in dB alone, what its operation says; of any other value, unsaid. So
 `amplitude_db(x)` is an amplitude's and `power_db(x)` a power's; a literal,
-`q("3 dB")`, says none, nor does a name that its scope says none of, as a
+`q("3 dB")`, says nothing, nor does a name that its scope says nothing of, as a
 requirement in dB; a product, a quotient, `min` and `max` are of what their
-operands agree on (`agreed`): a value that says none leaves the others' ratio,
-so that `amplitude_db(g) / q("6 dB")`, a gain 6 dB down, is an amplitude's
-still, and two that say different ones give none, as
-`amplitude_db(a) * power_db(b)` says neither; a power, a square root, a sign and
+operands say together (`Ratio::with`, `agreed`): a value that says nothing
+leaves the others' ratio and makes no conflict, so that
+`amplitude_db(g) / q("6 dB")`, a gain 6 dB down, is an amplitude's still; two
+words that differ are a conflict, as `amplitude_db(a) * power_db(b)` is; and a
+conflict absorbs whatever comes after it, so that what values say together is
+the same however they are grouped and ordered, `(a * p) * r` as `a * (p * r)`
+and nested `max` alike, as one value of one expression is (a sum of values in dB
+is refused, so a sum never meets one). A power, a square root, a sign and
 `to(..., "dB")` keep their operand's; a level over a level of its dimension, a
 gain in dB, is of their ratio; and `amplitude_ratio(...)`, `power_ratio(...)`
-and every linear value are of none. `amplitude_ratio(power_db(x))` stays legal
-and computes what it did. `evaluate` gives it with the value
-(`Value::decibels`), and a scope gives a name's to a check (`Units::decibels`):
-the run's scope of values gives each value's (`Units` of
-`BTreeMap<Vec<String>, Value>`), so that a derived value's and a formula's reach
-what reads them, and the checker gives each name's beside its unit (`Said`), of
-a derived value, a formula, a table of what its cases agree on and a dict by key
-of what its entries agree on. A reduction over a collection or over a test's
-conditions is of what its members agree on, through its unit (`reduced_value`),
-so that `greatest_to_least_ratio(...)` of values in dB is of theirs and of
-levels in `dBV` an amplitude's, which a record's `member_unit` said before. A
-statistic's arithmetic carries it as it carries the statistic's axis
-(`bounds::arithmetic::Typed::decibels`): `of_samples` gives a statistic in dB or
-a level its samples' ratio, which their typing says of samples in dB and their
+and every linear value are unsaid. `amplitude_ratio(power_db(x))` stays legal
+and computes what it did. `evaluate` gives it with the value (`Value::ratio`),
+whose equality compares its number and its unit alone, so that `q("0 dB")` and
+`amplitude_db(1)` are one figure of a limit at every condition, as a record's in
+the view is one record whatever ratio it says (`same_record`); and a scope gives
+a name's to a check (`Units::ratio`): the run's scope of values gives each
+value's (`Units` of `BTreeMap<Vec<String>, Value>`), so that a derived value's
+and a formula's reach what reads them, a conflict too, and the checker gives
+each name's beside its unit (`Said`). A table's and a dict's read is of what its
+cases or its entries say together, whatever case a condition chooses or entry a
+key reads, as the checker types it once of all of them (`TypedRatios`,
+`TypedSpec`): the run takes that typing of a spec that its checker typed, as it
+records a label in the unit that the checker types its limit in, and its
+formulas hold it (`Formulas::with_ratios`), so that a read of
+`{0: q("0 dB"), 1: amplitude_db(2)}[condition()["mode"]]`, an amplitude's, times
+`power_db(g)` is a conflict at both modes to the checker and to the run, where
+the chosen case alone would be a power's at one and a conflict at the other. A
+reduction over a collection or over a test's conditions is of what its members
+say together, through its unit (`reduced_value`), so that
+`greatest_to_least_ratio(...)` of values in dB is of theirs and of levels in
+`dBV` an amplitude's, which a record's `member_unit` said before. A statistic's
+arithmetic carries it as it carries the statistic's axis
+(`bounds::arithmetic::Typed::ratio`): `of_samples` gives a statistic in dB or a
+level its samples' ratio, which their typing says of samples in dB and their
 unit of levels, each step keeping it through the same rule (`step`), so that
 `geometric_sigma(power_db(x)) ** 3` is a power's; the core's estimate keeps it
 (`Statistic.decibels`), and `geometric_mean` and `geometric_sigma` take the
 samples' ratio from the run, none from Python. The run records it of each
 measurement after the core records the measurement, as it records `typed_unit`:
 of one value its own, of each key of `each(...)` the key's own, and of
-`worst(...)` what its members agree on; of a measurement that spec.py made,
-none. The view takes a line's ratio as what its measurements, at its conditions
-and at its groups, agree on (`statistic::recorded_decibels`), of a level's line
-its unit's (`results::ratio_of`), and keeps it on the page's line
+`worst(...)` what its members say together; a conflict as its own value
+(`CONFLICTING_RATIOS`), so that a record says what its typing said, and of a
+measurement that spec.py made, none. The view writes a line's margin as a
+percentage only where every one of its measurements, at its conditions and at
+its groups, records the same ratio (`statistic::recorded_decibels`), of a
+level's line its unit's (`results::ratio_of`), and keeps it on the page's line
 (`Line.decibels`), by which a bound of a field that the line converts to dB
-stands on the field's own figure (`results_html::line_decibels`); where nothing
-says which, as of a report that spec.py made, the margin is written in dB alone
-and ranked as an amplitude's, as before. The runner's `arithmetic_tests.rs`
-holds the checker's typing and the run's record to one answer, each a literal
-one, of every form above, at conditions and at groups, and of every statistic of
-the matrix; the view's `statistic_tests.rs` holds the page's margins to literal
-ratios of runner-recorded reports. *Rejected:* the view searching the
+stands on the field's own figure (`results_html::line_decibels`); where any
+records another, a conflict or none, as of a report that spec.py made, the
+margin is written in dB alone and ranked as an amplitude's, as before, and a
+converted field's bound, which stands at no one place without a ratio, isn't
+drawn (`converts_to_decibels`). The runner's `arithmetic_tests.rs` holds the
+checker's typing and the run's record, of a spec that the checker typed, to one
+literal answer at every condition and group: of each word, a literal, a literal
+beside a word, one word twice, two words, grouped either way and in nested
+`max`, an alias of a conflict, a power, a square root, a conversion, levels, a
+level over a level, a reduction across a collection and over the test's
+conditions and arithmetic of those, a ratio back from dB, a read of a table of a
+literal and a word, of two words, of one word and of literals at each of its
+cases, and of a dict of two words and of one word beside a literal; of the
+members of `each(...)`, of `worst(...)` and of a dict read at each key; and of
+every statistic of its matrix of a statistic's arithmetic. The quantity crate's
+tests hold `Ratio::with` to one answer of every three, however grouped and
+ordered. The view's `statistic_tests.rs` holds the page's margins to literal
+ratios of runner-recorded reports, and a line to no percentage where one
+measurement records another ratio, and its `figures_tests.rs` holds a converted
+field's bound to the record against the text. *Rejected:* the view searching the
 expression's text for the word, `power_db(`, `amplitude_db(` or `to(..., "dBm")`
 through plain derived values (`statistic::decibels`, and `judged_decibels` of
 the page's expectation text, after #450 folded the two walks into one): a second
@@ -965,19 +997,28 @@ walk didn't follow, a literal beside a word, arithmetic of two values in dB, a
 reduction read through a derived value and a geometric statistic's arithmetic of
 its samples, and read a spread's members' ratio from their record's unit; the
 view typing a line through the checker (it would show what the checker typed,
-not what was run, and the view reads no schema); the checker's typing recorded
-by the run, as `typed_unit` is (the run's own values say what it computed, of a
-table's case and a dict's key at its condition, and the conformance test holds
-the two to one); a literal that says none making a word's value say none, every
-operand's ratio held to one (a gain less a fixed loss in dB would lose its
-word's ratio, though the loss changes no ratio that the margin stands for); the
-ratio in a unit of its own, as `dB(power)` (two units of dB would change what
-converts and what a limit takes, where this changes nothing that computes); a
-refusal of a word against what it converts or of a mix of words, as
-`amplitude_ratio(power_db(x))` (the proposal's "Not proposed" keeps the writer's
-word as the source and checks it against nothing; a mix composes in dB alike);
-and the ratio on a reduction's record, `ConditionReduction` (a group's
-measurement records its value's, which is the reduction's).
+not what was run, and the view reads no schema); two words that disagree saying
+nothing, as a literal does (a third word of one of them would then say its
+ratio, `(a * p) * r` a power's where `a * (p * r)` says neither); a table's read
+of its chosen case's ratio (the checker types one read of every case, and the
+two would disagree at a condition whose case says otherwise, a line's percentage
+then standing for a ratio that its other measurements aren't of); the run typing
+every case of a table at each condition (a case reads what its conditions alone
+sweep, which another condition lacks); a line's percentage of what its
+measurements say together, a measurement that says nothing leaving the others'
+(a table's case of a literal would let its line stand for a ratio that some of
+its values aren't of); a value's ratio in its equality (a limit of `q("0 dB")`
+at one condition and `amplitude_db(1)` at another would be no one figure); a
+literal that says none making a word's value say none, every operand's ratio
+held to one (a gain less a fixed loss in dB would lose its word's ratio, though
+the loss changes no ratio that the margin stands for); the ratio in a unit of
+its own, as `dB(power)` (two units of dB would change what converts and what a
+limit takes, where this changes nothing that computes); a refusal of a word
+against what it converts or of a mix of words, as `amplitude_ratio(power_db(x))`
+(the proposal's "Not proposed" keeps the writer's word as the source and checks
+it against nothing; a mix composes in dB alike); and the ratio on a reduction's
+record, `ConditionReduction` (a group's measurement records its value's, which
+is the reduction's).
 
 **A look's column is a second walk of a checked expression, over a plot's rows,
 `rows::evaluate_rows` beside `evaluate`, of the same `Checked` tree: the tree
@@ -3966,7 +4007,7 @@ reads alone or names, of a member of `each({...})` its entry's, once, for its
 samples (`statistic::line_statistic`); and the ratio that a margin in dB stands
 for, a power's or an amplitude's, from the run's record of the line's values ("A
 value in dB carries the ratio that its word says it is of, ..."), which a
-statistic in dB takes of its samples through this definition (`Typed::decibels`,
+statistic in dB takes of its samples through this definition (`Typed::ratio`,
 `of_samples`), each step keeping it. The runner's `arithmetic_tests.rs` holds
 the checker and the run to one answer: every operation that the language writes
 of a statistic of each kind, of linear samples, samples in dB and levels,
@@ -5143,23 +5184,24 @@ value ("A value in dB carries the ratio that its word says it is of, ..."): a
 power's of members that `power_db(...)` gives, through derived values and
 arithmetic of one word too, or of levels of a power, as `to(..., "dBm")` states
 them, and an amplitude's alike; where nothing says which, as of members of two
-words, the margin is written in dB alone and ranked as an amplitude's, as a
-margin in dB that nothing names is. A cell of any reduction across a collection
-says the members that set it, in the report's words (`Cell.reduced`), as a cell
-of `worst(...)` says its member. *Rejected:* a member that is no number recorded
-as `peak_to_peak` records it (the proposal holds every member that a ratio
-doesn't take to one rule, refused naming it, and a negative member, which `abs`
-mends, can't be recorded as one that fails, as its ratio passes every limit
-above it); the members' magnitudes taken unasked (`abs(...)` states that its
-writer means them, and a sign that a run gives is no spec's text); a quotient's
-unit reduced to a number (step 5's, which keeps a unit's text); a member over
-conditions named by its position among the group's (a point is what the author
-reads); the kinds' rules in the runner alone (a spec of a temperature in `degC`
-would simulate before it was refused); the name `spread_factor` ("spread" is
-`sigma`'s word, proposals/done/decibels_and_ratios.md, "Open questions"); every
-margin in dB of a spread written as an amplitude's percentage (a spread of
-powers 3 dB under its ceiling would read +41.3 %, where it is +99.5 %, and could
-rank another line tighter than it).
+words, which conflict, the margin is written in dB alone and ranked as an
+amplitude's, as a margin in dB that nothing names is. A cell of any reduction
+across a collection says the members that set it, in the report's words
+(`Cell.reduced`), as a cell of `worst(...)` says its member. *Rejected:* a
+member that is no number recorded as `peak_to_peak` records it (the proposal
+holds every member that a ratio doesn't take to one rule, refused naming it, and
+a negative member, which `abs` mends, can't be recorded as one that fails, as
+its ratio passes every limit above it); the members' magnitudes taken unasked
+(`abs(...)` states that its writer means them, and a sign that a run gives is no
+spec's text); a quotient's unit reduced to a number (step 5's, which keeps a
+unit's text); a member over conditions named by its position among the group's
+(a point is what the author reads); the kinds' rules in the runner alone (a spec
+of a temperature in `degC` would simulate before it was refused); the name
+`spread_factor` ("spread" is `sigma`'s word,
+proposals/done/decibels_and_ratios.md, "Open questions"); every margin in dB of
+a spread written as an amplitude's percentage (a spread of powers 3 dB under its
+ceiling would read +41.3 %, where it is +99.5 %, and could rank another line
+tighter than it).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
@@ -7916,33 +7958,33 @@ which the report gives none of, the ratio that it stands for less 1, by the
 decibels a decade of the ratio that the line states (`ratio_of`): of a level
 against a reference, alone or of a density, as `dBm` or `dBm/Hz`, its linear
 unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line in dB, the one
-that the run records of its values (`statistic::recorded_decibels`; "A value in
-dB carries the ratio that its word says it is of, ..."), 20 of `amplitude_db`
-and 10 of `power_db`, through derived values, arithmetic of one word, reductions
-over a collection and over the test's conditions, of a spread by ratio its
-members' ("A spread by ratio is `greatest_to_least_ratio(...)`, ...") and of a
-geometric statistic its samples', the report recording no relative margin of it;
-which the page writes beside other lines' percentages as "≈ +6.7%", the margin
-itself still in dB. A margin in plain dB that no conversion names, of a field
-that its type declares in dB, has no percentage, as dB doesn't say whether its
-ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20, among
-the others, by the decibels and ratios proposal's step 4. A line with neither
-ranks after those with one, the reports unchanged; a matrix of lines by
-conditions as the opening view was rejected, as it buries that verdict in cells
-that mean nothing until one knows each line's limit. A line whose limit differs
-between its conditions is drawn on its margin, the limit at 0; after layout the
-figures are written in the unit of the line before it, so that both stand on one
-scale; an expectation of a test left out by `unsimulated` displays as
-"unsimulated" with its `BUILD.bazel` reason in its detail and under "What the
-results rest on", while one missing from the report for another reason remains
-"not checked", neither passed nor failed. The block under test of every view is
-the circuit from the block's schematic alone, with its parameters in binary and
-its merged requirements, compiled to binary by binary_proto's compiler, so a
-limit that reads `layout()` or `process()` has no value of the view's own; the
-verification views take the checks' figures for it from their reports. A view
-adds no layout of its own: the schematic check reads none of the block's layout
-("A spec check before layout reads none of the block's layout, ..."), and
-neither does its page before layout alone,
+that the run records of every one of its values (`statistic::recorded_decibels`;
+"A value in dB carries the ratio that its word says it is of, ..."), 20 of
+`amplitude_db` and 10 of `power_db`, through derived values, arithmetic of one
+word, reductions over a collection and over the test's conditions, of a spread
+by ratio its members' ("A spread by ratio is `greatest_to_least_ratio(...)`,
+...") and of a geometric statistic its samples', the report recording no
+relative margin of it; which the page writes beside other lines' percentages as
+"≈ +6.7%", the margin itself still in dB. A margin in plain dB that no
+conversion names, of a field that its type declares in dB, has no percentage, as
+dB doesn't say whether its ratio is of amplitudes or of powers, and ranks as an
+amplitude's, by 20, among the others, by the decibels and ratios proposal's step
+4\. A line with neither ranks after those with one, the reports unchanged; a
+matrix of lines by conditions as the opening view was rejected, as it buries
+that verdict in cells that mean nothing until one knows each line's limit. A
+line whose limit differs between its conditions is drawn on its margin, the
+limit at 0; after layout the figures are written in the unit of the line before
+it, so that both stand on one scale; an expectation of a test left out by
+`unsimulated` displays as "unsimulated" with its `BUILD.bazel` reason in its
+detail and under "What the results rest on", while one missing from the report
+for another reason remains "not checked", neither passed nor failed. The block
+under test of every view is the circuit from the block's schematic alone, with
+its parameters in binary and its merged requirements, compiled to binary by
+binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
+value of the view's own; the verification views take the checks' figures for it
+from their reports. A view adds no layout of its own: the schematic check reads
+none of the block's layout ("A spec check before layout reads none of the
+block's layout, ..."), and neither does its page before layout alone,
 `name_<pdk>_prelayout_verification_view`, which holds no layout viewer's
 fragment, so that it builds where the layout doesn't draw, as
 `ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`

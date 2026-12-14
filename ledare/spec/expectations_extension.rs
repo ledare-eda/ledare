@@ -44,6 +44,7 @@ mod _expectations {
     use expectations::statistics;
     use expectations_rust_proto::ledare::Statistic;
     use pyo3::exceptions::PyZeroDivisionError;
+    use quantity::evaluator::Ratio;
     use quantity_rust_proto::ledare::Quantity;
 
     /// The one-sided confidence of every statistic's bounds.
@@ -288,7 +289,7 @@ mod _expectations {
     ) -> PyResult<Estimate> {
         Estimate::of(
             error,
-            statistics::geometric_mean(&quantities(&samples)?, None),
+            statistics::geometric_mean(&quantities(&samples)?, Ratio::Unsaid),
         )
     }
 
@@ -302,7 +303,7 @@ mod _expectations {
     ) -> PyResult<Estimate> {
         Estimate::of(
             error,
-            statistics::geometric_sigma(&quantities(&samples)?, None),
+            statistics::geometric_sigma(&quantities(&samples)?, Ratio::Unsaid),
         )
     }
 

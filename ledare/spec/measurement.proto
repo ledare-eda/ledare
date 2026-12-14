@@ -154,15 +154,16 @@ message Measurement {
   // test's conditions and a geometric statistic of its samples, and of a
   // level its unit's (decisions/specs.md, "A value in dB carries the ratio
   // that its word says it is of, ..."). The verification view writes a
-  // margin in dB as a percentage of that ratio, and ranks by it, reading no
-  // expression's text. Unset where nothing says: a value in dB written as a
-  // literal or of two words that disagree, a linear value, and a
+  // margin in dB as a percentage of that ratio, where every measurement of
+  // its line records the same one, and ranks by it, reading no expression's
+  // text. Of words that disagree, `CONFLICTING_RATIOS`. Unset where nothing
+  // says: a value in dB written as a literal, a linear value, and a
   // measurement that spec.py made.
   DecibelRatio decibels = 18;
 }
 
-// Which ratio a value in dB is of (quantity::evaluator, `Decibels`), which
-// no unit of dB says and the word that makes it does.
+// Which ratio a value in dB is of (quantity::evaluator, `Ratio`), which no
+// unit of dB says and the word that makes it does.
 enum DecibelRatio {
   // Nothing says which.
   DECIBEL_RATIO_UNSPECIFIED = 0;
@@ -172,6 +173,11 @@ enum DecibelRatio {
   // A ratio of powers, 10 dB a decade: of `power_db(...)`, or of a level
   // of a power, as `dBm`.
   POWER_RATIO = 2;
+  // Words that disagree, of an amplitude's and of a power's, as of
+  // `amplitude_db(a) * power_db(b)`, which nothing that composes it after
+  // resolves: kept apart from none, so that a record says what its typing
+  // said, and shown as none is, in dB alone.
+  CONFLICTING_RATIOS = 3;
 }
 
 // The group of a test's conditions that a measurement is of, and the

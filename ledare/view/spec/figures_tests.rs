@@ -14,7 +14,7 @@ use crate::figures::{along, thinned, thinned_with_open};
 use crate::testing::{Netlist, check, made_with};
 use crate::{html, proto};
 use measurement_rust_proto::ledare::{Limit, limit};
-use quantity::evaluator::Decibels;
+use quantity::evaluator::{Decibels, Ratio};
 
 /// The figure of response/gain's call at condition `i`: its gain in dB
 /// against frequency, the gain's field on its y axis.
@@ -156,18 +156,18 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
         );
         Box::leak(text.into_boxed_str())
     };
-    let limits = |at: f64| {
+    let limits = |at: &str| {
         format!(
             ",\"fl\":{{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[]]}}"
         )
     };
-    let page = |value: &str, decibels| {
+    let page = |value: &str, ratio| {
         let view = with_figures(
             spec(value),
             crate::testing::recorded_as(
                 check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]),
                 "gain",
-                Some(decibels),
+                ratio,
             ),
         );
         let line = view
@@ -184,20 +184,37 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
             line,
         )
     };
-    let (amplitude, line) = page("amplitude_db(gain.gain)", Decibels::Amplitude);
+    let (amplitude, line) = page("amplitude_db(gain.gain)", Ratio::Of(Decibels::Amplitude));
     assert_eq!(line.field_unit, "V/V");
+    assert_eq!(line.decibels, "amplitude");
     assert!(
         amplitude.contains("\"bf\":[\"gain\",\"gain\"]"),
         "{amplitude}"
     );
-    assert!(amplitude.contains(&limits(30.0)), "{amplitude}");
+    assert!(amplitude.contains(&limits("30")), "{amplitude}");
     // Held as a ratio of powers, as the run records it, 30 dB is a gain of
-    // 31.6, which the figure's dB of the gain in V/V draws at 60 dB.
-    let (power, _) = page("power_db(gain.gain)", Decibels::Power);
+    // 1000, which the figure's dB of the gain in V/V draws at 60 dB.
+    let (power, _) = page("power_db(gain.gain)", Ratio::Of(Decibels::Power));
     assert!(power.contains("\"bf\":[\"gain\",\"gain\"]"), "{power}");
-    assert!(power.contains(&limits(60.0)), "{power}");
+    assert!(power.contains(&limits("60")), "{power}");
+    // The bound follows the record, never the text: the text of an
+    // amplitude's conversion with a record of a power's ratio stands at
+    // 60 dB, the record's.
+    let (recorded, _) = page("amplitude_db(gain.gain)", Ratio::Of(Decibels::Power));
+    assert!(recorded.contains(&limits("60")), "{recorded}");
+    // Where no ratio is recorded, of words that disagree or of a report
+    // that spec.py made, the bound in dB stands at no place of the field's
+    // figure, and none is drawn.
+    for ratio in [Ratio::Conflict, Ratio::Unsaid] {
+        let (unsaid, line) = page("power_db(gain.gain)", ratio);
+        assert_eq!(line.decibels, "", "{ratio:?}");
+        assert!(unsaid.contains(&limits("null")), "{ratio:?}: {unsaid}");
+    }
     // Of any other expression of the field, none.
-    let (other, line) = page("amplitude_db(abs(gain.gain))", Decibels::Amplitude);
+    let (other, line) = page(
+        "amplitude_db(abs(gain.gain))",
+        Ratio::Of(Decibels::Amplitude),
+    );
     assert_eq!(line.field_unit, "");
     assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
 }

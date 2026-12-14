@@ -8,6 +8,7 @@
 
 use super::*;
 use bounds::arithmetic::Operand;
+use quantity::evaluator::Ratio;
 
 fn q(value: f64, unit: &str) -> Quantity {
     Quantity {
@@ -1104,7 +1105,7 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
     // Values in dB of rounding about 0 dB don't spread, and a power of 100
     // that would pass a 0.3 dB ceiling refuses them still.
     let rounding = of_samples(&[0.0, 1e-13, 0.0, 1e-13], "dB");
-    let flat = geometric_sigma(&rounding, None).unwrap();
+    let flat = geometric_sigma(&rounding, Ratio::Unsaid).unwrap();
     assert!(flat.0.unspread);
     for power in [1.0, 100.0, 1e6] {
         let raised = flat.raised(power).unwrap().0;
@@ -1114,7 +1115,7 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
     // Samples that spread, 1, 1.02 and 1.04 V, spread to any power, a
     // power of 1e-12 too, whose bounds stand within a rounding of 1.
     let volts = of_samples(&[1.0, 1.02, 1.04], "V");
-    let spread = geometric_sigma(&volts, None).unwrap();
+    let spread = geometric_sigma(&volts, Ratio::Unsaid).unwrap();
     assert!(!spread.0.unspread);
     for power in [1e-12, 1.0, 3.0] {
         let raised = spread.raised(power).unwrap().0;
@@ -1123,14 +1124,14 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
     // A factor of exactly 1, and the mean of samples equal to a rounding,
     // at any scale, don't spread.
     assert!(refused_unspread(
-        geometric_sigma(&of_samples(&[2.0, 2.0, 2.0], "A"), None)
+        geometric_sigma(&of_samples(&[2.0, 2.0, 2.0], "A"), Ratio::Unsaid)
             .unwrap()
             .0,
         q(1.05, "1")
     ));
     for size in [1e-12f64, 1.0, 1e6] {
         let next = f64::from_bits(size.to_bits() + 1);
-        let mean = geometric_mean(&of_samples(&[size, next, size], "A"), None)
+        let mean = geometric_mean(&of_samples(&[size, next, size], "A"), Ratio::Unsaid)
             .unwrap()
             .0;
         assert!(refused_unspread(mean, q(2.0 * size, "A")), "{size}");
@@ -1151,8 +1152,10 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
     ] {
         let dbm = q(-100.0, "dBm");
         let dbw = q(-130.0 + difference, "dBW");
-        let one = geometric_mean(&[dbm.clone(), dbw.clone()], None).unwrap().0;
-        let other = geometric_mean(&[dbw, dbm], None).unwrap().0;
+        let one = geometric_mean(&[dbm.clone(), dbw.clone()], Ratio::Unsaid)
+            .unwrap()
+            .0;
+        let other = geometric_mean(&[dbw, dbm], Ratio::Unsaid).unwrap().0;
         assert_eq!((one.unit.as_str(), other.unit.as_str()), ("dBm", "dBW"));
         assert_eq!(one.unspread, other.unspread, "{difference} dB");
         assert_eq!(one.unspread, flat, "{difference} dB");
@@ -1172,24 +1175,24 @@ fn a_nan_is_never_a_pass() {
         vec![q(-4000.0, "dBm"), q(-4030.0, "dBW")],
         vec![q(-4030.0, "dBW"), q(-4000.0, "dBm")],
     ] {
-        let mean = geometric_mean(&samples, None).unwrap().0;
+        let mean = geometric_mean(&samples, Ratio::Unsaid).unwrap().0;
         assert!(mean.unspread, "{samples:?}");
         assert!(refused_unspread(mean, q(0.0, "dBm")), "{samples:?}");
-        let spread = geometric_sigma(&samples, None).unwrap().0;
+        let spread = geometric_sigma(&samples, Ratio::Unsaid).unwrap().0;
         assert!(spread.unspread, "{samples:?}");
         assert!(refused_unspread(spread, q(0.3, "dB")), "{samples:?}");
     }
     // Levels that do spread, far below their reference, spread.
     let apart = [q(-4000.0, "dBm"), q(-4001.0, "dBm")];
-    assert!(!geometric_sigma(&apart, None).unwrap().0.unspread);
+    assert!(!geometric_sigma(&apart, Ratio::Unsaid).unwrap().0.unspread);
     // Figures past the doubles' range: no deviation, no mean.
     for samples in [
         of_samples(&[1e308, -1e308], "dB"),
         of_samples(&[1e308, 1e308, 1e308], "dB"),
     ] {
         for found in [
-            geometric_mean(&samples, None),
-            geometric_sigma(&samples, None),
+            geometric_mean(&samples, Ratio::Unsaid),
+            geometric_sigma(&samples, Ratio::Unsaid),
         ] {
             let why = match found {
                 Err(why) => why.to_string(),
@@ -1220,7 +1223,7 @@ fn a_nan_is_never_a_pass() {
 #[test]
 fn a_factor_is_raised_in_its_logarithms() {
     use crate::statistics::geometric_sigma;
-    let wide = geometric_sigma(&of_samples(&[1e-300, 1e300], "V"), None).unwrap();
+    let wide = geometric_sigma(&of_samples(&[1e-300, 1e300], "V"), Ratio::Unsaid).unwrap();
     assert_eq!(wide.0.upper, f64::INFINITY);
     let small = wide.raised(0.01).unwrap().0;
     assert!(small.upper.is_finite() && small.upper > 4.5e67 && small.upper < 4.6e67);

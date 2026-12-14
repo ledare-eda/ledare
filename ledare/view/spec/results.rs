@@ -37,10 +37,18 @@ use crate::fill::{Filler, Of, significant};
 use crate::proto;
 
 /// Whether two measurements are one record of the report: equal where each,
-/// encoded again, gives the same bytes. That tells +0 from -0 and takes two
-/// NaN of the same bits for equal, where `==` on their doubles does neither.
+/// encoded again, gives the same bytes, whatever ratio each says that its
+/// value is of, which is said of a value, never part of it
+/// (`Measurement.decibels`; decisions/specs.md, "A value in dB carries the
+/// ratio that its word says it is of, ..."). That tells +0 from -0 and takes
+/// two NaN of the same bits for equal, where `==` on their doubles does
+/// neither.
 fn same_record(a: &Measurement, b: &Measurement) -> bool {
-    a.encode_to_vec() == b.encode_to_vec()
+    let unsaid = |m: &Measurement| Measurement {
+        decibels: Default::default(),
+        ..m.clone()
+    };
+    unsaid(a).encode_to_vec() == unsaid(b).encode_to_vec()
 }
 
 /// What a check gives the view: its reports' shards, binary `SpecReport`s,
@@ -1117,7 +1125,14 @@ pub(crate) fn ratio_of(unit: &str, recorded: Option<Decibels>) -> MarginRatio {
 fn decibels_word(unit: &str, recorded: Option<Decibels>) -> String {
     let said = match quantity::evaluator::level_decibels(unit) {
         Some(_) => None,
-        None => quantity::evaluator::decibels_of(unit, recorded),
+        None => quantity::evaluator::decibels_of(
+            unit,
+            recorded.map_or(
+                quantity::evaluator::Ratio::Unsaid,
+                quantity::evaluator::Ratio::Of,
+            ),
+        )
+        .decibels(),
     };
     match said {
         Some(Decibels::Amplitude) => "amplitude",

@@ -132,7 +132,8 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   operating_point requests kept their bytes.
 # - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when `Measurement` gained
 #   the ratio that a value in dB is of (`Measurement.decibels`,
-#   `DecibelRatio`), for the same reason. The manifest and the planned
+#   `DecibelRatio`, with its value of words that disagree,
+#   `CONFLICTING_RATIOS`), for the same reason. The manifest and the planned
 #   operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
@@ -141,7 +142,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "0c07d08a5ef4c279bc34d27b44815c850a784c1250e3ea7f0a5af7ec1165269d"
+    "8bf066b695144613a4b114b97a09e335984027385165a4dc0dcaa767ceec159a"
 )
 
 

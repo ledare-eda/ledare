@@ -31,7 +31,7 @@ use bounds::arithmetic::{self, Axis, Fault, Gives, Operand, Step, Typed, Undefin
 use buffa::EnumValue;
 use expectations_rust_proto::ledare::Statistic;
 use measurement_rust_proto::ledare::{DecibelRatio, SampleAxis};
-use quantity::evaluator::Decibels;
+use quantity::evaluator::{Decibels, Ratio};
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::order::python_min;
@@ -114,22 +114,25 @@ pub fn recorded_axis(axis: Axis) -> EnumValue<SampleAxis> {
 }
 
 /// The ratio that a value in dB is of, as a statistic or a measurement
-/// records it (`Statistic.decibels`, `Measurement.decibels`); none of one
-/// that records none, or none that this crate knows.
-pub fn ratio_of(recorded: &EnumValue<DecibelRatio>) -> Option<Decibels> {
+/// records it (`Statistic.decibels`, `Measurement.decibels`): of words that
+/// disagree a conflict; unsaid of one that records none, or none that this
+/// crate knows.
+pub fn ratio_of(recorded: &EnumValue<DecibelRatio>) -> Ratio {
     match recorded.as_known() {
-        Some(DecibelRatio::AMPLITUDE_RATIO) => Some(Decibels::Amplitude),
-        Some(DecibelRatio::POWER_RATIO) => Some(Decibels::Power),
-        Some(DecibelRatio::DECIBEL_RATIO_UNSPECIFIED) | None => None,
+        Some(DecibelRatio::AMPLITUDE_RATIO) => Ratio::Of(Decibels::Amplitude),
+        Some(DecibelRatio::POWER_RATIO) => Ratio::Of(Decibels::Power),
+        Some(DecibelRatio::CONFLICTING_RATIOS) => Ratio::Conflict,
+        Some(DecibelRatio::DECIBEL_RATIO_UNSPECIFIED) | None => Ratio::Unsaid,
     }
 }
 
-/// `decibels` as a statistic and a measurement record it.
-pub fn recorded_ratio(decibels: Option<Decibels>) -> EnumValue<DecibelRatio> {
-    EnumValue::from(match decibels {
-        Some(Decibels::Amplitude) => DecibelRatio::AMPLITUDE_RATIO,
-        Some(Decibels::Power) => DecibelRatio::POWER_RATIO,
-        None => DecibelRatio::DECIBEL_RATIO_UNSPECIFIED,
+/// `ratio` as a statistic and a measurement record it.
+pub fn recorded_ratio(ratio: Ratio) -> EnumValue<DecibelRatio> {
+    EnumValue::from(match ratio {
+        Ratio::Of(Decibels::Amplitude) => DecibelRatio::AMPLITUDE_RATIO,
+        Ratio::Of(Decibels::Power) => DecibelRatio::POWER_RATIO,
+        Ratio::Conflict => DecibelRatio::CONFLICTING_RATIOS,
+        Ratio::Unsaid => DecibelRatio::DECIBEL_RATIO_UNSPECIFIED,
     })
 }
 
@@ -178,7 +181,7 @@ impl Estimate {
     }
 
     /// Of a statistic in dB or a level, the ratio that it is of (`ratio_of`).
-    pub fn decibels(&self) -> Option<Decibels> {
+    pub fn ratio(&self) -> Ratio {
         ratio_of(&self.0.decibels)
     }
 
@@ -190,7 +193,7 @@ impl Estimate {
             unit: self.0.unit.clone(),
             difference: self.0.difference,
             axis: self.axis(),
-            decibels: self.decibels(),
+            ratio: self.ratio(),
         }
     }
 
@@ -261,7 +264,7 @@ impl Estimate {
             geometric: typed.operand.geometric(),
             difference: typed.difference,
             axis: self.carried(gives),
-            decibels: recorded_ratio(typed.decibels),
+            decibels: recorded_ratio(typed.ratio),
             ..self.0.clone()
         }))
     }

@@ -1082,7 +1082,10 @@ pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
 /// `100 (V/V)/Hz` or `100 1/Hz` on a gain density in `(W/W)/Hz` at 20
 /// dB/Hz, as one of `100 (W/W)/Hz` does; of a line in dB that converts the
 /// field to dB, of the ratio that the run records of its values
-/// (`Line.decibels`, `line_decibels`), as `field_figure` places it.
+/// (`Line.decibels`, `line_decibels`), as `field_figure` places it, and
+/// none where no ratio is recorded, as of a report that spec.py made, as
+/// its bound in dB stands at no one place of the field's figure
+/// (`converts_to_decibels`).
 pub(crate) fn field_limits(
     line: &proto::Line,
     unit: &str,
@@ -1102,6 +1105,7 @@ pub(crate) fn field_limits(
     if !line.cells.iter().any(|c| placed(c).is_some()) {
         return None;
     }
+    let converts = converts_to_decibels(line);
     let bound = |b: Option<f64>, axis: &str| match decibels {
         Some(decibels) => field_figure(
             converted(b?, &line.unit, "dB")?,
@@ -1109,6 +1113,7 @@ pub(crate) fn field_limits(
             &line.field_unit,
             axis,
         ),
+        None if converts => None,
         None => {
             let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
             match converted(shown, unit, &line.field_unit) {
@@ -1341,6 +1346,16 @@ fn collection_field<'a>(
         }
     }
     (!segments.is_empty()).then(|| (measure, segments.join(".")))
+}
+
+/// Whether `line` holds in dB a field that its type gives in a linear unit,
+/// which it converts to dB, as `amplitude_db(m.f)` does: its bound stands
+/// on the field's figure at the ratio that the conversion names, and
+/// nowhere without one (`field_limits`).
+fn converts_to_decibels(line: &proto::Line) -> bool {
+    quantity::unspecified_ratio_level(&line.unit) == Ok(true)
+        && quantity::compound_logarithmic(&line.unit) == Ok(false)
+        && quantity::kind(&line.field_unit) == Ok("linear")
 }
 
 /// The ratio that the values in dB of `line` are of, as the run records it

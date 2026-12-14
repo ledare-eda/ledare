@@ -56,8 +56,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bounds::arithmetic::{self, Axis, Operand};
 use quantity::evaluator::{
-    Binary, Checked, Decibels, Node, Said, Value, agreed, check as check_units, decibels_of,
-    evaluate,
+    Binary, Checked, Node, Ratio, Said, Value, agreed, check as check_units, decibels_of, evaluate,
 };
 use quantity_from_python::Location;
 
@@ -337,10 +336,28 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
 /// "A label is recorded in one unit, ...").
 pub type TypedLimits = BTreeMap<(String, usize), String>;
 
-/// As [`check`], with the unit that it types each expectation's limit in
-/// (`TypedLimits`), of its first typing, at the first written unit of each
-/// axis.
-pub fn check_typed(bench: &Bench, spec: &Spec, schema: &Schema) -> (Vec<Diagnostic>, TypedLimits) {
+/// The ratio that the checker types a read of each of a spec's tables and
+/// dicts by key as, by its name: what its cases or its entries say together
+/// (`quantity::evaluator::agreed`), as a read of one is typed once whatever
+/// case a condition or entry a key chooses. The run gives each read of one
+/// this ratio, as it records each label in the unit that the checker types
+/// its limit in, so that the two say one ratio at every condition
+/// (decisions/specs.md, "A value in dB carries the ratio that its word says
+/// it is of, ...").
+pub type TypedRatios = BTreeMap<String, Ratio>;
+
+/// What the checker types of a spec that its run takes: the unit of each
+/// expectation's limit (`TypedLimits`) and the ratio of each read of a table
+/// or a dict by key (`TypedRatios`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TypedSpec {
+    pub limits: TypedLimits,
+    pub ratios: TypedRatios,
+}
+
+/// As [`check`], with what its run takes of its typing (`TypedSpec`), of its
+/// first typing, at the first written unit of each axis.
+pub fn check_typed(bench: &Bench, spec: &Spec, schema: &Schema) -> (Vec<Diagnostic>, TypedSpec) {
     let (diagnostics, typed, _) = check_all(bench, spec, schema);
     (diagnostics, typed)
 }
@@ -366,13 +383,13 @@ pub fn check_derived(
     (diagnostics, derived)
 }
 
-/// [`check`]'s diagnostics, with the units of its limits (`TypedLimits`)
+/// [`check`]'s diagnostics, with what its run takes of it (`TypedSpec`)
 /// and its derived values (`TypedDerived`) of its first typing.
 fn check_all(
     bench: &Bench,
     spec: &Spec,
     schema: &Schema,
-) -> (Vec<Diagnostic>, TypedLimits, TypedDerived) {
+) -> (Vec<Diagnostic>, TypedSpec, TypedDerived) {
     let (mut diagnostics, axes, tables, keyed, (typed, derived)) =
         checked_at(bench, spec, schema, Choice::default());
     // The places that a diagnostic stands at, of the first typing and then
@@ -658,7 +675,7 @@ fn checked_at(
     BTreeMap<String, Swept>,
     Vec<TableUnits>,
     Vec<KeyedUnits>,
-    (TypedLimits, TypedDerived),
+    (TypedSpec, TypedDerived),
 ) {
     let mut checker = Checker {
         diagnostics: structure::bench(bench),
@@ -686,7 +703,10 @@ fn checked_at(
     let axes = std::mem::take(&mut checker.axes);
     let tables = std::mem::take(&mut checker.tables);
     let keyed = std::mem::take(&mut checker.keyed);
-    let typed = std::mem::take(&mut checker.typed);
+    let typed = TypedSpec {
+        limits: std::mem::take(&mut checker.typed),
+        ratios: std::mem::take(&mut checker.ratios),
+    };
     let derived = std::mem::take(&mut checker.derived);
     (checker.sorted(), axes, tables, keyed, (typed, derived))
 }
@@ -950,8 +970,8 @@ struct DerivedFacts {
     /// Of a statistic, where its figures stand on its samples' axis.
     axis: Axis,
     /// Of a value in dB or a level, the ratio that it is of, as the
-    /// quantity crate's typing says (`Checked::decibels`).
-    decibels: Option<Decibels>,
+    /// quantity crate's typing says (`Checked::ratio`).
+    ratio: Ratio,
     fixed: bool,
     samples: Option<String>,
 }
@@ -1014,7 +1034,7 @@ enum Kind {
         tables: Vec<TableRead>,
         /// Of a value in dB, the ratio that it is of, of a table what its
         /// cases agree on.
-        decibels: Option<Decibels>,
+        ratio: Ratio,
     },
     /// A dict by key: its entries' unit, the first's, all of one
     /// dimension, the word that a spec's expectations alone read that they
@@ -1027,7 +1047,7 @@ enum Kind {
         axes: Vec<AxisUse>,
         tables: Vec<TableRead>,
         /// Of values in dB, the ratio that its entries agree on.
-        decibels: Option<Decibels>,
+        ratio: Ratio,
     },
     /// A product of conditions.
     Conditions,
@@ -1074,7 +1094,7 @@ struct Named {
     axis: Axis,
     /// Of a value in dB or a level, the ratio that it is of, which a check
     /// of what reads it is given (`Said`).
-    decibels: Option<Decibels>,
+    ratio: Ratio,
     process: Option<&'static str>,
     constant: Option<Value>,
     axes: Vec<AxisUse>,
@@ -1108,7 +1128,7 @@ impl Named {
             operand: number_or_quantity(number),
             difference: false,
             axis: Axis::Off,
-            decibels: None,
+            ratio: Ratio::Unsaid,
             process: None,
             constant: None,
             axes: Vec::new(),
@@ -1143,7 +1163,7 @@ struct TypedExpression {
     difference: bool,
     axis: Axis,
     /// Of a value in dB or a level, the ratio that it is of.
-    decibels: Option<Decibels>,
+    ratio: Ratio,
     constant: bool,
     fixed: bool,
     /// Where it reads each statistic of Monte Carlo samples, by its path,
@@ -1178,7 +1198,7 @@ struct Valued {
     /// Of a statistic, where its figures stand on its samples' axis.
     axis: Axis,
     /// Of a value in dB or a level, the ratio that it is of.
-    decibels: Option<Decibels>,
+    ratio: Ratio,
     fixed: bool,
     /// The statistic called directly in the expression, if any (used to
     /// refuse a collection reduction wrapping a statistic in one expression).
@@ -1228,6 +1248,9 @@ struct Checker<'s> {
     /// The unit that it types each expectation's limit in, its first
     /// bound's, by its test's name and its position there (`TypedLimits`).
     typed: TypedLimits,
+    /// The ratio that it types a read of each of the spec's tables and
+    /// dicts by key as (`TypedRatios`).
+    ratios: TypedRatios,
     /// What it types each test's derived values as (`TypedDerived`).
     derived: TypedDerived,
     /// Each file's formulas, as far as they are typed.
@@ -1390,6 +1413,7 @@ impl<'s> Checker<'s> {
             schema,
             diagnostics: Vec::new(),
             typed: TypedLimits::new(),
+            ratios: TypedRatios::new(),
             derived: TypedDerived::new(),
             formulas: BTreeMap::new(),
             axes: BTreeMap::new(),
@@ -1508,7 +1532,7 @@ impl Checker<'_> {
         }
         let mut units = BTreeMap::new();
         // The ratio that each name in dB is of, which its check is given.
-        let mut decibels: BTreeMap<Vec<String>, Decibels> = BTreeMap::new();
+        let mut ratios: BTreeMap<Vec<String>, Ratio> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut statistic_places = BTreeMap::new();
         // What each name that reads a statistic of Monte Carlo samples is to
@@ -1540,7 +1564,7 @@ impl Checker<'_> {
                                     unit: named.unit.clone(),
                                     difference: named.difference,
                                     axis: named.axis,
-                                    decibels: named.decibels,
+                                    ratio: named.ratio,
                                 },
                                 exact: named.fixed,
                             },
@@ -1562,9 +1586,7 @@ impl Checker<'_> {
                         }
                         None => constant = false,
                     }
-                    if let Some(said) = named.decibels {
-                        decibels.insert(path.to_vec(), said);
-                    }
+                    ratios.insert(path.to_vec(), named.ratio);
                     units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
@@ -1603,7 +1625,7 @@ impl Checker<'_> {
         // written or named alike.
         let said = Said {
             units: &units,
-            decibels: &decibels,
+            ratios: &ratios,
         };
         if resolved {
             let trees = std::iter::once(&converted.tree)
@@ -1652,7 +1674,7 @@ impl Checker<'_> {
                             unit: checked.unit().to_string(),
                             difference: false,
                             axis: Axis::Off,
-                            decibels: checked.decibels(),
+                            ratio: checked.ratio(),
                         },
                         exact: expression_exact(&converted.tree, &named_fixed),
                     };
@@ -1681,7 +1703,7 @@ impl Checker<'_> {
                 operand: found.typed.operand,
                 difference: found.typed.difference,
                 axis: found.typed.axis,
-                decibels: found.typed.decibels,
+                ratio: found.typed.ratio,
                 constant,
                 fixed: found.exact,
                 statistic_places,
@@ -1728,7 +1750,7 @@ impl Checker<'_> {
             operand: typed.operand,
             difference: typed.difference,
             axis: typed.axis,
-            decibels: typed.decibels,
+            ratio: typed.ratio,
             fixed: typed.fixed,
             statistic: typed.statistics.first().copied(),
         })
@@ -2308,13 +2330,13 @@ impl Checker<'_> {
                 process,
                 axes,
                 tables,
-                decibels,
+                ratio,
             } => Ok(Named {
                 unit: unit.clone(),
                 operand: Operand::Quantity,
                 difference: false,
                 axis: Axis::Off,
-                decibels: *decibels,
+                ratio: *ratio,
                 process: *process,
                 constant: None,
                 axes: axes.clone(),
@@ -2339,13 +2361,13 @@ impl Checker<'_> {
                 axes,
                 fixed,
                 tables,
-                decibels,
+                ratio,
             } => Ok(Named {
                 unit: unit.clone(),
                 operand: number_or_quantity(*number),
                 difference: false,
                 axis: Axis::Off,
-                decibels: *decibels,
+                ratio: *ratio,
                 process: *process,
                 constant: constant.clone(),
                 axes: axes.clone(),
@@ -2585,7 +2607,7 @@ impl Checker<'_> {
                             operand: facts.operand,
                             difference: facts.difference,
                             axis: facts.axis,
-                            decibels: facts.decibels,
+                            ratio: facts.ratio,
                             process: None,
                             constant: None,
                             axes: Vec::new(),
@@ -2918,7 +2940,7 @@ impl Checker<'_> {
         let measures = test.measures;
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
-        let mut decibels: BTreeMap<Vec<String>, Decibels> = BTreeMap::new();
+        let mut ratios: BTreeMap<Vec<String>, Ratio> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut population: Option<&str> = None;
@@ -3009,9 +3031,7 @@ impl Checker<'_> {
                     if named.number() {
                         numbers.insert(path.to_vec());
                     }
-                    if let Some(said) = named.decibels {
-                        decibels.insert(path.to_vec(), said);
-                    }
+                    ratios.insert(path.to_vec(), named.ratio);
                     units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
@@ -3041,7 +3061,7 @@ impl Checker<'_> {
         }
         let said = Said {
             units: &units,
-            decibels: &decibels,
+            ratios: &ratios,
         };
         let checked = match check_units(&read.argument, &said) {
             Ok(checked) => checked,
@@ -3100,7 +3120,7 @@ impl Checker<'_> {
                 Some(samples) => (samples.unit, samples.unit_of),
                 None => (unit, arithmetic::UnitOf::Own),
             };
-            return match arithmetic::of_samples(statistic.name, &stated, checked.decibels()) {
+            return match arithmetic::of_samples(statistic.name, &stated, checked.ratio()) {
                 Ok(gives) => Some(Found {
                     exact: gives
                         .unit_of
@@ -3119,7 +3139,7 @@ impl Checker<'_> {
                 unit,
                 difference: false,
                 axis: Axis::Off,
-                decibels: None,
+                ratio: Ratio::Unsaid,
             },
             exact: false,
         };
@@ -3174,7 +3194,7 @@ impl Checker<'_> {
                             fixed: typed.fixed,
                             number: typed.operand == Operand::Number,
                             unit: typed.unit,
-                            decibels: typed.decibels,
+                            ratio: typed.ratio,
                             process: typed.process,
                             // A constant's value, which an integer
                             // parameter that reads it is held to here, as
@@ -3198,14 +3218,37 @@ impl Checker<'_> {
                     }
                     Kind::Conditions
                 }
-                Some(formula::Value::Table(table)) => self.table(file, index, &bound.name, table),
-                Some(formula::Value::Keyed(keyed)) => self.keyed(file, index, &bound.name, keyed),
+                // The ratio of a read of a spec's table or dict by key, as
+                // the run takes it (`TypedRatios`).
+                Some(formula::Value::Table(table)) => {
+                    let kind = self.table(file, index, &bound.name, table);
+                    self.ratio_of(file, &bound.name, &kind);
+                    kind
+                }
+                Some(formula::Value::Keyed(keyed)) => {
+                    let kind = self.keyed(file, index, &bound.name, keyed);
+                    self.ratio_of(file, &bound.name, &kind);
+                    kind
+                }
                 Some(formula::Value::Axes(_)) => Kind::Axes,
                 None => Kind::Unknown,
             };
             if let Some(facts) = self.formulas.get_mut(&file) {
                 facts.kinds.push(kind);
             }
+        }
+    }
+
+    /// That a read of `name`, a table or a dict by key of `file` typed as
+    /// `kind`, is of its kind's ratio, which the run takes of a spec's
+    /// (`TypedRatios`).
+    fn ratio_of(&mut self, file: File, name: &str, kind: &Kind) {
+        let ratio = match kind {
+            Kind::Value { ratio, .. } | Kind::Keyed { ratio, .. } => *ratio,
+            _ => return,
+        };
+        if file == File::Spec {
+            self.ratios.insert(name.to_string(), ratio);
         }
     }
 
@@ -3254,7 +3297,7 @@ impl Checker<'_> {
                 continue;
             }
             process = process.or(checked.process);
-            said.push(checked.decibels);
+            said.push(checked.ratio);
             let unit = checked.unit.clone();
             // Against each entry before it, not the first alone; a fault of
             // its dimension before one of its kind, which says less.
@@ -3315,7 +3358,7 @@ impl Checker<'_> {
                 .collect(),
         });
         Kind::Keyed {
-            decibels: decibels_of(&unit, agreed(said)),
+            ratio: decibels_of(&unit, agreed(said)),
             unit,
             process,
             axes,
@@ -3418,7 +3461,7 @@ impl Checker<'_> {
             let case_fixed = checked.fixed;
             let number = checked.operand == Operand::Number;
             process = process.or(checked.process);
-            said.push(checked.decibels);
+            said.push(checked.ratio);
             // Against each case before it, not the first alone; a fault of
             // what the value is, then of its dimension, before one of its
             // kind, which says less.
@@ -3507,7 +3550,7 @@ impl Checker<'_> {
             guards: Vec::new(),
         });
         Kind::Value {
-            decibels: decibels_of(&unit, agreed(said)),
+            ratio: decibels_of(&unit, agreed(said)),
             unit,
             number,
             process,
@@ -5208,7 +5251,7 @@ impl Checker<'_> {
                     });
                 match reduced {
                     Some((valued, unit, samples)) => DerivedKind::Typed(DerivedFacts {
-                        decibels: decibels_of(&unit, valued.decibels),
+                        ratio: decibels_of(&unit, valued.ratio),
                         unit,
                         operand: valued.reduced(),
                         difference: false,
@@ -5228,7 +5271,7 @@ impl Checker<'_> {
                     });
                 match typed {
                     Some((valued, unit)) => DerivedKind::Typed(DerivedFacts {
-                        decibels: decibels_of(&unit, valued.decibels),
+                        ratio: decibels_of(&unit, valued.ratio),
                         unit,
                         operand: valued.reduced(),
                         difference: false,
@@ -5245,7 +5288,7 @@ impl Checker<'_> {
                         operand: valued.operand,
                         difference: valued.difference,
                         axis: valued.axis,
-                        decibels: valued.decibels,
+                        ratio: valued.ratio,
                         fixed: valued.fixed,
                         samples: None,
                     }),
@@ -5296,7 +5339,7 @@ impl Checker<'_> {
                             unit: facts.unit.clone(),
                             difference: facts.difference,
                             axis: facts.axis,
-                            decibels: facts.decibels,
+                            ratio: facts.ratio,
                         },
                         exact: facts.fixed,
                     },

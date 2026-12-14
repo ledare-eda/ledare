@@ -664,6 +664,7 @@ pyo3_module(
         ":expectations_rust",
         ":expectations_rust_proto",
         "//ledare:build_decode_rust",
+        "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],

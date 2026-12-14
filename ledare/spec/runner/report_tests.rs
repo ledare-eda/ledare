@@ -3504,10 +3504,10 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
     // Each as the core records it, and of the ratio that the run records of
     // a statistic in dB, its samples', an amplitude's of `amplitude_db`.
     let at_most = |label: &str, estimate: Estimate, limit: Quantity| Measurement {
-        decibels: expectations::estimates::recorded_ratio(estimate.decibels()),
+        decibels: expectations::estimates::recorded_ratio(estimate.ratio()),
         ..recorded_at_most(label, Given::Statistic(estimate.0), limit)
     };
-    let amplitude = Some(quantity::evaluator::Decibels::Amplitude);
+    let amplitude = quantity::evaluator::Ratio::Of(quantity::evaluator::Decibels::Amplitude);
     let found = sampled_test(
         r#"at_most(geometric_sigma(amplitude_db(gains.gain)) ** 3, q("0.3 dB"), label = "gain_3sigma"),
            at_most(geometric_sigma(gains.gain) ** 3, 1.5, label = "factor"),
@@ -3528,12 +3528,15 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         ),
         at_most(
             "factor",
-            geometric_sigma(&gain, None).unwrap().raised(3.0).unwrap(),
+            geometric_sigma(&gain, quantity::evaluator::Ratio::Unsaid)
+                .unwrap()
+                .raised(3.0)
+                .unwrap(),
             q(1.5, "1"),
         ),
         at_most(
             "centre",
-            geometric_mean(&gain, None).unwrap(),
+            geometric_mean(&gain, quantity::evaluator::Ratio::Unsaid).unwrap(),
             q(6.0, "V/V"),
         ),
         at_most(
@@ -3551,7 +3554,9 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
     // The worked example: three sigma of the gain's spread, in dB, its
     // bound three times the spread's, which fails 0.3 dB.
     let example = &found.measurements[0];
-    let spread = geometric_sigma(&decibels, None).unwrap().0;
+    let spread = geometric_sigma(&decibels, quantity::evaluator::Ratio::Unsaid)
+        .unwrap()
+        .0;
     assert_eq!(example.unit, "dB");
     assert_eq!(example.value, spread.upper * 3.0);
     assert!(!example.passed && example.no_relative_margin);
@@ -3569,7 +3574,9 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         .map(|v| q(20.0 * v.value.expect("a value").log10(), "dBV"))
         .collect();
     let level = &found.measurements[4];
-    let mean_level = geometric_mean(&tails, None).unwrap().0;
+    let mean_level = geometric_mean(&tails, quantity::evaluator::Ratio::Unsaid)
+        .unwrap()
+        .0;
     assert_eq!(level.unit, "V");
     assert_eq!(
         level.value,
@@ -8542,7 +8549,7 @@ fn typed_report(
 }
 
 /// As `typed_report`, of a spec that binds `formulas` at its top.
-fn typed_report_of(
+pub(crate) fn typed_report_of(
     formulas: &str,
     tests: &str,
     requirements: &[(&str, f64, &str)],

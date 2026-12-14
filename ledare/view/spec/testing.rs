@@ -506,14 +506,14 @@ pub(crate) fn sampled_spread(
 }
 
 /// `check` with each measurement of `label`, and its summary's worst, of
-/// the ratio `decibels`, as the run records the value of the expression
+/// the ratio `ratio`, as the run records the value of the expression
 /// that gives it (`Measurement.decibels`).
 pub(crate) fn recorded_as(
     mut check: crate::results::Check,
     label: &str,
-    decibels: Option<quantity::evaluator::Decibels>,
+    ratio: quantity::evaluator::Ratio,
 ) -> crate::results::Check {
-    let recorded = expectations::estimates::recorded_ratio(decibels);
+    let recorded = expectations::estimates::recorded_ratio(ratio);
     for report in &mut check.reports {
         for measurement in report.measurements.iter_mut().filter(|m| m.label == label) {
             measurement.decibels = recorded;
@@ -533,8 +533,9 @@ pub(crate) fn recorded_as(
 /// spec's `amplitude_db(gain.gain)`.
 pub(crate) fn check(netlist: Netlist, module: &str, values: [f64; 3]) -> crate::results::Check {
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport, TestError};
-    let amplitude =
-        expectations::estimates::recorded_ratio(Some(quantity::evaluator::Decibels::Amplitude));
+    let amplitude = expectations::estimates::recorded_ratio(quantity::evaluator::Ratio::Of(
+        quantity::evaluator::Decibels::Amplitude,
+    ));
     let measurements: Vec<_> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0)]
         .into_iter()
         .zip(values)

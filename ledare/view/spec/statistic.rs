@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 
 use bounds::arithmetic::Axis;
 use measurement_rust_proto::ledare::{Measurement, SampleAxis};
-use quantity::evaluator::{Decibels, Expr, Node, agreed};
+use quantity::evaluator::{Decibels, Expr, Node, Ratio};
 use quantity_from_python::Location;
 use spec_format::model::{Derived, Expectation, Expression, Test};
 use spec_format::{Population, Read};
@@ -184,18 +184,23 @@ pub(crate) fn recorded_axis<'m>(
 
 /// The ratio that the values in dB of a line of `measurements` are of, as
 /// the run records it of each (`Measurement.decibels`), from its typing of
-/// the expression that gave it: the one that those which record one agree
-/// on, as every measurement of a line is of one expression; none where none
-/// records one, as of a literal in dB, of two words that disagree, or of a
-/// report that spec.py made, and where two disagree.
+/// the expression that gave it: the one that every measurement records,
+/// at its conditions and at its groups alike, which the page writes a
+/// margin as; none where any records another or none, as of a literal in
+/// dB, of words that disagree (`CONFLICTING_RATIOS`), of a report that
+/// spec.py made, and of a line that records none, so that no line's
+/// percentage stands for a ratio that one of its measurements isn't of.
 pub(crate) fn recorded_decibels<'m>(
     measurements: impl IntoIterator<Item = &'m Measurement>,
 ) -> Option<Decibels> {
-    agreed(
-        measurements
-            .into_iter()
-            .map(|measurement| expectations::estimates::ratio_of(&measurement.decibels)),
-    )
+    let mut said = measurements
+        .into_iter()
+        .map(|measurement| expectations::estimates::ratio_of(&measurement.decibels));
+    let first = said.next()?;
+    match first {
+        Ratio::Of(decibels) if said.all(|other| other == first) => Some(decibels),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

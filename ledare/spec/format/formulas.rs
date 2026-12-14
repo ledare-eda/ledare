@@ -43,7 +43,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Expr, Node, Value, check, evaluate};
+use quantity::evaluator::{Expr, Node, Ratio, Value, check, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::At;
@@ -151,6 +151,11 @@ struct Entry {
     /// The literal that it is bound to, itself or through the formula that
     /// it names alone: a number or a quantity, as its file writes it.
     literal: Option<Expr<Location>>,
+    /// Of a table or a dict by key, the ratio that a checker types a read
+    /// of it as, what its cases or entries say together, which each read
+    /// takes whatever case or entry it reads (`with_ratios`); none of one
+    /// that no checker typed, whose read says its own case's or entry's.
+    ratio: Option<Ratio>,
 }
 
 enum Held {
@@ -319,6 +324,7 @@ impl Formulas {
                 place: (*formula.place).clone(),
                 held,
                 literal,
+                ratio: None,
             });
         }
         (found, faults)
@@ -364,6 +370,22 @@ impl Formulas {
             }
             Some((None, message)) => Err(format!("{file}: {message}")),
         }
+    }
+
+    /// These formulas with the ratio that a checker types a read of each
+    /// of their tables and dicts by key as, `ratios`, by its name, which
+    /// each read of one then says, whatever case a condition or entry a key
+    /// chooses, as the checker says it once of all of them
+    /// (`check::TypedRatios`; decisions/specs.md, "A value in dB carries the
+    /// ratio that its word says it is of, ...").
+    #[must_use]
+    pub fn with_ratios(mut self, ratios: &BTreeMap<String, Ratio>) -> Formulas {
+        for entry in &mut self.entries {
+            if matches!(entry.held, Held::Table { .. } | Held::Keyed { .. }) {
+                entry.ratio = ratios.get(&entry.name).copied();
+            }
+        }
+        self
     }
 
     /// The formulas' names, in their order.
@@ -774,7 +796,7 @@ impl<'f> Values<'f> {
                     ));
                 };
                 match cases.iter().find(|(case, _)| *case == chosen) {
-                    Some((_, Some(tree))) => tree,
+                    Some((_, Some(tree))) => return self.typed(at, self.value_of(at, tree, named)),
                     Some((_, None)) => {
                         return Err(placed(
                             file,
@@ -871,7 +893,18 @@ impl<'f> Values<'f> {
                 return Some(Err(why));
             }
         }
-        Some(self.value_of(at, tree, named))
+        Some(self.typed(at, self.value_of(at, tree, named)))
+    }
+
+    /// `found`, the value of the formula of index `at`, a table's case or a
+    /// dict's entry, of the ratio that a checker typed a read of it as,
+    /// where one did (`Formulas::with_ratios`); else its own.
+    fn typed(&self, at: usize, found: Found) -> Found {
+        let ratio = self.formulas.entries[at].ratio;
+        found.map(|(value, number)| match ratio {
+            Some(ratio) => (Value { ratio, ..value }, number),
+            None => (value, number),
+        })
     }
 
     /// The value of `tree`, an expression of the formula of index `at`,

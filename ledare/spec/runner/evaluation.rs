@@ -44,7 +44,7 @@ use measurement_rust_proto::ledare::{
     Group, Measurement, NamedQuantity, ReductionKind,
 };
 use quantity::evaluator::{
-    Decibels, Expr, Node, Value, agreed, check, decibels_of, evaluate, evaluate_allowing_nonfinite,
+    Expr, Node, Ratio, Value, agreed, check, decibels_of, evaluate, evaluate_allowing_nonfinite,
     is_level_of_zero,
 };
 use quantity_from_python::Location;
@@ -55,7 +55,7 @@ use spec_format::model::{
     AxisNames, Derived, Expectation, Expression, Place, Test, Tolerance, expectation, measure,
 };
 use spec_format::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf, spread_refusal};
-use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, TypedLimits, Values};
+use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, TypedSpec, Values};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
@@ -77,13 +77,13 @@ pub enum Figure {
 
 impl Figure {
     /// Of a value in dB or a level, the ratio that it is of, as the
-    /// expression that gave it says (`Value::decibels`, `Estimate::decibels`);
-    /// none of a number.
-    pub fn decibels(&self) -> Option<Decibels> {
+    /// expression that gave it says (`Value::ratio`, `Estimate::ratio`);
+    /// unsaid of a number.
+    pub fn ratio(&self) -> Ratio {
         match self {
-            Figure::Number(_) => None,
-            Figure::Quantity(value) => value.decibels,
-            Figure::Estimate(estimate) => estimate.decibels(),
+            Figure::Number(_) => Ratio::Unsaid,
+            Figure::Quantity(value) => value.ratio,
+            Figure::Estimate(estimate) => estimate.ratio(),
         }
     }
 
@@ -107,21 +107,26 @@ pub struct Recorded {
 
 /// What a spec's tests read beside their measures' extractions: the spec's
 /// file, as an error names it, its formulas, the block's messages and what
-/// its Python wrote of it; and the unit that the checker types each
-/// expectation's limit in, which its measurements record
+/// its Python wrote of it; and what the checker types of the spec (`typed`):
+/// the unit of each expectation's limit, which its measurements record
 /// (`Measurement.typed_unit`; decisions/specs.md, "A label is recorded in
-/// one unit, ..."), none of a spec that no checker typed (`UNTYPED`).
+/// one unit, ..."), and the ratio of a read of each table and dict by key,
+/// which its formulas hold (`Formulas::with_ratios`); none of a spec that
+/// no checker typed (`UNTYPED`).
 pub struct Evaluation<'a> {
     pub spec_file: &'a str,
     pub formulas: &'a Formulas,
     pub messages: &'a Messages,
     pub block: &'a BlockUnderTest,
     pub extracted: &'a Extracted,
-    pub typed: &'a TypedLimits,
+    pub typed: &'a TypedSpec,
 }
 
-/// The typed units of a spec that no checker typed.
-pub static UNTYPED: TypedLimits = BTreeMap::new();
+/// What a checker types of a spec that no checker typed: nothing.
+pub static UNTYPED: TypedSpec = TypedSpec {
+    limits: BTreeMap::new(),
+    ratios: BTreeMap::new(),
+};
 
 /// A quantity of `value`, as a measurement's figure crosses to the
 /// expectation core.
@@ -699,13 +704,14 @@ impl Reading<'_> {
         }
         let at = |why: String| self.at(stated, &why);
         // The ratio that its value in dB is of, which its measurement
-        // records: of every figure across a collection, what they agree on.
-        let decibels;
+        // records: of every figure across a collection, what they say
+        // together, a conflict of figures whose words disagree.
+        let ratio;
         let (expectation, collection_reduction) = if stated.every {
             // Every figure across the collection, one expectation of the
             // one nearest failing, as spec.py's `every` held them.
             let (keys, values, said) = self.crossed(stated)?;
-            decibels = agreed(said);
+            ratio = agreed(said);
             let holds = self.holds(stated)?;
             let every = Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?;
             let expectation = several::expectation(&stated.label, Several::Every(every), holds)
@@ -737,7 +743,7 @@ impl Reading<'_> {
             } else {
                 (self.figure(&stated.value)?, None)
             };
-            decibels = figure.decibels();
+            ratio = figure.ratio();
             let given = given(figure);
             let holds = self.holds(stated)?;
             let expectation =
@@ -771,7 +777,7 @@ impl Reading<'_> {
                 if let Some(typed) = self.typed_unit(stated) {
                     measurement.typed_unit = typed.clone();
                 }
-                measurement.decibels = recorded_ratio(decibels);
+                measurement.decibels = recorded_ratio(ratio);
                 vec![measurement]
             })
             .map_err(|error| at(error.to_string()).into())
@@ -787,6 +793,7 @@ impl Reading<'_> {
             .position(|found| std::ptr::eq(found, stated))?;
         self.evaluation
             .typed
+            .limits
             .get(&(self.test.name.clone(), position))
     }
 
@@ -876,7 +883,7 @@ impl Reading<'_> {
     fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
         // Each key's ratio of its value in dB, which its measurement records.
-        let (keys, values, decibels) = if stated.entries.is_empty() {
+        let (keys, values, ratios) = if stated.entries.is_empty() {
             let (keys, values, said) = self.crossed(stated)?;
             (keys, values.into_iter().map(Several::One).collect(), said)
         } else {
@@ -894,7 +901,7 @@ impl Reading<'_> {
                     case.keyed.borrow_mut().push((entry.name.clone(), read));
                 }
                 let figure = figure?;
-                said.push(figure.decibels());
+                said.push(figure.ratio());
                 let given = given(figure);
                 keys.push(entry.name.clone());
                 values.push(Several::One(Offered::Given(given)));
@@ -950,13 +957,13 @@ impl Reading<'_> {
         // that raises kept, as spec.py's `_all_recorded` appended each before
         // it recorded the next.
         let mut recorded = Vec::new();
-        for (made, decibels) in made.iter().zip(decibels) {
+        for (made, ratio) in made.iter().zip(ratios) {
             match made.record() {
                 Ok(mut measurement) => {
                     if let Some(typed) = self.typed_unit(stated) {
                         measurement.typed_unit = typed.clone();
                     }
-                    measurement.decibels = recorded_ratio(decibels);
+                    measurement.decibels = recorded_ratio(ratio);
                     recorded.push(measurement);
                 }
                 Err(error) => {
@@ -982,9 +989,9 @@ impl Reading<'_> {
     fn crossed(
         &self,
         stated: &Expectation,
-    ) -> Result<(Vec<String>, Vec<Offered>, Vec<Option<Decibels>>), String> {
+    ) -> Result<(Vec<String>, Vec<Offered>, Vec<Ratio>), String> {
         let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
-        let said = figures.iter().map(Figure::decibels).collect();
+        let said = figures.iter().map(Figure::ratio).collect();
         Ok((
             keys,
             figures
@@ -2024,10 +2031,10 @@ impl Reading<'_> {
                     read.marker
                 )));
             }
-            said.push(value.decibels);
+            said.push(value.ratio);
             figures.push(quantity(&value));
         }
-        let decibels = agreed(said);
+        let ratio = agreed(said);
         // What the samples' units refuse, a kind that the statistic takes
         // none of (`bounds::statistic_unit`) or no unit to read them in
         // (`bounds::arithmetic::samples_unit`), the core says as it reads
@@ -2036,10 +2043,10 @@ impl Reading<'_> {
         match *name {
             "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
-            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures, decibels)
+            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures, ratio)
                 .map(Figure::Estimate)
                 .map_err(refused),
-            bounds::GEOMETRIC_MEAN => geometric_mean(&figures, decibels)
+            bounds::GEOMETRIC_MEAN => geometric_mean(&figures, ratio)
                 .map(Figure::Estimate)
                 .map_err(refused),
             "threshold_sensitivity" | "current_factor_sensitivity" => {
@@ -2477,12 +2484,13 @@ fn reduced_over(
 
 /// A reduction's value, `reduced` in `unit`, of its members, `figures`,
 /// over a collection or over the test's conditions: in dB, of the ratio
-/// that its members agree on, so that the greatest gain in dB, or their
-/// spread by ratio, is of the ratio that each is of, a level's its unit's
+/// that its members say together (`agreed`), so that the greatest gain in
+/// dB, or their spread by ratio, is of the ratio that each is of, a
+/// conflict of members whose words disagree, and a level's its unit's
 /// (`decibels_of`).
 fn reduced_value(reduced: f64, unit: &str, figures: &[Figure]) -> Value {
     Value {
-        decibels: decibels_of(unit, agreed(figures.iter().map(Figure::decibels))),
+        ratio: decibels_of(unit, agreed(figures.iter().map(Figure::ratio))),
         ..Value::new(reduced, unit)
     }
 }

@@ -26,7 +26,7 @@ use result_rust_proto::ledare::sim::Record;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_format::axes::{self, TestAxes};
 use spec_format::model::{Expectation, Spec, Test};
-use spec_format::{Formulas, TypedLimits};
+use spec_format::{Formulas, TypedSpec};
 use spec_report_rust_proto::ledare::{
     CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
 };
@@ -60,10 +60,11 @@ pub struct Check<'a> {
     /// after layout, as its plan did (`plan::Check::defers_layout`).
     pub defers_layout: bool,
     pub shard: Shard,
-    /// The unit that the checker types each expectation's limit in, which
-    /// its measurements record, none of a spec that no checker typed
-    /// (`evaluation::UNTYPED`).
-    pub typed: &'a TypedLimits,
+    /// What the checker types of the spec that the run takes: the unit of
+    /// each expectation's limit, which its measurements record, and the
+    /// ratio of a read of each table and dict by key; none of a spec that no
+    /// checker typed (`evaluation::UNTYPED`).
+    pub typed: &'a TypedSpec,
 }
 
 /// Which of a check's shards a report is: the `index`th of `count`, from 0.
@@ -258,7 +259,8 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         .and_then(|stem| stem.to_str())
         .ok_or_else(|| format!("{} names no spec's class", check.spec_file))?;
     // The spec's formulas, each formula of conditions expanded once.
-    let formulas = Formulas::of(&check.spec.formulas, check.spec_file)?;
+    let formulas =
+        Formulas::of(&check.spec.formulas, check.spec_file)?.with_ratios(&check.typed.ratios);
     let extracted = is_extracted(block);
     let mut planned: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
     let mut test_cases = Vec::new();
