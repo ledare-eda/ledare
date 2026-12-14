@@ -8222,6 +8222,25 @@ toolbox/signoff/hot_carriers/hot_carriers_report.rs, which reads the tool's
   current through it, so that the test holds the device to a block's own floor,
   as to its own fraction, from the report alone (`as_taken`); a block's figure,
   as its listing, reaches the test and the sign-off table, never the action.
+  When all activity channel periods are stored (`Values::Stored`, as in every
+  sign-off report action), `device_findings` scans sessions in
+  `readings.channels` order, streaming all least-length devices in batch-major
+  order (`Period::stream_channels_prefix`, preserving device-order error
+  precedence) so each 8 MiB record batch is read sequentially once, forward and
+  reverse frontiers are updated together in one pass via a tie-preserving
+  incremental Pareto accumulator (`Frontier`, with adaptive compaction so
+  amortized cost stays `O(N log N)` even on large non-dominated frontiers), and
+  each session's mapped Arrow file is released from `Plots` (`Plots::release`)
+  whenever the immediately following period does not reference the same file,
+  keeping strictly at most one session file mapped at a time rather than holding
+  multiple sessions' maps resident across a device-outer loop. Mixed held/stored
+  channel dicts fall back to per-device evaluation. *Rejected:* reordering
+  periods by session file (would alter chronological tie-breaking when
+  non-adjacent conditions share a stored file); retaining mappings until a
+  file's last occurrence (keeps every interleaved file mapped simultaneously
+  under non-contiguous reuse); keeping every session mapped until report exit
+  (drives RSS to multiple gigabytes on wide blocks such as `sar_logic` while
+  striding across all session files per device).
 - A guideline on both PDKs (`GUIDELINE_CHECKS` in ledare/listing.bzl), so a
   block lists a shortfall in its exceptions file (`guideline_decline`),
   `M3: V_DS` with `at_most`, its ratio and two of its tolerances rounded up to a

@@ -20,7 +20,7 @@
 //! readings action would have written (`Period::cycled`, which the
 //! readings' resolver writes in a `Stored`'s place).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -335,6 +335,7 @@ pub struct Plots {
     pool: Vec<PathBuf>,
     channels: Vec<PathBuf>,
     opened: RefCell<HashMap<PathBuf, Rc<Opened>>>,
+    peak_opened: Cell<usize>,
 }
 
 impl Plots {
@@ -344,6 +345,7 @@ impl Plots {
             pool: Vec::new(),
             channels: Vec::new(),
             opened: RefCell::new(HashMap::new()),
+            peak_opened: Cell::new(0),
         }
     }
 
@@ -365,6 +367,7 @@ impl Plots {
             pool: paths(pool),
             channels: paths(channels),
             opened: RefCell::new(HashMap::new()),
+            peak_opened: Cell::new(0),
         }
     }
 
@@ -428,7 +431,12 @@ impl Plots {
             plot,
             partitions: RefCell::new(HashMap::new()),
         });
-        self.opened.borrow_mut().insert(path, opened.clone());
+        let mut opened_map = self.opened.borrow_mut();
+        opened_map.insert(path, opened.clone());
+        let len = opened_map.len();
+        if len > self.peak_opened.get() {
+            self.peak_opened.set(len);
+        }
         Ok(opened)
     }
 
@@ -526,6 +534,30 @@ impl Plots {
             partition,
         })
     }
+
+    /// Drops any cached open mapping for the plot named by `stored` in `pool`.
+    /// Any live [`Period`] still holds its own reference until dropped; a later
+    /// call to [`Plots::period`] re-opens the plot if needed.
+    pub fn release(&self, pool: Pool, stored: &Stored) {
+        if !component(&stored.session) || !component(&stored.plot) {
+            return;
+        }
+        let Ok(directory) = self.directory(pool, stored) else {
+            return;
+        };
+        let path = directory.join(&stored.session).join(&stored.plot);
+        self.opened.borrow_mut().remove(&path);
+    }
+
+    /// Number of plot mappings currently retained in this cache.
+    pub fn opened_count(&self) -> usize {
+        self.opened.borrow().len()
+    }
+
+    /// Peak number of plot mappings retained simultaneously in this cache.
+    pub fn peak_opened(&self) -> usize {
+        self.peak_opened.get()
+    }
 }
 
 /// A ValueError of `words`: of a period whose plot the check can't read,
@@ -601,6 +633,42 @@ pub struct Period<'s> {
     partition: Partition,
 }
 
+/// A terminal's validated column indices and first point on a [`Period`].
+#[derive(Clone, Copy, Debug)]
+struct ValidatedTerminal {
+    column: usize,
+    signed: Option<(usize, usize)>,
+    first: f64,
+}
+
+/// A channel's current samples for one batch: either a direct slice from the
+/// map, or `(magnitude, drain, source)` slices whose sample `k` is
+/// `channel_current(drain[k], source[k], magnitude[k])`.
+#[derive(Clone, Copy, Debug)]
+pub enum ChannelCurrent<'a> {
+    Direct(&'a [f64]),
+    Signed {
+        magnitude: &'a [f64],
+        drain: &'a [f64],
+        source: &'a [f64],
+    },
+}
+
+impl ChannelCurrent<'_> {
+    /// Sample `k` of this channel's current.
+    #[inline]
+    pub fn at(&self, k: usize) -> f64 {
+        match self {
+            ChannelCurrent::Direct(values) => values[k],
+            ChannelCurrent::Signed {
+                magnitude,
+                drain,
+                source,
+            } => channel_current(drain[k], source[k], magnitude[k]),
+        }
+    }
+}
+
 /// A terminal's columns, borrowed from the map from the period's row: its
 /// column, or a channel's current's three, which its values are computed
 /// of.
@@ -632,12 +700,9 @@ impl Period<'_> {
             .map_err(|error| refused(format!("a period's column doesn't read: {}", error.0)))
     }
 
-    /// `terminal`'s columns from its row, held to the readings first: each
-    /// column that its recipe names one of the plot's, and its value at the
-    /// period's start, interpolated of the plot as the readings action
-    /// interpolated it (`first_point`), its first point, the same bits or
-    /// both NaN (`same_first_point`).
-    fn columns(&self, terminal: &StoredTerminal) -> Result<Columns, Raised> {
+    /// Validates `terminal`'s column indices and its interpolated first point
+    /// against the plot without slicing every batch.
+    fn validate_terminal(&self, terminal: &StoredTerminal) -> Result<ValidatedTerminal, Raised> {
         let plot = &self.opened.plot;
         let magnitude = named_column(self.stored, plot, terminal.column)?;
         let signed = match terminal.signed.as_option() {
@@ -648,7 +713,7 @@ impl Period<'_> {
             )),
         };
         // The recipe's columns at the rows that the first point is
-        // interpolated of, each batch that holds them decoded once.
+        // interpolated of, each batch that holds them read directly.
         let read = interpolated_rows(self.partition.rows);
         let columns: Vec<usize> = std::iter::once(magnitude)
             .chain(
@@ -684,14 +749,195 @@ impl Period<'_> {
                 ),
             ));
         }
-        Ok(match signed {
-            None => Columns::One(self.column(magnitude)?),
+        Ok(ValidatedTerminal {
+            column: magnitude,
+            signed,
+            first: terminal.first,
+        })
+    }
+
+    /// `terminal`'s columns from its row, held to the readings first: each
+    /// column that its recipe names one of the plot's, and its value at the
+    /// period's start, interpolated of the plot as the readings action
+    /// interpolated it (`first_point`), its first point, the same bits or
+    /// both NaN (`same_first_point`).
+    fn columns(&self, terminal: &StoredTerminal) -> Result<Columns, Raised> {
+        let validated = self.validate_terminal(terminal)?;
+        Ok(match validated.signed {
+            None => Columns::One(self.column(validated.column)?),
             Some((drain, source)) => Columns::Signed {
-                magnitude: self.column(magnitude)?,
+                magnitude: self.column(validated.column)?,
                 drain: self.column(drain)?,
                 source: self.column(source)?,
             },
         })
+    }
+
+    /// Streams `(current, drain, source)` channel triples for `channels` in
+    /// batch-major order: validates every terminal against the plot and its
+    /// first point up front, emits the start point for each channel, and then
+    /// for each record batch from the period's row slices `time` once and
+    /// streams every channel's batch slices directly from the map without
+    /// allocating per-batch current buffers.
+    pub fn stream_channels<E: From<Raised>>(
+        &self,
+        channels: &[(&StoredTerminal, &StoredTerminal, &StoredTerminal)],
+        each: impl FnMut(usize, &[f64], ChannelCurrent<'_>, &[f64], &[f64]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if let Some((_, err)) = self.stream_channels_prefix(channels, each)? {
+            return Err(err.into());
+        }
+        Ok(())
+    }
+
+    /// Like [`Period::stream_channels`], but if channel `bad_idx` fails
+    /// terminal validation, streams all strictly earlier valid channels
+    /// `0..bad_idx` through the period first and then returns
+    /// `Ok(Some((bad_idx, err)))`. This allows session-first callers to
+    /// preserve exact device-order error precedence across periods.
+    pub fn stream_channels_prefix<E: From<Raised>>(
+        &self,
+        channels: &[(&StoredTerminal, &StoredTerminal, &StoredTerminal)],
+        mut each: impl FnMut(usize, &[f64], ChannelCurrent<'_>, &[f64], &[f64]) -> Result<(), E>,
+    ) -> Result<Option<(usize, Raised)>, E> {
+        let mut validated = Vec::with_capacity(channels.len());
+        let mut first_invalid: Option<(usize, Raised)> = None;
+        for (idx, &(current, drain, source)) in channels.iter().enumerate() {
+            let cur = match self.validate_terminal(current) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            let d = match self.validate_terminal(drain) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            let s = match self.validate_terminal(source) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            validated.push((cur, d, s));
+        }
+        if validated.is_empty() {
+            return Ok(first_invalid);
+        }
+        let start = [self.stored.start];
+        for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
+            let cur_first = [cur.first];
+            let drain_first = [drain.first];
+            let source_first = [source.first];
+            each(
+                idx,
+                &start,
+                ChannelCurrent::Direct(&cur_first),
+                &drain_first,
+                &source_first,
+            )?;
+        }
+        let plot = &self.opened.plot;
+        let unread =
+            |error: ReadError| refused(format!("a period's column doesn't read: {}", error.0));
+        let (first_batch, first_skip) = plot.first_batch_from(self.row).map_err(unread)?;
+        let batch_count = plot.batch_count();
+        let mut drain_buf = Vec::new();
+        let mut source_buf = Vec::new();
+        for batch in first_batch..batch_count {
+            let skip = if batch == first_batch { first_skip } else { 0 };
+            let times = plot.batch_column(self.time, batch, skip).map_err(unread)?;
+            let time_slice: &[f64] = &times;
+            for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
+                let d_buf = plot
+                    .batch_column(drain.column, batch, skip)
+                    .map_err(unread)?;
+                let s_buf = plot
+                    .batch_column(source.column, batch, skip)
+                    .map_err(unread)?;
+                let d_slice: &[f64] = match drain.signed {
+                    None => &d_buf,
+                    Some((dd, ds)) => {
+                        let dd_buf = plot.batch_column(dd, batch, skip).map_err(unread)?;
+                        let ds_buf = plot.batch_column(ds, batch, skip).map_err(unread)?;
+                        drain_buf.clear();
+                        drain_buf.extend(
+                            dd_buf
+                                .iter()
+                                .zip(ds_buf.iter())
+                                .zip(d_buf.iter())
+                                .map(|((d, s), i)| channel_current(*d, *s, *i)),
+                        );
+                        &drain_buf
+                    }
+                };
+                let s_slice: &[f64] = match source.signed {
+                    None => &s_buf,
+                    Some((sd, ss)) => {
+                        let sd_buf = plot.batch_column(sd, batch, skip).map_err(unread)?;
+                        let ss_buf = plot.batch_column(ss, batch, skip).map_err(unread)?;
+                        source_buf.clear();
+                        source_buf.extend(
+                            sd_buf
+                                .iter()
+                                .zip(ss_buf.iter())
+                                .zip(s_buf.iter())
+                                .map(|((d, s), i)| channel_current(*d, *s, *i)),
+                        );
+                        &source_buf
+                    }
+                };
+                let c_buf = plot.batch_column(cur.column, batch, skip).map_err(unread)?;
+                match cur.signed {
+                    None => each(
+                        idx,
+                        time_slice,
+                        ChannelCurrent::Direct(&c_buf),
+                        d_slice,
+                        s_slice,
+                    )?,
+                    Some((cd, cs))
+                        if cd == drain.column
+                            && cs == source.column
+                            && drain.signed.is_none()
+                            && source.signed.is_none() =>
+                    {
+                        each(
+                            idx,
+                            time_slice,
+                            ChannelCurrent::Signed {
+                                magnitude: &c_buf,
+                                drain: d_slice,
+                                source: s_slice,
+                            },
+                            d_slice,
+                            s_slice,
+                        )?;
+                    }
+                    Some((cd, cs)) => {
+                        let cd_buf = plot.batch_column(cd, batch, skip).map_err(unread)?;
+                        let cs_buf = plot.batch_column(cs, batch, skip).map_err(unread)?;
+                        each(
+                            idx,
+                            time_slice,
+                            ChannelCurrent::Signed {
+                                magnitude: &c_buf,
+                                drain: &cd_buf,
+                                source: &cs_buf,
+                            },
+                            d_slice,
+                            s_slice,
+                        )?;
+                    }
+                }
+            }
+        }
+        Ok(first_invalid)
     }
 
     /// Its times and the series of `terminals`, in turn: first its start
@@ -786,11 +1032,33 @@ impl Period<'_> {
                     "a period has no terminal {terminal} of device {device}"
                 ))
             })?;
+        let validated = self.validate_terminal(found)?;
+        let plot = &self.opened.plot;
+        let unread =
+            |error: ReadError| refused(format!("a period's column doesn't read: {}", error.0));
+        let (first_batch, first_skip) = plot.first_batch_from(self.row).map_err(unread)?;
+        let batch_count = plot.batch_count();
         let mut values = Vec::with_capacity(self.points());
-        self.batches::<Raised>(&[found], |_, series| {
-            values.extend_from_slice(series[0]);
-            Ok(())
-        })?;
+        values.push(validated.first);
+        for batch in first_batch..batch_count {
+            let skip = if batch == first_batch { first_skip } else { 0 };
+            let mag = plot
+                .batch_column(validated.column, batch, skip)
+                .map_err(unread)?;
+            match validated.signed {
+                None => values.extend_from_slice(&mag),
+                Some((drain, source)) => {
+                    let d = plot.batch_column(drain, batch, skip).map_err(unread)?;
+                    let s = plot.batch_column(source, batch, skip).map_err(unread)?;
+                    values.extend(
+                        d.iter()
+                            .zip(s.iter())
+                            .zip(mag.iter())
+                            .map(|((d, s), i)| channel_current(*d, *s, *i)),
+                    );
+                }
+            }
+        }
         Ok(values)
     }
 

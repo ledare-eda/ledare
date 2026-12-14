@@ -790,3 +790,164 @@ fn a_first_point_that_isnt_a_number_agrees_with_any_nan() {
     let _ = std::fs::remove_dir_all(&directory);
     let _ = std::fs::remove_dir_all(&numbers);
 }
+
+#[test]
+fn release_drops_cached_mapping_and_stream_channels_matches_batches() {
+    let directory = scratch("stream_channels");
+    let rows = 600usize;
+    let width = 4096usize;
+    let mut names = vec!["time".to_string()];
+    names.extend((1..width).map(|c| format!("v(n{c})")));
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    written(
+        &directory,
+        "s",
+        "0_0.arrow",
+        &name_refs,
+        rows,
+        |c, r| match c {
+            0 => r as f64,
+            1 => (r as f64) * 1e-6,
+            2 => {
+                if r.is_multiple_of(2) {
+                    1.8
+                } else {
+                    0.0
+                }
+            }
+            3 => {
+                if r.is_multiple_of(2) {
+                    0.0
+                } else {
+                    1.8
+                }
+            }
+            4 => {
+                if r.is_multiple_of(3) {
+                    1.2
+                } else {
+                    -0.4
+                }
+            }
+            5 => 0.1,
+            _ => 0.0,
+        },
+    );
+    let found = bound(
+        &directory,
+        stored(
+            300,
+            299.5,
+            vec![
+                // Shared drain/source signed channel (columns 2, 3)
+                terminal(
+                    "id_shared",
+                    1,
+                    Some((2, 3)),
+                    channel_current(0.9, 0.9, 299.5e-6),
+                ),
+                terminal("d", 2, None, 0.9),
+                terminal("s", 3, None, 0.9),
+                // Separate drain/source signed channel (columns 4, 5)
+                terminal(
+                    "id_other",
+                    1,
+                    Some((4, 5)),
+                    channel_current(0.4, 0.1, 299.5e-6),
+                ),
+                // Direct (unsigned) current channel
+                terminal("id_direct", 1, None, 299.5e-6),
+            ],
+        ),
+    );
+    // Compute exact first points via `first_point` at 299.5 (between rows 299 and 300).
+    let mut found = found;
+    let interp_rows = super::Rows {
+        row: 300,
+        after: 300,
+        points: rows,
+    };
+    let interp = |value: &dyn Fn(usize) -> f64| -> f64 {
+        super::first_point::<()>(interp_rows, 299.5, |r| Ok(r as f64), |r| Ok(value(r)))
+            .expect("first_point")
+    };
+    let val = |col: usize, r: usize| match col {
+        1 => (r as f64) * 1e-6,
+        2 => {
+            if r.is_multiple_of(2) {
+                1.8
+            } else {
+                0.0
+            }
+        }
+        3 => {
+            if r.is_multiple_of(2) {
+                0.0
+            } else {
+                1.8
+            }
+        }
+        4 => {
+            if r.is_multiple_of(3) {
+                1.2
+            } else {
+                -0.4
+            }
+        }
+        5 => 0.1,
+        _ => 0.0,
+    };
+    found.devices[0].terminals[0].first =
+        interp(&|r| channel_current(val(2, r), val(3, r), val(1, r)));
+    found.devices[0].terminals[1].first = interp(&|r| val(2, r));
+    found.devices[0].terminals[2].first = interp(&|r| val(3, r));
+    found.devices[0].terminals[3].first =
+        interp(&|r| channel_current(val(4, r), val(5, r), val(1, r)));
+    found.devices[0].terminals[4].first = interp(&|r| val(1, r));
+
+    let opened = plots(&directory);
+    {
+        let period = opened.period(Pool::Pool, &found).expect("period");
+        let t = &found.devices[0].terminals;
+        let triples = [
+            (&t[0], &t[1], &t[2]),
+            (&t[3], &t[1], &t[2]),
+            (&t[4], &t[1], &t[2]),
+        ];
+        let mut streamed_times = vec![Vec::new(); 3];
+        let mut streamed_cur = vec![Vec::new(); 3];
+        let mut streamed_d = vec![Vec::new(); 3];
+        let mut streamed_s = vec![Vec::new(); 3];
+        period
+            .stream_channels::<crate::Raised>(&triples, |idx, times, cur, d, s| {
+                streamed_times[idx].extend_from_slice(times);
+                for k in 0..times.len() {
+                    streamed_cur[idx].push(cur.at(k));
+                }
+                streamed_d[idx].extend_from_slice(d);
+                streamed_s[idx].extend_from_slice(s);
+                Ok(())
+            })
+            .expect("stream_channels");
+        let want_times = period.times().expect("times");
+        let want_d = period.series(0, 1).expect("d");
+        let want_s = period.series(0, 2).expect("s");
+        for (idx, term_i) in [0usize, 3, 4].into_iter().enumerate() {
+            let want_c = period.series(0, term_i).expect("c");
+            assert_eq!(bits(&streamed_times[idx]), bits(&want_times));
+            assert_eq!(bits(&streamed_cur[idx]), bits(&want_c));
+            assert_eq!(bits(&streamed_d[idx]), bits(&want_d));
+            assert_eq!(bits(&streamed_s[idx]), bits(&want_s));
+        }
+    }
+    assert_eq!(opened.opened.borrow().len(), 1);
+    opened.release(Pool::Pool, &found);
+    assert_eq!(opened.opened.borrow().len(), 0);
+    // Releasing an invalid or absent entry is a no-op, and re-opening works.
+    let mut bad = found.clone();
+    bad.session = "../nope".to_string();
+    opened.release(Pool::Pool, &bad);
+    let reopened = opened.period(Pool::Pool, &found).expect("reopened");
+    assert_eq!(reopened.points(), 301);
+    let _ = std::fs::remove_dir_all(&directory);
+}
