@@ -184,7 +184,8 @@ that leaves no device varying deals none, as `only = []` does.
 After layout, the same paths name the same devices. An extracted module's paths
 are checked against the schematic that it carries (`Annotated.schematic`), and
 its units say which of its cards vary. A mask may not split a pool, the PDK
-passives or diodes of one key whose cards extraction doesn't tell apart
+passives or diodes of one key, whose cards mismatch dealing gives to its devices
+in path order rather than by their places
 ([Compiler boundary contract](#compiler-boundary-contract), item 6).
 
 ### Seeds and the baseline
@@ -342,10 +343,10 @@ Step 1 holds every compiler caller, not only a look's pool, to one contract in
    - `without` that excludes every device of a varying cell succeeds with 0
      draws, as `none = true` does.
 6. **Whole passive pools after extraction:** `places::units` deals a pool of
-   several passives' cards to its devices in path order, which says nothing of
-   which card is whose, so a mask that took some of a pool's devices and left
-   others would vary cards that aren't theirs. Every Ledare extracted block's
-   `Annotated` carries `pools`
+   several passives' cards to its devices in path order. It doesn't read the
+   places that `Pool.placed` gives a terminal's reading, so a mask that took
+   some of a pool's devices and left others would vary cards that aren't theirs.
+   Every Ledare extracted block's `Annotated` carries `pools`
    ([compile.proto](../../ledare/sim/compile/compile.proto)'s `Pool`, built by
    `places::pools`): each key's schematic devices by their paths in the block
    and its cards, of every PDK resistor, capacitor and diode, whatever its cell.
@@ -357,9 +358,10 @@ Step 1 holds every compiler caller, not only a look's pool, to one contract in
      alike, though splitting it would change no draw: a rule of pools taken
      whole is simpler to state than one that depends on cells.
    - A direct compiler caller may supply `Body::Cards` and `Units` without
-     `pools`. The compiler then can't detect a pool split. Every Ledare
-     extracted block carries them, so a look's pool always gets the full
-     contract.
+     `Annotated.schematic` or `pools`. Without the schematic, the compiler
+     checks that module's paths against `Units` alone; without pools, it can't
+     detect a pool split. Every Ledare extracted block carries both, so a look's
+     pool always gets the full contract.
    - A pool of one device, as the charge pump's `C1` on `vbp`/`vss` and `C2` on
      `vbn`/`vss`, is unaffected before and after layout.
    - Devices of one key under different instances are one pool: a decoupling
@@ -416,7 +418,11 @@ A sample's session is its PDK's chunk of seeds that holds it, whichever samples
 a query keeps ([looks.md](../looks.md#a-query-of-the-looks-own)), and the solver
 runs every seed of the chunk. The mask is an input of the compile action. It
 reaches a session's final request only through the deck that it compiles, as the
-final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`).
+final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`). A
+look's meters, saves and readings change a request too, though not its draws
+([Netlister](#netlister-par-provenance-and-stress-read-back), item 5), so what
+follows of the check's requests holds of a query that has none of them, as a
+budget's queries, which read the type's fields, have none.
 
 - **Analyses that share no session (`Tran`, `Dc`, `Noise`):** `deck::shares` is
   false, so each chunk of seeds is a session of its own:
