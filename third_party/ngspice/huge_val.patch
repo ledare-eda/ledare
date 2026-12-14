@@ -1,0 +1,43 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1999 E. Rouat
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Defines `HUGE` as `HUGE_VAL` (`+inf`) unconditionally in
+`src/include/ngspice/ngspice.h` so every platform matches Linux glibc.
+
+`ngspice.h` includes `<math.h>` before `#ifndef HUGE / #define HUGE HUGE_VAL`.
+On Linux (glibc with `-std=gnu11`), `<math.h>` does not define `HUGE`, so
+`HUGE` becomes `HUGE_VAL` (`+inf`). On macOS, `<math.h>` unconditionally
+defines `#define HUGE MAXFLOAT` (`3.40282347e+38F`), so `#ifndef HUGE` is
+skipped and `HUGE` remains `MAXFLOAT`.
+
+In `src/spicelib/parser/ifeval.c`, `PTeval` tests `if (*res == HUGE)` to catch
+arithmetic overflows in B-source parse trees. Because `<math.h>` functions
+(`pow`, `sinh`, `cosh`) return `HUGE_VAL` (`+inf`) on overflow rather than
+`MAXFLOAT`, macOS builds silently failed to catch `pow`/`^`/`sinh` overflows as
+`E_PARMVAL` (breaking `//third_party/ngspice:ifeval_discarded_errors_test` on
+macOS) and falsely treated any finite B-source subexpression equal to
+`MAXFLOAT` as out of range. Every file in ngspice that uses `HUGE` includes
+`ngspice/ngspice.h` first; redefining `HUGE` as `HUGE_VAL` leaves Linux
+binaries byte-identical and makes macOS match Linux across all `HUGE` callers.
+
+diff --git a/src/include/ngspice/ngspice.h b/src/include/ngspice/ngspice.h
+--- a/src/include/ngspice/ngspice.h
++++ b/src/include/ngspice/ngspice.h
+@@ -228,10 +228,11 @@
+ #   define strrchr rindex
+ #endif
+ 
+-/* added for CYGWIN */
+-#ifndef HUGE
++/* macOS <math.h> defines HUGE as MAXFLOAT (3.4e38f), whereas PTeval compares
++ * math.h overflow returns (HUGE_VAL = +inf) against HUGE. Define HUGE as
++ * HUGE_VAL unconditionally so every platform matches Linux glibc. */
++#undef HUGE
+ #define HUGE HUGE_VAL
+-#endif
+ 
+ void findtok_noparen(char **p_str, char **p_token, char **p_token_end);
+ extern char *gettok_noparens(char **s);
