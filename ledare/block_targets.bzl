@@ -4,14 +4,34 @@
 """The names of a block's targets that a rule of another package derives from
 the block's and the PDK's names, as a look's macro names a block's pools
 (proposals/done/looks.md, step 3; ledare/look.bzl), and that ledare.bzl declares by
-the same functions, so that both name each alike. A block's provider carries
-none of its pools, so they are named, not found, and stay private; a symbolic
-macro defined in //ledare reaches them (decisions/blocks.md, "`ledare_block`
-and `ledare_variant` are Bazel symbolic macros, ...")."""
+the same functions, so that both name each alike: those of an unfinished
+block, whose target is `<name>_library`, by `<name>` (`block_name`). A
+block's provider carries none of its pools, so they are named, not found,
+and stay private; a symbolic macro defined in //ledare reaches them
+(decisions/blocks.md, "`ledare_block` and `ledare_variant` are Bazel symbolic
+macros, ...")."""
 
 load(":internal.bzl", "INTERNAL")
 
 visibility(INTERNAL)
+
+def block_name(target):
+    """The name that a block's targets are declared under, of its target's name.
+
+    An unfinished block or variant, or one without a spec, is
+    `<name>_library`, while its checks, pools and layout are declared under
+    `<name>` (`_library` in ledare.bzl). No block's or variant's own name
+    ends in `_library` (`library_name_problem` in block_attributes.bzl), so
+    a target whose name ends in it is such a library.
+
+    Args:
+      target: The name of a block's, a variant's or a sweep's variant's
+        target, `strongarm` or `strongarm_four_tracks_library`.
+
+    Returns:
+      `target` without a `_library` suffix, as `strongarm_four_tracks`.
+    """
+    return target.removesuffix("_library")
 
 def checks_name(block, pdk):
     """The name that the checks of `block` on `pdk` are prefixed by.

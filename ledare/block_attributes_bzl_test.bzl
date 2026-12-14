@@ -8,7 +8,7 @@ can't be a test's target, so they call the functions, as
 layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "processes_of", "written")
+load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "library_name_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
@@ -290,6 +290,29 @@ def _child_forms_impl(ctx):
 
 _child_forms_test = unittest.make(_child_forms_impl)
 
+def _library_name_impl(ctx):
+    """A name that ends in `_library`, an unfinished target's library's, is refused.
+
+    Not one that merely holds the word, nor `library` alone, whose look
+    finds its targets under its whole name.
+    """
+    env = unittest.begin(ctx)
+    for name in ["x", "library", "libraries", "library_x", "x_libraryish", "x_library_wide"]:
+        asserts.equals(env, None, library_name_problem(name), "%s is a block's name" % name)
+    asserts.equals(
+        env,
+        "x_library: a block's or a variant's name doesn't end in `_library`, which names the library of an unfinished target, whose checks are under its name without the suffix, `x`: name it otherwise",
+        library_name_problem("x_library"),
+    )
+    asserts.equals(
+        env,
+        "x_wide_library: a block's or a variant's name doesn't end in `_library`, which names the library of an unfinished target, whose checks are under its name without the suffix, `x_wide`: name it otherwise",
+        library_name_problem("x_wide_library"),
+    )
+    return unittest.end(env)
+
+_library_name_test = unittest.make(_library_name_impl)
+
 def block_attributes_bzl_test_suite(name):
     """The tests of block_attributes.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -300,6 +323,7 @@ def block_attributes_bzl_test_suite(name):
         "block_processes": _block_processes_test,
         "child_forms": _child_forms_test,
         "layout_golden": _layout_golden_test,
+        "library_name": _library_name_test,
         "pdks": _pdks_test,
         "stated": _stated_test,
         "variant_processes": _variant_processes_test,

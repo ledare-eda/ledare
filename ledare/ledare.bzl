@@ -21,7 +21,7 @@ load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMET
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "processes_of", "written")
+load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "library_name_problem", "processes_of", "written")
 load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
 load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
@@ -5144,6 +5144,12 @@ def _ledare_block_impl(
         layout_golden,
         subcell_depth,
         golden_spdx):
+    # No block's name ends in `_library`, which names an unfinished one's
+    # library (`library_name_problem`).
+    problem = library_name_problem(name)
+    if problem:
+        fail(problem)
+
     # The block's own label, of the calling package, from which the checks
     # below tell a label of its package and write one as its BUILD file
     # does (`written`).
@@ -5491,7 +5497,8 @@ Creates:
   that fails to build, giving the reason, so that no other block can use
   it; the block is then `name_library`, which only the block's own package,
   scratch code (`//scratch/...`) and Ledare's tests on real blocks
-  (`//framework_tests/private/...`) can use.
+  (`//framework_tests/private/...`) can use. Its other targets keep their
+  names, `name_...`, so no block's `name` ends in `_library`.
 * `name_schematic`: the block's code with its children's
   `name_schematic`, `name_schematic_code`, forwarded with its
   LedareBlockInfo, on which the programs of its checks that draw
@@ -6271,6 +6278,11 @@ def _ledare_variant_impl(
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
+    # Nor a variant's, a sweep's among them, as a block's.
+    problem = library_name_problem(name)
+    if problem:
+        fail(problem)
+
     # The variant's own label, of the calling package, as the block's.
     here = native.package_relative_label(name)
 
@@ -6671,7 +6683,8 @@ doesn't state `layout = False`, in every package, until it does.
   spec's Monte Carlo or gradients unsimulated (`unsimulated`), `name`
   instead fails to build, giving the reason, and the variant is
   `name_library`, which only its own package, scratch code and
-  framework_tests can use.
+  framework_tests can use; as a block's, its `name` doesn't end in
+  `_library`.
   A variant of a block that is unfinished, or has no spec, fails to
   build, as the block's `name` does.
 * `name_schematic` forwards the block's `name_schematic`, its code
@@ -7137,6 +7150,11 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
     for variant in variants:
         if not _named(variant):
             return "%s: its variant's name %s isn't of letters, digits, `_`, `-` and `.` alone, which a target's name and its table read whole" % (name, json.encode(variant))
+
+        # Its target, `<name>_<variant>`, is a variant's, whose name doesn't
+        # end in `_library` (`library_name_problem`).
+        if (name + "_" + variant).endswith("_library"):
+            return "%s: its variant %s would be `%s_%s`, and no variant's name ends in `_library`, which names the library of an unfinished target: name the variant otherwise" % (name, json.encode(variant), name, variant)
     parts = _sweep_parts(name, variants, children, clear)
     if parts.problem:
         return parts.problem

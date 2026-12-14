@@ -16,10 +16,11 @@ package that defines the macro, and a block's pools are private to the
 block's package and visible to //ledare alone; a block's provider carries
 none of them, so the macro derives their labels from the block's and the
 PDK's names, by the functions that ledare.bzl declares them by
-(block_targets.bzl). Other packages load it through
-//ledare/spec/look:look.bzl, as a sweep's is loaded through
-//ledare/sweep:sweep.bzl (decisions/blocks.md, "`ledare_block` and
-`ledare_variant` are Bazel symbolic macros, ...").
+(block_targets.bzl): of an unfinished block's or variant's library,
+`<name>_library`, from `<name>`, which its targets are declared under.
+Other packages load it through //ledare/spec/look:look.bzl, as a sweep's is
+loaded through //ledare/sweep:sweep.bzl (decisions/blocks.md,
+"`ledare_block` and `ledare_variant` are Bazel symbolic macros, ...").
 """
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -27,7 +28,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "pool_files", "spec_data_of", "spec_pool")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
-load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
+load(":block_targets.bzl", "block_name", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
 
@@ -401,8 +402,8 @@ _look_python_main = rule(
 # What every rule of a look's takes: its file, its block and PDK, the
 # sources that its target states, and the block's pools that it reads.
 _LOOK_ATTRS = {
-    # The block, a variant or a sweep's variant, whose LedareBlockInfo
-    # gives its spec of data.
+    # The block, a variant or a sweep's variant, or the library of an
+    # unfinished one, whose LedareBlockInfo gives its spec of data.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
     # The block's `<block>_<pdk>_electromigration_simulations`, of a look
     # that reads activities, whether the PDK lists its check.
@@ -497,7 +498,12 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
         fail("%s: reads names a pool twice" % native.package_relative_label(name))
     if simulation_stages < 1:
         fail("%s: simulation_stages is the stages of a pool of the look's own, 1 or more" % native.package_relative_label(name))
-    checks = checks_name(block.name, pdk)
+
+    # The name that the block's targets are declared under: of an
+    # unfinished block's or variant's library, `<name>_library`, `<name>`
+    # (`block_name`).
+    named = block_name(block.name)
+    checks = checks_name(named, pdk)
 
     # A pool of the look's own, of its queries that simulate, where its
     # target plans one: the spec pool's rule given the look, in the stages
@@ -526,7 +532,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
         own_pool = name + "_simulations"
         spec_pool(
             name = own_pool,
-            base_block_under_test_files = block.same_package_label(block_under_test_files_name(block.name)),
+            base_block_under_test_files = block.same_package_label(block_under_test_files_name(named)),
             splice = Label("//ledare/spec/dut:splice"),
             **own
         )
@@ -613,7 +619,7 @@ argument (docs/looks.md).""",
         "block": attr.label(
             mandatory = True,
             configurable = False,
-            doc = "A block, a variant or a sweep's variant.",
+            doc = "A block, a variant or a sweep's variant, or the library of an unfinished one, `<name>_library`, whose targets the look finds under `<name>`.",
         ),
         "pdk": attr.string(
             mandatory = True,
