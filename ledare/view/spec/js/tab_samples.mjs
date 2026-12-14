@@ -4,8 +4,9 @@
 // The Samples tab: a Monte Carlo line's samples as a histogram, its marks,
 // and their figures, plus (for `worst(...)` lines whose report keeps
 // members) the spread across every member above the histogram, where
-// clicking a member shows its samples below; drawn by the shared figure
-// renderer (ledare/view/common/figure). `sampleMarks`, `binWidth`,
+// clicking a member shows its samples below; of a line of groups of its
+// test's conditions, each group's histogram (`groupSamples`); drawn by the
+// shared figure renderer (ledare/view/common/figure). `sampleMarks`, `binWidth`,
 // `readingOf` and `spreadDescription` are exported for their tests.
 
 import { figure } from "../../common/figure/js/figure.mjs";
@@ -19,7 +20,7 @@ import {
 } from "../../common/js/format.mjs";
 import { extent, padded } from "../../common/figure/js/plot.mjs";
 import { STAGES } from "./context.mjs";
-import { everyMembers, memberSampleData } from "./data.mjs";
+import { everyMembers, groupSamplesOf, memberSampleData } from "./data.mjs";
 import { el } from "./dom.mjs";
 import { conditionName, limitOf, measured } from "./model.mjs";
 import { R, quiet } from "./state.mjs";
@@ -665,9 +666,12 @@ export function readingOf(ax, statistic, fromUnit, axisUnit, g = 0) {
 // A sampled line's samples at the chosen condition: for `worst(...)` lines
 // whose report keeps members, the spread figure across every member above
 // the histogram; and the active member's histogram with the mean, estimate,
-// bound and limit where they stand on its axis (`sampleMarks`).
-export function samples(row, pick, found) {
-  const cell = row.c.cells[pick];
+// bound and limit where they stand on its axis (`sampleMarks`). Of a line
+// of groups, `at` is the group's place, its cell and its name, in place of
+// the condition `pick` (`groupSamples`).
+export function samples(row, pick, found, at = null) {
+  const cell = at ? at.cell : row.c.cells[pick];
+  const where = at ? at.name : conditionName(row.test, pick);
   if (found.nt === MERGED_SAMPLES_NOTE)
     return [el("p", { class: "dim" }, found.nt)];
 
@@ -836,7 +840,7 @@ export function samples(row, pick, found) {
             " against " +
             (limitOf(cell, row.c.unit) || "its limit") +
             " at " +
-            conditionName(row.test, pick) +
+            where +
             ", " +
             STAGES[R.stage] +
             ".",
@@ -1079,7 +1083,7 @@ export function samples(row, pick, found) {
         ) +
         v.length +
         " Monte Carlo samples at " +
-        conditionName(row.test, pick) +
+        where +
         ", " +
         STAGES[R.stage] +
         ".",
@@ -1091,6 +1095,29 @@ export function samples(row, pick, found) {
     memberBar,
     figure(histDesc),
   ];
+}
+
+// A line of groups' samples: each group's own, those that the run computed
+// the group's statistic from (results_html.rs, `Samples.group`), in the
+// groups' order, each under its name, its worst's said, and drawn as a
+// condition's are (`samples`), its marks of its own cell.
+export function groupSamples(row) {
+  const view = row.c;
+  const drawn = [];
+  view.groups.forEach((group, i) => {
+    const found = groupSamplesOf(row, i);
+    if (!found) return;
+    const name = group.name || "the whole test";
+    drawn.push(
+      el(
+        "div",
+        { class: "smember" },
+        el("span", {}, (i === view.worstGroup ? "Worst, " : "") + name + "."),
+      ),
+      ...samples(row, i, found, { cell: group.cell, name }),
+    );
+  });
+  return drawn.length ? drawn : [el("p", { class: "dim" }, "No samples.")];
 }
 
 // The samples' figures in short, following the active member when a

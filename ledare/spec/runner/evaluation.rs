@@ -236,14 +236,7 @@ impl Evaluation<'_> {
         conditions: &[usize],
         grouping: &Grouping,
     ) -> Recorded {
-        let case = GroupCase {
-            grouping,
-            records: RefCell::new(Vec::new()),
-            found: RefCell::new(BTreeMap::new()),
-            sampled: RefCell::new(BTreeMap::new()),
-            reads: RefCell::new(vec![Vec::new()]),
-            keyed: RefCell::new(Vec::new()),
-        };
+        let case = GroupCase::new(grouping);
         let first = conditions[0];
         let condition = &grouping.conditions[first];
         let vdd = grouping.vdds[first];
@@ -299,6 +292,61 @@ impl Evaluation<'_> {
         }
         recorded.error = stopped;
         recorded
+    }
+
+    /// The figures of each Monte Carlo sample or gradient case, in their
+    /// order, that `read`, a statistic that an expression of `test` reads,
+    /// is computed from at `at`, as the run computes it there
+    /// (`Reading::statistic`, which takes them of the same function): of
+    /// its argument at each sample's call, and of a derived value of each
+    /// sample, its reduction over the group's conditions of that sample, the
+    /// samples paired by their numbers; a literal formula read as its
+    /// literal, as the run reads a statistic in an expression. Or why there
+    /// are none, as this reading says it, at the statistic's place: a
+    /// sample that the pool extracted no result of, a member of a group
+    /// that gives no value or no finite one at a sample. Those are this
+    /// reading's words, not a record's: a case of the run may stop before
+    /// it reads the statistic, as `test` does at a call that failed, and
+    /// record other words. A reader that shows a statistic's samples takes them
+    /// here, so that it shows those that the run computed it from
+    /// (decisions/specs.md, "The verification view draws a statistic's
+    /// samples that the run computed it from, ...").
+    pub fn samples(
+        &self,
+        test: &Test,
+        at: SampledAt<'_>,
+        read: &Read,
+    ) -> Result<Vec<Quantity>, String> {
+        match at {
+            SampledAt::Condition {
+                index,
+                condition,
+                vdd,
+            } => self.reading(test, index, condition, vdd, None, None, |reading| {
+                reading.sampled(read)
+            }),
+            SampledAt::Group {
+                conditions,
+                grouping,
+            } => {
+                let Some(&first) = conditions.first() else {
+                    return Err(format!(
+                        "{}: a group of no conditions has no samples",
+                        self.spec_file
+                    ));
+                };
+                let case = GroupCase::new(grouping);
+                self.reading(
+                    test,
+                    first,
+                    &grouping.conditions[first],
+                    grouping.vdds[first],
+                    Some(&case),
+                    None,
+                    |reading| reading.sampled(read),
+                )
+            }
+        }
     }
 
     /// What `read` gives of `test` at its condition `index`, `condition`,
@@ -481,6 +529,23 @@ pub struct Grouping<'a> {
     pub points: &'a Points,
 }
 
+/// Where a statistic's samples are read (`Evaluation::samples`): at one of
+/// its test's conditions, its index, the condition and its supply, in V,
+/// as the condition's case reads them; or at the group of its test's
+/// conditions `conditions`, by their indices, of `grouping`, as the group's
+/// case reads them, at its first condition (`Evaluation::group`).
+pub enum SampledAt<'a> {
+    Condition {
+        index: usize,
+        condition: &'a Condition,
+        vdd: f64,
+    },
+    Group {
+        conditions: &'a [usize],
+        grouping: &'a Grouping<'a>,
+    },
+}
+
 /// A group case's reductions over conditions, as its expectation reads
 /// them: each group of each once, of each sample once of a reduction of
 /// each sample, by the reduction, its derived value's index or none of the
@@ -508,7 +573,19 @@ type ReductionAt = (Option<usize>, usize, Option<usize>);
 /// A reduction's figure and its record's position, or why it has none.
 type Reduced = Result<(Figure, usize), String>;
 
-impl GroupCase<'_> {
+impl<'a> GroupCase<'a> {
+    /// A case of `grouping`'s, which has read nothing yet.
+    fn new(grouping: &'a Grouping<'a>) -> Self {
+        GroupCase {
+            grouping,
+            records: RefCell::new(Vec::new()),
+            found: RefCell::new(BTreeMap::new()),
+            sampled: RefCell::new(BTreeMap::new()),
+            reads: RefCell::new(vec![Vec::new()]),
+            keyed: RefCell::new(Vec::new()),
+        }
+    }
+
     /// That the evaluation under way reads the record at `record`, once.
     fn read(&self, record: usize) {
         if let Some(top) = self.reads.borrow_mut().last_mut()
@@ -659,18 +736,29 @@ impl Reading<'_> {
     /// Replaces every non-shadowed literal spec formula in `converted` with
     /// its literal node.
     fn inline_literals(&self, converted: &mut Converted) {
+        self.literals_in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            self.literals_in_place(&mut read.argument);
+        }
+    }
+
+    /// Replaces every non-shadowed literal spec formula in `tree` with its
+    /// literal node.
+    fn literals_in_place(&self, tree: &mut Expr<Location>) {
         let visible = |name: &str| {
             !self.test.measures.iter().any(|m| m.name == name)
                 && !self.test.derived.iter().any(|d| d.name == name)
         };
-        self.evaluation
-            .formulas
-            .in_place(&mut converted.tree, &visible);
-        for read in &mut converted.statistics {
-            self.evaluation
-                .formulas
-                .in_place(&mut read.argument, &visible);
-        }
+        self.evaluation.formulas.in_place(tree, &visible);
+    }
+
+    /// The figures of each sample that `read`, as an expression of the
+    /// test states it, is computed from, its literal formulas read as their
+    /// literals, as `figure_with` reads a statistic (`Evaluation::samples`).
+    fn sampled(&self, read: &Read) -> Result<Vec<Quantity>, String> {
+        let mut read = read.clone();
+        self.literals_in_place(&mut read.argument);
+        self.sample_figures(&read, self.test.derived.len())
     }
 
     /// The measurements that `stated` records: its value held to its
@@ -1839,11 +1927,68 @@ impl Reading<'_> {
     /// direction, a quantity in the unit of the figures' differences over
     /// the gradient's, as spec.py's `Sensitivity.worst` gave it.
     fn statistic(&self, read: &Read, derived_limit: usize) -> Result<Figure, String> {
+        let figures = self.sample_figures(read, derived_limit)?;
+        let Statistic { name, .. } = read.statistic;
+        let fail = |why: String| self.at_read(read, &why);
+        // What the samples' units refuse, a kind that the statistic takes
+        // none of (`bounds::statistic_unit`) or no unit to read them in
+        // (`bounds::arithmetic::samples_unit`), the core says as it reads
+        // them, in the words that the checker says where it knows them.
+        let refused = |refusal: Refusal| fail(refusal.to_string());
+        match *name {
+            "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
+            "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
+            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures)
+                .map(Figure::Estimate)
+                .map_err(refused),
+            bounds::GEOMETRIC_MEAN => geometric_mean(&figures)
+                .map(Figure::Estimate)
+                .map_err(refused),
+            "threshold_sensitivity" | "current_factor_sensitivity" => {
+                let (numbers, stated) = samples(&figures, name).map_err(refused)?;
+                let numbers: [f64; COUNT] = numbers.try_into().map_err(|numbers: Vec<f64>| {
+                    fail(format!(
+                        "a gradient needs {COUNT} measurements, got {}",
+                        numbers.len()
+                    ))
+                })?;
+                let found = sensitivity(&numbers, &stated).map_err(refused)?;
+                let per = if *name == "threshold_sensitivity" {
+                    found.threshold
+                } else {
+                    found.current_factor
+                };
+                Ok(Figure::Quantity(Value::new(
+                    per.sensitivity.worst(),
+                    &per.unit,
+                )))
+            }
+            other => Err(fail(format!("no statistic {other}"))),
+        }
+    }
+
+    /// `why` at `read`'s place in the spec's file.
+    fn at_read(&self, read: &Read, why: &str) -> String {
         let file = self.file();
-        let fail = |why: String| match &read.at {
+        match &read.at {
             Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
             None => format!("{file}: {why}"),
-        };
+        }
+    }
+
+    /// The figures that the statistic `read` is computed from (`statistic`),
+    /// a quantity of each sample or case of its population, in their order:
+    /// what its argument reads of the sample's call, as it is or an
+    /// expression of it and of the names that the test reads, typed in
+    /// their units and evaluated by the quantity crate; of a derived value
+    /// of each sample, its value of that sample, its reduction's members'
+    /// figures of that sample at their conditions, the samples paired by
+    /// their numbers across its group's conditions. The one place that
+    /// takes a statistic's samples, which `Evaluation::samples` gives
+    /// readers.
+    fn sample_figures(&self, read: &Read, derived_limit: usize) -> Result<Vec<Quantity>, String> {
+        let file = self.file();
+        let fail = |why: String| self.at_read(read, &why);
         let names = spec_format::names(&read.argument);
         // The derived values of each sample of a population that it reads,
         // by their indices (proposals/done/spec_reductions.md, step 6).
@@ -1998,41 +2143,7 @@ impl Reading<'_> {
             }
             figures.push(quantity(&value));
         }
-        // What the samples' units refuse, a kind that the statistic takes
-        // none of (`bounds::statistic_unit`) or no unit to read them in
-        // (`bounds::arithmetic::samples_unit`), the core says as it reads
-        // them, in the words that the checker says where it knows them.
-        let refused = |refusal: Refusal| fail(refusal.to_string());
-        match *name {
-            "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
-            "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
-            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures)
-                .map(Figure::Estimate)
-                .map_err(refused),
-            bounds::GEOMETRIC_MEAN => geometric_mean(&figures)
-                .map(Figure::Estimate)
-                .map_err(refused),
-            "threshold_sensitivity" | "current_factor_sensitivity" => {
-                let (numbers, stated) = samples(&figures, name).map_err(refused)?;
-                let numbers: [f64; COUNT] = numbers.try_into().map_err(|numbers: Vec<f64>| {
-                    fail(format!(
-                        "a gradient needs {COUNT} measurements, got {}",
-                        numbers.len()
-                    ))
-                })?;
-                let found = sensitivity(&numbers, &stated).map_err(refused)?;
-                let per = if *name == "threshold_sensitivity" {
-                    found.threshold
-                } else {
-                    found.current_factor
-                };
-                Ok(Figure::Quantity(Value::new(
-                    per.sensitivity.worst(),
-                    &per.unit,
-                )))
-            }
-            other => Err(fail(format!("no statistic {other}"))),
-        }
+        Ok(figures)
     }
 }
 

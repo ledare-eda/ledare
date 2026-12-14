@@ -595,19 +595,32 @@ message Row {
   repeated string cells = 1;
 }
 
-// The samples of a statistic's line at a condition: each sample's figure,
-// the value that the statistic reads of it, in the line's unit.
+// The samples of a statistic's line at one of its test's conditions, or of
+// a line held at groups of them at one of its groups (`group`): each
+// sample's figure, the value that the statistic reads of it.
 message Samples {
   string test = 1;
   string label = 2;
+  // Of a line of conditions, the condition's index among its test's
+  // (`Conditions.conditions`); 0 of a group's.
   uint32 condition = 3;
   // The statistic, "3 * sigma(offsets.offset)".
   string statistic = 4;
+  // Each sample's figure, in `unit`.
   repeated double values = 5;
+  // Their moments (`geometric`): the mean in `unit`, and the sigma in its
+  // differences' unit, or of a geometric statistic a factor.
   double mean = 6;
   double sigma = 7;
+  // The unit of the samples' own axis: the unit that the statistic reads
+  // them in, or the line's where it is a positive linear scale of that
+  // (results.rs, `linear_scale`), which may be no unit of the line's figures
+  // (a geometric spread's factor beside samples in V); the page converts
+  // the line's figures onto it (results_html.rs, `mk`).
   string unit = 8;
-  // Why it has none.
+  // Why it has none: of a condition, its call's failure; of a group, the
+  // error that the run recorded of it (`TestError`), never one of the
+  // view's own reading.
   string error = 9;
   // Which of the report's figures of the line stand on the samples' axis,
   // as the run recorded its statistic (`Sampled.axis`, statistic.rs,
@@ -632,6 +645,17 @@ message Samples {
   // `geometric_moments`); else `mean` and `sigma` are their arithmetic
   // moments.
   bool geometric = 14;
+  // Of a line of groups of its test's conditions, the group's position
+  // among `Line.groups`, whose cell its marks read: the samples that the
+  // run computed that group's statistic from, taken from the run's own
+  // evaluation (`spec_runner::evaluation::Evaluation::samples`), and
+  // `axis` that group's measurement's (`Sampled.axis`); `condition` then
+  // unset. None of a line of conditions.
+  optional uint32 group = 15;
+  // Its line's row id, as `Line.row` holds it (results.rs, `assign_rows`),
+  // which the page names the line's row by where its label is several
+  // rows' (results_html.rs, `row_name`); none where its label names it.
+  string row = 16;
 }
 
 // One member of a `worst(...)` expectation in a cell, in the line's unit.

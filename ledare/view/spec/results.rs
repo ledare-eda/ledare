@@ -30,11 +30,12 @@ use spec_fixtures::scope::{Crossing, Scope, crossing, read};
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_runner::evaluation::{DerivedCache, Evaluation, Figure};
+use spec_runner::evaluation::{DerivedCache, Evaluation, Figure, Grouping};
 use spec_runner::figures::{ExpectedResults, Extracted, decode_result};
 
 use crate::fill::{Filler, Of, significant};
 use crate::proto;
+use crate::samples::{GroupLine, GroupOf, group_samples};
 
 /// Whether two measurements are one record of the report: equal where each,
 /// encoded again, gives the same bytes. That tells +0 from -0 and takes two
@@ -557,8 +558,9 @@ pub(crate) struct NamedRow {
 /// left in it, begun with a prefix that no label of the test begins with
 /// (`id_prefix`), so that one row has one id in both checks, two rows of
 /// one label are never paired, and no label is one; of any other line
-/// none, so that its row is its label, as before. Returns each row once,
-/// the extracted check's first.
+/// none, so that its row is its label, as before; and each line's samples
+/// the same id (`Samples.row`). Returns each row once, the extracted
+/// check's first.
 pub(crate) fn assign_rows(
     tests: &[proto::Test],
     mut before: Option<&mut proto::Results>,
@@ -601,13 +603,21 @@ pub(crate) fn assign_rows(
             .into_iter()
             .flatten()
         {
+            // Each line's id as `results` left it and as it is made here,
+            // which its samples, of its label and that id, take too.
+            let mut renamed: Vec<(String, String, String)> = Vec::new();
             for line in results.lines.iter_mut().filter(|l| l.test == test.name) {
                 let owners = owners_of_body(&line.row);
-                line.row = if shared.contains(&line.label) {
+                let made = if shared.contains(&line.label) {
                     format!("{prefix}{}", line.row)
                 } else {
                     String::new()
                 };
+                renamed.push((
+                    line.label.clone(),
+                    std::mem::replace(&mut line.row, made),
+                    line.row.clone(),
+                ));
                 let name = crate::results_html::row_name(line).to_owned();
                 if !named
                     .iter()
@@ -619,6 +629,14 @@ pub(crate) fn assign_rows(
                         label: line.label.clone(),
                         owners,
                     });
+                }
+            }
+            for samples in results.samples.iter_mut().filter(|s| s.test == test.name) {
+                if let Some((_, _, made)) = renamed
+                    .iter()
+                    .find(|(label, was, _)| *label == samples.label && *was == samples.row)
+                {
+                    samples.row.clone_from(made);
                 }
             }
         }
@@ -1261,6 +1279,91 @@ fn mean_sigma(values: &[f64]) -> Option<(f64, f64)> {
     (mean.is_finite() && sigma.is_finite()).then_some((mean, sigma))
 }
 
+/// Shown where a statistic's samples establish no one unit to draw them in.
+pub(crate) const NO_ONE_UNIT: &str =
+    "The samples do not establish one linear unit, so no histogram is shown.";
+
+/// The unit that samples in `units`, of the statistic `statistic`, a
+/// geometric one where `geometric`, are drawn in: of samples in dB or
+/// levels of a geometric statistic, which has no normative unit of them,
+/// the first's, as the statistic takes them
+/// (`statistics::geometric_mean`), where all convert within its kind; else
+/// their normative unit by the runner's rule
+/// (`expectations::statistics::normative`), a shared linear unit kept
+/// where every sample carries it; none of no samples, or where they
+/// establish none.
+pub(crate) fn drawn_unit(units: &[&str], statistic: &str, geometric: bool) -> Option<String> {
+    let first = *units.first()?;
+    if geometric && quantity::kind(first) == Ok("level") {
+        return units
+            .iter()
+            .all(|unit| bounds::converts_within_kind(unit, first) == Ok(true))
+            .then(|| first.to_string());
+    }
+    let normative = expectations::statistics::normative(units, statistic).ok()?;
+    Some(
+        if units.iter().all(|u| *u == first)
+            && (first == normative || linear_scale(first, &normative))
+        {
+            first.to_string()
+        } else {
+            normative
+        },
+    )
+}
+
+/// `values`' figures in `unit`, or why they can't be drawn there, as a
+/// note: a sample that doesn't convert, or isn't finite in it, which is
+/// never drawn as a value.
+pub(crate) fn drawn_values(values: &[Value], unit: &str) -> Result<Vec<f64>, String> {
+    let mut out = Vec::with_capacity(values.len());
+    for val in values {
+        let num_value = if val.unit == unit {
+            val.value
+        } else {
+            quantity::convert(val.value, &val.unit, unit).map_err(|_| {
+                "The samples do not convert to one unit, so no histogram is shown.".to_string()
+            })?
+        };
+        if !num_value.is_finite() {
+            return Err(
+                "A sample is not finite in the samples' unit, so no histogram is shown."
+                    .to_string(),
+            );
+        }
+        out.push(num_value);
+    }
+    Ok(out)
+}
+
+/// The moments that the page draws `values` by: of a `geometric`
+/// statistic's, their geometric ones (`geometric_moments`), of values in dB
+/// or levels, `logarithmic`, of their values; else their mean and sample
+/// standard deviation (`mean_sigma`); `Err` with why no histogram is shown
+/// where they aren't finite (`unmoved`).
+pub(crate) fn moments(
+    values: &[f64],
+    geometric: bool,
+    logarithmic: bool,
+) -> Result<(f64, f64), &'static str> {
+    let found = if geometric {
+        geometric_moments(values, logarithmic)
+    } else {
+        mean_sigma(values)
+    };
+    found.ok_or_else(|| unmoved(geometric, logarithmic))
+}
+
+/// Why samples have no histogram where their moments (`moments`) aren't
+/// finite.
+pub(crate) fn unmoved(geometric: bool, logarithmic: bool) -> &'static str {
+    if geometric && !logarithmic {
+        "A sample is not positive, or the samples' logarithms' mean or standard deviation is not finite, so no histogram is shown."
+    } else {
+        "The samples' mean or standard deviation is not finite, so no histogram is shown."
+    }
+}
+
 /// Shown on the Samples tab when a cell merges several runner conditions that
 /// the report records alike.
 pub(crate) const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
@@ -1880,14 +1983,40 @@ impl Filler<'_> {
                 .filter(|e| same_test(&e.test, &test.name) && !e.group_conditions.is_empty())
                 .filter_map(|e| e.expectation.and_then(|at| usize::try_from(at).ok()))
                 .collect();
-            // Each row in the spec's order of its expectations: of each, the
-            // rows that are of it alone, then, of one that no row is of, its
-            // placeholder; then the rows of several expectations or of none,
-            // as the report gives them, never guessed.
-            let mut labels: Vec<Row> = Vec::new();
-            let is_of = |owners: &[(usize, Option<String>)], i: usize| {
-                owners.iter().any(|(at, _)| *at == i)
+            // Whether the test erred at one of its conditions, which an
+            // expectation held at each condition may have stopped at.
+            let erred_at_condition = report.errors.iter().any(|e| {
+                same_test(&e.test, &test.name)
+                    && e.condition.is_set()
+                    && e.group_conditions.is_empty()
+                    && e.label.is_empty()
+            });
+            // Each key's label and key of an expectation of `each(...)`,
+            // `shown`: its members', or of a pattern the collection's keys
+            // where the view has them; none of any other.
+            let keyed = |i: usize, shown: &proto::Expectation| -> Vec<(String, Option<String>)> {
+                if !shown.members.is_empty() {
+                    return shown
+                        .members
+                        .iter()
+                        .map(|member| (member.label.clone(), Some(member.key.clone())))
+                        .collect();
+                }
+                if !shown.label.contains("{}") {
+                    return Vec::new();
+                }
+                keys(i)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|key| (bounds::keyed_label(&shown.label, &key), Some(key)))
+                    .collect()
             };
+            // Each row in the spec's order of its expectations: of each, the
+            // rows that are of it alone, then, of one that erred, a row of
+            // each of its keys that no row is of, or of one that no row is
+            // of, its placeholder; then the rows of several expectations or
+            // of none, as the report gives them, never guessed.
+            let mut labels: Vec<Row> = Vec::new();
             for (i, expectation) in spec_test.expectations.iter().enumerate() {
                 for (label, owners) in &reported {
                     if matches!(owners.as_slice(), [(at, _)] if *at == i) {
@@ -1900,50 +2029,70 @@ impl Filler<'_> {
                         ));
                     }
                 }
-                if reported.iter().any(|(_, owners)| is_of(owners, i)) {
+                // Its keys that a row is of.
+                let rowed: Vec<&Option<String>> = reported
+                    .iter()
+                    .flat_map(|(_, owners)| owners.iter().filter(|(at, _)| *at == i))
+                    .map(|(_, key)| key)
+                    .collect();
+                // Whether it erred, as the report records it: of one held at
+                // groups, at a group of its own; of one held at each
+                // condition, its test at a condition.
+                let erred_here = if grouped_at.contains(&i) {
+                    erred_at.contains(&i)
+                } else {
+                    erred_at_condition
+                };
+                let shown = test.expectations.get(i);
+                if !rowed.is_empty() {
+                    // Of one that erred, a row of each of its keys after the
+                    // last that a row is of, which its errors err: of
+                    // `each(...)` the run records its keys in their order,
+                    // keeps the measurements of those before one whose
+                    // record raised, and records none of those after it.
+                    if erred_here && let Some(shown) = shown {
+                        let each = keyed(i, shown);
+                        let after = each
+                            .iter()
+                            .rposition(|(_, key)| rowed.contains(&key))
+                            .map_or(0, |last| last + 1);
+                        for (label, key) in each.into_iter().skip(after) {
+                            labels.push((
+                                label,
+                                Some(expectation),
+                                Owner::Of(i, key.clone()),
+                                vec![(i, key)],
+                                false,
+                            ));
+                        }
+                    }
                     continue;
                 }
                 // Of an expectation held at groups that erred, as its
                 // errors record it: a row of each of its labels, its
                 // members' or, of a pattern, the collection's keys where the
                 // view has them, else its own, which its errors err.
-                let shown = test.expectations.get(i);
-                let grouped_error = erred_at.contains(&i);
-                match (shown, grouped_error) {
-                    (Some(shown), true) if !shown.members.is_empty() => {
-                        for member in &shown.members {
-                            let key = Some(member.key.clone());
-                            labels.push((
-                                member.label.clone(),
-                                Some(expectation),
-                                Owner::Of(i, key.clone()),
-                                vec![(i, key)],
-                                false,
-                            ));
-                        }
-                    }
-                    (Some(shown), true)
-                        if shown.label.contains("{}")
-                            && keys(i).is_some_and(|found| !found.is_empty()) =>
-                    {
-                        for key in keys(i).unwrap_or_default() {
-                            let key = Some(key);
-                            labels.push((
-                                bounds::keyed_label(&shown.label, key.as_deref().unwrap_or("")),
-                                Some(expectation),
-                                Owner::Of(i, key.clone()),
-                                vec![(i, key)],
-                                false,
-                            ));
-                        }
-                    }
-                    _ => labels.push((
+                let each = shown
+                    .filter(|_| erred_at.contains(&i))
+                    .map(|shown| keyed(i, shown))
+                    .unwrap_or_default();
+                if each.is_empty() {
+                    labels.push((
                         expectation.label.clone(),
                         Some(expectation),
                         Owner::Of(i, None),
                         vec![(i, None)],
                         false,
-                    )),
+                    ));
+                }
+                for (label, key) in each {
+                    labels.push((
+                        label,
+                        Some(expectation),
+                        Owner::Of(i, key.clone()),
+                        vec![(i, key)],
+                        false,
+                    ));
                 }
             }
             for (label, owners) in &reported {
@@ -2175,6 +2324,9 @@ impl Filler<'_> {
                         )
                     })
                     .collect();
+                // Of each group, the expectation that it is of, by its
+                // position, whose statistic its samples are of.
+                let mut group_owners: Vec<usize> = Vec::new();
                 let (groups, worst_group, reduced) = if owned.is_empty() {
                     (Vec::new(), None, Vec::new())
                 } else {
@@ -2245,6 +2397,7 @@ impl Filler<'_> {
                             }))
                             .collect(),
                     };
+                    group_owners = placed.iter().map(|(owner, _)| *owner).collect();
                     (
                         placed.into_iter().map(|(_, g)| g).collect::<Vec<_>>(),
                         Some(worst_group),
@@ -2358,38 +2511,102 @@ impl Filler<'_> {
                     field_unit,
                     ..Default::default()
                 });
-                // Where the line's figures stand on its samples' axis, as the
-                // run recorded its statistic.
-                let axis =
-                    crate::statistic::recorded_axis(measurements.iter().chain(&grouped).copied());
-                let found = expectation.and_then(|e| {
-                    let line_last = lines.last()?;
-                    self.samples(
-                        test,
-                        spec_test,
-                        e,
-                        line_statistic.as_ref()?,
-                        label,
-                        line_last.key.as_deref(),
-                        axis,
-                        &line_last.cells,
-                        &resolved_conditions,
-                        block,
-                        &expected,
-                        &outcomes,
-                        derived_evaluation.as_ref(),
-                        is_extracted,
-                        active_runner_indices.as_ref(),
-                    )
-                });
+                let found = if group_owners.is_empty() {
+                    // Where the line's figures stand on its samples' axis, as
+                    // the run recorded its statistic.
+                    let axis = crate::statistic::recorded_axis(
+                        measurements.iter().chain(&grouped).copied(),
+                    );
+                    expectation.and_then(|e| {
+                        let line_last = lines.last()?;
+                        self.samples(
+                            test,
+                            spec_test,
+                            e,
+                            line_statistic.as_ref()?,
+                            label,
+                            line_last.key.as_deref(),
+                            axis,
+                            &line_last.cells,
+                            &resolved_conditions,
+                            block,
+                            &expected,
+                            &outcomes,
+                            derived_evaluation.as_ref(),
+                            is_extracted,
+                            active_runner_indices.as_ref(),
+                        )
+                    })
+                } else {
+                    // Of a line of groups, each group's samples, those that
+                    // the run computed its statistic from at its conditions,
+                    // of the expectation that it is of, and where its figures
+                    // stand on their axis as its own measurement records it.
+                    let points = planned.as_ref().and_then(|p| p.points.as_ref());
+                    let vdds: Option<Vec<f64>> = resolved_conditions
+                        .iter()
+                        .map(|condition| condition.vdd(self.pdk).ok())
+                        .collect();
+                    match (lines.last(), points, vdds, derived_evaluation.as_ref()) {
+                        (Some(line_last), Some(points), Some(vdds), Some(evaluation)) => {
+                            let grouping = Grouping {
+                                conditions: &resolved_conditions,
+                                vdds: &vdds,
+                                points,
+                            };
+                            let groups = line_last
+                                .groups
+                                .iter()
+                                .zip(&group_owners)
+                                .map(|(cell, &owner)| {
+                                    let position = i32::try_from(owner).unwrap_or(i32::MAX);
+                                    let indices: Vec<i32> = cell
+                                        .indices
+                                        .iter()
+                                        .map(|&index| i32::try_from(index).unwrap_or(i32::MAX))
+                                        .collect();
+                                    GroupOf {
+                                        cell,
+                                        expectation: owner,
+                                        key: row_owners
+                                            .iter()
+                                            .find(|(at, _)| *at == owner)
+                                            .and_then(|(_, key)| key.as_deref()),
+                                        axis: crate::statistic::recorded_axis(
+                                            grouped.iter().copied().filter(|m| {
+                                                m.group.expectation == position
+                                                    && m.group.conditions == indices
+                                            }),
+                                        ),
+                                    }
+                                })
+                                .collect();
+                            group_samples(
+                                &GroupLine {
+                                    test: &test.name,
+                                    spec_test,
+                                    label,
+                                    groups,
+                                },
+                                &grouping,
+                                evaluation,
+                            )
+                        }
+                        _ => None,
+                    }
+                };
                 if let Some(found) = found {
                     // Each sample's figure in the line's unit where the
                     // conversion is a positive linear scaling (never through a
                     // logarithm, which would falsify the mean and make sigma
                     // infinite).
-                    let shown = lines
+                    // A geometric sigma is a factor, of no unit that a prefix
+                    // scales, as the page's data keeps it (results_html.rs).
+                    // Each entry names its line's row, as the line does
+                    // (`assign_rows`).
+                    let (shown, row) = lines
                         .last()
-                        .map(|line: &proto::Line| line.unit.clone())
+                        .map(|line: &proto::Line| (line.unit.clone(), line.row.clone()))
                         .unwrap_or_default();
                     samples.extend(found.into_iter().map(|mut found| {
                         if linear_scale(&found.unit, &shown) {
@@ -2399,9 +2616,12 @@ impl Filler<'_> {
                                 member.values = member.values.iter().map(|v| to(*v)).collect();
                             }
                             found.mean = to(found.mean);
-                            found.sigma = to(found.sigma);
+                            if !found.geometric {
+                                found.sigma = to(found.sigma);
+                            }
                             found.unit = shown.clone();
                         }
+                        found.row = row.clone();
                         found
                     }));
                 }
@@ -3083,31 +3303,8 @@ impl Filler<'_> {
                     all_units.extend(vals.iter().map(|v| v.unit.as_str()));
                 }
             }
-            let choose_unit = |units: &[&str]| -> Option<String> {
-                if units.is_empty() {
-                    return None;
-                }
-                // Samples in dB or levels of a geometric statistic, which
-                // has no normative unit of them, in the first's, as the
-                // statistic takes them (`statistics::geometric_mean`).
-                if geometric && quantity::kind(units[0]) == Ok("level") {
-                    return units
-                        .iter()
-                        .all(|unit| bounds::converts_within_kind(unit, units[0]) == Ok(true))
-                        .then(|| units[0].to_string());
-                }
-                let normative =
-                    expectations::statistics::normative(units, statistic.statistic.name).ok()?;
-                Some(match units.first().copied() {
-                    Some(first)
-                        if units.iter().all(|u| *u == first)
-                            && (first == normative || linear_scale(first, &normative)) =>
-                    {
-                        first.to_string()
-                    }
-                    _ => normative,
-                })
-            };
+            let choose_unit =
+                |units: &[&str]| drawn_unit(units, statistic.statistic.name, geometric);
             let resolved_unit: Option<String> = choose_unit(&all_units)
                 .or_else(|| choose_unit(&judged_units))
                 .or_else(|| {
@@ -3125,51 +3322,17 @@ impl Filler<'_> {
                     })
                 });
             if resolved_unit.is_none() && !has_every_members {
-                found.push(empty(
-                    String::new(),
-                    "The samples do not establish one linear unit, so no histogram is shown."
-                        .to_string(),
-                ));
+                found.push(empty(String::new(), NO_ONE_UNIT.to_string()));
                 continue;
             }
             let convert_raw = |vals: &[Value], unit: &str| -> Result<Vec<f64>, SampleError> {
-                let mut out = Vec::with_capacity(vals.len());
-                for val in vals {
-                    let num_value = if val.unit == unit {
-                        val.value
-                    } else {
-                        quantity::convert(val.value, &val.unit, unit).map_err(|_| {
-                            SampleError::View(
-                                "The samples do not convert to one unit, so no histogram is shown."
-                                    .to_string(),
-                            )
-                        })?
-                    };
-                    if !num_value.is_finite() {
-                        return Err(SampleError::View(
-                            "A sample is not finite in the samples' unit, so no histogram is shown."
-                                .to_string(),
-                        ));
-                    }
-                    out.push(num_value);
-                }
-                Ok(out)
+                drawn_values(vals, unit).map_err(SampleError::View)
             };
             let logarithmic = resolved_unit
                 .as_deref()
                 .is_some_and(|unit| quantity::kind(unit) == Ok("level"));
-            let moments = |values: &[f64]| {
-                if geometric {
-                    geometric_moments(values, logarithmic)
-                } else {
-                    mean_sigma(values)
-                }
-            };
-            let unmoved = if geometric && !logarithmic {
-                "A sample is not positive, or the samples' logarithms' mean or standard deviation is not finite, so no histogram is shown."
-            } else {
-                "The samples' mean or standard deviation is not finite, so no histogram is shown."
-            };
+            let moments = |values: &[f64]| moments(values, geometric, logarithmic).ok();
+            let unmoved = unmoved(geometric, logarithmic);
             let (values, mean, sigma, judged_error, judged_note) = match &judged_raw {
                 Some(Ok(raw)) => match resolved_unit.as_deref() {
                     Some(unit) => match convert_raw(raw, unit) {
@@ -3182,14 +3345,7 @@ impl Filler<'_> {
                         Err(SampleError::Extraction(e)) => (Vec::new(), 0.0, 0.0, e, String::new()),
                         Err(SampleError::View(n)) => (Vec::new(), 0.0, 0.0, String::new(), n),
                     },
-                    None => (
-                        Vec::new(),
-                        0.0,
-                        0.0,
-                        String::new(),
-                        "The samples do not establish one linear unit, so no histogram is shown."
-                            .to_string(),
-                    ),
+                    None => (Vec::new(), 0.0, 0.0, String::new(), NO_ONE_UNIT.to_string()),
                 },
                 Some(Err(SampleError::Extraction(e))) => {
                     (Vec::new(), 0.0, 0.0, e.clone(), String::new())
@@ -3245,8 +3401,7 @@ impl Filler<'_> {
                         },
                         None => members.push(proto::MemberSamples {
                             key,
-                            note: "The samples do not establish one linear unit, so no histogram is shown."
-                                .to_string(),
+                            note: NO_ONE_UNIT.to_string(),
                             ..Default::default()
                         }),
                     },

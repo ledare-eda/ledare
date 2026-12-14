@@ -12,6 +12,17 @@ import { R } from "./state.mjs";
 export const samplesOf = (row, pick) =>
   ((data.results[R.stage] || {}).smp || {})[row.key + "@" + pick];
 
+// Of a line of groups of its test's conditions, its group `group`'s
+// samples, those that the run computed the group's statistic from
+// (results_html.rs, `Samples.group`).
+export const groupSamplesOf = (row, group) =>
+  ((data.results[R.stage] || {}).smp || {})[row.key + "@g" + group];
+
+// Of a line of groups, whether any group has samples.
+export const hasGroupSamples = (row) =>
+  !!(row.c && row.c.groups) &&
+  row.c.groups.some((_, i) => !!groupSamplesOf(row, i));
+
 // Bytes of base64 text.
 function bytesOf(text) {
   const raw = win.atob(text);
