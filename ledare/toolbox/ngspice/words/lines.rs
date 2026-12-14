@@ -154,7 +154,7 @@ pub fn is_option(line: &str) -> bool {
 pub const GRADIENT_STATIC_OPTIONS: &str = concat!(gradient_reltol!(), "\n", gradient_vntol!());
 
 /// Every line that the compiler writes as it is.
-pub const FIXED: [&str; 36] = [
+pub const FIXED: [&str; 37] = [
     FILE_TYPE,
     OPTRAN_OFF,
     MC_SOURCE,
