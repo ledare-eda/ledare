@@ -72,4 +72,9 @@ message Statistic {
   // `geometric`, so that one that Python made records none
   // (`SAMPLE_AXIS_UNSPECIFIED`), which the core takes as off the axis.
   SampleAxis axis = 15;
+  // Of a statistic in dB or a level, the ratio that it is of, its samples',
+  // as their typing says and its arithmetic keeps it (bounds::arithmetic,
+  // `Typed::decibels`); unset where nothing says, as of one that spec.py
+  // made.
+  DecibelRatio decibels = 16;
 }

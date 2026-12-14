@@ -12,7 +12,7 @@ use super::*;
 
 /// A statistic of `operand`'s kind, standing on its samples' axis as one
 /// of samples does (`of_samples`): a mean at its point, a spread a
-/// distance and a geometric sigma a factor.
+/// distance and a geometric sigma a factor; of a level, its unit's ratio.
 fn typed(operand: Operand, unit: &str, difference: bool) -> Typed {
     let axis = match operand {
         Operand::Estimate | Operand::GeometricMean => Axis::Point,
@@ -25,6 +25,7 @@ fn typed(operand: Operand, unit: &str, difference: bool) -> Typed {
         unit: unit.to_string(),
         difference,
         axis,
+        decibels: quantity::evaluator::level_decibels(unit),
     }
 }
 
@@ -99,8 +100,9 @@ fn an_operator_takes_a_step_by_its_operands_kinds() {
 
 #[test]
 fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
-    let of =
-        |name: &str, unit: &str| of_samples(name, unit).map(|gives| (gives.typed, gives.unit_of));
+    let of = |name: &str, unit: &str| {
+        of_samples(name, unit, None).map(|gives| (gives.typed, gives.unit_of))
+    };
     assert_eq!(
         of("sigma", "degC"),
         Ok((typed(Operand::Spread, "K", true), UnitOf::Own))
@@ -113,9 +115,16 @@ fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
         of(crate::GEOMETRIC_SIGMA, "V"),
         Ok((typed(Operand::GeometricSpread, "1", false), UnitOf::Fixed))
     );
+    // A factor of levels in dBm is in dB, of their ratio, a power's.
     assert_eq!(
         of(crate::GEOMETRIC_SIGMA, "dBm"),
-        Ok((typed(Operand::GeometricSpread, "dB", false), UnitOf::Fixed))
+        Ok((
+            Typed {
+                decibels: Some(Decibels::Power),
+                ..typed(Operand::GeometricSpread, "dB", false)
+            },
+            UnitOf::Fixed
+        ))
     );
     assert_eq!(
         of(crate::GEOMETRIC_MEAN, "dBm"),
@@ -311,11 +320,56 @@ fn a_step_says_where_its_figures_stand_on_the_samples_axis() {
     assert_eq!(axis(Step::Scale, &off, With::Number), Axis::Off);
     assert_eq!(axis(Step::Absolute, &off, With::Nothing), Axis::Off);
     // A statistic of samples stands as its name says.
-    let of = |name: &str, unit: &str| of_samples(name, unit).expect("a statistic").typed.axis;
+    let of = |name: &str, unit: &str| {
+        of_samples(name, unit, None)
+            .expect("a statistic")
+            .typed
+            .axis
+    };
     assert_eq!(of("mean", "V"), Axis::Point);
     assert_eq!(of("sigma", "degC"), Axis::Distance);
     assert_eq!(of(crate::GEOMETRIC_MEAN, "dBm"), Axis::Point);
     assert_eq!(of(crate::GEOMETRIC_SIGMA, "V"), Axis::Factor);
+}
+
+/// A statistic in dB is of its samples' ratio, which their typing says of
+/// samples in dB and their unit of levels, and which a geometric sigma's
+/// power keeps; one of linear samples, or in a linear unit, is of none,
+/// whatever is said of the samples.
+#[test]
+fn a_statistic_in_db_is_of_its_samples_ratio() {
+    use Decibels::{Amplitude, Power};
+    let of = |name: &str, unit: &str, said: Option<Decibels>| {
+        of_samples(name, unit, said)
+            .expect("a statistic")
+            .typed
+            .decibels
+    };
+    for (name, unit, said, expected) in [
+        (
+            crate::GEOMETRIC_SIGMA,
+            "dB",
+            Some(Amplitude),
+            Some(Amplitude),
+        ),
+        (crate::GEOMETRIC_MEAN, "dB", Some(Power), Some(Power)),
+        (crate::GEOMETRIC_SIGMA, "dB", None, None),
+        // Of levels, their unit's, whatever is said.
+        (crate::GEOMETRIC_SIGMA, "dBV", None, Some(Amplitude)),
+        (crate::GEOMETRIC_MEAN, "dBm", None, Some(Power)),
+        (crate::GEOMETRIC_SIGMA, "dBm", Some(Amplitude), Some(Power)),
+        // A factor of linear samples is in 1, of no ratio.
+        (crate::GEOMETRIC_SIGMA, "V", Some(Power), None),
+        ("sigma", "V", None, None),
+        ("mean", "V", Some(Amplitude), None),
+    ] {
+        assert_eq!(of(name, unit, said), expected, "{name} of {unit}, {said:?}");
+    }
+    let spread = of_samples(crate::GEOMETRIC_SIGMA, "dB", Some(Power))
+        .expect("a statistic")
+        .typed;
+    let raised = step(Step::Raise, &spread, With::Number).expect("a power");
+    assert_eq!(raised.typed.decibels, Some(Power));
 }
 
 /// A product and a quotient are in the product and the quotient of their

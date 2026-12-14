@@ -8,7 +8,7 @@ use measurement_rust_proto::ledare::Measurement;
 use crate::curves::kept_conditions;
 use crate::proto;
 use crate::results::{MarginRatio, decibel_percent, ratio_of, tightest, tightest_first, tightness};
-use crate::results_html::Decibels;
+use quantity::evaluator::Decibels;
 
 fn measured(unit: &str, margin: f64, relative: Option<f64>) -> Measurement {
     Measurement {
@@ -3317,39 +3317,29 @@ mod reading {
             ))
         );
         // A field converted to dB, bare, a member or across a collection,
-        // judges the field that it converts, through the conversion.
-        use crate::results_html::{Decibels, judged_decibels};
-        for (value, judged, decibels) in [
+        // judges the field that it converts, through the conversion; which
+        // ratio it is of, the run records (`line_decibels`).
+        for (value, judged) in [
             (
                 "amplitude_db(curve.gain_error)",
                 JudgedField::Bare("curve", "gain_error".into()),
-                Decibels::Amplitude,
             ),
             (
                 "power_db(curve.a[0])",
                 JudgedField::Member("curve", "a".into(), "0".into()),
-                Decibels::Power,
             ),
             (
                 "each(amplitude_db(curve.linearity))",
                 JudgedField::Each("curve", "linearity".into()),
-                Decibels::Amplitude,
             ),
             (
                 "worst(power_db(weights.dnl_magnitude[1:]))",
                 JudgedField::Every("weights", "dnl_magnitude".into()),
-                Decibels::Power,
             ),
         ] {
             let expectation = exp(value, &["curve", "weights"]);
             assert_eq!(judged_field(&expectation), Some(judged), "{value}");
-            assert_eq!(judged_decibels(&expectation), Some(decibels), "{value}");
         }
-        assert_eq!(judged_decibels(&exp("curve.gain_error", &["curve"])), None);
-        assert_eq!(
-            judged_decibels(&exp("each(curve.linearity)", &["curve"])),
-            None
-        );
         // Expressions, bare slices, negative indices, two map keys, unwrapped
         // dicts, stepped slices, double slices, malformed paths, unknown
         // measures, layout hooks and a conversion of anything but a field
@@ -3389,7 +3379,6 @@ mod reading {
         ] {
             let expectation = exp(bad, &["curve", "curves", "cases", "weights"]);
             assert_eq!(judged_field(&expectation), None, "{bad}");
-            assert_eq!(judged_decibels(&expectation), None, "{bad}");
         }
     }
 
@@ -5370,31 +5359,65 @@ mod groups {
 
     #[test]
     fn a_spread_by_ratios_margin_in_db_is_the_ratio_that_its_members_say() {
-        // A spread 3 dB under its ceiling of 6 dB at each corner: of powers,
+        // A spread 3 dB under its ceiling of 6 dB at each corner, of the
+        // ratio that the run records of its members' values: of powers,
         // converted by power_db or levels of a power, about +99.5 %; of
-        // amplitudes about +41.3 %; and where nothing says which, as of a
-        // level that arithmetic hides from the text and a record whose
-        // members are in dB, no percentage, ranked as an amplitude's.
+        // amplitudes about +41.3 %, through arithmetic too; and where
+        // nothing says which, as of two words that disagree and of a record
+        // that says none, no percentage, ranked as an amplitude's.
+        use measurement_rust_proto::ledare::DecibelRatio;
         let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
         let power = 10f64.powf(3.0 / 10.0) - 1.0;
-        for (argument, member_unit, written, tightness) in [
-            ("power_db(gain.gain)", "dB", true, power),
-            ("amplitude_db(gain.gain)", "dB", true, amplitude),
-            ("to(gain.high * q(\"1 mA\"), \"dBm\")", "dBm", true, power),
-            ("to(gain.high, \"dBV\")", "dBV", true, amplitude),
-            // The record's unit says it where the text doesn't.
+        let (of_amplitudes, of_powers, unsaid) = (
+            DecibelRatio::AMPLITUDE_RATIO,
+            DecibelRatio::POWER_RATIO,
+            DecibelRatio::DECIBEL_RATIO_UNSPECIFIED,
+        );
+        for (argument, member_unit, recorded, written, tightness) in [
+            ("power_db(gain.gain)", "dB", of_powers, true, power),
+            (
+                "amplitude_db(gain.gain)",
+                "dB",
+                of_amplitudes,
+                true,
+                amplitude,
+            ),
+            (
+                "to(gain.high * q(\"1 mA\"), \"dBm\")",
+                "dBm",
+                of_powers,
+                true,
+                power,
+            ),
+            (
+                "to(gain.high, \"dBV\")",
+                "dBV",
+                of_amplitudes,
+                true,
+                amplitude,
+            ),
             (
                 "to(gain.high * q(\"1 mA\"), \"dBm\") * q(\"0 dB\")",
                 "dBm",
+                of_powers,
                 true,
                 power,
             ),
             (
                 "amplitude_db(gain.gain) * q(\"0 dB\")",
                 "dB",
+                of_amplitudes,
+                true,
+                amplitude,
+            ),
+            (
+                "amplitude_db(gain.gain) * power_db(gain.gain)",
+                "dB",
+                unsaid,
                 false,
                 amplitude,
             ),
+            ("power_db(gain.gain)", "dB", unsaid, false, amplitude),
         ] {
             let spec = spec(
                 "",
@@ -5407,6 +5430,7 @@ mod groups {
                 reduction.kind = EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO);
                 reduction.unit = "dB".into();
                 reduction.member_unit = member_unit.into();
+                m.decibels = EnumValue::from(recorded);
                 m
             };
             let tt = by_ratio(spread("variation", "tt", 1.8, &[0, 1], 3.0, 6.0));
@@ -5436,7 +5460,8 @@ mod groups {
     fn a_derived_alias_of_a_conversion_keeps_its_margins_percentage() {
         // A gain held in dB through power_db, 3 dB over its least, is about
         // +99.5 % over it as a power's, whether the expectation converts the
-        // field itself or reads a derived value that names the conversion.
+        // field itself or reads a derived value that names the conversion,
+        // as the run records either.
         let power = 10f64.powf(3.0 / 10.0) - 1.0;
         for (derived, value) in [
             ("", "power_db(gain.gain)"),
@@ -5451,7 +5476,8 @@ mod groups {
                 &format!("            measures = [gain := bench().gain],\n{derived}"),
             );
             let text: &'static str = Box::leak(text.into_boxed_str());
-            let m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
+            let mut m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
+            m.decibels = EnumValue::from(measurement_rust_proto::ledare::DecibelRatio::POWER_RATIO);
             let found = view(
                 text,
                 vec![m.clone()],
@@ -5477,11 +5503,11 @@ mod groups {
     #[test]
     fn a_geometric_statistics_margin_in_db_is_the_ratio_that_its_samples_say() {
         // A geometric statistic of samples in dB or levels is in dB, which
-        // says no ratio: its margin of 3 dB is the one that its samples say,
-        // through its powers and a derived value that names it, about +99.5 % of a power's
-        // and +41.3 % of an amplitude's; where nothing says which, no
-        // percentage, ranked as an amplitude's. The report records no
-        // relative margin of it.
+        // says no ratio: its margin of 3 dB is the one that the run records
+        // of its samples, through its powers, arithmetic and a derived value
+        // that names it, about +99.5 % of a power's and +41.3 % of an
+        // amplitude's; where nothing says which, no percentage, ranked as an
+        // amplitude's. The report records no relative margin of it.
         let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
         let power = 10f64.powf(3.0 / 10.0) - 1.0;
         for (derived, value, written, tightness) in [
@@ -5521,10 +5547,17 @@ mod groups {
                 true,
                 amplitude,
             ),
-            // Arithmetic that hides the scale from the text.
+            // Arithmetic of one word, an amplitude's still; of two that
+            // disagree, neither.
             (
                 "",
                 "geometric_sigma(amplitude_db(gains.gain) * q(\"0 dB\"))",
+                true,
+                amplitude,
+            ),
+            (
+                "",
+                "geometric_sigma(amplitude_db(gains.gain) * power_db(gains.gain))",
                 false,
                 amplitude,
             ),
@@ -5541,6 +5574,15 @@ mod groups {
             );
             let text: &'static str = Box::leak(text.into_boxed_str());
             let mut m = measured("response", "spread", "tt", -40.0, 9.0, 6.0);
+            // As the run records it, of the ratio of its samples' values.
+            let said = if !written {
+                None
+            } else if tightness == power {
+                Some(quantity::evaluator::Decibels::Power)
+            } else {
+                Some(quantity::evaluator::Decibels::Amplitude)
+            };
+            m.decibels = expectations::estimates::recorded_ratio(said);
             m.sampled = MessageField::some(Sampled {
                 estimate: 8.0,
                 samples: 3,

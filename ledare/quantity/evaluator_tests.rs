@@ -92,6 +92,15 @@ fn eval(expr: &E, names: &[(&str, f64, &str)]) -> Value {
     value
 }
 
+/// `value` in `unit`, of the ratio `decibels`, as an evaluation of a value
+/// in dB or a level gives it.
+fn of_ratio(value: f64, unit: &str, decibels: Decibels) -> Value {
+    Value {
+        decibels: Some(decibels),
+        ..Value::new(value, unit)
+    }
+}
+
 /// `expr`'s errors of checking against `names`' units.
 #[track_caller]
 fn refused(expr: &E, names: &[(&str, f64, &str)]) -> Vec<String> {
@@ -1253,7 +1262,7 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
     // 0 is a level of no magnitude, -inf.
     assert_eq!(
         eval(&to(q(0.0, "mW"), "dBm"), &[]),
-        Value::new(f64::NEG_INFINITY, "dBm")
+        of_ratio(f64::NEG_INFINITY, "dBm", Decibels::Power)
     );
 }
 
@@ -1610,11 +1619,11 @@ fn a_density_of_zero_is_minus_infinity_of_its_level_which_compares_and_orders() 
     let level = || Expr::to(HERE, x("n"), "dBm/Hz");
     assert_eq!(
         eval(&level(), &names),
-        Value::new(f64::NEG_INFINITY, "dBm/Hz")
+        of_ratio(f64::NEG_INFINITY, "dBm/Hz", Decibels::Power)
     );
     assert_eq!(
         eval(&call("min", vec![level(), q(-120.0, "dBm/Hz")]), &names),
-        Value::new(f64::NEG_INFINITY, "dBm/Hz")
+        of_ratio(f64::NEG_INFINITY, "dBm/Hz", Decibels::Power)
     );
     is(
         eval(&call("max", vec![level(), q(-120.0, "dBm/Hz")]), &names),
@@ -1658,7 +1667,7 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_composes_as_zero() {
     ];
     let level = || call("amplitude_db", vec![x("g")]);
     let zero = eval(&level(), &names);
-    assert_eq!(zero, Value::new(f64::NEG_INFINITY, "dB"));
+    assert_eq!(zero, of_ratio(f64::NEG_INFINITY, "dB", Decibels::Amplitude));
     assert_eq!(
         eval(&call("power_db", vec![q(-0.0, "1")]), &[]).value,
         f64::NEG_INFINITY
@@ -1692,9 +1701,10 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_composes_as_zero() {
         (Expr::to(HERE, x("p"), "dBW"), "dBW"),
         (Expr::to(HERE, q(0.0, "W"), "dBm"), "dBm"),
     ] {
+        let found = eval(&expr, &names);
         assert_eq!(
-            eval(&expr, &names),
-            Value::new(f64::NEG_INFINITY, unit),
+            (found.value, found.unit.as_str()),
+            (f64::NEG_INFINITY, unit),
             "{expr:?}"
         );
     }
@@ -1762,4 +1772,128 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_composes_as_zero() {
         ),
         "{error}"
     );
+}
+
+/// Which ratio a value in dB is of is decided once, of each node, by its
+/// operation (decisions/specs.md, "A value in dB carries the ratio that its
+/// word says it is of, ..."): the word that converts a ratio says it; a
+/// level's unit says it, by its linear unit's power degree; a product, a
+/// quotient, `min` and `max` keep what their operands agree on, a literal
+/// saying nothing, and two words that disagree say neither; a power, a
+/// square root, a sign and a conversion keep their operand's; a name's is
+/// its scope's; and a linear value is of none. Nothing that is computed
+/// changes: each value is the one that it was.
+#[test]
+fn a_value_in_db_is_of_the_ratio_that_its_word_says() {
+    use Decibels::{Amplitude, Power};
+    let names = [
+        ("g", 4.0, "V/V"),
+        ("p", 2.0, "W/W"),
+        ("db", 6.0, "dB"),
+        ("w", 1e-3, "W"),
+        ("v", 1.0, "V"),
+    ];
+    let (units, values) = scopes(&names);
+    // A scope that says what `said` is of, as a derived value's would.
+    let said = BTreeMap::from([(vec!["said".to_string()], Power)]);
+    let mut units: BTreeMap<Vec<String>, String> = units
+        .into_iter()
+        .map(|(name, unit)| (vec![name], unit))
+        .collect();
+    units.insert(vec!["said".to_string()], "dB".to_string());
+    let mut values: BTreeMap<Vec<String>, Value> = values
+        .into_iter()
+        .map(|(name, value)| (vec![name], value))
+        .collect();
+    values.insert(vec!["said".to_string()], Value::new(3.0, "dB"));
+    let to = |operand: E, unit: &str| Expr::to(HERE, operand, unit);
+    let amp = || call("amplitude_db", vec![x("g")]);
+    let pow = || call("power_db", vec![x("p")]);
+    for (expr, expected) in [
+        (amp(), Some(Amplitude)),
+        (pow(), Some(Power)),
+        // A literal and a requirement in dB say nothing.
+        (q(3.0, "dB"), None),
+        (x("db"), None),
+        // A literal leaves a gain what its word says.
+        (div(amp(), q(3.0, "dB")), Some(Amplitude)),
+        (mul(q(3.0, "dB"), pow()), Some(Power)),
+        (mul(amp(), x("db")), Some(Amplitude)),
+        // Of one word, its ratio; of two that disagree, neither.
+        (mul(amp(), amp()), Some(Amplitude)),
+        (div(pow(), pow()), Some(Power)),
+        (mul(amp(), pow()), None),
+        (div(pow(), amp()), None),
+        (call("max", vec![amp(), q(-100.0, "dB")]), Some(Amplitude)),
+        (call("min", vec![pow(), pow()]), Some(Power)),
+        (call("max", vec![amp(), pow()]), None),
+        // A power, a square root, a sign and a conversion keep it.
+        (pow_of(amp(), 2.0), Some(Amplitude)),
+        (call("sqrt", vec![pow()]), Some(Power)),
+        (Expr::unary(HERE, Unary::Plus, amp()), Some(Amplitude)),
+        (to(pow(), "dB"), Some(Power)),
+        // A scope's name, what the scope says.
+        (x("said"), Some(Power)),
+        (mul(x("said"), q(1.0, "dB")), Some(Power)),
+        // A level, its unit's, whatever made it.
+        (to(x("w"), "dBm"), Some(Power)),
+        (to(x("v"), "dBV"), Some(Amplitude)),
+        (mul(to(x("w"), "dBm"), amp()), Some(Power)),
+        (q(-10.0, "dBV"), Some(Amplitude)),
+        // A level over a level of its dimension, a gain of their ratio.
+        (div(to(x("w"), "dBm"), q(0.0, "dBW")), Some(Power)),
+        (div(to(x("v"), "dBV"), q(-6.0, "dBV")), Some(Amplitude)),
+        // A linear value, and a ratio back from dB, of none.
+        (call("amplitude_ratio", vec![amp()]), None),
+        (x("g"), None),
+        (to(to(x("w"), "dBm"), "W"), None),
+    ] {
+        let checked = check(
+            &expr,
+            &Said {
+                units: &units,
+                decibels: &said,
+            },
+        )
+        .unwrap_or_else(|errors| panic!("{expr:?}: {}", shown(&errors)));
+        assert_eq!(checked.decibels(), expected, "{expr:?}");
+        let value = evaluate(&checked, &values).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(value.decibels, expected, "{expr:?}");
+    }
+    // Saying it changes nothing that is computed, nor what is refused:
+    // amplitude_ratio of a power's dB is the ratio that it always was.
+    let crossed = call("amplitude_ratio", vec![pow()]);
+    let value = eval(&crossed, &names);
+    assert!((value.value - 2f64.sqrt()).abs() < 1e-12, "{value:?}");
+}
+
+/// `base` to the power `exponent`, a number.
+fn pow_of(base: E, exponent: f64) -> E {
+    pow(base, n(exponent))
+}
+
+/// The one rule of a level's ratio, by its linear unit's power degree.
+#[test]
+fn a_levels_ratio_is_its_linear_units() {
+    use Decibels::{Amplitude, Power};
+    for (unit, expected) in [
+        ("dBm", Some(Power)),
+        ("dBW", Some(Power)),
+        ("dBV", Some(Amplitude)),
+        ("dBu", Some(Amplitude)),
+        ("dBm/Hz", Some(Power)),
+        ("dB", None),
+        ("dB/Hz", None),
+        ("dB/K", None),
+        ("V", None),
+        ("", None),
+        ("nonsense", None),
+    ] {
+        assert_eq!(level_decibels(unit), expected, "{unit}");
+    }
+    assert_eq!(Decibels::Amplitude.multiplier(), 20.0);
+    assert_eq!(Decibels::Power.multiplier(), 10.0);
+    assert_eq!(agreed([None, Some(Amplitude), None]), Some(Amplitude));
+    assert_eq!(agreed([Some(Power), Some(Amplitude)]), None);
+    assert_eq!(agreed([None, None]), None);
 }

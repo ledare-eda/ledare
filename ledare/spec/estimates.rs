@@ -30,7 +30,8 @@ use std::fmt;
 use bounds::arithmetic::{self, Axis, Fault, Gives, Operand, Step, Typed, Undefined, With};
 use buffa::EnumValue;
 use expectations_rust_proto::ledare::Statistic;
-use measurement_rust_proto::ledare::SampleAxis;
+use measurement_rust_proto::ledare::{DecibelRatio, SampleAxis};
+use quantity::evaluator::Decibels;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::order::python_min;
@@ -112,6 +113,26 @@ pub fn recorded_axis(axis: Axis) -> EnumValue<SampleAxis> {
     })
 }
 
+/// The ratio that a value in dB is of, as a statistic or a measurement
+/// records it (`Statistic.decibels`, `Measurement.decibels`); none of one
+/// that records none, or none that this crate knows.
+pub fn ratio_of(recorded: &EnumValue<DecibelRatio>) -> Option<Decibels> {
+    match recorded.as_known() {
+        Some(DecibelRatio::AMPLITUDE_RATIO) => Some(Decibels::Amplitude),
+        Some(DecibelRatio::POWER_RATIO) => Some(Decibels::Power),
+        Some(DecibelRatio::DECIBEL_RATIO_UNSPECIFIED) | None => None,
+    }
+}
+
+/// `decibels` as a statistic and a measurement record it.
+pub fn recorded_ratio(decibels: Option<Decibels>) -> EnumValue<DecibelRatio> {
+    EnumValue::from(match decibels {
+        Some(Decibels::Amplitude) => DecibelRatio::AMPLITUDE_RATIO,
+        Some(Decibels::Power) => DecibelRatio::POWER_RATIO,
+        None => DecibelRatio::DECIBEL_RATIO_UNSPECIFIED,
+    })
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -156,14 +177,20 @@ impl Estimate {
         axis_of(&self.0.axis)
     }
 
-    /// It as its arithmetic reads it: its kind, unit, difference and place
-    /// on its samples' axis.
+    /// Of a statistic in dB or a level, the ratio that it is of (`ratio_of`).
+    pub fn decibels(&self) -> Option<Decibels> {
+        ratio_of(&self.0.decibels)
+    }
+
+    /// It as its arithmetic reads it: its kind, unit, difference, place on
+    /// its samples' axis and, in dB, ratio.
     fn typed(&self) -> Typed {
         Typed {
             operand: self.operand(),
             unit: self.0.unit.clone(),
             difference: self.0.difference,
             axis: self.axis(),
+            decibels: self.decibels(),
         }
     }
 
@@ -234,6 +261,7 @@ impl Estimate {
             geometric: typed.operand.geometric(),
             difference: typed.difference,
             axis: self.carried(gives),
+            decibels: recorded_ratio(typed.decibels),
             ..self.0.clone()
         }))
     }

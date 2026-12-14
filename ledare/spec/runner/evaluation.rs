@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bounds::arithmetic::{self, Operand, Step};
 use buffa::{EnumValue, Enumeration, MessageField};
-use expectations::estimates::{Estimate, Refusal};
+use expectations::estimates::{Estimate, Refusal, recorded_ratio};
 use expectations::gradients::{COUNT, sensitivity};
 use expectations::recording::{Band, Expectation as Stated};
 use expectations::several::{
@@ -44,7 +44,8 @@ use measurement_rust_proto::ledare::{
     Group, Measurement, NamedQuantity, ReductionKind,
 };
 use quantity::evaluator::{
-    Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite, is_level_of_zero,
+    Decibels, Expr, Node, Value, agreed, check, decibels_of, evaluate, evaluate_allowing_nonfinite,
+    is_level_of_zero,
 };
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
@@ -75,6 +76,17 @@ pub enum Figure {
 }
 
 impl Figure {
+    /// Of a value in dB or a level, the ratio that it is of, as the
+    /// expression that gave it says (`Value::decibels`, `Estimate::decibels`);
+    /// none of a number.
+    pub fn decibels(&self) -> Option<Decibels> {
+        match self {
+            Figure::Number(_) => None,
+            Figure::Quantity(value) => value.decibels,
+            Figure::Estimate(estimate) => estimate.decibels(),
+        }
+    }
+
     /// It as a quantity, a number in `1`; none of an estimate.
     fn quantity(&self) -> Option<Quantity> {
         match self {
@@ -686,10 +698,14 @@ impl Reading<'_> {
             return self.each(stated);
         }
         let at = |why: String| self.at(stated, &why);
+        // The ratio that its value in dB is of, which its measurement
+        // records: of every figure across a collection, what they agree on.
+        let decibels;
         let (expectation, collection_reduction) = if stated.every {
             // Every figure across the collection, one expectation of the
             // one nearest failing, as spec.py's `every` held them.
-            let (keys, values) = self.crossed(stated)?;
+            let (keys, values, said) = self.crossed(stated)?;
+            decibels = agreed(said);
             let holds = self.holds(stated)?;
             let every = Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?;
             let expectation = several::expectation(&stated.label, Several::Every(every), holds)
@@ -721,6 +737,7 @@ impl Reading<'_> {
             } else {
                 (self.figure(&stated.value)?, None)
             };
+            decibels = figure.decibels();
             let given = given(figure);
             let holds = self.holds(stated)?;
             let expectation =
@@ -754,6 +771,7 @@ impl Reading<'_> {
                 if let Some(typed) = self.typed_unit(stated) {
                     measurement.typed_unit = typed.clone();
                 }
+                measurement.decibels = recorded_ratio(decibels);
                 vec![measurement]
             })
             .map_err(|error| at(error.to_string()).into())
@@ -857,12 +875,14 @@ impl Reading<'_> {
     /// before it, beside why (`Stopped`).
     fn each(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
-        let (keys, values) = if stated.entries.is_empty() {
-            let (keys, values) = self.crossed(stated)?;
-            (keys, values.into_iter().map(Several::One).collect())
+        // Each key's ratio of its value in dB, which its measurement records.
+        let (keys, values, decibels) = if stated.entries.is_empty() {
+            let (keys, values, said) = self.crossed(stated)?;
+            (keys, values.into_iter().map(Several::One).collect(), said)
         } else {
             let mut keys = Vec::new();
             let mut values = Vec::new();
+            let mut said = Vec::new();
             for entry in &stated.entries {
                 // Of a group case, the records that this key's value reads.
                 if let Some(case) = self.grouped {
@@ -873,11 +893,13 @@ impl Reading<'_> {
                     let read = case.reads.borrow_mut().pop().unwrap_or_default();
                     case.keyed.borrow_mut().push((entry.name.clone(), read));
                 }
-                let given = given(figure?);
+                let figure = figure?;
+                said.push(figure.decibels());
+                let given = given(figure);
                 keys.push(entry.name.clone());
                 values.push(Several::One(Offered::Given(given)));
             }
-            (keys, values)
+            (keys, values, said)
         };
         let fault = |fault: Fault| at(fault.to_string());
         let each = Each::new(Some(keys), 0, values).map_err(fault)?;
@@ -928,12 +950,13 @@ impl Reading<'_> {
         // that raises kept, as spec.py's `_all_recorded` appended each before
         // it recorded the next.
         let mut recorded = Vec::new();
-        for made in &made {
+        for (made, decibels) in made.iter().zip(decibels) {
             match made.record() {
                 Ok(mut measurement) => {
                     if let Some(typed) = self.typed_unit(stated) {
                         measurement.typed_unit = typed.clone();
                     }
+                    measurement.decibels = recorded_ratio(decibels);
                     recorded.push(measurement);
                 }
                 Err(error) => {
@@ -953,15 +976,22 @@ impl Reading<'_> {
     /// checker held it to: each element's key, in the collection's order,
     /// and the expression's figure with the path read at that element, in
     /// its statistics too, of each sample's or case's, whose keys are
-    /// alike, as a Python spec's comprehension over the keys computed each.
-    fn crossed(&self, stated: &Expectation) -> Result<(Vec<String>, Vec<Offered>), String> {
+    /// alike, as a Python spec's comprehension over the keys computed each;
+    /// and of each, the ratio that its value in dB is of.
+    #[allow(clippy::type_complexity)]
+    fn crossed(
+        &self,
+        stated: &Expectation,
+    ) -> Result<(Vec<String>, Vec<Offered>, Vec<Option<Decibels>>), String> {
         let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
+        let said = figures.iter().map(Figure::decibels).collect();
         Ok((
             keys,
             figures
                 .into_iter()
                 .map(|figure| Offered::Given(given(figure)))
                 .collect(),
+            said,
         ))
     }
 
@@ -1391,7 +1421,7 @@ impl Reading<'_> {
                     (_, Some(of)) => of.unit(&unit).map_err(&at)?,
                     _ => unit,
                 };
-                Figure::Quantity(Value::new(reduced, &unit))
+                Figure::Quantity(reduced_value(reduced, &unit, &figures))
             }
         };
         Ok((figure, record))
@@ -1906,6 +1936,8 @@ impl Reading<'_> {
         }
         let Statistic { name, .. } = read.statistic;
         let mut figures = Vec::new();
+        // The ratio that each sample's value in dB is of, as its typing says.
+        let mut said = Vec::new();
         for (sample, id) in ids(
             self.test,
             self.index,
@@ -1969,10 +2001,6 @@ impl Reading<'_> {
                     values.insert(path.to_vec(), value);
                 }
             }
-            let units: BTreeMap<Vec<String>, String> = values
-                .iter()
-                .map(|(name, value)| (name.clone(), value.unit.clone()))
-                .collect();
             let placed_all = |errors: Vec<(Location, String)>| {
                 errors
                     .iter()
@@ -1980,7 +2008,7 @@ impl Reading<'_> {
                     .collect::<Vec<_>>()
                     .join("\n")
             };
-            let checked = check(&read.argument, &units).map_err(|errors| {
+            let checked = check(&read.argument, &values).map_err(|errors| {
                 placed_all(
                     errors
                         .into_iter()
@@ -1996,8 +2024,10 @@ impl Reading<'_> {
                     read.marker
                 )));
             }
+            said.push(value.decibels);
             figures.push(quantity(&value));
         }
+        let decibels = agreed(said);
         // What the samples' units refuse, a kind that the statistic takes
         // none of (`bounds::statistic_unit`) or no unit to read them in
         // (`bounds::arithmetic::samples_unit`), the core says as it reads
@@ -2006,10 +2036,10 @@ impl Reading<'_> {
         match *name {
             "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
-            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures)
+            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures, decibels)
                 .map(Figure::Estimate)
                 .map_err(refused),
-            bounds::GEOMETRIC_MEAN => geometric_mean(&figures)
+            bounds::GEOMETRIC_MEAN => geometric_mean(&figures, decibels)
                 .map(Figure::Estimate)
                 .map_err(refused),
             "threshold_sensitivity" | "current_factor_sensitivity" => {
@@ -2082,12 +2112,7 @@ impl Arithmetic<'_> {
         let file = self.file;
         let at = |why: String| placed(file, &expr.at, &why);
         if !self.holds_estimate(expr) {
-            let units: BTreeMap<Vec<String>, String> = self
-                .values
-                .iter()
-                .map(|(name, value)| (name.clone(), value.unit.clone()))
-                .collect();
-            let checked = check(expr, &units).map_err(|errors| {
+            let checked = check(expr, &self.values).map_err(|errors| {
                 errors
                     .iter()
                     .map(|error| placed(file, &error.at, &error.message))
@@ -2446,8 +2471,20 @@ fn reduced_over(
     reduction.unit = unit.clone().unwrap_or_default();
     Ok(match unit {
         None => Figure::Number(reduced),
-        Some(unit) => Figure::Quantity(Value::new(reduced, &unit)),
+        Some(unit) => Figure::Quantity(reduced_value(reduced, &unit, figures)),
     })
+}
+
+/// A reduction's value, `reduced` in `unit`, of its members, `figures`,
+/// over a collection or over the test's conditions: in dB, of the ratio
+/// that its members agree on, so that the greatest gain in dB, or their
+/// spread by ratio, is of the ratio that each is of, a level's its unit's
+/// (`decibels_of`).
+fn reduced_value(reduced: f64, unit: &str, figures: &[Figure]) -> Value {
+    Value {
+        decibels: decibels_of(unit, agreed(figures.iter().map(Figure::decibels))),
+        ..Value::new(reduced, unit)
+    }
 }
 
 /// Of a spread by ratio, `greatest_to_least_ratio(...)`, of `figures`,

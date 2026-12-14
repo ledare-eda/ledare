@@ -286,21 +286,23 @@ fn figures(statistic: &Statistic) -> [f64; 3] {
 #[test]
 fn a_geometric_statistic_of_linear_samples_is_of_their_logarithms() {
     let values = [1.0, 4.0];
-    let mean = geometric_mean(&volts(&values)).unwrap().0;
+    let mean = geometric_mean(&volts(&values), None).unwrap().0;
     assert!((mean.estimate - 2.0).abs() < 1e-15, "{mean:?}");
     assert_eq!(mean.unit, "V");
     assert!(mean.geometric && !mean.spread && !mean.difference);
     // The same samples in mV are 2 V, 2000 mV, the same quantity.
-    let millivolts = geometric_mean(&of(&[1000.0, 4000.0], "mV")).unwrap().0;
+    let millivolts = geometric_mean(&of(&[1000.0, 4000.0], "mV"), None)
+        .unwrap()
+        .0;
     assert_eq!(millivolts.unit, "V");
     assert!((millivolts.estimate - 2.0).abs() < 1e-15, "{millivolts:?}");
     let values = [1.2e-3, 0.9e-3, 1.1e-3, 1.05e-3, 0.95e-3];
     let logs: Vec<f64> = values.iter().map(|value| f64::ln(*value)).collect();
     let (m, s) = of_logarithms(&logs);
-    let mean = geometric_mean(&of(&values, "A")).unwrap().0;
+    let mean = geometric_mean(&of(&values, "A"), None).unwrap().0;
     assert_eq!(figures(&mean), m.map(f64::exp));
     assert_eq!((mean.samples, mean.confidence), (5, CONFIDENCE));
-    let spread = geometric_sigma(&of(&values, "A")).unwrap().0;
+    let spread = geometric_sigma(&of(&values, "A"), None).unwrap().0;
     assert_eq!(figures(&spread), s.map(f64::exp));
     assert_eq!(spread.unit, "1");
     assert!(spread.geometric && spread.spread && !spread.difference);
@@ -317,10 +319,10 @@ fn a_geometric_statistic_of_samples_in_db_or_levels_is_of_their_values() {
     let values = [20.1, 19.8, 20.3, 20.0, 19.9, 20.2];
     let (m, s) = of_logarithms(&values);
     for unit in ["dB", "dBm", "dBV"] {
-        let mean = geometric_mean(&of(&values, unit)).unwrap().0;
+        let mean = geometric_mean(&of(&values, unit), None).unwrap().0;
         assert_eq!(figures(&mean), m, "{unit}");
         assert_eq!(mean.unit, unit);
-        let spread = geometric_sigma(&of(&values, unit)).unwrap().0;
+        let spread = geometric_sigma(&of(&values, unit), None).unwrap().0;
         assert_eq!(figures(&spread), s, "{unit}");
         assert_eq!(spread.unit, "dB", "a factor in dB, never in {unit}");
         assert!(spread.geometric && spread.spread);
@@ -328,15 +330,15 @@ fn a_geometric_statistic_of_samples_in_db_or_levels_is_of_their_values() {
     // Levels against two references are in the first's, the same
     // quantities either way round.
     let mixed = [quantity(0.0, "dBm"), quantity(-31.0, "dBW")];
-    let mean = geometric_mean(&mixed).unwrap().0;
+    let mean = geometric_mean(&mixed, None).unwrap().0;
     assert_eq!((mean.unit.as_str(), mean.estimate), ("dBm", -0.5));
     let turned = [quantity(-31.0, "dBW"), quantity(0.0, "dBm")];
-    let other = geometric_mean(&turned).unwrap().0;
+    let other = geometric_mean(&turned, None).unwrap().0;
     assert_eq!((other.unit.as_str(), other.estimate), ("dBW", -30.5));
-    let spread = geometric_sigma(&mixed).unwrap().0;
+    let spread = geometric_sigma(&mixed, None).unwrap().0;
     assert_eq!(
         spread.estimate,
-        geometric_sigma(&turned).unwrap().0.estimate
+        geometric_sigma(&turned, None).unwrap().0.estimate
     );
 }
 
@@ -401,9 +403,9 @@ fn a_geometric_statistics_samples_are_held_to_their_kind() {
         ),
     ];
     for (samples, words) in cases {
-        let why = refusal_of(geometric_mean(samples));
+        let why = refusal_of(geometric_mean(samples, None));
         assert!(why.starts_with(words), "{why}");
-        let spread = refusal_of(geometric_sigma(samples));
+        let spread = refusal_of(geometric_sigma(samples, None));
         assert!(
             spread.starts_with(&words.replace("geometric_mean", "geometric_sigma"))
                 || spread.contains("their spread is sigma(...), in K"),
@@ -411,7 +413,7 @@ fn a_geometric_statistics_samples_are_held_to_their_kind() {
         );
     }
     assert_eq!(
-        refused(geometric_sigma(&volts(&[1.0]))),
+        refused(geometric_sigma(&volts(&[1.0]), None)),
         Refusal::Value("a statistic of samples needs at least two values, got (1,)".into())
     );
 }

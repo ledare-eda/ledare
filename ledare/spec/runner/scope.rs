@@ -1042,11 +1042,7 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
             .map_err(|why| placed(file, location, &why))?;
         values.insert(path.to_vec(), value);
     }
-    let units: BTreeMap<Vec<String>, String> = values
-        .iter()
-        .map(|(name, value)| (name.clone(), value.unit.clone()))
-        .collect();
-    let checked = check(&converted.tree, &units).map_err(|errors| {
+    let checked = check(&converted.tree, &values).map_err(|errors| {
         errors
             .iter()
             .map(|error| placed(file, &error.at, &error.message))

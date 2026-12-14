@@ -505,16 +505,45 @@ pub(crate) fn sampled_spread(
     found
 }
 
+/// `check` with each measurement of `label`, and its summary's worst, of
+/// the ratio `decibels`, as the run records the value of the expression
+/// that gives it (`Measurement.decibels`).
+pub(crate) fn recorded_as(
+    mut check: crate::results::Check,
+    label: &str,
+    decibels: Option<quantity::evaluator::Decibels>,
+) -> crate::results::Check {
+    let recorded = expectations::estimates::recorded_ratio(decibels);
+    for report in &mut check.reports {
+        for measurement in report.measurements.iter_mut().filter(|m| m.label == label) {
+            measurement.decibels = recorded;
+        }
+        for summary in report.expectations.iter_mut().filter(|s| s.label == label) {
+            if let Some(worst) = summary.worst.as_option_mut() {
+                worst.decibels = recorded;
+            }
+        }
+    }
+    check
+}
+
 /// A check's report of `response/gain` at the test's four conditions but
 /// the last, of which it records an error, with its pool's extractions,
-/// none.
+/// none; of an amplitude's ratio, as the run records the value of the
+/// spec's `amplitude_db(gain.gain)`.
 pub(crate) fn check(netlist: Netlist, module: &str, values: [f64; 3]) -> crate::results::Check {
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport, TestError};
-    let measurements = vec![
-        measured("response", "gain", "tt", -40.0, values[0], 30.0),
-        measured("response", "gain", "tt", 125.0, values[1], 30.0),
-        measured("response", "gain", "ss", -40.0, values[2], 30.0),
-    ];
+    let amplitude =
+        expectations::estimates::recorded_ratio(Some(quantity::evaluator::Decibels::Amplitude));
+    let measurements: Vec<_> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0)]
+        .into_iter()
+        .zip(values)
+        .map(|((corner, temperature), value)| {
+            let mut found = measured("response", "gain", corner, temperature, value, 30.0);
+            found.decibels = amplitude;
+            found
+        })
+        .collect();
     let worst = measurements
         .iter()
         .min_by(|a, b| a.margin.total_cmp(&b.margin))

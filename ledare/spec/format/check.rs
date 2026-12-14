@@ -55,7 +55,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bounds::arithmetic::{self, Axis, Operand};
-use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
+use quantity::evaluator::{
+    Binary, Checked, Decibels, Node, Said, Value, agreed, check as check_units, decibels_of,
+    evaluate,
+};
 use quantity_from_python::Location;
 
 use crate::axes::{self, Reach, TestAxes};
@@ -946,6 +949,9 @@ struct DerivedFacts {
     difference: bool,
     /// Of a statistic, where its figures stand on its samples' axis.
     axis: Axis,
+    /// Of a value in dB or a level, the ratio that it is of, as the
+    /// quantity crate's typing says (`Checked::decibels`).
+    decibels: Option<Decibels>,
     fixed: bool,
     samples: Option<String>,
 }
@@ -1006,6 +1012,9 @@ enum Kind {
         fixed: bool,
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
+        /// Of a value in dB, the ratio that it is of, of a table what its
+        /// cases agree on.
+        decibels: Option<Decibels>,
     },
     /// A dict by key: its entries' unit, the first's, all of one
     /// dimension, the word that a spec's expectations alone read that they
@@ -1017,6 +1026,8 @@ enum Kind {
         process: Option<&'static str>,
         axes: Vec<AxisUse>,
         tables: Vec<TableRead>,
+        /// Of values in dB, the ratio that its entries agree on.
+        decibels: Option<Decibels>,
     },
     /// A product of conditions.
     Conditions,
@@ -1061,6 +1072,9 @@ struct Named {
     difference: bool,
     /// Of a statistic, where its figures stand on its samples' axis.
     axis: Axis,
+    /// Of a value in dB or a level, the ratio that it is of, which a check
+    /// of what reads it is given (`Said`).
+    decibels: Option<Decibels>,
     process: Option<&'static str>,
     constant: Option<Value>,
     axes: Vec<AxisUse>,
@@ -1094,6 +1108,7 @@ impl Named {
             operand: number_or_quantity(number),
             difference: false,
             axis: Axis::Off,
+            decibels: None,
             process: None,
             constant: None,
             axes: Vec::new(),
@@ -1127,6 +1142,8 @@ struct TypedExpression {
     operand: Operand,
     difference: bool,
     axis: Axis,
+    /// Of a value in dB or a level, the ratio that it is of.
+    decibels: Option<Decibels>,
     constant: bool,
     fixed: bool,
     /// Where it reads each statistic of Monte Carlo samples, by its path,
@@ -1160,6 +1177,8 @@ struct Valued {
     difference: bool,
     /// Of a statistic, where its figures stand on its samples' axis.
     axis: Axis,
+    /// Of a value in dB or a level, the ratio that it is of.
+    decibels: Option<Decibels>,
     fixed: bool,
     /// The statistic called directly in the expression, if any (used to
     /// refuse a collection reduction wrapping a statistic in one expression).
@@ -1488,6 +1507,8 @@ impl Checker<'_> {
             }
         }
         let mut units = BTreeMap::new();
+        // The ratio that each name in dB is of, which its check is given.
+        let mut decibels: BTreeMap<Vec<String>, Decibels> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut statistic_places = BTreeMap::new();
         // What each name that reads a statistic of Monte Carlo samples is to
@@ -1519,6 +1540,7 @@ impl Checker<'_> {
                                     unit: named.unit.clone(),
                                     difference: named.difference,
                                     axis: named.axis,
+                                    decibels: named.decibels,
                                 },
                                 exact: named.fixed,
                             },
@@ -1539,6 +1561,9 @@ impl Checker<'_> {
                             constants.insert(path.to_vec(), value);
                         }
                         None => constant = false,
+                    }
+                    if let Some(said) = named.decibels {
+                        decibels.insert(path.to_vec(), said);
                     }
                     units.insert(path.to_vec(), named.unit);
                 }
@@ -1576,11 +1601,15 @@ impl Checker<'_> {
         // words that don't say why. A dimensionless value's exponent, and a
         // value in dB's, whose unit no exponent changes, is evaluated,
         // written or named alike.
+        let said = Said {
+            units: &units,
+            decibels: &decibels,
+        };
         if resolved {
             let trees = std::iter::once(&converted.tree)
                 .chain(converted.statistics.iter().map(|read| &read.argument));
             for (base, location) in trees.flat_map(|tree| exponent_reads(tree, &formulas)) {
-                let dimensioned = check_units(base, &units).is_ok_and(|checked| {
+                let dimensioned = check_units(base, &said).is_ok_and(|checked| {
                     let unit = checked.unit();
                     quantity::convert(1.0, unit, "1").is_err()
                         && !(quantity::unspecified_ratio_level(unit) == Ok(true)
@@ -1615,7 +1644,7 @@ impl Checker<'_> {
         // the core takes too says (`estimates::typed`), the parts that read
         // no statistic typed by the quantity crate.
         let found = if statistic_kinds.is_empty() {
-            check_units(&converted.tree, &units)
+            check_units(&converted.tree, &said)
                 .map(|checked| {
                     let found = Found {
                         typed: arithmetic::Typed {
@@ -1623,6 +1652,7 @@ impl Checker<'_> {
                             unit: checked.unit().to_string(),
                             difference: false,
                             axis: Axis::Off,
+                            decibels: checked.decibels(),
                         },
                         exact: expression_exact(&converted.tree, &named_fixed),
                     };
@@ -1651,6 +1681,7 @@ impl Checker<'_> {
                 operand: found.typed.operand,
                 difference: found.typed.difference,
                 axis: found.typed.axis,
+                decibels: found.typed.decibels,
                 constant,
                 fixed: found.exact,
                 statistic_places,
@@ -1697,6 +1728,7 @@ impl Checker<'_> {
             operand: typed.operand,
             difference: typed.difference,
             axis: typed.axis,
+            decibels: typed.decibels,
             fixed: typed.fixed,
             statistic: typed.statistics.first().copied(),
         })
@@ -2276,11 +2308,13 @@ impl Checker<'_> {
                 process,
                 axes,
                 tables,
+                decibels,
             } => Ok(Named {
                 unit: unit.clone(),
                 operand: Operand::Quantity,
                 difference: false,
                 axis: Axis::Off,
+                decibels: *decibels,
                 process: *process,
                 constant: None,
                 axes: axes.clone(),
@@ -2305,11 +2339,13 @@ impl Checker<'_> {
                 axes,
                 fixed,
                 tables,
+                decibels,
             } => Ok(Named {
                 unit: unit.clone(),
                 operand: number_or_quantity(*number),
                 difference: false,
                 axis: Axis::Off,
+                decibels: *decibels,
                 process: *process,
                 constant: constant.clone(),
                 axes: axes.clone(),
@@ -2549,6 +2585,7 @@ impl Checker<'_> {
                             operand: facts.operand,
                             difference: facts.difference,
                             axis: facts.axis,
+                            decibels: facts.decibels,
                             process: None,
                             constant: None,
                             axes: Vec::new(),
@@ -2881,6 +2918,7 @@ impl Checker<'_> {
         let measures = test.measures;
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
+        let mut decibels: BTreeMap<Vec<String>, Decibels> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut population: Option<&str> = None;
@@ -2971,6 +3009,9 @@ impl Checker<'_> {
                     if named.number() {
                         numbers.insert(path.to_vec());
                     }
+                    if let Some(said) = named.decibels {
+                        decibels.insert(path.to_vec(), said);
+                    }
                     units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
@@ -2998,7 +3039,11 @@ impl Checker<'_> {
             );
             return None;
         }
-        let checked = match check_units(&read.argument, &units) {
+        let said = Said {
+            units: &units,
+            decibels: &decibels,
+        };
+        let checked = match check_units(&read.argument, &said) {
             Ok(checked) => checked,
             Err(errors) => {
                 for error in errors {
@@ -3055,7 +3100,7 @@ impl Checker<'_> {
                 Some(samples) => (samples.unit, samples.unit_of),
                 None => (unit, arithmetic::UnitOf::Own),
             };
-            return match arithmetic::of_samples(statistic.name, &stated) {
+            return match arithmetic::of_samples(statistic.name, &stated, checked.decibels()) {
                 Ok(gives) => Some(Found {
                     exact: gives
                         .unit_of
@@ -3074,6 +3119,7 @@ impl Checker<'_> {
                 unit,
                 difference: false,
                 axis: Axis::Off,
+                decibels: None,
             },
             exact: false,
         };
@@ -3128,6 +3174,7 @@ impl Checker<'_> {
                             fixed: typed.fixed,
                             number: typed.operand == Operand::Number,
                             unit: typed.unit,
+                            decibels: typed.decibels,
                             process: typed.process,
                             // A constant's value, which an integer
                             // parameter that reads it is held to here, as
@@ -3182,6 +3229,8 @@ impl Checker<'_> {
         let mut process = None;
         let mut reads = Vec::new();
         let mut typed = true;
+        // The ratio that each entry in dB is of.
+        let mut said = Vec::new();
         for entry in &keyed.entries {
             self.reads.clear();
             let checked = self.checked(file, &entry.value, &scope);
@@ -3205,6 +3254,7 @@ impl Checker<'_> {
                 continue;
             }
             process = process.or(checked.process);
+            said.push(checked.decibels);
             let unit = checked.unit.clone();
             // Against each entry before it, not the first alone; a fault of
             // its dimension before one of its kind, which says less.
@@ -3265,6 +3315,7 @@ impl Checker<'_> {
                 .collect(),
         });
         Kind::Keyed {
+            decibels: decibels_of(&unit, agreed(said)),
             unit,
             process,
             axes,
@@ -3349,6 +3400,8 @@ impl Checker<'_> {
         let mut in_case: Vec<(f64, Vec<AxisRead>)> = Vec::new();
         let mut process = None;
         let mut typed = axis.is_some();
+        // The ratio that each case in dB is of.
+        let mut said = Vec::new();
         let what = |number: bool, unit: &str| {
             if number {
                 "a number".to_string()
@@ -3365,6 +3418,7 @@ impl Checker<'_> {
             let case_fixed = checked.fixed;
             let number = checked.operand == Operand::Number;
             process = process.or(checked.process);
+            said.push(checked.decibels);
             // Against each case before it, not the first alone; a fault of
             // what the value is, then of its dimension, before one of its
             // kind, which says less.
@@ -3453,6 +3507,7 @@ impl Checker<'_> {
             guards: Vec::new(),
         });
         Kind::Value {
+            decibels: decibels_of(&unit, agreed(said)),
             unit,
             number,
             process,
@@ -5153,6 +5208,7 @@ impl Checker<'_> {
                     });
                 match reduced {
                     Some((valued, unit, samples)) => DerivedKind::Typed(DerivedFacts {
+                        decibels: decibels_of(&unit, valued.decibels),
                         unit,
                         operand: valued.reduced(),
                         difference: false,
@@ -5172,6 +5228,7 @@ impl Checker<'_> {
                     });
                 match typed {
                     Some((valued, unit)) => DerivedKind::Typed(DerivedFacts {
+                        decibels: decibels_of(&unit, valued.decibels),
                         unit,
                         operand: valued.reduced(),
                         difference: false,
@@ -5188,6 +5245,7 @@ impl Checker<'_> {
                         operand: valued.operand,
                         difference: valued.difference,
                         axis: valued.axis,
+                        decibels: valued.decibels,
                         fixed: valued.fixed,
                         samples: None,
                     }),
@@ -5238,6 +5296,7 @@ impl Checker<'_> {
                             unit: facts.unit.clone(),
                             difference: facts.difference,
                             axis: facts.axis,
+                            decibels: facts.decibels,
                         },
                         exact: facts.fixed,
                     },

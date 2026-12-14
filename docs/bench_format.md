@@ -1549,9 +1549,11 @@ verification view say by its name: "the greatest-to-least ratio of 4, [outa] to
 dB of one is written in the view beside a percentage, the ratio that it stands
 for, where its members say which: a power's of members converted by
 `power_db(...)` or levels of a power, as `dBm`, and an amplitude's of
-`amplitude_db(...)` or levels of an amplitude, as `dBV`. So 3 dB under a ceiling
-of a spread of powers is about +99.5 %. Where nothing says which, the margin is
-written in dB alone.
+`amplitude_db(...)` or levels of an amplitude, as `dBV`, through derived values
+and arithmetic of one word too. So 3 dB under a ceiling of a spread of powers is
+about +99.5 %. Where nothing says which, as of members of a literal in dB alone
+or of two words, `amplitude_db(a) * power_db(b)`, the margin is written in dB
+alone.
 
 ### Statistics by ratio
 

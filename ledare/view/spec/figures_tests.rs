@@ -14,6 +14,7 @@ use crate::figures::{along, thinned, thinned_with_open};
 use crate::testing::{Netlist, check, made_with};
 use crate::{html, proto};
 use measurement_rust_proto::ledare::{Limit, limit};
+use quantity::evaluator::Decibels;
 
 /// The figure of response/gain's call at condition `i`: its gain in dB
 /// against frequency, the gain's field on its y axis.
@@ -160,8 +161,15 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
             ",\"fl\":{{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[]]}}"
         )
     };
-    let page = |value: &str| {
-        let view = checked_of(spec(value));
+    let page = |value: &str, decibels| {
+        let view = with_figures(
+            spec(value),
+            crate::testing::recorded_as(
+                check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]),
+                "gain",
+                Some(decibels),
+            ),
+        );
         let line = view
             .schematic
             .as_option()
@@ -176,20 +184,20 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
             line,
         )
     };
-    let (amplitude, line) = page("amplitude_db(gain.gain)");
+    let (amplitude, line) = page("amplitude_db(gain.gain)", Decibels::Amplitude);
     assert_eq!(line.field_unit, "V/V");
     assert!(
         amplitude.contains("\"bf\":[\"gain\",\"gain\"]"),
         "{amplitude}"
     );
     assert!(amplitude.contains(&limits(30.0)), "{amplitude}");
-    // Held as a ratio of powers, 30 dB is a gain of 31.6, which the
-    // figure's dB of the gain in V/V draws at 60 dB.
-    let (power, _) = page("power_db(gain.gain)");
+    // Held as a ratio of powers, as the run records it, 30 dB is a gain of
+    // 31.6, which the figure's dB of the gain in V/V draws at 60 dB.
+    let (power, _) = page("power_db(gain.gain)", Decibels::Power);
     assert!(power.contains("\"bf\":[\"gain\",\"gain\"]"), "{power}");
     assert!(power.contains(&limits(60.0)), "{power}");
     // Of any other expression of the field, none.
-    let (other, line) = page("amplitude_db(abs(gain.gain))");
+    let (other, line) = page("amplitude_db(abs(gain.gain))", Decibels::Amplitude);
     assert_eq!(line.field_unit, "");
     assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
 }

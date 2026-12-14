@@ -71,6 +71,15 @@
 //! -inf; a quotient by one is a division by 0, refused as a linear one is,
 //! as is one to a power of 0 or less.
 //!
+//! A value in dB carries beside its unit which ratio it is of where a word
+//! says so (`Decibels`; decisions/specs.md, "A value in dB carries the ratio
+//! that its word says it is of, ..."): `check` decides it of each node,
+//! once, from its operation and its operands' (`Checked::decibels`), and
+//! `evaluate` gives it with the value (`Value::decibels`), so that a reader
+//! of a value or of its record never reads an expression's text for it. It
+//! is said of a value, never checked against it, and changes nothing that
+//! an expression computes or refuses.
+//!
 //! A power's exponent is a number; a dimensioned base's exponent is a
 //! constant, numbers, dimensionless quantities and arithmetic of them, read
 //! exactly as a fraction, so that its unit is known before anything is
@@ -245,6 +254,13 @@ pub trait Units {
     fn complex(&self, _name: &[String]) -> bool {
         false
     }
+
+    /// Of a name whose value is in dB, the ratio that it is of, as the
+    /// expression that gave it says (`Decibels`): none, unless a scope
+    /// says so, as of a requirement or a literal.
+    fn decibels(&self, _name: &[String]) -> Option<Decibels> {
+        None
+    }
 }
 
 /// The values of the names that an evaluation reads, by their paths. None
@@ -253,11 +269,14 @@ pub trait Values {
     fn value(&self, name: &[String]) -> Option<Value>;
 }
 
-/// A value and its unit: what an evaluation gives, and a scope's values.
+/// A value and its unit: what an evaluation gives, and a scope's values;
+/// and of a value in dB, the ratio that the expression that gave it says
+/// that it is of (`Decibels`), none of a value that `new` makes.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Value {
     pub value: f64,
     pub unit: String,
+    pub decibels: Option<Decibels>,
 }
 
 impl Value {
@@ -265,6 +284,7 @@ impl Value {
         Value {
             value,
             unit: unit.to_string(),
+            decibels: None,
         }
     }
 }
@@ -273,6 +293,44 @@ impl Value {
 impl Units for BTreeMap<String, String> {
     fn unit(&self, name: &[String]) -> Option<String> {
         self.get(&name.join(".")).cloned()
+    }
+}
+
+/// The units of values by their paths' parts, and the ratio that each in
+/// dB is of, as each value says (`Value::decibels`): what an evaluation of
+/// the values that it reads checks against.
+impl Units for BTreeMap<Vec<String>, Value> {
+    fn unit(&self, name: &[String]) -> Option<String> {
+        self.get(name).map(|value| value.unit.clone())
+    }
+
+    fn decibels(&self, name: &[String]) -> Option<Decibels> {
+        self.get(name).and_then(|value| value.decibels)
+    }
+}
+
+/// Units of a scope, `units`, with the ratio that the names in `decibels`,
+/// by their paths' parts, are of, which a checker that keeps the two apart
+/// gives a check.
+pub struct Said<'a, U> {
+    pub units: &'a U,
+    pub decibels: &'a BTreeMap<Vec<String>, Decibels>,
+}
+
+impl<U: Units> Units for Said<'_, U> {
+    fn unit(&self, name: &[String]) -> Option<String> {
+        self.units.unit(name)
+    }
+
+    fn complex(&self, name: &[String]) -> bool {
+        self.units.complex(name)
+    }
+
+    fn decibels(&self, name: &[String]) -> Option<Decibels> {
+        self.decibels
+            .get(name)
+            .copied()
+            .or_else(|| self.units.decibels(name))
     }
 }
 
@@ -325,6 +383,9 @@ pub struct Checked<L> {
     unit: String,
     /// Whether its value is complex, of a row of an AC plot (`rows`).
     complex: bool,
+    /// Of a value in dB or a level, the ratio that it is of, where its
+    /// operation says (`said`).
+    decibels: Option<Decibels>,
     step: Step<L>,
 }
 
@@ -332,6 +393,14 @@ impl<L> Checked<L> {
     /// The unit of the expression's value.
     pub fn unit(&self) -> &str {
         &self.unit
+    }
+
+    /// Of a value in dB, the ratio that it is of where its words say so, of
+    /// amplitudes or of powers; of a level, its unit's (`level_decibels`);
+    /// none of any other value, and of one in dB that nothing says of
+    /// (`said`).
+    pub fn decibels(&self) -> Option<Decibels> {
+        self.decibels
     }
 
     /// Whether the expression's value is complex, as a row of an AC plot's
@@ -411,9 +480,9 @@ enum Function {
     Min,
     Max,
     /// `amplitude_db` and `power_db`: a ratio's level in dB.
-    ToDecibels(Of),
+    ToDecibels(Decibels),
     /// `amplitude_ratio` and `power_ratio`: the ratio of a value in dB.
-    FromDecibels(Of),
+    FromDecibels(Decibels),
     /// `phase`, `real` and `imag`, which a look's columns alone call
     /// (`PARTS`): a value's phase in degrees, within -180 and 180, its real
     /// part and its imaginary part.
@@ -422,20 +491,81 @@ enum Function {
     Imag,
 }
 
-/// What a ratio that a conversion names is of, which no unit says.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Of {
-    Amplitudes,
-    Powers,
+/// Which ratio a value in dB is of, of amplitudes or of powers, which no
+/// unit of dB says and the word that converts a ratio does (decisions/
+/// specs.md, "A value in dB carries the ratio that its word says it is of,
+/// ..."): `amplitude_db(x)` an amplitude's and `power_db(x)` a power's,
+/// and of a level against a reference its linear unit's
+/// (`level_decibels`). Nothing reads it of a value but to show it: a
+/// margin in dB written as the ratio that it stands for, at 20 or 10 dB a
+/// decade.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
+pub enum Decibels {
+    Amplitude,
+    Power,
 }
 
-impl Of {
-    /// Decibels a decade of a ratio of them.
-    fn multiplier(self) -> f64 {
+impl Decibels {
+    /// Its decibels a decade: 20 of a ratio of amplitudes, 10 of one of
+    /// powers.
+    pub fn multiplier(self) -> f64 {
         match self {
-            Of::Amplitudes => 20.0,
-            Of::Powers => 10.0,
+            Decibels::Amplitude => 20.0,
+            Decibels::Power => 10.0,
         }
+    }
+}
+
+/// The ratio that levels in `unit`, against a reference, alone or of a
+/// density, are of, by their linear unit's power degree: an amplitude's of
+/// `dBV`, a power's of `dBm` and of `dBm/Hz`; none of `dB`, which says
+/// neither, of `dB/Hz`, of a linear unit and of no unit. The one rule of a
+/// level's ratio, which a checked value's and the verification view's
+/// read.
+pub fn level_decibels(unit: &str) -> Option<Decibels> {
+    let referenced =
+        crate::kind(unit) == Ok("level") && crate::unspecified_ratio_level(unit) == Ok(false);
+    if !referenced {
+        return None;
+    }
+    let degree = crate::power_degree(&crate::normative(unit).ok()?).ok()?;
+    if degree == Rational::HALF {
+        Some(Decibels::Amplitude)
+    } else if degree == Rational::ONE {
+        Some(Decibels::Power)
+    } else {
+        None
+    }
+}
+
+/// The ratio that values say alike, `said` of each: the one that those
+/// which say one agree on, as a literal in dB, which says none, leaves a
+/// gain in dB what its word says; none where two say different ones, or
+/// none says any.
+pub fn agreed(said: impl IntoIterator<Item = Option<Decibels>>) -> Option<Decibels> {
+    let mut found = None;
+    for each in said.into_iter().flatten() {
+        match found {
+            None => found = Some(each),
+            Some(first) if first != each => return None,
+            Some(_) => {}
+        }
+    }
+    found
+}
+
+/// The ratio that a value in `unit` is of, where what made it says `said`:
+/// of a level against a reference, alone or of a density, its unit's
+/// (`level_decibels`), whatever is said; of a value in dB, `said`; of any
+/// other value, of a unit that the registry doesn't read too, none.
+pub fn decibels_of(unit: &str, said: Option<Decibels>) -> Option<Decibels> {
+    if let Some(level) = level_decibels(unit) {
+        return Some(level);
+    }
+    let parsed = parse(unit).ok()?;
+    match crate::FieldKind::of(&parsed.kind) {
+        crate::FieldKind::Decibel => said,
+        _ => None,
     }
 }
 
@@ -729,9 +859,39 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             );
         }
         self.depth += 1;
-        let checked = self.node(expr);
+        let checked = self.node(expr).map(|mut checked| {
+            checked.decibels = decibels_of(&checked.unit, self.said(&checked));
+            checked
+        });
         self.depth -= 1;
         checked
+    }
+
+    /// What `checked`'s operation says of the ratio that its value is of,
+    /// which its unit then keeps where it is in dB (`decibels_of`), each
+    /// node's once: `amplitude_db(...)` an amplitude's and `power_db(...)` a
+    /// power's; a name what its scope says; a literal nothing, of a level
+    /// its unit what it says; a product, a quotient and `min` and `max` what
+    /// their operands agree on (`agreed`), so that values in dB of two words
+    /// say neither; a power, a conversion and a sign what their operand
+    /// says; every other function, of a value of no dB, nothing.
+    fn said(&self, checked: &Checked<L>) -> Option<Decibels> {
+        match &checked.step {
+            Step::Constant(_) => None,
+            Step::Name(path) => self.units.decibels(path),
+            Step::Negate(operand) | Step::Convert { operand, .. } => operand.decibels,
+            Step::Power { base, .. } => base.decibels,
+            Step::Binary { left, right, .. } => agreed([left.decibels, right.decibels]),
+            Step::Call {
+                function: Function::ToDecibels(of),
+                ..
+            } => Some(*of),
+            Step::Call {
+                function: Function::Min | Function::Max,
+                args,
+            } => agreed(args.iter().map(|(arg, _)| arg.decibels)),
+            Step::Call { .. } => None,
+        }
     }
 
     fn node(&mut self, expr: &Expr<L>) -> Option<Checked<L>> {
@@ -740,6 +900,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             at: at.clone(),
             unit,
             complex: false,
+            decibels: None,
             step,
         };
         match &expr.node {
@@ -844,6 +1005,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: unit.to_string(),
                 complex: checked.complex,
+                decibels: None,
                 step: Step::Convert {
                     operand: Box::new(checked),
                     convert,
@@ -889,6 +1051,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             at: at.clone(),
             unit,
             complex: self.units.complex(path),
+            decibels: None,
             step,
         };
         match self.units.unit(path) {
@@ -1173,6 +1336,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
+                decibels: None,
                 step: Step::Power {
                     base: Box::new(base),
                     convert,
@@ -1220,6 +1384,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: "1".to_string(),
                 complex: true,
+                decibels: None,
                 step: Step::Power {
                     base: Box::new(base),
                     convert,
@@ -1249,6 +1414,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit: base.unit.clone(),
                 complex: false,
+                decibels: None,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1278,6 +1444,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
+                decibels: None,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1306,10 +1473,10 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             "abs" => Some(Function::Abs),
             "min" => Some(Function::Min),
             "max" => Some(Function::Max),
-            "amplitude_db" => Some(Function::ToDecibels(Of::Amplitudes)),
-            "power_db" => Some(Function::ToDecibels(Of::Powers)),
-            "amplitude_ratio" => Some(Function::FromDecibels(Of::Amplitudes)),
-            "power_ratio" => Some(Function::FromDecibels(Of::Powers)),
+            "amplitude_db" => Some(Function::ToDecibels(Decibels::Amplitude)),
+            "power_db" => Some(Function::ToDecibels(Decibels::Power)),
+            "amplitude_ratio" => Some(Function::FromDecibels(Decibels::Amplitude)),
+            "power_ratio" => Some(Function::FromDecibels(Decibels::Power)),
             "phase" => Some(Function::Phase),
             "real" => Some(Function::Real),
             "imag" => Some(Function::Imag),
@@ -1354,6 +1521,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 at: at.clone(),
                 unit,
                 complex: false,
+                decibels: None,
                 step: Step::Call { function, args },
             };
         let Some(function) = function else {
@@ -1364,6 +1532,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                     at: at.clone(),
                     unit: "1".to_string(),
                     complex: false,
+                    decibels: None,
                     step: Step::Power {
                         base: Box::new(arg),
                         convert,
@@ -1599,6 +1768,7 @@ fn binary<L: Clone>(
         at: at.clone(),
         unit,
         complex: false,
+        decibels: None,
         step: Step::Binary {
             op,
             logarithmic,
@@ -1718,7 +1888,8 @@ fn quotient_of(left: &str, right: &str) -> Result<Composed, String> {
     }
 }
 
-/// `checked`'s value given `values`: in its unit, with nothing to check of
+/// `checked`'s value given `values`: in its unit, of the ratio that it says
+/// a value in dB is of (`Checked::decibels`), with nothing to check of
 /// units; an error where a value is out of an operation's domain, where a
 /// result isn't finite, or where the scope lacks a name's value or gives one
 /// that doesn't convert to the unit that the name was checked in, which it is
@@ -1730,6 +1901,7 @@ pub fn evaluate<L: Clone + fmt::Display>(
     Ok(Value {
         value: value(checked, values, false)?,
         unit: checked.unit.clone(),
+        decibels: checked.decibels,
     })
 }
 
@@ -1746,6 +1918,7 @@ pub fn evaluate_allowing_nonfinite<L: Clone + fmt::Display>(
     Ok(Value {
         value: value(checked, values, true)?,
         unit: checked.unit.clone(),
+        decibels: checked.decibels,
     })
 }
 
@@ -1897,8 +2070,8 @@ fn value<L: Clone + fmt::Display>(
                 Some(level) => level,
                 None => {
                     let name = match of {
-                        Of::Amplitudes => "amplitude_db",
-                        Of::Powers => "power_db",
+                        Decibels::Amplitude => "amplitude_db",
+                        Decibels::Power => "power_db",
                     };
                     return Err(fail(format!(
                         "can't take {name} of {x} {} (at {}): a ratio's level is of its \
@@ -1921,8 +2094,8 @@ fn value<L: Clone + fmt::Display>(
             let ratio = convert.apply(g).expect("a level converts to a ratio");
             if g.is_finite() && !ratio.is_finite() {
                 let name = match of {
-                    Of::Amplitudes => "amplitude_ratio",
-                    Of::Powers => "power_ratio",
+                    Decibels::Amplitude => "amplitude_ratio",
+                    Decibels::Power => "power_ratio",
                 };
                 return Err(fail(format!(
                     "can't take {name} of {g} {} (at {}): its ratio is past the doubles' range",

@@ -20,6 +20,7 @@
 use bounds::arithmetic::{self, Mode, Samples, Undefined};
 use expectations_rust_proto::ledare::Statistic;
 use numpy_statistics::pairwise;
+use quantity::evaluator::Decibels;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::estimates::{Estimate, Refusal};
@@ -138,22 +139,25 @@ pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: s * (degrees / quantiles.chi_square_low).sqrt(),
         samples: count(n),
         confidence: CONFIDENCE,
-        ..made("sigma", &stated)?
+        ..made("sigma", &stated, None)?
     }))
 }
 
-/// The statistic `name` of samples in `stated`, as the one definition of a
+/// The statistic `name` of samples in `stated`, of the ratio that
+/// `decibels` says samples in dB are of, as the one definition of a
 /// statistic's arithmetic says that it is (`arithmetic::of_samples`): its
-/// unit, its flags, a spread, a difference or geometric, and where its
-/// figures stand on the samples' axis; its figures unset.
-fn made(name: &str, stated: &str) -> Result<Statistic, Refusal> {
-    let typed = arithmetic::of_samples(name, stated)?.typed;
+/// unit, its flags, a spread, a difference or geometric, where its figures
+/// stand on the samples' axis and, in dB or a level, its ratio; its figures
+/// unset.
+fn made(name: &str, stated: &str, decibels: Option<Decibels>) -> Result<Statistic, Refusal> {
+    let typed = arithmetic::of_samples(name, stated, decibels)?.typed;
     Ok(Statistic {
         unit: typed.unit,
         spread: typed.operand.spread(),
         geometric: typed.operand.geometric(),
         difference: typed.difference,
         axis: crate::estimates::recorded_axis(typed.axis),
+        decibels: crate::estimates::recorded_ratio(typed.decibels),
         ..Default::default()
     })
 }
@@ -174,7 +178,7 @@ pub fn mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: m + half,
         samples: count(n),
         confidence: CONFIDENCE,
-        ..made("mean", &stated)?
+        ..made("mean", &stated, None)?
     }))
 }
 
@@ -392,8 +396,13 @@ fn unspread(
 /// exact where they are normally distributed (`logarithms`). Of linear
 /// samples it is the exponential of their logarithms' mean, in their
 /// normative unit, 2 V of 1 V and 4 V; of samples in dB or of levels, the
-/// mean of their values, in the first's unit.
-pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
+/// mean of their values, in the first's unit, and of the ratio that
+/// `decibels` says samples in dB are of, as their typing says, a level's
+/// its unit's (`arithmetic::of_samples`).
+pub fn geometric_mean(
+    samples: &[Quantity],
+    decibels: Option<Decibels>,
+) -> Result<Estimate, Refusal> {
     let statistic = bounds::GEOMETRIC_MEAN;
     let (logs, stated, mode) = logarithms(samples, statistic)?;
     let logarithmic = mode != Mode::Linear;
@@ -409,7 +418,7 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         samples: count(n),
         confidence: CONFIDENCE,
         unspread,
-        ..made(statistic, &stated)?
+        ..made(statistic, &stated, decibels)?
     }))
 }
 
@@ -419,9 +428,13 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
 /// of freedom, as `sigma`'s of the logarithms (`logarithms`). A factor, a
 /// spread by ratio: of linear samples the exponential of their logarithms'
 /// deviation, a number of at least 1, in `1`; of samples in dB or of
-/// levels, their values' deviation, in dB, which is their ratio. Never in
-/// the samples' unit.
-pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
+/// levels, their values' deviation, in dB, which is their ratio, of the
+/// ratio that `decibels` says samples in dB are of, of levels their unit's
+/// (`arithmetic::of_samples`). Never in the samples' unit.
+pub fn geometric_sigma(
+    samples: &[Quantity],
+    decibels: Option<Decibels>,
+) -> Result<Estimate, Refusal> {
     let statistic = bounds::GEOMETRIC_SIGMA;
     let (logs, stated, mode) = logarithms(samples, statistic)?;
     let logarithmic = mode != Mode::Linear;
@@ -429,7 +442,7 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let s = deviation(&logs);
     let quantiles = quantiles_of(n, statistic)?;
     let degrees = (n - 1) as f64;
-    let made = made(statistic, &stated)?;
+    let made = made(statistic, &stated, decibels)?;
     let (lower, upper) = (
         s * (degrees / quantiles.chi_square_high).sqrt(),
         s * (degrees / quantiles.chi_square_low).sqrt(),

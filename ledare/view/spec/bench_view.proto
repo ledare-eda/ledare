@@ -466,6 +466,12 @@ message Line {
   // takes the line's limit (results_html.rs, `field_limits`), as a ratio's
   // spelling says what a figure in dB draws it at; empty of any other line.
   string field_unit = 24;
+  // Of a line whose values are in dB, the ratio that the run records them
+  // of (`Measurement.decibels`), "amplitude" or "power", by which a figure
+  // that places a field that the line converts to dB takes the line's limit
+  // (results_html.rs, `field_limits`); empty of any other line, a level's
+  // too, and of one that the record says nothing of.
+  string decibels = 25;
 }
 
 // A group of a test's conditions at which an expectation that reads a

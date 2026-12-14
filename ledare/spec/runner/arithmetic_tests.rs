@@ -7,21 +7,26 @@
 //! against every form of operand, is a derived value of the tests' own
 //! block, which the checker types (`spec_format::check_derived`) and the
 //! runner evaluates of three Monte Carlo samples (`Evaluation::derived`).
-//! Each gives the same statistic, of one kind, difference, unit and place
-//! on its samples' axis, the same spelling where the checker says that its
-//! unit is the run's and of one dimension and kind where it doesn't, or
-//! refuses it in the same
+//! Each gives the same statistic, of one kind, difference, unit, place on
+//! its samples' axis and, in dB, ratio, the same spelling where the checker
+//! says that its unit is the run's and of one dimension and kind where it
+//! doesn't, or refuses it in the same
 //! words, the checker a value written in place at the value and anything
 //! else at its node, where the run places each. So does a limit that holds
 //! a guideline of each such statistic, and a reduction over the test's
 //! conditions, of numbers a number. The checker knows the value of a number
 //! or a quantity written in place alone, and the other operands here are of
 //! figures that are positive, so that the run refuses nothing that the
-//! checker doesn't.
+//! checker doesn't. And every form of a value in dB, a word, a level,
+//! arithmetic, a derived value, a reduction over a collection and over the
+//! test's conditions and a member of several, is of one ratio to the
+//! checker and to the run's record (decisions/specs.md, "A value in dB
+//! carries the ratio that its word says it is of, ...").
 
 use std::collections::BTreeMap;
 
 use bounds::arithmetic::{Axis, Operand};
+use quantity::evaluator::Decibels;
 use spec_format::estimates::Found;
 use spec_format::model::{Bench, Spec};
 use spec_format::{Diagnostic, Schema, check_derived, read_spec};
@@ -58,6 +63,7 @@ const STATISTICS: &[&str] = &[
     "geometric_sigma(gains.errors[0])",
     "geometric_mean(amplitude_db(gains.gain))",
     "geometric_sigma(amplitude_db(gains.gain))",
+    "geometric_sigma(power_db(gains.gain))",
     r#"geometric_mean(to(gains.errors[0], "dBV"))"#,
     r#"geometric_sigma(to(gains.errors[0], "dBV"))"#,
     "mean(amplitude_db(gains.gain))",
@@ -158,11 +164,12 @@ fn line_of(text: &str, start: &str) -> u32 {
 }
 
 /// What a side says of an expression: the statistic that it gives, of its
-/// kind, unit, difference and place on its samples' axis, and whether that
-/// unit is the run's, which the run's always is; or its refusal's words.
+/// kind, unit, difference, place on its samples' axis and, in dB, ratio,
+/// and whether that unit is the run's, which the run's always is; or its
+/// refusal's words.
 #[derive(Debug)]
 enum Said {
-    Gives(Operand, String, bool, Axis, bool),
+    Gives(Operand, String, bool, Axis, Option<Decibels>, bool),
     Refuses(String),
 }
 
@@ -207,21 +214,22 @@ fn same_words(checker: &str, run: &str, restated: Option<(&str, &str)>) -> bool 
 impl Said {
     /// Whether `self`, the checker's, of a value that reads a field of
     /// `RESTATED`, `restated`, if any, says what `run`, the run's, says: the
-    /// same refusal (`same_words`); or a statistic of one kind, difference
-    /// and place on its samples' axis and of the run's unit, its spelling,
-    /// which, where the
+    /// same refusal (`same_words`); or a statistic of one kind, difference,
+    /// place on its samples' axis and ratio and of the run's unit, its
+    /// spelling, which, where the
     /// checker's isn't exact and the value reads a field restated, may
     /// differ in it alone, of its dimension and kind.
     fn agrees(&self, run: &Said, restated: Option<(&str, &str)>) -> bool {
         match (self, run) {
             (Said::Refuses(a), Said::Refuses(b)) => same_words(a, b, restated),
             (
-                Said::Gives(kind, unit, difference, axis, exact),
-                Said::Gives(of, its, differs, stands, _),
+                Said::Gives(kind, unit, difference, axis, ratio, exact),
+                Said::Gives(of, its, differs, stands, said, _),
             ) => {
                 kind == of
                     && difference == differs
                     && axis == stands
+                    && ratio == said
                     && (unit == its
                         || (!exact
                             && restated.is_some()
@@ -283,6 +291,7 @@ fn checked(schema: &Schema, bench: &Bench, spec: &Spec, line: u32) -> Said {
                 found.typed.unit.clone(),
                 found.typed.difference,
                 found.typed.axis,
+                found.typed.decibels,
                 found.exact,
             )
         }
@@ -319,14 +328,25 @@ fn evaluated(evaluation: &Evaluation, spec: &Spec, index: usize) -> (Said, Optio
             estimate.0.unit.clone(),
             estimate.0.difference,
             estimate.axis(),
+            estimate.decibels(),
             true,
         ),
-        Ok(Figure::Quantity(value)) => {
-            Said::Gives(Operand::Quantity, value.unit, false, Axis::Off, true)
-        }
-        Ok(Figure::Number(_)) => {
-            Said::Gives(Operand::Number, "1".to_string(), false, Axis::Off, true)
-        }
+        Ok(Figure::Quantity(value)) => Said::Gives(
+            Operand::Quantity,
+            value.unit,
+            false,
+            Axis::Off,
+            value.decibels,
+            true,
+        ),
+        Ok(Figure::Number(_)) => Said::Gives(
+            Operand::Number,
+            "1".to_string(),
+            false,
+            Axis::Off,
+            None,
+            true,
+        ),
         Err(why) => {
             let (at, words) = placed(&why);
             return (Said::Refuses(words), at);
@@ -419,6 +439,7 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
     let mut disagree: Vec<String> = Vec::new();
     let mut said: BTreeMap<&str, usize> = BTreeMap::new();
     let mut stands: BTreeMap<String, usize> = BTreeMap::new();
+    let mut ratios: BTreeMap<String, usize> = BTreeMap::new();
     for statistic in STATISTICS {
         for value in expressions(statistic) {
             let (checker, run) = fixture.said(&value);
@@ -429,8 +450,9 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
                 Said::Refuses(_) => "refuses",
             };
             *said.entry(answer).or_default() += 1;
-            if let Said::Gives(_, _, _, axis, _) = &checker {
+            if let Said::Gives(_, _, _, axis, ratio, _) = &checker {
                 *stands.entry(format!("{axis:?}")).or_default() += 1;
+                *ratios.entry(format!("{ratio:?}")).or_default() += 1;
             }
             if !checker.agrees(&run, restated(&value)) {
                 disagree.push(format!(
@@ -465,6 +487,14 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
         assert!(
             stands.get(&format!("{axis:?}")).copied().unwrap_or(0) >= 2,
             "{axis:?}: {stands:?}"
+        );
+    }
+    // And each ratio of a statistic in dB, its samples', which a power
+    // keeps, so that two sides that said none agreed by accident.
+    for ratio in [None, Some(Decibels::Amplitude), Some(Decibels::Power)] {
+        assert!(
+            ratios.get(&format!("{ratio:?}")).copied().unwrap_or(0) >= 2,
+            "{ratio:?}: {ratios:?}"
         );
     }
 }
@@ -686,7 +716,7 @@ fn the_checker_knows_a_units_spelling_where_it_is_the_runs() {
     ] {
         let (checker, run) = fixture.said(value);
         assert!(
-            matches!(&checker, Said::Gives(_, unit, _, _, found) if unit == checker_unit && *found == exact),
+            matches!(&checker, Said::Gives(_, unit, _, _, _, found) if unit == checker_unit && *found == exact),
             "{value}: {checker:?}"
         );
         assert!(
@@ -778,4 +808,202 @@ fn a_restated_fields_unit_alone_may_differ_in_a_refusal() {
     assert!(!same_words(&words("V", "A"), &words("V", "uA"), None));
     assert!(same_words("in A, as", "in uA, as", restated));
     assert!(!same_words("in V*A", "in V*uA", restated));
+}
+
+/// Each form of a value in dB or a level that a test's derived value is,
+/// with the ratio that it is of, by its name: a word's; a literal's,
+/// none; a literal beside a word, the word's; arithmetic of one word, its
+/// ratio, and of two, neither; an order, a power, a square root and a
+/// conversion of one, its; an alias; a level's, by its unit, and two
+/// levels' ratio; a reduction across a collection; a reduction over the
+/// test's conditions, of a word and of levels, and arithmetic of those; and
+/// a ratio back from dB, none. Each is held by an expectation of its own
+/// name, in its unit.
+const DECIBEL_FORMS: &[(&str, &str, &str, Option<Decibels>)] = &[
+    (
+        "amp",
+        "amplitude_db(gain.gain)",
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    ("pow", "power_db(gain.gain)", "dB", Some(Decibels::Power)),
+    ("literal", r#"q("3 dB")"#, "dB", None),
+    (
+        "down",
+        r#"amp / q("3 dB")"#,
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    ("same", "pow * pow", "dB", Some(Decibels::Power)),
+    ("cross", "amp * pow", "dB", None),
+    (
+        "floor",
+        r#"max(pow, q("-100 dB"))"#,
+        "dB",
+        Some(Decibels::Power),
+    ),
+    ("squared", "amp ** 2", "dB", Some(Decibels::Amplitude)),
+    ("root", "sqrt(pow)", "dB", Some(Decibels::Power)),
+    ("stated", r#"to(pow, "dB")"#, "dB", Some(Decibels::Power)),
+    ("alias", "amp", "dB", Some(Decibels::Amplitude)),
+    (
+        "level",
+        r#"to(gain.levels["tail"], "dBV")"#,
+        "dBV",
+        Some(Decibels::Amplitude),
+    ),
+    (
+        "relative",
+        r#"level / to(gain.levels["ref"], "dBV")"#,
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    (
+        "power",
+        r#"to(gain.levels["tail"] * gain.levels["ref"] / q("1 ohm"), "dBm")"#,
+        "dBm",
+        Some(Decibels::Power),
+    ),
+    (
+        "widest",
+        "greatest(power_db(gain.fractions))",
+        "dB",
+        Some(Decibels::Power),
+    ),
+    (
+        "ratio",
+        "greatest_to_least_ratio(amplitude_db(gain.fractions))",
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    (
+        "levels_ratio",
+        r#"greatest_to_least_ratio(to(gain.levels, "dBV"))"#,
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    (
+        "top",
+        r#"greatest(power_db(gain.gain), over = "temperature", per = ["corner", "supply"])"#,
+        "dB",
+        Some(Decibels::Power),
+    ),
+    (
+        "spread",
+        r#"greatest_to_least_ratio(power_db(gain.gain), over = "temperature", per = ["corner", "supply"])"#,
+        "dB",
+        Some(Decibels::Power),
+    ),
+    (
+        "level_spread",
+        r#"greatest_to_least_ratio(to(gain.levels["tail"], "dBV"), over = "temperature", per = ["corner", "supply"])"#,
+        "dB",
+        Some(Decibels::Amplitude),
+    ),
+    (
+        "least_power",
+        r#"least(to(gain.levels["tail"] * gain.levels["ref"] / q("1 ohm"), "dBm"), over = "temperature", per = ["corner", "supply"])"#,
+        "dBm",
+        Some(Decibels::Power),
+    ),
+    ("top_twice", "top * spread", "dB", Some(Decibels::Power)),
+    ("mixed", "top * level_spread", "dB", None),
+    ("ratio_back", "amplitude_ratio(pow)", "1", None),
+];
+
+/// The test of `DECIBEL_FORMS`, at each corner and temperature, and three
+/// expectations of several: each of a dict of two words, each of a
+/// collection's levels and the worst of a collection's figures in dB.
+fn decibel_test() -> String {
+    let derived: Vec<String> = DECIBEL_FORMS
+        .iter()
+        .map(|(name, value, _, _)| format!("{name} := {value},"))
+        .collect();
+    let expect: Vec<String> = DECIBEL_FORMS
+        .iter()
+        .map(|(name, _, unit, _)| {
+            format!(r#"at_most({name}, q("1000 {unit}"), label = "{name}"),"#)
+        })
+        .collect();
+    format!(
+        r#"
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 27, 125) * supplies(1.0),
+            measures = [gain := bench().gain],
+            derived = [
+                {}
+            ],
+            expect = [
+                {}
+                at_most(each({{"a": amplitude_db(gain.gain), "p": power_db(gain.gain), "q": q("1 dB")}}), q("1000 dB"), label = "each_{{}}"),
+                at_most(each(to(gain.levels, "dBV")), q("1000 dBV"), label = "levels_{{}}"),
+                at_most(worst(power_db(gain.fractions)), q("1000 dB"), label = "worst"),
+                at_most(greatest_to_least_ratio(amplitude_db(gain.gain), over = "temperature", per = ["corner", "supply"]), q("1000 dB"), label = "inline"),
+            ],
+        ),
+"#,
+        derived.join("\n                "),
+        expect.join("\n                ")
+    )
+}
+
+/// The checker's typing and the run's record of each form of a value in dB
+/// say one ratio (`DECIBEL_FORMS`), and the right one: each derived value's
+/// as the checker types it is the one that the run records of every
+/// measurement of it, at each condition and at each group of them, and
+/// each expectation of several records each member's own.
+#[test]
+fn the_checker_and_the_run_agree_on_the_ratio_of_a_value_in_db() {
+    use measurement_rust_proto::ledare::Measurement;
+    let fixture = Fixture::new();
+    let tests = decibel_test();
+    let spec = read_spec(&spec_text(&tests)).expect("the spec reads");
+    let (diagnostics, derived) = check_derived(&fixture.bench, &spec, &fixture.schema);
+    assert_eq!(diagnostics, Vec::new());
+    // Gains of 10 to 10.2, by condition.
+    let gains: BTreeMap<String, f64> = [10.012, 10.006, 10.0, 10.0, 10.1, 10.2]
+        .into_iter()
+        .enumerate()
+        .map(|(index, gain)| (format!("response/{index}/gain/0"), gain))
+        .collect();
+    let report = simple_report(&tests, &extracted(&crate::tests::pool(), &gains));
+    assert_eq!(report.errors, Vec::new());
+    let recorded = |label: &str| -> Vec<Option<Decibels>> {
+        report
+            .measurements
+            .iter()
+            .filter(|m: &&Measurement| m.label == label)
+            .map(|m| expectations::estimates::ratio_of(&m.decibels))
+            .collect()
+    };
+    let mut disagree = Vec::new();
+    for (name, value, _, expected) in DECIBEL_FORMS {
+        let checker = derived[&("response".to_string(), name.to_string())]
+            .typed
+            .decibels;
+        let run = recorded(name);
+        assert!(!run.is_empty(), "{name}: no measurement");
+        if checker != *expected || run.iter().any(|said| said != expected) {
+            disagree.push(format!(
+                "{name} := {value}\n  expected: {expected:?}\n  checker:  {checker:?}\n  run:      {run:?}"
+            ));
+        }
+    }
+    assert_eq!(disagree, Vec::<String>::new(), "{}", disagree.join("\n"));
+    // The members of several, each its own word's.
+    for (label, expected) in [
+        ("each_a", Some(Decibels::Amplitude)),
+        ("each_p", Some(Decibels::Power)),
+        ("each_q", None),
+        ("levels_tail", Some(Decibels::Amplitude)),
+        ("levels_ref", Some(Decibels::Amplitude)),
+        ("worst", Some(Decibels::Power)),
+        ("inline", Some(Decibels::Amplitude)),
+    ] {
+        let run = recorded(label);
+        assert!(
+            !run.is_empty() && run.iter().all(|said| *said == expected),
+            "{label}: {run:?}"
+        );
+    }
 }

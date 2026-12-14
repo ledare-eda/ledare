@@ -297,7 +297,8 @@ mod places {
 
     #[test]
     fn a_figure_in_db_of_a_converted_field_stands_where_the_fields_own_would() {
-        use crate::results_html::{Decibels, field_figure};
+        use crate::results_html::field_figure;
+        use quantity::evaluator::Decibels;
         let (amplitude, power) = (Decibels::Amplitude, Decibels::Power);
         // Of a gain in V/V on an axis of its dB, amplitude_db's figure is
         // the field's level, to the bit, and power_db's twice it; of a power
@@ -1224,6 +1225,8 @@ spec(
             margin: 3.0,
             no_relative_margin: true,
             quantity: true,
+            // As the run records `power_db(...)`'s value.
+            decibels: EnumValue::from(measurement_rust_proto::ledare::DecibelRatio::POWER_RATIO),
             ..Default::default()
         };
         let measurements = vec![

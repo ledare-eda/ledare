@@ -22,7 +22,7 @@ use buffa::Message as _;
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
 use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, limit};
-use quantity::evaluator::{Value, check, evaluate};
+use quantity::evaluator::{Decibels, Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_fixtures::protocol;
 use spec_fixtures::protocol::response::Outcome;
@@ -1091,15 +1091,14 @@ pub(crate) fn tightness(measurement: &Measurement, ratio: MarginRatio) -> Option
 /// The ratio that a margin in dB of a line in `unit` stands for: of a
 /// level against a reference, alone or of a density, as `dBm` or `dBm/Hz`,
 /// its linear unit's, by its power degree, a power's of `W` and of `W/Hz`,
-/// an amplitude's of `V` (`statistic::level_decibels`); of dB, the one that
-/// the word that makes the line's value names, `amplitude_db` an
-/// amplitude's and `power_db` a power's; else an amplitude's, which ranks
-/// the line and isn't written, as dB alone doesn't say which.
-pub(crate) fn ratio_of(
-    unit: &str,
-    conversion: Option<crate::results_html::Decibels>,
-) -> MarginRatio {
-    match crate::statistic::level_decibels(unit).or(conversion) {
+/// an amplitude's of `V` (`quantity::evaluator::level_decibels`); of dB,
+/// `recorded`, the one that the run records of the line's values, of
+/// `amplitude_db` an amplitude's and of `power_db` a power's, through
+/// derived values, arithmetic, reductions and a statistic's samples
+/// (`statistic::recorded_decibels`); else an amplitude's, which ranks the
+/// line and isn't written, as dB alone doesn't say which.
+pub(crate) fn ratio_of(unit: &str, recorded: Option<Decibels>) -> MarginRatio {
+    match quantity::evaluator::level_decibels(unit).or(recorded) {
         Some(said) => MarginRatio {
             multiplier: said.multiplier(),
             stated: true,
@@ -1111,22 +1110,21 @@ pub(crate) fn ratio_of(
     }
 }
 
-/// The ratio that a margin in dB of a spread by ratio, or of a geometric
-/// statistic, stands for, as the word that makes its members or its
-/// samples says it (`statistic::decibels`): a power's or an amplitude's,
-/// written; of members that say neither, an amplitude's, which ranks the
-/// line and isn't written, as a margin in plain dB's.
-pub(crate) fn spread_margin(said: Option<crate::results_html::Decibels>) -> MarginRatio {
+/// The word of the ratio that the values in dB of a line in `unit` are of,
+/// as the page's line keeps it (`Line.decibels`): "amplitude" or "power" of
+/// a line in dB that the run records one of (`recorded`), empty of any
+/// other, a level's too.
+fn decibels_word(unit: &str, recorded: Option<Decibels>) -> String {
+    let said = match quantity::evaluator::level_decibels(unit) {
+        Some(_) => None,
+        None => quantity::evaluator::decibels_of(unit, recorded),
+    };
     match said {
-        Some(said) => MarginRatio {
-            multiplier: said.multiplier(),
-            stated: true,
-        },
-        None => MarginRatio {
-            multiplier: 20.0,
-            stated: false,
-        },
+        Some(Decibels::Amplitude) => "amplitude",
+        Some(Decibels::Power) => "power",
+        None => "",
     }
+    .to_string()
 }
 
 /// The key and path part of the element of a collection, crossed at `crossing`,
@@ -2022,14 +2020,17 @@ impl Filler<'_> {
                 let field_unit = self
                     .judged_dimension(test, found, conditions, &expected, &outcomes)
                     .unwrap_or_default();
-                // Of a spread by ratio, the ratio that its members say, or
-                // none, of which the page writes no percentage; of a
-                // geometric statistic of samples in dB or levels, the ratio
-                // that its samples say, as its line's unit, dB, doesn't; of
-                // any other line, its level's or the word that makes it.
+                // The ratio that a margin in dB stands for: of a level its
+                // unit's, else the one that the run records of the line's
+                // values, at its conditions and at its groups, of a spread by
+                // ratio its members' and of a geometric statistic its
+                // samples', or none, of which the page writes no percentage.
+                let decibels = crate::statistic::recorded_decibels(
+                    measurements.iter().chain(&grouped).copied(),
+                );
+                let ratio = ratio_of(&unit, decibels);
                 // The row's value, of a member of `each({...})` its entry's,
-                // and the statistic that it reads, found once for its margin
-                // and its samples.
+                // and the statistic that it reads, which its samples read.
                 let key = match found {
                     Owner::Of(_, key) => key.as_deref(),
                     Owner::Unowned(_) => None,
@@ -2037,14 +2038,6 @@ impl Filler<'_> {
                 let value = expectation.and_then(|e| crate::statistic::line_value(e, key));
                 let line_statistic =
                     value.and_then(|value| crate::statistic::line_statistic(spec_test, value));
-                let ratio = crate::statistic::margin_ratio(
-                    spec_test,
-                    *expectation,
-                    value,
-                    line_statistic.as_ref(),
-                    &grouped,
-                    &unit,
-                );
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
@@ -2278,6 +2271,7 @@ impl Filler<'_> {
                 };
                 let erred_line = cells.iter().any(real)
                     || groups.iter().filter_map(|g| g.cell.as_option()).any(real);
+                let decibels = decibels_word(&unit, decibels);
                 lines.push(proto::Line {
                     test: test.name.clone(),
                     label: (*label).to_string(),
@@ -2356,6 +2350,7 @@ impl Filler<'_> {
                             .join(","),
                     },
                     field_unit,
+                    decibels,
                     ..Default::default()
                 });
                 // Where the line's figures stand on its samples' axis, as the

@@ -279,13 +279,17 @@ mod _expectations {
 
     /// The geometric mean of `samples`, `ledare.Quantity`'s bytes, with its
     /// bounds (`statistics::geometric_mean`), which no Python spec computes:
-    /// statistics_scipy_test holds it to numpy's and scipy's.
+    /// statistics_scipy_test holds it to numpy's and scipy's. Python says
+    /// no ratio of samples in dB, which only a typed expression says.
     #[pyfunction]
     fn geometric_mean(
         samples: Vec<Bound<'_, PyBytes>>,
         error: &Bound<'_, PyType>,
     ) -> PyResult<Estimate> {
-        Estimate::of(error, statistics::geometric_mean(&quantities(&samples)?))
+        Estimate::of(
+            error,
+            statistics::geometric_mean(&quantities(&samples)?, None),
+        )
     }
 
     /// The geometric standard deviation of `samples`, `ledare.Quantity`'s
@@ -296,7 +300,10 @@ mod _expectations {
         samples: Vec<Bound<'_, PyBytes>>,
         error: &Bound<'_, PyType>,
     ) -> PyResult<Estimate> {
-        Estimate::of(error, statistics::geometric_sigma(&quantities(&samples)?))
+        Estimate::of(
+            error,
+            statistics::geometric_sigma(&quantities(&samples)?, None),
+        )
     }
 
     /// The quantiles of `degrees` degrees of freedom that the crate holds,

@@ -146,6 +146,32 @@ message Measurement {
   // recorded in one unit, ..."). Unset of a functional check, and of a
   // measurement that no checked spec recorded.
   string typed_unit = 17;
+
+  // Of a value in dB or a level, the ratio that it is of, as the run typed
+  // the expression that gave it (quantity::evaluator, `Decibels`): of
+  // `amplitude_db(...)` amplitudes and of `power_db(...)` powers, through
+  // derived values, arithmetic, reductions over a collection and over the
+  // test's conditions and a geometric statistic of its samples, and of a
+  // level its unit's (decisions/specs.md, "A value in dB carries the ratio
+  // that its word says it is of, ..."). The verification view writes a
+  // margin in dB as a percentage of that ratio, and ranks by it, reading no
+  // expression's text. Unset where nothing says: a value in dB written as a
+  // literal or of two words that disagree, a linear value, and a
+  // measurement that spec.py made.
+  DecibelRatio decibels = 18;
+}
+
+// Which ratio a value in dB is of (quantity::evaluator, `Decibels`), which
+// no unit of dB says and the word that makes it does.
+enum DecibelRatio {
+  // Nothing says which.
+  DECIBEL_RATIO_UNSPECIFIED = 0;
+  // A ratio of amplitudes, 20 dB a decade: of `amplitude_db(...)`, or of a
+  // level of an amplitude, as `dBV`.
+  AMPLITUDE_RATIO = 1;
+  // A ratio of powers, 10 dB a decade: of `power_db(...)`, or of a level
+  // of a power, as `dBm`.
+  POWER_RATIO = 2;
 }
 
 // The group of a test's conditions that a measurement is of, and the

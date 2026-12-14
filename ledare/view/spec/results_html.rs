@@ -17,6 +17,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
+use quantity::evaluator::Decibels;
+
 use crate::display;
 use crate::fill::significant;
 use crate::proto::{self, BenchView};
@@ -1078,8 +1080,9 @@ pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
 /// (`quantity::plotted`), so that a limit of `100 W/W` or `10000 %` on a
 /// gain in `V/V` stands at 40 dB, as one of `100 V/V` does, and one of
 /// `100 (V/V)/Hz` or `100 1/Hz` on a gain density in `(W/W)/Hz` at 20
-/// dB/Hz, as one of `100 (W/W)/Hz` does; of a line that converts the field
-/// to dB (`judged_decibels`), as `field_figure` places it.
+/// dB/Hz, as one of `100 (W/W)/Hz` does; of a line in dB that converts the
+/// field to dB, of the ratio that the run records of its values
+/// (`Line.decibels`, `line_decibels`), as `field_figure` places it.
 pub(crate) fn field_limits(
     line: &proto::Line,
     unit: &str,
@@ -1340,39 +1343,27 @@ fn collection_field<'a>(
     (!segments.is_empty()).then(|| (measure, segments.join(".")))
 }
 
-/// A ratio's conversion to dB that a spec names around a field that it
-/// judges, `amplitude_db(m.f)` or `power_db(m.f)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Decibels {
-    Amplitude,
-    Power,
-}
-
-impl Decibels {
-    /// Its decibels a decade.
-    pub(crate) fn multiplier(self) -> f64 {
-        match self {
-            Decibels::Amplitude => 20.0,
-            Decibels::Power => 10.0,
-        }
+/// The ratio that the values in dB of `line` are of, as the run records it
+/// (`Line.decibels`); none of a line of no such record.
+pub(crate) fn line_decibels(line: &proto::Line) -> Option<Decibels> {
+    match line.decibels.as_str() {
+        "amplitude" => Some(Decibels::Amplitude),
+        "power" => Some(Decibels::Power),
+        _ => None,
     }
 }
 
-/// `text` without a conversion of a ratio to dB around it, and that
-/// conversion, where it has one.
-fn unconverted(text: &str) -> (Option<Decibels>, &str) {
-    for (name, decibels) in [
-        ("amplitude_db(", Decibels::Amplitude),
-        ("power_db(", Decibels::Power),
-    ] {
-        if let Some(inner) = text
-            .strip_prefix(name)
-            .and_then(|rest| rest.strip_suffix(')'))
-        {
-            return (Some(decibels), inner.trim());
-        }
-    }
-    (None, text)
+/// `text` without a conversion of a ratio to dB around it, where it has
+/// one, `amplitude_db(m.f)` or `power_db(m.f)`, to find the field that it
+/// converts: which ratio it is of is the run's record's (`line_decibels`).
+fn unconverted(text: &str) -> &str {
+    ["amplitude_db(", "power_db("]
+        .iter()
+        .find_map(|name| {
+            text.strip_prefix(name)
+                .and_then(|rest| rest.strip_suffix(')'))
+        })
+        .map_or(text, str::trim)
 }
 
 /// The value of `expectation` inside `each(...)` or `worst(...)`, which
@@ -1398,12 +1389,12 @@ fn crossing(expectation: &proto::Expectation) -> (Option<&'static str>, &str) {
 /// stripped from `each`/`worst` and optional constant non-negative indices
 /// after the collection), each also converted to dB, as
 /// `amplitude_db(measure.path)` or `each(power_db(measure.path))`, which
-/// judges the field that it converts (`judged_decibels`); none of any other
+/// judges the field that it converts (`field_limits`); none of any other
 /// expression of fields, such as `each(3 * sigma(curves.linearity))` or
 /// `abs(measure.f[0])`, or of negative indices.
 pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedField<'_>> {
     let (word, text) = crossing(expectation);
-    let (_, text) = unconverted(text);
+    let text = unconverted(text);
     match word {
         Some("each") => {
             let (measure, field) = collection_field(expectation, text)?;
@@ -1415,14 +1406,6 @@ pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedFie
         }
         None => bare_or_member_field(expectation, text),
     }
-}
-
-/// The conversion to dB through which `expectation` judges its field,
-/// `amplitude_db(m.f)` or `power_db(m.f)` (`judged_field`); none of one that
-/// judges a field as it is, or none.
-pub(crate) fn judged_decibels(expectation: &proto::Expectation) -> Option<Decibels> {
-    judged_field(expectation)?;
-    unconverted(crossing(expectation).1).0
 }
 
 /// The keyed-curve collections carried by each `(test, measure)`'s figures
@@ -1756,9 +1739,8 @@ fn line_json(
             let _ = write!(out, ",\"mc\":{}", js(collection));
         }
     }
-    let decibels = expectation.and_then(judged_decibels);
     if let Some((measure, field)) = judged.as_ref().map(JudgedField::pair)
-        && let Some(cells) = field_limits(line, unit, places, measure, field, decibels)
+        && let Some(cells) = field_limits(line, unit, places, measure, field, line_decibels(line))
     {
         // Each cell's places, `[panel, "x" or "y", low, high]`.
         let bound = |b: Option<f64>| b.map_or("null".to_string(), num);

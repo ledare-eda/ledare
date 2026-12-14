@@ -14,7 +14,9 @@
 //! absolute one by its unit's kind, `degC`, and a difference by its flag
 //! (`Typed::difference`). Each step says too where the statistic's figures
 //! stand on its samples' axis (`Axis`), which the run records and the
-//! verification view draws them by. The checker gives a step what an
+//! verification view draws them by, and, of a statistic in dB, which ratio
+//! it is of, its samples' (`Typed::decibels`), which the view writes its
+//! margin as. The checker gives a step what an
 //! expression's tree shows of its operand, its kind and unit, and the
 //! value of a number or a quantity written in place; the core gives it
 //! every operand's value and computes the figures, its estimate and its
@@ -25,7 +27,7 @@
 
 use std::fmt;
 
-use quantity::evaluator::{Binary, Unary};
+use quantity::evaluator::{Binary, Decibels, Unary, decibels_of};
 
 use crate::{GeometricStep, NOTHING_ELSE, geometric_refusal, never_negated};
 
@@ -229,15 +231,17 @@ pub enum Axis {
 
 /// A value as a statistic's arithmetic reads and gives it: its kind, its
 /// unit, whether it is a difference of values in its unit, a spread or a
-/// statistic less a value of its unit, which a refusal names, and where its
+/// statistic less a value of its unit, which a refusal names, where its
 /// figures stand on its samples' axis (`Axis`), off it of a value that is
-/// no statistic.
+/// no statistic, and of one in dB or a level the ratio that it is of, as
+/// the quantity crate says of a value (`quantity::evaluator::Decibels`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Typed {
     pub operand: Operand,
     pub unit: String,
     pub difference: bool,
     pub axis: Axis,
+    pub decibels: Option<Decibels>,
 }
 
 /// What a step takes beside the statistic: nothing, a number, a quantity in
@@ -335,8 +339,12 @@ impl std::error::Error for Undefined {}
 /// and in dB of samples in dB or of levels, never in their unit, either
 /// side of their geometric mean (decisions/specs.md, "A statistic is of
 /// quantities, ..." and "A geometric statistic is the mean or the standard
-/// deviation of its samples' logarithms, ...").
-pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
+/// deviation of its samples' logarithms, ..."). Of a statistic in dB or a
+/// level, the ratio that the samples are of: of samples in dB `decibels`,
+/// as their typing says, and of levels their unit's, which a geometric
+/// sigma of levels in `dBm`, in dB, keeps; none of one in another unit
+/// (`said`).
+pub fn of_samples(name: &str, unit: &str, decibels: Option<Decibels>) -> Result<Gives, Undefined> {
     let (typed, unit_of) = match name {
         "sigma" => (
             Typed {
@@ -344,6 +352,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 unit: quantity::difference_unit(unit)?,
                 difference: true,
                 axis: Axis::Distance,
+                decibels: None,
             },
             UnitOf::Own,
         ),
@@ -357,6 +366,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 },
                 difference: false,
                 axis: Axis::Factor,
+                decibels: None,
             },
             UnitOf::Fixed,
         ),
@@ -366,6 +376,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 unit: unit.to_string(),
                 difference: false,
                 axis: Axis::Point,
+                decibels: None,
             },
             UnitOf::Own,
         ),
@@ -375,15 +386,25 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 unit: unit.to_string(),
                 difference: false,
                 axis: Axis::Point,
+                decibels: None,
             },
             UnitOf::Own,
         ),
     };
     Ok(Gives {
-        typed,
+        typed: said(typed, decibels_of(unit, decibels)),
         unit_of,
         reads: None,
     })
+}
+
+/// `typed` of the ratio that `decibels` says, which its unit keeps where it
+/// is in dB, a level's its unit's (`quantity::evaluator::decibels_of`).
+fn said(typed: Typed, decibels: Option<Decibels>) -> Typed {
+    Typed {
+        decibels: decibels_of(&typed.unit, decibels),
+        ..typed
+    }
 }
 
 /// What samples are to a statistic, by their first's kind: linear values,
@@ -634,6 +655,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 unit: difference,
                 difference: true,
                 axis: Axis::Off,
+                decibels: None,
             },
             unit_of: UnitOf::Own,
             reads: Some(unit.clone()),
@@ -648,6 +670,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 unit: unit.clone(),
                 difference: of.difference,
                 axis: Axis::Off,
+                decibels: None,
             },
             unit_of: UnitOf::Own,
             reads: Some(difference),
@@ -667,13 +690,15 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
 }
 
 /// What `step` with `with` gives of `of`, a statistic: its kind, its unit,
-/// whether it is a difference and where its figures stand on its samples'
-/// axis (`on_axis`), what its unit is made of, and the unit that it reads
-/// its operand's value in (`Gives`); or why it means nothing of it, in the
-/// words that the checker and the core share.
+/// whether it is a difference, where its figures stand on its samples'
+/// axis (`on_axis`) and, in dB, the ratio that `of` is of (`said`), what
+/// its unit is made of, and the unit that it reads its operand's value in
+/// (`Gives`); or why it means nothing of it, in the words that the checker
+/// and the core share.
 pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> {
     let mut gives = kinds(step, of, with)?;
     gives.typed.axis = on_axis(step, of, with);
+    gives.typed = said(gives.typed, of.decibels);
     Ok(gives)
 }
 
