@@ -8378,75 +8378,75 @@ budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in; by default a page omits saved curves of every call whose type draws
 a figure, and says so.** A line's "Curve" tab shows the figure that the line's
 type shows of each condition (see "A measurement type shows the figure that it
-judges, ..."), with the line's limit where it judges a placed field path bare,
-by one constant member of a collection (`response.absolute_error[0]`,
-`response.outputs["outa"].settling[1]`), or across a placed collection (or a
-list slice of one) with `each(...)` or `worst(...)` (drawing a collection
-member's marker only when that member's line, or for `worst(...)` the
-condition's judged member, is open; and where a panel's curves carry
-`Curve.collection` (and optional `Curve.more_collections`) and `Curve.key`
-matching the open line's collection and member, drawing that member's curve as
-chosen with hover readout priority, other curves on that panel in the quiet
-plain role, and other conditions' and the other stage's curves filtered to that
-member, or leaving all quiet with no readout and a note when the judged member's
-curve is missing), and "Saved vectors" what its calls' simulations saved (the
-view's `curves`, of each pool's last plan and results, which the view's actions
-alone take): each analysis that swept something, its plot's vectors, those that
-the measurement's roles name first, which know nothing of the type, so draw no
-limit and no reading. Of a simulation that reads a voltage at a device's
-terminal or an instance's pin (proposals/done/names_and_terminals.md, step 5),
-the view adds a series of its own beside the plot's, the weighted mean of the
-reading's nodes' vectors, of each part apart, under a key of its own, `mean:`
-and the label of the reading's path, `mean:v(DUT/MNAP1.g)`, which no saved
-vector's label is, as a label starts with its quantity, so that a saved node of
-the same label, a dotted name that an extraction keeps on one piece of a split
-net, doesn't shadow it, the tab choosing a series by its key and naming it by
-the label in every option, heading and note, never by its key, and of a reading
-of no mean's words whose label a saved vector has, as `its reading`
-(tab_curve.mjs, `vectorName`), and the reading's binding, its key, its label,
-its mean in words and each node's label with its weight
-(`AnalysisCurve.readings`, `analysis.r`; curves.rs, `reading_key` and
-`read_of`), a node of weight 0 left out of it, as its product of a negative
-value, -0.0, an AC curve's phase would read as 180°; a reading whose nodes are
-all on the ground, or that weighs none elsewhere, is zeros, complex of a complex
-plot, so that an AC analysis draws its magnitude and phase as any vector's. A
-probe's role names the mean and its nodes (tab_curve.mjs, `roleVectors`), which
-the tab offers in the plots' order as any role's vectors, the mean moved ahead
-of the first of its nodes and no further, so that a measurement's other vectors
-keep the places, and the tab its first vector, that they had before readings; a
-reading that no role names, as a type's own, is shown after them, apart from the
-saved vectors, under "Read at a terminal or a pin", as the solver saved no curve
-of it, the groups showing the choices alone: where no role names a vector of the
-plots, the tab opens on the first in the plots' order, as it did before
-readings. A reading's binding can differ between two measurements of a line and
-between the stages, before layout on the ground alone and after it half a saved
-node, so the tab reads each curve that it draws of its own binding
-(`bindingIn`): an analysis's heading says what mean it is, "v(DUT/M1.g), mean of
-2 fingers", an option the mean that every binding says, and the caption
-(`curveWords`, `described`) what each curve drawn is, the chosen condition's,
-solid, the other check's at it, dashed, and the line's other conditions', faint,
-each of its own stage's and condition's binding, of the one list of curves that
-the panels draw and the legend names (`figures`), so that a curve that no panel
-draws, of a condition whose curves the page's budget trimmed or of an analysis
-of the other stage that saves none of the figure's parts, is neither described
-nor named, in one description where every curve's words are alike, else in a
-description of each set of curves alike, named by their condition and stage as
-the legend names them, the faint ones in the legend's words, and one caption
-under the figures where every analysis's descriptions are alike, else each
-analysis's under its own figure; each description chosen by the binding whatever
-its mean's words, which are empty of one node before layout, that the view
-summed it of its nodes' saved curves, of a binding partly on the ground that it
-counted the ground 0 V and the ground's share of its nodes and of the weight,
-more than 99.9% where three digits would round a share beside a saved node to
-100%, so that half a saved node's curve doesn't read as the node's whole, or,
-where the ground carries all of the weight, that it is a constant 0 V, each of
-the binding's terms of a weight above 0 alone, as a node of weight 0, which a
-pin's point at a segment's end has and the compile program keeps, adds nothing
-to the curve, where a saved vector's says that it is the curve as saved; the
-mean's words title it alone. The solvers' plots stay as they are, and the page's
-mean is of the same arithmetic as a type's (decisions on the probe's result,
-above). A probe of a terminal or a pin is lit and read where the block's views
-select or show the net that it is on before layout (`Role.on`, fill.rs's
+judges, ..."), with the line's limit where it judges a placed field path as it
+is, never converted to dB, bare, by one constant member of a collection
+(`response.absolute_error[0]`, `response.outputs["outa"].settling[1]`), or
+across a placed collection (or a list slice of one) with `each(...)` or
+`worst(...)` (drawing a collection member's marker only when that member's line,
+or for `worst(...)` the condition's judged member, is open; and where a panel's
+curves carry `Curve.collection` (and optional `Curve.more_collections`) and
+`Curve.key` matching the open line's collection and member, drawing that
+member's curve as chosen with hover readout priority, other curves on that panel
+in the quiet plain role, and other conditions' and the other stage's curves
+filtered to that member, or leaving all quiet with no readout and a note when
+the judged member's curve is missing), and "Saved vectors" what its calls'
+simulations saved (the view's `curves`, of each pool's last plan and results,
+which the view's actions alone take): each analysis that swept something, its
+plot's vectors, those that the measurement's roles name first, which know
+nothing of the type, so draw no limit and no reading. Of a simulation that reads
+a voltage at a device's terminal or an instance's pin
+(proposals/done/names_and_terminals.md, step 5), the view adds a series of its
+own beside the plot's, the weighted mean of the reading's nodes' vectors, of
+each part apart, under a key of its own, `mean:` and the label of the reading's
+path, `mean:v(DUT/MNAP1.g)`, which no saved vector's label is, as a label starts
+with its quantity, so that a saved node of the same label, a dotted name that an
+extraction keeps on one piece of a split net, doesn't shadow it, the tab
+choosing a series by its key and naming it by the label in every option, heading
+and note, never by its key, and of a reading of no mean's words whose label a
+saved vector has, as `its reading` (tab_curve.mjs, `vectorName`), and the
+reading's binding, its key, its label, its mean in words and each node's label
+with its weight (`AnalysisCurve.readings`, `analysis.r`; curves.rs,
+`reading_key` and `read_of`), a node of weight 0 left out of it, as its product
+of a negative value, -0.0, an AC curve's phase would read as 180°; a reading
+whose nodes are all on the ground, or that weighs none elsewhere, is zeros,
+complex of a complex plot, so that an AC analysis draws its magnitude and phase
+as any vector's. A probe's role names the mean and its nodes (tab_curve.mjs,
+`roleVectors`), which the tab offers in the plots' order as any role's vectors,
+the mean moved ahead of the first of its nodes and no further, so that a
+measurement's other vectors keep the places, and the tab its first vector, that
+they had before readings; a reading that no role names, as a type's own, is
+shown after them, apart from the saved vectors, under "Read at a terminal or a
+pin", as the solver saved no curve of it, the groups showing the choices alone:
+where no role names a vector of the plots, the tab opens on the first in the
+plots' order, as it did before readings. A reading's binding can differ between
+two measurements of a line and between the stages, before layout on the ground
+alone and after it half a saved node, so the tab reads each curve that it draws
+of its own binding (`bindingIn`): an analysis's heading says what mean it is,
+"v(DUT/M1.g), mean of 2 fingers", an option the mean that every binding says,
+and the caption (`curveWords`, `described`) what each curve drawn is, the chosen
+condition's, solid, the other check's at it, dashed, and the line's other
+conditions', faint, each of its own stage's and condition's binding, of the one
+list of curves that the panels draw and the legend names (`figures`), so that a
+curve that no panel draws, of a condition whose curves the page's budget trimmed
+or of an analysis of the other stage that saves none of the figure's parts, is
+neither described nor named, in one description where every curve's words are
+alike, else in a description of each set of curves alike, named by their
+condition and stage as the legend names them, the faint ones in the legend's
+words, and one caption under the figures where every analysis's descriptions are
+alike, else each analysis's under its own figure; each description chosen by the
+binding whatever its mean's words, which are empty of one node before layout,
+that the view summed it of its nodes' saved curves, of a binding partly on the
+ground that it counted the ground 0 V and the ground's share of its nodes and of
+the weight, more than 99.9% where three digits would round a share beside a
+saved node to 100%, so that half a saved node's curve doesn't read as the node's
+whole, or, where the ground carries all of the weight, that it is a constant 0
+V, each of the binding's terms of a weight above 0 alone, as a node of weight 0,
+which a pin's point at a segment's end has and the compile program keeps, adds
+nothing to the curve, where a saved vector's says that it is the curve as saved;
+the mean's words title it alone. The solvers' plots stay as they are, and the
+page's mean is of the same arithmetic as a type's (decisions on the probe's
+result, above). A probe of a terminal or a pin is lit and read where the block's
+views select or show the net that it is on before layout (`Role.on`, fill.rs's
 `reading_net`, by the reading's walk of the block's circuit), its port `a` or
 its net inside an instance `XBUF.mid`, as a net's probe is of its own net
 (selectors.mjs's `binds`, tab_schematic's `readNets`), and a fixture's view tags
@@ -8536,9 +8536,11 @@ disclosure; kept saved-vectors curves do not repeat the budget `cv.note` under
 the check's "What the results rest on" panel carries the reason and full rule,
 and each dropped condition's cell tooltip states the short threshold reason,
 while the fallback figure draws the kept conditions faint and still draws the
-chosen condition's limit wherever its dropped figure's shared place
-(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
-unit and scale (converted where only a prefix differs). A figure's caption is
+chosen condition's limit, of a line that judges its field as it is, wherever its
+dropped figure's shared place (`dropped_figure_places` / `fg.dp`) matches the
+fallback panel's axis by label, unit and scale (converted where only a prefix
+differs); of a line that converts its field to dB, no figure draws a limit ("A
+measurement type shows the figure that it judges, ..."). A figure's caption is
 its type's sentence; which curves are drawn how is a row of swatches under it,
 and what an operating point is stands once, behind "About these values". A
 family of more than four faint curves is drawn in a group whose opacity caps
@@ -8613,22 +8615,24 @@ cell merges several runner conditions that the report records alike
 sentence of why; where the view cannot evaluate a member's samples expression,
 it shows no histogram or sample statistics (keeping the spread and report
 figures where `every.members` is present), never another condition's samples or
-a runner error that reads as a fault of the spec. A limit is converted against
-the axis of each panel and side that its own call's figure places its field on,
-and drawn in each; another call's figure is overlaid only where it has the same
-panels with the same axes in the same roles, each axis by its label, unit and
-scale, converted where only a prefix differs, the rest left out, which the
-figure says; both domains take everything drawn: the chosen curve, the faint
-ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`); when its panel states an opening range (`open_x` and/or
-`open_y`) narrower than the curve on the panel's drawn scales, a second pass of
-the same refinement (`refine_along`) adds up to 120 points, largest errors
-first, comparing the kept line with the real curve in both directions over the
-opening window (the real curve's visible parts against the shortcut, and the
-shortcut's visible parts against the real curve), scaled to the opening window's
-own spans (refining down to 0.2 % when only `open_y` narrows, keeping an
-already-qualifying shared stride untouched, and adding arc-length detail when
+a runner error that reads as a fault of the spec. A limit of a line that judges
+its field as it is is converted against the axis of each panel and side that its
+own call's figure places its field on, and drawn in each, where the units place
+it; of a line that converts its field to dB, none is drawn ("A measurement type
+shows the figure that it judges, ..."); another call's figure is overlaid only
+where it has the same panels with the same axes in the same roles, each axis by
+its label, unit and scale, converted where only a prefix differs, the rest left
+out, which the figure says; both domains take everything drawn: the chosen
+curve, the faint ones, the other stage's dashed, the overlaid, and every finite
+limit, reference line and marker. A figure's continuous curve is thinned to at
+most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
+and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
+pass of the same refinement (`refine_along`) adds up to 120 points, largest
+errors first, comparing the kept line with the real curve in both directions
+over the opening window (the real curve's visible parts against the shortcut,
+and the shortcut's visible parts against the real curve), scaled to the opening
+window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
+an already-qualifying shared stride untouched, and adding arc-length detail when
 `open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
 Inside an opening range the drawn curve is within 1 % of the opening's span of
 the real one, or within the encoding's step (one part in 65534 of the curve's
