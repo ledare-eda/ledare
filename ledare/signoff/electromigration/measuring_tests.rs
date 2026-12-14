@@ -8662,3 +8662,651 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
         );
     }
 }
+
+/// Compares two `LayerCurrent` slices field-by-field and by exact IEEE-754 bit
+/// representation on every floating-point field (catching signed zeros as well
+/// as 1-ULP drift).
+fn assert_layers_bit_identical(actual: &[LayerCurrent], expected: &[LayerCurrent]) {
+    let check_wire = |a: &WireCurrent, b: &WireCurrent| {
+        assert_eq!(a, b);
+        assert_eq!(a.value_ma.to_bits(), b.value_ma.to_bits());
+        assert_eq!(a.limit_ma.to_bits(), b.limit_ma.to_bits());
+        assert_eq!(a.ratio.to_bits(), b.ratio.to_bits());
+        assert_eq!(a.width_um.to_bits(), b.width_um.to_bits());
+        assert_eq!(a.x_um.to_bits(), b.x_um.to_bits());
+        assert_eq!(a.y_um.to_bits(), b.y_um.to_bits());
+        assert_eq!(
+            a.judged_value_ma.map(f64::to_bits),
+            b.judged_value_ma.map(f64::to_bits)
+        );
+        assert_eq!(
+            a.judged_limit_ma.map(f64::to_bits),
+            b.judged_limit_ma.map(f64::to_bits)
+        );
+        assert_eq!(
+            a.judged_ratio.map(f64::to_bits),
+            b.judged_ratio.map(f64::to_bits)
+        );
+    };
+    assert_eq!(actual.len(), expected.len());
+    for (la, lb) in actual.iter().zip(expected) {
+        assert_eq!(la.layer, lb.layer);
+        assert_eq!(
+            la.worst.as_option().is_some(),
+            lb.worst.as_option().is_some()
+        );
+        if let (Some(wa), Some(wb)) = (la.worst.as_option(), lb.worst.as_option()) {
+            check_wire(wa, wb);
+        }
+        assert_eq!(la.over.len(), lb.over.len());
+        for (oa, ob) in la.over.iter().zip(&lb.over) {
+            check_wire(oa, ob);
+        }
+    }
+}
+
+/// Upper-bound switching-row pruning matches unpruned measurement bit-for-bit
+/// across multi-layer sections and cuts, over-limit runs, forced response
+/// tiling (`response_tile = Some(4)`), grouped regions (`RegionGroups`) with
+/// per-period peak-tie fallback, non-monotonic grouped periods, component error
+/// precedence, budget sizing, duplicate periods, and noise-floor fallback.
+#[test]
+fn pruned_switching_matches_unpruned_bit_for_bit() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+
+    let compare_pruned_vs_unpruned = |cell: &Cell,
+                                      rules: &Rules,
+                                      states: &[State<'_>],
+                                      options: SolveOptions,
+                                      groups: Option<&RegionGroups>|
+     -> bool {
+        let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+        let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
+        let amperes = states
+            .iter()
+            .map(|at| match at {
+                State::Held(at) => at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+                State::Derived(_) => HashMap::new(),
+            })
+            .collect();
+        let ats = Ats {
+            states,
+            amperes,
+            dc: &dc,
+            switching: &switching,
+        };
+        let mut reading_p = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut reading_u = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut probs_p = Vec::new();
+        let mut probs_u = Vec::new();
+        let mut checked = 0usize;
+        let mut any_fallback = false;
+        each_network_with_budgets(
+            cell,
+            rules,
+            MeshSize::UNIT,
+            3.0,
+            None,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            NetworkBudgets::streaming(),
+            |network| -> Result<(), Refused> {
+                let res_p = measure_net_with_pruning(
+                    &network,
+                    &mut reading_p,
+                    &ats,
+                    &mut probs_p,
+                    options,
+                    groups,
+                    true,
+                )?;
+                let res_u = measure_net_with_pruning(
+                    &network,
+                    &mut reading_u,
+                    &ats,
+                    &mut probs_u,
+                    options,
+                    groups,
+                    false,
+                )?;
+                assert_eq!(res_p.is_some(), res_u.is_some());
+                if let (Some((amp_p, worst_p, fell_back)), Some((amp_u, worst_u, _))) =
+                    (res_p, res_u)
+                {
+                    any_fallback |= fell_back;
+                    assert_eq!(amp_p.to_bits(), amp_u.to_bits());
+                    let drawn = Drawn::of_with_transforms(&network, cell, &[], None);
+                    let layers_p = layers(&network, &worst_p, &drawn, states)?;
+                    let layers_u = layers(&network, &worst_u, &drawn, states)?;
+                    assert_layers_bit_identical(&layers_p, &layers_u);
+                    checked += 1;
+                }
+                Ok(())
+            },
+        )
+        .expect("network walk");
+        assert_eq!(probs_p, probs_u);
+        assert!(checked > 0);
+        any_fallback
+    };
+
+    // 1. Multi-layer net (m1 + via1 + m2 + contact) with multiple regions,
+    //    over-limit metal, grouped regions, and repeated periods.
+    let mut sketch = Sketch::default();
+    let d0 = sketch.add("diff", rect(0, 0, 400, 400), "net_a");
+    let d1 = sketch.add("diff", rect(0, 800, 400, 1200), "net_a");
+    let d2 = sketch.add("diff", rect(2400, 0, 2800, 400), "net_a");
+    sketch.add("nplus", rect(0, 0, 400, 400), "");
+    sketch.add("nplus", rect(0, 800, 400, 1200), "");
+    sketch.add("nplus", rect(2400, 0, 2800, 400), "");
+    sketch.add("contact", rect(90, 90, 310, 310), "net_a");
+    sketch.add("contact", rect(90, 890, 310, 1110), "net_a");
+    sketch.add("contact", rect(2490, 90, 2710, 310), "net_a");
+    sketch.add("m1", rect(0, 0, 3200, 400), "net_a");
+    sketch.add("m1", rect(0, 400, 400, 1200), "net_a");
+    sketch.add("via1", rect(2850, 90, 3110, 310), "net_a");
+    sketch.add("m2", rect(2800, 0, 4400, 400), "net_a");
+    sketch.pin("net_a", "m2", rect(4000, 0, 4400, 400));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let p0 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 0.5 * MA, 0.0, -0.25 * MA, 0.0]),
+            (d1, vec![0.0, 0.5 * MA, 0.0, -0.25 * MA, 0.0]),
+            (d2, vec![0.0, -0.2 * MA, 0.4 * MA, 0.0, 0.0]),
+        ],
+    );
+    let p1 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 6.0 * MA, 0.0, -3.0 * MA, 0.0]),
+            (d1, vec![0.0, 6.0 * MA, 0.0, -3.0 * MA, 0.0]),
+            (d2, vec![0.0, 0.0, 0.5 * MA, -0.5 * MA, 0.0]),
+        ],
+    );
+    let p2 = p1.clone();
+    let p3 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 1e-6 * MA, 0.0, 0.0, 0.0]),
+            (d1, vec![0.0, 1e-6 * MA, 0.0, 0.0, 0.0]),
+            (d2, vec![0.0, 0.0, 1e-6 * MA, 0.0, 0.0]),
+        ],
+    );
+    let states = [
+        State::Held(&p0),
+        State::Held(&p1),
+        State::Held(&p2),
+        State::Held(&p3),
+    ];
+    let groups = RegionGroups::from_groups([[d0, d1]]);
+
+    for (opts, grp) in [
+        (SolveOptions::default(), None),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            None,
+        ),
+        (SolveOptions::default(), Some(&groups)),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            Some(&groups),
+        ),
+    ] {
+        assert!(!compare_pruned_vs_unpruned(
+            &cell, &rules, &states, opts, grp
+        ));
+    }
+
+    // 2. Per-period grouped peak certification parity (600 nm bottleneck):
+    //    Period 0 carries a constant 0.00015 A across 3 grouped regions (where
+    //    grouped coefficient 5000.0 yields 0.7499999999999999 vs 0.75 ungrouped)
+    //    and period 1 carries a tiny dominated asymmetric peak-tie waveform.
+    //    Per-period certification ensures pruned and unpruned produce identical
+    //    bits regardless of whether the dominated period is pruned.
+    let mut tie_sketch = Sketch::default();
+    let mut tie_regs = Vec::new();
+    for (x0, y0) in [(100, -700), (100, 100), (100, 900), (700, 100)] {
+        tie_regs.push(tie_sketch.diffusion("a", rect(x0, y0, x0 + 400, y0 + 400)));
+    }
+    tie_sketch.add("m1", rect(0, -800, 1200, 1400), "a");
+    tie_sketch.add("m1", rect(1200, 0, 4200, 600), "a");
+    tie_sketch.pin("a", "m1", rect(3600, 0, 4200, 600));
+    let tie_cell = tie_sketch.cell();
+    let tie_rules = rules_of(&tech, &tie_cell);
+    let tie_groups = RegionGroups::from_groups([[tie_regs[0], tie_regs[1], tie_regs[2]]]);
+    let tie_times = vec![0.0, 5e-9, 6e-9, 8e-9, 10e-9];
+    let const_wave = vec![0.00015; 5];
+    let tie_p0 = entering(
+        Some(tie_times.clone()),
+        &[
+            (tie_regs[0], const_wave.clone()),
+            (tie_regs[1], const_wave.clone()),
+            (tie_regs[2], const_wave),
+            (tie_regs[3], vec![0.0; 5]),
+        ],
+    );
+    let tiny_scale = 1e-3 * MA;
+    let tie_p1 = entering(
+        Some(tie_times.clone()),
+        &[
+            (tie_regs[0], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[1], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[2], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (
+                tie_regs[3],
+                vec![0.0, 0.0, -3.0 * tiny_scale, -3.0 * tiny_scale, 0.0],
+            ),
+        ],
+    );
+    let tie_states = [State::Held(&tie_p0), State::Held(&tie_p1)];
+    compare_pruned_vs_unpruned(
+        &tie_cell,
+        &tie_rules,
+        &tie_states,
+        SolveOptions::default(),
+        Some(&tie_groups),
+    );
+
+    // 3. Ill-formed (non-monotonic finite times) grouped period with an
+    //    uncertain peak followed by a well-formed period must not tighten
+    //    `PruneBounds` from the uncertified grouped figure.
+    let nonmono_times = vec![0.0, 6e-9, 5e-9, 8e-9, 10e-9];
+    let big_scale = 0.5 * MA;
+    let nm_p0 = entering(
+        Some(nonmono_times),
+        &[
+            (tie_regs[0], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[1], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[2], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (
+                tie_regs[3],
+                vec![0.0, 0.0, -3.0 * big_scale, -3.0 * big_scale, 0.0],
+            ),
+        ],
+    );
+    let nm_p1 = entering(
+        Some(tie_times),
+        &[
+            (tie_regs[0], vec![0.2 * MA; 5]),
+            (tie_regs[1], vec![0.2 * MA; 5]),
+            (tie_regs[2], vec![0.2 * MA; 5]),
+            (tie_regs[3], vec![0.0; 5]),
+        ],
+    );
+    let nm_states = [State::Held(&nm_p0), State::Held(&nm_p1)];
+    compare_pruned_vs_unpruned(
+        &tie_cell,
+        &tie_rules,
+        &nm_states,
+        SolveOptions::default(),
+        Some(&tie_groups),
+    );
+
+    // 4. Noise-floor layer fallback: on period 0 `m2` is the loudest layer (so
+    //    its dominated/dead-stub rows are pruned); on period 1 `m1` jumps to
+    //    10 mA, pushing `m2` below `zero = NOISE * 10 mA`. `pruned_layers_verified`
+    //    must trigger the unpruned fallback (`fell_back == true`) and match
+    //    unpruned bit-for-bit.
+    let mut noise_sketch = Sketch::default();
+    let big_d = noise_sketch.add("diff", rect(0, 0, 400, 400), "noisy");
+    noise_sketch.add("nplus", rect(0, 0, 400, 400), "");
+    noise_sketch.add("contact", rect(90, 90, 310, 310), "noisy");
+    noise_sketch.add("m1", rect(0, 0, 2000, 400), "noisy");
+    noise_sketch.pin("noisy", "m1", rect(1600, 0, 2000, 400));
+    let tiny_d = noise_sketch.add("diff", rect(0, 1200, 400, 1600), "noisy");
+    noise_sketch.add("nplus", rect(0, 1200, 400, 1600), "");
+    noise_sketch.add("contact", rect(90, 1290, 310, 1510), "noisy");
+    noise_sketch.add("m1", rect(0, 1200, 800, 1600), "noisy");
+    noise_sketch.add("via1", rect(490, 1290, 710, 1510), "noisy");
+    noise_sketch.add("m2", rect(400, 1200, 2000, 1600), "noisy");
+    // Dead m2 stub off the right end so `m2` always has zero-current rows to prune.
+    noise_sketch.add("m2", rect(2000, 1200, 3200, 1600), "noisy");
+    noise_sketch.add("via1", rect(1690, 1290, 1910, 1510), "noisy");
+    noise_sketch.add("m1", rect(1600, 400, 2000, 1600), "noisy");
+    let noise_cell = noise_sketch.cell();
+    let noise_rules = rules_of(&tech, &noise_cell);
+    let np0 = entering(
+        Some(times.clone()),
+        &[
+            (big_d, vec![0.0, 1e-9 * MA, 0.0, 0.0, 0.0]),
+            (tiny_d, vec![0.0, 1e-8 * MA, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let np1 = entering(
+        Some(times.clone()),
+        &[
+            (big_d, vec![0.0, 10.0 * MA, 0.0, -5.0 * MA, 0.0]),
+            (tiny_d, vec![0.0, 1e-8 * MA, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let noise_states = [State::Held(&np0), State::Held(&np1)];
+    assert!(
+        compare_pruned_vs_unpruned(
+            &noise_cell,
+            &noise_rules,
+            &noise_states,
+            SolveOptions::default(),
+            None,
+        ),
+        "noise-floor layer must trigger end-of-net unpruned fallback"
+    );
+
+    // 5. Component streaming error precedence: Component 0 (pinned) failing in
+    //    derived switching waveform read must take precedence over Component 1
+    //    (unpinned) failing in `no_pin`.
+    let mut comp_sketch = Sketch::default();
+    let c0_d = comp_sketch.diffusion("split", rect(0, 0, 400, 400));
+    comp_sketch.add("m1", rect(0, 0, 1200, 400), "split");
+    comp_sketch.pin("split", "m1", rect(800, 0, 1200, 400));
+    let c1_d = comp_sketch.diffusion("split", rect(0, 2000, 400, 2400));
+    comp_sketch.add("m1", rect(0, 2000, 1200, 2400), "split");
+    let comp_cell = comp_sketch.cell();
+    let comp_rules = rules_of(&tech, &comp_cell);
+
+    struct CompOrderDerive {
+        c0: i64,
+        c1: i64,
+        entered_regs: Vec<i64>,
+        times: Vec<f64>,
+    }
+    impl Derive for CompOrderDerive {
+        fn state(&self) -> &str {
+            "sw"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn key(&self) -> usize {
+            7
+        }
+        fn points(&self) -> usize {
+            self.times.len()
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            Ok(self.times.clone())
+        }
+        fn entered(&self) -> &[i64] {
+            &self.entered_regs
+        }
+        fn regions(&self, regions: &[i64]) -> Result<Derived, Raised> {
+            if regions == [self.c0] {
+                return Err(Raised::Value("comp0_switching_error".to_string()));
+            }
+            let amps = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c0 || r == self.c1 {
+                        Some(vec![0.0, 1.0 * MA, 0.0, 0.0, 0.0])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let gross = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c0 || r == self.c1 {
+                        Some(vec![0.0, 1.0 * MA, 0.0, 0.0, 0.0])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let left_out = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c1 {
+                        Some(vec![0.0; 2])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            Ok(Derived {
+                amperes: amps,
+                gross,
+                left_out,
+            })
+        }
+    }
+    let comp_derive = CompOrderDerive {
+        c0: c0_d,
+        c1: c1_d,
+        entered_regs: vec![c0_d, c1_d],
+        times,
+    };
+    let comp_err = measure_states(
+        &comp_cell,
+        &[],
+        &comp_rules,
+        &tech,
+        125.0,
+        &[State::Derived(&comp_derive)],
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect_err("Component 0 switching error must precede Component 1 no_pin error");
+    assert!(
+        matches!(comp_err, Refused::Raised(Raised::Value(ref m)) if m == "comp0_switching_error"),
+        "expected comp0_switching_error, got {comp_err:?}"
+    );
+
+    // 6. Capacity-based response tile budget checks: verify actual allocated
+    //    CSR capacities and mixed-certification `buffered` capacities stay
+    //    strictly within `RESPONSE_BUDGET_BYTES` for both dense high-region
+    //    tiles and many-period grouped tiles (e.g. 2 grouped cols, 34 periods,
+    //    1 uncertain + 33 certified).
+    for (rows, regs, n_act, grouped) in [
+        (900_000usize, 2usize, 4usize, true),
+        (900_000, 2, 4, false),
+        (200_000, 2, 34, true),
+        (100_000, 200, 1, true),
+        (100_000, 200, 4, false),
+    ] {
+        let extra = switching_tile_extra_bytes(regs, grouped);
+        let tile =
+            response_tile_rows_with_budget(rows, regs, n_act, extra, RESPONSE_BUDGET_BYTES, None);
+        let actual_per_row = regs * 8 + extra + n_act * 36;
+        assert!(
+            tile * actual_per_row <= RESPONSE_BUDGET_BYTES,
+            "tile={tile} * actual_per_row={actual_per_row} exceeds RESPONSE_BUDGET_BYTES for ({rows}, {regs}, {n_act}, grouped={grouped})"
+        );
+    }
+    // Concrete capacity check for the dense 200-region, 4-period ungrouped tile:
+    // response buffer + actual `PreparedResponse` CSR capacity + 4 periods.
+    {
+        let regs = 200usize;
+        let n_act = 4usize;
+        let extra = switching_tile_extra_bytes(regs, false);
+        let tile = response_tile_rows_with_budget(
+            100_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        // Use 200 unique rows (40,000 nonzeros, just above 32,768 so unchecked
+        // `Vec` doubling would jump to 65,536 and breach the 256 MiB budget).
+        let sample_rows = 200usize;
+        let sample_vals: Vec<f64> = (0..sample_rows * regs)
+            .map(|k| (k as f64 + 1.0) * 1e-4)
+            .collect();
+        let prep = PreparedResponse::new(matrix(&sample_vals, sample_rows, regs));
+        let csr_per_row = prep.allocated_bytes().div_ceil(sample_rows);
+        let scaled_total = tile * (regs * 8 + csr_per_row + n_act * 36);
+        assert!(
+            scaled_total <= RESPONSE_BUDGET_BYTES,
+            "dense 200-region tile={tile} scaled_total={scaled_total} exceeds RESPONSE_BUDGET_BYTES (csr_per_row={csr_per_row})"
+        );
+    }
+    // Concrete capacity check for mixed-certification grouped fallback (2 cols,
+    // 34 periods, 1 uncertain period + 33 certified periods): `buffered` is
+    // reused directly without a secondary per-row `Vec<Vec<...>>` expansion.
+    {
+        let regs = 2usize;
+        let n_act = 34usize;
+        let extra = switching_tile_extra_bytes(regs, true);
+        let tile = response_tile_rows_with_budget(
+            200_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        let sample_rows = 1_024usize;
+        let mut buffered: Vec<CachedPrunedPeriod> = Vec::with_capacity(n_act);
+        for p in 0..n_act {
+            let mut rows_vec: Vec<u32> = (0..sample_rows as u32).collect();
+            let mut vals_vec: Vec<[f64; FIGURES]> = vec![[1.0; FIGURES]; sample_rows];
+            rows_vec.shrink_to_fit();
+            vals_vec.shrink_to_fit();
+            let mut unc = if p == 0 {
+                (0..sample_rows).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            unc.shrink_to_fit();
+            buffered.push(Rc::new((
+                PrunedPeriod::Sparse {
+                    rows: rows_vec,
+                    values: vals_vec,
+                },
+                unc,
+            )));
+        }
+        let live_per_row = buffered_pruned_live_bytes(&buffered).div_ceil(sample_rows);
+        assert!(
+            tile * live_per_row <= RESPONSE_BUDGET_BYTES,
+            "grouped 34-period buffered live bytes ({} for tile={tile}) must stay strictly inside RESPONSE_BUDGET_BYTES",
+            tile * live_per_row
+        );
+    }
+    // Concrete capacity check for unpruned grouped `figures_over` (2 cols,
+    // 34 distinct held periods, every row uncertified): deduplication indexes
+    // directly into `found`/`uncertain_by_period` with exact-capacity vectors,
+    // keeping peak memory strictly inside `RESPONSE_BUDGET_BYTES`.
+    {
+        let regs = 2usize;
+        let n_act = 34usize;
+        let extra = switching_tile_extra_bytes(regs, true);
+        let tile = response_tile_rows_with_budget(
+            200_000,
+            regs,
+            n_act,
+            extra,
+            RESPONSE_BUDGET_BYTES,
+            None,
+        );
+        let sample_rows = 512usize;
+        let sample_resp: Vec<f64> = (0..sample_rows * regs)
+            .map(|k| ((k % 97) as f64 + 1.0) * 1e-3)
+            .collect();
+        let prep = PreparedResponse::new(matrix(&sample_resp, sample_rows, regs));
+        let mut enterings: Vec<Entering> = Vec::with_capacity(n_act);
+        let mut active_meta: Vec<Switching> = Vec::with_capacity(n_act);
+        for p in 0..n_act {
+            // Equal opposite peaks with unequal directional averages (`up != down`)
+            // trigger peak-tie uncertainty on every row while distinct `t1` keeps
+            // all 34 periods non-deduplicated.
+            let t1 = 1e-9 + (p as f64) * 1e-12;
+            enterings.push(Entering {
+                state: format!("p{p}"),
+                condition: String::new(),
+                times: Some(vec![0.0, t1, 1.1 * t1, 2.0 * t1]),
+                amperes: vec![
+                    (0i64, vec![1e-3, 1e-3, -1e-3, 1e-3]),
+                    (1i64, vec![0.0, 0.0, 0.0, 0.0]),
+                ],
+                gross: HashMap::new(),
+                left_out: HashMap::new(),
+            });
+            active_meta.push(Switching {
+                i: p,
+                points: 4,
+                carried: Ok((1e-3, 1e-3)),
+                switched: vec![true, true],
+            });
+        }
+        let states: Vec<State<'_>> = enterings.iter().map(State::Held).collect();
+        let active_refs: Vec<&Switching> = active_meta.iter().collect();
+        let switching_ids: Vec<usize> = (0..n_act).collect();
+        let ats_amps: Vec<HashMap<i64, &[f64]>> = enterings
+            .iter()
+            .map(|e| e.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+            .collect();
+        let ats = Ats {
+            states: &states,
+            amperes: ats_amps,
+            dc: &[],
+            switching: &switching_ids,
+        };
+        let peak_certs = vec![
+            Some(PeakCert {
+                row_scale: 1e-2,
+                bi_limit: 1e-4,
+            });
+            sample_rows
+        ];
+        let mut uncertain_by_period: Vec<Vec<usize>> = (0..n_act).map(|_| Vec::new()).collect();
+        let found = figures_over(
+            &sample_resp,
+            &active_refs,
+            &[0, 1],
+            &ats,
+            None,
+            Some((&peak_certs, &mut uncertain_by_period)),
+        )
+        .expect("unpruned grouped figures_over succeeds");
+        assert!(
+            uncertain_by_period.iter().all(|u| u.len() == sample_rows),
+            "every row in every period should be marked uncertified"
+        );
+        let found_bytes: usize = found
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<f64>());
+        let unc_bytes: usize = uncertain_by_period
+            .iter()
+            .map(Vec::capacity)
+            .sum::<usize>()
+            .saturating_mul(std::mem::size_of::<usize>());
+        let peak_sample_bytes = sample_resp
+            .capacity()
+            .saturating_mul(std::mem::size_of::<f64>())
+            .saturating_add(prep.allocated_bytes())
+            .saturating_add(found_bytes)
+            .saturating_add(unc_bytes)
+            .saturating_add(sample_rows.saturating_mul(
+                std::mem::size_of::<Option<PeakCert>>()
+                    + 2 * std::mem::size_of::<bool>()
+                    + std::mem::size_of::<usize>(),
+            ));
+        let peak_per_row = peak_sample_bytes.div_ceil(sample_rows);
+        assert!(
+            tile * peak_per_row <= RESPONSE_BUDGET_BYTES,
+            "unpruned grouped 34-period peak ({} for tile={tile}, peak_per_row={peak_per_row}) must stay strictly inside RESPONSE_BUDGET_BYTES",
+            tile * peak_per_row
+        );
+    }
+}

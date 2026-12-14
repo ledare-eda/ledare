@@ -315,6 +315,111 @@ impl Names {
             .copied()
     }
 
+    /// The largest finite applicable value size seen on `row` so far (`0.0`
+    /// before any finite figure is recorded).
+    pub(crate) fn largest_of(&self, row: usize) -> f64 {
+        self.rows[row].largest
+    }
+
+    /// Zero-allocation single-row equivalent of [`Names::add_range`] for a
+    /// fixed-width row of figures (`current`, `value`, `limit` all of the same
+    /// length `<= 8`).
+    fn add_row(
+        &mut self,
+        row: usize,
+        current: &[f64],
+        value: &[f64],
+        limit: &[f64],
+        first: i64,
+    ) -> Result<(), Raised> {
+        let columns = current.len();
+        if value.len() != columns || limit.len() != columns {
+            return Err(Raised::Value(
+                "figures, values and limits of a row for each of the rows, alike".to_string(),
+            ));
+        }
+        if columns > 0 && first.checked_add(columns as i64 - 1).is_none() {
+            return Err(Raised::Value(
+                "columns past what an int64 names".to_string(),
+            ));
+        }
+        if row >= self.rows.len() {
+            return Err(Raised::Index(format!(
+                "index {row} is out of bounds for axis 0 with size {}",
+                self.rows.len()
+            )));
+        }
+        let named = &mut self.rows[row];
+        if named.first.is_none()
+            && let Some(c) = (0..columns).find(|&c| current[c].is_finite())
+        {
+            named.first = Some(Named {
+                key: current[c],
+                value: value[c],
+                limit: limit[c],
+                by: first + c as i64,
+            });
+        }
+        let mut stack_sizes = [0.0f64; 8];
+        let mut heap_sizes = Vec::new();
+        let sizes: &[f64] = if columns <= stack_sizes.len() {
+            for (c, slot) in stack_sizes.iter_mut().enumerate().take(columns) {
+                *slot = if current[c].is_finite() {
+                    value[c].abs()
+                } else {
+                    0.0
+                };
+            }
+            &stack_sizes[..columns]
+        } else {
+            heap_sizes.try_reserve_exact(columns).map_err(|_| {
+                Raised::Memory(format!(
+                    "Unable to allocate {} for an array with shape ({columns},) and data type \
+                     float64",
+                    size_to_string(columns as u128 * 8),
+                ))
+            })?;
+            for c in 0..columns {
+                heap_sizes.push(if current[c].is_finite() {
+                    value[c].abs()
+                } else {
+                    0.0
+                });
+            }
+            &heap_sizes
+        };
+        if let Some(most) = max(sizes) {
+            named.largest = maximum(named.largest, most);
+        }
+        let mut running = named.most;
+        for c in 0..columns {
+            let figure = current[c];
+            let finite = figure.is_finite();
+            let breaks = finite && figure > running;
+            running = maximum(running, if finite { figure } else { f64::NEG_INFINITY });
+            if !breaks {
+                continue;
+            }
+            named.band.push(Named {
+                key: figure,
+                value: value[c],
+                limit: limit[c],
+                by: first + c as i64,
+            });
+            named.most = figure;
+            while named.start < named.band.len() - 1 {
+                let front = named.band[named.start].key;
+                let most = named.most;
+                if most - front > TIES * maximum(front.abs(), most.abs()) {
+                    named.start += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The floor of nought: the noise of the largest figure of the rows.
     pub fn zero(&self) -> f64 {
         if self.rows.is_empty() {
@@ -346,6 +451,55 @@ fn converted(v: f64, l: f64) -> f64 {
     } else {
         f64::NEG_INFINITY
     }
+}
+
+/// Single-row mutable view into [`Kept`] for zero-allocation [`record_row`].
+pub(crate) struct RowKept<'a> {
+    pub key: &'a mut f64,
+    pub value: &'a mut f64,
+    pub limit: &'a mut f64,
+    pub by: &'a mut i64,
+}
+
+/// Zero-allocation single-row equivalent of [`record_range`] for one row of
+/// `N` figures against its `N` limits (`N > 0`, `N <= 8`).
+pub(crate) fn record_row<const N: usize>(
+    kept: RowKept<'_>,
+    names: &mut Names,
+    row: usize,
+    values: &[f64; N],
+    limits: &[f64; N],
+    first: i64,
+) -> Result<(), Raised> {
+    const {
+        assert!(N > 0 && N <= 8);
+    }
+    if first < 0 || first.checked_add(N as i64 - 1).is_none() {
+        return Err(Raised::Value(
+            "columns past what an int64 names".to_string(),
+        ));
+    }
+    if row >= names.len() {
+        return Err(Raised::Index(format!(
+            "index {row} is out of bounds for axis 0 with size {}",
+            names.len()
+        )));
+    }
+    let mut current = [0.0f64; N];
+    for c in 0..N {
+        current[c] = converted(values[c], limits[c]);
+    }
+    let grown = 1.0 + ROUNDING;
+    let most = max(&current).unwrap_or(f64::NEG_INFINITY);
+    let column = (0..N).find(|&c| current[c] * grown >= most).unwrap_or(0);
+    let (chosen, measured) = (current[column], values[column]);
+    if chosen > *kept.key * grown && measured > 0.0 {
+        *kept.key = chosen;
+        *kept.value = measured;
+        *kept.limit = limits[column];
+        *kept.by = first + column as i64;
+    }
+    names.add_row(row, &current, values, limits, first)
 }
 
 /// worst.py's `record` of one kind of row: each row's figures, `value` a
