@@ -1660,18 +1660,18 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
         row_limits: &row_limits,
         row_scales: None,
     };
-    let row_pot_factor = vec![0.0f64; rows];
+    let row_g_eps = vec![0.0f64; rows];
     let super_spec = SuperPeriodSpec {
         prune: &prune_spec,
         col_total_shares: &col_total_shares,
-        col_share_l1: &col_total_shares,
+        col_v_bound: &col_total_shares,
         col_group_sizes: &col_group_sizes,
         u_table: &u_table,
         num_targets,
         u_bounds: &u_bounds,
         exit_target: &exit_target,
         row_units: &row_units,
-        row_pot_factor: &row_pot_factor,
+        row_g_eps: &row_g_eps,
         bi_limits: &bi_limits,
         grouped: false,
     };
@@ -1850,18 +1850,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
-        let row_pot_factor = [0.0, 0.0];
+        let row_g_eps = [0.0, 0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
-            col_share_l1: &col_total_shares,
+            col_v_bound: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 1,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
-            row_pot_factor: &row_pot_factor,
+            row_g_eps: &row_g_eps,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2008,18 +2008,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
-        let row_pot_factor = [0.0];
+        let row_g_eps = [0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
-            col_share_l1: &col_total_shares,
+            col_v_bound: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 2,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
-            row_pot_factor: &row_pot_factor,
+            row_g_eps: &row_g_eps,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2107,18 +2107,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
-        let row_pot_factor = [0.0];
+        let row_g_eps = [0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
-            col_share_l1: &col_total_shares,
+            col_v_bound: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 2,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
-            row_pot_factor: &row_pot_factor,
+            row_g_eps: &row_g_eps,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2171,7 +2171,7 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             times: &times,
         };
         let col_total_shares = [1.0];
-        let col_share_l1 = [1.0];
+        let col_v_bound = [(1u64 << 26) as f64];
         let col_group_sizes = [1usize];
         let exit_target = [None, Some(0)];
         let u_table = vec![0.0, 0.0];
@@ -2189,8 +2189,7 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         ];
         let bi_limits = [f64::NAN, f64::NAN];
         let row_units = [1.0, 1.0];
-        let r_eff_max = (1u64 << 26) as f64;
-        let row_pot_factor = [0.0, (16.0 * f64::EPSILON) * r_eff_max];
+        let row_g_eps = [0.0, 16.0 * f64::EPSILON];
         let prune_spec = PruneTileSpec {
             global_row_start: 0,
             n_sec_in_tile: rows,
@@ -2201,14 +2200,14 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
-            col_share_l1: &col_share_l1,
+            col_v_bound: &col_v_bound,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 1,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
-            row_pot_factor: &row_pot_factor,
+            row_g_eps: &row_g_eps,
             bi_limits: &bi_limits,
             grouped: false,
         };

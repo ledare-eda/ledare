@@ -9735,8 +9735,7 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
         let tile_rows = 8_192usize;
         let per_row = kept_len * std::mem::size_of::<f64>();
         let scratch = n_cols * 4 * std::mem::size_of::<f64>();
-        let dc_budget = RESPONSE_BUDGET_BYTES.saturating_sub(scratch);
-        let sub_height = (dc_budget / per_row).clamp(1, tile_rows);
+        let sub_height = direct_dc_fallback_sub_height(tile_rows, kept_len, n_cols);
         assert!(
             sub_height * per_row + scratch <= RESPONSE_BUDGET_BYTES,
             "direct DC fallback sub_height={sub_height} exceeds RESPONSE_BUDGET_BYTES"
@@ -9988,6 +9987,178 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             worst_super.section.key[0],
             worst_super.section.limit[0]
         ));
+    }
+
+    // 9. Remote-node absolute-potential cancellation: 4-node path with
+    //    conductances `[1, 2^-26, 1]` and exits `[3, 2]` (`r_eff_max = 1.0`,
+    //    while remote nodes 0–1 sit behind the `2^-26` edge at `V^(0) ~ 2^26`),
+    //    `q = 2^-27`, shares `[512.75q, 1 - 514.75q, 2q, 0]`, limit `512.5q`.
+    //    `col_v_bound = 2 * ||V^(0)||_inf + r_eff_max * ||b||_1` must detect
+    //    the remote potential magnitude and refine exit 1 (`513q > 512.5q`)
+    //    to match direct `Solved::of` bit-for-bit.
+    {
+        let q = 1.0 / ((1u64 << 27) as f64);
+        let lim = 512.5 * q;
+        let g_weak = 1.0 / ((1u64 << 26) as f64);
+        let rem_net = Network {
+            net: "remote_pot_cancel".to_string(),
+            nodes: 4,
+            a: vec![0, 1, 2],
+            b: vec![1, 2, 3],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0, 0],
+            face_factor: vec![1.0, 1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let rem_comp = [0usize, 1, 2, 3];
+        let rem_conds = [1.0, g_weak, 1.0];
+        let s0 = 512.75 * q;
+        let s1 = 1.0 - 514.75 * q;
+        let s2 = 2.0 * q;
+        let rem_feeds = Feeds {
+            nodes: vec![0, 1, 2],
+            regions: vec![10],
+            node_shares: vec![vec![(0, s0)], vec![(0, s1)], vec![(0, s2)]],
+            region_shares: vec![vec![(0, s0), (1, s1), (2, s2)]],
+        };
+        let mut rem_share = HashMap::new();
+        rem_share.insert(0usize, s0 + s1 + s2);
+        let rem_wave = Switching {
+            i: 0,
+            points: 2,
+            carried: Ok((1.0, 1.0)),
+            switched: vec![true],
+        };
+        let rem_comp_feeds = ComponentFeeds {
+            member: vec![true, true, true, true],
+            ons: vec![0, 1, 2],
+            dc_here: vec![],
+            here: vec![0],
+            active: vec![&rem_wave],
+            share: rem_share,
+        };
+        let rem_exits = [
+            Exit {
+                name: "e3".to_string(),
+                nodes: vec![3],
+            },
+            Exit {
+                name: "e2".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        let rem_net_limits = Net {
+            units: Units {
+                per_section: vec![1.0],
+                per_cut: vec![],
+            },
+            dc_section_limits: vec![lim],
+            dc_cut_limits: vec![],
+            section_limits: vec![lim, f64::NAN, f64::NAN, f64::NAN],
+            cut_limits: vec![],
+        };
+        let sw_state = entering(Some(vec![0.0, 1e-9]), &[(10, vec![1.0, 1.0])]);
+        let states = [State::Held(&sw_state)];
+        let amperes = vec![
+            sw_state
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ];
+        let ats = Ats {
+            states: &states,
+            amperes,
+            dc: &[],
+            switching: &[0],
+        };
+        let into = vec![vec![], vec![], vec![]];
+        let elig = can_superpose_exit_run(
+            &rem_net,
+            &rem_feeds,
+            &rem_comp_feeds,
+            &rem_conds,
+            &into,
+            None,
+            true,
+            rem_comp.len(),
+            &rem_exits,
+        )
+        .expect("4-node 2^26 path is eligible for superposition");
+        let lm = NetLayerMap::of(&rem_net);
+        let mut bounds = PruneBounds::with_rows(lm.num_layers, 1);
+        let mut worst_super = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        measure_single_node_exit_run(
+            &rem_net,
+            &rem_comp,
+            &rem_feeds,
+            &rem_comp_feeds,
+            &rem_net_limits,
+            "typical",
+            &rem_conds,
+            &ats,
+            &into,
+            SolveOptions::default(),
+            None,
+            &rem_exits,
+            &elig,
+            &lm,
+            &mut bounds,
+            &mut worst_super,
+        )
+        .expect("superposition run");
+
+        let mut worst_direct = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        for exit in &rem_exits {
+            let grounded = [exit.nodes[0] as usize];
+            let solved = Solved::of(
+                &rem_net,
+                &rem_comp,
+                &rem_comp_feeds.member,
+                &grounded,
+                &rem_conds,
+            )
+            .expect("direct solve");
+            let run = ExitRun {
+                network: &rem_net,
+                feeds: &rem_feeds,
+                comp: &rem_comp_feeds,
+                net: &rem_net_limits,
+                named: "typical",
+                exit_name: &exit.name,
+                options: SolveOptions::default(),
+            };
+            measure_exit_switching(&run, &solved, &ats, None, None, &mut worst_direct)
+                .expect("direct switching");
+        }
+        assert_eq!(
+            worst_super.section.key[0].to_bits(),
+            worst_direct.section.key[0].to_bits(),
+            "remote-node potential cancellation must match direct solve bit-for-bit"
+        );
+        assert_eq!(
+            worst::over(worst_super.section.key[0], worst_super.section.limit[0]),
+            worst::over(worst_direct.section.key[0], worst_direct.section.limit[0]),
+        );
     }
 
     // 6. Extreme conductance ratio (3-node path `1.0` and `1e-18`): grounding

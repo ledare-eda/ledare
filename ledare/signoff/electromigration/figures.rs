@@ -566,14 +566,14 @@ pub(crate) struct SuperRecord {
 pub(crate) struct SuperPeriodSpec<'a> {
     pub prune: &'a PruneTileSpec<'a>,
     pub col_total_shares: &'a [f64],
-    pub col_share_l1: &'a [f64],
+    pub col_v_bound: &'a [f64],
     pub col_group_sizes: &'a [usize],
     pub u_table: &'a [f64],
     pub num_targets: usize,
     pub u_bounds: &'a [(f64, f64)],
     pub exit_target: &'a [Option<usize>],
     pub row_units: &'a [f64],
-    pub row_pot_factor: &'a [f64],
+    pub row_g_eps: &'a [f64],
     pub bi_limits: &'a [f64],
     pub grouped: bool,
 }
@@ -1248,7 +1248,7 @@ fn eval_superposed_row(
     w_tot_largest: f64,
     tot_scale: f64,
     period_group_l1: f64,
-    period_feed_l1: f64,
+    period_v_max: f64,
     prep: &PeriodPrep,
     eps_scale: f64,
     spec: &SuperPeriodSpec<'_>,
@@ -1263,7 +1263,7 @@ fn eval_superposed_row(
     } else {
         part_l1_0
     };
-    let pot_err_r = spec.row_pot_factor[r] * period_feed_l1;
+    let pot_err_r = spec.row_g_eps[r] * period_v_max;
     let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
     let bi_limit = spec.bi_limits[r];
     let lid = spec.prune.row_layer[r] as usize;
@@ -2668,10 +2668,10 @@ impl<'a> PreparedResponse<'a> {
         let period_group_l1: f64 = (0..regions)
             .map(|c| (spec.col_group_sizes[c] as f64) * prep.largest_of[c])
             .sum();
-        let period_feed_l1: f64 = (0..regions)
-            .map(|c| spec.col_share_l1[c] * prep.largest_of[c])
+        let period_v_max: f64 = (0..regions)
+            .map(|c| spec.col_v_bound[c] * prep.largest_of[c])
             .sum();
-        if !period_group_l1.is_finite() || !period_feed_l1.is_finite() {
+        if !period_group_l1.is_finite() || !period_v_max.is_finite() {
             return SuperPeriodStatus::FallbackAll;
         }
 
@@ -2756,7 +2756,7 @@ impl<'a> PreparedResponse<'a> {
             } else {
                 base.part_l1
             };
-            let pot_err_r = spec.row_pot_factor[r] * period_feed_l1;
+            let pot_err_r = spec.row_g_eps[r] * period_v_max;
             let super_scale_ub = base_scale + u_abs_max * tot_scale;
             row_scale_ub[r] = SUPER_PRUNE_SCALE_MARGIN * super_scale_ub + pot_err_r;
             if !active {
@@ -2877,7 +2877,7 @@ impl<'a> PreparedResponse<'a> {
                     w_tot_largest,
                     tot_scale,
                     period_group_l1,
-                    period_feed_l1,
+                    period_v_max,
                     &prep,
                     eps_scale,
                     spec,
@@ -2944,7 +2944,7 @@ impl<'a> PreparedResponse<'a> {
                                     w_tot_largest,
                                     tot_scale,
                                     period_group_l1,
-                                    period_feed_l1,
+                                    period_v_max,
                                     &prep,
                                     eps_scale,
                                     spec,
@@ -3024,7 +3024,7 @@ impl<'a> PreparedResponse<'a> {
                                 w_tot_largest,
                                 tot_scale,
                                 period_group_l1,
-                                period_feed_l1,
+                                period_v_max,
                                 &prep,
                                 eps_scale,
                                 spec,

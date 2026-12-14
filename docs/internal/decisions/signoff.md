@@ -7004,13 +7004,16 @@ error precedence. Any surviving superposed `(exit, row, period)` that fails
 peak-direction certification (`is_grouped_peak_uncertain`), lies within `1e-5`
 of limit `1.0`, suffers catastrophic cancellation
 (`1e-10 * cancel_scale + pot_err > 1e-6 * max_fig`, where
-`pot_err = 16 * f64::EPSILON * g_sum[r] * r_eff_max * feed_l1` directly bounds
-potential-subtraction rounding across single-node groundings in pruning,
-limit-crossing, peak-tie, and cancellation guards), or encounters
-non-finite/ill-formed data falls back to direct ungrouped `Solved::of(g_e)`
-strictly within `RESPONSE_BUDGET_BYTES` (with Phase-1b refinement streaming
-already period-ordered entries without a `BTreeMap` and direct DC fallback
-reserving recording scratch before sizing `dc_vals`). Just as with
+`pot_err = 16 * f64::EPSILON * g_sum[r] * V_bound` with
+`V_bound = 2 * ||V^(0)||_inf + r_eff_max * ||b||_1` directly bounds absolute
+endpoint potentials and potential-subtraction rounding across every node and
+single-node grounding in pruning, limit-crossing, peak-tie, and cancellation
+guards), or encounters non-finite/ill-formed data falls back to direct ungrouped
+`Solved::of(g_e)` strictly within `RESPONSE_BUDGET_BYTES` (with Phase-1b
+refinement streaming already period-ordered entries without a `BTreeMap`, replay
+scratch buffers scoped to the non-fallback path so earlier tiles never retain
+buffers across fallback, and direct DC fallback sizing `dc_vals` via
+`direct_dc_fallback_sub_height` after reserving recording scratch). Just as with
 `RegionGroups` and sparse LU factorization under `Decided 8 = 1e-5`, sub-`1e-8`
 floating-point rounding between `L_0 + u * w_tot` and direct `L_e` is accepted
 on certified figures away from limit `1.0`, including at `TIES = 1e-6` naming
