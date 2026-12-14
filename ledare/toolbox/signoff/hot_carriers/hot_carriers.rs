@@ -1439,17 +1439,8 @@ pub fn device_findings<E>(
             for dev in &pending[..active_len] {
                 triples.push(line_terminals(&dev.stored[p]));
             }
-            {
-                let period = match readings.plots.period(Pool::Channels, stored) {
-                    Ok(period) => period,
-                    Err(err) => {
-                        // A period-level error hits device 0 before any later
-                        // device can be inspected.
-                        first_device_error = Some((0, err));
-                        active_len = 0;
-                        break;
-                    }
-                };
+            let step_result: Result<(), Raised> = (|| {
+                let period = readings.plots.period(Pool::Channels, stored)?;
                 let start = stored.start;
                 if let Some((bad_idx, err)) = period.stream_channels_prefix::<Raised>(
                     &triples,
@@ -1474,11 +1465,13 @@ pub fn device_findings<E>(
                     first_device_error = Some((bad_idx, err));
                     active_len = bad_idx;
                 }
-            }
+                Ok(())
+            })();
             // Keep at most one session mapping resident at a time: retain the
-            // cache entry only when the immediately following period reads the
-            // exact same file and more devices remain active.
-            let keep_for_next = active_len > 0 && p + 1 < period_count && {
+            // cache entry only when the step succeeded, more devices remain
+            // active, and the immediately following period reads the exact
+            // same file.
+            let keep_for_next = step_result.is_ok() && active_len > 0 && p + 1 < period_count && {
                 let next = pending[0].stored[p + 1].stored;
                 (next.results, next.session.as_str(), next.plot.as_str())
                     == (
@@ -1489,6 +1482,13 @@ pub fn device_findings<E>(
             };
             if !keep_for_next {
                 readings.plots.release(Pool::Channels, stored);
+            }
+            if let Err(err) = step_result {
+                // A period-level or streaming error hits device 0 before any
+                // later device can be inspected.
+                first_device_error = Some((0, err));
+                active_len = 0;
+                break;
             }
         }
     }

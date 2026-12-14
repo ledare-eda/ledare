@@ -351,8 +351,11 @@ fn streaming_frontier_compaction_matches_full_sort_with_ties() {
     let mut det_all: Vec<Point<'_>> = Vec::new();
     let mut det_streamed = Frontier::default();
     for step in 0..2_200usize {
-        // Pair equal-current ties across step 511/512 and 1023/1024 boundaries.
-        let bucket = if step.is_multiple_of(7) {
+        // Explicitly repeat the preceding current right across compaction
+        // boundaries (steps 511/512 and 1023/1024) as well as within windows.
+        let bucket = if step == 512 || step == 1024 {
+            step - 1
+        } else if step.is_multiple_of(7) {
             step - (step % 2)
         } else {
             step
@@ -710,9 +713,47 @@ fn session_first_device_findings_matches_held_and_releases_plots() {
     assert_eq!(got_longer, 1);
     assert_eq!(got_longer, want_longer);
     assert_eq!(got_devices, want_devices);
-    // Non-contiguous session reuse (s0, s1, s0) still releases mappings on
-    // file transitions so nothing stays mapped once device_findings returns.
+    // Non-contiguous session reuse (s0, s1, s0) releases mappings on every
+    // file transition: at most one file is ever mapped at once and none remain
+    // once device_findings returns.
+    assert_eq!(plots.peak_opened(), 1);
     assert_eq!(plots.opened_count(), 0);
+
+    // Period validation failure (mismatched stored shape after opening the
+    // file) still releases the cached mapping on error exit.
+    let mut s0_bad_shape = (*s0_rc).clone();
+    if let Some(shape) = s0_bad_shape.shape.as_option_mut() {
+        shape.length += 1;
+    }
+    let s0_bad_shape_rc = std::rc::Rc::new(s0_bad_shape);
+    let mut bad_shape_channels = Dict::new();
+    bad_shape_channels.insert(
+        At {
+            state: "cycling".to_string(),
+            condition: "bad_shape".to_string(),
+        },
+        make_channels(&s0_bad_shape_rc),
+    );
+    let bad_shape_readings = HotReadings {
+        currents: Vec::new(),
+        voltages: &empty_volts,
+        channels: &bad_shape_channels,
+        fetch: &fetch,
+        plots: &plots,
+    };
+    assert!(matches!(
+        device_findings(
+            &pdk,
+            &limits,
+            &devices,
+            &bad_shape_readings,
+            &[],
+            &HashSet::new(),
+        ),
+        Err(Fault::Raised(_))
+    ));
+    assert_eq!(plots.opened_count(), 0);
+    assert_eq!(plots.peak_opened(), 1);
 
     // Competing error precedence (1): M1 fails terminal validation in period 1
     // while M2 fails terminal validation in period 0. Device order requires

@@ -20,7 +20,7 @@
 //! readings action would have written (`Period::cycled`, which the
 //! readings' resolver writes in a `Stored`'s place).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -335,6 +335,7 @@ pub struct Plots {
     pool: Vec<PathBuf>,
     channels: Vec<PathBuf>,
     opened: RefCell<HashMap<PathBuf, Rc<Opened>>>,
+    peak_opened: Cell<usize>,
 }
 
 impl Plots {
@@ -344,6 +345,7 @@ impl Plots {
             pool: Vec::new(),
             channels: Vec::new(),
             opened: RefCell::new(HashMap::new()),
+            peak_opened: Cell::new(0),
         }
     }
 
@@ -365,6 +367,7 @@ impl Plots {
             pool: paths(pool),
             channels: paths(channels),
             opened: RefCell::new(HashMap::new()),
+            peak_opened: Cell::new(0),
         }
     }
 
@@ -428,7 +431,12 @@ impl Plots {
             plot,
             partitions: RefCell::new(HashMap::new()),
         });
-        self.opened.borrow_mut().insert(path, opened.clone());
+        let mut opened_map = self.opened.borrow_mut();
+        opened_map.insert(path, opened.clone());
+        let len = opened_map.len();
+        if len > self.peak_opened.get() {
+            self.peak_opened.set(len);
+        }
         Ok(opened)
     }
 
@@ -544,6 +552,11 @@ impl Plots {
     /// Number of plot mappings currently retained in this cache.
     pub fn opened_count(&self) -> usize {
         self.opened.borrow().len()
+    }
+
+    /// Peak number of plot mappings retained simultaneously in this cache.
+    pub fn peak_opened(&self) -> usize {
+        self.peak_opened.get()
     }
 }
 
