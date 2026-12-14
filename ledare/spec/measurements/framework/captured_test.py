@@ -96,12 +96,11 @@ _DEVICES = {
 # operating points (and subsequent AC/tran/capture outputs) moved by at most
 # 4.92e-10 on sky130A (`samples` `2_op.raw`) and 3.97e-11 on gf180mcuD
 # (`samples` `2_1.raw`). Recorded again on x86_64 when every transient took
-# `option trtol=1` (ledare/toolbox/ngspice/docs/decisions.md, "A transient
-# holds each step's local truncation error to its tolerance itself ..."):
-# only sky130A's `tran from other values` `0_0.raw` moved, from 68 to 69 time
-# points, its series' means over the transient within 4.6e-5 of their peaks
-# and its final values within 1.5e-4 of them; every other output kept its
-# bytes.
+# `option trtol=1` (ledare/toolbox/ngspice/docs/decisions.md, "A transient's
+# step control holds its estimate ..."): only sky130A's `tran from other
+# values` `0_0.raw` moved, from 68 to 69 time points, its series' means over
+# the transient moving by about 4.6e-5 of their peaks and its final values
+# by about 1.5e-4 of them; every other output kept its bytes.
 _RECORDED: dict[tuple[str, str], dict[str, str]] = {
     ("sky130A", "op and ac"): {
         "0_0.raw": "94f35896864d69b675782426ea1a08b68a4bad0cec712c829c7c65e3bd3e3ef5",

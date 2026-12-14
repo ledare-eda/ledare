@@ -27,18 +27,18 @@ from google.protobuf import message as message_lib
 from ledare.signoff import recordings
 
 # How far a figure recorded on x86 may be from the same simulation's on
-# another CPU, of the largest figure of its repeated field, or its own
-# where it stands alone: 1e-10, of Apple silicon's largest difference,
-# 4.40e-12, the inverter's `diode_both` pool's currents
-# (fixture_pools_test.py), once each transient took `option trtol=1`
-# (ledare/toolbox/ngspice/docs/decisions.md, "A transient holds each step's
-# local truncation error to its tolerance itself ..."), whose step control
-# reads the solution and so carries a CPU's last digits into the activity's
-# time points. Its others then: the hot carriers' `simulated` 3.29e-12
-# (and their `diode_both` readings'), the `diode_both` voltages' and diode
-# bias's 2.23e-12, the diode bias's `simulated_cycling` 2.07e-13 and the
-# voltages' `activity_simulated` 1.45e-13. Before it, 1e-12, of 3.85e-14,
-# the resistor currents' `simulated`, at c6e3f671b and 23e4042ca.
+# another CPU, of the largest figure of its repeated field, or its own where
+# it stands alone: 1e-10, of Apple silicon's largest difference, 4.40e-12,
+# the inverter's `diode_both` pool's currents (fixture_pools_test.py), once
+# each transient took `option trtol=1`
+# (ledare/toolbox/ngspice/docs/decisions.md, "A transient's step control
+# holds its estimate ..."), whose step control reads the solution and so
+# carries a CPU's last digits into the activity's time points. Its others
+# then: the hot carriers' `simulated` 3.29e-12 (and their `diode_both`
+# readings'), the `diode_both` voltages' and diode bias's 2.23e-12, the
+# diode bias's `simulated_cycling` 2.07e-13 and the voltages'
+# `activity_simulated` 1.45e-13. Before it, 1e-12, of 3.85e-14, the resistor
+# currents' `simulated`, at c6e3f671b and 23e4042ca.
 RTOL = 1e-10
 
 

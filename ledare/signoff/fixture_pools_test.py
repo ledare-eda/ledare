@@ -10,8 +10,8 @@ pool and of its channels (`diode_both_gf180mcuD_pool`), to those that the
 Python read in process (`pool_readings.in_process`), whole and by their
 digests, or, of the checks that hold its activity, to the Rust programs'
 own, recorded again as the metered transient's solver and then each
-transient's `trtol=1` moved them (`_DIODE_BOTH`); the symmetry check's of a mirror whose extracted netlist is
-written out (`mirror_gf180mcuD_calibration`,
+transient's `trtol=1` moved them (`_DIODE_BOTH`); the symmetry check's of a
+mirror whose extracted netlist is written out (`mirror_gf180mcuD_calibration`,
 `mirror_unbiased_gf180mcuD_calibration`), to the readings that the
 Python's calibration and readings' program wrote (`calibration.catalog`,
 `preparation.local`, read.py); and of a use that the PDK's limits don't
@@ -67,14 +67,15 @@ _PACKAGE = "ledare/signoff"
 # `preferred_resistor_currents`, `resistor_currents`); `mirror` symmetry
 # readings moved by at most 3.17e-13. Recorded again on x86_64 when every
 # transient took `option trtol=1` (ledare/toolbox/ngspice/docs/decisions.md,
-# "A transient holds each step's local truncation error to its tolerance
-# itself ..."): each activity's period took 417 to 419 time points in place
-# of 414, at all 25 conditions, so every check that holds the activity moved
-# (`narrow_poly` and `poly_currents`, of the DC state alone, kept their
-# bytes); the DC states kept theirs, and of each period's series, its mean
-# moved by at most 3.3e-5 of its peak in voltages and hot_carriers and 1.3e-4
-# in currents, its RMS by 6.0e-5 and 5.1e-4, and its peak by 1.1e-3 and
-# 0.12 (a switching spike of a source's current, sampled at new times).
+# "A transient's step control holds its estimate ..."): each activity's
+# period took 417 to 419 time points in place of 414, at all 25 conditions,
+# so every check that holds the activity moved (`narrow_poly` and
+# `poly_currents`, of the DC state alone, kept their bytes); the DC states
+# kept theirs, and of each period's series, as a fraction of its old peak,
+# its mean over the period moved by about 3.3e-5 in voltages and
+# hot_carriers and at most 1.33e-4 in currents, and its peak by about
+# 1.1e-3 and at most 0.123 (a switching spike of a source's current,
+# sampled at new times).
 _DIODE_BOTH = {
     "diode_bias": (
         "4a8044cb4bf05436fe3464ade3a6c359a031adf6625537575fcd8d223b3af230",

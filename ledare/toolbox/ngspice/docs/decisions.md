@@ -1320,12 +1320,18 @@ gf180mcuD, failing its test that a finer step changes it by under 0.5 %);
 selecting KLU in the PDKs' `.spiceinit` (the matrix solver is no PDK's choice,
 and every deck, with a PDK or without, is simulated alike).
 
-**A transient holds each step's local truncation error to its tolerance itself,
-`trtol=1`, in place of ngspice's 7, by the user's decision of 2026-12-11.**
-ngspice's step control (src/spicelib/analysis/cktterr.c) takes a step whose
-estimated local truncation error, of each capacitance's charge, is within
-`trtol` times the transient's tolerance, `reltol`; its default, 7, lets that
-error reach seven times the tolerance. A transient's command says
+**A transient's step control holds its estimate of each step's local truncation
+error to the tolerance itself, `trtol=1`, in place of ngspice's 7, by the user's
+decision of 2026-12-11.** ngspice's step control
+(src/spicelib/analysis/cktterr.c, `CKTterr`) estimates each capacitance's local
+truncation error from the divided differences of its charge and suggests the
+step that holds that estimate within `trtol` times a tolerance, the larger of
+`abstol` plus `reltol` of its current and `reltol` of its charge (or of
+`chgtol`, where that is the larger) over the step; its default, 7, lets the
+estimate reach seven times the tolerance. It is a criterion, not a bound: the
+transient (dctran.c) checks no truncation error at its first time point, and
+keeps a step whose suggested successor is more than 0.9 of it, so a kept step's
+estimate may exceed the tolerance a little. A transient's command says
 `option trtol=1` after its `option reltol=...` and before its method, which
 nothing but a transient reads, so that no other analysis restores it. On every
 regular block and framework test, run at `trtol` 7, 1 and 0.1 (the last as the
@@ -1343,21 +1349,22 @@ a half to a quarter of 7's error. The comparators', switched-capacitor stages',
 delays' and energies' figures, bounded by `max_step`, moved by no more than the
 solvers' noise. The step bound remains what a measurement type states of a
 transient's accuracy (the measurement type API's `Tran`): `trtol=1` makes the
-step control hold the tolerance where the bound is coarser than the circuit
-needs, but a bound that skips a fast event still skips it. Where the step
-control bounds a step, a transient's times follow its solution's last digits, so
-that an RC's transient on SPARSE and on KLU agree in their times within 1e-12 of
-them, not to the bit (decks_ngspice_test.py), and Apple silicon's sign-off
-recordings' activities differ from x86's by up to 4.40e-12 of a field's largest
-figure, which recordings_held.py's `RTOL` holds at 1e-10 in place of 1e-12.
-*Rejected:* ngspice's 7 (above); `trtol=0.1` (it bought the buck stage nothing
-that a figure needs beyond 1's, at 1.83 times its time); a transient's
-tolerances as a measurement type's parameters, `Tran(..., trtol=...)` (one
-setting for every transient is simpler to state and to review, and no figure
-here needs another; a downstream 12-bit converter's codes wrong at a coarse
-bound, which asked for it, is not yet simulated at `trtol=1`); `trtol` on the
-method's line, `option method=trap trtol=1` (each option the compiler sets is a
-line of its own).
+step control shorten the step to its estimate's tolerance where the bound is
+coarser than the circuit needs, but a bound that skips a fast event, which the
+estimate doesn't see, still skips it. Where the step control bounds a step, a
+transient's times follow its solution's last digits, so that an RC's transient
+on SPARSE and on KLU agree in their times within 1e-12 of them, not to the bit
+(decks_ngspice_test.py), and Apple silicon's sign-off recordings' activities
+differ from x86's by up to 4.40e-12 of a field's largest figure, which
+recordings_held.py's `RTOL` holds at 1e-10 in place of 1e-12. *Rejected:*
+ngspice's 7 (above); `trtol=0.1` (it bought the buck stage nothing that a figure
+needs beyond 1's, at 1.83 times its time); a transient's tolerances as a
+measurement type's parameters, `Tran(..., trtol=...)` (one setting for every
+transient is simpler to state and to review, and no figure here needs another; a
+downstream 12-bit converter's codes wrong at a coarse bound, which asked for it,
+is not yet simulated at `trtol=1`); `trtol` on the method's line,
+`option method=trap trtol=1` (each option the compiler sets is a line of its
+own).
 
 **Every deck enables DC KLU residual refinement and nonlinear KCL checking
 (`klu_refine=apply klu_refine_kcl=on`), by a patch of ngspice that is adopted to

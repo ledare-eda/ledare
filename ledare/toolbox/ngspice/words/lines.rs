@@ -110,7 +110,8 @@ pub const SPARSE_OPTION: &str = "option sparse";
 pub const DEFAULT_RELTOL_OPTION: &str = "option reltol=1e-3";
 pub const STATIC_RELTOL_OPTION: &str = "option reltol=1e-6";
 /// The transient's truncation-error factor, ngspice's `trtol` (by default 7):
-/// a step's local truncation error is held to its tolerance itself.
+/// the step control's estimate of a step's local truncation error is held to
+/// the tolerance itself.
 pub const TRANSIENT_TRTOL_OPTION: &str = "option trtol=1";
 pub const GRADIENT_RELTOL_OPTION: &str = gradient_reltol!();
 pub const DEFAULT_VNTOL_OPTION: &str = "option vntol=1e-6";

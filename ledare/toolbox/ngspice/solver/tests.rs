@@ -1558,6 +1558,7 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     write @LEDARE_OUTPUT@/3_2.raw all\n\
     destroy all\n\
     option reltol=1e-3\n\
+    option trtol=1\n\
     option method=gear\n\
     option sparse\n\
     tran 1e-11 3e-07 0 1.25e-11\n\
@@ -1575,6 +1576,7 @@ const COMPILED_DECK: &str = "* ledare testbench bench_5ef480a7fa57\n\
     write @LEDARE_OUTPUT@/3_4_noise.raw all\n\
     destroy all\n\
     option reltol=1e-3\n\
+    option trtol=1\n\
     option method=trap\n\
     tran 1e-09 1e-06\n\
     write @LEDARE_OUTPUT@/3_5.raw all\n\
