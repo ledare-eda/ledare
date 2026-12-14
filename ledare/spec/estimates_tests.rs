@@ -797,3 +797,20 @@ fn a_statistic_carries_its_place_on_its_samples_axis() {
         );
     }
 }
+
+/// A statistic's ratio is said of it, never part of it: two estimates that
+/// differ in it alone are equal, as two values are, and differ in any
+/// figure.
+#[test]
+fn an_estimates_ratio_takes_no_part_in_its_equality() {
+    use quantity::evaluator::{Decibels, Ratio};
+    let unsaid = estimate(1.0, 0.5, 1.5, "dB");
+    let mut said = unsaid.clone();
+    said.0.decibels = recorded_ratio(Ratio::Of(Decibels::Power));
+    assert_eq!(said.ratio(), Ratio::Of(Decibels::Power));
+    assert_eq!(unsaid, said);
+    let mut conflict = unsaid.clone();
+    conflict.0.decibels = recorded_ratio(Ratio::Conflict);
+    assert_eq!(unsaid, conflict);
+    assert_ne!(unsaid, estimate(1.0, 0.5, 1.6, "dB"));
+}

@@ -948,13 +948,16 @@ const DECIBEL_FORMS: &[(&str, &str, &str, Ratio)] = &[
 
 /// The tables over the axis `mode` and the dicts by key of a spec in dB:
 /// a table of a literal and a word, of two words that disagree, of one word
-/// twice and of literals; and a dict of two words that disagree beside a
-/// literal, and one of one word beside a literal.
+/// twice and of literals, and a table whose one case reads another table,
+/// `split`, at the mode that chooses its amplitude's case alone; and a dict
+/// of two words that disagree beside a literal, and one of one word beside
+/// a literal.
 const DECIBEL_FORMULAS: &str = r#"
 cal = {0: q("0 dB"), 1: amplitude_db(2)}[condition()["mode"]]
 split = {0: amplitude_db(2), 1: power_db(2)}[condition()["mode"]]
 powers = {0: power_db(2), 1: power_db(3)}[condition()["mode"]]
 quiet = {0: q("0 dB"), 1: q("1 dB")}[condition()["mode"]]
+deep = {0: split, 1: amplitude_db(3)}[condition()["mode"]]
 weights = {"tail": amplitude_db(2), "ref": q("0 dB"), "ibias": power_db(2)}
 amps = {"tail": amplitude_db(2), "ref": q("0 dB"), "ibias": amplitude_db(3)}
 "#;
@@ -964,9 +967,21 @@ amps = {"tail": amplitude_db(2), "ref": q("0 dB"), "ibias": amplitude_db(3)}
 /// what the table's cases or the dict's entries say together, whatever case
 /// a condition chooses, so that the checker and the run say one ratio at
 /// every condition; a literal beside a word is the word's, and a case of
-/// one word beside a case of another a conflict.
+/// one word beside a case of another a conflict. So a table typed whole errs
+/// towards saying no ratio, never a wrong one: `deep`'s every reachable
+/// value is an amplitude's, its case 0 reading `split` at mode 0 alone, yet
+/// it reads as `split`'s conflict, of a case that no condition reaches; and
+/// `cal`'s literal, at mode 0, takes its sibling's word, as a literal beside
+/// a word does.
 const TABLE_FORMS: &[(&str, &str, &str, Ratio)] = &[
     ("table", "cal", "dB", Ratio::Of(Decibels::Amplitude)),
+    ("deep_read", "deep", "dB", Ratio::Conflict),
+    (
+        "deep_word",
+        "deep * amplitude_db(gain.gain)",
+        "dB",
+        Ratio::Conflict,
+    ),
     ("scaled", "power_db(gain.gain) * cal", "dB", Ratio::Conflict),
     (
         "of_one",
@@ -1122,24 +1137,29 @@ fn the_checker_and_the_run_agree_on_the_ratio_of_a_value_in_db() {
         .iter()
         .map(|form| ("response", form))
         .chain(TABLE_FORMS.iter().map(|form| ("moded", form)));
+    // Each measured: of `moded`, at both of its modes, a table's read at
+    // both of its cases.
+    let measured = |test: &str, run: &[Ratio]| match test {
+        "moded" => run.len() == 2,
+        _ => !run.is_empty(),
+    };
     for (test, (name, value, _, expected)) in forms {
         let checker = derived[&(test.to_string(), name.to_string())].typed.ratio;
         let run = recorded(test, name);
-        assert!(!run.is_empty(), "{name}: no measurement");
-        if checker != *expected || run.iter().any(|said| said != expected) {
+        if !measured(test, &run) || checker != *expected || run.iter().any(|said| said != expected)
+        {
             disagree.push(format!(
                 "{name} := {value}\n  expected: {expected:?}\n  checker:  {checker:?}\n  run:      {run:?}"
             ));
         }
     }
-    // A table's read at both of its cases, each measured.
-    assert_eq!(recorded("moded", "scaled").len(), 2);
     // The checker's ratio of each table and dict, which the run takes.
     for (name, expected) in [
         ("cal", Ratio::Of(Decibels::Amplitude)),
         ("split", Ratio::Conflict),
         ("powers", Ratio::Of(Decibels::Power)),
         ("quiet", Ratio::Unsaid),
+        ("deep", Ratio::Conflict),
         ("weights", Ratio::Conflict),
         ("amps", Ratio::Of(Decibels::Amplitude)),
     ] {
@@ -1157,11 +1177,13 @@ fn the_checker_and_the_run_agree_on_the_ratio_of_a_value_in_db() {
         ("response", "inline", Ratio::Of(Decibels::Amplitude)),
         ("moded", "weights_tail", Ratio::Conflict),
         ("moded", "weights_ref", Ratio::Conflict),
+        ("moded", "weights_ibias", Ratio::Conflict),
+        ("moded", "amps_tail", Ratio::Of(Decibels::Amplitude)),
         ("moded", "amps_ref", Ratio::Of(Decibels::Amplitude)),
         ("moded", "amps_ibias", Ratio::Of(Decibels::Amplitude)),
     ] {
         let run = recorded(test, label);
-        if run.is_empty() || run.iter().any(|said| *said != expected) {
+        if !measured(test, &run) || run.iter().any(|said| *said != expected) {
             disagree.push(format!(
                 "{label}\n  expected: {expected:?}\n  run:      {run:?}"
             ));

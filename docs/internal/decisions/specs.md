@@ -948,17 +948,26 @@ records a label in the unit that the checker types its limit in, and its
 formulas hold it (`Formulas::with_ratios`), so that a read of
 `{0: q("0 dB"), 1: amplitude_db(2)}[condition()["mode"]]`, an amplitude's, times
 `power_db(g)` is a conflict at both modes to the checker and to the run, where
-the chosen case alone would be a power's at one and a conflict at the other. A
-reduction over a collection or over a test's conditions is of what its members
-say together, through its unit (`reduced_value`), so that
-`greatest_to_least_ratio(...)` of values in dB is of theirs and of levels in
-`dBV` an amplitude's, which a record's `member_unit` said before. A statistic's
-arithmetic carries it as it carries the statistic's axis
-(`bounds::arithmetic::Typed::ratio`): `of_samples` gives a statistic in dB or a
-level its samples' ratio, which their typing says of samples in dB and their
-unit of levels, each step keeping it through the same rule (`step`), so that
-`geometric_sigma(power_db(x)) ** 3` is a power's; the core's estimate keeps it
-(`Statistic.decibels`), and `geometric_mean` and `geometric_sigma` take the
+the chosen case alone would be a power's at one and a conflict at the other. So
+a table typed whole errs towards writing no percentage, never a wrong one: a
+table whose case reads another table over its axis,
+`{0: split, 1: amplitude_db(3)}[condition()["mode"]]` where `split` is
+`{0: amplitude_db(2), 1: power_db(2)}` over `mode` too, reads as `split`'s
+conflict, though every value that a condition reaches is an amplitude's, as
+`split`'s power's case is reached by no read of it there; and a case of a
+literal takes its siblings' word, as a literal beside a word does, never a ratio
+that a word contradicts. Typing a read by the cases that its conditions reach
+would need the checker to follow each condition's case through every table that
+it reads, for no checked-in spec. A reduction over a collection or over a test's
+conditions is of what its members say together, through its unit
+(`reduced_value`), so that `greatest_to_least_ratio(...)` of values in dB is of
+theirs and of levels in `dBV` an amplitude's, which a record's `member_unit`
+said before. A statistic's arithmetic carries it as it carries the statistic's
+axis (`bounds::arithmetic::Typed::ratio`): `of_samples` gives a statistic in dB
+or a level its samples' ratio, which their typing says of samples in dB and
+their unit of levels, each step keeping it through the same rule (`step`), so
+that `geometric_sigma(power_db(x)) ** 3` is a power's; the core's estimate keeps
+it (`Statistic.decibels`), and `geometric_mean` and `geometric_sigma` take the
 samples' ratio from the run, none from Python. The run records it of each
 measurement after the core records the measurement, as it records `typed_unit`:
 of one value its own, of each key of `each(...)` the key's own, and of
@@ -980,15 +989,16 @@ beside a word, one word twice, two words, grouped either way and in nested
 `max`, an alias of a conflict, a power, a square root, a conversion, levels, a
 level over a level, a reduction across a collection and over the test's
 conditions and arithmetic of those, a ratio back from dB, a read of a table of a
-literal and a word, of two words, of one word and of literals at each of its
-cases, and of a dict of two words and of one word beside a literal; of the
-members of `each(...)`, of `worst(...)` and of a dict read at each key; and of
-every statistic of its matrix of a statistic's arithmetic. The quantity crate's
-tests hold `Ratio::with` to one answer of every three, however grouped and
-ordered. The view's `statistic_tests.rs` holds the page's margins to literal
-ratios of runner-recorded reports, and a line to no percentage where one
-measurement records another ratio, and its `figures_tests.rs` holds a converted
-field's bound to the record against the text. *Rejected:* the view searching the
+literal and a word, of two words, of one word and of literals and of a table
+whose case reads another, at each of its cases, and of a dict of two words and
+of one word beside a literal; of the members of `each(...)`, of `worst(...)` and
+of a dict read at each key; and of every statistic of its matrix of a
+statistic's arithmetic. The quantity crate's tests hold `Ratio::with` to one
+answer of every three, however grouped and ordered. The view's
+`statistic_tests.rs` holds the page's margins to literal ratios of
+runner-recorded reports, and a line to no percentage where one measurement
+records another ratio, and its `figures_tests.rs` holds a converted field's
+bound to the record against the text. *Rejected:* the view searching the
 expression's text for the word, `power_db(`, `amplitude_db(` or `to(..., "dBm")`
 through plain derived values (`statistic::decibels`, and `judged_decibels` of
 the page's expectation text, after #450 folded the two walks into one): a second

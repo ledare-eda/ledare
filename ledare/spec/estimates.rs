@@ -166,8 +166,23 @@ fn unit_of(quantity: &Quantity) -> &str {
 /// bounds, in its unit; whether it is a spread, a standard deviation scaled,
 /// multiplied, divided or converted or its absolute value, which is never
 /// negative; and whether it is a difference of values in its unit.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Debug)]
 pub struct Estimate(pub Statistic);
+
+/// Two estimates are equal where their statistics are, whatever ratio each
+/// says that it is of (`Statistic.decibels`), as two values are
+/// (`quantity::evaluator::Value`): a ratio is said of a figure, never part of
+/// what it is (decisions/specs.md, "A value in dB carries the ratio that its
+/// word says it is of, ...").
+impl PartialEq for Estimate {
+    fn eq(&self, other: &Estimate) -> bool {
+        let unsaid = |estimate: &Estimate| Statistic {
+            decibels: EnumValue::default(),
+            ..estimate.0.clone()
+        };
+        unsaid(self) == unsaid(other)
+    }
+}
 
 impl Estimate {
     /// What it is to its arithmetic, by its flags (`operand_of`).
