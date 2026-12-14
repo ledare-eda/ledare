@@ -1079,9 +1079,9 @@ pub(crate) fn align_stated(
 }
 
 /// The ratio that a margin in dB of a line stands for: its decibels a
-/// decade, 20 of an amplitude's, 10 of a power's, and whether the line's
-/// unit or its conversion says which (`stated`), so that the page writes
-/// the ratio as a percentage beside other lines' (`ratio_of`).
+/// decade, 20 of an amplitude's, 10 of a power's, and whether a unit says
+/// which (`stated`), so that the page writes the ratio as a percentage
+/// beside other lines' (`ratio_of`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MarginRatio {
     pub(crate) multiplier: f64,
@@ -1106,35 +1106,14 @@ pub(crate) fn tightness(measurement: &Measurement, ratio: MarginRatio) -> Option
     found.is_finite().then_some((found, ratio.stated))
 }
 
-/// The ratio that a margin in dB of a line in `unit` stands for: of a
-/// level against a reference, alone or of a density, as `dBm` or `dBm/Hz`,
-/// its linear unit's, by its power degree, a power's of `W` and of `W/Hz`,
-/// an amplitude's of `V` (`statistic::level_decibels`); of dB, the one that
-/// the word that makes the line's value names, `amplitude_db` an
-/// amplitude's and `power_db` a power's; else an amplitude's, which ranks
-/// the line and isn't written, as dB alone doesn't say which.
-pub(crate) fn ratio_of(
-    unit: &str,
-    conversion: Option<crate::results_html::Decibels>,
-) -> MarginRatio {
-    match crate::statistic::level_decibels(unit).or(conversion) {
-        Some(said) => MarginRatio {
-            multiplier: said.multiplier(),
-            stated: true,
-        },
-        None => MarginRatio {
-            multiplier: 20.0,
-            stated: false,
-        },
-    }
-}
-
-/// The ratio that a margin in dB of a spread by ratio, or of a geometric
-/// statistic, stands for, as the word that makes its members or its
-/// samples says it (`statistic::decibels`): a power's or an amplitude's,
-/// written; of members that say neither, an amplitude's, which ranks the
-/// line and isn't written, as a margin in plain dB's.
-pub(crate) fn spread_margin(said: Option<crate::results_html::Decibels>) -> MarginRatio {
+/// The ratio that a margin in dB stands for where a unit says it, `said`,
+/// as a level against a reference does, alone or of a density, as `dBm` or
+/// `dBm/Hz`, by its linear unit's power degree, a power's of `W` and of
+/// `W/Hz`, an amplitude's of `V` (`statistic::margin_ratio`): its own,
+/// written; else, of plain dB, which doesn't say whether its value is of
+/// amplitudes or of powers, an amplitude's, which ranks the line and isn't
+/// written, whatever made the value.
+pub(crate) fn ratio_of(said: Option<crate::statistic::Decibels>) -> MarginRatio {
     match said {
         Some(said) => MarginRatio {
             multiplier: said.multiplier(),
@@ -2164,21 +2143,17 @@ impl Filler<'_> {
                 } else {
                     line_unit(&measurements)
                 };
-                // Of a line that converts its field to dB, the ratio that the
-                // conversion names, whatever the field's unit; of a line that
-                // judges a field, as it is or so converted, the unit that its
+                // Of a line that judges a field as it is, the unit that its
                 // type states it in, which a figure in dB reads the ratio of.
                 let field_unit = self
                     .judged_dimension(test, found, conditions, &expected, &outcomes)
                     .unwrap_or_default();
-                // Of a spread by ratio, the ratio that its members say, or
-                // none, of which the page writes no percentage; of a
-                // geometric statistic of samples in dB or levels, the ratio
-                // that its samples say, as its line's unit, dB, doesn't; of
-                // any other line, its level's or the word that makes it.
-                // The row's value, of a member of `each({...})` its entry's,
-                // and the statistic that it reads, found once for its margin
-                // and its samples.
+                // The ratio that a margin in dB stands for, where a unit
+                // says it: a level's, or the levels' of a spread by ratio of
+                // them; of plain dB none, whose margin the page writes in dB
+                // alone. The row's value, of a member of `each({...})` its
+                // entry's, and the statistic that it reads, found once for
+                // its samples.
                 let key = match found {
                     Owner::Of(_, key) => key.as_deref(),
                     Owner::Unowned(_) => None,
@@ -2186,14 +2161,8 @@ impl Filler<'_> {
                 let value = expectation.and_then(|e| crate::statistic::line_value(e, key));
                 let line_statistic =
                     value.and_then(|value| crate::statistic::line_statistic(spec_test, value));
-                let ratio = crate::statistic::margin_ratio(
-                    spec_test,
-                    *expectation,
-                    value,
-                    line_statistic.as_ref(),
-                    &grouped,
-                    &unit,
-                );
+                let ratio =
+                    crate::statistic::margin_ratio(spec_test, *expectation, value, &grouped, &unit);
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
@@ -2751,10 +2720,10 @@ impl Filler<'_> {
     /// (`measure.f[0]`, `measure.outputs["outa"].settling[1]`),
     /// `each(measure.path)` or `worst(measure.path)` (crossing at most one
     /// unindexed collection, with any slice stripped and optional constant
-    /// indices `[n]` on repeated fields after it), or of one of them that it
-    /// converts to dB, `amplitude_db(measure.path)`, as its type's result
+    /// indices `[n]` on repeated fields after it), as its type's result
     /// declares it, of the result that one of the test's calls gave; none of
-    /// another expectation.
+    /// another expectation, and of one that converts its field to dB,
+    /// `amplitude_db(measure.path)`, whose limit no figure of the field draws.
     fn judged_dimension(
         &self,
         test: &proto::Test,
@@ -2764,6 +2733,9 @@ impl Filler<'_> {
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<String> {
         let expectation = expectation_of(test, found)?;
+        if crate::results_html::converts_judged_field(&expectation) {
+            return None;
+        }
         let judged = crate::results_html::judged_field(&expectation)?;
         let (measure, field) = judged.pair();
         let declared = expected.get(&test.name, measure)?;

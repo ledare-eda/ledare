@@ -510,11 +510,13 @@ states a gain's field in the ratio that it is, `V/V` or `W/W`, not `1`, which
 its figure in dB would not place.
 
 Place every quantity of the result (singular or collection) on an axis where it
-is a position there, so that a spec line that judges it shows its limit:
-OpenLoopResponse, LoopGain and BrokenLoopGain share one figure
+is a position there, so that a spec line that judges it as it is shows its
+limit: OpenLoopResponse, LoopGain and BrokenLoopGain share one figure
 (`library/gain.py`, `_bode`), its DC gain at the lowest frequency, its
 unity-gain frequency where the gain crosses 0 dB on the x axis, and its phase
-margin on an axis of the phase above −180°. A field that is no position on the
+margin on an axis of the phase above −180°. A line that converts a field to dB,
+as `amplitude_db(...)`, shows the field's figure without its limit, as plain dB
+doesn't say which ratio the limit is of. A field that is no position on the
 figure's axes, as a slew rate on a figure of the output against time, is a
 marker's value instead, `marker(x, y, label, field, value=...)`, which the view
 writes in its own number format and draws no limit of, as SwitchedCapacitorStep

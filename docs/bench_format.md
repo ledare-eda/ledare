@@ -1546,12 +1546,13 @@ converts to nonsense that still checks.
 Its record is a reduction of its own kind, which a report's words and the
 verification view say by its name: "the greatest-to-least ratio of 4, [outa] to
 [outc]", "the greatest-to-least ratio over 3 points of temperature". A margin in
-dB of one is written in the view beside a percentage, the ratio that it stands
-for, where its members say which: a power's of members converted by
-`power_db(...)` or levels of a power, as `dBm`, and an amplitude's of
-`amplitude_db(...)` or levels of an amplitude, as `dBV`. So 3 dB under a ceiling
-of a spread of powers is about +99.5 %. Where nothing says which, the margin is
-written in dB alone.
+dB of one over conditions is written in the view beside a percentage, the ratio
+that it stands for, where its members are levels whose unit says which: a
+power's of levels of a power, as `dBm`, and an amplitude's of levels of an
+amplitude, as `dBV`. So 3 dB under a ceiling of a spread of levels in `dBm` is
+about +99.5 %. Any other margin of one is written in dB alone, as of members in
+plain dB, which `amplitude_db(...)` and `power_db(...)` both give, since plain
+dB doesn't say which ratio it is of.
 
 ### Statistics by ratio
 

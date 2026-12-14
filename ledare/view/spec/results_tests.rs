@@ -8,7 +8,7 @@ use measurement_rust_proto::ledare::Measurement;
 use crate::curves::kept_conditions;
 use crate::proto;
 use crate::results::{MarginRatio, decibel_percent, ratio_of, tightest, tightest_first, tightness};
-use crate::results_html::Decibels;
+use crate::statistic::level_decibels;
 
 fn measured(unit: &str, margin: f64, relative: Option<f64>) -> Measurement {
     Measurement {
@@ -37,34 +37,27 @@ fn a_decibel_margin_ranks_by_the_ratio_that_it_stands_for() {
     // A margin against a level is of its linear unit's power degree, a
     // level's density's too: 3 dB of a power is 99.5 %.
     for unit in ["dBm", "dBW", "dBm/Hz", "dBm/kHz"] {
+        let ratio = ratio_of(level_decibels(unit));
         assert_eq!(
-            ratio_of(unit, None),
+            ratio,
             MarginRatio {
                 multiplier: 10.0,
                 stated: true
             },
             "{unit}"
         );
-        let (power, written) = tightness(&measured(unit, 3.0, None), ratio_of(unit, None)).unwrap();
+        let (power, written) = tightness(&measured(unit, 3.0, None), ratio).unwrap();
         assert!(written && (power - 0.995_262_315).abs() < 1e-9, "{power}");
     }
     for unit in ["dBV", "dBV/Hz^(1/2)"] {
-        assert_eq!(ratio_of(unit, None), amplitude, "{unit}");
+        assert_eq!(ratio_of(level_decibels(unit)), amplitude, "{unit}");
     }
-    // A line that converts its field names the ratio, written.
-    assert_eq!(
-        ratio_of("dB", Some(Decibels::Power)),
-        MarginRatio {
-            multiplier: 10.0,
-            stated: true
-        }
-    );
-    assert_eq!(ratio_of("dB", Some(Decibels::Amplitude)), amplitude);
-    // A margin in dB alone, of a ratio that no unit or conversion names, is
-    // ranked as an amplitude's and written without a percentage; a density
-    // of dB alike.
+    // A margin in plain dB, which says no ratio whatever made it, is ranked
+    // as an amplitude's and written without a percentage; a density of dB
+    // alike.
     for unit in ["dB", "dB/Hz"] {
-        let ratio = ratio_of(unit, None);
+        assert_eq!(level_decibels(unit), None, "{unit}");
+        let ratio = ratio_of(level_decibels(unit));
         assert_eq!(
             ratio,
             MarginRatio {
@@ -3317,39 +3310,36 @@ mod reading {
             ))
         );
         // A field converted to dB, bare, a member or across a collection,
-        // judges the field that it converts, through the conversion.
-        use crate::results_html::{Decibels, judged_decibels};
-        for (value, judged, decibels) in [
+        // judges the field that it converts, through the conversion, which
+        // it is known to convert.
+        use crate::results_html::converts_judged_field;
+        for (value, judged) in [
             (
                 "amplitude_db(curve.gain_error)",
                 JudgedField::Bare("curve", "gain_error".into()),
-                Decibels::Amplitude,
             ),
             (
                 "power_db(curve.a[0])",
                 JudgedField::Member("curve", "a".into(), "0".into()),
-                Decibels::Power,
             ),
             (
                 "each(amplitude_db(curve.linearity))",
                 JudgedField::Each("curve", "linearity".into()),
-                Decibels::Amplitude,
             ),
             (
                 "worst(power_db(weights.dnl_magnitude[1:]))",
                 JudgedField::Every("weights", "dnl_magnitude".into()),
-                Decibels::Power,
             ),
         ] {
             let expectation = exp(value, &["curve", "weights"]);
             assert_eq!(judged_field(&expectation), Some(judged), "{value}");
-            assert_eq!(judged_decibels(&expectation), Some(decibels), "{value}");
+            assert!(converts_judged_field(&expectation), "{value}");
         }
-        assert_eq!(judged_decibels(&exp("curve.gain_error", &["curve"])), None);
-        assert_eq!(
-            judged_decibels(&exp("each(curve.linearity)", &["curve"])),
-            None
-        );
+        assert!(!converts_judged_field(&exp("curve.gain_error", &["curve"])));
+        assert!(!converts_judged_field(&exp(
+            "each(curve.linearity)",
+            &["curve"]
+        )));
         // Expressions, bare slices, negative indices, two map keys, unwrapped
         // dicts, stepped slices, double slices, malformed paths, unknown
         // measures, layout hooks and a conversion of anything but a field
@@ -3389,7 +3379,7 @@ mod reading {
         ] {
             let expectation = exp(bad, &["curve", "curves", "cases", "weights"]);
             assert_eq!(judged_field(&expectation), None, "{bad}");
-            assert_eq!(judged_decibels(&expectation), None, "{bad}");
+            assert!(!converts_judged_field(&expectation), "{bad}");
         }
     }
 
@@ -5369,26 +5359,25 @@ mod groups {
     }
 
     #[test]
-    fn a_spread_by_ratios_margin_in_db_is_the_ratio_that_its_members_say() {
-        // A spread 3 dB under its ceiling of 6 dB at each corner: of powers,
-        // converted by power_db or levels of a power, about +99.5 %; of
-        // amplitudes about +41.3 %; and where nothing says which, as of a
-        // level that arithmetic hides from the text and a record whose
-        // members are in dB, no percentage, ranked as an amplitude's.
+    fn a_spread_by_ratios_margin_in_db_is_a_percentage_where_its_members_unit_says_its_ratio() {
+        // A spread 3 dB under its ceiling of 6 dB at each corner: of levels
+        // of a power, as the record's unit of its members says, about
+        // +99.5 %, and of an amplitude's about +41.3 %, whatever the text;
+        // of members in plain dB, whatever word made them, no percentage,
+        // ranked as an amplitude's.
         let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
         let power = 10f64.powf(3.0 / 10.0) - 1.0;
         for (argument, member_unit, written, tightness) in [
-            ("power_db(gain.gain)", "dB", true, power),
-            ("amplitude_db(gain.gain)", "dB", true, amplitude),
             ("to(gain.high * q(\"1 mA\"), \"dBm\")", "dBm", true, power),
             ("to(gain.high, \"dBV\")", "dBV", true, amplitude),
-            // The record's unit says it where the text doesn't.
             (
                 "to(gain.high * q(\"1 mA\"), \"dBm\") * q(\"0 dB\")",
                 "dBm",
                 true,
                 power,
             ),
+            ("power_db(gain.gain)", "dB", false, amplitude),
+            ("amplitude_db(gain.gain)", "dB", false, amplitude),
             (
                 "amplitude_db(gain.gain) * q(\"0 dB\")",
                 "dB",
@@ -5433,14 +5422,23 @@ mod groups {
     }
 
     #[test]
-    fn a_derived_alias_of_a_conversion_keeps_its_margins_percentage() {
-        // A gain held in dB through power_db, 3 dB over its least, is about
-        // +99.5 % over it as a power's, whether the expectation converts the
-        // field itself or reads a derived value that names the conversion.
-        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+    fn a_margin_in_plain_db_is_written_in_db_alone_whatever_word_made_it() {
+        // A gain held in dB, 3 dB over its least, through power_db or
+        // amplitude_db, converting the field itself or through a derived
+        // value that names the conversion, or of a product of a field: plain
+        // dB says no ratio, so its margin has no percentage, and it ranks as
+        // an amplitude's, by 20 dB a decade, as every margin in plain dB
+        // does.
+        let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
         for (derived, value) in [
             ("", "power_db(gain.gain)"),
             ("            derived = [g := power_db(gain.gain)],\n", "g"),
+            ("", "amplitude_db(gain.gain)"),
+            (
+                "            derived = [g := amplitude_db(gain.gain)],\n",
+                "g",
+            ),
+            ("", "power_db(gain.gain * 2)"),
         ] {
             let text = spec(
                 "",
@@ -5465,68 +5463,42 @@ mod groups {
                 .iter()
                 .find(|cell| cell.measured)
                 .expect("a measured cell");
-            assert!(cell.ranked && cell.from_decibels, "{value}: {cell:?}");
+            assert!(cell.ranked && !cell.from_decibels, "{value}: {cell:?}");
             assert!(
-                (cell.tightness - power).abs() < 1e-12,
+                (cell.tightness - amplitude).abs() < 1e-12,
                 "{value}: {}",
                 cell.tightness
             );
+            // Nor do the summary's "Tightest" and the page's data write one.
+            let words = crate::summary::render(&found);
+            assert!(!words.contains('≈'), "{value}: {words}");
+            let page =
+                crate::html::render(&found, &crate::html::Options::default(), true, "results");
+            assert!(!page.contains("\"td\":1"), "{value}");
         }
     }
 
     #[test]
-    fn a_geometric_statistics_margin_in_db_is_the_ratio_that_its_samples_say() {
-        // A geometric statistic of samples in dB or levels is in dB, which
-        // says no ratio: its margin of 3 dB is the one that its samples say,
-        // through its powers and a derived value that names it, about +99.5 % of a power's
-        // and +41.3 % of an amplitude's; where nothing says which, no
-        // percentage, ranked as an amplitude's. The report records no
+    fn a_geometric_statistics_margin_in_plain_db_is_written_in_db_alone() {
+        // A geometric sigma of samples in dB or levels is a factor in plain
+        // dB, which says no ratio, whatever its argument: its margin of 3 dB
+        // has no percentage, through its powers and a derived value that
+        // names it, and ranks as an amplitude's. The report records no
         // relative margin of it.
         let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
-        let power = 10f64.powf(3.0 / 10.0) - 1.0;
-        for (derived, value, written, tightness) in [
-            (
-                "",
-                "geometric_sigma(power_db(gains.gain)) ** 3",
-                true,
-                power,
-            ),
-            (
-                "",
-                "geometric_sigma(amplitude_db(gains.gain)) ** 3",
-                true,
-                amplitude,
-            ),
-            (
-                "",
-                "(geometric_sigma(power_db(gains.gain)) ** 2) ** 3",
-                true,
-                power,
-            ),
+        for (derived, value) in [
+            ("", "geometric_sigma(power_db(gains.gain)) ** 3"),
+            ("", "geometric_sigma(amplitude_db(gains.gain)) ** 3"),
+            ("", "(geometric_sigma(power_db(gains.gain)) ** 2) ** 3"),
             (
                 "            derived = [g := geometric_sigma(power_db(gains.gain))],\n",
                 "g ** 3",
-                true,
-                power,
             ),
-            (
-                "",
-                "geometric_sigma(to(gains.high * q(\"1 mA\"), \"dBm\"))",
-                true,
-                power,
-            ),
-            (
-                "",
-                "geometric_sigma(to(gains.high, \"dBV\"))",
-                true,
-                amplitude,
-            ),
-            // Arithmetic that hides the scale from the text.
+            ("", "geometric_sigma(to(gains.high * q(\"1 mA\"), \"dBm\"))"),
+            ("", "geometric_sigma(to(gains.high, \"dBV\"))"),
             (
                 "",
                 "geometric_sigma(amplitude_db(gains.gain) * q(\"0 dB\"))",
-                false,
-                amplitude,
             ),
         ] {
             let text = spec(
@@ -5562,10 +5534,9 @@ mod groups {
                 .iter()
                 .find(|cell| cell.measured)
                 .expect("a measured cell");
-            assert!(cell.ranked, "{value}: {cell:?}");
-            assert_eq!(cell.from_decibels, written, "{value}");
+            assert!(cell.ranked && !cell.from_decibels, "{value}: {cell:?}");
             assert!(
-                (cell.tightness - tightness).abs() < 1e-12,
+                (cell.tightness - amplitude).abs() < 1e-12,
                 "{value}: {}",
                 cell.tightness
             );

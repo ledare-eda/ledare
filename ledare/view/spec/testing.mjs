@@ -281,19 +281,25 @@ export function line(t, l, cells, extra = {}) {
   };
 }
 
+// The decibels a decade of the ratio that a level's unit says, as
+// results.rs's `ratio_of` has them of the fixtures' levels.
+const LEVELS = { dBm: 10, dBW: 10, dBV: 20 };
+
 // The lines ranked tightest first, as results.rs's `tightest_first` writes
 // them: each measured cell's tightness, its relative margin or of a margin
-// in dB the amplitude's ratio that it stands for less 1; each line's group,
-// an error's 0, a failure's without a tightness 1, those with one 2, a
-// pass's without one 3, the unchecked 4, and its rank.
+// in dB the ratio that it stands for less 1, written where a level's unit
+// says it and of plain dB an amplitude's, unwritten; each line's group, an
+// error's 0, a failure's without a tightness 1, those with one 2, a pass's
+// without one 3, the unchecked 4, and its rank.
 export function ranked(lines) {
   for (const l of lines)
     for (const c of l.c) {
       if (!("v" in c)) continue;
       if (c.rm !== null && c.rm !== undefined) c.tg = c.rm;
       else if (l.du === "dB") {
-        c.tg = 10 ** (c.mg / 20) - 1;
-        c.td = 1;
+        const level = LEVELS[l.u];
+        c.tg = 10 ** (c.mg / (level || 20)) - 1;
+        if (level) c.td = 1;
       }
     }
   const group = (l) => {
@@ -475,6 +481,20 @@ export const RESULTS = {
 
 export function specView(id, focus, page, results = RESULTS) {
   return view(id, focus, page, results);
+}
+
+// RESULTS with response's gain held as a level in dBV, an amplitude's, as
+// results.rs writes it: each measured cell's tightness the same, and
+// written beside its margin as the ratio that the level's unit says.
+export function levelGain() {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  for (const stage of Object.values(data.results)) {
+    const gain = stage.lines.find((l) => l.l === "gain");
+    gain.u = "dBV";
+    gain.lim = "≥ 30 dBV";
+    for (const c of gain.c) if ("v" in c) c.td = 1;
+  }
+  return data;
 }
 
 // The view of a block without results: its bench and spec alone.

@@ -128,37 +128,17 @@ fn a_calls_figure_is_its_types_by_its_test_condition_and_measure() {
 }
 
 #[test]
-fn a_line_that_judges_a_placed_field_bare_has_its_limit_on_the_axis() {
-    let view = checked();
-    let page = html::render(&view, &html::Options::default(), true, "results");
-    // gain.gain at least 30 dB, at each condition but the last, which
-    // has no measurement, nor a figure: on its place, the first panel's y
-    // axis.
-    assert!(
-        page.contains(",\"fl\":{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",30,null]],[[0,\"y\",30,null]],[[0,\"y\",30,null]],[]]}"),
-        "{page}"
-    );
-    // high reads a field that no figure places; spread is a statistic.
-    let high = &page[page.find("\"l\":\"high\"").expect("high")..];
-    assert!(!high[..high.find("]}").expect("its end")].contains("\"fl\""));
-}
-
-#[test]
-fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stands() {
-    // gain.gain, a gain in V/V that the figure draws in dB, held in dB as a
-    // ratio of amplitudes: its limit stands on the axis as the field held
-    // bare has it, 30 dB.
+fn a_line_that_converts_a_placed_field_to_db_draws_no_limit_on_it() {
+    // gain.gain, a gain in V/V that the figure draws in dB, held in plain dB
+    // through amplitude_db or power_db: plain dB doesn't say which ratio its
+    // limit is of, so no limit stands on the field's figure, which the line
+    // still judges and shows; and the line carries no field's unit.
     let spec = |value: &str| -> &'static str {
         let text = crate::testing::SPEC.replace(
             "at_least(amplitude_db(gain.gain), r().min_gain",
             &format!("at_least({value}, r().min_gain"),
         );
         Box::leak(text.into_boxed_str())
-    };
-    let limits = |at: f64| {
-        format!(
-            ",\"fl\":{{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[]]}}"
-        )
     };
     let page = |value: &str| {
         let view = checked_of(spec(value));
@@ -176,19 +156,13 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
             line,
         )
     };
-    let (amplitude, line) = page("amplitude_db(gain.gain)");
-    assert_eq!(line.field_unit, "V/V");
-    assert!(
-        amplitude.contains("\"bf\":[\"gain\",\"gain\"]"),
-        "{amplitude}"
-    );
-    assert!(amplitude.contains(&limits(30.0)), "{amplitude}");
-    // Held as a ratio of powers, 30 dB is a gain of 31.6, which the
-    // figure's dB of the gain in V/V draws at 60 dB.
-    let (power, _) = page("power_db(gain.gain)");
-    assert!(power.contains("\"bf\":[\"gain\",\"gain\"]"), "{power}");
-    assert!(power.contains(&limits(60.0)), "{power}");
-    // Of any other expression of the field, none.
+    for value in ["amplitude_db(gain.gain)", "power_db(gain.gain)"] {
+        let (found, line) = page(value);
+        assert_eq!(line.field_unit, "", "{value}");
+        assert!(found.contains("\"bf\":[\"gain\",\"gain\"]"), "{value}");
+        assert!(!found.contains("\"fl\":{\"m\":"), "{value}: {found}");
+    }
+    // Of any other expression of the field, it judges none.
     let (other, line) = page("amplitude_db(abs(gain.gain))");
     assert_eq!(line.field_unit, "");
     assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
@@ -200,7 +174,8 @@ fn a_bare_limit_of_no_dimension_stands_where_the_fields_figure_would() {
     // to a least of 100, which the limit may write in V/V, W/W or %, as like
     // units cancel, and in which the report records it: the line carries the
     // field's unit, and its limit stands at 40 dB in each, where the field's
-    // figure of 100 V/V would.
+    // figure of 100 V/V would, at each condition but the last, which has no
+    // measurement, nor a figure.
     let page = |limit: f64, unit: &str| {
         let text = crate::testing::SPEC.replace(
             "at_least(amplitude_db(gain.gain), r().min_gain",
@@ -244,6 +219,9 @@ fn a_bare_limit_of_no_dimension_stands_where_the_fields_figure_would() {
             ("V/V", unit)
         );
         assert!(found.contains(at), "{unit}: {found}");
+        // high reads a field that no figure places; spread is a statistic.
+        let high = &found[found.find("\"l\":\"high\"").expect("high")..];
+        assert!(!high[..high.find("]}").expect("its end")].contains("\"fl\""));
     }
 }
 

@@ -284,7 +284,7 @@ mod places {
             cells: vec![cell(0), cell(1), cell(2), cell(3)],
             ..Default::default()
         };
-        let cells = field_limits(&line, "ns", &found, "step", "delay", None).expect("limits");
+        let cells = field_limits(&line, "ns", &found, "step", "delay").expect("limits");
         assert_eq!(cells[1], [(0, "x", None, Some(10.0))]);
         let (panel, side, low, high) = cells[0][0];
         assert_eq!((panel, side, low), (0, "x", None));
@@ -293,41 +293,6 @@ mod places {
         assert_eq!((panel, side, low), (0, "x", None));
         assert!((high.unwrap() - 0.01).abs() < 1e-15);
         assert!(cells[3].is_empty());
-    }
-
-    #[test]
-    fn a_figure_in_db_of_a_converted_field_stands_where_the_fields_own_would() {
-        use crate::results_html::{Decibels, field_figure};
-        let (amplitude, power) = (Decibels::Amplitude, Decibels::Power);
-        // Of a gain in V/V on an axis of its dB, amplitude_db's figure is
-        // the field's level, to the bit, and power_db's twice it; of a power
-        // ratio, half and the same.
-        assert_eq!(field_figure(54.2, amplitude, "V/V", "dB"), Some(54.2));
-        assert_eq!(field_figure(30.0, power, "V/V", "dB"), Some(60.0));
-        assert_eq!(field_figure(30.0, amplitude, "W/W", "dB"), Some(15.0));
-        assert_eq!(field_figure(30.0, power, "W/W", "dB"), Some(30.0));
-        assert_eq!(field_figure(30.0, amplitude, "mV/V", "dB"), Some(30.0));
-        // On an axis of the field's own unit, the ratio, as its unit has it.
-        let near = |found: Option<f64>, wanted: f64| {
-            let found = found.expect("a place");
-            assert!((found - wanted).abs() <= 1e-12 * wanted, "{found} {wanted}");
-        };
-        near(field_figure(40.0, amplitude, "V/V", "V/V"), 100.0);
-        near(field_figure(20.0, power, "V/V", "V/V"), 100.0);
-        near(field_figure(40.0, amplitude, "mV/V", "mV/V"), 100_000.0);
-        // On a linear axis in another spelling of the field's dimension, the
-        // ratio that the conversion names, in the axis's unit: 40 dB of a
-        // gain's amplitude is 100 on an axis in W/W too.
-        near(field_figure(40.0, amplitude, "V/V", "W/W"), 100.0);
-        near(field_figure(20.0, power, "V/V", "W/W"), 100.0);
-        near(field_figure(40.0, amplitude, "W/W", "%"), 10_000.0);
-        // Of a field whose unit has no level, the ratio of the conversion.
-        near(field_figure(20.0, amplitude, "1", "%"), 1000.0);
-        near(field_figure(20.0, power, "F/F", "F/F"), 100.0);
-        // None on an axis that the field's figure doesn't convert to, nor of
-        // a field of no unit that the line knows.
-        assert_eq!(field_figure(20.0, amplitude, "1", "dB"), None);
-        assert_eq!(field_figure(20.0, amplitude, "", "dB"), None);
     }
 
     #[test]
@@ -372,8 +337,7 @@ mod places {
                 }],
                 ..Default::default()
             };
-            let cells =
-                field_limits(&line, unit, &found, "response", "gain", None).expect("limits");
+            let cells = field_limits(&line, unit, &found, "response", "gain").expect("limits");
             let low = |place: usize| cells[0][place].2.expect("a bound");
             assert!((low(0) - 40.0).abs() < 1e-12, "{unit}: {}", low(0));
             assert!((low(1) - 100.0).abs() < 1e-12, "{unit}: {}", low(1));
@@ -422,8 +386,7 @@ mod places {
                 }],
                 ..Default::default()
             };
-            let cells =
-                field_limits(&line, unit, &found, "noise", "gain_density", None).expect("limits");
+            let cells = field_limits(&line, unit, &found, "noise", "gain_density").expect("limits");
             let low = |place: usize| cells[0][place].2.expect("a bound");
             assert!((low(0) - 20.0).abs() < 1e-12, "{unit}: {}", low(0));
             assert!((low(1) - 100.0).abs() < 1e-12, "{unit}: {}", low(1));
@@ -465,7 +428,7 @@ mod places {
             }],
             ..Default::default()
         };
-        let cells = field_limits(&line, "ns", &found, "step", "delay", None).expect("limits");
+        let cells = field_limits(&line, "ns", &found, "step", "delay").expect("limits");
         assert_eq!(
             cells[0],
             [(0, "x", Some(500.0), None), (1, "y", Some(0.5), None)]
@@ -1368,21 +1331,23 @@ spec(
         let view = crate::testing::made_of(spec, Some(check), None).expect("view");
         let lines = &view.schematic.as_option().expect("schematic").lines;
         // A line that converts an indexed field through power_db
-        // (`outputs.power_gain[1]`, W/W) is of a power's ratio, as its
-        // conversion names it: 3 dB gives tightness 10^(3/10) - 1 ≈ 0.9953,
-        // where an amplitude's would give 10^(3/20) - 1 ≈ 0.4125.
+        // (`outputs.power_gain[1]`, W/W) is in plain dB, which says no
+        // ratio: its 3 dB margin has no percentage and ranks as an
+        // amplitude's, 10^(3/20) - 1 ≈ 0.4125, and the line carries no
+        // field's unit, as no figure draws its limit.
         let power_gain = lines
             .iter()
             .find(|l| l.label == "power_gain_second")
             .expect("power_gain_second");
         assert!(power_gain.by_margin);
         assert_eq!(power_gain.unit, "dB");
+        assert_eq!(power_gain.field_unit, "");
         let power_cell = &power_gain.cells[0];
-        assert!(power_cell.ranked && power_cell.from_decibels);
-        let expected_power_tightness = 10f64.powf(3.0 / 10.0) - 1.0;
+        assert!(power_cell.ranked && !power_cell.from_decibels);
+        let expected_tightness = 10f64.powf(3.0 / 20.0) - 1.0;
         assert!(
-            (power_cell.tightness - expected_power_tightness).abs() < 1e-12,
-            "expected W/W tightness {expected_power_tightness}, got {}",
+            (power_cell.tightness - expected_tightness).abs() < 1e-12,
+            "expected an amplitude's tightness {expected_tightness}, got {}",
             power_cell.tightness
         );
 
