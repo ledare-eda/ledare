@@ -27,11 +27,12 @@ use hot_carriers_report_rust_proto::ledare::{
 use pdk_rust_proto::ledare::voltage_figure::Figure as VoltageFigureKind;
 use pdk_rust_proto::ledare::voltages::Answer as VoltagesAnswer;
 use pdk_rust_proto::ledare::{Pdk, VoltageFigure};
+use readings_rust_proto::ledare::pool_readings::StoredTerminal;
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL};
 use signoff_readings::pool_measuring::{self, modules, netlist};
 use signoff_readings::{
-    At, Class, Currents, Dict, Failure, Plots, Pool, PoolPart, PoolReadings, Raised, Readings,
-    Stored, Voltages, described,
+    At, ChannelCurrent, Class, Currents, Dict, Failure, Plots, Pool, PoolPart, PoolReadings,
+    Raised, Readings, Stored, Voltages, described,
 };
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
@@ -411,12 +412,127 @@ fn one_dimensional(period: &Period<'_>) -> Option<usize> {
     .then_some(n)
 }
 
+/// Incremental Pareto frontier accumulator preserving the exact output and
+/// chronological tie-breaking of sorting all qualifying points descending by
+/// current and retaining strict increases of `beyond_v`.
+///
+/// Invariants:
+/// - `kept` holds the compacted frontier of all points pushed before `pending`,
+///   sorted by `current` descending (preserving chronological order on ties),
+///   with strictly increasing `past`.
+/// - Every point in `kept` is chronologically earlier than every point in
+///   `pending`.
+/// - `pending` holds uncompacted candidate points in chronological order.
+#[derive(Default)]
+struct Frontier<'a> {
+    kept: Vec<Point<'a>>,
+    pending: Vec<Point<'a>>,
+    has_nan: bool,
+}
+
+impl<'a> Frontier<'a> {
+    const COMPACT_AT: usize = 512;
+
+    #[inline]
+    fn push(&mut self, point: Point<'a>) {
+        if point.0.is_nan() {
+            self.has_nan = true;
+            return;
+        }
+        // A NaN `past` can never satisfy `past > most`.
+        if point.2.is_nan() {
+            return;
+        }
+        if !self.kept.is_empty() {
+            let first = &self.kept[0];
+            if point.0 <= first.0 && point.2 <= first.2 {
+                return;
+            }
+            let idx = self.kept.partition_point(|p| p.0 >= point.0);
+            if idx > 0 && point.2 <= self.kept[idx - 1].2 {
+                return;
+            }
+        }
+        self.pending.push(point);
+        if self.pending.len() >= Self::COMPACT_AT {
+            self.compact();
+        }
+    }
+
+    fn compact(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
+        self.kept.append(&mut self.pending);
+        self.kept
+            .sort_by(|a, b| (-a.0).partial_cmp(&-b.0).expect("no NaN"));
+        let mut most = f64::NEG_INFINITY;
+        self.kept.retain(|p| {
+            if p.2 > most {
+                most = p.2;
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    fn finish(mut self) -> Result<Vec<HotCarrierPoint>, Raised> {
+        // Python's sort by each point's negated current, stable: of one
+        // dimension, each current is above 0, as its mask was; of arrays of
+        // more, a current may be a NaN, which Python's sort placed by its own
+        // algorithm, and which the check refuses (a departure, of shapes that
+        // no caller gives).
+        if self.has_nan {
+            return Err(Raised::new(
+                Class::ValueError,
+                "a frontier of a current that is NaN, of a channel's arrays of more than one \
+                 dimension, which the check doesn't order as Python's sort did",
+            ));
+        }
+        self.compact();
+        Ok(self
+            .kept
+            .into_iter()
+            .map(|(amperes, volts, past, at, time_s)| HotCarrierPoint {
+                current_ua: amperes * 1e6,
+                volts,
+                beyond_v: past,
+                state: at.state.clone(),
+                condition: at.condition.clone(),
+                time_s,
+                ..Default::default()
+            })
+            .collect())
+    }
+}
+
+/// Destination for qualifying points: either a [`Frontier`] (in production)
+/// or a `Vec<Point>` (in unit tests comparing raw points bit-for-bit).
+trait PointSink<'a> {
+    fn push_point(&mut self, point: Point<'a>);
+}
+
+impl<'a> PointSink<'a> for Vec<Point<'a>> {
+    #[inline]
+    fn push_point(&mut self, point: Point<'a>) {
+        self.push(point);
+    }
+}
+
+impl<'a> PointSink<'a> for Frontier<'a> {
+    #[inline]
+    fn push_point(&mut self, point: Point<'a>) {
+        self.push(point);
+    }
+}
+
 /// [`array_points`] of a period of one dimension, `n` samples long, in one
 /// pass: each sample's current, |V_DS|, tolerance and time as each of
 /// NumPy's steps computed it, in their order, its own value rather than an
 /// element of an array of each step, so that a file of millions of samples
 /// holds no array of each.
-fn line_points<'a>(period: &Period<'a>, sign: f64, n: usize, points: &mut Vec<Point<'a>>) {
+fn line_points<'a>(period: &Period<'a>, sign: f64, n: usize, sink: &mut impl PointSink<'a>) {
     let series = |nd: &Nd<f64>, k: usize| nd.values[k];
     for k in 0..n {
         let sample = Sample {
@@ -425,7 +541,42 @@ fn line_points<'a>(period: &Period<'a>, sign: f64, n: usize, points: &mut Vec<Po
             drain: series(&period.drain_v, k),
             source: series(&period.source_v, k),
         };
-        points.extend(point(period.at, period.reltol, sign, sample));
+        if let Some(found) = point(period.at, period.reltol, sign, sample) {
+            sink.push_point(found);
+        }
+    }
+}
+
+/// [`line_points`] computing both `forward` (`sign = 1.0`) and `reverse`
+/// (`sign = -1.0`) frontiers in a single pass over `period`.
+fn line_points_both<'a>(
+    period: &Period<'a>,
+    n: usize,
+    forward: &mut Frontier<'a>,
+    reverse: &mut Frontier<'a>,
+) {
+    let times = &period.times.values;
+    let currents = &period.current.values;
+    let drains = &period.drain_v.values;
+    let sources = &period.source_v.values;
+    for k in 0..n {
+        let current = currents[k];
+        let (sign, target) = if current > 0.0 {
+            (1.0, &mut *forward)
+        } else if current < 0.0 {
+            (-1.0, &mut *reverse)
+        } else {
+            continue;
+        };
+        let drain = drains[k];
+        let source = sources[k];
+        let amperes = sign * current;
+        let vds = sign * signoff_numpy::subtract(drain, source);
+        let within = period.reltol * ((0.0 + drain.abs()) + source.abs()) + 2.0 * VNTOL;
+        if vds > within {
+            let past = signoff_numpy::subtract(vds, within);
+            target.push((amperes, vds, past, period.at, times[k]));
+        }
     }
 }
 
@@ -442,6 +593,7 @@ struct Sample {
 /// conducts the way of `sign` beyond its tolerance: its current, |V_DS|,
 /// how far beyond, its period's state and condition, and its time, each
 /// step as NumPy computed it, in their order; none where it doesn't.
+#[inline]
 fn point(at: &At, reltol: f64, sign: f64, sample: Sample) -> Option<Point<'_>> {
     let Sample {
         time,
@@ -458,41 +610,195 @@ fn point(at: &At, reltol: f64, sign: f64, sample: Sample) -> Option<Point<'_>> {
     })
 }
 
+/// Feeds one stored sample into `forward` (`current > 0`) or `reverse`
+/// (`current < 0`), computing `time - start` only when the sample conducts
+/// beyond `TRANSIENT_RELTOL`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn feed_stored_sample<'a>(
+    at: &'a At,
+    start: f64,
+    time: f64,
+    current: f64,
+    drain: f64,
+    source: f64,
+    forward: &mut Frontier<'a>,
+    reverse: &mut Frontier<'a>,
+) {
+    let (sign, target) = if current > 0.0 {
+        (1.0, forward)
+    } else if current < 0.0 {
+        (-1.0, reverse)
+    } else {
+        return;
+    };
+    let amperes = sign * current;
+    let vds = sign * signoff_numpy::subtract(drain, source);
+    let within = TRANSIENT_RELTOL * ((0.0 + drain.abs()) + source.abs()) + 2.0 * VNTOL;
+    if vds > within {
+        let past = signoff_numpy::subtract(vds, within);
+        let rel_time = signoff_numpy::subtract(time, start);
+        target.push((amperes, vds, past, at, rel_time));
+    }
+}
+
+/// Feeds one batch of a stored channel into `forward` and `reverse` in a
+/// single pass, skipping samples with zero or NaN current magnitude before
+/// reading voltages or times.
+#[allow(clippy::too_many_arguments)]
+fn feed_stored_batch_both<'a>(
+    at: &'a At,
+    start: f64,
+    times: &[f64],
+    current: ChannelCurrent<'_>,
+    drain: &[f64],
+    source: &[f64],
+    forward: &mut Frontier<'a>,
+    reverse: &mut Frontier<'a>,
+) {
+    match current {
+        ChannelCurrent::Signed {
+            magnitude,
+            drain: cd,
+            source: cs,
+        } if std::ptr::eq(cd.as_ptr(), drain.as_ptr())
+            && std::ptr::eq(cs.as_ptr(), source.as_ptr()) =>
+        {
+            for k in 0..times.len() {
+                let mag = magnitude[k];
+                if mag == 0.0 || mag.is_nan() {
+                    continue;
+                }
+                let d = drain[k];
+                let s = source[k];
+                let c = signoff_readings::channel_current(d, s, mag);
+                feed_stored_sample(at, start, times[k], c, d, s, forward, reverse);
+            }
+        }
+        _ => {
+            for k in 0..times.len() {
+                let c = current.at(k);
+                if c == 0.0 || c.is_nan() {
+                    continue;
+                }
+                feed_stored_sample(
+                    at, start, times[k], c, drain[k], source[k], forward, reverse,
+                );
+            }
+        }
+    }
+}
+
+/// Feeds one batch of a stored channel for a single `sign` (`1.0` or `-1.0`).
+#[allow(clippy::too_many_arguments)]
+fn feed_stored_batch_one<'a>(
+    at: &'a At,
+    start: f64,
+    sign: f64,
+    times: &[f64],
+    current: ChannelCurrent<'_>,
+    drain: &[f64],
+    source: &[f64],
+    frontier: &mut Frontier<'a>,
+) {
+    match current {
+        ChannelCurrent::Signed {
+            magnitude,
+            drain: cd,
+            source: cs,
+        } if std::ptr::eq(cd.as_ptr(), drain.as_ptr())
+            && std::ptr::eq(cs.as_ptr(), source.as_ptr()) =>
+        {
+            for k in 0..times.len() {
+                let mag = magnitude[k];
+                if mag == 0.0 || mag.is_nan() {
+                    continue;
+                }
+                let d = drain[k];
+                let s = source[k];
+                let c = signoff_readings::channel_current(d, s, mag);
+                let signed_c = sign * c;
+                if signed_c > 0.0 {
+                    let vds = sign * signoff_numpy::subtract(d, s);
+                    let within = TRANSIENT_RELTOL * ((0.0 + d.abs()) + s.abs()) + 2.0 * VNTOL;
+                    if vds > within {
+                        let past = signoff_numpy::subtract(vds, within);
+                        let rel_time = signoff_numpy::subtract(times[k], start);
+                        frontier.push((signed_c, vds, past, at, rel_time));
+                    }
+                }
+            }
+        }
+        _ => {
+            for k in 0..times.len() {
+                let signed_c = sign * current.at(k);
+                if signed_c > 0.0 {
+                    let d = drain[k];
+                    let s = source[k];
+                    let vds = sign * signoff_numpy::subtract(d, s);
+                    let within = TRANSIENT_RELTOL * ((0.0 + d.abs()) + s.abs()) + 2.0 * VNTOL;
+                    if vds > within {
+                        let past = signoff_numpy::subtract(vds, within);
+                        let rel_time = signoff_numpy::subtract(times[k], start);
+                        frontier.push((signed_c, vds, past, at, rel_time));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The three `StoredTerminal` references of `line`: `(current, drain, source)`.
+fn line_terminals<'a>(
+    line: &StoredLine<'a>,
+) -> (&'a StoredTerminal, &'a StoredTerminal, &'a StoredTerminal) {
+    let terminal =
+        |(device, terminal): (usize, usize)| &line.stored.devices[device].terminals[terminal];
+    (
+        terminal(line.current),
+        terminal(line.drain),
+        terminal(line.source),
+    )
+}
+
 /// The points of `line`, a device over a period that names its plot's
-/// rows, read of `plots` a batch at a time, borrowed from the map but for
-/// its channel's current, which a batch's buffer holds: each sample's, as
-/// `line_points` takes them of a period held, its time from the period's
-/// start, within the transient's tolerance. It holds none of the period's
-/// series beyond a batch, and allocates no more for more periods.
+/// rows, read of `plots` a batch at a time, borrowed from the map directly:
+/// each sample's, as `line_points` takes them of a period held, its time from
+/// the period's start, within the transient's tolerance. It holds none of the
+/// period's series beyond a batch, and allocates no more for more periods.
 fn stored_points<'a>(
     line: &StoredLine<'a>,
     sign: f64,
     plots: &Plots,
-    points: &mut Vec<Point<'a>>,
+    frontier: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
     let period = plots.period(Pool::Channels, line.stored)?;
-    let terminal =
-        |(device, terminal): (usize, usize)| &line.stored.devices[device].terminals[terminal];
     let start = line.stored.start;
-    period.batches::<Raised>(
-        &[
-            terminal(line.current),
-            terminal(line.drain),
-            terminal(line.source),
-        ],
-        |times, series| {
-            for (k, &time) in times.iter().enumerate() {
-                let sample = Sample {
-                    time: signoff_numpy::subtract(time, start),
-                    current: series[0][k],
-                    drain: series[1][k],
-                    source: series[2][k],
-                };
-                points.extend(point(line.at, TRANSIENT_RELTOL, sign, sample));
-            }
-            Ok(())
-        },
-    )
+    let triples = [line_terminals(line)];
+    period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
+        feed_stored_batch_one(
+            line.at, start, sign, times, current, drain, source, frontier,
+        );
+        Ok(())
+    })
+}
+
+/// [`stored_points`] computing both `forward` and `reverse` in a single pass.
+fn stored_points_both<'a>(
+    line: &StoredLine<'a>,
+    plots: &Plots,
+    forward: &mut Frontier<'a>,
+    reverse: &mut Frontier<'a>,
+) -> Result<(), Raised> {
+    let period = plots.period(Pool::Channels, line.stored)?;
+    let start = line.stored.start;
+    let triples = [line_terminals(line)];
+    period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
+        feed_stored_batch_both(
+            line.at, start, times, current, drain, source, forward, reverse,
+        );
+        Ok(())
+    })
 }
 
 /// The points of `period` that conduct the way of `sign` beyond its
@@ -501,7 +807,7 @@ fn stored_points<'a>(
 fn array_points<'a>(
     period: &Period<'a>,
     sign: f64,
-    points: &mut Vec<Point<'a>>,
+    sink: &mut impl PointSink<'a>,
 ) -> Result<(), Raised> {
     let current = period.current.map(|c| sign * c);
     let vds =
@@ -525,7 +831,7 @@ fn array_points<'a>(
         let volts = row.float()?;
         let past = nd::zip(&row, &within.row(k)?, signoff_numpy::subtract)?.float()?;
         let time_s = period.times.row(k)?.float()?;
-        points.push((amperes, volts, past, period.at, time_s));
+        sink.push_point((amperes, volts, past, period.at, time_s));
     }
     Ok(())
 }
@@ -536,11 +842,11 @@ fn array_points<'a>(
 /// current or more, as NumPy computed each period's arrays, its errors
 /// among them (hot_carriers.py's `frontier`).
 pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint>, Raised> {
-    let mut points: Vec<Point<'_>> = Vec::new();
+    let mut found = Frontier::default();
     for period in periods {
-        held_points(period, sign, &mut points)?;
+        held_points(period, sign, &mut found)?;
     }
-    ordered(points)
+    found.finish()
 }
 
 /// `frontier` of `read`, each period held or named in its plot, the
@@ -552,63 +858,61 @@ pub fn frontier_of(
     sign: f64,
     plots: &Plots,
 ) -> Result<Vec<HotCarrierPoint>, Raised> {
-    let mut points: Vec<Point<'_>> = Vec::new();
+    let mut found = Frontier::default();
     for period in read {
         match period {
-            Read::Held(period) => held_points(period, sign, &mut points)?,
-            Read::Stored(line) => stored_points(line, sign, plots, &mut points)?,
+            Read::Held(period) => held_points(period, sign, &mut found)?,
+            Read::Stored(line) => stored_points(line, sign, plots, &mut found)?,
         }
     }
-    ordered(points)
+    found.finish()
+}
+
+/// Both `forward` (`sign = 1.0`) and `reverse` (`sign = -1.0`) frontiers of
+/// `read` computed in a single pass.
+fn both_frontiers_of(
+    read: &[Read<'_>],
+    plots: &Plots,
+) -> Result<(Vec<HotCarrierPoint>, Vec<HotCarrierPoint>), Raised> {
+    let mut forward = Frontier::default();
+    let mut reverse = Frontier::default();
+    for period in read {
+        match period {
+            Read::Held(period) => held_points_both(period, &mut forward, &mut reverse)?,
+            Read::Stored(line) => stored_points_both(line, plots, &mut forward, &mut reverse)?,
+        }
+    }
+    Ok((forward.finish()?, reverse.finish()?))
 }
 
 /// The points of `period`, held, that conduct the way of `sign` beyond its
-/// tolerance, added to `points`.
+/// tolerance, added to `frontier`.
 fn held_points<'a>(
     period: &Period<'a>,
     sign: f64,
-    points: &mut Vec<Point<'a>>,
+    frontier: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
     match one_dimensional(period) {
-        Some(n) => line_points(period, sign, n, points),
-        None => array_points(period, sign, points)?,
+        Some(n) => line_points(period, sign, n, frontier),
+        None => array_points(period, sign, frontier)?,
     }
     Ok(())
 }
 
-/// The frontier of `points`, in the order found: each the most |V_DS|
-/// beyond its tolerance of all those at its current or more.
-fn ordered(mut points: Vec<Point<'_>>) -> Result<Vec<HotCarrierPoint>, Raised> {
-    // Python's sort by each point's negated current, stable: of one
-    // dimension, each current is above 0, as its mask was; of arrays of
-    // more, a current may be a NaN, which Python's sort placed by its own
-    // algorithm, and which the check refuses (a departure, of shapes that
-    // no caller gives).
-    if points.iter().any(|p| p.0.is_nan()) {
-        return Err(Raised::new(
-            Class::ValueError,
-            "a frontier of a current that is NaN, of a channel's arrays of more than one \
-             dimension, which the check doesn't order as Python's sort did",
-        ));
-    }
-    points.sort_by(|a, b| (-a.0).partial_cmp(&-b.0).expect("no NaN"));
-    let mut found = Vec::new();
-    let mut most = f64::NEG_INFINITY;
-    for (amperes, volts, past, at, time_s) in points {
-        if past > most {
-            most = past;
-            found.push(HotCarrierPoint {
-                current_ua: amperes * 1e6,
-                volts,
-                beyond_v: past,
-                state: at.state.clone(),
-                condition: at.condition.clone(),
-                time_s,
-                ..Default::default()
-            });
+/// Both ways of `period`, held, in one pass for 1D periods.
+fn held_points_both<'a>(
+    period: &Period<'a>,
+    forward: &mut Frontier<'a>,
+    reverse: &mut Frontier<'a>,
+) -> Result<(), Raised> {
+    match one_dimensional(period) {
+        Some(n) => line_points_both(period, n, forward, reverse),
+        None => {
+            array_points(period, 1.0, forward)?;
+            array_points(period, -1.0, reverse)?;
         }
     }
-    Ok(found)
+    Ok(())
 }
 
 /// Of a way's frontier, the last of its points at `floor_ua` or above
@@ -902,6 +1206,94 @@ fn volts_of(figure: &VoltageFigure) -> Found<f64> {
         .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?)
 }
 
+/// Populates `device`'s findings from its completed `forward` and `reverse`
+/// frontiers against `pdk`, `fraction`, `per_square`, and `aging_critical`.
+fn populate_findings<E>(
+    device: &mut HotCarrierDevice,
+    mosfet: &Mosfet,
+    pdk: &Pdk,
+    fraction: &Value,
+    per_square: &Value,
+    aging_critical: &HashSet<String>,
+) -> Result<(), Fault<E>> {
+    let item = device.device.clone();
+    let drain = drain_figure(pdk, mosfet).map_err(Fault::lift)?;
+    let mut reasons: Vec<&str> = Vec::new();
+    if let Drain::Unchecked(unchecked) = &drain {
+        reasons.push(&unchecked.reason);
+    }
+    if let Value::Unchecked(reason) = fraction {
+        reasons.push(reason);
+    }
+    if let Value::Unchecked(reason) = per_square {
+        reasons.push(reason);
+    }
+    let mut named = vec![DRAIN];
+    if device.kind == "nmos" {
+        named.push(BIDIRECTIONAL);
+    }
+    if aging_critical.contains(&item) {
+        // b's measure is a's, of the devices that the block states.
+        named.push(AGING_CRITICAL);
+    }
+    for name in named {
+        let words = format!("{item}: {name}");
+        let finding = if !reasons.is_empty() {
+            HotCarrierFinding {
+                item: words,
+                unchecked: reasons.join("; "),
+                ..Default::default()
+            }
+        } else {
+            let (Drain::Figure(at_most), Value::Figure(fraction), Value::Figure(per_square)) =
+                (&drain, fraction, per_square)
+            else {
+                unreachable!("figures where no reason is given");
+            };
+            device.floor_ua = per_square * 1e-3 * squares(mosfet)?;
+            let limit = fraction * volts_of(at_most).map_err(Fault::lift)?;
+            if name == BIDIRECTIONAL {
+                bidirectional_finding(device, limit, &words)
+            } else {
+                drain_finding(device, limit, &words)
+            }
+        };
+        let slot = match name {
+            DRAIN => &mut device.drain,
+            BIDIRECTIONAL => &mut device.bidirectional,
+            _ => &mut device.aging_critical,
+        };
+        *slot = buffa::MessageField::some(finding);
+    }
+    Ok(())
+}
+
+/// Builds the metadata header of a least-length MOSFET `HotCarrierDevice`.
+fn device_header(
+    placed: &Placed,
+    item: &str,
+    mosfet: &Mosfet,
+    squares_of: f64,
+) -> HotCarrierDevice {
+    let (instance, local_device) = match placed.instances.split_first() {
+        Some((first, rest)) => (
+            first.clone(),
+            signoff_items::device(rest, &placed.device.name),
+        ),
+        None => (String::new(), String::new()),
+    };
+    HotCarrierDevice {
+        device: item.to_string(),
+        device_class: mosfet.device_class.clone(),
+        kind: kind(mosfet).to_string(),
+        length_um: python_int::true_division(i128::from(mosfet.length_nm), 1000),
+        width_um: squares_of * (mosfet.length_nm as f64) / 1000.0,
+        instance,
+        local_device,
+        ..Default::default()
+    }
+}
+
 /// Each MOSFET of `devices` at its class's least length, with its findings
 /// against `limits`, from `readings` at the DC states `states` and over
 /// the activities' periods, in the order of `devices`, those that
@@ -917,83 +1309,180 @@ pub fn device_findings<E>(
 ) -> Result<(Vec<HotCarrierDevice>, i32), Fault<E>> {
     let fraction = figure(limits, FRACTION).map_err(Fault::lift)?;
     let per_square = figure(limits, CURRENT).map_err(Fault::lift)?;
-    let mut found = Vec::new();
+    let all_stored = !readings.channels.is_empty()
+        && readings
+            .channels
+            .iter()
+            .all(|(_, ch)| matches!(ch.times, Values::Stored(_, None)));
+    if !all_stored {
+        let mut found = Vec::new();
+        let mut longer = 0i32;
+        for (k, item, mosfet) in mosfets(devices) {
+            if mosfet.length_nm > least_nm(pdk, mosfet).map_err(Fault::lift)? {
+                longer += 1;
+                continue;
+            }
+            let squares_of = squares(mosfet)?;
+            let mut device = device_header(&devices[k], &item, mosfet, squares_of);
+            let read = periods(&devices[k].flat, &item, readings, states)?;
+            let (forward, reverse) = both_frontiers_of(&read, readings.plots)?;
+            device.forward = forward;
+            device.reverse = reverse;
+            populate_findings(
+                &mut device,
+                mosfet,
+                pdk,
+                &fraction,
+                &per_square,
+                aging_critical,
+            )?;
+            found.push(device);
+        }
+        return Ok((found, longer));
+    }
+
+    // Session-first, batch-major scan across all stored channel periods:
+    // keeps at most one session file mapped at a time (releasing each plot
+    // after the last period referencing it finishes) and computes forward and
+    // reverse frontiers together in one sequential pass per batch.
+    struct Pending<'a, 'm> {
+        device: HotCarrierDevice,
+        mosfet: &'m Mosfet,
+        stored: Vec<StoredLine<'a>>,
+        forward: Frontier<'a>,
+        reverse: Frontier<'a>,
+    }
+
+    let mut pending: Vec<Pending<'_, '_>> = Vec::new();
     let mut longer = 0i32;
+    let mut deferred_error: Option<Fault<E>> = None;
+
     for (k, item, mosfet) in mosfets(devices) {
-        if mosfet.length_nm > least_nm(pdk, mosfet).map_err(Fault::lift)? {
+        let least = match least_nm(pdk, mosfet) {
+            Ok(v) => v,
+            Err(err) => {
+                deferred_error = Some(err.lift());
+                break;
+            }
+        };
+        if mosfet.length_nm > least {
             longer += 1;
             continue;
         }
-        let squares_of = squares(mosfet)?;
-        let (instance, local_device) = match devices[k].instances.split_first() {
-            Some((first, rest)) => (
-                first.clone(),
-                signoff_items::device(rest, &devices[k].device.name),
-            ),
-            None => (String::new(), String::new()),
+        let squares_of = match squares(mosfet) {
+            Ok(v) => v,
+            Err(err) => {
+                deferred_error = Some(err.into());
+                break;
+            }
         };
-        let mut device = HotCarrierDevice {
-            device: item.clone(),
-            device_class: mosfet.device_class.clone(),
-            kind: kind(mosfet).to_string(),
-            length_um: python_int::true_division(i128::from(mosfet.length_nm), 1000),
-            width_um: squares_of * (mosfet.length_nm as f64) / 1000.0,
-            instance,
-            local_device,
-            ..Default::default()
+        let read = match periods(&devices[k].flat, &item, readings, states) {
+            Ok(v) => v,
+            Err(err) => {
+                deferred_error = Some(err);
+                break;
+            }
         };
-        let read = periods(&devices[k].flat, &item, readings, states)?;
-        device.forward = frontier_of(&read, 1.0, readings.plots)?;
-        device.reverse = frontier_of(&read, -1.0, readings.plots)?;
-        let drain = drain_figure(pdk, mosfet).map_err(Fault::lift)?;
-        let mut reasons: Vec<&str> = Vec::new();
-        if let Drain::Unchecked(unchecked) = &drain {
-            reasons.push(&unchecked.reason);
-        }
-        if let Value::Unchecked(reason) = &fraction {
-            reasons.push(reason);
-        }
-        if let Value::Unchecked(reason) = &per_square {
-            reasons.push(reason);
-        }
-        let mut named = vec![DRAIN];
-        if device.kind == "nmos" {
-            named.push(BIDIRECTIONAL);
-        }
-        if aging_critical.contains(&item) {
-            // b's measure is a's, of the devices that the block states.
-            named.push(AGING_CRITICAL);
-        }
-        for name in named {
-            let words = format!("{item}: {name}");
-            let finding = if !reasons.is_empty() {
-                HotCarrierFinding {
-                    item: words,
-                    unchecked: reasons.join("; "),
-                    ..Default::default()
+        let mut forward = Frontier::default();
+        let mut reverse = Frontier::default();
+        let mut stored = Vec::with_capacity(readings.channels.len());
+        let mut held_error = None;
+        for entry in read {
+            match entry {
+                Read::Held(period) => {
+                    if let Err(err) = held_points_both(&period, &mut forward, &mut reverse) {
+                        held_error = Some(err);
+                        break;
+                    }
                 }
-            } else {
-                let (Drain::Figure(at_most), Value::Figure(fraction), Value::Figure(per_square)) =
-                    (&drain, &fraction, &per_square)
-                else {
-                    unreachable!("figures where no reason is given");
-                };
-                device.floor_ua = per_square * 1e-3 * squares(mosfet)?;
-                let limit = fraction * volts_of(at_most).map_err(Fault::lift)?;
-                if name == BIDIRECTIONAL {
-                    bidirectional_finding(&device, limit, &words)
-                } else {
-                    drain_finding(&device, limit, &words)
-                }
-            };
-            let slot = match name {
-                DRAIN => &mut device.drain,
-                BIDIRECTIONAL => &mut device.bidirectional,
-                _ => &mut device.aging_critical,
-            };
-            *slot = buffa::MessageField::some(finding);
+                Read::Stored(line) => stored.push(line),
+            }
         }
-        found.push(device);
+        if let Some(err) = held_error {
+            deferred_error = Some(err.into());
+            break;
+        }
+        let device = device_header(&devices[k], &item, mosfet, squares_of);
+        pending.push(Pending {
+            device,
+            mosfet,
+            stored,
+            forward,
+            reverse,
+        });
+    }
+
+    if !pending.is_empty() {
+        let period_count = pending[0].stored.len();
+        let mut remaining_uses: HashMap<(u32, &str, &str), usize> = HashMap::new();
+        for line in &pending[0].stored {
+            *remaining_uses
+                .entry((
+                    line.stored.results,
+                    line.stored.session.as_str(),
+                    line.stored.plot.as_str(),
+                ))
+                .or_insert(0) += 1;
+        }
+        let mut triples = Vec::with_capacity(pending.len());
+        for p in 0..period_count {
+            let at = pending[0].stored[p].at;
+            let stored = pending[0].stored[p].stored;
+            triples.clear();
+            for dev in &pending {
+                triples.push(line_terminals(&dev.stored[p]));
+            }
+            {
+                let period = readings.plots.period(Pool::Channels, stored)?;
+                let start = stored.start;
+                period.stream_channels::<Raised>(
+                    &triples,
+                    |idx, times, current, drain, source| {
+                        let dev = &mut pending[idx];
+                        feed_stored_batch_both(
+                            at,
+                            start,
+                            times,
+                            current,
+                            drain,
+                            source,
+                            &mut dev.forward,
+                            &mut dev.reverse,
+                        );
+                        Ok(())
+                    },
+                )?;
+            }
+            let key = (
+                stored.results,
+                stored.session.as_str(),
+                stored.plot.as_str(),
+            );
+            if let Some(left) = remaining_uses.get_mut(&key) {
+                *left -= 1;
+                if *left == 0 {
+                    readings.plots.release(Pool::Channels, stored);
+                }
+            }
+        }
+    }
+
+    let mut found = Vec::with_capacity(pending.len());
+    for mut dev in pending {
+        dev.device.forward = dev.forward.finish()?;
+        dev.device.reverse = dev.reverse.finish()?;
+        populate_findings(
+            &mut dev.device,
+            dev.mosfet,
+            pdk,
+            &fraction,
+            &per_square,
+            aging_critical,
+        )?;
+        found.push(dev.device);
+    }
+    if let Some(err) = deferred_error {
+        return Err(err);
     }
     Ok((found, longer))
 }

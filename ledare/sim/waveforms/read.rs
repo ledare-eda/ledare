@@ -176,6 +176,20 @@ pub fn private_copy(
     Ok(copy)
 }
 
+/// One record batch's slice of a column, borrowed from the file's map without
+/// copying or allocating.
+#[derive(Clone, Debug)]
+pub struct BatchSlice(ScalarBuffer<f64>);
+
+impl std::ops::Deref for BatchSlice {
+    type Target = [f64];
+
+    #[inline]
+    fn deref(&self) -> &[f64] {
+        &self.0
+    }
+}
+
 /// A column's values: its record batches' slices, borrowed from the file's
 /// map, in the order of the points.
 #[derive(Clone, Debug)]
@@ -1057,6 +1071,63 @@ impl Waveforms {
     /// The points of each of its record batches, in order.
     pub fn batch_rows(&self) -> Vec<usize> {
         self.batches.iter().map(|batch| batch.rows).collect()
+    }
+
+    /// The number of record batches in the file.
+    pub fn batch_count(&self) -> usize {
+        self.batches.len()
+    }
+
+    /// The batch index and within-batch row offset of the first record batch
+    /// visited by [`Self::column_from`] at `row`, matching its slice
+    /// boundaries (including leading zero-row batches when `row == 0`).
+    pub fn first_batch_from(&self, row: usize) -> Result<(usize, usize), ReadError> {
+        if row > self.points {
+            return Err(error(format!(
+                "the plot has {} points, and the points from {row} were asked for",
+                self.points
+            )));
+        }
+        let first = if row == 0 {
+            0
+        } else {
+            self.batches
+                .partition_point(|batch| batch.start_row + batch.rows <= row)
+        };
+        let skip = self
+            .batches
+            .get(first)
+            .map_or(0, |batch| row.saturating_sub(batch.start_row));
+        Ok((first, skip))
+    }
+
+    /// The values of column `index` in record batch `batch`, from within-batch
+    /// offset `skip` to the batch's end, borrowed directly from the map without
+    /// copying or allocating.
+    pub fn batch_column(
+        &self,
+        index: usize,
+        batch: usize,
+        skip: usize,
+    ) -> Result<BatchSlice, ReadError> {
+        self.column_index(index)?;
+        let found = self.batches.get(batch).ok_or_else(|| {
+            error(format!(
+                "the plot has {} record batches, and batch {batch} was asked for",
+                self.batches.len()
+            ))
+        })?;
+        if skip > found.rows {
+            return Err(error(format!(
+                "record batch {batch} has {} rows, and rows from {skip} were asked for",
+                found.rows
+            )));
+        }
+        let count = found.rows - skip;
+        let bytes = self.buffer.as_slice();
+        let byte_start = found.column_body_offset(bytes, index) + skip * 8;
+        let slice = self.buffer.slice_with_length(byte_start, count * 8);
+        Ok(BatchSlice(ScalarBuffer::<f64>::new(slice, 0, count)))
     }
 
     /// The position of the first vector named `name`, its label.

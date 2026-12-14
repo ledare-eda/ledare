@@ -1432,6 +1432,41 @@ fn direct_slicing_matches_empty_batches_and_special_floats() {
         file.values(&[], &[5])
             .is_err_and(|e| e.0.contains("has 5 points"))
     );
+
+    // `first_batch_from` + `batch_column` match `column_from` across empty and
+    // non-empty batches and refuse out-of-range arguments.
+    assert_eq!(file.batch_count(), 5);
+    for (col, want) in expected.iter().enumerate() {
+        for (row, &want_lens) in expected_slice_lens.iter().enumerate() {
+            let (first_batch, first_skip) = file.first_batch_from(row).expect("first_batch_from");
+            let mut got = Vec::new();
+            let mut lens = Vec::new();
+            for batch in first_batch..file.batch_count() {
+                let skip = if batch == first_batch { first_skip } else { 0 };
+                let slice = file.batch_column(col, batch, skip).expect("batch_column");
+                lens.push(slice.len());
+                got.extend(slice.iter().map(|v| v.to_bits()));
+            }
+            assert_eq!(lens, want_lens, "batch_column lens col {col} row {row}");
+            assert_eq!(got, want[row..], "batch_column bits col {col} row {row}");
+        }
+    }
+    assert!(
+        file.first_batch_from(6)
+            .is_err_and(|e| e.0.contains("has 5 points"))
+    );
+    assert!(
+        file.batch_column(2, 0, 0)
+            .is_err_and(|e| e.0.contains("has 2 columns"))
+    );
+    assert!(
+        file.batch_column(0, 5, 0)
+            .is_err_and(|e| e.0.contains("has 5 record batches"))
+    );
+    assert!(
+        file.batch_column(0, 1, 4)
+            .is_err_and(|e| e.0.contains("has 3 rows"))
+    );
 }
 
 #[test]
