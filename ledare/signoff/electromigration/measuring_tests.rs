@@ -9310,3 +9310,936 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
         );
     }
 }
+
+#[test]
+fn single_node_exit_superposition_matches_direct_across_cases() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD tech");
+
+    let assert_layers_close = |a: &[LayerCurrent], b: &[LayerCurrent], max_rel: f64| {
+        assert_eq!(a.len(), b.len(), "layer count mismatch");
+        for (la, lb) in a.iter().zip(b) {
+            assert_eq!(la.layer, lb.layer);
+            assert_eq!(
+                la.worst.as_option().is_some(),
+                lb.worst.as_option().is_some()
+            );
+            assert_eq!(la.over.len(), lb.over.len());
+            let mut pairs: Vec<(&WireCurrent, &WireCurrent)> = Vec::new();
+            if let (Some(wa), Some(wb)) = (la.worst.as_option(), lb.worst.as_option()) {
+                pairs.push((wa, wb));
+            }
+            for (wa, wb) in la.over.iter().zip(&lb.over) {
+                pairs.push((wa, wb));
+            }
+            for (wa, wb) in pairs {
+                assert_eq!(wa.state, wb.state);
+                assert_eq!(wa.condition, wb.condition);
+                assert_eq!(wa.resistances, wb.resistances);
+                assert_eq!(wa.exit, wb.exit);
+                assert_eq!(wa.figure, wb.figure);
+                assert_eq!(wa.judged_figure, wb.judged_figure);
+                assert_eq!(wa.cuts, wb.cuts);
+                assert_eq!(wa.width_um.to_bits(), wb.width_um.to_bits());
+                assert_eq!(wa.x_um.to_bits(), wb.x_um.to_bits());
+                assert_eq!(wa.y_um.to_bits(), wb.y_um.to_bits());
+                assert_eq!(wa.limit_ma.to_bits(), wb.limit_ma.to_bits());
+                for (va, vb) in [(wa.value_ma, wb.value_ma), (wa.ratio, wb.ratio)] {
+                    let rel = (va - vb).abs() / va.abs().max(vb.abs()).max(1e-30);
+                    assert!(
+                        rel <= max_rel,
+                        "layer {} value mismatch: {va:.17e} vs {vb:.17e} (rel={rel:.3e} > {max_rel:.3e})",
+                        la.layer
+                    );
+                }
+            }
+        }
+    };
+
+    let compare_super_vs_direct = |cell: &Cell,
+                                   rules: &Rules,
+                                   states: &[State<'_>],
+                                   options: SolveOptions,
+                                   groups: Option<&RegionGroups>,
+                                   max_rel: f64| {
+        let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+        let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
+        let amperes: Vec<HashMap<i64, &[f64]>> = states
+            .iter()
+            .map(|state| match state {
+                State::Held(e) => e.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+                State::Derived(_) => HashMap::new(),
+            })
+            .collect();
+        let ats = Ats {
+            states,
+            amperes,
+            dc: &dc,
+            switching: &switching,
+        };
+        let mut reading_s = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut reading_d = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut probs_s = Vec::new();
+        let mut probs_d = Vec::new();
+        let mut checked = 0usize;
+        each_network_with_budgets(
+            cell,
+            rules,
+            MeshSize::UNIT,
+            3.0,
+            None,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            NetworkBudgets::streaming(),
+            |network| -> Result<(), Refused> {
+                SUPER_TILE_STATS.with(|s| s.set((0, 0)));
+                let res_s = measure_net_with_pruning(
+                    &network,
+                    &mut reading_s,
+                    &ats,
+                    &mut probs_s,
+                    options,
+                    groups,
+                    true,
+                )?;
+                let (super_ok, super_fb) = SUPER_TILE_STATS.with(std::cell::Cell::get);
+                let res_d = measure_net_with_pruning(
+                    &network,
+                    &mut reading_d,
+                    &ats,
+                    &mut probs_d,
+                    options,
+                    groups,
+                    false,
+                )?;
+                assert_eq!(res_s.is_some(), res_d.is_some());
+                if let (Some((amp_s, worst_s, retried_s)), Some((amp_d, worst_d, _))) =
+                    (res_s, res_d)
+                {
+                    assert!(!retried_s, "superposition net unexpectedly retried unpruned");
+                    assert!(
+                        super_ok > 0 && super_fb == 0,
+                        "expected superposition tiles to complete without fallback (ok={super_ok}, fb={super_fb})"
+                    );
+                    assert_eq!(amp_s.to_bits(), amp_d.to_bits());
+                    let drawn = Drawn::of_with_transforms(&network, cell, &[], None);
+                    let layers_s = layers(&network, &worst_s, &drawn, states)?;
+                    let layers_d = layers(&network, &worst_d, &drawn, states)?;
+                    assert_layers_close(&layers_s, &layers_d, max_rel);
+                    checked += 1;
+                }
+                Ok(())
+            },
+        )
+        .expect("network walk");
+        assert_eq!(probs_s, probs_d);
+        assert!(checked > 0);
+    };
+
+    // 1. Multi-pin power trunk (3 pins -> 1 joined multi-node exit + 9 single-node
+    //    exits) with BOTH DC and switching states, multi-region grouping,
+    //    repeated periods, and forced small tiling/chunking.
+    let mut sketch = Sketch::default();
+    let d0 = sketch.add("diff", rect(0, 0, 400, 400), "vdd");
+    let d1 = sketch.add("diff", rect(0, 800, 400, 1200), "vdd");
+    let d2 = sketch.add("diff", rect(2400, 0, 2800, 400), "vdd");
+    let d3 = sketch.add("diff", rect(4800, 0, 5200, 400), "vdd");
+    for r in [
+        rect(0, 0, 400, 400),
+        rect(0, 800, 400, 1200),
+        rect(2400, 0, 2800, 400),
+        rect(4800, 0, 5200, 400),
+    ] {
+        sketch.add("nplus", r, "");
+    }
+    sketch.add("contact", rect(90, 90, 310, 310), "vdd");
+    sketch.add("contact", rect(90, 890, 310, 1110), "vdd");
+    sketch.add("contact", rect(2490, 90, 2710, 310), "vdd");
+    sketch.add("contact", rect(4890, 90, 5110, 310), "vdd");
+    sketch.add("m1", rect(0, 0, 5600, 400), "vdd");
+    sketch.add("m1", rect(0, 400, 400, 1200), "vdd");
+    sketch.add("via1", rect(100, 90, 360, 310), "vdd");
+    sketch.add("via1", rect(2500, 90, 2760, 310), "vdd");
+    sketch.add("via1", rect(4900, 90, 5160, 310), "vdd");
+    sketch.add("m2", rect(0, 0, 5600, 400), "vdd");
+    sketch.pin("vdd", "m2", rect(0, 0, 600, 400));
+    sketch.pin("vdd", "m2", rect(2400, 0, 3000, 400));
+    sketch.pin("vdd", "m2", rect(4800, 0, 5400, 400));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+    let groups = RegionGroups::from_groups([[d0, d1]]);
+
+    let dc0 = entering(
+        None,
+        &[
+            (d0, vec![0.4 * MA]),
+            (d1, vec![0.4 * MA]),
+            (d2, vec![0.2 * MA]),
+            (d3, vec![0.3 * MA]),
+        ],
+    );
+    let dc1 = entering(
+        None,
+        &[
+            (d0, vec![0.8 * MA]),
+            (d1, vec![0.8 * MA]),
+            (d2, vec![-0.1 * MA]),
+            (d3, vec![0.5 * MA]),
+        ],
+    );
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let sw0 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 0.6 * MA, 0.0, -0.3 * MA, 0.0]),
+            (d1, vec![0.0, 0.6 * MA, 0.0, -0.3 * MA, 0.0]),
+            (d2, vec![0.0, 0.2 * MA, 0.5 * MA, -0.1 * MA, 0.0]),
+            (d3, vec![0.0, 0.3 * MA, -0.2 * MA, 0.4 * MA, 0.0]),
+        ],
+    );
+    let sw1 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 4.0 * MA, 0.0, -2.0 * MA, 0.0]),
+            (d1, vec![0.0, 4.0 * MA, 0.0, -2.0 * MA, 0.0]),
+            (d2, vec![0.0, 0.5 * MA, 1.0 * MA, -0.5 * MA, 0.0]),
+            (d3, vec![0.0, 1.0 * MA, 0.0, -0.5 * MA, 0.0]),
+        ],
+    );
+    let sw2 = sw1.clone();
+    // Asymmetric equal-peak tie period to exercise per-exit peak certification.
+    let tie_times = vec![0.0, 2e-9, 2.2e-9, 4e-9];
+    let sw_tie = entering(
+        Some(tie_times),
+        &[
+            (d0, vec![MA, MA, -MA, MA]),
+            (d1, vec![MA, MA, -MA, MA]),
+            (d2, vec![0.0, 0.0, 0.0, 0.0]),
+            (d3, vec![0.0, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let mixed_states = [
+        State::Held(&dc0),
+        State::Held(&dc1),
+        State::Held(&sw0),
+        State::Held(&sw1),
+        State::Held(&sw2),
+        State::Held(&sw_tie),
+    ];
+    for (opts, grp) in [
+        (SolveOptions::default(), None),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            None,
+        ),
+        (SolveOptions::default(), Some(&groups)),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            Some(&groups),
+        ),
+    ] {
+        compare_super_vs_direct(&cell, &rules, &mixed_states, opts, grp, 1e-8);
+    }
+
+    // 2. DC-only multi-pin net (exercises DC-only superposition + DC pruning +
+    //    `record_row_uniform_limit` + `pruned_layers_verified`).
+    let dc_only = [State::Held(&dc0), State::Held(&dc1)];
+    compare_super_vs_direct(
+        &cell,
+        &rules,
+        &dc_only,
+        SolveOptions {
+            solve_chunk: Some(1),
+            response_tile: Some(4),
+        },
+        None,
+        1e-8,
+    );
+
+    // 3. Symmetric 2-pin net: verifies chronological tie-breaking (exit 0 wins
+    //    over symmetric exit 1) in both DC and switching.
+    let mut sym = Sketch::default();
+    let sd = sym.add("diff", rect(1000, 0, 1400, 400), "sym");
+    sym.add("nplus", rect(1000, 0, 1400, 400), "");
+    sym.add("contact", rect(1090, 90, 1310, 310), "sym");
+    sym.add("m1", rect(0, 0, 2400, 400), "sym");
+    sym.pin("sym", "m1", rect(0, 0, 400, 400));
+    sym.pin("sym", "m1", rect(2000, 0, 2400, 400));
+    let sym_cell = sym.cell();
+    let sym_rules = rules_of(&tech, &sym_cell);
+    let sym_dc = entering(None, &[(sd, vec![0.5 * MA])]);
+    let sym_sw = entering(
+        Some(vec![0.0, 1e-9, 2e-9]),
+        &[(sd, vec![0.0, 0.5 * MA, 0.0])],
+    );
+    compare_super_vs_direct(
+        &sym_cell,
+        &sym_rules,
+        &[State::Held(&sym_dc), State::Held(&sym_sw)],
+        SolveOptions::default(),
+        None,
+        1e-8,
+    );
+
+    // 4. Non-finite DC entry on `g_0` must NOT be masked when exit 0 grounds
+    //    `g_0`: superposition declines and falls back to direct per-exit solves
+    //    so exit 1 reports the exact `NotFinite` RHS error.
+    let bad_dc = entering(
+        None,
+        &[
+            (d0, vec![f64::NAN]),
+            (d1, vec![0.1 * MA]),
+            (d2, vec![0.1 * MA]),
+            (d3, vec![0.1 * MA]),
+        ],
+    );
+    let bad_err = measure_states(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &[State::Held(&dc0), State::Held(&bad_dc)],
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect_err("non-finite DC entry must still fail");
+    assert!(
+        matches!(bad_err, Refused::Solve(solve::Error::NotFinite(_))),
+        "expected Solve::NotFinite, got {bad_err:?}"
+    );
+
+    // 5. `super_tile_height` memory budget checks across wide exit/region/DC
+    //    counts verify peak live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`
+    //    (including DC-only runs with 511 targets and dense DC uncertainty).
+    for (rows, num_targets, regs, dc_kept, has_sw) in [
+        (100_000usize, 110usize, 200usize, 20usize, true),
+        (100_000, 511, 200, 75, true),
+        (200_000, 511, 2, 200, true),
+        (200_000, 511, 0, 200, false),
+        (200_000, 511, 0, 1, false),
+    ] {
+        let tile = super_tile_height(rows, num_targets, regs, dc_kept, has_sw, None);
+        let u_bytes = num_targets * 8 + 16;
+        let sw_bytes = if has_sw {
+            regs * 8 + PreparedResponse::extra_bytes_per_row(regs) + 288
+        } else {
+            0
+        };
+        let dc_bytes = dc_kept * 8 + if dc_kept > 0 { 64 } else { 0 };
+        let rec_reserve = if has_sw || dc_kept > 0 {
+            SUPER_RECORDS_BUDGET_BYTES
+        } else {
+            0
+        };
+        let peak = tile * (u_bytes + sw_bytes.max(dc_bytes)) + rec_reserve;
+        assert!(
+            peak <= RESPONSE_BUDGET_BYTES,
+            "super_tile_height={tile} peak={peak} exceeds RESPONSE_BUDGET_BYTES for ({rows}, D={num_targets}, K={regs}, dc={dc_kept}, sw={has_sw})"
+        );
+    }
+    // Worst-case live capacities for records, uncertainty buffers, refinement
+    // index/period vectors (without `BTreeMap`), and single-row compaction
+    // scratch fit strictly inside `SUPER_RECORDS_BUDGET_BYTES`, and a dense
+    // 4,000 × 4,000 switching refinement sub-tile with live `PreparedResponse`
+    // and simultaneous `compact_super_records` stays inside `RESPONSE_BUDGET_BYTES`.
+    let sw_rec_cap = SUPER_MAX_RECORDS.next_power_of_two() * std::mem::size_of::<SuperRecord>();
+    let dc_unc_cap = SUPER_MAX_DC_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<usize>()
+        + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<usize>>();
+    assert!(
+        sw_rec_cap + dc_unc_cap <= SUPER_RECORDS_BUDGET_BYTES,
+        "sw_rec_cap={sw_rec_cap} + dc_unc_cap={dc_unc_cap} exceeds SUPER_RECORDS_BUDGET_BYTES"
+    );
+    let sw_unc_cap =
+        SUPER_MAX_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<(u32, u32)>()
+            + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<(u32, u32)>>();
+    let pending_cap =
+        2 * SUPER_MAX_UNCERTAIN.next_power_of_two() * (std::mem::size_of::<u32>() + 1);
+    let refine_aux_cap = 2 * SUPER_MAX_UNCERTAIN * std::mem::size_of::<u32>();
+    let refine_regs = 4_000usize;
+    let refine_rows = 4_000usize;
+    let refine_extra = switching_tile_extra_bytes(refine_regs, false);
+    let refine_reserve = SUPER_RECORDS_BUDGET_BYTES + refine_rows * FIGURES * 8;
+    let refine_budget = RESPONSE_BUDGET_BYTES.saturating_sub(refine_reserve);
+    let refine_sub = response_tile_rows_with_budget(
+        refine_rows,
+        refine_regs,
+        1,
+        refine_extra,
+        refine_budget,
+        None,
+    );
+    // Exercise actual `PreparedResponse` + `compact_super_records` capacity on a
+    // scaled dense sub-tile and measure actual compaction scratch capacity.
+    let sample_sub = 256usize;
+    let sample_resp: Vec<f64> = (0..sample_sub * refine_regs)
+        .map(|k| (k as f64 + 1.0) * 1e-4)
+        .collect();
+    let sample_prep = PreparedResponse::new(matrix(&sample_resp, sample_sub, refine_regs));
+    let actual_sub_per_row =
+        (sample_resp.capacity() * 8 + sample_prep.allocated_bytes() + sample_sub * 32)
+            .div_ceil(sample_sub);
+    let sample_comp_n = 1_024usize;
+    let mut comp_recs: Vec<SuperRecord> = (0..sample_comp_n as u32)
+        .map(|p| SuperRecord {
+            row: 0,
+            period: p,
+            exit: 0,
+            figs: [1.0 + (p as f64) * 1e-3, 0.0, 0.0, 0.0],
+        })
+        .collect();
+    let comp_row_layer = [0u32];
+    let comp_row_limits = [1.0, f64::NAN, f64::NAN, f64::NAN];
+    let comp_spec = PruneTileSpec {
+        global_row_start: 0,
+        n_sec_in_tile: 1,
+        row_layer: &comp_row_layer,
+        row_limits: &comp_row_limits,
+        row_scales: None,
+    };
+    let mut comp_bounds = PruneBounds::with_rows(1, 1);
+    compact_super_records(&mut comp_recs, &comp_spec, &mut comp_bounds, None);
+    assert!(comp_recs.len() < 16, "clean-gap records should compact");
+    let measured_compact_per_rec = last_compact_scratch_bytes().div_ceil(sample_comp_n);
+    let compact_scratch_cap = SUPER_MAX_RECORDS * measured_compact_per_rec;
+    assert!(
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
+            <= SUPER_RECORDS_BUDGET_BYTES,
+        "simultaneous Phase-1b records/unc/refine/compaction reserve ({} with {} B/rec scratch) exceeds SUPER_RECORDS_BUDGET_BYTES",
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap,
+        measured_compact_per_rec
+    );
+    let refine_peak = refine_sub * actual_sub_per_row + refine_reserve;
+    assert!(
+        refine_peak <= RESPONSE_BUDGET_BYTES,
+        "refinement peak={refine_peak} exceeds RESPONSE_BUDGET_BYTES (sub={refine_sub}, per_row={actual_sub_per_row})"
+    );
+    // Direct DC fallback sub-tile sizing must reserve recording scratch
+    // (`4 * n_cols * 8`) before sizing `dc_vals` (e.g. 4,096 cols × 8,192 rows).
+    {
+        let n_cols = 4_096usize;
+        let kept_len = 4_096usize;
+        let tile_rows = 8_192usize;
+        let per_row = kept_len * std::mem::size_of::<f64>();
+        let scratch = n_cols * 4 * std::mem::size_of::<f64>();
+        let sub_height = direct_dc_fallback_sub_height(tile_rows, kept_len, n_cols);
+        assert!(
+            sub_height * per_row + scratch <= RESPONSE_BUDGET_BYTES,
+            "direct DC fallback sub_height={sub_height} exceeds RESPONSE_BUDGET_BYTES"
+        );
+        assert!(
+            sub_height < tile_rows,
+            "4,096 cols × 8,192 rows must split to keep dc_vals + recording scratch inside 256 MiB"
+        );
+    }
+
+    // 7. Huge injection on a weak edge (`g = 1e-100`, `I = 1e250` on `g_0`):
+    //    `L_0` drops `g_0`'s RHS while direct grounding of the other node
+    //    overflows potential (`1e350`) to `NotFinite`. `can_superpose_exit_run`
+    //    must reject the component via the RHS-potential bound.
+    {
+        let ov_net = Network {
+            net: "ov".to_string(),
+            nodes: 2,
+            a: vec![0],
+            b: vec![1],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0],
+            face_factor: vec![1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let ov_comp = [0usize, 1];
+        let ov_member = vec![true, true];
+        let ov_conds = [1e-100];
+        let ov_feeds = Feeds {
+            nodes: vec![0],
+            regions: vec![],
+            node_shares: vec![vec![]],
+            region_shares: vec![],
+        };
+        let ov_comp_feeds = ComponentFeeds {
+            member: ov_member,
+            ons: vec![0],
+            dc_here: vec![0],
+            here: vec![],
+            active: vec![],
+            share: HashMap::new(),
+        };
+        let ov_into = vec![vec![1e250]];
+        let ov_exits = [
+            Exit {
+                name: "e0".to_string(),
+                nodes: vec![0],
+            },
+            Exit {
+                name: "e1".to_string(),
+                nodes: vec![1],
+            },
+        ];
+        assert!(
+            can_superpose_exit_run(
+                &ov_net,
+                &ov_feeds,
+                &ov_comp_feeds,
+                &ov_conds,
+                &ov_into,
+                None,
+                true,
+                ov_comp.len(),
+                &ov_exits,
+            )
+            .is_none(),
+            "huge DC injection on 1e-100 S edge must disqualify superposition so potential overflow is preserved"
+        );
+    }
+
+    // 8. End-to-end 3-node path (`g = 1.0` and `g_weak = 2^-26`) with switching
+    //    shares `(p, 1 - p)` (`p = 1027 / 2^28`, `limit = p * 1.0005`): strong
+    //    edge shift is `0.0`, while direct grounding of the weak-edge endpoint
+    //    suffers `V_0 - V_1` potential-subtraction cancellation (`~3.8296e-6 >
+    //    limit`). `measure_single_node_exit_run` must detect this via
+    //    `row_pot_factor` and match direct `Solved::of` bit-for-bit.
+    {
+        let p = 1027.0 / ((1u64 << 28) as f64);
+        let lim = p * 1.0005;
+        let g_weak = 1.0 / ((1u64 << 26) as f64);
+        let pot_net = Network {
+            net: "pot_cancel".to_string(),
+            nodes: 3,
+            a: vec![0, 1],
+            b: vec![1, 2],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0],
+            face_factor: vec![1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let pot_comp = [0usize, 1, 2];
+        let pot_conds = [1.0, g_weak];
+        let pot_feeds = Feeds {
+            nodes: vec![0, 1],
+            regions: vec![10],
+            node_shares: vec![vec![(0, p)], vec![(0, 1.0 - p)]],
+            region_shares: vec![vec![(0, p), (1, 1.0 - p)]],
+        };
+        let mut pot_share = HashMap::new();
+        pot_share.insert(0usize, 1.0);
+        let pot_wave = Switching {
+            i: 0,
+            points: 2,
+            carried: Ok((1.0, 1.0)),
+            switched: vec![true],
+        };
+        let pot_comp_feeds = ComponentFeeds {
+            member: vec![true, true, true],
+            ons: vec![0, 1],
+            dc_here: vec![],
+            here: vec![0],
+            active: vec![&pot_wave],
+            share: pot_share,
+        };
+        let pot_exits = [
+            Exit {
+                name: "e_mid".to_string(),
+                nodes: vec![1],
+            },
+            Exit {
+                name: "e_weak".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        let pot_net_limits = Net {
+            units: Units {
+                per_section: vec![1.0],
+                per_cut: vec![],
+            },
+            dc_section_limits: vec![lim],
+            dc_cut_limits: vec![],
+            section_limits: vec![lim, f64::NAN, f64::NAN, f64::NAN],
+            cut_limits: vec![],
+        };
+        let sw_state = entering(Some(vec![0.0, 1e-9]), &[(10, vec![1.0, 1.0])]);
+        let states = [State::Held(&sw_state)];
+        let amperes = vec![
+            sw_state
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ];
+        let ats = Ats {
+            states: &states,
+            amperes,
+            dc: &[],
+            switching: &[0],
+        };
+        let into = vec![vec![], vec![]];
+        let elig = can_superpose_exit_run(
+            &pot_net,
+            &pot_feeds,
+            &pot_comp_feeds,
+            &pot_conds,
+            &into,
+            None,
+            true,
+            pot_comp.len(),
+            &pot_exits,
+        )
+        .expect("2^26 ratio is eligible for superposition");
+        let lm = NetLayerMap::of(&pot_net);
+        let mut bounds = PruneBounds::with_rows(lm.num_layers, 1);
+        let mut worst_super = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        measure_single_node_exit_run(
+            &pot_net,
+            &pot_comp,
+            &pot_feeds,
+            &pot_comp_feeds,
+            &pot_net_limits,
+            "typical",
+            &pot_conds,
+            &ats,
+            &into,
+            SolveOptions::default(),
+            None,
+            &pot_exits,
+            &elig,
+            &lm,
+            &mut bounds,
+            &mut worst_super,
+        )
+        .expect("superposition run");
+
+        let mut worst_direct = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        for exit in &pot_exits {
+            let grounded = [exit.nodes[0] as usize];
+            let solved = Solved::of(
+                &pot_net,
+                &pot_comp,
+                &pot_comp_feeds.member,
+                &grounded,
+                &pot_conds,
+            )
+            .expect("direct solve");
+            let run = ExitRun {
+                network: &pot_net,
+                feeds: &pot_feeds,
+                comp: &pot_comp_feeds,
+                net: &pot_net_limits,
+                named: "typical",
+                exit_name: &exit.name,
+                options: SolveOptions::default(),
+            };
+            measure_exit_switching(&run, &solved, &ats, None, None, &mut worst_direct)
+                .expect("direct switching");
+        }
+        assert!(
+            worst::over(worst_direct.section.key[0], worst_direct.section.limit[0]),
+            "direct weak-edge grounding must exceed limit via potential subtraction"
+        );
+        assert_eq!(
+            worst_super.section.key[0].to_bits(),
+            worst_direct.section.key[0].to_bits(),
+            "superposition must refine potential-cancellation row to match direct verdict bit-for-bit"
+        );
+        assert!(worst::over(
+            worst_super.section.key[0],
+            worst_super.section.limit[0]
+        ));
+    }
+
+    // 9. Remote-node absolute-potential cancellation: 4-node path with
+    //    conductances `[1, 2^-26, 1]` and exits `[3, 2]` (`r_eff_max = 1.0`,
+    //    while remote nodes 0–1 sit behind the `2^-26` edge at `V^(0) ~ 2^26`),
+    //    `q = 2^-27`, shares `[512.75q, 1 - 514.75q, 2q, 0]`, limit `512.5q`.
+    //    `col_v_bound = 2 * ||V^(0)||_inf + r_eff_max * ||b||_1` must detect
+    //    the remote potential magnitude and refine exit 1 (`513q > 512.5q`)
+    //    to match direct `Solved::of` bit-for-bit.
+    {
+        let q = 1.0 / ((1u64 << 27) as f64);
+        let lim = 512.5 * q;
+        let g_weak = 1.0 / ((1u64 << 26) as f64);
+        let rem_net = Network {
+            net: "remote_pot_cancel".to_string(),
+            nodes: 4,
+            a: vec![0, 1, 2],
+            b: vec![1, 2, 3],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0, 0],
+            face_factor: vec![1.0, 1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let rem_comp = [0usize, 1, 2, 3];
+        let rem_conds = [1.0, g_weak, 1.0];
+        let s0 = 512.75 * q;
+        let s1 = 1.0 - 514.75 * q;
+        let s2 = 2.0 * q;
+        let rem_feeds = Feeds {
+            nodes: vec![0, 1, 2],
+            regions: vec![10],
+            node_shares: vec![vec![(0, s0)], vec![(0, s1)], vec![(0, s2)]],
+            region_shares: vec![vec![(0, s0), (1, s1), (2, s2)]],
+        };
+        let mut rem_share = HashMap::new();
+        rem_share.insert(0usize, s0 + s1 + s2);
+        let rem_wave = Switching {
+            i: 0,
+            points: 2,
+            carried: Ok((1.0, 1.0)),
+            switched: vec![true],
+        };
+        let rem_comp_feeds = ComponentFeeds {
+            member: vec![true, true, true, true],
+            ons: vec![0, 1, 2],
+            dc_here: vec![],
+            here: vec![0],
+            active: vec![&rem_wave],
+            share: rem_share,
+        };
+        let rem_exits = [
+            Exit {
+                name: "e3".to_string(),
+                nodes: vec![3],
+            },
+            Exit {
+                name: "e2".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        let rem_net_limits = Net {
+            units: Units {
+                per_section: vec![1.0],
+                per_cut: vec![],
+            },
+            dc_section_limits: vec![lim],
+            dc_cut_limits: vec![],
+            section_limits: vec![lim, f64::NAN, f64::NAN, f64::NAN],
+            cut_limits: vec![],
+        };
+        let sw_state = entering(Some(vec![0.0, 1e-9]), &[(10, vec![1.0, 1.0])]);
+        let states = [State::Held(&sw_state)];
+        let amperes = vec![
+            sw_state
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ];
+        let ats = Ats {
+            states: &states,
+            amperes,
+            dc: &[],
+            switching: &[0],
+        };
+        let into = vec![vec![], vec![], vec![]];
+        let elig = can_superpose_exit_run(
+            &rem_net,
+            &rem_feeds,
+            &rem_comp_feeds,
+            &rem_conds,
+            &into,
+            None,
+            true,
+            rem_comp.len(),
+            &rem_exits,
+        )
+        .expect("4-node 2^26 path is eligible for superposition");
+        let lm = NetLayerMap::of(&rem_net);
+        let mut bounds = PruneBounds::with_rows(lm.num_layers, 1);
+        let mut worst_super = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        measure_single_node_exit_run(
+            &rem_net,
+            &rem_comp,
+            &rem_feeds,
+            &rem_comp_feeds,
+            &rem_net_limits,
+            "typical",
+            &rem_conds,
+            &ats,
+            &into,
+            SolveOptions::default(),
+            None,
+            &rem_exits,
+            &elig,
+            &lm,
+            &mut bounds,
+            &mut worst_super,
+        )
+        .expect("superposition run");
+
+        let mut worst_direct = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        for exit in &rem_exits {
+            let grounded = [exit.nodes[0] as usize];
+            let solved = Solved::of(
+                &rem_net,
+                &rem_comp,
+                &rem_comp_feeds.member,
+                &grounded,
+                &rem_conds,
+            )
+            .expect("direct solve");
+            let run = ExitRun {
+                network: &rem_net,
+                feeds: &rem_feeds,
+                comp: &rem_comp_feeds,
+                net: &rem_net_limits,
+                named: "typical",
+                exit_name: &exit.name,
+                options: SolveOptions::default(),
+            };
+            measure_exit_switching(&run, &solved, &ats, None, None, &mut worst_direct)
+                .expect("direct switching");
+        }
+        assert_eq!(
+            worst_super.section.key[0].to_bits(),
+            worst_direct.section.key[0].to_bits(),
+            "remote-node potential cancellation must match direct solve bit-for-bit"
+        );
+        assert_eq!(
+            worst::over(worst_super.section.key[0], worst_super.section.limit[0]),
+            worst::over(worst_direct.section.key[0], worst_direct.section.limit[0]),
+        );
+    }
+
+    // 6. Extreme conductance ratio (3-node path `1.0` and `1e-18`): grounding
+    //    the middle node is nonsingular while grounding the weak-edge endpoint
+    //    rounds `1 + 1e-18 == 1` to an exact singular matrix. `can_superpose_exit_run`
+    //    must reject the component so direct per-exit solves surface `Singular`.
+    {
+        let ill_net = Network {
+            net: "ill".to_string(),
+            nodes: 3,
+            a: vec![0, 1],
+            b: vec![1, 2],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0],
+            face_factor: vec![1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let ill_comp = [0usize, 1, 2];
+        let ill_member = vec![true, true, true];
+        let ill_conds = [1.0, 1e-18];
+        assert!(
+            Solved::of(&ill_net, &ill_comp, &ill_member, &[1], &ill_conds).is_ok(),
+            "grounding middle node 1 is nonsingular"
+        );
+        assert!(
+            matches!(
+                Solved::of(&ill_net, &ill_comp, &ill_member, &[2], &ill_conds),
+                Err(solve::Error::Singular)
+            ),
+            "grounding weak-edge endpoint 2 must hit Solve::Singular"
+        );
+        let ill_feeds = Feeds {
+            nodes: vec![0],
+            regions: vec![],
+            node_shares: vec![vec![]],
+            region_shares: vec![],
+        };
+        let ill_comp_feeds = ComponentFeeds {
+            member: ill_member,
+            ons: vec![0],
+            dc_here: vec![0],
+            here: vec![],
+            active: vec![],
+            share: HashMap::new(),
+        };
+        let ill_into = vec![vec![1e-3]];
+        let ill_exits = [
+            Exit {
+                name: "e_mid".to_string(),
+                nodes: vec![1],
+            },
+            Exit {
+                name: "e_end".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        assert!(
+            can_superpose_exit_run(
+                &ill_net,
+                &ill_feeds,
+                &ill_comp_feeds,
+                &ill_conds,
+                &ill_into,
+                None,
+                true,
+                ill_comp.len(),
+                &ill_exits,
+            )
+            .is_none(),
+            "extreme conductance ratio must disqualify superposition so Solve::Singular is preserved"
+        );
+    }
+}

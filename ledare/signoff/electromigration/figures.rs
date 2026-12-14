@@ -15,8 +15,8 @@
 //! rounded exact sum where the products' rounding leaves it open, and an
 //! exact one, in integers, where the roundings tie.
 
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use num_bigint::BigInt;
@@ -74,6 +74,20 @@ const PRUNE_LB_ROUNDING_SLACK: f64 = 1e-7;
 /// Pre-filter factor against `worst::NOISE`: layers whose current winner value
 /// is at or below `PRUNE_NOISE_FACTOR * NOISE * store_max_val` are not pruned.
 const PRUNE_NOISE_FACTOR: f64 = 10.0;
+/// Conservative scale margin added to single-node exit superposition upper
+/// bounds and subtracted from superposition lower bounds (`100 ×
+/// GROUPED_PEAK_SCALE_MARGIN`).
+pub(crate) const SUPER_PRUNE_SCALE_MARGIN: f64 = 1e-8;
+/// Direct-solve fallback band around limit `1.0` for superposed exits so
+/// solver rounding cannot flip an over-limit verdict.
+const SUPER_LIMIT_MARGIN: f64 = 1e-5;
+/// Direct-solve fallback threshold on surviving superposed rows when
+/// `GROUPED_PEAK_SCALE_MARGIN * super_scale > SUPER_CANCEL_REL * max_fig`
+/// (catastrophic cancellation losing >4 digits on a winning/reported row).
+const SUPER_CANCEL_REL: f64 = 1e-6;
+/// Noise-cluster relative tolerance (`0.01 × ROUNDING`) bounding solver-noise
+/// `u` windows used to prune dominated exit clusters conservatively.
+const SUPER_CLUSTER_REL: f64 = 1e-11;
 
 /// Per-row parameters for certifying grouped bidirectional peak direction in
 /// [`over_periods_checked`].
@@ -264,18 +278,29 @@ pub(crate) struct PruneBounds {
     pub layer_earliest_active: Vec<usize>,
     /// Whether any row of a layer was skipped by pruning.
     pub layer_pruned: Vec<bool>,
+    /// Strict lower bound on each global row's own `store.key` (`0.0` before
+    /// any positive figure; `NaN` disables over-limit pruning for that row) so
+    /// already over-limit rows prune strictly dominated periods/exits below
+    /// their own proven key instead of retaining every period above `1.0`.
+    pub row_best_key: Vec<f64>,
     /// Strict lower bound on `max_r names.rows[r].largest` for sections (`[0]`)
     /// and cuts (`[1]`); `NaN` disables pruning for that store.
     pub store_max_val: [f64; 2],
 }
 
 impl PruneBounds {
+    #[cfg(test)]
     pub(crate) fn new(num_layers: usize) -> Self {
+        Self::with_rows(num_layers, 0)
+    }
+
+    pub(crate) fn with_rows(num_layers: usize, total_rows: usize) -> Self {
         Self {
             layer_best_key: vec![0.0; num_layers],
             layer_best_val: vec![0.0; num_layers],
             layer_earliest_active: vec![usize::MAX; num_layers],
             layer_pruned: vec![false; num_layers],
+            row_best_key: vec![0.0; total_rows],
             store_max_val: [0.0; 2],
         }
     }
@@ -300,6 +325,9 @@ impl PruneBounds {
             if !figs[f].is_finite() || !lim.is_finite() {
                 self.layer_best_key[lid] = f64::NAN;
                 self.store_max_val[kind] = f64::NAN;
+                if let Some(rk) = self.row_best_key.get_mut(global_r) {
+                    *rk = f64::NAN;
+                }
                 return;
             }
             let v = lb_figs[f];
@@ -323,6 +351,9 @@ impl PruneBounds {
                 let k = if lim > 0.0 { v / lim } else { v };
                 if !k.is_finite() {
                     self.layer_best_key[lid] = f64::NAN;
+                    if let Some(rk) = self.row_best_key.get_mut(global_r) {
+                        *rk = f64::NAN;
+                    }
                     return;
                 }
                 ks[f] = k;
@@ -346,6 +377,12 @@ impl PruneBounds {
             }
         }
         let safe_k = best_k / (1.0 + PRUNE_LB_ROUNDING_SLACK);
+        if let Some(rk) = self.row_best_key.get_mut(global_r)
+            && rk.is_finite()
+            && safe_k > *rk
+        {
+            *rk = safe_k;
+        }
         if safe_k > self.layer_best_key[lid] {
             self.layer_best_key[lid] = safe_k;
             self.layer_best_val[lid] = min_best_v;
@@ -372,6 +409,9 @@ impl PruneBounds {
         }
         if key.is_nan() || key == f64::INFINITY {
             self.layer_best_key[lid] = f64::NAN;
+            if let Some(rk) = self.row_best_key.get_mut(global_r) {
+                *rk = f64::NAN;
+            }
             return;
         }
         if key < 0.0 {
@@ -380,7 +420,17 @@ impl PruneBounds {
         self.layer_earliest_active[lid] = self.layer_earliest_active[lid].min(global_r);
         if !value.is_finite() {
             self.layer_best_key[lid] = f64::NAN;
+            if let Some(rk) = self.row_best_key.get_mut(global_r) {
+                *rk = f64::NAN;
+            }
             return;
+        }
+        if key > 0.0
+            && let Some(rk) = self.row_best_key.get_mut(global_r)
+            && rk.is_finite()
+            && key > *rk
+        {
+            *rk = key;
         }
         if !self.layer_best_key[lid].is_finite() || key <= 0.0 {
             return;
@@ -498,6 +548,1146 @@ impl PeriodPrep {
             well_formed,
         }
     }
+}
+
+/// One surviving `(row, period, exit, figs)` evaluation produced by
+/// [`PreparedResponse::eval_superposed_period`] for chronological replay into
+/// `Worst`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SuperRecord {
+    pub row: u32,
+    pub period: u32,
+    pub exit: u16,
+    pub figs: [f64; FIGURES],
+}
+
+/// Inputs to [`PreparedResponse::eval_superposed_period`] for one response tile
+/// across a contiguous run of single-node exits.
+pub(crate) struct SuperPeriodSpec<'a> {
+    pub prune: &'a PruneTileSpec<'a>,
+    pub col_total_shares: &'a [f64],
+    pub col_v_bound: &'a [f64],
+    pub col_group_sizes: &'a [usize],
+    pub u_table: &'a [f64],
+    pub num_targets: usize,
+    pub u_bounds: &'a [(f64, f64)],
+    pub exit_target: &'a [Option<usize>],
+    pub row_units: &'a [f64],
+    pub row_g_eps: &'a [f64],
+    pub bi_limits: &'a [f64],
+    pub grouped: bool,
+}
+
+/// Outcome of [`PreparedResponse::eval_superposed_period`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SuperPeriodStatus {
+    Ok,
+    FallbackAll,
+    BudgetExceeded,
+}
+
+/// Bounded-memory sink populated by
+/// [`PreparedResponse::eval_superposed_period`].
+pub(crate) struct SuperPeriodSink<'a> {
+    pub period: u32,
+    pub records: &'a mut Vec<SuperRecord>,
+    pub max_records: usize,
+    pub uncertain_exits: &'a mut [Vec<u32>],
+    pub pending_uncertain_rows: &'a mut HashSet<u32>,
+    pub uncertain_count: usize,
+    pub max_uncertain: usize,
+}
+
+#[derive(Clone, Copy)]
+struct BaseRowUb {
+    signed_mean: f64,
+    ub_up: f64,
+    ub_down: f64,
+    ub_rms: f64,
+    part_l1: f64,
+    terms: f64,
+    any_active: bool,
+}
+
+/// Checks whether row `row_idx` is strictly dominated in value and key by the
+/// current `bounds` (every soundness check of [`row_can_prune_with_margin`]
+/// EXCEPT `global_r >= layer_earliest_active[lid]`). A row satisfying this
+/// predicate can never win its layer, exceed limit `1.0`, or raise
+/// `store_max_val`.
+fn row_dominated_value_and_key(
+    row_idx: usize,
+    ub: [f64; FIGURES],
+    g_err: f64,
+    spec: &PruneTileSpec<'_>,
+    bounds: &PruneBounds,
+) -> bool {
+    if !g_err.is_finite() {
+        return false;
+    }
+    let lid = spec.row_layer[row_idx] as usize;
+    let kind = usize::from(row_idx >= spec.n_sec_in_tile);
+    let global_r = spec.global_row_start + row_idx;
+    let m_val = bounds.store_max_val[kind];
+    let l_key = bounds.layer_best_key[lid];
+    let l_val = bounds.layer_best_val[lid];
+    if !m_val.is_finite()
+        || m_val <= 0.0
+        || !l_key.is_finite()
+        || l_key <= 0.0
+        || l_val <= PRUNE_NOISE_FACTOR * worst::NOISE * m_val
+    {
+        return false;
+    }
+    let keep_ratio = 1.0 - PRUNE_MARGIN;
+    let row_floor = bounds.row_best_key.get(global_r).copied().unwrap_or(0.0);
+    if !row_floor.is_finite() {
+        return false;
+    }
+    let over_thresh = keep_ratio * row_floor.max(1.0);
+    let m_thresh = keep_ratio * m_val;
+    let l_thresh = keep_ratio * l_key;
+    let lims = &spec.row_limits[row_idx * FIGURES..(row_idx + 1) * FIGURES];
+    for f in 0..FIGURES {
+        let lim = lims[f];
+        if lim.is_nan() || lim < 0.0 {
+            continue;
+        }
+        if !lim.is_finite() {
+            return false;
+        }
+        let ub_v = ub[f] + g_err;
+        if !ub_v.is_finite() || ub_v >= m_thresh {
+            return false;
+        }
+        let ub_k = if lim > 0.0 { ub_v / lim } else { ub_v };
+        if !ub_k.is_finite() || (lim > 0.0 && ub_k >= over_thresh) || ub_k >= l_thresh {
+            return false;
+        }
+    }
+    true
+}
+
+fn row_can_prune_with_margin(
+    row_idx: usize,
+    ub: [f64; FIGURES],
+    g_err: f64,
+    inactive: bool,
+    spec: &PruneTileSpec<'_>,
+    bounds: &PruneBounds,
+) -> bool {
+    if !g_err.is_finite() {
+        return false;
+    }
+    if inactive && g_err == 0.0 {
+        return true;
+    }
+    let lid = spec.row_layer[row_idx] as usize;
+    let global_r = spec.global_row_start + row_idx;
+    if global_r < bounds.layer_earliest_active[lid] {
+        return false;
+    }
+    row_dominated_value_and_key(row_idx, ub, g_err, spec, bounds)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn is_superposed_uncertain(
+    figs: [f64; FIGURES],
+    s: Sums,
+    peak_scale: f64,
+    cancel_scale: f64,
+    pot_err: f64,
+    noise_floor: f64,
+    dominated: bool,
+    lims: &[f64],
+    bi_limit: f64,
+    grouped: bool,
+    check_super: bool,
+) -> bool {
+    if !figs.iter().all(|v| v.is_finite())
+        || !s.top.is_finite()
+        || !s.bottom.is_finite()
+        || !s.up.is_finite()
+        || !s.down.is_finite()
+        || !peak_scale.is_finite()
+        || !cancel_scale.is_finite()
+        || !pot_err.is_finite()
+    {
+        return true;
+    }
+    if !check_super && !grouped {
+        return false;
+    }
+    let eff_peak_scale = if check_super {
+        peak_scale + pot_err / GROUPED_PEAK_SCALE_MARGIN
+    } else {
+        peak_scale
+    };
+    if !eff_peak_scale.is_finite() {
+        return true;
+    }
+    if bi_limit.is_finite()
+        && bi_limit > 0.0
+        && is_grouped_peak_uncertain(
+            s.top,
+            s.bottom,
+            s.up,
+            s.down,
+            PeakCert {
+                row_scale: 0.0,
+                bi_limit,
+            },
+            eff_peak_scale,
+            1.0,
+        )
+    {
+        return true;
+    }
+    if !check_super {
+        return false;
+    }
+    let mut max_fig = 0.0f64;
+    let mut min_pos_lim = f64::INFINITY;
+    for f in 0..FIGURES {
+        let lim = lims[f];
+        if lim.is_nan() || lim < 0.0 {
+            continue;
+        }
+        if !lim.is_finite() {
+            return true;
+        }
+        let v = figs[f];
+        if v > max_fig {
+            max_fig = v;
+        }
+        if lim > 0.0 {
+            min_pos_lim = min_pos_lim.min(lim);
+            let key = v / lim;
+            let err_k =
+                SUPER_LIMIT_MARGIN.max((SUPER_PRUNE_SCALE_MARGIN * cancel_scale + pot_err) / lim);
+            if !key.is_finite() || !err_k.is_finite() || (key - 1.0).abs() <= err_k {
+                return true;
+            }
+        }
+    }
+    // Check base+shift cancellation unconditionally; apply potential-subtraction
+    // relative cancellation only on rows that are neither strictly dominated in
+    // key/value nor deep inside the net's `NOISE` floor (limit crossings and
+    // peak ties are already checked above unconditionally).
+    let base_cancel_err = GROUPED_PEAK_SCALE_MARGIN * cancel_scale;
+    let below_noise =
+        noise_floor.is_finite() && noise_floor > 0.0 && max_fig + pot_err < 0.1 * noise_floor;
+    let eff_pot_err = if dominated || below_noise {
+        0.0
+    } else {
+        pot_err
+    };
+    let cancel_err = base_cancel_err + eff_pot_err;
+    if !cancel_err.is_finite() {
+        return true;
+    }
+    if max_fig > 0.0 {
+        cancel_err > SUPER_CANCEL_REL * max_fig
+    } else if min_pos_lim.is_finite() {
+        cancel_err > SUPER_CANCEL_REL * min_pos_lim
+    } else {
+        false
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tighten_super_bounds(
+    r: usize,
+    figs: [f64; FIGURES],
+    s: Sums,
+    super_scale: f64,
+    pot_err: f64,
+    uncertain: bool,
+    exact_zero: bool,
+    spec: &PruneTileSpec<'_>,
+    bounds: &mut PruneBounds,
+) {
+    let lb_figs = if exact_zero {
+        figs
+    } else {
+        let g_err = SUPER_PRUNE_SCALE_MARGIN * super_scale + pot_err;
+        if !g_err.is_finite() {
+            [0.0; FIGURES]
+        } else {
+            let bi_lb = if uncertain {
+                s.up.min(s.down) - g_err
+            } else {
+                figs[1] - g_err
+            };
+            [
+                (figs[0] - g_err).max(0.0),
+                bi_lb.max(0.0),
+                (figs[2] - g_err).max(0.0),
+                (figs[3] - g_err).max(0.0),
+            ]
+        }
+    };
+    let lid = spec.row_layer[r] as usize;
+    let kind = usize::from(r >= spec.n_sec_in_tile);
+    bounds.update_row(
+        spec.global_row_start + r,
+        lid,
+        kind,
+        figs,
+        lb_figs,
+        &spec.row_limits[r * FIGURES..(r + 1) * FIGURES],
+    );
+}
+
+/// Per-record key/value metrics matching `worst::record_row` and
+/// `Names::add_row`.
+#[derive(Clone, Copy)]
+struct RecordMetrics {
+    non_finite: bool,
+    has_finite_applicable: bool,
+    rec_max_key: f64,
+    chosen_key: f64,
+    rec_max_val: f64,
+}
+
+fn record_metrics(figs: [f64; FIGURES], lims: &[f64]) -> RecordMetrics {
+    let mut non_finite = !figs.iter().all(|v| v.is_finite());
+    let mut current = [f64::NEG_INFINITY; FIGURES];
+    let mut has_finite_applicable = false;
+    let mut rec_max_key = f64::NEG_INFINITY;
+    let mut rec_max_val = 0.0f64;
+    for f in 0..FIGURES {
+        let lim = lims[f];
+        if lim.is_nan() || lim < 0.0 {
+            continue;
+        }
+        if !lim.is_finite() {
+            non_finite = true;
+            continue;
+        }
+        let v = figs[f];
+        let k = if lim > 0.0 { v / lim } else { v };
+        current[f] = k;
+        if k.is_finite() {
+            has_finite_applicable = true;
+            if k < 0.0 {
+                non_finite = true;
+            }
+            if k > rec_max_key {
+                rec_max_key = k;
+            }
+            let va = v.abs();
+            if va > rec_max_val {
+                rec_max_val = va;
+            }
+        } else {
+            non_finite = true;
+        }
+    }
+    let chosen_key = if non_finite || !has_finite_applicable {
+        f64::NEG_INFINITY
+    } else {
+        let grown = 1.0 + worst::ROUNDING;
+        let most = rec_max_key;
+        let col = (0..FIGURES)
+            .find(|&c| current[c] * grown >= most)
+            .unwrap_or(0);
+        if figs[col] > 0.0 && current[col].is_finite() && current[col] > 0.0 {
+            current[col]
+        } else {
+            f64::NEG_INFINITY
+        }
+    };
+    RecordMetrics {
+        non_finite,
+        has_finite_applicable,
+        rec_max_key,
+        chosen_key,
+        rec_max_val,
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Peak allocated scratch bytes observed in the most recent
+    /// `compact_super_records` call (for budget regression tests).
+    static LAST_COMPACT_SCRATCH_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn last_compact_scratch_bytes() -> usize {
+    LAST_COMPACT_SCRATCH_BYTES.with(std::cell::Cell::get)
+}
+
+/// Compacts buffered `SuperRecord`s in place without changing any final
+/// `Worst` / `Names` outcome:
+///
+/// 1. Sorts records into replay order `(row, exit, period)`. Any row present in
+///    `pending_uncertain_rows` (rows with deferred uncertified periods not yet
+///    replayed into `records`) is preserved verbatim without dropping records so
+///    deferred refinements can never bridge a gap opened during compaction;
+/// 2. Drops records on complete rows now strictly dominated by the monotonically
+///    tightened global `bounds` (`row_can_prune_with_margin`), while keeping any
+///    prunable record bridged within `2 * ROUNDING` of a surviving record on the
+///    same row plus each surviving row's first finite and largest-value record;
+/// 3. Within each surviving contiguous `(row, exit)` group, drops obsolete
+///    quieter periods ONLY strictly below a clean `> 2 * ROUNDING` key gap
+///    beneath the `1e-5` (`10 × TIES`) `Names::band` floor, while always
+///    retaining the first finite record (`Names::first`), the `max_val` record
+///    (`Names::largest`), and any non-finite record. Because every dropped
+///    record lies strictly below a `> 2 * ROUNDING` gap beneath the high set,
+///    sequential `Worst::record_row` `ROUNDING` staircases are preserved
+///    bit-for-bit across any initial state and any number of compactions.
+pub(crate) fn compact_super_records(
+    records: &mut Vec<SuperRecord>,
+    spec: &PruneTileSpec<'_>,
+    bounds: &mut PruneBounds,
+    pending_uncertain_rows: Option<&HashSet<u32>>,
+) {
+    if records.is_empty() {
+        return;
+    }
+    records.sort_unstable_by_key(|rec| (rec.row, rec.exit, rec.period));
+    let mut write = 0usize;
+    let mut metrics_buf: Vec<RecordMetrics> = Vec::new();
+    let mut keep_a: Vec<bool> = Vec::new();
+    let mut keep_b: Vec<bool> = Vec::new();
+    let mut order_buf: Vec<(f64, usize)> = Vec::new();
+    let mut survivors: Vec<usize> = Vec::new();
+    let gap_factor = 1.0 + 2.0 * worst::ROUNDING;
+
+    let mut r0 = 0usize;
+    while r0 < records.len() {
+        let row_id = records[r0].row;
+        let mut r1 = r0 + 1;
+        while r1 < records.len() && records[r1].row == row_id {
+            r1 += 1;
+        }
+        if pending_uncertain_rows.is_some_and(|pending| pending.contains(&row_id)) {
+            for idx in r0..r1 {
+                records[write] = records[idx];
+                write += 1;
+            }
+            r0 = r1;
+            continue;
+        }
+        let r = row_id as usize;
+        let lid = spec.row_layer[r] as usize;
+        let lims = &spec.row_limits[r * FIGURES..(r + 1) * FIGURES];
+        let row_len = r1 - r0;
+
+        metrics_buf.clear();
+        keep_a.clear();
+        if metrics_buf.capacity() < row_len {
+            metrics_buf.reserve_exact(row_len);
+        }
+        if keep_a.capacity() < row_len {
+            keep_a.reserve_exact(row_len);
+        }
+
+        let mut any_kept_a = false;
+        let mut any_prunable_a = false;
+        let mut min_kept_chosen = f64::INFINITY;
+        let mut row_first_finite: Option<usize> = None;
+        let mut row_max_val = -1.0f64;
+        let mut row_max_val_idx: Option<usize> = None;
+
+        for local in 0..row_len {
+            let rec = records[r0 + local];
+            let m = record_metrics(rec.figs, lims);
+            if row_first_finite.is_none() && m.has_finite_applicable {
+                row_first_finite = Some(local);
+            }
+            if m.has_finite_applicable && m.rec_max_val > row_max_val {
+                row_max_val = m.rec_max_val;
+                row_max_val_idx = Some(local);
+            }
+            let prunable =
+                !m.non_finite && row_can_prune_with_margin(r, rec.figs, 0.0, false, spec, bounds);
+            if prunable {
+                any_prunable_a = true;
+                keep_a.push(false);
+            } else {
+                any_kept_a = true;
+                keep_a.push(true);
+                if m.chosen_key.is_finite() && m.chosen_key > 0.0 && m.chosen_key < min_kept_chosen
+                {
+                    min_kept_chosen = m.chosen_key;
+                }
+            }
+            metrics_buf.push(m);
+        }
+
+        if !any_kept_a {
+            bounds.layer_pruned[lid] = true;
+            r0 = r1;
+            continue;
+        }
+
+        if any_prunable_a {
+            if !min_kept_chosen.is_finite() {
+                keep_a.fill(true);
+            } else {
+                order_buf.clear();
+                if order_buf.capacity() < row_len {
+                    order_buf.reserve_exact(row_len);
+                }
+                for (local, m) in metrics_buf.iter().enumerate() {
+                    if !keep_a[local] && m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        order_buf.push((m.chosen_key, local));
+                    }
+                }
+                order_buf.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+                for &(k, local) in &order_buf {
+                    if k * gap_factor >= min_kept_chosen {
+                        keep_a[local] = true;
+                        min_kept_chosen = min_kept_chosen.min(k);
+                    } else {
+                        break;
+                    }
+                }
+            }
+            if let Some(first_i) = row_first_finite {
+                keep_a[first_i] = true;
+            }
+            if let Some(max_i) = row_max_val_idx {
+                keep_a[max_i] = true;
+            }
+            if keep_a.iter().any(|&k| !k) {
+                bounds.layer_pruned[lid] = true;
+            }
+        }
+
+        let mut local = 0usize;
+        while local < row_len {
+            let exit_id = records[r0 + local].exit;
+            survivors.clear();
+            let mut exit_end = local;
+            while exit_end < row_len && records[r0 + exit_end].exit == exit_id {
+                exit_end += 1;
+            }
+            let exit_len = exit_end - local;
+            if survivors.capacity() < exit_len {
+                survivors.reserve_exact(exit_len);
+            }
+            for (idx, &kept) in keep_a.iter().enumerate().take(exit_end).skip(local) {
+                if kept {
+                    survivors.push(idx);
+                }
+            }
+            local = exit_end;
+            if survivors.is_empty() {
+                continue;
+            }
+            if survivors.len() == 1 {
+                records[write] = records[r0 + survivors[0]];
+                write += 1;
+                continue;
+            }
+            let mut max_key = f64::NEG_INFINITY;
+            let mut max_val = -1.0f64;
+            let mut max_val_pos: Option<usize> = None;
+            let mut first_finite_pos: Option<usize> = None;
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                let m = metrics_buf[s_idx];
+                if first_finite_pos.is_none() && m.has_finite_applicable {
+                    first_finite_pos = Some(pos);
+                }
+                if m.has_finite_applicable && m.rec_max_val > max_val {
+                    max_val = m.rec_max_val;
+                    max_val_pos = Some(pos);
+                }
+                if m.rec_max_key.is_finite() && m.rec_max_key > max_key {
+                    max_key = m.rec_max_key;
+                }
+            }
+            if !max_key.is_finite() || max_key <= 0.0 {
+                for &s_idx in &survivors {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+                continue;
+            }
+            let band_floor = max_key * (1.0 - 1e-5);
+            keep_b.clear();
+            if keep_b.capacity() < survivors.len() {
+                keep_b.reserve_exact(survivors.len());
+            }
+            keep_b.resize(survivors.len(), false);
+            let mut min_high_chosen = f64::INFINITY;
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                let m = metrics_buf[s_idx];
+                if m.non_finite || (m.rec_max_key.is_finite() && m.rec_max_key >= band_floor) {
+                    keep_b[pos] = true;
+                    if !m.non_finite && m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        min_high_chosen = min_high_chosen.min(m.chosen_key);
+                    }
+                }
+            }
+            if !min_high_chosen.is_finite() {
+                for &s_idx in &survivors {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+                continue;
+            }
+            order_buf.clear();
+            if order_buf.capacity() < survivors.len() {
+                order_buf.reserve_exact(survivors.len());
+            }
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                if !keep_b[pos] {
+                    let m = metrics_buf[s_idx];
+                    if m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        order_buf.push((m.chosen_key, pos));
+                    }
+                }
+            }
+            order_buf.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            for &(k, pos) in &order_buf {
+                if k * gap_factor >= min_high_chosen {
+                    keep_b[pos] = true;
+                    min_high_chosen = min_high_chosen.min(k);
+                } else {
+                    break;
+                }
+            }
+            if let Some(p) = first_finite_pos {
+                keep_b[p] = true;
+            }
+            if let Some(p) = max_val_pos {
+                keep_b[p] = true;
+            }
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                if keep_b[pos] {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+            }
+        }
+        r0 = r1;
+    }
+    #[cfg(test)]
+    {
+        let scratch_bytes = metrics_buf
+            .capacity()
+            .saturating_mul(std::mem::size_of::<RecordMetrics>())
+            .saturating_add(
+                keep_a
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<bool>()),
+            )
+            .saturating_add(
+                keep_b
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<bool>()),
+            )
+            .saturating_add(
+                order_buf
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<(f64, usize)>()),
+            )
+            .saturating_add(
+                survivors
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<usize>()),
+            );
+        LAST_COMPACT_SCRATCH_BYTES.with(|b| b.set(scratch_bytes));
+    }
+    records.truncate(write);
+}
+
+#[inline]
+fn push_super_record(
+    sink: &mut SuperPeriodSink<'_>,
+    spec: &PruneTileSpec<'_>,
+    bounds: &mut PruneBounds,
+    r: usize,
+    exit: u16,
+    figs: [f64; FIGURES],
+) -> SuperPeriodStatus {
+    if sink.records.len() >= sink.max_records {
+        compact_super_records(
+            sink.records,
+            spec,
+            bounds,
+            Some(sink.pending_uncertain_rows),
+        );
+        // Require at least 25% headroom after compaction to avoid O(N^2)
+        // repeated compaction thrashing on genuinely dense all-tied inputs.
+        if sink.records.len() >= (sink.max_records * 3) / 4 {
+            return SuperPeriodStatus::BudgetExceeded;
+        }
+    }
+    sink.records.push(SuperRecord {
+        row: r as u32,
+        period: sink.period,
+        exit,
+        figs,
+    });
+    SuperPeriodStatus::Ok
+}
+
+#[inline]
+fn push_super_uncertain(sink: &mut SuperPeriodSink<'_>, exit: u16, r: usize) -> SuperPeriodStatus {
+    if sink.uncertain_count >= sink.max_uncertain {
+        return SuperPeriodStatus::BudgetExceeded;
+    }
+    sink.uncertain_exits[exit as usize].push(r as u32);
+    sink.pending_uncertain_rows.insert(r as u32);
+    sink.uncertain_count += 1;
+    SuperPeriodStatus::Ok
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_superposed_row(
+    r: usize,
+    base_wave: &[f64],
+    part_l1_0: f64,
+    exact_base: Option<(Sums, bool)>,
+    w_tot: &[f64],
+    w_tot_largest: f64,
+    tot_scale: f64,
+    period_group_l1: f64,
+    period_v_max: f64,
+    prep: &PeriodPrep,
+    eps_scale: f64,
+    spec: &SuperPeriodSpec<'_>,
+    bounds: &mut PruneBounds,
+    sink: &mut SuperPeriodSink<'_>,
+    shifted: &mut [f64],
+    exit_us: &mut Vec<(f64, u16)>,
+) -> SuperPeriodStatus {
+    let num_exits = spec.exit_target.len();
+    let grouped_base_scale = if spec.grouped {
+        (spec.row_units[r] * period_group_l1).max(part_l1_0)
+    } else {
+        part_l1_0
+    };
+    let pot_err_r = spec.row_g_eps[r] * period_v_max;
+    let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
+    let bi_limit = spec.bi_limits[r];
+    let lid = spec.prune.row_layer[r] as usize;
+    let kind = usize::from(r >= spec.prune.n_sec_in_tile);
+    let ub_rel = 1.0 + PRUNE_UB_REL_MARGIN;
+
+    let u_at = |e: usize| -> f64 {
+        match spec.exit_target[e] {
+            None => 0.0,
+            Some(d) => {
+                let u = spec.u_table[r * spec.num_targets + d];
+                if u == 0.0 { 0.0 } else { u }
+            }
+        }
+    };
+    let peak_scale_at = |u: f64| -> f64 { grouped_base_scale + u.abs() * tot_scale };
+    let cancel_scale_at = |u: f64| -> f64 { part_l1_0 + u.abs() * tot_scale };
+
+    let eval_u = |u: f64, shifted: &mut [f64]| -> ([f64; FIGURES], Sums) {
+        if u == 0.0 {
+            if let Some((s, higher)) = exact_base {
+                let figs = [
+                    s.mean.abs(),
+                    if higher { s.up } else { s.down },
+                    maximum(s.up, s.down),
+                    s.rms,
+                ];
+                return (figs, s);
+            }
+            let z = Sums {
+                mean: 0.0,
+                up: 0.0,
+                down: 0.0,
+                rms: 0.0,
+                top: 0.0,
+                bottom: 0.0,
+            };
+            return ([0.0; FIGURES], z);
+        }
+        for ((dst, &b), &wt) in shifted.iter_mut().zip(base_wave).zip(w_tot) {
+            *dst = b + u * wt;
+        }
+        let s = sums(shifted, &prep.weights, &prep.steps, &prep.thirds);
+        let higher = s.top >= -s.bottom;
+        let figs = [
+            s.mean.abs(),
+            if higher { s.up } else { s.down },
+            maximum(s.up, s.down),
+            s.rms,
+        ];
+        (figs, s)
+    };
+
+    // Emit or flag one exact bit-identical `u` group of exits (`group` holds
+    // `(u, exit)` sorted by `exit` ascending, all with the same `u`).
+    let emit_exact_group = |group: &[(f64, u16)],
+                            figs: [f64; FIGURES],
+                            s: Sums,
+                            peak_scale: f64,
+                            cancel_scale: f64,
+                            bounds: &mut PruneBounds,
+                            sink: &mut SuperPeriodSink<'_>|
+     -> SuperPeriodStatus {
+        let any_super = group
+            .iter()
+            .any(|&(_, e)| spec.exit_target[e as usize].is_some());
+        let g_err = if any_super {
+            SUPER_PRUNE_SCALE_MARGIN * peak_scale + pot_err_r
+        } else if spec.grouped {
+            SUPER_PRUNE_SCALE_MARGIN * peak_scale
+        } else {
+            0.0
+        };
+        let noise_floor = worst::NOISE * bounds.store_max_val[kind];
+        let uni_figs = [figs[0], figs[2], figs[2], figs[3]];
+        let dominated = row_dominated_value_and_key(r, uni_figs, g_err, spec.prune, bounds);
+        let unc_zero = is_superposed_uncertain(
+            figs,
+            s,
+            peak_scale,
+            cancel_scale,
+            0.0,
+            noise_floor,
+            dominated,
+            lims,
+            bi_limit,
+            spec.grouped,
+            false,
+        );
+        let unc_super = if any_super {
+            is_superposed_uncertain(
+                figs,
+                s,
+                peak_scale,
+                cancel_scale,
+                pot_err_r,
+                noise_floor,
+                dominated,
+                lims,
+                bi_limit,
+                spec.grouped,
+                true,
+            )
+        } else {
+            unc_zero
+        };
+        let any_unc = unc_zero || unc_super;
+        // Before peak direction is certified, bound `bi` by `uni` (`figs[2]`)
+        // so a near-tied peak whose opposite direction exceeds a limit cannot
+        // be pruned away before direct refinement.
+        let prune_figs = if any_unc { uni_figs } else { figs };
+        let inactive = !any_unc && figs == [0.0; FIGURES];
+        if row_can_prune_with_margin(r, prune_figs, g_err, inactive, spec.prune, bounds) {
+            bounds.layer_pruned[lid] = true;
+            return SuperPeriodStatus::Ok;
+        }
+        let mut emitted_certified = false;
+        for &(_, e) in group {
+            let is_super = spec.exit_target[e as usize].is_some();
+            let unc = if is_super { unc_super } else { unc_zero };
+            if unc {
+                let st = push_super_uncertain(sink, e, r);
+                if st != SuperPeriodStatus::Ok {
+                    return st;
+                }
+            } else if !emitted_certified {
+                // Within an exact bit-identical `u` group, any later certified
+                // exit produces bit-identical figures and is a no-op in `Worst`.
+                let st = push_super_record(sink, spec.prune, bounds, r, e, figs);
+                if st != SuperPeriodStatus::Ok {
+                    return st;
+                }
+                emitted_certified = true;
+            }
+        }
+        SuperPeriodStatus::Ok
+    };
+
+    let (raw_u_lo, raw_u_hi) = spec.u_bounds[r];
+    let u_lo = if raw_u_lo == 0.0 { 0.0 } else { raw_u_lo };
+    let u_hi = if raw_u_hi == 0.0 { 0.0 } else { raw_u_hi };
+    if u_lo == u_hi {
+        // Every exit has `u == 0.0` (since exit 0 always has `u = 0.0`).
+        let (figs, s) = eval_u(0.0, shifted);
+        let unc0 = is_superposed_uncertain(
+            figs,
+            s,
+            grouped_base_scale,
+            part_l1_0,
+            0.0,
+            worst::NOISE * bounds.store_max_val[kind],
+            false,
+            lims,
+            bi_limit,
+            spec.grouped,
+            false,
+        );
+        tighten_super_bounds(
+            r,
+            figs,
+            s,
+            grouped_base_scale,
+            0.0,
+            unc0,
+            !spec.grouped,
+            spec.prune,
+            bounds,
+        );
+        exit_us.clear();
+        for e in 0..num_exits {
+            exit_us.push((0.0, e as u16));
+        }
+        return emit_exact_group(
+            exit_us,
+            figs,
+            s,
+            peak_scale_at(0.0),
+            cancel_scale_at(0.0),
+            bounds,
+            sink,
+        );
+    }
+
+    // Evaluate the two extreme exits `u_lo` and `u_hi` ONCE and check the exact
+    // convexity upper bound across ALL interior exits `u in [u_lo, u_hi]`.
+    let (figs_lo, s_lo) = eval_u(u_lo, shifted);
+    let pscale_lo = peak_scale_at(u_lo);
+    let cscale_lo = cancel_scale_at(u_lo);
+    let pot_lo = if u_lo != 0.0 { pot_err_r } else { 0.0 };
+    let unc_lo = is_superposed_uncertain(
+        figs_lo,
+        s_lo,
+        pscale_lo,
+        cscale_lo,
+        pot_lo,
+        worst::NOISE * bounds.store_max_val[kind],
+        false,
+        lims,
+        bi_limit,
+        spec.grouped,
+        u_lo != 0.0,
+    );
+    tighten_super_bounds(
+        r,
+        figs_lo,
+        s_lo,
+        pscale_lo,
+        pot_lo,
+        unc_lo,
+        !spec.grouped && u_lo == 0.0,
+        spec.prune,
+        bounds,
+    );
+
+    let (figs_hi, s_hi) = eval_u(u_hi, shifted);
+    let pscale_hi = peak_scale_at(u_hi);
+    let cscale_hi = cancel_scale_at(u_hi);
+    let pot_hi = if u_hi != 0.0 { pot_err_r } else { 0.0 };
+    let unc_hi = is_superposed_uncertain(
+        figs_hi,
+        s_hi,
+        pscale_hi,
+        cscale_hi,
+        pot_hi,
+        worst::NOISE * bounds.store_max_val[kind],
+        false,
+        lims,
+        bi_limit,
+        spec.grouped,
+        u_hi != 0.0,
+    );
+    tighten_super_bounds(
+        r,
+        figs_hi,
+        s_hi,
+        pscale_hi,
+        pot_hi,
+        unc_hi,
+        !spec.grouped && u_hi == 0.0,
+        spec.prune,
+        bounds,
+    );
+
+    let peak_scale_ub = grouped_base_scale + (-u_lo).max(u_hi) * tot_scale;
+    let conv_uni = figs_lo[2].max(figs_hi[2]);
+    let conv_abs = eps_scale * peak_scale_ub + SUPER_PRUNE_SCALE_MARGIN * peak_scale_ub + pot_err_r;
+    let conv_ub = [
+        (figs_lo[0].max(figs_hi[0]) + conv_abs) * ub_rel,
+        (conv_uni + conv_abs) * ub_rel,
+        (conv_uni + conv_abs) * ub_rel,
+        (figs_lo[3].max(figs_hi[3]) + conv_abs) * ub_rel,
+    ];
+    if row_can_prune_with_margin(r, conv_ub, 0.0, false, spec.prune, bounds) {
+        bounds.layer_pruned[lid] = true;
+        return SuperPeriodStatus::Ok;
+    }
+
+    // Row survives Level-2 convexity pruning: sort exits by `(u, e)` and walk
+    // exact / solver-noise clusters.
+    exit_us.clear();
+    for e in 0..num_exits {
+        exit_us.push((u_at(e), e as u16));
+    }
+    exit_us.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let lookup_or_eval = |u: f64, shifted: &mut [f64]| -> ([f64; FIGURES], Sums) {
+        if u.to_bits() == u_lo.to_bits() {
+            (figs_lo, s_lo)
+        } else if u.to_bits() == u_hi.to_bits() {
+            (figs_hi, s_hi)
+        } else {
+            eval_u(u, shifted)
+        }
+    };
+
+    let mut c0 = 0usize;
+    while c0 < exit_us.len() {
+        let u_start = exit_us[c0].0;
+        let band_limit = SUPER_CLUSTER_REL * cancel_scale_at(u_start).max(1e-30);
+        let mut c1 = c0 + 1;
+        while c1 < exit_us.len() && (exit_us[c1].0 - u_start) * w_tot_largest <= band_limit {
+            c1 += 1;
+        }
+        let cluster = &exit_us[c0..c1];
+        let u_span = cluster[cluster.len() - 1].0 - u_start;
+        if u_span == 0.0 {
+            let (figs, s) = lookup_or_eval(u_start, shifted);
+            let psc = peak_scale_at(u_start);
+            let csc = cancel_scale_at(u_start);
+            let pot_u = if u_start != 0.0 { pot_err_r } else { 0.0 };
+            let unc = is_superposed_uncertain(
+                figs,
+                s,
+                psc,
+                csc,
+                pot_u,
+                worst::NOISE * bounds.store_max_val[kind],
+                false,
+                lims,
+                bi_limit,
+                spec.grouped,
+                u_start != 0.0,
+            );
+            tighten_super_bounds(
+                r,
+                figs,
+                s,
+                psc,
+                pot_u,
+                unc,
+                !spec.grouped && u_start == 0.0,
+                spec.prune,
+                bounds,
+            );
+            let st = emit_exact_group(cluster, figs, s, psc, csc, bounds, sink);
+            if st != SuperPeriodStatus::Ok {
+                return st;
+            }
+            c0 = c1;
+            continue;
+        }
+
+        // Tiny solver-noise cluster (`u_span > 0.0`): test conservative
+        // cluster-wide pruning only; if the cluster survives, evaluate each
+        // exact bit-identical `u` sub-group below so `Names` tie-breaking
+        // against prior history never drops a distinct higher exit.
+        let &(u_first, _) = cluster
+            .iter()
+            .min_by_key(|&&(_, e)| e)
+            .expect("non-empty cluster");
+        let (figs, s) = lookup_or_eval(u_first, shifted);
+        let cluster_err = u_span * tot_scale;
+        let cluster_pscale = peak_scale_at(u_first) + cluster_err;
+        let cluster_cscale = cancel_scale_at(u_first) + cluster_err;
+        let unc_cluster = is_superposed_uncertain(
+            figs,
+            s,
+            cluster_pscale,
+            cluster_cscale,
+            pot_err_r,
+            worst::NOISE * bounds.store_max_val[kind],
+            false,
+            lims,
+            bi_limit,
+            spec.grouped,
+            true,
+        );
+        tighten_super_bounds(
+            r,
+            figs,
+            s,
+            cluster_pscale,
+            pot_err_r,
+            unc_cluster,
+            false,
+            spec.prune,
+            bounds,
+        );
+        // Cluster-wide conservative upper bound (using `uni + cluster_err` for
+        // `bi` so even a peak flip inside the band stays bounded).
+        let cluster_ub = [
+            figs[0] + cluster_err,
+            figs[2] + cluster_err,
+            figs[2] + cluster_err,
+            figs[3] + cluster_err,
+        ];
+        if row_can_prune_with_margin(
+            r,
+            cluster_ub,
+            SUPER_PRUNE_SCALE_MARGIN * cluster_pscale + pot_err_r,
+            false,
+            spec.prune,
+            bounds,
+        ) {
+            bounds.layer_pruned[lid] = true;
+            c0 = c1;
+            continue;
+        }
+
+        // Surviving cluster: evaluate exact bit-identical `u` sub-groups.
+        let mut g0 = c0;
+        while g0 < c1 {
+            let u_val = exit_us[g0].0;
+            let mut g1 = g0 + 1;
+            while g1 < c1 && exit_us[g1].0.to_bits() == u_val.to_bits() {
+                g1 += 1;
+            }
+            let (g_figs, g_s) = lookup_or_eval(u_val, shifted);
+            let psc = peak_scale_at(u_val);
+            let csc = cancel_scale_at(u_val);
+            let pot_u = if u_val != 0.0 { pot_err_r } else { 0.0 };
+            let unc = is_superposed_uncertain(
+                g_figs,
+                g_s,
+                psc,
+                csc,
+                pot_u,
+                worst::NOISE * bounds.store_max_val[kind],
+                false,
+                lims,
+                bi_limit,
+                spec.grouped,
+                u_val != 0.0,
+            );
+            tighten_super_bounds(
+                r,
+                g_figs,
+                g_s,
+                psc,
+                pot_u,
+                unc,
+                !spec.grouped && u_val == 0.0,
+                spec.prune,
+                bounds,
+            );
+            let st = emit_exact_group(&exit_us[g0..g1], g_figs, g_s, psc, csc, bounds, sink);
+            if st != SuperPeriodStatus::Ok {
+                return st;
+            }
+            g0 = g1;
+        }
+        c0 = c1;
+    }
+    SuperPeriodStatus::Ok
 }
 
 /// Precomputed exact-row deduplication and compact CSR sparse storage for a
@@ -1275,6 +2465,11 @@ impl<'a> PreparedResponse<'a> {
             {
                 return false;
             }
+            let row_floor = bounds.row_best_key.get(global_r).copied().unwrap_or(0.0);
+            if !row_floor.is_finite() {
+                return false;
+            }
+            let over_thresh = keep_ratio * row_floor.max(1.0);
             let m_thresh = keep_ratio * m_val;
             let l_thresh = keep_ratio * l_key;
             for f in 0..FIGURES {
@@ -1290,7 +2485,7 @@ impl<'a> PreparedResponse<'a> {
                     return false;
                 }
                 let ub_k = if lim > 0.0 { ub_v / lim } else { ub_v };
-                if !ub_k.is_finite() || (lim > 0.0 && ub_k >= keep_ratio) || ub_k >= l_thresh {
+                if !ub_k.is_finite() || (lim > 0.0 && ub_k >= over_thresh) || ub_k >= l_thresh {
                     return false;
                 }
             }
@@ -1376,6 +2571,525 @@ impl<'a> PreparedResponse<'a> {
             rows: out_row_ids,
             values: out_values,
         }
+    }
+
+    /// Evaluates one switching period across a contiguous run of `E`
+    /// single-node exits via linear superposition `I^(e)_r(t) = I^(0)_r(t) +
+    /// u^(e)_r * w_tot(t)`, applying:
+    ///
+    /// 1. Level-1 `O(nnz)` base bounds (once across all `E` exits) combined in
+    ///    `O(1)` per row with `[u_min[r], u_max[r]] * sums(w_tot)` and per-layer
+    ///    seeding;
+    /// 2. Level-2 single integration of `I^(0)_r(t)` per surviving unique row
+    ///    followed by convexity pruning over `[u_min, u_max]` across all
+    ///    interior exits; and
+    /// 3. Distinct/noise-clustered `u` evaluation on remaining winners with
+    ///    peak-direction, limit-boundary, and cancellation certification
+    ///    (marking uncertified `(exit, row)` pairs for direct `Solved::of`
+    ///    fallback).
+    ///
+    /// Enforces hard caps on emitted records and uncertified entries so peak
+    /// memory never exceeds the caller's budget.
+    pub(crate) fn eval_superposed_period(
+        &self,
+        period: Period<'_>,
+        spec: &SuperPeriodSpec<'_>,
+        bounds: &mut PruneBounds,
+        sink: &mut SuperPeriodSink<'_>,
+    ) -> SuperPeriodStatus {
+        let (rows, regions) = (self.response.rows, self.response.columns);
+        let num_exits = spec.exit_target.len();
+        if rows == 0 || num_exits == 0 {
+            return SuperPeriodStatus::Ok;
+        }
+        let prep = PeriodPrep::of(&period, regions, self.all_finite);
+        if !self.all_finite || !prep.well_formed {
+            return SuperPeriodStatus::FallbackAll;
+        }
+        let times = prep.times;
+        let w_row = |region: usize| &period.w.values[region * times..(region + 1) * times];
+
+        // Quiet period: every waveform is identically zero on every exit.
+        if prep.largest == 0.0 {
+            for r in 0..rows {
+                bounds.layer_pruned[spec.prune.row_layer[r] as usize] = true;
+            }
+            return SuperPeriodStatus::Ok;
+        }
+
+        // Form total component current waveform `w_tot(t) = sum_c S_c * w_c(t)`
+        // and its `Sums` ONCE across all `E` exits.
+        let mut w_tot = vec![0.0f64; times];
+        let mut tot_part_l1 = 0.0f64;
+        for c in 0..regions {
+            let s = spec.col_total_shares[c];
+            if s == 0.0 || prep.largest_of[c] == 0.0 {
+                continue;
+            }
+            tot_part_l1 += s.abs() * prep.largest_of[c];
+            let w_c = w_row(c);
+            for (dst, &val) in w_tot.iter_mut().zip(w_c) {
+                *dst += s * val;
+            }
+        }
+        let mut w_tot_largest = 0.0f64;
+        for &v in &w_tot {
+            if !v.is_finite() {
+                return SuperPeriodStatus::FallbackAll;
+            }
+            w_tot_largest = w_tot_largest.max(v.abs());
+        }
+        if !tot_part_l1.is_finite() || !w_tot_largest.is_finite() {
+            return SuperPeriodStatus::FallbackAll;
+        }
+        let tot_sums = if w_tot_largest > 0.0 {
+            let s = sums(&w_tot, &prep.weights, &prep.steps, &prep.thirds);
+            if !s.mean.is_finite()
+                || !s.up.is_finite()
+                || !s.down.is_finite()
+                || !s.rms.is_finite()
+                || !s.top.is_finite()
+                || !s.bottom.is_finite()
+            {
+                return SuperPeriodStatus::FallbackAll;
+            }
+            s
+        } else {
+            Sums {
+                mean: 0.0,
+                up: 0.0,
+                down: 0.0,
+                rms: 0.0,
+                top: 0.0,
+                bottom: 0.0,
+            }
+        };
+        let tot_scale = tot_part_l1.max(w_tot_largest);
+        let period_group_l1: f64 = (0..regions)
+            .map(|c| (spec.col_group_sizes[c] as f64) * prep.largest_of[c])
+            .sum();
+        let period_v_max: f64 = (0..regions)
+            .map(|c| spec.col_v_bound[c] * prep.largest_of[c])
+            .sum();
+        if !period_group_l1.is_finite() || !period_v_max.is_finite() {
+            return SuperPeriodStatus::FallbackAll;
+        }
+
+        // Compute per-region `Sums` ONCE for all active regions in this period.
+        let mut reg_sums: Vec<Option<Sums>> = vec![None; regions];
+        for (region, slot) in reg_sums.iter_mut().enumerate() {
+            if prep.largest_of[region] != 0.0 {
+                *slot = Some(sums(
+                    w_row(region),
+                    &prep.weights,
+                    &prep.steps,
+                    &prep.thirds,
+                ));
+            }
+        }
+
+        // Pass A1: compute base exit-0 upper bounds ONCE per unique row in O(nnz).
+        let unique_len = self.unique_rows.len();
+        let mut base_ubs: Vec<BaseRowUb> = Vec::with_capacity(unique_len);
+        for u in 0..unique_len {
+            let s0 = self.sparse_offsets[u];
+            let s1 = self.sparse_offsets[u + 1];
+            let mut signed_mean = 0.0f64;
+            let mut ub_up = 0.0f64;
+            let mut ub_down = 0.0f64;
+            let mut ub_rms = 0.0f64;
+            let mut part_l1 = 0.0f64;
+            let mut any_active = false;
+            for pos in s0..s1 {
+                let reg = self.sparse_regions[pos] as usize;
+                let Some(rs) = reg_sums[reg] else {
+                    continue;
+                };
+                any_active = true;
+                let c = self.sparse_coeffs[pos];
+                let ca = c.abs();
+                signed_mean += c * rs.mean;
+                if c > 0.0 {
+                    ub_up += c * rs.up;
+                    ub_down += c * rs.down;
+                } else {
+                    ub_up += ca * rs.down;
+                    ub_down += ca * rs.up;
+                }
+                ub_rms += ca * rs.rms;
+                part_l1 += ca * prep.largest_of[reg];
+            }
+            base_ubs.push(BaseRowUb {
+                signed_mean,
+                ub_up,
+                ub_down,
+                ub_rms,
+                part_l1,
+                terms: self.unique_terms[u] as f64,
+                any_active,
+            });
+        }
+
+        // Pass A2: combine each row's base UB with `[u_lo, u_hi] * tot_sums`
+        // in O(1) and select up to one seed row per layer + per store kind.
+        let eps_scale = ((regions + times + 16) as f64 * (16.0 * f64::EPSILON)).max(1e-11);
+        let ub_rel = 1.0 + PRUNE_UB_REL_MARGIN;
+        let num_layers = bounds.layer_best_key.len();
+        let mut row_ub = vec![[0.0f64; FIGURES]; rows];
+        let mut row_scale_ub = vec![0.0f64; rows];
+        let mut row_inactive = vec![true; rows];
+        let mut row_unique = vec![u32::MAX; rows];
+        let mut seed_layer_row = vec![u32::MAX; num_layers];
+        let mut seed_layer_key: Vec<f64> = bounds.layer_best_key.clone();
+        let mut seed_val_row = [u32::MAX; 2];
+        let mut seed_val = bounds.store_max_val;
+
+        let mut compute_row_env = |r: usize, base: BaseRowUb, unique_id: u32| {
+            row_unique[r] = unique_id;
+            let (u_lo, u_hi) = spec.u_bounds[r];
+            let u_abs_max = (-u_lo).max(u_hi);
+            let tot_active = w_tot_largest > 0.0 && u_abs_max > 0.0;
+            let active = base.any_active || tot_active;
+            row_inactive[r] = !active;
+            let base_scale = if spec.grouped {
+                (spec.row_units[r] * period_group_l1).max(base.part_l1)
+            } else {
+                base.part_l1
+            };
+            let pot_err_r = spec.row_g_eps[r] * period_v_max;
+            let super_scale_ub = base_scale + u_abs_max * tot_scale;
+            row_scale_ub[r] = SUPER_PRUNE_SCALE_MARGIN * super_scale_ub + pot_err_r;
+            if !active {
+                row_ub[r] = [0.0; FIGURES];
+                return;
+            }
+            let mean_max = (base.signed_mean + u_lo * tot_sums.mean)
+                .abs()
+                .max((base.signed_mean + u_hi * tot_sums.mean).abs());
+            let ub_up = base.ub_up + (u_hi * tot_sums.up).max((-u_lo) * tot_sums.down);
+            let ub_down = base.ub_down + (u_hi * tot_sums.down).max((-u_lo) * tot_sums.up);
+            let ub_uni = ub_up.max(ub_down);
+            let total_l1 = base.part_l1 + u_abs_max * tot_part_l1;
+            let abs_err = eps_scale * total_l1
+                + (base.terms + 1.0) * 1e-300
+                + SUPER_PRUNE_SCALE_MARGIN * super_scale_ub
+                + pot_err_r;
+            let ub = [
+                (mean_max + abs_err) * ub_rel,
+                (ub_uni + abs_err) * ub_rel,
+                (ub_uni + abs_err) * ub_rel,
+                (base.ub_rms + u_abs_max * tot_sums.rms + abs_err) * ub_rel,
+            ];
+            row_ub[r] = ub;
+            if !ub.iter().all(|v| v.is_finite()) {
+                return;
+            }
+            let lid = spec.prune.row_layer[r] as usize;
+            let kind = usize::from(r >= spec.prune.n_sec_in_tile);
+            let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
+            let mut rmax_k = 0.0f64;
+            let mut rmax_v = 0.0f64;
+            for f in 0..FIGURES {
+                let lim = lims[f];
+                if !lim.is_finite() || lim < 0.0 {
+                    continue;
+                }
+                let v = ub[f];
+                if v > rmax_v {
+                    rmax_v = v;
+                }
+                let k = if lim > 0.0 { v / lim } else { v };
+                if k.is_finite() && k > rmax_k {
+                    rmax_k = k;
+                }
+            }
+            if seed_layer_key[lid].is_finite() && rmax_k > seed_layer_key[lid] {
+                seed_layer_key[lid] = rmax_k;
+                seed_layer_row[lid] = r as u32;
+            }
+            if seed_val[kind].is_finite() && rmax_v > seed_val[kind] {
+                seed_val[kind] = rmax_v;
+                seed_val_row[kind] = r as u32;
+            }
+        };
+
+        let zero_base = BaseRowUb {
+            signed_mean: 0.0,
+            ub_up: 0.0,
+            ub_down: 0.0,
+            ub_rms: 0.0,
+            part_l1: 0.0,
+            terms: 0.0,
+            any_active: false,
+        };
+        for &r in &self.zero_rows {
+            compute_row_env(r as usize, zero_base, u32::MAX);
+        }
+        for (u, &base) in base_ubs.iter().enumerate() {
+            let g0 = self.group_offsets[u];
+            let g1 = self.group_offsets[u + 1];
+            for &r in &self.group_rows[g0..g1] {
+                compute_row_env(r as usize, base, u as u32);
+            }
+        }
+
+        let mut evaluated_row = vec![false; rows];
+        let mut seed_rows: Vec<usize> = Vec::new();
+        for &r in seed_layer_row.iter().chain(&seed_val_row) {
+            if r != u32::MAX && !evaluated_row[r as usize] {
+                evaluated_row[r as usize] = true;
+                seed_rows.push(r as usize);
+            }
+        }
+
+        let mut currents = vec![vec![0.0f64; times]; LANES];
+        let mut active: Vec<(usize, [f64; LANES])> = Vec::new();
+        let mut shifted = vec![0.0f64; times];
+        let mut exit_us: Vec<(f64, u16)> = Vec::with_capacity(num_exits);
+        let zero_wave = vec![0.0f64; times];
+
+        let mut eval_row_batch = |target_rows: &[usize],
+                                  bounds: &mut PruneBounds,
+                                  sink: &mut SuperPeriodSink<'_>|
+         -> SuperPeriodStatus {
+            if target_rows.is_empty() {
+                return SuperPeriodStatus::Ok;
+            }
+            // Split target rows into zero-base rows and nonzero-base rows
+            // grouped by unique_id so each unique row's `I^(0)` is computed ONCE.
+            let mut zero_targets: Vec<usize> = Vec::new();
+            let mut unique_pairs: Vec<(u32, usize)> = Vec::new();
+            for &r in target_rows {
+                let u = row_unique[r];
+                if u == u32::MAX {
+                    zero_targets.push(r);
+                } else {
+                    unique_pairs.push((u, r));
+                }
+            }
+            for r in zero_targets {
+                let status = eval_superposed_row(
+                    r,
+                    &zero_wave,
+                    0.0,
+                    None,
+                    &w_tot,
+                    w_tot_largest,
+                    tot_scale,
+                    period_group_l1,
+                    period_v_max,
+                    &prep,
+                    eps_scale,
+                    spec,
+                    bounds,
+                    sink,
+                    &mut shifted,
+                    &mut exit_us,
+                );
+                if status != SuperPeriodStatus::Ok {
+                    return status;
+                }
+            }
+            if unique_pairs.is_empty() {
+                return SuperPeriodStatus::Ok;
+            }
+            unique_pairs.sort_unstable();
+            let mut unique_ids: Vec<u32> = Vec::new();
+            let mut pair_ranges: Vec<(usize, usize)> = Vec::new();
+            let mut idx = 0usize;
+            while idx < unique_pairs.len() {
+                let u = unique_pairs[idx].0;
+                let start = idx;
+                while idx < unique_pairs.len() && unique_pairs[idx].0 == u {
+                    idx += 1;
+                }
+                unique_ids.push(u);
+                pair_ranges.push((start, idx));
+            }
+            // Map unique_id -> index in `pair_ranges` via binary search on sorted `unique_ids`.
+            let row_of = |r: usize| &self.response.values[r * regions..(r + 1) * regions];
+            let per_row = regions
+                .saturating_mul(std::mem::size_of::<[f64; LANES]>() + std::mem::size_of::<u32>())
+                .max(1);
+            let chunk_rows = (PACKED_TILE_CHUNK_BYTES / per_row)
+                .clamp(LANES, 1024)
+                .div_ceil(LANES)
+                .saturating_mul(LANES);
+            for chunk in unique_ids.chunks(chunk_rows) {
+                let tiles = self.pack_tiles(chunk);
+                let len = tiles.order.len();
+                for (tile_idx, first) in (0..len).step_by(LANES).enumerate() {
+                    let lanes = LANES.min(len - first);
+                    let t0 = tiles.tile_ranges[tile_idx];
+                    let t1 = tiles.tile_ranges[tile_idx + 1];
+                    active.clear();
+                    for pos in t0..t1 {
+                        let region = tiles.tile_regions[pos] as usize;
+                        if prep.largest_of[region] != 0.0 {
+                            active.push((region, tiles.tile_coeffs[pos]));
+                        }
+                    }
+                    if active.is_empty() {
+                        for lane in 0..lanes {
+                            let u = tiles.order[first + lane];
+                            let pos_u = unique_ids.binary_search(&u).expect("unique id present");
+                            let (p0, p1) = pair_ranges[pos_u];
+                            for &(_, r) in &unique_pairs[p0..p1] {
+                                let status = eval_superposed_row(
+                                    r,
+                                    &zero_wave,
+                                    0.0,
+                                    None,
+                                    &w_tot,
+                                    w_tot_largest,
+                                    tot_scale,
+                                    period_group_l1,
+                                    period_v_max,
+                                    &prep,
+                                    eps_scale,
+                                    spec,
+                                    bounds,
+                                    sink,
+                                    &mut shifted,
+                                    &mut exit_us,
+                                );
+                                if status != SuperPeriodStatus::Ok {
+                                    return status;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    tile_packed(&mut currents, lanes, &active, period.w.values, times);
+                    for (lane, current) in currents.iter_mut().take(lanes).enumerate() {
+                        let u = tiles.order[first + lane];
+                        let u_idx = u as usize;
+                        let part = row_of(self.unique_rows[u_idx] as usize);
+                        let terms = self.unique_terms[u_idx] as usize;
+                        let abs_sum = self.unique_abs_sum[u_idx];
+                        let part_l1: f64 = active
+                            .iter()
+                            .map(|&(region, c)| {
+                                let coeff = c[lane];
+                                if coeff != 0.0 {
+                                    coeff.abs() * prep.largest_of[region]
+                                } else {
+                                    0.0
+                                }
+                            })
+                            .sum();
+                        let mut local_seen = Seen::default();
+                        let summed = accurate_with_l1(
+                            part,
+                            regions,
+                            terms,
+                            part_l1,
+                            &w_row,
+                            current,
+                            &mut local_seen,
+                        );
+                        // Precompute exact exit-0 figures once for this unique
+                        // base waveform so `u == 0.0` (exit 0 or identical node)
+                        // matches `over_period_pruned` bit-for-bit when ungrouped.
+                        let base_sums = sums(current, &prep.weights, &prep.steps, &prep.thirds);
+                        let exact_base = if !spec.grouped {
+                            let higher = if summed {
+                                rounded_higher(part, &w_row, current, &mut local_seen)
+                            } else {
+                                higher_with_terms(
+                                    part,
+                                    regions,
+                                    terms,
+                                    abs_sum,
+                                    &w_row,
+                                    current,
+                                    (base_sums.top, base_sums.bottom),
+                                    prep.largest,
+                                    &mut local_seen,
+                                )
+                            };
+                            Some((base_sums, higher))
+                        } else {
+                            Some((base_sums, base_sums.top >= -base_sums.bottom))
+                        };
+                        let pos_u = unique_ids.binary_search(&u).expect("unique id present");
+                        let (p0, p1) = pair_ranges[pos_u];
+                        for &(_, r) in &unique_pairs[p0..p1] {
+                            let status = eval_superposed_row(
+                                r,
+                                current,
+                                part_l1,
+                                exact_base,
+                                &w_tot,
+                                w_tot_largest,
+                                tot_scale,
+                                period_group_l1,
+                                period_v_max,
+                                &prep,
+                                eps_scale,
+                                spec,
+                                bounds,
+                                sink,
+                                &mut shifted,
+                                &mut exit_us,
+                            );
+                            if status != SuperPeriodStatus::Ok {
+                                return status;
+                            }
+                        }
+                    }
+                }
+            }
+            SuperPeriodStatus::Ok
+        };
+
+        // Evaluate seed rows first to tighten `bounds` before Level-1 filtering.
+        let seed_status = eval_row_batch(&seed_rows, bounds, sink);
+        if seed_status != SuperPeriodStatus::Ok {
+            return seed_status;
+        }
+
+        // Pass B: Level-1 pruning across all `E` exits simultaneously.
+        let mut surviving_rows: Vec<usize> = Vec::new();
+        for r in 0..rows {
+            if evaluated_row[r] {
+                continue;
+            }
+            let inactive_safe = row_inactive[r] && {
+                let g_err = row_scale_ub[r];
+                if g_err == 0.0 {
+                    true
+                } else {
+                    let kind = usize::from(r >= spec.prune.n_sec_in_tile);
+                    let m_val = bounds.store_max_val[kind];
+                    let below_noise =
+                        m_val.is_finite() && m_val > 0.0 && g_err < 0.1 * worst::NOISE * m_val;
+                    let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
+                    let safe_lims = lims.iter().all(|&lim| {
+                        lim.is_nan()
+                            || lim < 0.0
+                            || (lim.is_finite() && (lim == 0.0 || g_err < SUPER_CANCEL_REL * lim))
+                    });
+                    g_err.is_finite() && below_noise && safe_lims
+                }
+            };
+            if inactive_safe
+                || row_can_prune_with_margin(
+                    r,
+                    row_ub[r],
+                    row_scale_ub[r],
+                    row_inactive[r],
+                    spec.prune,
+                    bounds,
+                )
+            {
+                bounds.layer_pruned[spec.prune.row_layer[r] as usize] = true;
+            } else {
+                surviving_rows.push(r);
+            }
+        }
+
+        eval_row_batch(&surviving_rows, bounds, sink)
     }
 
     /// Integrates one period using this prepared response.

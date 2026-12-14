@@ -50,9 +50,12 @@ use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
+#[cfg(test)]
+use crate::figures::last_compact_scratch_bytes;
 use crate::figures::{
     FIGURES, PeakCert, Period, PreparedResponse, PruneBounds, PruneTileSpec, PrunedPeriod,
-    period_carried, period_carried_indexed, period_carried_weighted,
+    SUPER_PRUNE_SCALE_MARGIN, SuperPeriodSink, SuperPeriodSpec, SuperPeriodStatus, SuperRecord,
+    compact_super_records, period_carried, period_carried_indexed, period_carried_weighted,
 };
 use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
@@ -1124,6 +1127,41 @@ impl Store {
             values,
             limits,
             first,
+        )
+    }
+
+    /// Single-row variable-width equivalent of [`Store::record_range`] against
+    /// a scalar limit (used by DC single-node exit superposition).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn record_row_uniform_limit(
+        &mut self,
+        row: usize,
+        values: &[f64],
+        limit: f64,
+        first: i64,
+        current_buf: &mut Vec<f64>,
+        limit_buf: &mut Vec<f64>,
+    ) -> Result<(), Raised> {
+        if row >= self.key.len() {
+            return Err(Raised::Index(format!(
+                "index {row} is out of bounds for axis 0 with size {}",
+                self.key.len()
+            )));
+        }
+        worst::record_row_uniform_limit(
+            RowKept {
+                key: &mut self.key[row],
+                value: &mut self.value[row],
+                limit: &mut self.limit[row],
+                by: &mut self.by[row],
+            },
+            &mut self.names,
+            row,
+            values,
+            limit,
+            first,
+            current_buf,
+            limit_buf,
         )
     }
 }
@@ -2569,6 +2607,8 @@ struct SwitchingBasis {
     /// Index into `comp.here` of each representative in `rep_regions`, used
     /// when a custom [`Derive`] does not opt into representative-only reads.
     rep_indices: Vec<usize>,
+    /// Number of original component regions collapsed into each basis column.
+    group_sizes: Vec<usize>,
     basis_shares: Vec<Vec<(usize, f64)>>,
 }
 
@@ -2653,23 +2693,26 @@ fn build_switching_basis(
     }
     let mut rep_regions = Vec::with_capacity(comp.here.len());
     let mut rep_indices = Vec::with_capacity(comp.here.len());
+    let mut group_sizes = Vec::with_capacity(comp.here.len());
     let mut basis_shares = Vec::with_capacity(comp.here.len());
     for (idx, &k) in comp.here.iter().enumerate() {
         let region = feeds.regions[k];
         match groups
             .group_of(region)
-            .and_then(|gid| combined_by_group.get_mut(&gid))
+            .and_then(|gid| combined_by_group.get_mut(&gid).map(|slot| (gid, slot)))
         {
-            Some(slot) => {
+            Some((gid, slot)) => {
                 if let Some(combined) = slot.take() {
                     rep_regions.push(region);
                     rep_indices.push(idx);
+                    group_sizes.push(members_by_group[&gid].len());
                     basis_shares.push(combined);
                 }
             }
             None => {
                 rep_regions.push(region);
                 rep_indices.push(idx);
+                group_sizes.push(1);
                 basis_shares.push(component_share_col(feeds, &comp.member, k));
             }
         }
@@ -2677,6 +2720,7 @@ fn build_switching_basis(
     Some(SwitchingBasis {
         rep_regions,
         rep_indices,
+        group_sizes,
         basis_shares,
     })
 }
@@ -2728,7 +2772,33 @@ fn fill_response_rows<'a>(
     regions_count: usize,
     tile_buf: &mut [f64],
 ) -> Result<(), Refused> {
+    fill_response_rows_with_v_max(
+        run,
+        solved,
+        dedup,
+        col_entries,
+        out_rows,
+        global_row_at,
+        regions_count,
+        tile_buf,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fill_response_rows_with_v_max<'a>(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    dedup: &Deduplicated,
+    col_entries: impl Fn(usize) -> &'a [(usize, f64)],
+    out_rows: usize,
+    global_row_at: impl Fn(usize) -> usize,
+    regions_count: usize,
+    tile_buf: &mut [f64],
+    mut col_v_max: Option<&mut [f64]>,
+) -> Result<(), Refused> {
     let n_sec = run.network.sections.len();
+    let n_unk = solved.size();
     solved.solve_chunks_sparse(
         dedup,
         &run.feeds.nodes,
@@ -2737,6 +2807,23 @@ fn fill_response_rows<'a>(
         |k_range, pot_chunk| -> Result<(), Refused> {
             for (local, k) in k_range.enumerate() {
                 let cols = &dedup.cols_of_kept[k];
+                if let Some(v_max) = col_v_max.as_deref_mut() {
+                    let col_slice = &pot_chunk[local * n_unk..(local + 1) * n_unk];
+                    let mut m = 0.0f64;
+                    for &v in col_slice {
+                        let a = v.abs();
+                        if !a.is_finite() {
+                            m = f64::INFINITY;
+                            break;
+                        }
+                        if a > m {
+                            m = a;
+                        }
+                    }
+                    for &c in cols {
+                        v_max[c] = m;
+                    }
+                }
                 for out_row in 0..out_rows {
                     let global_row = global_row_at(out_row);
                     let val = if global_row < n_sec {
@@ -3528,6 +3615,1852 @@ fn measure_exit_switching(
     Ok(())
 }
 
+/// Maximum number of single-node exits combined in one superposition sub-run
+/// so the unit-shift table width (`<= MAX_SUPERPOSITION_EXITS - 1`) stays
+/// bounded and never collapses response tile height on huge pin arrays.
+const MAX_SUPERPOSITION_EXITS: usize = 512;
+
+/// Memory reserved out of `RESPONSE_BUDGET_BYTES` for buffered surviving
+/// superposition records and uncertified row indices (both switching and DC
+/// paths reserve this headroom so `Vec` capacity doubling stays strictly within
+/// budget).
+const SUPER_RECORDS_BUDGET_BYTES: usize = 32 * 1024 * 1024;
+/// Power-of-two record cap (`262_144 × 48 B = 12 MiB` exact max `Vec` capacity,
+/// never doubling past `12 MiB`).
+const SUPER_MAX_RECORDS: usize = 1 << 18;
+const SUPER_MAX_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<(u32, u32)>();
+const SUPER_MAX_DC_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<usize>();
+
+/// Conductance scale, conditioning, and RHS-potential bounds for single-node
+/// exit superposition so grounding ANY single node in the connected component
+/// cannot round an LU Schur-complement pivot to zero or overflow/underflow
+/// potentials on any exit's solve.
+const SUPER_MIN_CONDUCTANCE: f64 = 1e-100;
+const SUPER_MAX_CONDUCTANCE: f64 = 1e100;
+const SUPER_MAX_DIAG_RATIO: f64 = 1e8;
+const SUPER_MAX_PIVOT_RATIO: f64 = 1e12;
+const SUPER_MAX_POTENTIAL_BOUND: f64 = 1e150;
+
+#[cfg(test)]
+thread_local! {
+    /// `(completed_tiles, fallback_tiles)` observed inside
+    /// `measure_single_node_exit_run` so parity tests can verify superposition
+    /// actually completed without silently falling back to direct per-exit solves.
+    static SUPER_TILE_STATS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Pre-checked inputs enabling single-node exit superposition on a contiguous
+/// run of `>= 2` single-node exits.
+struct SuperEligibility {
+    i_tot_dc: Vec<f64>,
+    dc_l1: Vec<f64>,
+    col_total_shares: Vec<f64>,
+    col_share_l1: Vec<f64>,
+}
+
+/// Checks whether a contiguous run of single-node exits (`exits_slice.len() >= 2`,
+/// each with `nodes.len() == 1`) is eligible for single-node superposition
+/// without altering solver/RHS validation errors.
+#[allow(clippy::too_many_arguments)]
+fn can_superpose_exit_run(
+    network: &Network,
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    conductances: &[f64],
+    into: &[Vec<f64>],
+    basis: Option<&SwitchingBasis>,
+    enable_pruning: bool,
+    component_len: usize,
+    exits_slice: &[Exit],
+) -> Option<SuperEligibility> {
+    let total_rows = network.sections.len() + network.cuts.len();
+    if !enable_pruning || exits_slice.len() < 2 || component_len < 2 || total_rows == 0 {
+        return None;
+    }
+    if comp.active.len() > u32::MAX as usize {
+        return None;
+    }
+    // Every edge conductance on this component must be strictly positive, well
+    // scaled, and well conditioned so grounding ANY single node `g_e` in the
+    // connected component cannot round a Schur-complement pivot to zero or
+    // overflow/underflow in IEEE 754 `f64` (preserving exact solver error
+    // equivalence with per-exit `Solved::of(g_e)`).
+    let mut node_diag = Vec::new();
+    if node_diag.try_reserve_exact(network.nodes).is_err() {
+        return None;
+    }
+    node_diag.resize(network.nodes, 0.0f64);
+    let mut g_min = f64::INFINITY;
+    let mut has_edge = false;
+    for ((&a, &b), &g) in network.a.iter().zip(&network.b).zip(conductances) {
+        let Ok(a_idx) = usize::try_from(a) else {
+            return None;
+        };
+        let Ok(b_idx) = usize::try_from(b) else {
+            return None;
+        };
+        if a_idx >= network.nodes || b_idx >= network.nodes {
+            return None;
+        }
+        if !comp.member[a_idx] {
+            continue;
+        }
+        if !g.is_finite() || !(SUPER_MIN_CONDUCTANCE..=SUPER_MAX_CONDUCTANCE).contains(&g) {
+            return None;
+        }
+        if a_idx == b_idx {
+            continue;
+        }
+        has_edge = true;
+        g_min = g_min.min(g);
+        node_diag[a_idx] += g;
+        node_diag[b_idx] += g;
+    }
+    if !has_edge {
+        return None;
+    }
+    let max_diag = node_diag.iter().copied().fold(0.0f64, f64::max);
+    drop(node_diag);
+    // By Kron reduction (star-mesh elimination) on a connected positive-
+    // conductance Laplacian grounded at any single node, every LU pivot is at
+    // least the effective conductance to ground `>= g_min / (component_len - 1)`
+    // while every subtracted diagonal starts at `<= max_diag`. Bounding both
+    // `max_diag / g_min <= 1e8` and `(max_diag / g_min) * (component_len - 1)
+    // <= 1e12` (more than 4,500× below `1 / f64::EPSILON`) ensures no single-
+    // node grounding can suffer absorption-induced singularity.
+    if !max_diag.is_finite() || max_diag > SUPER_MAX_CONDUCTANCE {
+        return None;
+    }
+    let diag_ratio = max_diag / g_min;
+    let pivot_ratio = diag_ratio * ((component_len - 1) as f64);
+    if !diag_ratio.is_finite()
+        || diag_ratio > SUPER_MAX_DIAG_RATIO
+        || !pivot_ratio.is_finite()
+        || pivot_ratio > SUPER_MAX_PIVOT_RATIO
+    {
+        return None;
+    }
+    // Upper bound on effective resistance between any two nodes in the
+    // connected component: `R_eff(u, g_e) <= (component_len - 1) / g_min`, so
+    // `max_u |v_u| <= max_r_eff * ||b||_1` for every single-node grounding.
+    // Requiring `max_r_eff * ||b||_1 <= SUPER_MAX_POTENTIAL_BOUND` (1e150)
+    // guarantees no exit's direct solve can overflow `f64::MAX` while `L_0`
+    // stays finite.
+    let max_r_eff = ((component_len - 1) as f64) / g_min;
+    if !max_r_eff.is_finite() || max_r_eff > SUPER_MAX_POTENTIAL_BOUND {
+        return None;
+    }
+    // Every DC entry and component sum on `comp.ons` must be finite and within
+    // the potential overflow guard so a non-finite value or huge injection
+    // sitting on `g_0` cannot skip a later exit's RHS/solve error.
+    let mut i_tot_dc = Vec::with_capacity(comp.dc_here.len());
+    let mut dc_l1 = Vec::with_capacity(comp.dc_here.len());
+    for &j in &comp.dc_here {
+        let mut tot = 0.0f64;
+        let mut l1 = 0.0f64;
+        for &n in &comp.ons {
+            let v = into[n][j];
+            if !v.is_finite() {
+                return None;
+            }
+            tot += v;
+            l1 += v.abs();
+        }
+        let dc_pot_ub = l1 * max_r_eff;
+        if !tot.is_finite()
+            || !l1.is_finite()
+            || l1 > SUPER_MAX_CONDUCTANCE
+            || !dc_pot_ub.is_finite()
+            || dc_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+        {
+            return None;
+        }
+        i_tot_dc.push(tot);
+        dc_l1.push(l1);
+    }
+    // Every switching share and column total on `comp.here` / `basis` must be
+    // finite and within the potential overflow guard so no exit's RHS or solve
+    // error can differ from `g_0`.
+    let mut ungrouped_l1 = Vec::with_capacity(comp.here.len());
+    for &k in &comp.here {
+        let mut col_l1 = 0.0f64;
+        for &(n, s) in &feeds.region_shares[k] {
+            if comp.member[feeds.nodes[n] as usize] {
+                if !s.is_finite() {
+                    return None;
+                }
+                col_l1 += s.abs();
+            }
+        }
+        let sh = *comp.share.get(&k)?;
+        let sw_pot_ub = col_l1 * max_r_eff;
+        if !sh.is_finite()
+            || !col_l1.is_finite()
+            || col_l1 > SUPER_MAX_CONDUCTANCE
+            || !sw_pot_ub.is_finite()
+            || sw_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+        {
+            return None;
+        }
+        ungrouped_l1.push(col_l1);
+    }
+    let (col_total_shares, col_share_l1) = if let Some(b) = basis {
+        let mut totals = Vec::with_capacity(b.basis_shares.len());
+        let mut l1s = Vec::with_capacity(b.basis_shares.len());
+        for col in &b.basis_shares {
+            let mut sum_s = 0.0f64;
+            let mut col_l1 = 0.0f64;
+            for &(_, s) in col {
+                if !s.is_finite() {
+                    return None;
+                }
+                sum_s += s;
+                col_l1 += s.abs();
+            }
+            let sw_pot_ub = col_l1 * max_r_eff;
+            if !sum_s.is_finite()
+                || !col_l1.is_finite()
+                || col_l1 > SUPER_MAX_CONDUCTANCE
+                || !sw_pot_ub.is_finite()
+                || sw_pot_ub > SUPER_MAX_POTENTIAL_BOUND
+            {
+                return None;
+            }
+            totals.push(sum_s);
+            l1s.push(col_l1);
+        }
+        (totals, l1s)
+    } else {
+        (
+            comp.here
+                .iter()
+                .map(|&k| comp.share[&k])
+                .collect::<Vec<f64>>(),
+            ungrouped_l1,
+        )
+    };
+    Some(SuperEligibility {
+        i_tot_dc,
+        dc_l1,
+        col_total_shares,
+        col_share_l1,
+    })
+}
+
+/// Computes the row tile height for single-node exit superposition strictly
+/// inside `RESPONSE_BUDGET_BYTES`, reserving `SUPER_RECORDS_BUDGET_BYTES` for
+/// buffered surviving records and uncertified row indices whenever switching or
+/// DC solving is active.
+pub(crate) fn super_tile_height(
+    total_rows: usize,
+    num_targets: usize,
+    regions_count: usize,
+    dc_kept: usize,
+    has_switching: bool,
+    max_tile: Option<usize>,
+) -> usize {
+    if total_rows == 0 {
+        return 0;
+    }
+    if let Some(cap) = max_tile {
+        return ((cap / 4) * 4).max(4).min(total_rows);
+    }
+    let u_per_row = num_targets
+        .saturating_mul(std::mem::size_of::<f64>())
+        .saturating_add(std::mem::size_of::<(f64, f64)>());
+    let sw_per_row = if has_switching {
+        regions_count
+            .saturating_mul(std::mem::size_of::<f64>())
+            .saturating_add(PreparedResponse::extra_bytes_per_row(regions_count))
+            .saturating_add(288)
+    } else {
+        0
+    };
+    let dc_per_row = dc_kept
+        .saturating_mul(std::mem::size_of::<f64>())
+        .saturating_add(if dc_kept > 0 { 64 } else { 0 });
+    let bytes_per_row = u_per_row.saturating_add(sw_per_row.max(dc_per_row)).max(1);
+    let tile_budget = if has_switching || dc_kept > 0 {
+        RESPONSE_BUDGET_BYTES.saturating_sub(SUPER_RECORDS_BUDGET_BYTES)
+    } else {
+        RESPONSE_BUDGET_BYTES
+    };
+    let budget_rows = tile_budget / bytes_per_row;
+    if total_rows <= budget_rows {
+        total_rows
+    } else {
+        ((budget_rows / 4) * 4).max(4).min(total_rows)
+    }
+}
+
+/// Solves `L_0 v^(d) = e_{target_nodes[d]}` in bounded chunks and fills the
+/// unit-scaled current shifts `u_table[local_r * D + d] = -unit_r * readout_r(v^(d))`
+/// and per-row `[u_min, u_max]` envelope (including exit 0's `0.0`). Returns
+/// `Ok(Some(r_eff_max))` where `r_eff_max = max_d |v^(d)[target_nodes[d]]|` is
+/// the maximum effective resistance between `g_0` and any target exit, or
+/// `Ok(None)` if any computed shift or effective resistance is non-finite.
+#[allow(clippy::too_many_arguments)]
+fn fill_unit_shifts(
+    network: &Network,
+    net: &Net,
+    solved_0: &Solved,
+    target_nodes: &[usize],
+    r0: usize,
+    r1: usize,
+    solve_chunk: Option<usize>,
+    u_table: &mut Vec<f64>,
+    u_bounds: &mut Vec<(f64, f64)>,
+) -> Result<Option<f64>, Refused> {
+    let tile_rows = r1 - r0;
+    let num_targets = target_nodes.len();
+    let n_sec = network.sections.len();
+    u_bounds.clear();
+    if u_bounds.capacity() < tile_rows {
+        u_bounds
+            .try_reserve_exact(tile_rows)
+            .map_err(|_| Raised::Memory("Unable to allocate exit shift bounds".to_string()))?;
+    }
+    u_bounds.resize(tile_rows, (0.0, 0.0));
+    u_table.clear();
+    if num_targets == 0 {
+        return Ok(Some(0.0));
+    }
+    let total = tile_rows
+        .checked_mul(num_targets)
+        .ok_or_else(|| Raised::Memory("exit shift table size overflow".to_string()))?;
+    if u_table.capacity() < total {
+        u_table
+            .try_reserve_exact(total)
+            .map_err(|_| Raised::Memory("Unable to allocate exit shift table".to_string()))?;
+    }
+    u_table.resize(total, 0.0);
+    let mut all_finite = true;
+    let mut r_eff_max = 0.0f64;
+    let res = solved_0.solve_unit_nodes(target_nodes, solve_chunk, |d_range, pot_chunk| {
+        let count = d_range.len();
+        for local_d in 0..count {
+            let r_eff = solved_0
+                .potential_in_chunk(pot_chunk, target_nodes[d_range.start + local_d], local_d)
+                .abs();
+            if !r_eff.is_finite() {
+                all_finite = false;
+                return Ok::<(), solve::Error>(());
+            }
+            r_eff_max = r_eff_max.max(r_eff);
+        }
+        for (local_r, u_bound) in u_bounds.iter_mut().enumerate().take(tile_rows) {
+            let r = r0 + local_r;
+            let row_base = local_r * num_targets;
+            let (mut u_lo, mut u_hi) = *u_bound;
+            if r < n_sec {
+                let unit = net.units.per_section[r];
+                for local_d in 0..count {
+                    let raw_u = -(solved_0.read_section(pot_chunk, r, local_d) * unit);
+                    if !raw_u.is_finite() {
+                        all_finite = false;
+                        return Ok::<(), solve::Error>(());
+                    }
+                    // Canonicalize `-0.0` to `+0.0` so `total_cmp` sorting
+                    // never places a later zero-shift exit before exit 0.
+                    let u = if raw_u == 0.0 { 0.0 } else { raw_u };
+                    u_table[row_base + d_range.start + local_d] = u;
+                    if u < u_lo {
+                        u_lo = u;
+                    }
+                    if u > u_hi {
+                        u_hi = u;
+                    }
+                }
+            } else {
+                let c = r - n_sec;
+                let unit = net.units.per_cut[c];
+                for local_d in 0..count {
+                    let raw_u = -(solved_0.read_cut(pot_chunk, c, local_d) * unit);
+                    if !raw_u.is_finite() {
+                        all_finite = false;
+                        return Ok::<(), solve::Error>(());
+                    }
+                    let u = if raw_u == 0.0 { 0.0 } else { raw_u };
+                    u_table[row_base + d_range.start + local_d] = u;
+                    if u < u_lo {
+                        u_lo = u;
+                    }
+                    if u > u_hi {
+                        u_hi = u;
+                    }
+                }
+            }
+            *u_bound = (u_lo, u_hi);
+        }
+        Ok(())
+    });
+    match res {
+        Ok(()) => Ok(all_finite.then_some(r_eff_max)),
+        Err(solve::Error::NotFinite(_)) => Ok(None),
+        Err(other) => Err(other.into()),
+    }
+}
+
+/// Computes per-row potential-subtraction rounding factors
+/// `16 * f64::EPSILON * g_sum[r]` (in row current units per Volt) for tile
+/// `r0..r1`, where `g_sum[r]` is the unit-scaled sum of edge conductances
+/// crossing row `r` on this component. Multiplied by an upper bound on the
+/// maximum absolute node potential
+/// `max_{u, e} |V^{(e)}[u]| <= 2 * ||V^(0)||_inf + r_eff_max * ||b||_1`, this
+/// directly bounds direct-solve `g_r * (V_a - V_b)` floating-point
+/// potential-subtraction rounding across every node and exit.
+fn compute_tile_row_g_eps(
+    network: &Network,
+    net: &Net,
+    comp: &ComponentFeeds<'_>,
+    conductances: &[f64],
+    r0: usize,
+    r1: usize,
+) -> Vec<f64> {
+    let tile_rows = r1 - r0;
+    let n_sec = network.sections.len();
+    let n_cuts = network.cuts.len();
+    let mut factors = vec![0.0f64; tile_rows];
+    let sec_start = r0.min(n_sec);
+    let sec_end = r1.min(n_sec);
+    if sec_start < sec_end {
+        for (&row, &col) in network.rows.iter().zip(&network.columns) {
+            let s = row as usize;
+            if s >= sec_start && s < sec_end {
+                let edge = n_cuts + col as usize;
+                let a = network.a[edge] as usize;
+                if comp.member[a] {
+                    factors[s - r0] += conductances[edge];
+                }
+            }
+        }
+        for s in sec_start..sec_end {
+            factors[s - r0] *= net.units.per_section[s];
+        }
+    }
+    let cut_start = r0.saturating_sub(n_sec);
+    let cut_end = r1.saturating_sub(n_sec);
+    for c in cut_start..cut_end {
+        let a = network.a[c] as usize;
+        if comp.member[a] {
+            factors[n_sec + c - r0] = conductances[c] * net.units.per_cut[c];
+        }
+    }
+    let scale = 16.0 * f64::EPSILON;
+    for slot in &mut factors {
+        *slot *= scale;
+    }
+    factors
+}
+
+/// Computes the sub-tile row height for direct DC fallback strictly inside
+/// `RESPONSE_BUDGET_BYTES`, reserving recording scratch (`row_vals`, `cur_buf`,
+/// `lim_buf`, and `Names::add_row` size scratch = `4 * n_cols * 8` bytes)
+/// before sizing `dc_vals`.
+pub(crate) fn direct_dc_fallback_sub_height(
+    tile_rows: usize,
+    kept_len: usize,
+    n_cols: usize,
+) -> usize {
+    let per_row = kept_len.saturating_mul(std::mem::size_of::<f64>()).max(1);
+    let scratch_bytes = n_cols.saturating_mul(4 * std::mem::size_of::<f64>());
+    let dc_budget = RESPONSE_BUDGET_BYTES.saturating_sub(scratch_bytes);
+    (dc_budget / per_row).clamp(1, tile_rows)
+}
+
+/// Records DC figures for rows `r0..r1` of one exit directly from `solved_e`
+/// into `worst` using pre-allocated `first_by` covering all `comp.dc_here`
+/// columns.
+#[allow(clippy::too_many_arguments)]
+fn record_tile_dc_direct(
+    run: &ExitRun<'_>,
+    solved_e: &Solved,
+    into: &[Vec<f64>],
+    r0: usize,
+    r1: usize,
+    first_by: i64,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let n_cols = run.comp.dc_here.len();
+    if n_cols == 0 {
+        return Ok(());
+    }
+    let dedup =
+        solved_e.deduplicate_selected_columns(&run.feeds.nodes, &run.comp.ons, n_cols, |n, c| {
+            into[n][run.comp.dc_here[c]]
+        });
+    if dedup.kept.is_empty() {
+        return Ok(());
+    }
+    let tile_rows = r1 - r0;
+    let n_sec = run.network.sections.len();
+    let kept_len = dedup.kept.len();
+    let sub_height = direct_dc_fallback_sub_height(tile_rows, kept_len, n_cols);
+    let mut dc_vals = Vec::new();
+    let mut row_vals = Vec::new();
+    row_vals
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC row scratch".to_string()))?;
+    row_vals.resize(n_cols, 0.0);
+    let mut cur_buf = Vec::new();
+    cur_buf
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC current scratch".to_string()))?;
+    let mut lim_buf = Vec::new();
+    lim_buf
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC limit scratch".to_string()))?;
+    let mut s0 = r0;
+    while s0 < r1 {
+        let s1 = (s0 + sub_height).min(r1);
+        let s_rows = s1 - s0;
+        let needed = s_rows
+            .checked_mul(kept_len)
+            .ok_or_else(|| Raised::Memory("DC tile buffer size overflow".to_string()))?;
+        dc_vals.clear();
+        if dc_vals.capacity() < needed {
+            dc_vals
+                .try_reserve_exact(needed)
+                .map_err(|_| Raised::Memory("Unable to allocate DC tile buffer".to_string()))?;
+        }
+        dc_vals.resize(needed, 0.0);
+        solved_e.solve_chunks_columns(
+            &dedup,
+            |n, c| into[n][run.comp.dc_here[c]],
+            0,
+            run.options.solve_chunk,
+            |k_range, pot_chunk| -> Result<(), Refused> {
+                let count = k_range.len();
+                for local_r in 0..s_rows {
+                    let r = s0 + local_r;
+                    let base = local_r * kept_len + k_range.start;
+                    if r < n_sec {
+                        let unit = run.net.units.per_section[r];
+                        for local in 0..count {
+                            dc_vals[base + local] =
+                                (solved_e.read_section(pot_chunk, r, local) * unit).abs();
+                        }
+                    } else {
+                        let c = r - n_sec;
+                        let unit = run.net.units.per_cut[c];
+                        for local in 0..count {
+                            dc_vals[base + local] =
+                                (solved_e.read_cut(pot_chunk, c, local) * unit).abs();
+                        }
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        for local_r in 0..s_rows {
+            let r = s0 + local_r;
+            let row_off = local_r * kept_len;
+            for (c, slot) in row_vals.iter_mut().enumerate() {
+                *slot = dc_vals[row_off + dedup.inverse[c]];
+            }
+            if r < n_sec {
+                worst.section.record_row_uniform_limit(
+                    r,
+                    &row_vals,
+                    run.net.dc_section_limits[r],
+                    first_by,
+                    &mut cur_buf,
+                    &mut lim_buf,
+                )?;
+            } else {
+                let c = r - n_sec;
+                worst.cut.record_row_uniform_limit(
+                    c,
+                    &row_vals,
+                    run.net.dc_cut_limits[c],
+                    first_by,
+                    &mut cur_buf,
+                    &mut lim_buf,
+                )?;
+            }
+        }
+        s0 = s1;
+    }
+    Ok(())
+}
+
+/// Direct per-exit fallback for tile `r0..r1` when single-node superposition
+/// hits an ill-formed/non-finite period, non-finite shift, or record budget
+/// cap, reusing pre-reserved `exit_dc_first` and `exit_sw_first` indices so
+/// chronological order and `Worst` state stay exact.
+#[allow(clippy::too_many_arguments)]
+fn measure_tile_direct_fallback(
+    network: &Network,
+    component: &[usize],
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    net: &Net,
+    named: &'static str,
+    conductances: &[f64],
+    ats: &Ats<'_>,
+    into: &[Vec<f64>],
+    options: SolveOptions,
+    basis: Option<&SwitchingBasis>,
+    exits_slice: &[Exit],
+    exit_target: &[Option<usize>],
+    solved_0: &Solved,
+    exit_dc_first: &[i64],
+    exit_sw_first: &[i64],
+    all_within: &[i64],
+    within: &[i64],
+    full_projection: Option<(&[i64], &[usize])>,
+    r0: usize,
+    r1: usize,
+    layer_map: &NetLayerMap,
+    bounds: &mut PruneBounds,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let n_sec = network.sections.len();
+    let regions_count = basis.map_or(comp.here.len(), |b| b.rep_regions.len());
+    let col_entries = |c: usize| -> &[(usize, f64)] {
+        match basis {
+            Some(b) => b.basis_shares[c].as_slice(),
+            None => feeds.region_shares[comp.here[c]].as_slice(),
+        }
+    };
+    let tile_rows = r1 - r0;
+    let extra_bytes = switching_tile_extra_bytes(regions_count, basis.is_some());
+    let sub_height = if comp.active.is_empty() {
+        tile_rows
+    } else {
+        response_tile_rows_with_budget(
+            tile_rows,
+            regions_count,
+            comp.active.len(),
+            extra_bytes,
+            RESPONSE_BUDGET_BYTES,
+            options.response_tile,
+        )
+    };
+    for (e, exit) in exits_slice.iter().enumerate() {
+        let owned_solved = if exit_target[e].is_none() {
+            None
+        } else {
+            let grounded = [exit.nodes[0] as usize];
+            Some(Solved::of(
+                network,
+                component,
+                &comp.member,
+                &grounded,
+                conductances,
+            )?)
+        };
+        let solved_e = owned_solved.as_ref().unwrap_or(solved_0);
+        let run = ExitRun {
+            network,
+            feeds,
+            comp,
+            net,
+            named,
+            exit_name: &exit.name,
+            options,
+        };
+        if !comp.dc_here.is_empty() {
+            record_tile_dc_direct(&run, solved_e, into, r0, r1, exit_dc_first[e], worst)?;
+            sync_bounds_from_worst(n_sec, layer_map, worst, bounds);
+        }
+        if !comp.active.is_empty() {
+            let dedup = solved_e.deduplicate_sparse(&feeds.nodes, regions_count, col_entries);
+            solved_e.validate_rhs_sparse(&dedup, &feeds.nodes, col_entries)?;
+            let mut ungrouped_dedup: Option<Deduplicated> = None;
+            let mut response = Vec::new();
+            let mut s0 = r0;
+            while s0 < r1 {
+                let s1 = (s0 + sub_height).min(r1);
+                let s_rows = s1 - s0;
+                let needed = s_rows.checked_mul(regions_count).ok_or_else(|| {
+                    Raised::Memory("response tile buffer size overflow".to_string())
+                })?;
+                if response.capacity() < needed {
+                    response
+                        .try_reserve_exact(needed - response.len())
+                        .map_err(|_| {
+                            Raised::Memory("Unable to allocate fallback response tile".to_string())
+                        })?;
+                }
+                response.resize(needed, 0.0);
+                fill_response_rows(
+                    &run,
+                    solved_e,
+                    &dedup,
+                    col_entries,
+                    s_rows,
+                    |out_row| s0 + out_row,
+                    regions_count,
+                    &mut response[..needed],
+                )?;
+                eval_and_record_tile_pruned(
+                    &run,
+                    solved_e,
+                    ats,
+                    s0,
+                    s1,
+                    exit_sw_first[e],
+                    within,
+                    all_within,
+                    full_projection,
+                    &mut response,
+                    needed,
+                    basis.is_some(),
+                    &mut ungrouped_dedup,
+                    layer_map,
+                    bounds,
+                    worst,
+                )?;
+                s0 = s1;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refines uncertified switching `(period, local_row)` entries for one exit `e`
+/// using its direct ungrouped `Solved::of(g_e)` strictly within
+/// `fallback_budget`, appending exact `SuperRecord`s to `sw_records`. Returns
+/// `Ok(false)` if `sw_records` would exceed `SUPER_MAX_RECORDS`.
+#[allow(clippy::too_many_arguments)]
+fn refine_superposed_uncertain_exit(
+    network: &Network,
+    component: &[usize],
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    net: &Net,
+    named: &'static str,
+    conductances: &[f64],
+    ats: &Ats<'_>,
+    options: SolveOptions,
+    exit: &Exit,
+    exit_idx: u16,
+    solved_0: &Solved,
+    reuse_solved_0: bool,
+    all_within: &[i64],
+    r0: usize,
+    r1: usize,
+    unc_entries: &[(u32, u32)],
+    fallback_budget: usize,
+    layer_map: &NetLayerMap,
+    bounds: &mut PruneBounds,
+    sw_records: &mut Vec<SuperRecord>,
+    pending_uncertain_rows: &HashSet<u32>,
+) -> Result<bool, Refused> {
+    if unc_entries.is_empty() {
+        return Ok(true);
+    }
+    let n_sec = network.sections.len();
+    // Deduplicate rows (`local_r`) into an exact-reserved `u32` buffer (`<= 0.5 MiB`
+    // at `SUPER_MAX_UNCERTAIN`). `unc_entries` is already grouped in ascending
+    // period order from Phase 1, so we walk contiguous period runs directly
+    // without allocating a `BTreeMap`.
+    let mut unc_rows: Vec<u32> = Vec::new();
+    unc_rows.try_reserve_exact(unc_entries.len()).map_err(|_| {
+        Raised::Memory("Unable to allocate superposition refinement row index".to_string())
+    })?;
+    unc_rows.extend(unc_entries.iter().map(|&(_, r)| r));
+    unc_rows.sort_unstable();
+    unc_rows.dedup();
+    let owned_solved = if reuse_solved_0 {
+        None
+    } else {
+        let grounded = [exit.nodes[0] as usize];
+        Some(Solved::of(
+            network,
+            component,
+            &comp.member,
+            &grounded,
+            conductances,
+        )?)
+    };
+    let solved_e = owned_solved.as_ref().unwrap_or(solved_0);
+    let run = ExitRun {
+        network,
+        feeds,
+        comp,
+        net,
+        named,
+        exit_name: &exit.name,
+        options,
+    };
+    let all_regions = all_within.len();
+    let ungrouped_entries = |c: usize| feeds.region_shares[comp.here[c]].as_slice();
+    let ungrouped_dedup = solved_e.deduplicate_sparse(&feeds.nodes, all_regions, ungrouped_entries);
+    solved_e.validate_rhs_sparse(&ungrouped_dedup, &feeds.nodes, ungrouped_entries)?;
+    let extra_bytes = switching_tile_extra_bytes(all_regions, false);
+    let min_sub_rows = unc_rows.len().min(4);
+    let min_sub_bytes = min_sub_rows
+        .saturating_mul(response_bytes_per_row(all_regions, 1).saturating_add(extra_bytes));
+    if options.response_tile.is_none() && min_sub_bytes > fallback_budget {
+        return Ok(false);
+    }
+    let sub_height = response_tile_rows_with_budget(
+        unc_rows.len(),
+        all_regions,
+        1,
+        extra_bytes,
+        fallback_budget,
+        options.response_tile,
+    );
+    let mut sub_resp = Vec::new();
+    let mut p_rows: Vec<u32> = Vec::new();
+    p_rows
+        .try_reserve_exact(sub_height.min(unc_rows.len()))
+        .map_err(|_| {
+            Raised::Memory("Unable to allocate superposition refinement period buffer".to_string())
+        })?;
+    let mut s0 = 0usize;
+    while s0 < unc_rows.len() {
+        let s1 = (s0 + sub_height).min(unc_rows.len());
+        let sub_slice = &unc_rows[s0..s1];
+        let sub_rows = sub_slice.len();
+        let needed = sub_rows
+            .checked_mul(all_regions)
+            .ok_or_else(|| Raised::Memory("superposition fallback buffer overflow".to_string()))?;
+        sub_resp.clear();
+        if sub_resp.capacity() < needed {
+            sub_resp.try_reserve_exact(needed).map_err(|_| {
+                Raised::Memory("Unable to allocate superposition fallback tile".to_string())
+            })?;
+        }
+        sub_resp.resize(needed, 0.0);
+        fill_response_rows(
+            &run,
+            solved_e,
+            &ungrouped_dedup,
+            ungrouped_entries,
+            sub_rows,
+            |out_row| r0 + sub_slice[out_row] as usize,
+            all_regions,
+            &mut sub_resp[..needed],
+        )?;
+        let prepared = PreparedResponse::new(matrix(&sub_resp[..needed], sub_rows, all_regions));
+        let first_row = sub_slice[0];
+        let last_row = sub_slice[sub_rows - 1];
+        let mut e_pos = 0usize;
+        while e_pos < unc_entries.len() {
+            let p = unc_entries[e_pos].0;
+            let mut e_end = e_pos + 1;
+            while e_end < unc_entries.len() && unc_entries[e_end].0 == p {
+                e_end += 1;
+            }
+            p_rows.clear();
+            for &(_, local_r) in &unc_entries[e_pos..e_end] {
+                if local_r >= first_row && local_r <= last_row {
+                    p_rows.push(local_r);
+                }
+            }
+            e_pos = e_end;
+            if p_rows.is_empty() {
+                continue;
+            }
+            p_rows.sort_unstable();
+            p_rows.dedup();
+            let (times, values) =
+                wave_for_figures(ats, comp.active[p as usize].i, all_within, None)?;
+            let width = values.len().checked_div(all_regions).unwrap_or(0);
+            let one = Period {
+                w: matrix(&values, all_regions, width),
+                times: &times,
+            };
+            let figs_flat = prepared.over_period(one);
+            for &local_r_u32 in &p_rows {
+                let Ok(sub_idx) = sub_slice.binary_search(&local_r_u32) else {
+                    continue;
+                };
+                let off = sub_idx * FIGURES;
+                let figs: [f64; FIGURES] = figs_flat[off..off + FIGURES]
+                    .try_into()
+                    .expect("FIGURES slice");
+                let global_r = r0 + local_r_u32 as usize;
+                let lid = layer_map.row_layer[global_r] as usize;
+                let (kind, lims) = if global_r < n_sec {
+                    (
+                        0usize,
+                        &net.section_limits[global_r * FIGURES..(global_r + 1) * FIGURES],
+                    )
+                } else {
+                    let c = global_r - n_sec;
+                    (1usize, &net.cut_limits[c * FIGURES..(c + 1) * FIGURES])
+                };
+                bounds.update_row(global_r, lid, kind, figs, figs, lims);
+                if sw_records.len() >= SUPER_MAX_RECORDS {
+                    let row_limits = tile_limits(net, r0, r1, n_sec);
+                    let n_sec_in_tile = r1.min(n_sec).saturating_sub(r0.min(n_sec));
+                    let prune_spec = PruneTileSpec {
+                        global_row_start: r0,
+                        n_sec_in_tile,
+                        row_layer: &layer_map.row_layer[r0..r1],
+                        row_limits: &row_limits,
+                        row_scales: None,
+                    };
+                    compact_super_records(
+                        sw_records,
+                        &prune_spec,
+                        bounds,
+                        Some(pending_uncertain_rows),
+                    );
+                    if sw_records.len() >= (SUPER_MAX_RECORDS * 3) / 4 {
+                        return Ok(false);
+                    }
+                }
+                sw_records.push(SuperRecord {
+                    row: local_r_u32,
+                    period: p,
+                    exit: exit_idx,
+                    figs,
+                });
+            }
+        }
+        s0 = s1;
+    }
+    Ok(true)
+}
+
+/// Evaluates a contiguous run of `>= 2` single-node exits (`exits_slice`, up to
+/// `MAX_SUPERPOSITION_EXITS`) by factoring `L_0` once, solving unit shifts
+/// `L_0 v^(d) = e_{g_d}` in bounded chunks, sharing a single Arrow waveform
+/// pass and `O(nnz)` base bound across all exits, pruning interior exits by
+/// convexity, refining any uncertified `(exit, row, period)` via direct
+/// ungrouped `Solved::of(g_e)`, and replaying into `worst` in exact
+/// chronological exit order.
+#[allow(clippy::too_many_arguments)]
+fn measure_single_node_exit_run(
+    network: &Network,
+    component: &[usize],
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    net: &Net,
+    named: &'static str,
+    conductances: &[f64],
+    ats: &Ats<'_>,
+    into: &[Vec<f64>],
+    options: SolveOptions,
+    basis: Option<&SwitchingBasis>,
+    exits_slice: &[Exit],
+    elig: &SuperEligibility,
+    layer_map: &NetLayerMap,
+    bounds: &mut PruneBounds,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let num_exits = exits_slice.len();
+    let n_sec = network.sections.len();
+    let total_rows = n_sec + network.cuts.len();
+    let g_0 = exits_slice[0].nodes[0] as usize;
+    let solved_0 = Solved::of(network, component, &comp.member, &[g_0], conductances)?;
+
+    // Deduplicate distinct single-node exit targets `g_e != g_0`.
+    let mut target_nodes: Vec<usize> = Vec::new();
+    let mut target_of_node: HashMap<usize, usize> = HashMap::new();
+    let mut exit_target: Vec<Option<usize>> = Vec::with_capacity(num_exits);
+    for exit in exits_slice {
+        let g = exit.nodes[0] as usize;
+        if g == g_0 {
+            exit_target.push(None);
+        } else {
+            let d = *target_of_node.entry(g).or_insert_with(|| {
+                let idx = target_nodes.len();
+                target_nodes.push(g);
+                idx
+            });
+            exit_target.push(Some(d));
+        }
+    }
+    let num_targets = target_nodes.len();
+
+    let regions_count = basis.map_or(comp.here.len(), |b| b.rep_regions.len());
+    let col_entries = |c: usize| -> &[(usize, f64)] {
+        match basis {
+            Some(b) => b.basis_shares[c].as_slice(),
+            None => feeds.region_shares[comp.here[c]].as_slice(),
+        }
+    };
+    let all_within: Vec<i64> = comp.here.iter().map(|&k| feeds.regions[k]).collect();
+    let within: &[i64] = basis.map_or(&all_within, |b| &b.rep_regions);
+    let full_projection = basis.map(|b| (all_within.as_slice(), b.rep_indices.as_slice()));
+
+    // Validate exit-0 RHS and switching period lengths before mutating `worst`.
+    let dc_dedup_0 = if !comp.dc_here.is_empty() {
+        let dedup = solved_0.deduplicate_selected_columns(
+            &feeds.nodes,
+            &comp.ons,
+            comp.dc_here.len(),
+            |n, c| into[n][comp.dc_here[c]],
+        );
+        solved_0.validate_rhs_columns(&dedup, |n, c| into[n][comp.dc_here[c]])?;
+        // Pre-validate exit-0 DC linear solve before any switching waveform
+        // reads so DC solver errors (e.g. non-finite overflow) precede
+        // switching wave errors exactly as in per-exit execution.
+        if !comp.active.is_empty() {
+            solved_0.solve_chunks_columns(
+                &dedup,
+                |n, c| into[n][comp.dc_here[c]],
+                0,
+                options.solve_chunk,
+                |_, _| Ok::<(), Refused>(()),
+            )?;
+        }
+        Some(dedup)
+    } else {
+        None
+    };
+    let sw_dedup_0 = if !comp.active.is_empty() {
+        let dedup = solved_0.deduplicate_sparse(&feeds.nodes, regions_count, col_entries);
+        solved_0.validate_rhs_sparse(&dedup, &feeds.nodes, col_entries)?;
+        if comp.active.iter().any(|found| found.points == 0) {
+            return Err(Raised::Index(
+                "index -1 is out of bounds for axis 0 with size 0".to_string(),
+            )
+            .into());
+        }
+        Some(dedup)
+    } else {
+        None
+    };
+
+    // Pre-register `worst.by` entries for all `E` exits in exact chronological
+    // order (`exit 0 DC`, `exit 0 SW`, `exit 1 DC`, `exit 1 SW`, ...) so every
+    // row tile replays into identical chronological `by` slots.
+    let mut exit_dc_first = Vec::with_capacity(num_exits);
+    let mut exit_sw_first = Vec::with_capacity(num_exits);
+    for exit in exits_slice {
+        exit_dc_first.push(worst.by.len() as i64);
+        if !comp.dc_here.is_empty() {
+            worst.by.extend(
+                comp.dc_here
+                    .iter()
+                    .map(|&j| (ats.dc[j], named, exit.name.clone(), 0)),
+            );
+        }
+        exit_sw_first.push(worst.by.len() as i64);
+        if !comp.active.is_empty() {
+            for period in &comp.active {
+                worst
+                    .by
+                    .extend((0..FIGURES).map(|f| (period.i, named, exit.name.clone(), f)));
+            }
+        }
+    }
+
+    // Pre-read and deduplicate held switching waves once (exact error
+    // precedence: held wave errors precede derived reads).
+    type HeldWaveSlot<'s> = Option<(std::borrow::Cow<'s, [f64]>, Vec<f64>)>;
+    let mut held_waves: Vec<HeldWaveSlot<'_>> = Vec::new();
+    let mut held_first_period: Vec<usize> = Vec::new();
+    if !comp.active.is_empty() {
+        held_waves = (0..comp.active.len()).map(|_| None).collect();
+        held_first_period = vec![usize::MAX; comp.active.len()];
+        let mut held_by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
+        for (p, period) in comp.active.iter().enumerate() {
+            if ats.states[period.i].key().is_none() {
+                let wave = wave_for_figures(ats, period.i, within, full_projection)?;
+                let mut hasher = DefaultHasher::new();
+                wave.0.len().hash(&mut hasher);
+                for &v in &wave.1 {
+                    v.to_bits().hash(&mut hasher);
+                }
+                for &t in wave.0.iter() {
+                    t.to_bits().hash(&mut hasher);
+                }
+                let bucket = held_by_hash.entry(hasher.finish()).or_default();
+                let matched = bucket.iter().copied().find(|&prev_p| {
+                    let (pt, pv) = held_waves[prev_p].as_ref().expect("prev held wave");
+                    pt.len() == wave.0.len()
+                        && pv.len() == wave.1.len()
+                        && pv
+                            .iter()
+                            .zip(&wave.1)
+                            .all(|(a, b)| a.to_bits() == b.to_bits())
+                        && pt
+                            .iter()
+                            .zip(wave.0.iter())
+                            .all(|(a, b)| a.to_bits() == b.to_bits())
+                });
+                if let Some(prev_p) = matched {
+                    held_first_period[p] = prev_p;
+                } else {
+                    held_first_period[p] = p;
+                    held_waves[p] = Some(wave);
+                    bucket.push(p);
+                }
+            }
+        }
+    }
+
+    let dc_kept = dc_dedup_0.as_ref().map_or(0, |d| d.kept.len());
+    let tile_height = super_tile_height(
+        total_rows,
+        num_targets,
+        regions_count,
+        dc_kept,
+        !comp.active.is_empty(),
+        options.response_tile,
+    );
+
+    let run_0 = ExitRun {
+        network,
+        feeds,
+        comp,
+        net,
+        named,
+        exit_name: &exits_slice[0].name,
+        options,
+    };
+    let mut u_table = Vec::new();
+    let mut u_bounds = Vec::new();
+
+    let mut r0 = 0usize;
+    while r0 < total_rows {
+        let r1 = (r0 + tile_height).min(total_rows);
+        let tile_rows = r1 - r0;
+
+        let r_eff_max = fill_unit_shifts(
+            network,
+            net,
+            &solved_0,
+            &target_nodes,
+            r0,
+            r1,
+            options.solve_chunk,
+            &mut u_table,
+            &mut u_bounds,
+        )?;
+        let Some(r_eff_max) = r_eff_max else {
+            #[cfg(test)]
+            SUPER_TILE_STATS.with(|s| {
+                let (ok, fb) = s.get();
+                s.set((ok, fb + 1));
+            });
+            u_table.clear();
+            u_table.shrink_to_fit();
+            u_bounds.clear();
+            u_bounds.shrink_to_fit();
+            measure_tile_direct_fallback(
+                network,
+                component,
+                feeds,
+                comp,
+                net,
+                named,
+                conductances,
+                ats,
+                into,
+                options,
+                basis,
+                exits_slice,
+                &exit_target,
+                &solved_0,
+                &exit_dc_first,
+                &exit_sw_first,
+                &all_within,
+                within,
+                full_projection,
+                r0,
+                r1,
+                layer_map,
+                bounds,
+                worst,
+            )?;
+            r0 = r1;
+            continue;
+        };
+        let row_g_eps = compute_tile_row_g_eps(network, net, comp, conductances, r0, r1);
+
+        // Phase 1: Switching pass across all unique periods and all `E` exits.
+        let mut sw_records: Vec<SuperRecord> = Vec::new();
+        let mut tile_fallback = false;
+        if let Some(dedup_0) = sw_dedup_0.as_ref() {
+            let mut unc_by_exit: Vec<Vec<(u32, u32)>> =
+                (0..num_exits).map(|_| Vec::new()).collect();
+            let mut pending_uncertain_rows: HashSet<u32> = HashSet::new();
+            let mut total_unc_count = 0usize;
+            {
+                let needed = tile_rows.checked_mul(regions_count).ok_or_else(|| {
+                    Raised::Memory("response tile buffer size overflow".to_string())
+                })?;
+                let mut response_0 = Vec::new();
+                response_0.try_reserve_exact(needed).map_err(|_| {
+                    Raised::Memory("Unable to allocate superposed response tile".to_string())
+                })?;
+                response_0.resize(needed, 0.0);
+                let mut col_v_max_0 = vec![0.0f64; regions_count];
+                fill_response_rows_with_v_max(
+                    &run_0,
+                    &solved_0,
+                    dedup_0,
+                    col_entries,
+                    tile_rows,
+                    |out_row| r0 + out_row,
+                    regions_count,
+                    &mut response_0,
+                    Some(&mut col_v_max_0),
+                )?;
+                let col_v_bound: Vec<f64> = col_v_max_0
+                    .iter()
+                    .zip(&elig.col_share_l1)
+                    .map(|(&v0, &l1)| 2.0 * v0 + r_eff_max * l1)
+                    .collect();
+                drop(col_v_max_0);
+                let prepared_0 =
+                    PreparedResponse::new(matrix(&response_0, tile_rows, regions_count));
+                let row_limits = tile_limits(net, r0, r1, n_sec);
+                let row_units: Vec<f64> = (r0..r1)
+                    .map(|global_row| {
+                        if global_row < n_sec {
+                            net.units.per_section[global_row]
+                        } else {
+                            net.units.per_cut[global_row - n_sec]
+                        }
+                    })
+                    .collect();
+                let col_group_sizes: std::borrow::Cow<'_, [usize]> = match basis {
+                    Some(b) => std::borrow::Cow::Borrowed(&b.group_sizes),
+                    None => std::borrow::Cow::Owned(vec![1usize; regions_count]),
+                };
+                let bi_limits: Vec<f64> = (0..tile_rows)
+                    .map(|local_r| row_limits[local_r * FIGURES + 1])
+                    .collect();
+                let n_sec_in_tile = r1.min(n_sec).saturating_sub(r0.min(n_sec));
+                let prune_spec = PruneTileSpec {
+                    global_row_start: r0,
+                    n_sec_in_tile,
+                    row_layer: &layer_map.row_layer[r0..r1],
+                    row_limits: &row_limits,
+                    row_scales: None,
+                };
+                let super_spec = SuperPeriodSpec {
+                    prune: &prune_spec,
+                    col_total_shares: &elig.col_total_shares,
+                    col_v_bound: &col_v_bound,
+                    col_group_sizes: &col_group_sizes,
+                    u_table: &u_table,
+                    num_targets,
+                    u_bounds: &u_bounds,
+                    exit_target: &exit_target,
+                    row_units: &row_units,
+                    row_g_eps: &row_g_eps,
+                    bi_limits: &bi_limits,
+                    grouped: basis.is_some(),
+                };
+                let mut derived_seen: HashSet<usize> = HashSet::new();
+                let mut period_unc_buf: Vec<Vec<u32>> =
+                    (0..num_exits).map(|_| Vec::new()).collect();
+                for (p, period) in comp.active.iter().enumerate() {
+                    let status = if let Some(key) = ats.states[period.i].key() {
+                        if !derived_seen.insert(key) {
+                            continue;
+                        }
+                        let (times, values) =
+                            wave_for_figures(ats, period.i, within, full_projection)?;
+                        let width = values.len().checked_div(regions_count).unwrap_or(0);
+                        let one = Period {
+                            w: matrix(&values, regions_count, width),
+                            times: &times,
+                        };
+                        for v in &mut period_unc_buf {
+                            v.clear();
+                        }
+                        let mut sink = SuperPeriodSink {
+                            period: p as u32,
+                            records: &mut sw_records,
+                            max_records: SUPER_MAX_RECORDS,
+                            uncertain_exits: &mut period_unc_buf,
+                            pending_uncertain_rows: &mut pending_uncertain_rows,
+                            uncertain_count: total_unc_count,
+                            max_uncertain: SUPER_MAX_UNCERTAIN,
+                        };
+                        let st =
+                            prepared_0.eval_superposed_period(one, &super_spec, bounds, &mut sink);
+                        total_unc_count = sink.uncertain_count;
+                        st
+                    } else {
+                        if held_first_period[p] != p {
+                            continue;
+                        }
+                        let (times, values) = held_waves[p].as_ref().expect("held wave");
+                        let width = values.len().checked_div(regions_count).unwrap_or(0);
+                        let one = Period {
+                            w: matrix(values, regions_count, width),
+                            times,
+                        };
+                        for v in &mut period_unc_buf {
+                            v.clear();
+                        }
+                        let mut sink = SuperPeriodSink {
+                            period: p as u32,
+                            records: &mut sw_records,
+                            max_records: SUPER_MAX_RECORDS,
+                            uncertain_exits: &mut period_unc_buf,
+                            pending_uncertain_rows: &mut pending_uncertain_rows,
+                            uncertain_count: total_unc_count,
+                            max_uncertain: SUPER_MAX_UNCERTAIN,
+                        };
+                        let st =
+                            prepared_0.eval_superposed_period(one, &super_spec, bounds, &mut sink);
+                        total_unc_count = sink.uncertain_count;
+                        st
+                    };
+                    if status != SuperPeriodStatus::Ok {
+                        tile_fallback = true;
+                        break;
+                    }
+                    for (e, rows) in period_unc_buf.iter().enumerate() {
+                        if !rows.is_empty() {
+                            let dst = &mut unc_by_exit[e];
+                            dst.reserve(rows.len());
+                            for &local_r in rows {
+                                dst.push((p as u32, local_r));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 1b: Direct ungrouped refinement for any uncertified
+            // `(exit, period, local_row)` pairs (`response_0` and `prepared_0`
+            // are already dropped). Reserve the full `SUPER_RECORDS_BUDGET_BYTES`
+            // headroom (covering record growth to `SUPER_MAX_RECORDS`,
+            // `unc_by_exit`, `pending_uncertain_rows`, and compaction scratch)
+            // plus `row_limits` before sizing the refinement sub-tile.
+            if !tile_fallback && total_unc_count > 0 {
+                let records_and_unc_reserve = SUPER_RECORDS_BUDGET_BYTES
+                    .max(
+                        sw_records
+                            .capacity()
+                            .saturating_mul(std::mem::size_of::<SuperRecord>())
+                            .saturating_add(
+                                unc_by_exit
+                                    .capacity()
+                                    .saturating_mul(std::mem::size_of::<Vec<(u32, u32)>>()),
+                            )
+                            .saturating_add(
+                                unc_by_exit
+                                    .iter()
+                                    .map(Vec::capacity)
+                                    .sum::<usize>()
+                                    .saturating_mul(std::mem::size_of::<(u32, u32)>()),
+                            )
+                            .saturating_add(
+                                pending_uncertain_rows
+                                    .capacity()
+                                    .saturating_mul(2 * (std::mem::size_of::<u32>() + 1)),
+                            ),
+                    )
+                    .saturating_add(
+                        tile_rows
+                            .saturating_mul(FIGURES)
+                            .saturating_mul(std::mem::size_of::<f64>()),
+                    );
+                for (e, unc_entries) in unc_by_exit.iter().enumerate() {
+                    if unc_entries.is_empty() {
+                        continue;
+                    }
+                    let live_bytes = u_table
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<f64>())
+                        .saturating_add(u_bounds.capacity().saturating_mul(std::mem::size_of::<(
+                            f64,
+                            f64,
+                        )>(
+                        )))
+                        .saturating_add(
+                            row_g_eps
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<f64>()),
+                        )
+                        .saturating_add(records_and_unc_reserve);
+                    let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
+                    let ok = refine_superposed_uncertain_exit(
+                        network,
+                        component,
+                        feeds,
+                        comp,
+                        net,
+                        named,
+                        conductances,
+                        ats,
+                        options,
+                        &exits_slice[e],
+                        e as u16,
+                        &solved_0,
+                        exit_target[e].is_none(),
+                        &all_within,
+                        r0,
+                        r1,
+                        unc_entries,
+                        fallback_budget,
+                        layer_map,
+                        bounds,
+                        &mut sw_records,
+                        &pending_uncertain_rows,
+                    )?;
+                    if !ok {
+                        tile_fallback = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Phase 2: DC evaluation (`dc_0` allocated only after `response_0` and
+        // `prepared_0` are dropped) + exact chronological replay into `worst`.
+        let mut dc_0: Vec<f64> = Vec::new();
+        let mut dc_surviving_rows: Vec<usize> = Vec::new();
+        let mut dc_overrides: HashMap<(u16, usize), Vec<f64>> = HashMap::new();
+        if !tile_fallback && let Some(dc_dedup) = dc_dedup_0.as_ref() {
+            let needed = tile_rows
+                .checked_mul(dc_kept)
+                .ok_or_else(|| Raised::Memory("DC response buffer size overflow".to_string()))?;
+            dc_0.try_reserve_exact(needed)
+                .map_err(|_| Raised::Memory("Unable to allocate DC base buffer".to_string()))?;
+            dc_0.resize(needed, 0.0);
+            let mut dc_v_max_kept = vec![0.0f64; dc_kept];
+            let n_unk = solved_0.size();
+            solved_0.solve_chunks_columns(
+                dc_dedup,
+                |n, c| into[n][comp.dc_here[c]],
+                0,
+                options.solve_chunk,
+                |k_range, pot_chunk| -> Result<(), Refused> {
+                    let count = k_range.len();
+                    for local in 0..count {
+                        let col_slice = &pot_chunk[local * n_unk..(local + 1) * n_unk];
+                        let mut m = 0.0f64;
+                        for &v in col_slice {
+                            let a = v.abs();
+                            if !a.is_finite() {
+                                m = f64::INFINITY;
+                                break;
+                            }
+                            if a > m {
+                                m = a;
+                            }
+                        }
+                        dc_v_max_kept[k_range.start + local] = m;
+                    }
+                    for local_r in 0..tile_rows {
+                        let r = r0 + local_r;
+                        let base = local_r * dc_kept + k_range.start;
+                        if r < n_sec {
+                            let unit = net.units.per_section[r];
+                            for local in 0..count {
+                                dc_0[base + local] =
+                                    solved_0.read_section(pot_chunk, r, local) * unit;
+                            }
+                        } else {
+                            let c = r - n_sec;
+                            let unit = net.units.per_cut[c];
+                            for local in 0..count {
+                                dc_0[base + local] = solved_0.read_cut(pot_chunk, c, local) * unit;
+                            }
+                        }
+                    }
+                    Ok(())
+                },
+            )?;
+            if dc_0.iter().any(|v| !v.is_finite()) {
+                tile_fallback = true;
+            } else {
+                let n_dc = comp.dc_here.len();
+                let dc_v_bound: Vec<f64> = (0..n_dc)
+                    .map(|c| 2.0 * dc_v_max_kept[dc_dedup.inverse[c]] + r_eff_max * elig.dc_l1[c])
+                    .collect();
+                drop(dc_v_max_kept);
+                // Tighten `bounds` from extreme exits `(u_lo, u_hi)` across all
+                // rows first, then prune dominated DC rows and collect any
+                // uncertified superposed `(exit, local_r)` DC pairs.
+                for (local_r, &(u_lo, u_hi)) in u_bounds.iter().enumerate().take(tile_rows) {
+                    let r = r0 + local_r;
+                    let u_abs_max = (-u_lo).max(u_hi);
+                    let (unit, dc_lim, kind) = if r < n_sec {
+                        (net.units.per_section[r], net.dc_section_limits[r], 0usize)
+                    } else {
+                        let c = r - n_sec;
+                        (net.units.per_cut[c], net.dc_cut_limits[c], 1usize)
+                    };
+                    let row_off = local_r * dc_kept;
+                    let mut max_raw = 0.0f64;
+                    let mut max_lb = 0.0f64;
+                    for c in 0..n_dc {
+                        let b = dc_0[row_off + dc_dedup.inverse[c]];
+                        let v0 = b.abs();
+                        let v_lo = (b + u_lo * elig.i_tot_dc[c]).abs();
+                        let v_hi = (b + u_hi * elig.i_tot_dc[c]).abs();
+                        let s_ub = (unit * elig.dc_l1[c]).max(v0) + u_abs_max * elig.dc_l1[c];
+                        let g_err =
+                            SUPER_PRUNE_SCALE_MARGIN * s_ub + row_g_eps[local_r] * dc_v_bound[c];
+                        let lb_c = v0.max((v_lo.max(v_hi) - g_err).max(0.0));
+                        max_raw = max_raw.max(v0.max(v_lo.max(v_hi)));
+                        max_lb = max_lb.max(lb_c);
+                    }
+                    let lid = layer_map.row_layer[r] as usize;
+                    bounds.update_row(
+                        r,
+                        lid,
+                        kind,
+                        [max_raw, 0.0, 0.0, 0.0],
+                        [max_lb, 0.0, 0.0, 0.0],
+                        &[dc_lim, f64::NAN, f64::NAN, f64::NAN],
+                    );
+                }
+                let keep_ratio = 1.0 - 1e-4;
+                let mut dc_unc_by_exit: Vec<Vec<usize>> =
+                    (0..num_exits).map(|_| Vec::new()).collect();
+                let mut dc_unc_count = 0usize;
+                'dc_rows: for (local_r, &(u_lo, u_hi)) in
+                    u_bounds.iter().enumerate().take(tile_rows)
+                {
+                    let r = r0 + local_r;
+                    let u_abs_max = (-u_lo).max(u_hi);
+                    let (unit, dc_lim, kind) = if r < n_sec {
+                        (net.units.per_section[r], net.dc_section_limits[r], 0usize)
+                    } else {
+                        let c = r - n_sec;
+                        (net.units.per_cut[c], net.dc_cut_limits[c], 1usize)
+                    };
+                    let row_off = local_r * dc_kept;
+                    let mut dc_ub = 0.0f64;
+                    for c in 0..n_dc {
+                        let b = dc_0[row_off + dc_dedup.inverse[c]];
+                        let v_ext = (b + u_lo * elig.i_tot_dc[c])
+                            .abs()
+                            .max((b + u_hi * elig.i_tot_dc[c]).abs());
+                        let s_ub = (unit * elig.dc_l1[c]).max(b.abs()) + u_abs_max * elig.dc_l1[c];
+                        let ub_c = v_ext
+                            + SUPER_PRUNE_SCALE_MARGIN * s_ub
+                            + row_g_eps[local_r] * dc_v_bound[c];
+                        if !ub_c.is_finite() {
+                            dc_ub = f64::INFINITY;
+                            break;
+                        }
+                        dc_ub = dc_ub.max(ub_c);
+                    }
+                    let lid = layer_map.row_layer[r] as usize;
+                    let m_val = bounds.store_max_val[kind];
+                    let l_key = bounds.layer_best_key[lid];
+                    let l_val = bounds.layer_best_val[lid];
+                    let row_floor = bounds.row_best_key.get(r).copied().unwrap_or(0.0);
+                    let dc_dominated = dc_ub.is_finite()
+                        && row_floor.is_finite()
+                        && m_val.is_finite()
+                        && m_val > 0.0
+                        && l_key.is_finite()
+                        && l_key > 0.0
+                        && l_val > 10.0 * worst::NOISE * m_val
+                        && (dc_lim.is_nan()
+                            || dc_lim < 0.0
+                            || (dc_lim.is_finite() && dc_ub < keep_ratio * m_val && {
+                                let ub_k = if dc_lim > 0.0 { dc_ub / dc_lim } else { dc_ub };
+                                ub_k.is_finite()
+                                    && (dc_lim == 0.0 || ub_k < keep_ratio * row_floor.max(1.0))
+                                    && ub_k < keep_ratio * l_key
+                            }));
+                    let can_prune = dc_dominated && r >= bounds.layer_earliest_active[lid];
+                    if can_prune {
+                        bounds.layer_pruned[lid] = true;
+                        continue;
+                    }
+                    dc_surviving_rows.push(local_r);
+                    // Certify superposed DC exits for this surviving row,
+                    // capping uncertainty storage during collection so peak
+                    // memory stays strictly inside `RESPONSE_BUDGET_BYTES`.
+                    let dc_noise_floor = worst::NOISE * m_val;
+                    for (e, target) in exit_target.iter().enumerate() {
+                        let Some(d) = *target else {
+                            continue;
+                        };
+                        let u = u_table[local_r * num_targets + d];
+                        let mut unc = false;
+                        for c in 0..n_dc {
+                            let b = dc_0[row_off + dc_dedup.inverse[c]];
+                            let val = (b + u * elig.i_tot_dc[c]).abs();
+                            let dc_scale =
+                                (unit * elig.dc_l1[c]).max(b.abs()) + u.abs() * elig.dc_l1[c];
+                            let dc_pot_err = row_g_eps[local_r] * dc_v_bound[c];
+                            if !val.is_finite() || !dc_scale.is_finite() || !dc_pot_err.is_finite()
+                            {
+                                unc = true;
+                                break;
+                            }
+                            if dc_lim.is_finite() && dc_lim > 0.0 {
+                                let key = val / dc_lim;
+                                let err_k = 1e-5f64.max(
+                                    (SUPER_PRUNE_SCALE_MARGIN * dc_scale + dc_pot_err) / dc_lim,
+                                );
+                                if !key.is_finite()
+                                    || !err_k.is_finite()
+                                    || (key - 1.0).abs() <= err_k
+                                {
+                                    unc = true;
+                                    break;
+                                }
+                            }
+                            let below_noise = dc_noise_floor.is_finite()
+                                && dc_noise_floor > 0.0
+                                && val + dc_pot_err < 0.1 * dc_noise_floor;
+                            let eff_pot_err = if dc_dominated || below_noise {
+                                0.0
+                            } else {
+                                dc_pot_err
+                            };
+                            let cancel_err = 1e-10 * dc_scale + eff_pot_err;
+                            if !cancel_err.is_finite()
+                                || (val > 0.0 && cancel_err > 1e-6 * val)
+                                || (val == 0.0
+                                    && dc_lim.is_finite()
+                                    && dc_lim > 0.0
+                                    && cancel_err > 1e-6 * dc_lim)
+                            {
+                                unc = true;
+                                break;
+                            }
+                        }
+                        if unc {
+                            if dc_unc_count >= SUPER_MAX_DC_UNCERTAIN {
+                                tile_fallback = true;
+                                break 'dc_rows;
+                            }
+                            dc_unc_by_exit[e].push(local_r);
+                            dc_unc_count += 1;
+                        }
+                    }
+                }
+                drop(dc_v_bound);
+                // Directly solve any uncertified surviving DC `(exit, local_r)` pairs,
+                // strictly bounded by the remaining bytes under `RESPONSE_BUDGET_BYTES`.
+                if !tile_fallback {
+                    let phase2_live_bytes = u_table
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<f64>())
+                        .saturating_add(u_bounds.capacity().saturating_mul(std::mem::size_of::<(
+                            f64,
+                            f64,
+                        )>(
+                        )))
+                        .saturating_add(
+                            row_g_eps
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<f64>()),
+                        )
+                        .saturating_add(dc_0.capacity().saturating_mul(std::mem::size_of::<f64>()))
+                        .saturating_add(
+                            sw_records
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<SuperRecord>()),
+                        )
+                        .saturating_add(
+                            dc_surviving_rows
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<usize>()),
+                        )
+                        .saturating_add(
+                            dc_unc_by_exit
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<Vec<usize>>()),
+                        )
+                        .saturating_add(
+                            dc_unc_by_exit
+                                .iter()
+                                .map(Vec::capacity)
+                                .sum::<usize>()
+                                .saturating_mul(std::mem::size_of::<usize>()),
+                        );
+                    let dc_override_budget =
+                        RESPONSE_BUDGET_BYTES.saturating_sub(phase2_live_bytes);
+                    let mut total_override_bytes = 0usize;
+                    for (e, rows) in dc_unc_by_exit.iter().enumerate() {
+                        if rows.is_empty() {
+                            continue;
+                        }
+                        let added_bytes = rows.len().saturating_mul(
+                            n_dc.saturating_mul(std::mem::size_of::<f64>())
+                                .saturating_add(128),
+                        );
+                        total_override_bytes = total_override_bytes.saturating_add(added_bytes);
+                        if total_override_bytes.saturating_mul(2) > dc_override_budget {
+                            tile_fallback = true;
+                            break;
+                        }
+                        let grounded = [exits_slice[e].nodes[0] as usize];
+                        let solved_e =
+                            Solved::of(network, component, &comp.member, &grounded, conductances)?;
+                        let dedup_e = solved_e.deduplicate_selected_columns(
+                            &feeds.nodes,
+                            &comp.ons,
+                            n_dc,
+                            |n, c| into[n][comp.dc_here[c]],
+                        );
+                        let mut kept_vals = vec![vec![0.0f64; dedup_e.kept.len()]; rows.len()];
+                        solved_e.solve_chunks_columns(
+                            &dedup_e,
+                            |n, c| into[n][comp.dc_here[c]],
+                            0,
+                            options.solve_chunk,
+                            |k_range, pot_chunk| -> Result<(), Refused> {
+                                let count = k_range.len();
+                                for (idx, &local_r) in rows.iter().enumerate() {
+                                    let r = r0 + local_r;
+                                    if r < n_sec {
+                                        let unit = net.units.per_section[r];
+                                        for local in 0..count {
+                                            kept_vals[idx][k_range.start + local] =
+                                                (solved_e.read_section(pot_chunk, r, local) * unit)
+                                                    .abs();
+                                        }
+                                    } else {
+                                        let c = r - n_sec;
+                                        let unit = net.units.per_cut[c];
+                                        for local in 0..count {
+                                            kept_vals[idx][k_range.start + local] =
+                                                (solved_e.read_cut(pot_chunk, c, local) * unit)
+                                                    .abs();
+                                        }
+                                    }
+                                }
+                                Ok(())
+                            },
+                        )?;
+                        for (idx, &local_r) in rows.iter().enumerate() {
+                            let expanded: Vec<f64> = (0..n_dc)
+                                .map(|c| kept_vals[idx][dedup_e.inverse[c]])
+                                .collect();
+                            dc_overrides.insert((e as u16, local_r), expanded);
+                        }
+                    }
+                }
+            }
+        }
+
+        if tile_fallback {
+            #[cfg(test)]
+            SUPER_TILE_STATS.with(|s| {
+                let (ok, fb) = s.get();
+                s.set((ok, fb + 1));
+            });
+            drop(dc_overrides);
+            drop(dc_surviving_rows);
+            drop(dc_0);
+            drop(sw_records);
+            drop(row_g_eps);
+            u_table.clear();
+            u_table.shrink_to_fit();
+            u_bounds.clear();
+            u_bounds.shrink_to_fit();
+            measure_tile_direct_fallback(
+                network,
+                component,
+                feeds,
+                comp,
+                net,
+                named,
+                conductances,
+                ats,
+                into,
+                options,
+                basis,
+                exits_slice,
+                &exit_target,
+                &solved_0,
+                &exit_dc_first,
+                &exit_sw_first,
+                &all_within,
+                within,
+                full_projection,
+                r0,
+                r1,
+                layer_map,
+                bounds,
+                worst,
+            )?;
+            r0 = r1;
+            continue;
+        }
+
+        // Exact chronological replay into `worst`: exit 0 (DC then SW),
+        // exit 1 (DC then SW), ..., exit E-1 (DC then SW).
+        sw_records.sort_unstable_by_key(|rec| (rec.exit, rec.period, rec.row));
+        let mut sw_pos = 0usize;
+        let n_dc = comp.dc_here.len();
+        let mut dc_vals_buf = vec![0.0f64; n_dc];
+        let mut cur_buf = Vec::new();
+        let mut lim_buf = Vec::new();
+        for e in 0..num_exits {
+            if let Some(dc_dedup) = dc_dedup_0.as_ref() {
+                let first = exit_dc_first[e];
+                for &local_r in &dc_surviving_rows {
+                    let r = r0 + local_r;
+                    let vals: &[f64] = if let Some(ov) = dc_overrides.get(&(e as u16, local_r)) {
+                        ov.as_slice()
+                    } else {
+                        let row_off = local_r * dc_kept;
+                        let u = match exit_target[e] {
+                            None => 0.0,
+                            Some(d) => u_table[local_r * num_targets + d],
+                        };
+                        for (c, slot) in dc_vals_buf.iter_mut().enumerate() {
+                            let b = dc_0[row_off + dc_dedup.inverse[c]];
+                            *slot = (b + u * elig.i_tot_dc[c]).abs();
+                        }
+                        &dc_vals_buf
+                    };
+                    if r < n_sec {
+                        worst.section.record_row_uniform_limit(
+                            r,
+                            vals,
+                            net.dc_section_limits[r],
+                            first,
+                            &mut cur_buf,
+                            &mut lim_buf,
+                        )?;
+                    } else {
+                        let c = r - n_sec;
+                        worst.cut.record_row_uniform_limit(
+                            c,
+                            vals,
+                            net.dc_cut_limits[c],
+                            first,
+                            &mut cur_buf,
+                            &mut lim_buf,
+                        )?;
+                    }
+                }
+            }
+            let sw_base = exit_sw_first[e];
+            while sw_pos < sw_records.len() && sw_records[sw_pos].exit == e as u16 {
+                let rec = sw_records[sw_pos];
+                sw_pos += 1;
+                let global_r = r0 + rec.row as usize;
+                let period_first = sw_base + (rec.period as i64) * (FIGURES as i64);
+                if global_r < n_sec {
+                    let lims: &[f64; FIGURES] = net.section_limits
+                        [global_r * FIGURES..(global_r + 1) * FIGURES]
+                        .try_into()
+                        .expect("section limits slice");
+                    worst
+                        .section
+                        .record_row(global_r, &rec.figs, lims, period_first)?;
+                } else {
+                    let c = global_r - n_sec;
+                    let lims: &[f64; FIGURES] = net.cut_limits[c * FIGURES..(c + 1) * FIGURES]
+                        .try_into()
+                        .expect("cut limits slice");
+                    worst.cut.record_row(c, &rec.figs, lims, period_first)?;
+                }
+            }
+        }
+        #[cfg(test)]
+        SUPER_TILE_STATS.with(|s| {
+            let (ok, fb) = s.get();
+            s.set((ok + 1, fb));
+        });
+        sync_bounds_from_worst(n_sec, layer_map, worst, bounds);
+        r0 = r1;
+    }
+    Ok(())
+}
+
 /// Streams a net's connected components one at a time in exact original order
 /// (`O(nodes)` peak component memory and exact component-by-component error
 /// precedence), solving DC and switching states into `worst`.
@@ -3564,20 +5497,74 @@ fn run_net_components(
             continue;
         }
         let leaving = resolve_component_exits(network, feeds, &comp, ats, into, sizes, problems)?;
+        let has_single_exit_run = leaving
+            .windows(2)
+            .any(|pair| pair[0].nodes.len() == 1 && pair[1].nodes.len() == 1);
+        if enable_pruning
+            && prune_state.is_none()
+            && (!comp.active.is_empty() || has_single_exit_run)
+        {
+            let lm = NetLayerMap::of(network);
+            let mut b = PruneBounds::with_rows(lm.num_layers, n_sec + network.cuts.len());
+            sync_bounds_from_worst(n_sec, &lm, &worst, &mut b);
+            prune_state = Some((lm, b));
+        }
         let basis = if !comp.active.is_empty() {
-            if enable_pruning && prune_state.is_none() {
-                let lm = NetLayerMap::of(network);
-                let mut b = PruneBounds::new(lm.num_layers);
-                sync_bounds_from_worst(n_sec, &lm, &worst, &mut b);
-                prune_state = Some((lm, b));
-            }
             build_switching_basis(feeds, &comp, groups)
         } else {
             None
         };
         for (resistances, named) in RESISTANCES {
             let conductances = conductances(network, reading.tech, resistances, None)?;
-            for exit in &leaving {
+            let mut idx = 0usize;
+            while idx < leaving.len() {
+                if leaving[idx].nodes.len() == 1 {
+                    let mut end = idx + 1;
+                    while end < leaving.len()
+                        && leaving[end].nodes.len() == 1
+                        && end - idx < MAX_SUPERPOSITION_EXITS
+                    {
+                        end += 1;
+                    }
+                    if end - idx >= 2
+                        && let Some(elig) = can_superpose_exit_run(
+                            network,
+                            feeds,
+                            &comp,
+                            &conductances,
+                            into,
+                            basis.as_ref(),
+                            enable_pruning,
+                            component.len(),
+                            &leaving[idx..end],
+                        )
+                    {
+                        let (lm, b) = prune_state
+                            .as_mut()
+                            .expect("prune_state initialized for superposed run");
+                        measure_single_node_exit_run(
+                            network,
+                            &component,
+                            feeds,
+                            &comp,
+                            net,
+                            named,
+                            &conductances,
+                            ats,
+                            into,
+                            options,
+                            basis.as_ref(),
+                            &leaving[idx..end],
+                            &elig,
+                            lm,
+                            b,
+                            &mut worst,
+                        )?;
+                        idx = end;
+                        continue;
+                    }
+                }
+                let exit = &leaving[idx];
                 let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
                 let solved =
                     Solved::of(network, &component, &comp.member, &grounded, &conductances)?;
@@ -3607,6 +5594,7 @@ fn run_net_components(
                         &mut worst,
                     )?;
                 }
+                idx += 1;
             }
         }
     }
@@ -4784,6 +6772,36 @@ impl Solved {
                     if self.unknown[node] {
                         col_slice[self.index[node] as usize] = val;
                     }
+                }
+            },
+            on_chunk,
+        )
+    }
+
+    /// Solves `L_0 v^(d) = e_{target_nodes[d]}` in bounded chunks under
+    /// `SOLVE_BUDGET_BYTES` for a slice of distinct unknown node indices,
+    /// streaming `(d_range, pot_chunk)` to `on_chunk`.
+    pub(crate) fn solve_unit_nodes<E>(
+        &self,
+        target_nodes: &[usize],
+        max_chunk: Option<usize>,
+        on_chunk: impl FnMut(std::ops::Range<usize>, &[f64]) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        E: From<solve::Error>,
+    {
+        if target_nodes.is_empty() {
+            return Ok(());
+        }
+        self.solve_chunks_filled(
+            target_nodes.len(),
+            0,
+            0,
+            max_chunk,
+            |k, col_slice| {
+                let node = target_nodes[k];
+                if self.unknown[node] {
+                    col_slice[self.index[node] as usize] = 1.0;
                 }
             },
             on_chunk,
