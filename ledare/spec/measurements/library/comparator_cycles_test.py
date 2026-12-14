@@ -487,17 +487,17 @@ class ComparatorCyclesTest(unittest.TestCase):
         refined = _parameters(differences, max_step=Quantity(value=_T / 1600, unit="s"))
         refined.gear = True
         # A transient's commands as a deck writes them: the default
-        # tolerance, the method and the analysis, each number as Python
-        # spells the float.
+        # tolerance, the truncation-error factor, the method and the
+        # analysis, each number as Python spells the float.
         cases = [
             (
                 _parameters(differences),
-                "option reltol=1e-3\noption method=trap\n"
+                "option reltol=1e-3\noption trtol=1\noption method=trap\n"
                 f"tran {_T / 400!r} {2 * _T!r} 0 {_T / 400!r}",
             ),
             (
                 refined,
-                "option reltol=1e-3\noption method=gear\n"
+                "option reltol=1e-3\noption trtol=1\noption method=gear\n"
                 f"tran {_T / 1600!r} {2 * _T!r} 0 {_T / 1600!r}",
             ),
         ]

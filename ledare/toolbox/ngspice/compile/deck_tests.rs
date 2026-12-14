@@ -316,7 +316,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
     };
     assert_eq!(
         tran_trap.command(),
-        "option reltol=1e-3\noption method=trap\ntran 0.1 1.0"
+        "option reltol=1e-3\noption trtol=1\noption method=trap\ntran 0.1 1.0"
     );
     assert_eq!(tran_trap.plot_prefix(), "transient analysis");
 
@@ -330,7 +330,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
     };
     assert_eq!(
         tran_gear.command(),
-        "option reltol=1e-3\noption method=gear\ntran 0.1 1.0 0 0.2"
+        "option reltol=1e-3\noption trtol=1\noption method=gear\ntran 0.1 1.0 0 0.2"
     );
 
     // A transient read from a later time is stored from two greatest steps
@@ -345,7 +345,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         method: IntegrationMethod::Trapezoidal,
         solver: MatrixSolver::Klu,
     };
-    let tran = "option reltol=1e-3\noption method=trap\ntran 0.01 1.0";
+    let tran = "option reltol=1e-3\noption trtol=1\noption method=trap\ntran 0.01 1.0";
     assert_eq!(
         read(Some(0.125), Some(0.75)).command(),
         format!("{tran} 0.5 0.125")
@@ -387,12 +387,12 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
     };
     assert_eq!(
         on_sparse(Some(0.125), Some(0.75)).command(),
-        "option reltol=1e-3\noption method=gear\noption sparse\n\
+        "option reltol=1e-3\noption trtol=1\noption method=gear\noption sparse\n\
          tran 0.01 1.0 0.5 0.125\noption klu"
     );
     assert_eq!(
         on_sparse(None, None).command(),
-        "option reltol=1e-3\noption method=gear\noption sparse\ntran 0.01 1.0\noption klu"
+        "option reltol=1e-3\noption trtol=1\noption method=gear\noption sparse\ntran 0.01 1.0\noption klu"
     );
     assert_eq!(on_sparse(None, None).solver(), MatrixSolver::Sparse);
     assert_eq!(on_sparse(None, None).plot_prefix(), "transient analysis");

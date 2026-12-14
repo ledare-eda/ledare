@@ -109,6 +109,10 @@ pub const KLU_OPTION: &str = "option klu";
 pub const SPARSE_OPTION: &str = "option sparse";
 pub const DEFAULT_RELTOL_OPTION: &str = "option reltol=1e-3";
 pub const STATIC_RELTOL_OPTION: &str = "option reltol=1e-6";
+/// The transient's truncation-error factor, ngspice's `trtol` (by default 7):
+/// the step control's estimate of a step's local truncation error is held to
+/// the tolerance itself.
+pub const TRANSIENT_TRTOL_OPTION: &str = "option trtol=1";
 pub const GRADIENT_RELTOL_OPTION: &str = gradient_reltol!();
 pub const DEFAULT_VNTOL_OPTION: &str = "option vntol=1e-6";
 pub const GRADIENT_VNTOL_OPTION: &str = gradient_vntol!();
@@ -129,11 +133,12 @@ pub const RESTORE_STATUS: &str = concat!("set sim_status = $", status!());
 pub const UNSET_CAPTURE: &str = concat!("unset ", status!(), " ", point!(), " ", listed!());
 
 /// The options that the compiler sets, each a line of its own.
-pub const OPTIONS: [&str; 9] = [
+pub const OPTIONS: [&str; 10] = [
     KLU_OPTION,
     SPARSE_OPTION,
     DEFAULT_RELTOL_OPTION,
     STATIC_RELTOL_OPTION,
+    TRANSIENT_TRTOL_OPTION,
     GRADIENT_RELTOL_OPTION,
     DEFAULT_VNTOL_OPTION,
     GRADIENT_VNTOL_OPTION,
@@ -150,7 +155,7 @@ pub fn is_option(line: &str) -> bool {
 pub const GRADIENT_STATIC_OPTIONS: &str = concat!(gradient_reltol!(), "\n", gradient_vntol!());
 
 /// Every line that the compiler writes as it is.
-pub const FIXED: [&str; 36] = [
+pub const FIXED: [&str; 37] = [
     FILE_TYPE,
     OPTRAN_OFF,
     MC_SOURCE,
@@ -169,6 +174,7 @@ pub const FIXED: [&str; 36] = [
     SPARSE_OPTION,
     DEFAULT_RELTOL_OPTION,
     STATIC_RELTOL_OPTION,
+    TRANSIENT_TRTOL_OPTION,
     GRADIENT_RELTOL_OPTION,
     DEFAULT_VNTOL_OPTION,
     GRADIENT_VNTOL_OPTION,

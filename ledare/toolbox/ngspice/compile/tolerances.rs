@@ -13,6 +13,11 @@ pub const STATIC_RELTOL_OPTION: &str = deck_words::STATIC_RELTOL_OPTION;
 /// Default relative tolerance option (`Ac`, `Tran`, `Noise`).
 pub const DEFAULT_RELTOL_OPTION: &str = deck_words::DEFAULT_RELTOL_OPTION;
 
+/// Truncation-error factor option of `Tran`, `trtol=1` in place of ngspice's
+/// 7: the step control's estimate of a step's local truncation error is held
+/// to the transient's tolerance, not seven times it.
+pub const TRANSIENT_TRTOL_OPTION: &str = deck_words::TRANSIENT_TRTOL_OPTION;
+
 /// Tightened relative and voltage tolerances for `Op` and `Dc` under a die
 /// gradient.
 pub const GRADIENT_STATIC_OPTIONS: &str = deck_words::GRADIENT_STATIC_OPTIONS;
