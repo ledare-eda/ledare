@@ -8663,14 +8663,140 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
     }
 }
 
+/// Compares two `LayerCurrent` slices field-by-field and by exact IEEE-754 bit
+/// representation on every floating-point field (catching signed zeros as well
+/// as 1-ULP drift).
+fn assert_layers_bit_identical(actual: &[LayerCurrent], expected: &[LayerCurrent]) {
+    let check_wire = |a: &WireCurrent, b: &WireCurrent| {
+        assert_eq!(a, b);
+        assert_eq!(a.value_ma.to_bits(), b.value_ma.to_bits());
+        assert_eq!(a.limit_ma.to_bits(), b.limit_ma.to_bits());
+        assert_eq!(a.ratio.to_bits(), b.ratio.to_bits());
+        assert_eq!(a.width_um.to_bits(), b.width_um.to_bits());
+        assert_eq!(a.x_um.to_bits(), b.x_um.to_bits());
+        assert_eq!(a.y_um.to_bits(), b.y_um.to_bits());
+        assert_eq!(
+            a.judged_value_ma.map(f64::to_bits),
+            b.judged_value_ma.map(f64::to_bits)
+        );
+        assert_eq!(
+            a.judged_limit_ma.map(f64::to_bits),
+            b.judged_limit_ma.map(f64::to_bits)
+        );
+        assert_eq!(
+            a.judged_ratio.map(f64::to_bits),
+            b.judged_ratio.map(f64::to_bits)
+        );
+    };
+    assert_eq!(actual.len(), expected.len());
+    for (la, lb) in actual.iter().zip(expected) {
+        assert_eq!(la.layer, lb.layer);
+        assert_eq!(
+            la.worst.as_option().is_some(),
+            lb.worst.as_option().is_some()
+        );
+        if let (Some(wa), Some(wb)) = (la.worst.as_option(), lb.worst.as_option()) {
+            check_wire(wa, wb);
+        }
+        assert_eq!(la.over.len(), lb.over.len());
+        for (oa, ob) in la.over.iter().zip(&lb.over) {
+            check_wire(oa, ob);
+        }
+    }
+}
+
 /// Upper-bound switching-row pruning matches unpruned measurement bit-for-bit
 /// across multi-layer sections and cuts, over-limit runs, forced response
 /// tiling (`response_tile = Some(4)`), grouped regions (`RegionGroups`) with
-/// peak-tie fallback, duplicate periods, and noise-floor layers (where the
-/// end-of-net verification falls back cleanly to unpruned evaluation).
+/// per-period peak-tie fallback, non-monotonic grouped periods, component error
+/// precedence, budget sizing, duplicate periods, and noise-floor fallback.
 #[test]
 fn pruned_switching_matches_unpruned_bit_for_bit() {
     let tech = Tech::new(gf180()).expect("gf180mcuD");
+
+    let compare_pruned_vs_unpruned = |cell: &Cell,
+                                      rules: &Rules,
+                                      states: &[State<'_>],
+                                      options: SolveOptions,
+                                      groups: Option<&RegionGroups>|
+     -> bool {
+        let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+        let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
+        let amperes = states
+            .iter()
+            .map(|at| match at {
+                State::Held(at) => at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+                State::Derived(_) => HashMap::new(),
+            })
+            .collect();
+        let ats = Ats {
+            states,
+            amperes,
+            dc: &dc,
+            switching: &switching,
+        };
+        let mut reading_p = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut reading_u = Reading {
+            tech: &tech,
+            temperature_c: 125.0,
+            limits: HashMap::new(),
+        };
+        let mut probs_p = Vec::new();
+        let mut probs_u = Vec::new();
+        let mut checked = 0usize;
+        let mut any_fallback = false;
+        each_network_with_budgets(
+            cell,
+            rules,
+            MeshSize::UNIT,
+            3.0,
+            None,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            NetworkBudgets::streaming(),
+            |network| -> Result<(), Refused> {
+                let res_p = measure_net_with_pruning(
+                    &network,
+                    &mut reading_p,
+                    &ats,
+                    &mut probs_p,
+                    options,
+                    groups,
+                    true,
+                )?;
+                let res_u = measure_net_with_pruning(
+                    &network,
+                    &mut reading_u,
+                    &ats,
+                    &mut probs_u,
+                    options,
+                    groups,
+                    false,
+                )?;
+                assert_eq!(res_p.is_some(), res_u.is_some());
+                if let (Some((amp_p, worst_p, fell_back)), Some((amp_u, worst_u, _))) =
+                    (res_p, res_u)
+                {
+                    any_fallback |= fell_back;
+                    assert_eq!(amp_p.to_bits(), amp_u.to_bits());
+                    let drawn = Drawn::of_with_transforms(&network, cell, &[], None);
+                    let layers_p = layers(&network, &worst_p, &drawn, states)?;
+                    let layers_u = layers(&network, &worst_u, &drawn, states)?;
+                    assert_layers_bit_identical(&layers_p, &layers_u);
+                    checked += 1;
+                }
+                Ok(())
+            },
+        )
+        .expect("network walk");
+        assert_eq!(probs_p, probs_u);
+        assert!(checked > 0);
+        any_fallback
+    };
 
     // 1. Multi-layer net (m1 + via1 + m2 + contact) with multiple regions,
     //    over-limit metal, grouped regions, and repeated periods.
@@ -8693,7 +8819,6 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
     let rules = rules_of(&tech, &cell);
 
     let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
-    // Period 0: moderate currents (seeds bounds below period 1).
     let p0 = entering(
         Some(times.clone()),
         &[
@@ -8702,7 +8827,6 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
             (d2, vec![0.0, -0.2 * MA, 0.4 * MA, 0.0, 0.0]),
         ],
     );
-    // Period 1: loud over-limit currents (jumps bounds and triggers over-limit).
     let p1 = entering(
         Some(times.clone()),
         &[
@@ -8711,9 +8835,7 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
             (d2, vec![0.0, 0.0, 0.5 * MA, -0.5 * MA, 0.0]),
         ],
     );
-    // Period 2: exact duplicate of period 1 (exercises `held_cache`).
     let p2 = p1.clone();
-    // Period 3: tiny noise-level currents (all dominated).
     let p3 = entering(
         Some(times.clone()),
         &[
@@ -8729,89 +8851,6 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
         State::Held(&p3),
     ];
     let groups = RegionGroups::from_groups([[d0, d1]]);
-    let drawn_none = None;
-
-    let compare_pruned_vs_unpruned =
-        |cell: &Cell,
-         rules: &Rules,
-         states: &[State<'_>],
-         options: SolveOptions,
-         groups: Option<&RegionGroups>| {
-            let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
-            let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
-            let amperes = states
-                .iter()
-                .map(|at| match at {
-                    State::Held(at) => at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
-                    State::Derived(_) => HashMap::new(),
-                })
-                .collect();
-            let ats = Ats {
-                states,
-                amperes,
-                dc: &dc,
-                switching: &switching,
-            };
-            let mut reading_p = Reading {
-                tech: &tech,
-                temperature_c: 125.0,
-                limits: HashMap::new(),
-            };
-            let mut reading_u = Reading {
-                tech: &tech,
-                temperature_c: 125.0,
-                limits: HashMap::new(),
-            };
-            let mut probs_p = Vec::new();
-            let mut probs_u = Vec::new();
-            let mut checked = 0usize;
-            each_network_with_budgets(
-                cell,
-                rules,
-                MeshSize::UNIT,
-                3.0,
-                None,
-                LayerSections::CurrentDensity(1.0),
-                None,
-                NetworkBudgets::streaming(),
-                |network| -> Result<(), Refused> {
-                    let res_p = measure_net_with_pruning(
-                        &network,
-                        &mut reading_p,
-                        &ats,
-                        &mut probs_p,
-                        options,
-                        groups,
-                        true,
-                    )?;
-                    let res_u = measure_net_with_pruning(
-                        &network,
-                        &mut reading_u,
-                        &ats,
-                        &mut probs_u,
-                        options,
-                        groups,
-                        false,
-                    )?;
-                    assert_eq!(res_p.is_some(), res_u.is_some());
-                    if let (Some((amp_p, worst_p)), Some((amp_u, worst_u))) = (res_p, res_u) {
-                        assert_eq!(amp_p.to_bits(), amp_u.to_bits());
-                        let drawn = Drawn::of_with_transforms(&network, cell, &[], drawn_none);
-                        let layers_p = layers(&network, &worst_p, &drawn, states)?;
-                        let layers_u = layers(&network, &worst_u, &drawn, states)?;
-                        assert_eq!(
-                            layers_p, layers_u,
-                            "pruned layers must match unpruned bit-for-bit"
-                        );
-                        checked += 1;
-                    }
-                    Ok(())
-                },
-            )
-            .expect("network walk");
-            assert_eq!(probs_p, probs_u);
-            assert!(checked > 0);
-        };
 
     for (opts, grp) in [
         (SolveOptions::default(), None),
@@ -8831,13 +8870,101 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
             Some(&groups),
         ),
     ] {
-        compare_pruned_vs_unpruned(&cell, &rules, &states, opts, grp);
+        assert!(!compare_pruned_vs_unpruned(
+            &cell, &rules, &states, opts, grp
+        ));
     }
 
-    // 2. Noise-floor layer fallback: `m1` carries 10 mA while `m2` (on a dead
-    //    stub fed by a separate tiny 1e-10 mA region) sits below `zero = NOISE *
-    //    10 mA`, forcing `pruned_layers_verified` to fall back and match unpruned
-    //    bit-for-bit.
+    // 2. Per-period grouped peak certification parity (600 nm bottleneck):
+    //    Period 0 carries a constant 0.00015 A across 3 grouped regions (where
+    //    grouped coefficient 5000.0 yields 0.7499999999999999 vs 0.75 ungrouped)
+    //    and period 1 carries a tiny dominated asymmetric peak-tie waveform.
+    //    Per-period certification ensures pruned and unpruned produce identical
+    //    bits regardless of whether the dominated period is pruned.
+    let mut tie_sketch = Sketch::default();
+    let mut tie_regs = Vec::new();
+    for (x0, y0) in [(100, -700), (100, 100), (100, 900), (700, 100)] {
+        tie_regs.push(tie_sketch.diffusion("a", rect(x0, y0, x0 + 400, y0 + 400)));
+    }
+    tie_sketch.add("m1", rect(0, -800, 1200, 1400), "a");
+    tie_sketch.add("m1", rect(1200, 0, 4200, 600), "a");
+    tie_sketch.pin("a", "m1", rect(3600, 0, 4200, 600));
+    let tie_cell = tie_sketch.cell();
+    let tie_rules = rules_of(&tech, &tie_cell);
+    let tie_groups = RegionGroups::from_groups([[tie_regs[0], tie_regs[1], tie_regs[2]]]);
+    let tie_times = vec![0.0, 5e-9, 6e-9, 8e-9, 10e-9];
+    let const_wave = vec![0.00015; 5];
+    let tie_p0 = entering(
+        Some(tie_times.clone()),
+        &[
+            (tie_regs[0], const_wave.clone()),
+            (tie_regs[1], const_wave.clone()),
+            (tie_regs[2], const_wave),
+            (tie_regs[3], vec![0.0; 5]),
+        ],
+    );
+    let tiny_scale = 1e-3 * MA;
+    let tie_p1 = entering(
+        Some(tie_times.clone()),
+        &[
+            (tie_regs[0], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[1], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[2], vec![tiny_scale, tiny_scale, 0.0, 0.0, 0.0]),
+            (
+                tie_regs[3],
+                vec![0.0, 0.0, -3.0 * tiny_scale, -3.0 * tiny_scale, 0.0],
+            ),
+        ],
+    );
+    let tie_states = [State::Held(&tie_p0), State::Held(&tie_p1)];
+    compare_pruned_vs_unpruned(
+        &tie_cell,
+        &tie_rules,
+        &tie_states,
+        SolveOptions::default(),
+        Some(&tie_groups),
+    );
+
+    // 3. Ill-formed (non-monotonic finite times) grouped period with an
+    //    uncertain peak followed by a well-formed period must not tighten
+    //    `PruneBounds` from the uncertified grouped figure.
+    let nonmono_times = vec![0.0, 6e-9, 5e-9, 8e-9, 10e-9];
+    let big_scale = 0.5 * MA;
+    let nm_p0 = entering(
+        Some(nonmono_times),
+        &[
+            (tie_regs[0], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[1], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (tie_regs[2], vec![big_scale, big_scale, 0.0, 0.0, 0.0]),
+            (
+                tie_regs[3],
+                vec![0.0, 0.0, -3.0 * big_scale, -3.0 * big_scale, 0.0],
+            ),
+        ],
+    );
+    let nm_p1 = entering(
+        Some(tie_times),
+        &[
+            (tie_regs[0], vec![0.2 * MA; 5]),
+            (tie_regs[1], vec![0.2 * MA; 5]),
+            (tie_regs[2], vec![0.2 * MA; 5]),
+            (tie_regs[3], vec![0.0; 5]),
+        ],
+    );
+    let nm_states = [State::Held(&nm_p0), State::Held(&nm_p1)];
+    compare_pruned_vs_unpruned(
+        &tie_cell,
+        &tie_rules,
+        &nm_states,
+        SolveOptions::default(),
+        Some(&tie_groups),
+    );
+
+    // 4. Noise-floor layer fallback: on period 0 `m2` is the loudest layer (so
+    //    its dominated/dead-stub rows are pruned); on period 1 `m1` jumps to
+    //    10 mA, pushing `m2` below `zero = NOISE * 10 mA`. `pruned_layers_verified`
+    //    must trigger the unpruned fallback (`fell_back == true`) and match
+    //    unpruned bit-for-bit.
     let mut noise_sketch = Sketch::default();
     let big_d = noise_sketch.add("diff", rect(0, 0, 400, 400), "noisy");
     noise_sketch.add("nplus", rect(0, 0, 400, 400), "");
@@ -8850,6 +8977,8 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
     noise_sketch.add("m1", rect(0, 1200, 800, 1600), "noisy");
     noise_sketch.add("via1", rect(490, 1290, 710, 1510), "noisy");
     noise_sketch.add("m2", rect(400, 1200, 2000, 1600), "noisy");
+    // Dead m2 stub off the right end so `m2` always has zero-current rows to prune.
+    noise_sketch.add("m2", rect(2000, 1200, 3200, 1600), "noisy");
     noise_sketch.add("via1", rect(1690, 1290, 1910, 1510), "noisy");
     noise_sketch.add("m1", rect(1600, 400, 2000, 1600), "noisy");
     let noise_cell = noise_sketch.cell();
@@ -8857,23 +8986,144 @@ fn pruned_switching_matches_unpruned_bit_for_bit() {
     let np0 = entering(
         Some(times.clone()),
         &[
-            (big_d, vec![0.0, 10.0 * MA, 0.0, -5.0 * MA, 0.0]),
-            (tiny_d, vec![0.0, 1e-10 * MA, 0.0, 0.0, 0.0]),
+            (big_d, vec![0.0, 1e-9 * MA, 0.0, 0.0, 0.0]),
+            (tiny_d, vec![0.0, 1e-8 * MA, 0.0, 0.0, 0.0]),
         ],
     );
     let np1 = entering(
-        Some(times),
+        Some(times.clone()),
         &[
             (big_d, vec![0.0, 10.0 * MA, 0.0, -5.0 * MA, 0.0]),
-            (tiny_d, vec![0.0, 2e-10 * MA, 0.0, 0.0, 0.0]),
+            (tiny_d, vec![0.0, 1e-8 * MA, 0.0, 0.0, 0.0]),
         ],
     );
     let noise_states = [State::Held(&np0), State::Held(&np1)];
-    compare_pruned_vs_unpruned(
-        &noise_cell,
-        &noise_rules,
-        &noise_states,
-        SolveOptions::default(),
-        None,
+    assert!(
+        compare_pruned_vs_unpruned(
+            &noise_cell,
+            &noise_rules,
+            &noise_states,
+            SolveOptions::default(),
+            None,
+        ),
+        "noise-floor layer must trigger end-of-net unpruned fallback"
     );
+
+    // 5. Component streaming error precedence: Component 0 (pinned) failing in
+    //    derived switching waveform read must take precedence over Component 1
+    //    (unpinned) failing in `no_pin`.
+    let mut comp_sketch = Sketch::default();
+    let c0_d = comp_sketch.diffusion("split", rect(0, 0, 400, 400));
+    comp_sketch.add("m1", rect(0, 0, 1200, 400), "split");
+    comp_sketch.pin("split", "m1", rect(800, 0, 1200, 400));
+    let c1_d = comp_sketch.diffusion("split", rect(0, 2000, 400, 2400));
+    comp_sketch.add("m1", rect(0, 2000, 1200, 2400), "split");
+    let comp_cell = comp_sketch.cell();
+    let comp_rules = rules_of(&tech, &comp_cell);
+
+    struct CompOrderDerive {
+        c0: i64,
+        c1: i64,
+        entered_regs: Vec<i64>,
+        times: Vec<f64>,
+    }
+    impl Derive for CompOrderDerive {
+        fn state(&self) -> &str {
+            "sw"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn key(&self) -> usize {
+            7
+        }
+        fn points(&self) -> usize {
+            self.times.len()
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            Ok(self.times.clone())
+        }
+        fn entered(&self) -> &[i64] {
+            &self.entered_regs
+        }
+        fn regions(&self, regions: &[i64]) -> Result<Derived, Raised> {
+            if regions == [self.c0] {
+                return Err(Raised::Value("comp0_switching_error".to_string()));
+            }
+            let amps = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c0 || r == self.c1 {
+                        Some(vec![0.0, 1.0 * MA, 0.0, 0.0, 0.0])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let gross = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c0 || r == self.c1 {
+                        Some(vec![0.0, 1.0 * MA, 0.0, 0.0, 0.0])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let left_out = regions
+                .iter()
+                .map(|&r| {
+                    if r == self.c1 {
+                        Some(vec![0.0; 2])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            Ok(Derived {
+                amperes: amps,
+                gross,
+                left_out,
+            })
+        }
+    }
+    let comp_derive = CompOrderDerive {
+        c0: c0_d,
+        c1: c1_d,
+        entered_regs: vec![c0_d, c1_d],
+        times,
+    };
+    let comp_err = measure_states(
+        &comp_cell,
+        &[],
+        &comp_rules,
+        &tech,
+        125.0,
+        &[State::Derived(&comp_derive)],
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect_err("Component 0 switching error must precede Component 1 no_pin error");
+    assert!(
+        matches!(comp_err, Refused::Raised(Raised::Value(ref m)) if m == "comp0_switching_error"),
+        "expected comp0_switching_error, got {comp_err:?}"
+    );
+
+    // 6. Response tile budget sizing accounts for `PreparedResponse` CSR and
+    //    grouped metadata so live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`.
+    for (rows, regs, n_act, grouped) in [
+        (900_000usize, 2usize, 4usize, true),
+        (900_000, 2, 4, false),
+        (100_000, 200, 1, true),
+        (100_000, 200, 4, false),
+    ] {
+        let extra = switching_tile_extra_bytes(regs, grouped);
+        let tile =
+            response_tile_rows_with_budget(rows, regs, n_act, extra, RESPONSE_BUDGET_BYTES, None);
+        let actual_per_row = regs * 8 + extra + n_act * 36;
+        assert!(
+            tile * actual_per_row <= RESPONSE_BUDGET_BYTES,
+            "tile={tile} * actual_per_row={actual_per_row} exceeds RESPONSE_BUDGET_BYTES for ({rows}, {regs}, {n_act}, grouped={grouped})"
+        );
+    }
 }

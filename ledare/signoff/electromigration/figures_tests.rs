@@ -1341,7 +1341,8 @@ fn prepared_response_dedup_tiles_and_fallback_match_dense_bit_for_bit() {
         "PeakCert flags must match dense per original row"
     );
 
-    // Non-finite response and non-finite period both fall back cleanly.
+    // Non-finite response, non-finite period, and non-monotonic period all fall
+    // back cleanly to dense evaluation.
     let mut nan_resp = resp.clone();
     nan_resp[4] = f64::NAN;
     let nan_mat = matrix(&nan_resp, 4);
@@ -1362,6 +1363,54 @@ fn prepared_response_dedup_tiles_and_fallback_match_dense_bit_for_bit() {
     assert_eq!(
         nan_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
         nan_dense.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+
+    let mut nan_w = w0.clone();
+    nan_w[7] = f64::NAN;
+    let nan_period = period_of(&nan_w, &times);
+    let nan_p_got = prepared.over_period(nan_period);
+    let prep_nan = PeriodPrep::of(&nan_period, 4, true);
+    let nan_p_dense = integrated_dense_period(
+        mat,
+        &nan_period,
+        &prep_nan.weights,
+        &prep_nan.steps,
+        &prep_nan.thirds,
+        prep_nan.largest,
+        &prep_nan.largest_of,
+        &prep_nan.finite,
+        &mut Seen::default(),
+        None,
+    );
+    assert_eq!(
+        nan_p_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        nan_p_dense.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+
+    let mut nonmono_times = times.clone();
+    nonmono_times.swap(4, 5);
+    let nonmono_period = period_of(&w0, &nonmono_times);
+    let nonmono_got = prepared.over_period(nonmono_period);
+    let prep_nm = PeriodPrep::of(&nonmono_period, 4, true);
+    assert!(!prep_nm.well_formed);
+    let nonmono_dense = integrated_dense_period(
+        mat,
+        &nonmono_period,
+        &prep_nm.weights,
+        &prep_nm.steps,
+        &prep_nm.thirds,
+        prep_nm.largest,
+        &prep_nm.largest_of,
+        &prep_nm.finite,
+        &mut Seen::default(),
+        None,
+    );
+    assert_eq!(
+        nonmono_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        nonmono_dense
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
     );
 }
 
@@ -1413,11 +1462,10 @@ fn over_period_pruned_seeds_prunes_and_preserves_over_limit_and_ordering() {
     let dense = prepared.over_period(period);
     let mut bounds = PruneBounds::new(2);
     let pruned = prepared.over_period_pruned(period, &spec, &mut bounds, None);
-    let PrunedPeriod::Sparse(evaluated) = pruned else {
+    let PrunedPeriod::Sparse { rows, values } = pruned else {
         panic!("well-formed period must use sparse pruned output");
     };
-    let kept_indices: std::collections::HashSet<usize> =
-        evaluated.iter().map(|&(r, _)| r).collect();
+    let kept_indices: std::collections::HashSet<usize> = rows.iter().map(|&r| r as usize).collect();
     assert!(
         kept_indices.contains(&0),
         "earliest active row 0 must be kept"
@@ -1443,7 +1491,8 @@ fn over_period_pruned_seeds_prunes_and_preserves_over_limit_and_ordering() {
     assert!(bounds.layer_pruned[0] && bounds.layer_pruned[1]);
     assert_eq!(bounds.layer_earliest_active, [0, 5]);
     // Every evaluated row matches dense bit-for-bit.
-    for (r, figs) in evaluated {
+    for (&r, figs) in rows.iter().zip(values) {
+        let r = r as usize;
         let off = r * FIGURES;
         assert_eq!(
             figs.map(f64::to_bits),
@@ -1459,12 +1508,52 @@ fn over_period_pruned_seeds_prunes_and_preserves_over_limit_and_ordering() {
     // Second identical period can now also prune row 1 (since layer 0 earliest
     // active is 0 and layer_best_key is already high!).
     let pruned2 = prepared.over_period_pruned(period, &spec, &mut bounds, None);
-    let PrunedPeriod::Sparse(evaluated2) = pruned2 else {
+    let PrunedPeriod::Sparse { rows: rows2, .. } = pruned2 else {
         panic!("expected sparse");
     };
-    let kept2: std::collections::HashSet<usize> = evaluated2.iter().map(|&(r, _)| r).collect();
+    let kept2: std::collections::HashSet<usize> = rows2.iter().map(|&r| r as usize).collect();
     assert!(
         !kept2.contains(&1),
         "dominated row 1 should be pruned once row 0 is active"
+    );
+
+    // Dense fallback on an ill-formed (non-monotonic finite times) grouped
+    // period must NOT tighten `PruneBounds` from raw uncertified grouped figures.
+    let nonmono_times = [0.0, 2.0, 1.0, 3.0, 4.0];
+    let nonmono_p = period_of(&w, &nonmono_times);
+    let scales = vec![100.0; 8];
+    let certs: Vec<Option<PeakCert>> = (0..8)
+        .map(|_| {
+            Some(PeakCert {
+                row_scale: 100.0,
+                bi_limit: 1.0,
+            })
+        })
+        .collect();
+    let grouped_spec = PruneTileSpec {
+        global_row_start: 0,
+        n_sec_in_tile: 8,
+        row_layer: &row_layer,
+        row_limits: &row_limits,
+        row_scales: Some(&scales),
+    };
+    let mut grouped_bounds = PruneBounds::new(2);
+    let mut unc = vec![false; 8];
+    let res_nm = prepared.over_period_pruned(
+        nonmono_p,
+        &grouped_spec,
+        &mut grouped_bounds,
+        Some((&certs, &mut unc)),
+    );
+    assert!(matches!(res_nm, PrunedPeriod::Dense(_)));
+    assert_eq!(
+        grouped_bounds.layer_best_key,
+        [0.0, 0.0],
+        "ill-formed grouped period must not raise pruning lower bounds"
+    );
+    assert_eq!(grouped_bounds.store_max_val, [0.0, 0.0]);
+    assert_eq!(
+        grouped_bounds.layer_earliest_active,
+        [usize::MAX, usize::MAX]
     );
 }

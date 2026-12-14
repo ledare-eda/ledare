@@ -416,10 +416,19 @@ pub(crate) enum PrunedPeriod {
     /// Period or response was non-finite / ill-formed; dense fallback evaluated
     /// every row (`tile_rows * FIGURES`).
     Dense(Vec<f64>),
-    /// Well-formed period; only the listed `(local_row, figures)` pairs survived
-    /// upper-bound pruning.
-    Sparse(Vec<(usize, [f64; FIGURES])>),
+    /// Well-formed period; parallel arrays (`36` bytes/row, no struct padding)
+    /// holding only the `(local_row, figures)` pairs that survived upper-bound
+    /// pruning.
+    Sparse {
+        rows: Vec<u32>,
+        values: Vec<[f64; FIGURES]>,
+    },
 }
+
+/// Target byte cap (~1 MiB) for a single chunk of packed 4-lane tiles in
+/// [`PreparedResponse::eval_unique_subset`], keeping `PackedTiles` `O(1)` in
+/// memory regardless of response dimensions.
+const PACKED_TILE_CHUNK_BYTES: usize = 1024 * 1024;
 
 /// 4-lane sparsity-packed tiles for a subset (or all) of a
 /// [`PreparedResponse`]'s unique non-zero rows.
@@ -644,6 +653,12 @@ impl<'a> PreparedResponse<'a> {
         }
 
         let unique_len = unique_rows.len();
+        // Release deduplication scratch tables before allocating CSR group
+        // scatter buffers so the two never coexist at peak memory.
+        drop(by_hash);
+        drop(next_in_bucket);
+        drop(row_key);
+
         // CSR mapping from each unique row `u` to all original row indices `r`.
         let mut group_offsets = Vec::with_capacity(unique_len + 1);
         let mut total_nonzero_rows = 0usize;
@@ -661,6 +676,8 @@ impl<'a> PreparedResponse<'a> {
                 *slot += 1;
             }
         }
+        drop(cursor);
+        drop(row_map);
 
         Self {
             response,
@@ -678,10 +695,52 @@ impl<'a> PreparedResponse<'a> {
         }
     }
 
+    /// Conservative worst-case per-row memory overhead (bytes) of building and
+    /// querying a [`PreparedResponse`] over a dense unique `rows × regions`
+    /// tile (CSR `sparse_regions` + `sparse_coeffs` = `12 * regions`, plus
+    /// per-row metadata and `over_period_pruned` upper-bound scratch).
+    pub(crate) fn extra_bytes_per_row(regions_count: usize) -> usize {
+        regions_count
+            .saturating_mul(std::mem::size_of::<u32>() + std::mem::size_of::<f64>())
+            .saturating_add(128)
+    }
+
     /// Number of unique non-zero rows after exact deduplication (for tests).
     #[cfg(test)]
     pub(crate) fn unique_nonzero_rows(&self) -> usize {
         self.unique_rows.len()
+    }
+
+    /// Evaluates `selected` unique row IDs on a well-formed `period` in
+    /// bounded-memory chunks of 4-lane sparsity-sorted tiles (each chunk
+    /// capped to ~1 MiB regardless of `rows` or `regions`).
+    #[allow(clippy::too_many_arguments)]
+    fn eval_unique_subset(
+        &self,
+        selected: &[u32],
+        period: &Period<'_>,
+        prep: &PeriodPrep,
+        currents: &mut [Vec<f64>],
+        active: &mut Vec<(usize, [f64; LANES])>,
+        seen: &mut Seen,
+        mut on_unique: impl FnMut(usize, [f64; FIGURES], f64, f64, f64, f64, f64),
+    ) {
+        if selected.is_empty() {
+            return;
+        }
+        let per_row = self
+            .response
+            .columns
+            .max(1)
+            .saturating_mul(std::mem::size_of::<u32>() + std::mem::size_of::<f64>());
+        let chunk_rows = (PACKED_TILE_CHUNK_BYTES / per_row)
+            .clamp(LANES, 1024)
+            .div_ceil(LANES)
+            .saturating_mul(LANES);
+        for chunk in selected.chunks(chunk_rows) {
+            let tiles = self.pack_tiles(chunk);
+            self.eval_packed_tiles(&tiles, period, prep, currents, active, seen, &mut on_unique);
+        }
     }
 
     /// Sorts `selected` unique row IDs by sparsity signature and K-way merges
@@ -871,7 +930,10 @@ impl<'a> PreparedResponse<'a> {
     ) -> PrunedPeriod {
         let (rows, regions) = (self.response.rows, self.response.columns);
         if rows == 0 {
-            return PrunedPeriod::Sparse(Vec::new());
+            return PrunedPeriod::Sparse {
+                rows: Vec::new(),
+                values: Vec::new(),
+            };
         }
         let prep = PeriodPrep::of(&period, regions, self.all_finite);
         if !prep.well_formed {
@@ -888,6 +950,12 @@ impl<'a> PreparedResponse<'a> {
                 &mut seen,
                 certify.as_mut().map(|(c, u)| (*c, &mut **u)),
             );
+            // When region grouping is active, never tighten lower bounds from
+            // an ill-formed period's raw grouped figures (a finite nonmonotonic
+            // period could produce an uncertified grouped peak higher than the
+            // ungrouped result); still pass `figs` so non-finite results poison
+            // pruning cleanly.
+            let grouped = spec.row_scales.is_some();
             for r in 0..rows {
                 let lid = spec.row_layer[r] as usize;
                 let kind = usize::from(r >= spec.n_sec_in_tile);
@@ -895,12 +963,13 @@ impl<'a> PreparedResponse<'a> {
                 let figs: [f64; FIGURES] = figures[off..off + FIGURES]
                     .try_into()
                     .expect("FIGURES slice");
+                let lb_figs = if grouped { [0.0; FIGURES] } else { figs };
                 bounds.update_row(
                     spec.global_row_start + r,
                     lid,
                     kind,
                     figs,
-                    figs,
+                    lb_figs,
                     &spec.row_limits[off..off + FIGURES],
                 );
             }
@@ -920,7 +989,10 @@ impl<'a> PreparedResponse<'a> {
                     uncertain[row_idx] = true;
                 }
             }
-            return PrunedPeriod::Sparse(Vec::new());
+            return PrunedPeriod::Sparse {
+                rows: Vec::new(),
+                values: Vec::new(),
+            };
         }
 
         // Compute per-region `Sums` ONCE for all active regions in this period.
@@ -1039,84 +1111,77 @@ impl<'a> PreparedResponse<'a> {
             }
         }
 
-        let mut out_rows: Vec<(usize, [f64; FIGURES])> = Vec::new();
+        let mut out_row_ids: Vec<u32> = Vec::new();
+        let mut out_values: Vec<[f64; FIGURES]> = Vec::new();
         let mut currents = vec![vec![0.0; times]; LANES];
         let mut active: Vec<(usize, [f64; LANES])> = Vec::new();
         let mut seen = Seen::default();
 
         // Helper closure to record evaluated unique row results, run grouped
         // peak certification, and tighten `bounds` using provable lower bounds.
-        let record_unique =
-            |u: usize,
-             row_figs: [f64; FIGURES],
-             top: f64,
-             bottom: f64,
-             up: f64,
-             down: f64,
-             part_l1: f64,
-             bounds: &mut PruneBounds,
-             certify: &mut Option<(&[Option<PeakCert>], &mut [bool])>,
-             out_rows: &mut Vec<(usize, [f64; FIGURES])>| {
-                let g0 = self.group_offsets[u];
-                let g1 = self.group_offsets[u + 1];
-                for &r in &self.group_rows[g0..g1] {
-                    let row_idx = r as usize;
-                    let mut row_uncertain = false;
-                    if let Some((peak_certs, uncertain)) = certify.as_mut()
-                        && let Some(cert) = peak_certs[row_idx]
-                        && is_grouped_peak_uncertain(
-                            top,
-                            bottom,
-                            up,
-                            down,
-                            cert,
-                            part_l1,
-                            prep.largest,
-                        )
-                    {
-                        uncertain[row_idx] = true;
-                        row_uncertain = true;
-                    }
-                    let lb_figs = if let Some(scales) = spec.row_scales {
-                        let g_err = GROUPED_PRUNE_SCALE_MARGIN
-                            * (scales[row_idx] * prep.largest).max(part_l1);
-                        if !g_err.is_finite() {
-                            [0.0; FIGURES]
-                        } else {
-                            let bi_lb = if row_uncertain {
-                                up.min(down) - g_err
-                            } else {
-                                row_figs[1] - g_err
-                            };
-                            [
-                                (row_figs[0] - g_err).max(0.0),
-                                bi_lb.max(0.0),
-                                (row_figs[2] - g_err).max(0.0),
-                                (row_figs[3] - g_err).max(0.0),
-                            ]
-                        }
-                    } else {
-                        row_figs
-                    };
-                    let lid = spec.row_layer[row_idx] as usize;
-                    let kind = usize::from(row_idx >= spec.n_sec_in_tile);
-                    bounds.update_row(
-                        spec.global_row_start + row_idx,
-                        lid,
-                        kind,
-                        row_figs,
-                        lb_figs,
-                        &spec.row_limits[row_idx * FIGURES..(row_idx + 1) * FIGURES],
-                    );
-                    out_rows.push((row_idx, row_figs));
+        let record_unique = |u: usize,
+                             row_figs: [f64; FIGURES],
+                             top: f64,
+                             bottom: f64,
+                             up: f64,
+                             down: f64,
+                             part_l1: f64,
+                             bounds: &mut PruneBounds,
+                             certify: &mut Option<(&[Option<PeakCert>], &mut [bool])>,
+                             out_row_ids: &mut Vec<u32>,
+                             out_values: &mut Vec<[f64; FIGURES]>| {
+            let g0 = self.group_offsets[u];
+            let g1 = self.group_offsets[u + 1];
+            for &r in &self.group_rows[g0..g1] {
+                let row_idx = r as usize;
+                let mut row_uncertain = false;
+                if let Some((peak_certs, uncertain)) = certify.as_mut()
+                    && let Some(cert) = peak_certs[row_idx]
+                    && is_grouped_peak_uncertain(top, bottom, up, down, cert, part_l1, prep.largest)
+                {
+                    uncertain[row_idx] = true;
+                    row_uncertain = true;
                 }
-            };
+                let lb_figs = if let Some(scales) = spec.row_scales {
+                    let g_err =
+                        GROUPED_PRUNE_SCALE_MARGIN * (scales[row_idx] * prep.largest).max(part_l1);
+                    if !g_err.is_finite() {
+                        [0.0; FIGURES]
+                    } else {
+                        let bi_lb = if row_uncertain {
+                            up.min(down) - g_err
+                        } else {
+                            row_figs[1] - g_err
+                        };
+                        [
+                            (row_figs[0] - g_err).max(0.0),
+                            bi_lb.max(0.0),
+                            (row_figs[2] - g_err).max(0.0),
+                            (row_figs[3] - g_err).max(0.0),
+                        ]
+                    }
+                } else {
+                    row_figs
+                };
+                let lid = spec.row_layer[row_idx] as usize;
+                let kind = usize::from(row_idx >= spec.n_sec_in_tile);
+                bounds.update_row(
+                    spec.global_row_start + row_idx,
+                    lid,
+                    kind,
+                    row_figs,
+                    lb_figs,
+                    &spec.row_limits[row_idx * FIGURES..(row_idx + 1) * FIGURES],
+                );
+                out_row_ids.push(r);
+                out_values.push(row_figs);
+            }
+        };
 
         // Evaluate seeds first to tighten `bounds` before filtering.
         if !seed_list.is_empty() {
-            let seed_tiles = self.pack_tiles(&seed_list);
-            self.eval_packed_tiles(
-                &seed_tiles,
+            self.eval_unique_subset(
+                &seed_list,
                 &period,
                 &prep,
                 &mut currents,
@@ -1133,7 +1198,8 @@ impl<'a> PreparedResponse<'a> {
                         part_l1,
                         bounds,
                         &mut certify,
-                        &mut out_rows,
+                        &mut out_row_ids,
+                        &mut out_values,
                     );
                 },
             );
@@ -1213,7 +1279,8 @@ impl<'a> PreparedResponse<'a> {
                 {
                     uncertain[row_idx] = true;
                 }
-                out_rows.push((row_idx, [0.0; FIGURES]));
+                out_row_ids.push(r);
+                out_values.push([0.0; FIGURES]);
             }
         }
 
@@ -1240,7 +1307,8 @@ impl<'a> PreparedResponse<'a> {
                     {
                         uncertain[row_idx] = true;
                     }
-                    out_rows.push((row_idx, [0.0; FIGURES]));
+                    out_row_ids.push(r);
+                    out_values.push([0.0; FIGURES]);
                 }
             } else {
                 surviving.push(u as u32);
@@ -1248,9 +1316,8 @@ impl<'a> PreparedResponse<'a> {
         }
 
         if !surviving.is_empty() {
-            let tiles = self.pack_tiles(&surviving);
-            self.eval_packed_tiles(
-                &tiles,
+            self.eval_unique_subset(
+                &surviving,
                 &period,
                 &prep,
                 &mut currents,
@@ -1267,13 +1334,17 @@ impl<'a> PreparedResponse<'a> {
                         part_l1,
                         bounds,
                         &mut certify,
-                        &mut out_rows,
+                        &mut out_row_ids,
+                        &mut out_values,
                     );
                 },
             );
         }
 
-        PrunedPeriod::Sparse(out_rows)
+        PrunedPeriod::Sparse {
+            rows: out_row_ids,
+            values: out_values,
+        }
     }
 
     /// Integrates one period using this prepared response.
@@ -1362,7 +1433,8 @@ impl<'a> PreparedResponse<'a> {
         let (rows, regions) = (self.response.rows, self.response.columns);
         let mut found = Vec::with_capacity(periods.len());
         let mut active: Vec<(usize, [f64; LANES])> = Vec::new();
-        let mut all_tiles: Option<PackedTiles> = None;
+        let unique_len = self.unique_rows.len();
+        let all_unique: Vec<u32> = (0..unique_len as u32).collect();
         for period in periods {
             seen.periods += 1;
             let prep = PeriodPrep::of(period, regions, self.all_finite);
@@ -1396,15 +1468,10 @@ impl<'a> PreparedResponse<'a> {
                 }
             }
 
-            let unique_len = self.unique_rows.len();
             if unique_len > 0 {
-                let tiles = all_tiles.get_or_insert_with(|| {
-                    let all: Vec<u32> = (0..unique_len as u32).collect();
-                    self.pack_tiles(&all)
-                });
                 let mut currents = vec![vec![0.0; prep.times]; LANES];
-                self.eval_packed_tiles(
-                    tiles,
+                self.eval_unique_subset(
+                    &all_unique,
                     period,
                     &prep,
                     &mut currents,
