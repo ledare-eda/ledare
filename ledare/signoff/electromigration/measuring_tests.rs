@@ -9614,12 +9614,14 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
     );
 
     // 5. `super_tile_height` memory budget checks across wide exit/region/DC
-    //    counts verify peak live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`.
+    //    counts verify peak live bytes stay strictly inside `RESPONSE_BUDGET_BYTES`
+    //    (including DC-only runs with 511 targets and dense DC uncertainty).
     for (rows, num_targets, regs, dc_kept, has_sw) in [
         (100_000usize, 110usize, 200usize, 20usize, true),
         (100_000, 511, 200, 75, true),
         (200_000, 511, 2, 200, true),
         (200_000, 511, 0, 200, false),
+        (200_000, 511, 0, 1, false),
     ] {
         let tile = super_tile_height(rows, num_targets, regs, dc_kept, has_sw, None);
         let u_bytes = num_targets * 8 + 16;
@@ -9629,7 +9631,7 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             0
         };
         let dc_bytes = dc_kept * 8 + if dc_kept > 0 { 64 } else { 0 };
-        let rec_reserve = if has_sw {
+        let rec_reserve = if has_sw || dc_kept > 0 {
             SUPER_RECORDS_BUDGET_BYTES
         } else {
             0
@@ -9638,6 +9640,97 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
         assert!(
             peak <= RESPONSE_BUDGET_BYTES,
             "super_tile_height={tile} peak={peak} exceeds RESPONSE_BUDGET_BYTES for ({rows}, D={num_targets}, K={regs}, dc={dc_kept}, sw={has_sw})"
+        );
+    }
+    // Worst-case doubled record + DC uncertainty buffers fit comfortably inside
+    // `SUPER_RECORDS_BUDGET_BYTES`.
+    let sw_rec_cap = SUPER_MAX_RECORDS.next_power_of_two() * std::mem::size_of::<SuperRecord>();
+    let dc_unc_cap = SUPER_MAX_DC_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<usize>()
+        + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<usize>>();
+    assert!(
+        sw_rec_cap + dc_unc_cap <= SUPER_RECORDS_BUDGET_BYTES,
+        "sw_rec_cap={sw_rec_cap} + dc_unc_cap={dc_unc_cap} exceeds SUPER_RECORDS_BUDGET_BYTES"
+    );
+
+    // 6. Extreme conductance ratio (3-node path `1.0` and `1e-18`): grounding
+    //    the middle node is nonsingular while grounding the weak-edge endpoint
+    //    rounds `1 + 1e-18 == 1` to an exact singular matrix. `can_superpose_exit_run`
+    //    must reject the component so direct per-exit solves surface `Singular`.
+    {
+        let ill_net = Network {
+            net: "ill".to_string(),
+            nodes: 3,
+            a: vec![0, 1],
+            b: vec![1, 2],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0],
+            face_factor: vec![1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let ill_comp = [0usize, 1, 2];
+        let ill_member = vec![true, true, true];
+        let ill_conds = [1.0, 1e-18];
+        assert!(
+            Solved::of(&ill_net, &ill_comp, &ill_member, &[1], &ill_conds).is_ok(),
+            "grounding middle node 1 is nonsingular"
+        );
+        assert!(
+            matches!(
+                Solved::of(&ill_net, &ill_comp, &ill_member, &[2], &ill_conds),
+                Err(solve::Error::Singular)
+            ),
+            "grounding weak-edge endpoint 2 must hit Solve::Singular"
+        );
+        let ill_feeds = Feeds {
+            nodes: vec![0],
+            regions: vec![],
+            node_shares: vec![vec![]],
+            region_shares: vec![],
+        };
+        let ill_comp_feeds = ComponentFeeds {
+            member: ill_member,
+            ons: vec![0],
+            dc_here: vec![0],
+            here: vec![],
+            active: vec![],
+            share: HashMap::new(),
+        };
+        let ill_into = vec![vec![1e-3]];
+        let ill_exits = [
+            Exit {
+                name: "e_mid".to_string(),
+                nodes: vec![1],
+            },
+            Exit {
+                name: "e_end".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        assert!(
+            can_superpose_exit_run(
+                &ill_net,
+                &ill_feeds,
+                &ill_comp_feeds,
+                &ill_conds,
+                &ill_into,
+                None,
+                true,
+                ill_comp.len(),
+                &ill_exits,
+            )
+            .is_none(),
+            "extreme conductance ratio must disqualify superposition so Solve::Singular is preserved"
         );
     }
 }

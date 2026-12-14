@@ -3576,11 +3576,23 @@ fn measure_exit_switching(
 const MAX_SUPERPOSITION_EXITS: usize = 512;
 
 /// Memory reserved out of `RESPONSE_BUDGET_BYTES` for buffered surviving
-/// superposition records and uncertified row indices (sized with a 2× headroom
-/// margin so worst-case `Vec` capacity doubling stays strictly within budget).
+/// superposition records and uncertified row indices (both switching and DC
+/// paths reserve this headroom so `Vec` capacity doubling stays strictly within
+/// budget).
 const SUPER_RECORDS_BUDGET_BYTES: usize = 32 * 1024 * 1024;
-const SUPER_MAX_RECORDS: usize = (14 * 1024 * 1024) / std::mem::size_of::<SuperRecord>();
+/// Power-of-two record cap (`262_144 × 48 B = 12 MiB` exact max `Vec` capacity,
+/// never doubling past `12 MiB`).
+const SUPER_MAX_RECORDS: usize = 1 << 18;
 const SUPER_MAX_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<(u32, u32)>();
+const SUPER_MAX_DC_UNCERTAIN: usize = (1024 * 1024) / std::mem::size_of::<usize>();
+
+/// Conductance scale and conditioning bounds for single-node exit
+/// superposition so grounding ANY single node in the connected component
+/// cannot round an LU Schur-complement pivot to zero or overflow/underflow.
+const SUPER_MIN_CONDUCTANCE: f64 = 1e-100;
+const SUPER_MAX_CONDUCTANCE: f64 = 1e100;
+const SUPER_MAX_DIAG_RATIO: f64 = 1e8;
+const SUPER_MAX_PIVOT_RATIO: f64 = 1e12;
 
 /// Pre-checked inputs enabling single-node exit superposition on a contiguous
 /// run of `>= 2` single-node exits.
@@ -3612,13 +3624,65 @@ fn can_superpose_exit_run(
     if comp.active.len() > u32::MAX as usize {
         return None;
     }
-    // Every edge conductance on this component must be strictly positive and
-    // finite so grounding any single node `g_e` in the connected component is
-    // nonsingular (matching `L_0`) and exact algebraic superposition holds.
-    for (&a, &g) in network.a.iter().zip(conductances) {
-        if comp.member[a as usize] && (!g.is_finite() || g <= 0.0) {
+    // Every edge conductance on this component must be strictly positive, well
+    // scaled, and well conditioned so grounding ANY single node `g_e` in the
+    // connected component cannot round a Schur-complement pivot to zero or
+    // overflow/underflow in IEEE 754 `f64` (preserving exact solver error
+    // equivalence with per-exit `Solved::of(g_e)`).
+    let mut node_diag = Vec::new();
+    if node_diag.try_reserve_exact(network.nodes).is_err() {
+        return None;
+    }
+    node_diag.resize(network.nodes, 0.0f64);
+    let mut g_min = f64::INFINITY;
+    let mut has_edge = false;
+    for ((&a, &b), &g) in network.a.iter().zip(&network.b).zip(conductances) {
+        let Ok(a_idx) = usize::try_from(a) else {
+            return None;
+        };
+        let Ok(b_idx) = usize::try_from(b) else {
+            return None;
+        };
+        if a_idx >= network.nodes || b_idx >= network.nodes {
             return None;
         }
+        if !comp.member[a_idx] {
+            continue;
+        }
+        if !g.is_finite() || !(SUPER_MIN_CONDUCTANCE..=SUPER_MAX_CONDUCTANCE).contains(&g) {
+            return None;
+        }
+        if a_idx == b_idx {
+            continue;
+        }
+        has_edge = true;
+        g_min = g_min.min(g);
+        node_diag[a_idx] += g;
+        node_diag[b_idx] += g;
+    }
+    if !has_edge {
+        return None;
+    }
+    let max_diag = node_diag.iter().copied().fold(0.0f64, f64::max);
+    drop(node_diag);
+    // By Kron reduction (star-mesh elimination) on a connected positive-
+    // conductance Laplacian grounded at any single node, every LU pivot is at
+    // least the effective conductance to ground `>= g_min / (component_len - 1)`
+    // while every subtracted diagonal starts at `<= max_diag`. Bounding both
+    // `max_diag / g_min <= 1e8` and `(max_diag / g_min) * (component_len - 1)
+    // <= 1e12` (more than 4,500× below `1 / f64::EPSILON`) ensures no single-
+    // node grounding can suffer absorption-induced singularity.
+    if !max_diag.is_finite() || max_diag > SUPER_MAX_CONDUCTANCE {
+        return None;
+    }
+    let diag_ratio = max_diag / g_min;
+    let pivot_ratio = diag_ratio * ((component_len - 1) as f64);
+    if !diag_ratio.is_finite()
+        || diag_ratio > SUPER_MAX_DIAG_RATIO
+        || !pivot_ratio.is_finite()
+        || pivot_ratio > SUPER_MAX_PIVOT_RATIO
+    {
+        return None;
     }
     // Every DC entry and component sum on `comp.ons` must be finite so a
     // non-finite value sitting on `g_0` cannot skip a later exit's RHS error.
@@ -3685,8 +3749,8 @@ fn can_superpose_exit_run(
 
 /// Computes the row tile height for single-node exit superposition strictly
 /// inside `RESPONSE_BUDGET_BYTES`, reserving `SUPER_RECORDS_BUDGET_BYTES` for
-/// buffered surviving records and uncertified row indices when switching is
-/// active.
+/// buffered surviving records and uncertified row indices whenever switching or
+/// DC solving is active.
 pub(crate) fn super_tile_height(
     total_rows: usize,
     num_targets: usize,
@@ -3716,7 +3780,7 @@ pub(crate) fn super_tile_height(
         .saturating_mul(std::mem::size_of::<f64>())
         .saturating_add(if dc_kept > 0 { 64 } else { 0 });
     let bytes_per_row = u_per_row.saturating_add(sw_per_row.max(dc_per_row)).max(1);
-    let tile_budget = if has_switching {
+    let tile_budget = if has_switching || dc_kept > 0 {
         RESPONSE_BUDGET_BYTES.saturating_sub(SUPER_RECORDS_BUDGET_BYTES)
     } else {
         RESPONSE_BUDGET_BYTES
@@ -3751,7 +3815,7 @@ fn fill_unit_shifts(
     u_bounds.clear();
     if u_bounds.capacity() < tile_rows {
         u_bounds
-            .try_reserve_exact(tile_rows - u_bounds.capacity())
+            .try_reserve_exact(tile_rows)
             .map_err(|_| Raised::Memory("Unable to allocate exit shift bounds".to_string()))?;
     }
     u_bounds.resize(tile_rows, (0.0, 0.0));
@@ -3764,7 +3828,7 @@ fn fill_unit_shifts(
         .ok_or_else(|| Raised::Memory("exit shift table size overflow".to_string()))?;
     if u_table.capacity() < total {
         u_table
-            .try_reserve_exact(total - u_table.capacity())
+            .try_reserve_exact(total)
             .map_err(|_| Raised::Memory("Unable to allocate exit shift table".to_string()))?;
     }
     u_table.resize(total, 0.0);
@@ -4642,6 +4706,11 @@ fn measure_single_node_exit_run(
                         )
                         .saturating_add(
                             unc_by_exit
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<Vec<(u32, u32)>>()),
+                        )
+                        .saturating_add(
+                            unc_by_exit
                                 .iter()
                                 .map(Vec::capacity)
                                 .sum::<usize>()
@@ -4761,7 +4830,10 @@ fn measure_single_node_exit_run(
                 let keep_ratio = 1.0 - 1e-4;
                 let mut dc_unc_by_exit: Vec<Vec<usize>> =
                     (0..num_exits).map(|_| Vec::new()).collect();
-                for (local_r, &(u_lo, u_hi)) in u_bounds.iter().enumerate().take(tile_rows) {
+                let mut dc_unc_count = 0usize;
+                'dc_rows: for (local_r, &(u_lo, u_hi)) in
+                    u_bounds.iter().enumerate().take(tile_rows)
+                {
                     let r = r0 + local_r;
                     let u_abs_max = (-u_lo).max(u_hi);
                     let (unit, dc_lim, kind) = if r < n_sec {
@@ -4811,7 +4883,9 @@ fn measure_single_node_exit_run(
                         continue;
                     }
                     dc_surviving_rows.push(local_r);
-                    // Certify superposed DC exits for this surviving row.
+                    // Certify superposed DC exits for this surviving row,
+                    // capping uncertainty storage during collection so peak
+                    // memory stays strictly inside `RESPONSE_BUDGET_BYTES`.
                     for (e, target) in exit_target.iter().enumerate() {
                         let Some(d) = *target else {
                             continue;
@@ -4845,96 +4919,110 @@ fn measure_single_node_exit_run(
                             }
                         }
                         if unc {
+                            if dc_unc_count >= SUPER_MAX_DC_UNCERTAIN {
+                                tile_fallback = true;
+                                break 'dc_rows;
+                            }
                             dc_unc_by_exit[e].push(local_r);
+                            dc_unc_count += 1;
                         }
                     }
                 }
                 // Directly solve any uncertified surviving DC `(exit, local_r)` pairs,
                 // strictly bounded by the remaining bytes under `RESPONSE_BUDGET_BYTES`.
-                let phase2_live_bytes = u_table
-                    .capacity()
-                    .saturating_mul(std::mem::size_of::<f64>())
-                    .saturating_add(
-                        u_bounds
-                            .capacity()
-                            .saturating_mul(std::mem::size_of::<(f64, f64)>()),
-                    )
-                    .saturating_add(dc_0.capacity().saturating_mul(std::mem::size_of::<f64>()))
-                    .saturating_add(
-                        sw_records
-                            .capacity()
-                            .saturating_mul(std::mem::size_of::<SuperRecord>()),
-                    )
-                    .saturating_add(
-                        dc_surviving_rows
-                            .capacity()
-                            .saturating_mul(std::mem::size_of::<usize>()),
-                    )
-                    .saturating_add(
-                        dc_unc_by_exit
-                            .iter()
-                            .map(Vec::capacity)
-                            .sum::<usize>()
-                            .saturating_mul(std::mem::size_of::<usize>()),
-                    );
-                let dc_override_budget = RESPONSE_BUDGET_BYTES.saturating_sub(phase2_live_bytes);
-                let mut total_override_bytes = 0usize;
-                for (e, rows) in dc_unc_by_exit.iter().enumerate() {
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    let added_bytes = rows.len().saturating_mul(
-                        n_dc.saturating_mul(std::mem::size_of::<f64>())
-                            .saturating_add(64),
-                    );
-                    total_override_bytes = total_override_bytes.saturating_add(added_bytes);
-                    if total_override_bytes.saturating_mul(2) > dc_override_budget {
-                        tile_fallback = true;
-                        break;
-                    }
-                    let grounded = [exits_slice[e].nodes[0] as usize];
-                    let solved_e =
-                        Solved::of(network, component, &comp.member, &grounded, conductances)?;
-                    let dedup_e = solved_e.deduplicate_selected_columns(
-                        &feeds.nodes,
-                        &comp.ons,
-                        n_dc,
-                        |n, c| into[n][comp.dc_here[c]],
-                    );
-                    let mut kept_vals = vec![vec![0.0f64; dedup_e.kept.len()]; rows.len()];
-                    solved_e.solve_chunks_columns(
-                        &dedup_e,
-                        |n, c| into[n][comp.dc_here[c]],
-                        0,
-                        options.solve_chunk,
-                        |k_range, pot_chunk| -> Result<(), Refused> {
-                            let count = k_range.len();
-                            for (idx, &local_r) in rows.iter().enumerate() {
-                                let r = r0 + local_r;
-                                if r < n_sec {
-                                    let unit = net.units.per_section[r];
-                                    for local in 0..count {
-                                        kept_vals[idx][k_range.start + local] =
-                                            (solved_e.read_section(pot_chunk, r, local) * unit)
-                                                .abs();
-                                    }
-                                } else {
-                                    let c = r - n_sec;
-                                    let unit = net.units.per_cut[c];
-                                    for local in 0..count {
-                                        kept_vals[idx][k_range.start + local] =
-                                            (solved_e.read_cut(pot_chunk, c, local) * unit).abs();
+                if !tile_fallback {
+                    let phase2_live_bytes = u_table
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<f64>())
+                        .saturating_add(u_bounds.capacity().saturating_mul(std::mem::size_of::<(
+                            f64,
+                            f64,
+                        )>(
+                        )))
+                        .saturating_add(dc_0.capacity().saturating_mul(std::mem::size_of::<f64>()))
+                        .saturating_add(
+                            sw_records
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<SuperRecord>()),
+                        )
+                        .saturating_add(
+                            dc_surviving_rows
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<usize>()),
+                        )
+                        .saturating_add(
+                            dc_unc_by_exit
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<Vec<usize>>()),
+                        )
+                        .saturating_add(
+                            dc_unc_by_exit
+                                .iter()
+                                .map(Vec::capacity)
+                                .sum::<usize>()
+                                .saturating_mul(std::mem::size_of::<usize>()),
+                        );
+                    let dc_override_budget =
+                        RESPONSE_BUDGET_BYTES.saturating_sub(phase2_live_bytes);
+                    let mut total_override_bytes = 0usize;
+                    for (e, rows) in dc_unc_by_exit.iter().enumerate() {
+                        if rows.is_empty() {
+                            continue;
+                        }
+                        let added_bytes = rows.len().saturating_mul(
+                            n_dc.saturating_mul(std::mem::size_of::<f64>())
+                                .saturating_add(128),
+                        );
+                        total_override_bytes = total_override_bytes.saturating_add(added_bytes);
+                        if total_override_bytes.saturating_mul(2) > dc_override_budget {
+                            tile_fallback = true;
+                            break;
+                        }
+                        let grounded = [exits_slice[e].nodes[0] as usize];
+                        let solved_e =
+                            Solved::of(network, component, &comp.member, &grounded, conductances)?;
+                        let dedup_e = solved_e.deduplicate_selected_columns(
+                            &feeds.nodes,
+                            &comp.ons,
+                            n_dc,
+                            |n, c| into[n][comp.dc_here[c]],
+                        );
+                        let mut kept_vals = vec![vec![0.0f64; dedup_e.kept.len()]; rows.len()];
+                        solved_e.solve_chunks_columns(
+                            &dedup_e,
+                            |n, c| into[n][comp.dc_here[c]],
+                            0,
+                            options.solve_chunk,
+                            |k_range, pot_chunk| -> Result<(), Refused> {
+                                let count = k_range.len();
+                                for (idx, &local_r) in rows.iter().enumerate() {
+                                    let r = r0 + local_r;
+                                    if r < n_sec {
+                                        let unit = net.units.per_section[r];
+                                        for local in 0..count {
+                                            kept_vals[idx][k_range.start + local] =
+                                                (solved_e.read_section(pot_chunk, r, local) * unit)
+                                                    .abs();
+                                        }
+                                    } else {
+                                        let c = r - n_sec;
+                                        let unit = net.units.per_cut[c];
+                                        for local in 0..count {
+                                            kept_vals[idx][k_range.start + local] =
+                                                (solved_e.read_cut(pot_chunk, c, local) * unit)
+                                                    .abs();
+                                        }
                                     }
                                 }
-                            }
-                            Ok(())
-                        },
-                    )?;
-                    for (idx, &local_r) in rows.iter().enumerate() {
-                        let expanded: Vec<f64> = (0..n_dc)
-                            .map(|c| kept_vals[idx][dedup_e.inverse[c]])
-                            .collect();
-                        dc_overrides.insert((e as u16, local_r), expanded);
+                                Ok(())
+                            },
+                        )?;
+                        for (idx, &local_r) in rows.iter().enumerate() {
+                            let expanded: Vec<f64> = (0..n_dc)
+                                .map(|c| kept_vals[idx][dedup_e.inverse[c]])
+                                .collect();
+                            dc_overrides.insert((e as u16, local_r), expanded);
+                        }
                     }
                 }
             }

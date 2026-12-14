@@ -1687,8 +1687,9 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
     let status = prep.eval_superposed_period(period, &super_spec, &mut bounds, &mut sink);
     assert_eq!(status, SuperPeriodStatus::Ok);
 
-    // r0 (zero base, u=2.0 on e2 and 2.0+1e-13 on e3) should emit e2 (collapsed
-    // noise cluster) with avg == 2.0, NOT emit dominated e4 (u=0.5) or e3.
+    // r0 (zero base, u=2.0 on e2 and 2.0+1e-13 on e3) must emit BOTH distinct
+    // surviving exits e2 and e3 (preserving exact `Names` tie-breaking against
+    // earlier exits) while pruning dominated interior exit e4 (u=0.5).
     let r0_recs: Vec<&SuperRecord> = records.iter().filter(|rec| rec.row == 0).collect();
     assert!(
         r0_recs
@@ -1697,8 +1698,14 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
         "r0 should emit e2 with avg=2.0: {r0_recs:?}"
     );
     assert!(
-        !r0_recs.iter().any(|rec| rec.exit == 3),
-        "r0 noise-clustered e3 should collapse into earliest exit e2"
+        r0_recs
+            .iter()
+            .any(|rec| rec.exit == 3 && (rec.figs[0] - (2.0 + 1e-13)).abs() < 1e-12),
+        "r0 should emit distinct surviving exit e3 without collapsing: {r0_recs:?}"
+    );
+    assert!(
+        !r0_recs.iter().any(|rec| rec.exit == 4),
+        "r0 dominated interior exit e4 should still be pruned"
     );
     // r1 (u=0 stub) should emit exit 0 once with avg == 5.0 (not duplicate e1..e4).
     let r1_recs: Vec<&SuperRecord> = records.iter().filter(|rec| rec.row == 1).collect();
@@ -1782,4 +1789,256 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
     compact_super_records(&mut comp_recs, &prune_spec, &mut comp_bounds);
     let kept_periods: Vec<u32> = comp_recs.iter().map(|r| r.period).collect();
     assert_eq!(kept_periods, vec![0, 2, 3]);
+}
+
+#[test]
+fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
+    // 1. Uncertified peak direction must NOT be pruned using the smaller
+    //    selected `bi` figure before checking `is_superposed_uncertain`: when
+    //    `s.top >= -s.bottom` by a tiny margin, `s.up` is tiny while `s.down`
+    //    exceeds `bi_limit = 1.0`.
+    {
+        let rows = 2usize;
+        let regs = 2usize;
+        let base_resp = vec![
+            5.0, 0.0, // r0: strong layer-0 winner (sets l_key = 5.0)
+            0.0, 1.0, // r1: driven by near-tied asymmetric waveform on reg 1
+        ];
+        let prep = PreparedResponse::new(matrix(&base_resp, regs));
+        // Piecewise-linear on [0, 1e-9]: reg 1 spikes to +2.000001 briefly
+        // (small `up`) and stays at -2.0 for almost the entire period (`down`
+        // ~ 1.998 > bi_limit = 1.0), with `top - (-bottom) = 1e-6 < 1e-5 * 2`.
+        let times = vec![0.0, 1e-12, 2e-12, 1e-9];
+        let w_vals = vec![
+            1.0, 1.0, 1.0, 1.0, // reg 0: constant +1.0 A
+            0.0, 2.000_001, -2.0, -2.0, // reg 1: near-tied peaks, huge `down`
+        ];
+        let period = Period {
+            w: matrix(&w_vals, times.len()),
+            times: &times,
+        };
+        let col_total_shares = [1.0, 0.0];
+        let col_group_sizes = [1usize, 1usize];
+        let exit_target = [None, Some(0)];
+        // r0 has u=0; r1 has tiny u=1e-12 on exit 1 (keeps near-tied peaks).
+        let u_table = vec![0.0, 1e-12];
+        let u_bounds = vec![(0.0, 0.0), (0.0, 1e-12)];
+        let row_layer = [0u32, 0u32];
+        // Only `bi` (index 1) has a limit (`1.0`); `avg`, `uni`, `rms` are NaN.
+        let row_limits = [
+            f64::NAN,
+            1.0,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            1.0,
+            f64::NAN,
+            f64::NAN,
+        ];
+        let bi_limits = [1.0, 1.0];
+        let row_units = [1.0, 1.0];
+        let prune_spec = PruneTileSpec {
+            global_row_start: 0,
+            n_sec_in_tile: rows,
+            row_layer: &row_layer,
+            row_limits: &row_limits,
+            row_scales: None,
+        };
+        let super_spec = SuperPeriodSpec {
+            prune: &prune_spec,
+            col_total_shares: &col_total_shares,
+            col_group_sizes: &col_group_sizes,
+            u_table: &u_table,
+            num_targets: 1,
+            u_bounds: &u_bounds,
+            exit_target: &exit_target,
+            row_units: &row_units,
+            bi_limits: &bi_limits,
+            grouped: false,
+        };
+        let mut bounds = PruneBounds::with_rows(1, rows);
+        let mut records = Vec::new();
+        let mut unc_exits = vec![Vec::new(), Vec::new()];
+        let mut sink = SuperPeriodSink {
+            period: 0,
+            records: &mut records,
+            max_records: 1024,
+            uncertain_exits: &mut unc_exits,
+            uncertain_count: 0,
+            max_uncertain: 1024,
+        };
+        assert_eq!(
+            prep.eval_superposed_period(period, &super_spec, &mut bounds, &mut sink),
+            SuperPeriodStatus::Ok
+        );
+        assert!(
+            unc_exits[1].contains(&1),
+            "uncertified near-tied peak on r1/e1 must not be pruned before refinement"
+        );
+    }
+
+    // 2. `compact_super_records` must preserve sequential `ROUNDING` staircases
+    //    spanning `1e-5` (never flipping an `over()` verdict).
+    {
+        let n_steps = 13_337usize;
+        let denom = 1.0 + ((n_steps - 1) as f64) * 0.75e-9;
+        let orig: Vec<SuperRecord> = (0..n_steps)
+            .map(|i| {
+                let k = ((1.0 + (i as f64) * 0.75e-9) / denom) * 1.000_000_000_3;
+                SuperRecord {
+                    row: 0,
+                    period: i as u32,
+                    exit: 0,
+                    figs: [k, 0.0, 0.0, 0.0],
+                }
+            })
+            .collect();
+        let row_layer = [0u32];
+        let row_limits = [1.0, f64::NAN, f64::NAN, f64::NAN];
+        let prune_spec = PruneTileSpec {
+            global_row_start: 0,
+            n_sec_in_tile: 1,
+            row_layer: &row_layer,
+            row_limits: &row_limits,
+            row_scales: None,
+        };
+        let mut bounds = PruneBounds::with_rows(1, 1);
+        let mut compacted = orig.clone();
+        compact_super_records(&mut compacted, &prune_spec, &mut bounds);
+        assert_eq!(
+            compacted.len(),
+            orig.len(),
+            "contiguous 0.75e-9 staircase has no >2*ROUNDING gap and must not drop records"
+        );
+
+        let replay = |recs: &[SuperRecord]| -> (f64, bool, Option<worst::Named>) {
+            let mut key = f64::NEG_INFINITY;
+            let mut val = 0.0;
+            let mut lim = 0.0;
+            let mut by = -1i64;
+            let mut names = worst::Names::new(1).expect("names");
+            for rec in recs {
+                worst::record_row(
+                    worst::RowKept {
+                        key: &mut key,
+                        value: &mut val,
+                        limit: &mut lim,
+                        by: &mut by,
+                    },
+                    &mut names,
+                    0,
+                    &rec.figs,
+                    &row_limits,
+                    (rec.period as i64) * (FIGURES as i64),
+                )
+                .expect("record_row");
+            }
+            let over = worst::over(key, lim);
+            let named = names.named(0, names.zero(), over);
+            (key, over, named)
+        };
+        let (k_orig, over_orig, named_orig) = replay(&orig);
+        let (k_comp, over_comp, named_comp) = replay(&compacted);
+        assert!(over_orig, "uncompacted staircase must be over limit");
+        assert_eq!(over_comp, over_orig);
+        assert_eq!(k_comp.to_bits(), k_orig.to_bits());
+        assert_eq!(named_comp, named_orig);
+    }
+
+    // 3. Surviving `u_span > 0` noise clusters must not collapse higher exits
+    //    away when an earlier exit sits just inside `TIES` of the lower cluster
+    //    member (`1.999998000001` vs `2.0` vs `2.00000000001`).
+    {
+        let rows = 1usize;
+        let regs = 1usize;
+        let base_resp = vec![1.999_998_000_001];
+        let prep = PreparedResponse::new(matrix(&base_resp, regs));
+        let times = vec![0.0, 1e-9];
+        let w_vals = vec![1.0, 1.0];
+        let period = Period {
+            w: matrix(&w_vals, times.len()),
+            times: &times,
+        };
+        let col_total_shares = [1.0];
+        let col_group_sizes = [1usize];
+        let exit_target = [None, Some(0), Some(1)];
+        // e0: 1.999998000001 (u=0); e1: 2.0; e2: 2.00000000001 (u_span=1e-11).
+        let u1 = 2.0 - 1.999_998_000_001;
+        let u2 = 2.000_000_000_01 - 1.999_998_000_001;
+        let u_table = vec![u1, u2];
+        let u_bounds = vec![(0.0, u2)];
+        let row_layer = [0u32];
+        let row_limits = [1.0, f64::NAN, f64::NAN, f64::NAN];
+        let bi_limits = [f64::NAN];
+        let row_units = [1.0];
+        let prune_spec = PruneTileSpec {
+            global_row_start: 0,
+            n_sec_in_tile: rows,
+            row_layer: &row_layer,
+            row_limits: &row_limits,
+            row_scales: None,
+        };
+        let super_spec = SuperPeriodSpec {
+            prune: &prune_spec,
+            col_total_shares: &col_total_shares,
+            col_group_sizes: &col_group_sizes,
+            u_table: &u_table,
+            num_targets: 2,
+            u_bounds: &u_bounds,
+            exit_target: &exit_target,
+            row_units: &row_units,
+            bi_limits: &bi_limits,
+            grouped: false,
+        };
+        let mut bounds = PruneBounds::with_rows(1, rows);
+        let mut records = Vec::new();
+        let mut unc_exits = vec![Vec::new(); 3];
+        let mut sink = SuperPeriodSink {
+            period: 0,
+            records: &mut records,
+            max_records: 1024,
+            uncertain_exits: &mut unc_exits,
+            uncertain_count: 0,
+            max_uncertain: 1024,
+        };
+        assert_eq!(
+            prep.eval_superposed_period(period, &super_spec, &mut bounds, &mut sink),
+            SuperPeriodStatus::Ok
+        );
+        records.sort_unstable_by_key(|rec| (rec.exit, rec.period));
+        assert!(
+            records.iter().any(|rec| rec.exit == 2),
+            "cluster maximum exit e2 must be emitted: {records:?}"
+        );
+
+        let mut key = f64::NEG_INFINITY;
+        let mut val = 0.0;
+        let mut lim = 0.0;
+        let mut by = -1i64;
+        let mut names = worst::Names::new(1).expect("names");
+        for rec in &records {
+            worst::record_row(
+                worst::RowKept {
+                    key: &mut key,
+                    value: &mut val,
+                    limit: &mut lim,
+                    by: &mut by,
+                },
+                &mut names,
+                0,
+                &rec.figs,
+                &row_limits,
+                (rec.exit as i64) * (FIGURES as i64),
+            )
+            .expect("record_row");
+        }
+        let named = names
+            .named(0, names.zero(), worst::over(key, lim))
+            .expect("named");
+        assert_eq!(
+            named.by / (FIGURES as i64),
+            1,
+            "e2=2.00000000001 must evict e0=1.999998000001 from TIES band, naming e1"
+        );
+    }
 }

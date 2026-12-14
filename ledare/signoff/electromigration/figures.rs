@@ -85,8 +85,8 @@ const SUPER_LIMIT_MARGIN: f64 = 1e-5;
 /// `GROUPED_PEAK_SCALE_MARGIN * super_scale > SUPER_CANCEL_REL * max_fig`
 /// (catastrophic cancellation losing >4 digits on a winning/reported row).
 const SUPER_CANCEL_REL: f64 = 1e-6;
-/// Noise-cluster relative tolerance (`0.01 × ROUNDING`) for collapsing
-/// solver-noise `u` bands around identical shifts on surviving rows.
+/// Noise-cluster relative tolerance (`0.01 × ROUNDING`) bounding solver-noise
+/// `u` windows used to prune dominated exit clusters conservatively.
 const SUPER_CLUSTER_REL: f64 = 1e-11;
 
 /// Per-row parameters for certifying grouped bidirectional peak direction in
@@ -785,17 +785,90 @@ fn tighten_super_bounds(
     );
 }
 
+/// Per-record key/value metrics matching `worst::record_row` and
+/// `Names::add_row`.
+#[derive(Clone, Copy)]
+struct RecordMetrics {
+    non_finite: bool,
+    has_finite_applicable: bool,
+    rec_max_key: f64,
+    chosen_key: f64,
+    rec_max_val: f64,
+}
+
+fn record_metrics(figs: [f64; FIGURES], lims: &[f64]) -> RecordMetrics {
+    let mut non_finite = !figs.iter().all(|v| v.is_finite());
+    let mut current = [f64::NEG_INFINITY; FIGURES];
+    let mut has_finite_applicable = false;
+    let mut rec_max_key = f64::NEG_INFINITY;
+    let mut rec_max_val = 0.0f64;
+    for f in 0..FIGURES {
+        let lim = lims[f];
+        if lim.is_nan() || lim < 0.0 {
+            continue;
+        }
+        if !lim.is_finite() {
+            non_finite = true;
+            continue;
+        }
+        let v = figs[f];
+        let k = if lim > 0.0 { v / lim } else { v };
+        current[f] = k;
+        if k.is_finite() {
+            has_finite_applicable = true;
+            if k < 0.0 {
+                non_finite = true;
+            }
+            if k > rec_max_key {
+                rec_max_key = k;
+            }
+            let va = v.abs();
+            if va > rec_max_val {
+                rec_max_val = va;
+            }
+        } else {
+            non_finite = true;
+        }
+    }
+    let chosen_key = if non_finite || !has_finite_applicable {
+        f64::NEG_INFINITY
+    } else {
+        let grown = 1.0 + worst::ROUNDING;
+        let most = rec_max_key;
+        let col = (0..FIGURES)
+            .find(|&c| current[c] * grown >= most)
+            .unwrap_or(0);
+        if figs[col] > 0.0 && current[col].is_finite() && current[col] > 0.0 {
+            current[col]
+        } else {
+            f64::NEG_INFINITY
+        }
+    };
+    RecordMetrics {
+        non_finite,
+        has_finite_applicable,
+        rec_max_key,
+        chosen_key,
+        rec_max_val,
+    }
+}
+
 /// Compacts buffered `SuperRecord`s in place without changing any final
 /// `Worst` / `Names` outcome:
 ///
-/// 1. Drops records now strictly dominated by the monotonically tightened
-///    global `bounds` (`row_can_prune_with_margin`);
-/// 2. Sorts remaining records by `(row, exit, period)` and within each
-///    contiguous `(row, exit)` group retains only: the first record (for
-///    `Names::first`), any record with a non-finite figure, the first record
-///    achieving the group's maximum applicable `|value|` (for `Names::largest`),
-///    and every record within `1e-5` (`10 × TIES`, `10_000 × ROUNDING`) of the
-///    group's maximum key (for `kept` and `Names::band`).
+/// 1. Sorts records into replay order `(row, exit, period)` and drops records
+///    now strictly dominated by the monotonically tightened global `bounds`
+///    (`row_can_prune_with_margin`), while keeping any prunable record bridged
+///    within `2 * ROUNDING` of a surviving record on the same row plus each
+///    surviving row's first finite and largest-value record;
+/// 2. Within each surviving contiguous `(row, exit)` group, drops obsolete
+///    quieter periods ONLY strictly below a clean `> 2 * ROUNDING` key gap
+///    beneath the `1e-5` (`10 × TIES`) `Names::band` floor, while always
+///    retaining the first finite record (`Names::first`), the `max_val` record
+///    (`Names::largest`), and any non-finite record. Because every dropped
+///    record lies strictly below a `> 2 * ROUNDING` gap beneath the high set,
+///    sequential `Worst::record_row` `ROUNDING` staircases are preserved
+///    bit-for-bit across any initial state and any number of compactions.
 pub(crate) fn compact_super_records(
     records: &mut Vec<SuperRecord>,
     spec: &PruneTileSpec<'_>,
@@ -804,90 +877,196 @@ pub(crate) fn compact_super_records(
     if records.is_empty() {
         return;
     }
-    records.retain(|rec| {
-        let r = rec.row as usize;
-        if row_can_prune_with_margin(r, rec.figs, 0.0, false, spec, bounds) {
-            bounds.layer_pruned[spec.row_layer[r] as usize] = true;
-            false
-        } else {
-            true
-        }
-    });
-    if records.len() <= 1 {
-        return;
-    }
     records.sort_unstable_by_key(|rec| (rec.row, rec.exit, rec.period));
     let mut write = 0usize;
-    let mut g0 = 0usize;
-    while g0 < records.len() {
-        let key_pair = (records[g0].row, records[g0].exit);
-        let mut g1 = g0 + 1;
-        while g1 < records.len() && (records[g1].row, records[g1].exit) == key_pair {
-            g1 += 1;
+    let mut metrics_buf: Vec<RecordMetrics> = Vec::new();
+    let mut keep_a: Vec<bool> = Vec::new();
+    let mut keep_b: Vec<bool> = Vec::new();
+    let mut order_buf: Vec<(f64, usize)> = Vec::new();
+    let mut survivors: Vec<usize> = Vec::new();
+    let gap_factor = 1.0 + 2.0 * worst::ROUNDING;
+
+    let mut r0 = 0usize;
+    while r0 < records.len() {
+        let row_id = records[r0].row;
+        let mut r1 = r0 + 1;
+        while r1 < records.len() && records[r1].row == row_id {
+            r1 += 1;
         }
-        let r = key_pair.0 as usize;
+        let r = row_id as usize;
+        let lid = spec.row_layer[r] as usize;
         let lims = &spec.row_limits[r * FIGURES..(r + 1) * FIGURES];
-        let mut max_key = f64::NEG_INFINITY;
-        let mut max_val = -1.0f64;
-        let mut max_val_idx = g0;
-        for (i, rec) in records.iter().enumerate().take(g1).skip(g0) {
-            let mut rec_key = f64::NEG_INFINITY;
-            let mut rec_val = 0.0f64;
-            for (f, &lim) in lims.iter().enumerate().take(FIGURES) {
-                if lim.is_nan() || lim < 0.0 {
-                    continue;
+        let row_len = r1 - r0;
+
+        metrics_buf.clear();
+        keep_a.clear();
+        metrics_buf.reserve(row_len.saturating_sub(metrics_buf.capacity()));
+        keep_a.reserve(row_len.saturating_sub(keep_a.capacity()));
+
+        let mut any_kept_a = false;
+        let mut any_prunable_a = false;
+        let mut min_kept_chosen = f64::INFINITY;
+        let mut row_first_finite: Option<usize> = None;
+        let mut row_max_val = -1.0f64;
+        let mut row_max_val_idx: Option<usize> = None;
+
+        for local in 0..row_len {
+            let rec = records[r0 + local];
+            let m = record_metrics(rec.figs, lims);
+            if row_first_finite.is_none() && m.has_finite_applicable {
+                row_first_finite = Some(local);
+            }
+            if m.has_finite_applicable && m.rec_max_val > row_max_val {
+                row_max_val = m.rec_max_val;
+                row_max_val_idx = Some(local);
+            }
+            let prunable =
+                !m.non_finite && row_can_prune_with_margin(r, rec.figs, 0.0, false, spec, bounds);
+            if prunable {
+                any_prunable_a = true;
+                keep_a.push(false);
+            } else {
+                any_kept_a = true;
+                keep_a.push(true);
+                if m.chosen_key.is_finite() && m.chosen_key > 0.0 && m.chosen_key < min_kept_chosen
+                {
+                    min_kept_chosen = m.chosen_key;
                 }
-                let v = rec.figs[f];
-                if v.is_finite() {
-                    let va = v.abs();
-                    if va > rec_val {
-                        rec_val = va;
-                    }
-                    let k = if lim > 0.0 { v / lim } else { v };
-                    if k.is_finite() && k > rec_key {
-                        rec_key = k;
-                    }
-                }
             }
-            if rec_key > max_key {
-                max_key = rec_key;
-            }
-            if rec_val > max_val {
-                max_val = rec_val;
-                max_val_idx = i;
-            }
+            metrics_buf.push(m);
         }
-        // Keep a 10× TIES (`1e-5`) band around `max_key` (which is also
-        // 10,000× `ROUNDING`) plus the first record (`Names::first`), the
-        // `max_val` record (`Names::largest`), and any non-finite record.
-        let band_floor = if max_key.is_finite() && max_key > 0.0 {
-            max_key * (1.0 - 1e-5)
-        } else {
-            f64::NEG_INFINITY
-        };
-        for i in g0..g1 {
-            let rec = records[i];
-            let keep = i == g0
-                || i == max_val_idx
-                || rec.figs.iter().any(|v| !v.is_finite())
-                || (0..FIGURES).any(|f| {
-                    let lim = lims[f];
-                    if lim.is_nan() || lim < 0.0 {
-                        return false;
+
+        if !any_kept_a {
+            bounds.layer_pruned[lid] = true;
+            r0 = r1;
+            continue;
+        }
+
+        if any_prunable_a {
+            if !min_kept_chosen.is_finite() {
+                keep_a.fill(true);
+            } else {
+                order_buf.clear();
+                for (local, m) in metrics_buf.iter().enumerate() {
+                    if !keep_a[local] && m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        order_buf.push((m.chosen_key, local));
                     }
-                    let k = if lim > 0.0 {
-                        rec.figs[f] / lim
+                }
+                order_buf.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+                for &(k, local) in &order_buf {
+                    if k * gap_factor >= min_kept_chosen {
+                        keep_a[local] = true;
+                        min_kept_chosen = min_kept_chosen.min(k);
                     } else {
-                        rec.figs[f]
-                    };
-                    !k.is_finite() || k >= band_floor
-                });
-            if keep {
-                records[write] = rec;
-                write += 1;
+                        break;
+                    }
+                }
+            }
+            if let Some(first_i) = row_first_finite {
+                keep_a[first_i] = true;
+            }
+            if let Some(max_i) = row_max_val_idx {
+                keep_a[max_i] = true;
+            }
+            if keep_a.iter().any(|&k| !k) {
+                bounds.layer_pruned[lid] = true;
             }
         }
-        g0 = g1;
+
+        let mut local = 0usize;
+        while local < row_len {
+            let exit_id = records[r0 + local].exit;
+            survivors.clear();
+            while local < row_len && records[r0 + local].exit == exit_id {
+                if keep_a[local] {
+                    survivors.push(local);
+                }
+                local += 1;
+            }
+            if survivors.is_empty() {
+                continue;
+            }
+            if survivors.len() == 1 {
+                records[write] = records[r0 + survivors[0]];
+                write += 1;
+                continue;
+            }
+            let mut max_key = f64::NEG_INFINITY;
+            let mut max_val = -1.0f64;
+            let mut max_val_pos: Option<usize> = None;
+            let mut first_finite_pos: Option<usize> = None;
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                let m = metrics_buf[s_idx];
+                if first_finite_pos.is_none() && m.has_finite_applicable {
+                    first_finite_pos = Some(pos);
+                }
+                if m.has_finite_applicable && m.rec_max_val > max_val {
+                    max_val = m.rec_max_val;
+                    max_val_pos = Some(pos);
+                }
+                if m.rec_max_key.is_finite() && m.rec_max_key > max_key {
+                    max_key = m.rec_max_key;
+                }
+            }
+            if !max_key.is_finite() || max_key <= 0.0 {
+                for &s_idx in &survivors {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+                continue;
+            }
+            let band_floor = max_key * (1.0 - 1e-5);
+            keep_b.clear();
+            keep_b.resize(survivors.len(), false);
+            let mut min_high_chosen = f64::INFINITY;
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                let m = metrics_buf[s_idx];
+                if m.non_finite || (m.rec_max_key.is_finite() && m.rec_max_key >= band_floor) {
+                    keep_b[pos] = true;
+                    if !m.non_finite && m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        min_high_chosen = min_high_chosen.min(m.chosen_key);
+                    }
+                }
+            }
+            if !min_high_chosen.is_finite() {
+                for &s_idx in &survivors {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+                continue;
+            }
+            order_buf.clear();
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                if !keep_b[pos] {
+                    let m = metrics_buf[s_idx];
+                    if m.chosen_key.is_finite() && m.chosen_key > 0.0 {
+                        order_buf.push((m.chosen_key, pos));
+                    }
+                }
+            }
+            order_buf.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            for &(k, pos) in &order_buf {
+                if k * gap_factor >= min_high_chosen {
+                    keep_b[pos] = true;
+                    min_high_chosen = min_high_chosen.min(k);
+                } else {
+                    break;
+                }
+            }
+            if let Some(p) = first_finite_pos {
+                keep_b[p] = true;
+            }
+            if let Some(p) = max_val_pos {
+                keep_b[p] = true;
+            }
+            for (pos, &s_idx) in survivors.iter().enumerate() {
+                if keep_b[pos] {
+                    records[write] = records[r0 + s_idx];
+                    write += 1;
+                }
+            }
+        }
+        r0 = r1;
     }
     records.truncate(write);
 }
@@ -1014,16 +1193,6 @@ fn eval_superposed_row(
         let any_super = group
             .iter()
             .any(|&(_, e)| spec.exit_target[e as usize].is_some());
-        let g_err = if any_super || spec.grouped {
-            SUPER_PRUNE_SCALE_MARGIN * peak_scale
-        } else {
-            0.0
-        };
-        let inactive = figs == [0.0; FIGURES];
-        if row_can_prune_with_margin(r, figs, g_err, inactive, spec.prune, bounds) {
-            bounds.layer_pruned[lid] = true;
-            return SuperPeriodStatus::Ok;
-        }
         let unc_zero = is_superposed_uncertain(
             figs,
             s,
@@ -1048,6 +1217,25 @@ fn eval_superposed_row(
         } else {
             unc_zero
         };
+        let any_unc = unc_zero || unc_super;
+        let g_err = if any_super || spec.grouped {
+            SUPER_PRUNE_SCALE_MARGIN * peak_scale
+        } else {
+            0.0
+        };
+        // Before peak direction is certified, bound `bi` by `uni` (`figs[2]`)
+        // so a near-tied peak whose opposite direction exceeds a limit cannot
+        // be pruned away before direct refinement.
+        let prune_figs = if any_unc {
+            [figs[0], figs[2], figs[2], figs[3]]
+        } else {
+            figs
+        };
+        let inactive = !any_unc && figs == [0.0; FIGURES];
+        if row_can_prune_with_margin(r, prune_figs, g_err, inactive, spec.prune, bounds) {
+            bounds.layer_pruned[lid] = true;
+            return SuperPeriodStatus::Ok;
+        }
         let mut emitted_certified = false;
         for &(_, e) in group {
             let is_super = spec.exit_target[e as usize].is_some();
@@ -1233,9 +1421,11 @@ fn eval_superposed_row(
             continue;
         }
 
-        // Tiny solver-noise cluster (`u_span > 0.0`): pick earliest exit `e_first`
-        // and test cluster-wide pruning or safe `ROUNDING`-band collapse.
-        let &(u_first, e_first) = cluster
+        // Tiny solver-noise cluster (`u_span > 0.0`): test conservative
+        // cluster-wide pruning only; if the cluster survives, evaluate each
+        // exact bit-identical `u` sub-group below so `Names` tie-breaking
+        // against prior history never drops a distinct higher exit.
+        let &(u_first, _) = cluster
             .iter()
             .min_by_key(|&&(_, e)| e)
             .expect("non-empty cluster");
@@ -1284,65 +1474,7 @@ fn eval_superposed_row(
             continue;
         }
 
-        // Check whether every other exit in this tiny noise band is guaranteed
-        // strictly within `0.01 * ROUNDING` of `e_first` without crossing `1.0`.
-        let mut can_collapse = !unc_cluster && cluster_err.is_finite();
-        if can_collapse {
-            let mut max_fig = 0.0f64;
-            let mut max_key = 0.0f64;
-            for f in 0..FIGURES {
-                let lim = lims[f];
-                if lim.is_nan() || lim < 0.0 {
-                    continue;
-                }
-                if !lim.is_finite() {
-                    can_collapse = false;
-                    break;
-                }
-                let v = figs[f];
-                if v > max_fig {
-                    max_fig = v;
-                }
-                let k = if lim > 0.0 { v / lim } else { v };
-                if k > max_key {
-                    max_key = k;
-                }
-            }
-            if can_collapse && (max_fig <= 0.0 || cluster_err > SUPER_CLUSTER_REL * max_fig) {
-                can_collapse = false;
-            }
-            if can_collapse {
-                for f in 0..FIGURES {
-                    let lim = lims[f];
-                    if lim.is_nan() || lim < 0.0 {
-                        continue;
-                    }
-                    let err_k = if lim > 0.0 {
-                        cluster_err / lim
-                    } else {
-                        cluster_err
-                    };
-                    if !err_k.is_finite() || err_k > SUPER_CLUSTER_REL * max_key {
-                        can_collapse = false;
-                        break;
-                    }
-                    if lim > 0.0 && (figs[f] / lim - 1.0).abs() <= SUPER_LIMIT_MARGIN + err_k {
-                        can_collapse = false;
-                        break;
-                    }
-                }
-            }
-        }
-        if can_collapse {
-            let st = push_super_record(sink, spec.prune, bounds, r, e_first, figs);
-            if st != SuperPeriodStatus::Ok {
-                return st;
-            }
-            c0 = c1;
-            continue;
-        }
-
-        // Fall back to exact bit-identical sub-groups inside the cluster.
+        // Surviving cluster: evaluate exact bit-identical `u` sub-groups.
         let mut g0 = c0;
         while g0 < c1 {
             let u_val = exit_us[g0].0;

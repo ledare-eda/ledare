@@ -6959,14 +6959,18 @@ from 6 h 03 min (21,755 s) to 46 s (471× faster), `sar_logic/control` from 19.3
 s to 11.6 s (32× cumulative), and `dac_driver/bit:bit_11` from 4.9 s to 2.4 s
 (31× cumulative) with zero verdict, wire, cut, or exit-name changes and maximum
 relative float difference `<= 3e-8` (well inside `Decided 8 = 1e-5`). On any
-connected component whose edge conductances are strictly positive and finite and
-whose DC entries and switching shares (and totals) are finite, a maximal
-contiguous run of `E >= 2` single-node exits `g_0, ..., g_{E-1}` (chunked to at
-most `MAX_SUPERPOSITION_EXITS = 512`) factors `L_0` grounded at `g_0` once,
-solves `D <= E - 1` deduplicated unit columns `L_0 v^(d) = e_{g_d}` in bounded
-`SOLVE_BUDGET_BYTES` chunks to obtain unit-scaled readout shifts
-`u^(d)_r = -unit_r * readout_r(v^(d))`, and evaluates every exit via exact
-algebraic superposition `I^(e)_r(t) = I^(0)_r(t) + u^(e)_r * w_tot(t)` where
+connected component whose edge conductances are strictly positive, well-scaled
+(`1e-100..=1e100`), and well-conditioned (`max_diag / g_min <= 1e8` and
+`(max_diag / g_min) * (component_len - 1) <= 1e12`, ensuring by Kron reduction
+that no single-node grounding can round an LU pivot to zero or
+overflow/underflow) and whose DC entries and switching shares (and totals) are
+finite, a maximal contiguous run of `E >= 2` single-node exits
+`g_0, ..., g_{E-1}` (chunked to at most `MAX_SUPERPOSITION_EXITS = 512`) factors
+`L_0` grounded at `g_0` once, solves `D <= E - 1` deduplicated unit columns
+`L_0 v^(d) = e_{g_d}` in bounded `SOLVE_BUDGET_BYTES` chunks to obtain
+unit-scaled readout shifts `u^(d)_r = -unit_r * readout_r(v^(d))`, and evaluates
+every exit via exact algebraic superposition
+`I^(e)_r(t) = I^(0)_r(t) + u^(e)_r * w_tot(t)` where
 `w_tot(t) = sum_c S_c * w_c(t)` is the total current entering the component (and
 analogously `I^(e)_{r,j} = |I^(0)_{r,j} + u^(e)_r * I_tot_dc[j]|` for DC).
 Because `|mean|`, `up`, `down`, `uni`, `rms`, and DC `|I|` are convex in scalar
@@ -6975,31 +6979,40 @@ Because `|mean|`, `up`, `down`, `uni`, `rms`, and DC `|I|` are convex in scalar
 per row with `[u_min, u_max] * sums(w_tot)` (using per-row `row_best_key` in
 `PruneBounds` so already over-limit rows also prune strictly dominated periods
 and exits), integrates `I^(0)_r(t)` once per surviving unique row, prunes
-interior exits by convexity across `[u_min, u_max]`, and collapses bit-identical
-or `<= 1e-11` (`0.01 * ROUNDING`) solver-noise `u` clusters to their earliest
-chronological exit when certified. Survivals are buffered in bounded memory
-(`SUPER_RECORDS_BUDGET_BYTES = 32 MiB`, with bit-exact in-place
-`compact_super_records` dropping globally dominated records and reducing each
-`(row, exit)` group to `{first, max_val, 1e-5 band around max_key}` before
-falling back to direct per-exit tile streaming) and replayed into `Worst` in
-exact chronological exit order (`exit 0` DC then switching, `exit 1` DC then
-switching, ...) so `Worst.by` and tie-breaking match per-exit execution; exit-0
-DC solving is pre-validated before switching waveform reads to preserve
-DC-before-switching error precedence. Any surviving superposed
-`(exit, row, period)` that fails peak-direction certification
-(`is_grouped_peak_uncertain`), lies within `1e-5` of limit `1.0`, suffers
-catastrophic cancellation (`1e-10 * cancel_scale > 1e-6 * max_fig`), or
-encounters non-finite/ill-formed data falls back to direct ungrouped
-`Solved::of(g_e)` strictly within `RESPONSE_BUDGET_BYTES`. *Rejected:* applying
-superposition to multi-node exits (requires low-rank Sherman–Morrison–Woodbury
-updates whose rank grows with pin count, whereas multi-node exits occur at most
-once per component); skipping limit-boundary or cancellation fallback (solver
-rounding between `L_0` and `L_e` could flip a borderline `over()` verdict or
-lose precision under extreme bus cancellation); buffering surviving records
-across periods without compaction or a hard cap (quieter-to-louder corner sweeps
-accumulate obsolete records and can breach `RESPONSE_BUDGET_BYTES`); and
-skipping DC-before-switching pre-validation (reorders DC solver errors against
-switching waveform errors).
+interior exits by convexity across `[u_min, u_max]` and prunes dominated
+`<= 1e-11` solver-noise `u` clusters conservatively, while always evaluating
+every distinct `u` sub-group on surviving clusters (collapsing only exact
+bit-identical `u` groups to their earliest certified exit, so `Names`
+tie-breaking against prior history never drops a higher distinct exit) and
+bounding `bi` by `uni` whenever peak direction is uncertified before pruning.
+Survivals are buffered in bounded memory (`SUPER_RECORDS_BUDGET_BYTES = 32 MiB`,
+reserved in `super_tile_height` for both switching and DC runs, with
+power-of-two `SUPER_MAX_RECORDS = 262_144`, collection-time
+`SUPER_MAX_DC_UNCERTAIN` cap, and in-place `compact_super_records` that
+preserves sequential `Worst` `ROUNDING` staircases by dropping records only
+strictly below a clean `> 2 * ROUNDING` key gap while retaining per-row
+`{first, max_val}` and falling back to direct per-exit tile streaming if
+headroom stays below 25%) and replayed into `Worst` in exact chronological exit
+order (`exit 0` DC then switching, `exit 1` DC then switching, ...) so
+`Worst.by` and tie-breaking match per-exit execution; exit-0 DC solving is
+pre-validated before switching waveform reads to preserve DC-before-switching
+error precedence. Any surviving superposed `(exit, row, period)` that fails
+peak-direction certification (`is_grouped_peak_uncertain`), lies within `1e-5`
+of limit `1.0`, suffers catastrophic cancellation
+(`1e-10 * cancel_scale > 1e-6 * max_fig`), or encounters non-finite/ill-formed
+data falls back to direct ungrouped `Solved::of(g_e)` strictly within
+`RESPONSE_BUDGET_BYTES`. *Rejected:* applying superposition to multi-node exits
+(requires low-rank Sherman–Morrison–Woodbury updates whose rank grows with pin
+count, whereas multi-node exits occur at most once per component); skipping
+limit-boundary or cancellation fallback (solver rounding between `L_0` and `L_e`
+could flip a borderline `over()` verdict or lose precision under extreme bus
+cancellation); collapsing surviving `u_span > 0` noise clusters to their
+earliest exit (can drop a `1e-11`-higher exit that would evict an earlier exit
+from `Names`'s `TIES` band); compacting without a `> 2 * ROUNDING` gap check
+(can change the parity of a sequential `ROUNDING` staircase and flip `over()`);
+buffering surviving records or DC uncertainty indices without collection-time
+caps (can breach `RESPONSE_BUDGET_BYTES`); and skipping DC-before-switching
+pre-validation (reorders DC solver errors against switching waveform errors).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each
