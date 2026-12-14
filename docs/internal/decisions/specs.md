@@ -8255,30 +8255,47 @@ group is of, of `each({...})` its key's entry (`statistic::line_statistic`), and
 draws them by the rules that it draws a condition's by (results.rs,
 `drawn_unit`, `drawn_values`, `moments`): an entry a group (`Samples.group`),
 its marks its group's cell's and its axis its own measurement's
-(`Sampled.axis`), keyed in the page's data `test/label@g<n>`, which no
-condition's key is, so that a page of no such line keeps its bytes; its Samples
-tab draws each group's histogram under the group's name. Where the run gives no
-samples, the entry says why in the run's words (`Samples.error`), the words that
-it records of the group's error, as of a sample that the pool extracted no
-result of or a member that isn't finite at a sample; a sample that doesn't
-convert to the drawn unit, or isn't finite in it, is a note and never a value
-drawn. A line at conditions keeps the view's own reading (results.rs,
-`samples`), for its output would change: of a sample whose call failed the run
-says its file's place and the call's id,
-`test.spec:12:5: mismatch/0/gains/1: ValueError: diverged`, where the view says
-`sample 1: ValueError: diverged`, and of a measure read beside the population
-`n: nominal failed`; what the view can't evaluate, as layout or process data
-that it doesn't carry, is a note where the run's would be an error; and the
-members of `worst(...)` and the keys of `each(...)` across a collection, which
-the view finds of each sample's crossing, would need the runner's crossing
-(`crossing_figures_with`) at a key. *Rejected:* the view's own reading extended
-to pair samples across a group's conditions (a third copy of the grouping rules,
-beside the checker's `axes` and `reduced_over` and the runner's `groups.rs` and
-`Evaluation::group`, and a second of how a statistic takes its samples, which
-could draw other samples than the estimate's); the samples recorded in the
-report (every report would grow by each statistic's samples at each condition
-and group, for a view that reads the same extractions as the run, and the record
-of a reduction of each sample keeps no sample's value by step 6).
+(`Sampled.axis`); its Samples tab draws each group's histogram under the group's
+name. Every entry names its line's row as the line does (`Samples.row`, which
+`assign_rows` gives with `Line.row`), and the page's data finds its line, its
+unit and its cell by that row, and keys it by the row's key as the page names
+the row (`select::line_key`, the script's `rowKey`), at its condition or at
+`g<n>`, which no condition's key is: a line of groups and a line of conditions
+that share a label are two rows, each of its own samples, and after layout a
+line of groups' figures and samples are both written in its row's unit before
+layout, its marks on its samples' axis. A geometric statistic's samples and
+their geometric mean change prefix with its line's unit and their geometric
+sigma, a factor, doesn't, at a condition as at a group, as the page's data keeps
+it. The view reads a group's samples again only where the run measured the
+group; where that reading fails, as of a figure that only the check's pool's
+block under test gives, it says so in a note of its own (`Samples.note`), never
+as the run's error. Of a group that the run failed it shows the error that the
+report recorded there (`Samples.error`) and reads nothing again: the run stops
+`each({...})` at the first key that fails, so a later key's own reading would
+say what the run never said, or draw what it never computed. A sample that
+doesn't convert to the drawn unit, or isn't finite in it, is a note and never a
+value drawn. A page of no such line keeps the bytes of its markup and its data;
+the script that every page inlines changes. A line at conditions keeps the
+view's own reading (results.rs, `samples`), for its output would change: of a
+sample whose call failed, the run records the call's id and why,
+`mismatch/0/gains/1: ValueError: diverged` (`Evaluation::test`, before any
+expectation), the view writes `sample 1: ValueError: diverged`, and
+`Evaluation::samples` would say it at the statistic's place,
+`test.spec:12:5: mismatch/0/gains/1: ValueError: diverged`, words of a reading
+that the run records nowhere; of a measure read beside the population the view
+writes `n: nominal failed`; what the view can't evaluate, as layout or process
+data that it doesn't carry, is a note where `Evaluation::samples` would give an
+error; and the members of `worst(...)` and the keys of `each(...)` across a
+collection, which the view finds of each sample's crossing, would need the
+runner's crossing (`crossing_figures_with`) at a key. *Rejected:* the view's own
+reading extended to pair samples across a group's conditions (a third copy of
+the grouping rules, beside the checker's `axes` and `reduced_over` and the
+runner's `groups.rs` and `Evaluation::group`, and a second of how a statistic
+takes its samples, which could draw other samples than the estimate's); the
+samples recorded in the report (every report would grow by each statistic's
+samples at each condition and group, for a view that reads the same extractions
+as the run, and the record of a reduction of each sample keeps no sample's value
+by step 6).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it

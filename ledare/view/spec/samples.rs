@@ -4,11 +4,12 @@
 //! The samples of a line held at groups of its test's conditions, each
 //! group's own: the figures that the run computed that group's statistic
 //! from, taken from the run's own evaluation
-//! (`spec_runner::evaluation::Evaluation::samples`), never evaluated again
-//! by the view (decisions/specs.md, "The verification view draws a
-//! statistic's samples that the run computed it from, ..."). The view
-//! draws them by the rules that it draws a condition's samples by
-//! (results.rs, `drawn_unit`, `drawn_values`, `moments`).
+//! (`spec_runner::evaluation::Evaluation::samples`), never evaluated by the
+//! view's own reading (decisions/specs.md, "The verification view draws a
+//! statistic's samples that the run computed it from, ..."), and of a group
+//! that the run failed the error that it recorded. The view draws them by
+//! the rules that it draws a condition's samples by (results.rs,
+//! `drawn_unit`, `drawn_values`, `moments`).
 
 use quantity::evaluator::Value;
 use spec_format::model::Test;
@@ -42,12 +43,16 @@ pub(crate) struct GroupOf<'l> {
 /// The samples of each group of `line` whose expectation's value, of
 /// `each({...})` its key's entry's, reads a statistic of Monte Carlo
 /// samples (`statistic::line_statistic`), each the group's own
-/// (`Samples.group`), the run's figures of its statistic at its conditions
-/// (`Evaluation::samples`, of `evaluation` and the test's `grouping`): drawn
-/// in one unit with their moments, or why there are none, in the run's
-/// words (`Samples.error`), as a sample that the pool extracted no result
-/// of, or a note of why the view draws none; none of a line of no such
-/// group.
+/// (`Samples.group`). Of a group that the run measured, the run's figures of
+/// its statistic at its conditions (`Evaluation::samples`, of `evaluation`
+/// and the test's `grouping`), drawn in one unit with their moments, or a
+/// note (`Samples.note`) of why the view draws none, its own reading again
+/// of them having failed, as of a figure that only the check's pool's block
+/// under test gives. Of a group that the run failed, the error that the
+/// report recorded at it (`Samples.error`), and nothing read again: of
+/// `each({...})` the run stops at the first key that fails, so that a
+/// later key's own reading would say what the run never did. None of a
+/// group of neither, nor of a line of no such group.
 pub(crate) fn group_samples(
     line: &GroupLine<'_>,
     grouping: &Grouping<'_>,
@@ -58,6 +63,17 @@ pub(crate) fn group_samples(
         let Some(expectation) = line.spec_test.expectations.get(group.expectation) else {
             continue;
         };
+        let cell = group.cell.cell.as_option();
+        let measured = cell.is_some_and(|cell| cell.measured);
+        let recorded = cell.map(|cell| cell.error.as_str()).filter(|error| {
+            !measured
+                && !error.is_empty()
+                && *error != crate::fill::NO_MEASUREMENT
+                && *error != crate::fill::NOT_RUN_AFTER_LAYOUT
+        });
+        if !measured && recorded.is_none() {
+            continue;
+        }
         let Some(statistic) = line_value(expectation, group.key)
             .and_then(|value| line_statistic(line.spec_test, value))
         else {
@@ -73,6 +89,11 @@ pub(crate) fn group_samples(
             geometric,
             ..Default::default()
         };
+        if let Some(error) = recorded {
+            samples.error = error.to_string();
+            found.push(samples);
+            continue;
+        }
         let conditions: Vec<usize> = group
             .cell
             .indices
@@ -116,11 +137,21 @@ pub(crate) fn group_samples(
                     }
                 }
             }
-            Err(why) => samples.error = why,
+            // The run measured the group, so this is the view's own reading
+            // again, which it says as a note, never as the run's error.
+            Err(why) => samples.note = replay_note(&why),
         }
         found.push(samples);
     }
     (!found.is_empty()).then_some(found)
+}
+
+/// The note of a group that the run measured whose samples the view's own
+/// reading of them again can't give, `why`.
+pub(crate) fn replay_note(why: &str) -> String {
+    format!(
+        "The view cannot read this group's samples again, so no histogram is shown; its reading said: {why}"
+    )
 }
 
 #[cfg(test)]

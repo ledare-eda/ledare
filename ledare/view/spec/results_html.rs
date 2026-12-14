@@ -215,6 +215,17 @@ pub(crate) fn nominal(conditions: &[proto::Condition]) -> i64 {
 /// Per-member bound and estimate converted onto the samples' axis, by key.
 type MemberMarks<'a> = Vec<(&'a str, Option<[Option<f64>; 2]>)>;
 
+/// The name of the row whose line `samples` are of, as `row_name` names the
+/// line's: its row id where its label is several rows' (`Samples.row`),
+/// else its label.
+fn samples_row(samples: &proto::Samples) -> &str {
+    if samples.row.is_empty() {
+        &samples.label
+    } else {
+        &samples.row
+    }
+}
+
 /// The cell of `line` whose figures `samples`' marks are of: its
 /// condition's, or of a line of groups its group's (`Samples.group`).
 fn sampled_cell<'l>(line: &'l proto::Line, samples: &proto::Samples) -> Option<&'l proto::Cell> {
@@ -437,26 +448,25 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 out.push(',');
             }
             let unit = shown_unit(line, earlier(line));
-            // Of a line of conditions, whose samples these are; a row of
-            // groups, which a label may share, has none.
-            if line.groups.is_empty() {
-                units.insert((&line.test, &line.label), (&line.unit, unit));
-            }
+            // Each line by its row's name, as its samples name it, a line of
+            // conditions' and a line of groups' alike, though they share a
+            // label.
+            units.insert((&line.test, row_name(line)), (&line.unit, unit));
             line_json(view, line, unit, &places, &collections, ranks[i], out);
         }
         out.push_str("],\"smp\":{");
         let lines_by_key: HashMap<(&str, &str), &proto::Line> = results
             .lines
             .iter()
-            .filter(|l| l.groups.is_empty())
-            .map(|l| ((l.test.as_str(), l.label.as_str()), l))
+            .map(|l| ((l.test.as_str(), row_name(l)), l))
             .collect();
         for (i, s) in results.samples.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
+            let row = samples_row(s);
             let unit = units
-                .get(&(s.test.as_str(), s.label.as_str()))
+                .get(&(s.test.as_str(), row))
                 .filter(|(from, to)| {
                     *from == s.unit && (*from == *to || crate::results::linear_scale(from, to))
                 })
@@ -490,12 +500,12 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 && s.note != crate::results::MERGED_SAMPLES_NOTE
                 && !axis.is_empty()
                 && !unit.is_empty()
-                && let Some(line) = lines_by_key.get(&(s.test.as_str(), s.label.as_str()))
+                && let Some(line) = lines_by_key.get(&(s.test.as_str(), row))
                 && let Some(cell) = sampled_cell(line, s)
                 && cell.measured
             {
                 let shown_line_unit = units
-                    .get(&(s.test.as_str(), s.label.as_str()))
+                    .get(&(s.test.as_str(), row))
                     .map_or(line.unit.as_str(), |(_, to)| *to);
                 // A geometric spread's figures are a factor's, in 1 or in
                 // dB, which its line may state in another unit of it, as
@@ -575,8 +585,9 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                     }
                 }
             }
-            // Its key: its line's and its condition, or of a line of groups
-            // `g` and its group's position, which no condition's is.
+            // Its key: its line's row's, as the page names the row
+            // (js/context.mjs, `rowKey`), and its condition, or of a line of
+            // groups `g` and its group's position, which no condition's is.
             let place = match s.group {
                 Some(group) => format!("g{group}"),
                 None => s.condition.to_string(),
@@ -584,7 +595,10 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             let _ = write!(
                 out,
                 "{}:{{\"s\":{},\"v\":[{}],\"m\":{},\"sd\":{},\"mt\":{},\"sdt\":{},\"u\":{},\"e\":{},\"ax\":{}",
-                js(&format!("{}/{}@{place}", s.test, s.label)),
+                js(&format!(
+                    "{}@{place}",
+                    crate::select::line_key(&s.test, row)
+                )),
                 js(&s.statistic),
                 values.join(","),
                 num(mean),
@@ -616,7 +630,7 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 );
             }
             let judged_key = lines_by_key
-                .get(&(s.test.as_str(), s.label.as_str()))
+                .get(&(s.test.as_str(), row))
                 .and_then(|line| sampled_cell(line, s))
                 .and_then(|cell| cell.every_key.as_deref());
             let member_entries: Vec<(&str, String)> = s

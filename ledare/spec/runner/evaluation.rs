@@ -302,9 +302,12 @@ impl Evaluation<'_> {
     /// sample, its reduction over the group's conditions of that sample, the
     /// samples paired by their numbers; a literal formula read as its
     /// literal, as the run reads a statistic in an expression. Or why there
-    /// are none, in the run's words: a sample that the pool extracted no
-    /// result of, a member of a group that gives no value or no finite one
-    /// at a sample. A reader that shows a statistic's samples takes them
+    /// are none, as this reading says it, at the statistic's place: a
+    /// sample that the pool extracted no result of, a member of a group
+    /// that gives no value or no finite one at a sample. Those are this
+    /// reading's words, not a record's: a case of the run may stop before
+    /// it reads the statistic, as `test` does at a call that failed, and
+    /// record other words. A reader that shows a statistic's samples takes them
     /// here, so that it shows those that the run computed it from
     /// (decisions/specs.md, "The verification view draws a statistic's
     /// samples that the run computed it from, ...").

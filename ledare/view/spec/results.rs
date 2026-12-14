@@ -558,8 +558,9 @@ pub(crate) struct NamedRow {
 /// left in it, begun with a prefix that no label of the test begins with
 /// (`id_prefix`), so that one row has one id in both checks, two rows of
 /// one label are never paired, and no label is one; of any other line
-/// none, so that its row is its label, as before. Returns each row once,
-/// the extracted check's first.
+/// none, so that its row is its label, as before; and each line's samples
+/// the same id (`Samples.row`). Returns each row once, the extracted
+/// check's first.
 pub(crate) fn assign_rows(
     tests: &[proto::Test],
     mut before: Option<&mut proto::Results>,
@@ -602,13 +603,21 @@ pub(crate) fn assign_rows(
             .into_iter()
             .flatten()
         {
+            // Each line's id as `results` left it and as it is made here,
+            // which its samples, of its label and that id, take too.
+            let mut renamed: Vec<(String, String, String)> = Vec::new();
             for line in results.lines.iter_mut().filter(|l| l.test == test.name) {
                 let owners = owners_of_body(&line.row);
-                line.row = if shared.contains(&line.label) {
+                let made = if shared.contains(&line.label) {
                     format!("{prefix}{}", line.row)
                 } else {
                     String::new()
                 };
+                renamed.push((
+                    line.label.clone(),
+                    std::mem::replace(&mut line.row, made),
+                    line.row.clone(),
+                ));
                 let name = crate::results_html::row_name(line).to_owned();
                 if !named
                     .iter()
@@ -620,6 +629,14 @@ pub(crate) fn assign_rows(
                         label: line.label.clone(),
                         owners,
                     });
+                }
+            }
+            for samples in results.samples.iter_mut().filter(|s| s.test == test.name) {
+                if let Some((_, _, made)) = renamed
+                    .iter()
+                    .find(|(label, was, _)| *label == samples.label && *was == samples.row)
+                {
+                    samples.row.clone_from(made);
                 }
             }
         }
@@ -2537,9 +2554,13 @@ impl Filler<'_> {
                     // conversion is a positive linear scaling (never through a
                     // logarithm, which would falsify the mean and make sigma
                     // infinite).
-                    let shown = lines
+                    // A geometric sigma is a factor, of no unit that a prefix
+                    // scales, as the page's data keeps it (results_html.rs).
+                    // Each entry names its line's row, as the line does
+                    // (`assign_rows`).
+                    let (shown, row) = lines
                         .last()
-                        .map(|line: &proto::Line| line.unit.clone())
+                        .map(|line: &proto::Line| (line.unit.clone(), line.row.clone()))
                         .unwrap_or_default();
                     samples.extend(found.into_iter().map(|mut found| {
                         if linear_scale(&found.unit, &shown) {
@@ -2549,9 +2570,12 @@ impl Filler<'_> {
                                 member.values = member.values.iter().map(|v| to(*v)).collect();
                             }
                             found.mean = to(found.mean);
-                            found.sigma = to(found.sigma);
+                            if !found.geometric {
+                                found.sigma = to(found.sigma);
+                            }
                             found.unit = shown.clone();
                         }
+                        found.row = row.clone();
                         found
                     }));
                 }
