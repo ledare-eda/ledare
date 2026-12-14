@@ -3888,11 +3888,14 @@ fn fill_unit_shifts(
             if r < n_sec {
                 let unit = net.units.per_section[r];
                 for local_d in 0..count {
-                    let u = -(solved_0.read_section(pot_chunk, r, local_d) * unit);
-                    if !u.is_finite() {
+                    let raw_u = -(solved_0.read_section(pot_chunk, r, local_d) * unit);
+                    if !raw_u.is_finite() {
                         all_finite = false;
                         return Ok::<(), solve::Error>(());
                     }
+                    // Canonicalize `-0.0` to `+0.0` so `total_cmp` sorting
+                    // never places a later zero-shift exit before exit 0.
+                    let u = if raw_u == 0.0 { 0.0 } else { raw_u };
                     u_table[row_base + d_range.start + local_d] = u;
                     if u < u_lo {
                         u_lo = u;
@@ -3905,11 +3908,12 @@ fn fill_unit_shifts(
                 let c = r - n_sec;
                 let unit = net.units.per_cut[c];
                 for local_d in 0..count {
-                    let u = -(solved_0.read_cut(pot_chunk, c, local_d) * unit);
-                    if !u.is_finite() {
+                    let raw_u = -(solved_0.read_cut(pot_chunk, c, local_d) * unit);
+                    if !raw_u.is_finite() {
                         all_finite = false;
                         return Ok::<(), solve::Error>(());
                     }
+                    let u = if raw_u == 0.0 { 0.0 } else { raw_u };
                     u_table[row_base + d_range.start + local_d] = u;
                     if u < u_lo {
                         u_lo = u;
@@ -4206,18 +4210,17 @@ fn refine_superposed_uncertain_exit(
         return Ok(true);
     }
     let n_sec = network.sections.len();
-    // Deduplicate rows (`local_r`) and group entries by period `p`.
-    let mut unc_rows: Vec<usize> = unc_entries.iter().map(|&(_, r)| r as usize).collect();
+    // Deduplicate rows (`local_r`) into an exact-reserved `u32` buffer (`<= 0.5 MiB`
+    // at `SUPER_MAX_UNCERTAIN`). `unc_entries` is already grouped in ascending
+    // period order from Phase 1, so we walk contiguous period runs directly
+    // without allocating a `BTreeMap`.
+    let mut unc_rows: Vec<u32> = Vec::new();
+    unc_rows.try_reserve_exact(unc_entries.len()).map_err(|_| {
+        Raised::Memory("Unable to allocate superposition refinement row index".to_string())
+    })?;
+    unc_rows.extend(unc_entries.iter().map(|&(_, r)| r));
     unc_rows.sort_unstable();
     unc_rows.dedup();
-    let mut by_period: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    for &(p, local_r) in unc_entries {
-        by_period.entry(p).or_default().push(local_r);
-    }
-    for rows in by_period.values_mut() {
-        rows.sort_unstable();
-        rows.dedup();
-    }
     let owned_solved = if reuse_solved_0 {
         None
     } else {
@@ -4260,6 +4263,12 @@ fn refine_superposed_uncertain_exit(
         options.response_tile,
     );
     let mut sub_resp = Vec::new();
+    let mut p_rows: Vec<u32> = Vec::new();
+    p_rows
+        .try_reserve_exact(sub_height.min(unc_rows.len()))
+        .map_err(|_| {
+            Raised::Memory("Unable to allocate superposition refinement period buffer".to_string())
+        })?;
     let mut s0 = 0usize;
     while s0 < unc_rows.len() {
         let s1 = (s0 + sub_height).min(unc_rows.len());
@@ -4281,19 +4290,32 @@ fn refine_superposed_uncertain_exit(
             &ungrouped_dedup,
             ungrouped_entries,
             sub_rows,
-            |out_row| r0 + sub_slice[out_row],
+            |out_row| r0 + sub_slice[out_row] as usize,
             all_regions,
             &mut sub_resp[..needed],
         )?;
         let prepared = PreparedResponse::new(matrix(&sub_resp[..needed], sub_rows, all_regions));
-        for (&p, p_rows) in &by_period {
-            // Check whether this sub-tile overlaps `p_rows`.
-            let first_row = sub_slice[0] as u32;
-            let last_row = sub_slice[sub_rows - 1] as u32;
-            let p_start = p_rows.partition_point(|&r| r < first_row);
-            if p_start >= p_rows.len() || p_rows[p_start] > last_row {
+        let first_row = sub_slice[0];
+        let last_row = sub_slice[sub_rows - 1];
+        let mut e_pos = 0usize;
+        while e_pos < unc_entries.len() {
+            let p = unc_entries[e_pos].0;
+            let mut e_end = e_pos + 1;
+            while e_end < unc_entries.len() && unc_entries[e_end].0 == p {
+                e_end += 1;
+            }
+            p_rows.clear();
+            for &(_, local_r) in &unc_entries[e_pos..e_end] {
+                if local_r >= first_row && local_r <= last_row {
+                    p_rows.push(local_r);
+                }
+            }
+            e_pos = e_end;
+            if p_rows.is_empty() {
                 continue;
             }
+            p_rows.sort_unstable();
+            p_rows.dedup();
             let (times, values) =
                 wave_for_figures(ats, comp.active[p as usize].i, all_within, None)?;
             let width = values.len().checked_div(all_regions).unwrap_or(0);
@@ -4302,11 +4324,8 @@ fn refine_superposed_uncertain_exit(
                 times: &times,
             };
             let figs_flat = prepared.over_period(one);
-            for &local_r_u32 in &p_rows[p_start..] {
-                if local_r_u32 > last_row {
-                    break;
-                }
-                let Ok(sub_idx) = sub_slice.binary_search(&(local_r_u32 as usize)) else {
+            for &local_r_u32 in &p_rows {
+                let Ok(sub_idx) = sub_slice.binary_search(&local_r_u32) else {
                     continue;
                 };
                 let off = sub_idx * FIGURES;
@@ -4775,7 +4794,7 @@ fn measure_single_node_exit_run(
                             .saturating_add(
                                 pending_uncertain_rows
                                     .capacity()
-                                    .saturating_mul(std::mem::size_of::<u32>() + 1),
+                                    .saturating_mul(2 * (std::mem::size_of::<u32>() + 1)),
                             ),
                     )
                     .saturating_add(

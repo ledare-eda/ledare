@@ -1179,7 +1179,10 @@ fn eval_superposed_row(
     let u_at = |e: usize| -> f64 {
         match spec.exit_target[e] {
             None => 0.0,
-            Some(d) => spec.u_table[r * spec.num_targets + d],
+            Some(d) => {
+                let u = spec.u_table[r * spec.num_targets + d];
+                if u == 0.0 { 0.0 } else { u }
+            }
         }
     };
     let peak_scale_at = |u: f64| -> f64 { grouped_base_scale + u.abs() * tot_scale };
@@ -1298,7 +1301,9 @@ fn eval_superposed_row(
         SuperPeriodStatus::Ok
     };
 
-    let (u_lo, u_hi) = spec.u_bounds[r];
+    let (raw_u_lo, raw_u_hi) = spec.u_bounds[r];
+    let u_lo = if raw_u_lo == 0.0 { 0.0 } else { raw_u_lo };
+    let u_hi = if raw_u_hi == 0.0 { 0.0 } else { raw_u_hi };
     if u_lo == u_hi {
         // Every exit has `u == 0.0` (since exit 0 always has `u = 0.0`).
         let (figs, s) = eval_u(0.0, shifted);

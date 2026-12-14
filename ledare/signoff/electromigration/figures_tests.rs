@@ -2067,4 +2067,75 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             "e2=2.00000000001 must evict e0=1.999998000001 from TIES band, naming e1"
         );
     }
+
+    // 4. Signed zero `-0.0` from negating an exact zero readout must be
+    //    canonicalized to `+0.0` before sorting so a winning zero-shift group
+    //    with shifts `[+0.0, -0.0, -1.0]` emits chronological exit 0 (not 1).
+    {
+        let rows = 1usize;
+        let regs = 1usize;
+        let base_resp = vec![2.0];
+        let prep = PreparedResponse::new(matrix(&base_resp, regs));
+        let times = vec![0.0, 1e-9];
+        let w_vals = vec![1.0, 1.0];
+        let period = Period {
+            w: matrix(&w_vals, times.len()),
+            times: &times,
+        };
+        let col_total_shares = [1.0];
+        let col_group_sizes = [1usize];
+        let exit_target = [None, Some(0), Some(1)];
+        let u_table = vec![-0.0, -1.0];
+        let u_bounds = vec![(-1.0, -0.0)];
+        let row_layer = [0u32];
+        let row_limits = [1.0, f64::NAN, f64::NAN, f64::NAN];
+        let bi_limits = [f64::NAN];
+        let row_units = [1.0];
+        let prune_spec = PruneTileSpec {
+            global_row_start: 0,
+            n_sec_in_tile: rows,
+            row_layer: &row_layer,
+            row_limits: &row_limits,
+            row_scales: None,
+        };
+        let super_spec = SuperPeriodSpec {
+            prune: &prune_spec,
+            col_total_shares: &col_total_shares,
+            col_group_sizes: &col_group_sizes,
+            u_table: &u_table,
+            num_targets: 2,
+            u_bounds: &u_bounds,
+            exit_target: &exit_target,
+            row_units: &row_units,
+            bi_limits: &bi_limits,
+            grouped: false,
+        };
+        let mut bounds = PruneBounds::with_rows(1, rows);
+        let mut records = Vec::new();
+        let mut unc_exits = vec![Vec::new(); 3];
+        let mut pending_unc = HashSet::new();
+        let mut sink = SuperPeriodSink {
+            period: 0,
+            records: &mut records,
+            max_records: 1024,
+            uncertain_exits: &mut unc_exits,
+            pending_uncertain_rows: &mut pending_unc,
+            uncertain_count: 0,
+            max_uncertain: 1024,
+        };
+        assert_eq!(
+            prep.eval_superposed_period(period, &super_spec, &mut bounds, &mut sink),
+            SuperPeriodStatus::Ok
+        );
+        let zero_group_exits: Vec<u16> = records
+            .iter()
+            .filter(|rec| (rec.figs[0] - 2.0).abs() < 1e-12)
+            .map(|rec| rec.exit)
+            .collect();
+        assert_eq!(
+            zero_group_exits,
+            vec![0],
+            "canonicalized [+0.0, -0.0] group must emit earliest chronological exit 0"
+        );
+    }
 }

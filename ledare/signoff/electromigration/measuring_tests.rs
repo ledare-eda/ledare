@@ -9651,16 +9651,32 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             "super_tile_height={tile} peak={peak} exceeds RESPONSE_BUDGET_BYTES for ({rows}, D={num_targets}, K={regs}, dc={dc_kept}, sw={has_sw})"
         );
     }
-    // Worst-case doubled record + DC uncertainty buffers and single-row
-    // compaction scratch fit inside `SUPER_RECORDS_BUDGET_BYTES`, and sizing a
-    // dense 4,000 × 4,000 switching refinement tile after reserving
-    // `SUPER_RECORDS_BUDGET_BYTES` stays strictly inside `RESPONSE_BUDGET_BYTES`.
+    // Worst-case live capacities for records, uncertainty buffers, refinement
+    // index/period vectors (without `BTreeMap`), and single-row compaction
+    // scratch fit strictly inside `SUPER_RECORDS_BUDGET_BYTES`, and a dense
+    // 4,000 × 4,000 switching refinement sub-tile with live `PreparedResponse`
+    // and simultaneous `compact_super_records` stays inside `RESPONSE_BUDGET_BYTES`.
     let sw_rec_cap = SUPER_MAX_RECORDS.next_power_of_two() * std::mem::size_of::<SuperRecord>();
     let dc_unc_cap = SUPER_MAX_DC_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<usize>()
         + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<usize>>();
     assert!(
         sw_rec_cap + dc_unc_cap <= SUPER_RECORDS_BUDGET_BYTES,
         "sw_rec_cap={sw_rec_cap} + dc_unc_cap={dc_unc_cap} exceeds SUPER_RECORDS_BUDGET_BYTES"
+    );
+    let sw_unc_cap =
+        SUPER_MAX_UNCERTAIN.next_power_of_two() * 2 * std::mem::size_of::<(u32, u32)>()
+            + MAX_SUPERPOSITION_EXITS * std::mem::size_of::<Vec<(u32, u32)>>();
+    let pending_cap =
+        2 * SUPER_MAX_UNCERTAIN.next_power_of_two() * (std::mem::size_of::<u32>() + 1);
+    let refine_aux_cap = 2 * SUPER_MAX_UNCERTAIN * std::mem::size_of::<u32>();
+    // Exact-reserved per-row compaction scratch at `row_len == SUPER_MAX_RECORDS`:
+    // RecordMetrics(32) + keep_a(1) + keep_b(1) + order_buf(16) + survivors(8) = 58 B.
+    let compact_scratch_cap = SUPER_MAX_RECORDS * 58;
+    assert!(
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
+            <= SUPER_RECORDS_BUDGET_BYTES,
+        "simultaneous Phase-1b records/unc/refine/compaction reserve ({}) exceeds SUPER_RECORDS_BUDGET_BYTES",
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
     );
     let refine_regs = 4_000usize;
     let refine_rows = 4_000usize;
@@ -9675,11 +9691,40 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
         refine_budget,
         None,
     );
-    let refine_peak =
-        refine_sub * (response_bytes_per_row(refine_regs, 1) + refine_extra) + refine_reserve;
+    // Exercise actual `PreparedResponse` + `compact_super_records` capacity on a
+    // scaled dense sub-tile so capacity assertions cover real allocations.
+    let sample_sub = 256usize;
+    let sample_resp: Vec<f64> = (0..sample_sub * refine_regs)
+        .map(|k| (k as f64 + 1.0) * 1e-4)
+        .collect();
+    let sample_prep = PreparedResponse::new(matrix(&sample_resp, sample_sub, refine_regs));
+    let actual_sub_per_row =
+        (sample_resp.capacity() * 8 + sample_prep.allocated_bytes() + sample_sub * 32)
+            .div_ceil(sample_sub);
+    let mut comp_recs: Vec<SuperRecord> = (0..1_024u32)
+        .map(|p| SuperRecord {
+            row: 0,
+            period: p,
+            exit: 0,
+            figs: [1.0 + (p as f64) * 1e-3, 0.0, 0.0, 0.0],
+        })
+        .collect();
+    let comp_row_layer = [0u32];
+    let comp_row_limits = [1.0, f64::NAN, f64::NAN, f64::NAN];
+    let comp_spec = PruneTileSpec {
+        global_row_start: 0,
+        n_sec_in_tile: 1,
+        row_layer: &comp_row_layer,
+        row_limits: &comp_row_limits,
+        row_scales: None,
+    };
+    let mut comp_bounds = PruneBounds::with_rows(1, 1);
+    compact_super_records(&mut comp_recs, &comp_spec, &mut comp_bounds, None);
+    assert!(comp_recs.len() < 16, "clean-gap records should compact");
+    let refine_peak = refine_sub * actual_sub_per_row + refine_reserve;
     assert!(
         refine_peak <= RESPONSE_BUDGET_BYTES,
-        "refinement peak={refine_peak} exceeds RESPONSE_BUDGET_BYTES (sub={refine_sub})"
+        "refinement peak={refine_peak} exceeds RESPONSE_BUDGET_BYTES (sub={refine_sub}, per_row={actual_sub_per_row})"
     );
 
     // 7. Huge injection on a weak edge (`g = 1e-100`, `I = 1e250` on `g_0`):
