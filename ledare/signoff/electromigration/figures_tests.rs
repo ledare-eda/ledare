@@ -1061,3 +1061,410 @@ fn over_periods_checked_flags_near_tie_and_certifies_clear_or_symmetric_rows() {
         "large cancellation scale must never skip peak-direction fallback"
     );
 }
+
+/// Naive unfused reference for `sums_of` using the exact same `RUNNING = 4`
+/// accumulation order so tests can verify bit-exactness of the unipolar fast
+/// path and chunk-level crossing branch hoisting across all edge cases.
+fn reference_sums(current: &[f64], weights: &[f64], steps: &[f64], thirds: &[f64]) -> Sums {
+    let joined = |v: [f64; RUNNING]| (v[0] + v[1]) + (v[2] + v[3]);
+    let (mut top, mut bottom) = ([f64::NEG_INFINITY; RUNNING], [f64::INFINITY; RUNNING]);
+    let mut nan = [false; RUNNING];
+    for (t, &c) in current.iter().enumerate() {
+        let k = t % RUNNING;
+        top[k] = if c > top[k] { c } else { top[k] };
+        bottom[k] = if c < bottom[k] { c } else { bottom[k] };
+        nan[k] |= c.is_nan();
+    }
+    let (top, bottom) = if nan.iter().any(|&n| n) {
+        (f64::NAN, f64::NAN)
+    } else {
+        (
+            top.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            bottom.iter().copied().fold(f64::INFINITY, f64::min),
+        )
+    };
+    let (shrink, grow) = scale(maximum(top, -bottom));
+    let (mut size, mut mean, mut squares, mut over) = (
+        [0.0; RUNNING],
+        [0.0; RUNNING],
+        [0.0; RUNNING],
+        [0.0; RUNNING],
+    );
+    for (t, (&c, &w)) in current.iter().zip(weights).enumerate() {
+        let k = t % RUNNING;
+        let s = c * shrink;
+        size[k] += s.abs() * w;
+        mean[k] += s * w;
+    }
+    for (s, (&step, &third)) in steps.iter().zip(thirds).enumerate() {
+        let k = s % RUNNING;
+        let a = current[s] * shrink;
+        let b = current[s + 1] * shrink;
+        squares[k] += (a * a + a * b + b * b) * third;
+        let across = -(a * b);
+        over[k] += if across > 0.0 {
+            across / (a.abs() + b.abs()) * step
+        } else {
+            0.0
+        };
+    }
+    let (size, scaled) = (joined(size) - joined(over), joined(mean));
+    Sums {
+        mean: scaled * grow,
+        up: maximum((size + scaled) / 2.0, 0.0) * grow,
+        down: maximum((size - scaled) / 2.0, 0.0) * grow,
+        rms: maximum(joined(squares), 0.0).sqrt() * grow,
+        top,
+        bottom,
+    }
+}
+
+#[test]
+fn sums_unipolar_and_bipolar_vectorized_match_reference_bit_for_bit() {
+    let bits = |s: Sums| [s.mean, s.up, s.down, s.rms, s.top, s.bottom].map(f64::to_bits);
+    let check = |label: &str, current: &[f64], weights: &[f64], steps: &[f64], thirds: &[f64]| {
+        let got = sums(current, weights, steps, thirds);
+        let expected = reference_sums(current, weights, steps, thirds);
+        assert_eq!(
+            bits(got),
+            bits(expected),
+            "{label}: got={got:?} expected={expected:?}"
+        );
+    };
+
+    let mut random = Random(99);
+    for n in [0usize, 1, 2, 3, 4, 5, 7, 8, 9, 17, 65] {
+        let times: Vec<f64> = (0..n).map(|t| t as f64 * 0.25).collect();
+        let steps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+        let thirds: Vec<f64> = steps.iter().map(|s| s / 3.0).collect();
+        let weights = if n == 0 {
+            Vec::new()
+        } else {
+            trapezoid(&times)
+        };
+
+        for scale_v in [1.0, 1e300, 1e-310] {
+            let pos: Vec<f64> = (0..n)
+                .map(|i| {
+                    if i % 5 == 0 {
+                        0.0
+                    } else {
+                        random.next() * scale_v
+                    }
+                })
+                .collect();
+            check("pos", &pos, &weights, &steps, &thirds);
+
+            let neg: Vec<f64> = (0..n)
+                .map(|i| {
+                    if i % 5 == 0 {
+                        -0.0
+                    } else {
+                        -random.next() * scale_v
+                    }
+                })
+                .collect();
+            check("neg", &neg, &weights, &steps, &thirds);
+
+            let bip: Vec<f64> = (0..n)
+                .map(|_| (random.next() * 2.0 - 1.0) * scale_v)
+                .collect();
+            check("bipolar", &bip, &weights, &steps, &thirds);
+        }
+
+        // Single crossing in every lane position (0..4).
+        if n >= 6 {
+            for flip_at in 0..4 {
+                let mut cur = vec![1.0; n];
+                cur[flip_at + 1] = -2.0;
+                check("single_cross", &cur, &weights, &steps, &thirds);
+            }
+        }
+    }
+
+    // Signed zeros, negative weights, Inf, and NaN edge cases.
+    check(
+        "neg_zeros",
+        &[-0.0; 6],
+        &[0.2; 6],
+        &[0.2; 5],
+        &[0.2 / 3.0; 5],
+    );
+    check(
+        "neg_weights_unipolar",
+        &[-1.0, -2.0, -3.0, -4.0, -5.0],
+        &[1.0, -0.5, 0.25, -0.125, 0.5],
+        &[1.0; 4],
+        &[1.0 / 3.0; 4],
+    );
+    check(
+        "inf_sample",
+        &[1.0, f64::INFINITY, 2.0, 3.0, 4.0],
+        &[0.2; 5],
+        &[0.25; 4],
+        &[0.25 / 3.0; 4],
+    );
+    check(
+        "nan_sample",
+        &[1.0, 2.0, f64::NAN, 3.0, 4.0],
+        &[0.2; 5],
+        &[0.25; 4],
+        &[0.25 / 3.0; 4],
+    );
+    check(
+        "nan_weights_unipolar",
+        &[1.0, 2.0, 3.0, 4.0, 5.0],
+        &[0.2, f64::NAN, 0.2, 0.2, 0.2],
+        &[0.25; 4],
+        &[0.25 / 3.0; 4],
+    );
+}
+
+/// `PreparedResponse` deduplicates bit-identical rows, skips all-zero rows and
+/// period-inactive regions, preserves exact `Seen` counts (`accurate`, `rounded`,
+/// `exact`) and `PeakCert` flags on duplicate/zero rows, and falls back to dense
+/// evaluation on non-finite responses or periods.
+#[test]
+fn prepared_response_dedup_tiles_and_fallback_match_dense_bit_for_bit() {
+    let times: Vec<f64> = (0..25).map(|t| t as f64 * 0.1).collect();
+    let mut random = Random(17);
+    let r0: Vec<f64> = (0..25).map(|_| random.normal()).collect();
+    let r1 = vec![0.0; 25]; // inactive in period 0
+    let r2: Vec<f64> = (0..25).map(|_| random.next() * 2.0).collect(); // unipolar
+    let r3 = r0.clone(); // identical to r0 for exact cancellation rows
+    let w0: Vec<f64> = [&r0, &r1, &r2, &r3]
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    let w1: Vec<f64> = [&r1, &r2, &r0, &r1]
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+
+    // 9 rows: 2 zero rows, 3 duplicate single-region rows, 2 duplicate exact-
+    // cancellation rows, and 2 distinct multi-region rows.
+    let resp: Vec<f64> = [
+        [0.0, 0.0, 0.0, 0.0],     // row 0: zero
+        [1.25, 0.0, 0.0, 0.0],    // row 1: single region 0
+        [0.0, 0.0, 0.0, 0.0],     // row 2: zero
+        [1.25, 0.0, 0.0, 0.0],    // row 3: dup of row 1
+        [0.7, 0.0, 0.0, -0.7],    // row 4: exact cancellation (accurate + rounded)
+        [0.7, 0.0, 0.0, -0.7],    // row 5: dup of row 4
+        [0.0, 3.0, 0.0, 0.0],     // row 6: inactive in period 0, active in period 1
+        [0.5, -0.25, 2.0, 0.125], // row 7: dense
+        [1.25, 0.0, 0.0, 0.0],    // row 8: dup of row 1
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mat = matrix(&resp, 4);
+    let prepared = PreparedResponse::new(mat);
+    assert_eq!(prepared.unique_nonzero_rows(), 4);
+
+    let periods = [period_of(&w0, &times), period_of(&w1, &times)];
+    let mut seen_prep = Seen::default();
+    let got = prepared.over_periods_core(&periods, &mut seen_prep, None);
+
+    // Compare bit-for-bit against `integrated_dense_period` (including `Seen`).
+    let mut seen_dense = Seen::default();
+    for (p_idx, period) in periods.iter().enumerate() {
+        seen_dense.periods += 1;
+        let prep = PeriodPrep::of(period, 4, true);
+        let dense = integrated_dense_period(
+            mat,
+            period,
+            &prep.weights,
+            &prep.steps,
+            &prep.thirds,
+            prep.largest,
+            &prep.largest_of,
+            &prep.finite,
+            &mut seen_dense,
+            None,
+        );
+        let got_bits: Vec<u64> = got[p_idx].iter().map(|v| v.to_bits()).collect();
+        let dense_bits: Vec<u64> = dense.iter().map(|v| v.to_bits()).collect();
+        assert_eq!(got_bits, dense_bits, "period {p_idx} mismatch");
+    }
+    assert_eq!(seen_prep, seen_dense, "Seen counts must match dense");
+
+    // PeakCert on duplicate rows with DIFFERENT per-row certs must certify each
+    // original row independently!
+    let certs = [
+        Some(PeakCert {
+            row_scale: 1e16,
+            bi_limit: 1.0,
+        }), // row 0 (zero, huge scale) -> uncertain
+        Some(PeakCert {
+            row_scale: 1e16,
+            bi_limit: 1.0,
+        }), // row 1 (dup) -> uncertain
+        Some(PeakCert {
+            row_scale: 1.0,
+            bi_limit: 1.0,
+        }), // row 2 (zero, small scale) -> certified
+        Some(PeakCert {
+            row_scale: 1.0,
+            bi_limit: 1.0,
+        }), // row 3 (dup of row 1, small scale)
+        None,
+        None,
+        Some(PeakCert {
+            row_scale: 1e16,
+            bi_limit: 1.0,
+        }), // row 6 (inactive in p0, huge scale)
+        None,
+        None,
+    ];
+    let mut unc_prep = vec![false; 9];
+    let _ = prepared.over_periods_checked(&periods, &certs, &mut unc_prep);
+    let mut unc_dense = vec![false; 9];
+    for period in &periods {
+        let prep = PeriodPrep::of(period, 4, true);
+        let _ = integrated_dense_period(
+            mat,
+            period,
+            &prep.weights,
+            &prep.steps,
+            &prep.thirds,
+            prep.largest,
+            &prep.largest_of,
+            &prep.finite,
+            &mut Seen::default(),
+            Some((&certs, &mut unc_dense)),
+        );
+    }
+    assert_eq!(
+        unc_prep, unc_dense,
+        "PeakCert flags must match dense per original row"
+    );
+
+    // Non-finite response and non-finite period both fall back cleanly.
+    let mut nan_resp = resp.clone();
+    nan_resp[4] = f64::NAN;
+    let nan_mat = matrix(&nan_resp, 4);
+    let nan_got = PreparedResponse::new(nan_mat).over_period(periods[0]);
+    let prep0 = PeriodPrep::of(&periods[0], 4, false);
+    let nan_dense = integrated_dense_period(
+        nan_mat,
+        &periods[0],
+        &prep0.weights,
+        &prep0.steps,
+        &prep0.thirds,
+        prep0.largest,
+        &prep0.largest_of,
+        &prep0.finite,
+        &mut Seen::default(),
+        None,
+    );
+    assert_eq!(
+        nan_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        nan_dense.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+}
+
+/// `PreparedResponse::over_period_pruned` seeds per-layer winners on period 0,
+/// prunes strictly dominated interior rows, retains over-limit rows and
+/// earliest active rows for `by_layer` ordering, and matches unpruned figures
+/// bit-for-bit on every surviving row.
+#[test]
+fn over_period_pruned_seeds_prunes_and_preserves_over_limit_and_ordering() {
+    let times = [0.0, 1.0, 2.0, 3.0, 4.0];
+    let w = [
+        0.0, 2.0, 0.0, -1.0, 0.0, // region 0
+        0.0, -0.5, 1.0, 0.0, 0.0, // region 1
+    ];
+    let period = period_of(&w, &times);
+    // 8 rows on 2 layers (layer 0: rows 0..5, layer 1: rows 5..8):
+    // - row 0: tiny positive current (earliest active row of layer 0 -> kept!)
+    // - row 1: tiny dominated row (after row 0 -> PRUNED!)
+    // - row 2: over-limit row (1.5x limit, below layer worst 10x -> kept!)
+    // - row 3: layer 0 worst (10x limit -> seeded & kept!)
+    // - row 4: zero row (PRUNED!)
+    // - row 5: layer 1 worst (seeded & kept!)
+    // - row 6: layer 1 dominated row (PRUNED!)
+    // - row 7: layer 1 near-tie with row 5 (within PRUNE_MARGIN -> kept!)
+    let resp: Vec<f64> = [
+        [0.01, 0.0],
+        [0.01, 0.0],
+        [4.0, 0.0],
+        [20.0, 0.0],
+        [0.0, 0.0],
+        [0.0, 10.0],
+        [0.0, 0.1],
+        [0.0, 9.9995],
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let row_layer = [0u32, 0, 0, 0, 0, 1, 1, 1];
+    let row_limits: Vec<f64> = [1.0, 1.0, 1.0, 1.0].repeat(8);
+    let spec = PruneTileSpec {
+        global_row_start: 0,
+        n_sec_in_tile: 8,
+        row_layer: &row_layer,
+        row_limits: &row_limits,
+        row_scales: None,
+    };
+    let mat = matrix(&resp, 2);
+    let prepared = PreparedResponse::new(mat);
+    let dense = prepared.over_period(period);
+    let mut bounds = PruneBounds::new(2);
+    let pruned = prepared.over_period_pruned(period, &spec, &mut bounds, None);
+    let PrunedPeriod::Sparse(evaluated) = pruned else {
+        panic!("well-formed period must use sparse pruned output");
+    };
+    let kept_indices: std::collections::HashSet<usize> =
+        evaluated.iter().map(|&(r, _)| r).collect();
+    assert!(
+        kept_indices.contains(&0),
+        "earliest active row 0 must be kept"
+    );
+    assert!(kept_indices.contains(&2), "over-limit row 2 must be kept");
+    assert!(
+        kept_indices.contains(&3),
+        "layer 0 worst row 3 must be kept"
+    );
+    assert!(
+        kept_indices.contains(&5),
+        "layer 1 worst row 5 must be kept"
+    );
+    assert!(
+        kept_indices.contains(&7),
+        "layer 1 near-tie row 7 must be kept"
+    );
+    assert!(!kept_indices.contains(&4), "zero row 4 should be pruned");
+    assert!(
+        !kept_indices.contains(&6),
+        "dominated row 6 should be pruned"
+    );
+    assert!(bounds.layer_pruned[0] && bounds.layer_pruned[1]);
+    assert_eq!(bounds.layer_earliest_active, [0, 5]);
+    // Every evaluated row matches dense bit-for-bit.
+    for (r, figs) in evaluated {
+        let off = r * FIGURES;
+        assert_eq!(
+            figs.map(f64::to_bits),
+            [
+                dense[off].to_bits(),
+                dense[off + 1].to_bits(),
+                dense[off + 2].to_bits(),
+                dense[off + 3].to_bits(),
+            ],
+            "row {r} mismatch"
+        );
+    }
+    // Second identical period can now also prune row 1 (since layer 0 earliest
+    // active is 0 and layer_best_key is already high!).
+    let pruned2 = prepared.over_period_pruned(period, &spec, &mut bounds, None);
+    let PrunedPeriod::Sparse(evaluated2) = pruned2 else {
+        panic!("expected sparse");
+    };
+    let kept2: std::collections::HashSet<usize> = evaluated2.iter().map(|&(r, _)| r).collect();
+    assert!(
+        !kept2.contains(&1),
+        "dominated row 1 should be pruned once row 0 is active"
+    );
+}

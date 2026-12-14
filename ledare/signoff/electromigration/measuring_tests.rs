@@ -8662,3 +8662,218 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
         );
     }
 }
+
+/// Upper-bound switching-row pruning matches unpruned measurement bit-for-bit
+/// across multi-layer sections and cuts, over-limit runs, forced response
+/// tiling (`response_tile = Some(4)`), grouped regions (`RegionGroups`) with
+/// peak-tie fallback, duplicate periods, and noise-floor layers (where the
+/// end-of-net verification falls back cleanly to unpruned evaluation).
+#[test]
+fn pruned_switching_matches_unpruned_bit_for_bit() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+
+    // 1. Multi-layer net (m1 + via1 + m2 + contact) with multiple regions,
+    //    over-limit metal, grouped regions, and repeated periods.
+    let mut sketch = Sketch::default();
+    let d0 = sketch.add("diff", rect(0, 0, 400, 400), "net_a");
+    let d1 = sketch.add("diff", rect(0, 800, 400, 1200), "net_a");
+    let d2 = sketch.add("diff", rect(2400, 0, 2800, 400), "net_a");
+    sketch.add("nplus", rect(0, 0, 400, 400), "");
+    sketch.add("nplus", rect(0, 800, 400, 1200), "");
+    sketch.add("nplus", rect(2400, 0, 2800, 400), "");
+    sketch.add("contact", rect(90, 90, 310, 310), "net_a");
+    sketch.add("contact", rect(90, 890, 310, 1110), "net_a");
+    sketch.add("contact", rect(2490, 90, 2710, 310), "net_a");
+    sketch.add("m1", rect(0, 0, 3200, 400), "net_a");
+    sketch.add("m1", rect(0, 400, 400, 1200), "net_a");
+    sketch.add("via1", rect(2850, 90, 3110, 310), "net_a");
+    sketch.add("m2", rect(2800, 0, 4400, 400), "net_a");
+    sketch.pin("net_a", "m2", rect(4000, 0, 4400, 400));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    // Period 0: moderate currents (seeds bounds below period 1).
+    let p0 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 0.5 * MA, 0.0, -0.25 * MA, 0.0]),
+            (d1, vec![0.0, 0.5 * MA, 0.0, -0.25 * MA, 0.0]),
+            (d2, vec![0.0, -0.2 * MA, 0.4 * MA, 0.0, 0.0]),
+        ],
+    );
+    // Period 1: loud over-limit currents (jumps bounds and triggers over-limit).
+    let p1 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 6.0 * MA, 0.0, -3.0 * MA, 0.0]),
+            (d1, vec![0.0, 6.0 * MA, 0.0, -3.0 * MA, 0.0]),
+            (d2, vec![0.0, 0.0, 0.5 * MA, -0.5 * MA, 0.0]),
+        ],
+    );
+    // Period 2: exact duplicate of period 1 (exercises `held_cache`).
+    let p2 = p1.clone();
+    // Period 3: tiny noise-level currents (all dominated).
+    let p3 = entering(
+        Some(times.clone()),
+        &[
+            (d0, vec![0.0, 1e-6 * MA, 0.0, 0.0, 0.0]),
+            (d1, vec![0.0, 1e-6 * MA, 0.0, 0.0, 0.0]),
+            (d2, vec![0.0, 0.0, 1e-6 * MA, 0.0, 0.0]),
+        ],
+    );
+    let states = [
+        State::Held(&p0),
+        State::Held(&p1),
+        State::Held(&p2),
+        State::Held(&p3),
+    ];
+    let groups = RegionGroups::from_groups([[d0, d1]]);
+    let drawn_none = None;
+
+    let compare_pruned_vs_unpruned =
+        |cell: &Cell,
+         rules: &Rules,
+         states: &[State<'_>],
+         options: SolveOptions,
+         groups: Option<&RegionGroups>| {
+            let dc: Vec<usize> = (0..states.len()).filter(|&i| states[i].is_dc()).collect();
+            let switching: Vec<usize> = (0..states.len()).filter(|&i| !states[i].is_dc()).collect();
+            let amperes = states
+                .iter()
+                .map(|at| match at {
+                    State::Held(at) => at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect(),
+                    State::Derived(_) => HashMap::new(),
+                })
+                .collect();
+            let ats = Ats {
+                states,
+                amperes,
+                dc: &dc,
+                switching: &switching,
+            };
+            let mut reading_p = Reading {
+                tech: &tech,
+                temperature_c: 125.0,
+                limits: HashMap::new(),
+            };
+            let mut reading_u = Reading {
+                tech: &tech,
+                temperature_c: 125.0,
+                limits: HashMap::new(),
+            };
+            let mut probs_p = Vec::new();
+            let mut probs_u = Vec::new();
+            let mut checked = 0usize;
+            each_network_with_budgets(
+                cell,
+                rules,
+                MeshSize::UNIT,
+                3.0,
+                None,
+                LayerSections::CurrentDensity(1.0),
+                None,
+                NetworkBudgets::streaming(),
+                |network| -> Result<(), Refused> {
+                    let res_p = measure_net_with_pruning(
+                        &network,
+                        &mut reading_p,
+                        &ats,
+                        &mut probs_p,
+                        options,
+                        groups,
+                        true,
+                    )?;
+                    let res_u = measure_net_with_pruning(
+                        &network,
+                        &mut reading_u,
+                        &ats,
+                        &mut probs_u,
+                        options,
+                        groups,
+                        false,
+                    )?;
+                    assert_eq!(res_p.is_some(), res_u.is_some());
+                    if let (Some((amp_p, worst_p)), Some((amp_u, worst_u))) = (res_p, res_u) {
+                        assert_eq!(amp_p.to_bits(), amp_u.to_bits());
+                        let drawn = Drawn::of_with_transforms(&network, cell, &[], drawn_none);
+                        let layers_p = layers(&network, &worst_p, &drawn, states)?;
+                        let layers_u = layers(&network, &worst_u, &drawn, states)?;
+                        assert_eq!(
+                            layers_p, layers_u,
+                            "pruned layers must match unpruned bit-for-bit"
+                        );
+                        checked += 1;
+                    }
+                    Ok(())
+                },
+            )
+            .expect("network walk");
+            assert_eq!(probs_p, probs_u);
+            assert!(checked > 0);
+        };
+
+    for (opts, grp) in [
+        (SolveOptions::default(), None),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            None,
+        ),
+        (SolveOptions::default(), Some(&groups)),
+        (
+            SolveOptions {
+                solve_chunk: Some(1),
+                response_tile: Some(4),
+            },
+            Some(&groups),
+        ),
+    ] {
+        compare_pruned_vs_unpruned(&cell, &rules, &states, opts, grp);
+    }
+
+    // 2. Noise-floor layer fallback: `m1` carries 10 mA while `m2` (on a dead
+    //    stub fed by a separate tiny 1e-10 mA region) sits below `zero = NOISE *
+    //    10 mA`, forcing `pruned_layers_verified` to fall back and match unpruned
+    //    bit-for-bit.
+    let mut noise_sketch = Sketch::default();
+    let big_d = noise_sketch.add("diff", rect(0, 0, 400, 400), "noisy");
+    noise_sketch.add("nplus", rect(0, 0, 400, 400), "");
+    noise_sketch.add("contact", rect(90, 90, 310, 310), "noisy");
+    noise_sketch.add("m1", rect(0, 0, 2000, 400), "noisy");
+    noise_sketch.pin("noisy", "m1", rect(1600, 0, 2000, 400));
+    let tiny_d = noise_sketch.add("diff", rect(0, 1200, 400, 1600), "noisy");
+    noise_sketch.add("nplus", rect(0, 1200, 400, 1600), "");
+    noise_sketch.add("contact", rect(90, 1290, 310, 1510), "noisy");
+    noise_sketch.add("m1", rect(0, 1200, 800, 1600), "noisy");
+    noise_sketch.add("via1", rect(490, 1290, 710, 1510), "noisy");
+    noise_sketch.add("m2", rect(400, 1200, 2000, 1600), "noisy");
+    noise_sketch.add("via1", rect(1690, 1290, 1910, 1510), "noisy");
+    noise_sketch.add("m1", rect(1600, 400, 2000, 1600), "noisy");
+    let noise_cell = noise_sketch.cell();
+    let noise_rules = rules_of(&tech, &noise_cell);
+    let np0 = entering(
+        Some(times.clone()),
+        &[
+            (big_d, vec![0.0, 10.0 * MA, 0.0, -5.0 * MA, 0.0]),
+            (tiny_d, vec![0.0, 1e-10 * MA, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let np1 = entering(
+        Some(times),
+        &[
+            (big_d, vec![0.0, 10.0 * MA, 0.0, -5.0 * MA, 0.0]),
+            (tiny_d, vec![0.0, 2e-10 * MA, 0.0, 0.0, 0.0]),
+        ],
+    );
+    let noise_states = [State::Held(&np0), State::Held(&np1)];
+    compare_pruned_vs_unpruned(
+        &noise_cell,
+        &noise_rules,
+        &noise_states,
+        SolveOptions::default(),
+        None,
+    );
+}

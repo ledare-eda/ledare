@@ -6883,6 +6883,49 @@ readers without opt-in (can reorder storage-order errors); grouping by
 approximate waveform similarity; and grouping `no_pin` balance checks (already
 O(times) memory via 16-region streaming chunks).
 
+**Switching figure integration reuses a sparse deduplicated response across
+periods, vectorizes unipolar and bipolar step sums, and prunes dominated rows
+against provably bit-exact per-layer and over-limit upper bounds.** Integrating
+every mesh cross-section and cut densely over every transient period otherwise
+repeats identical row work across periods and integrates thousands of interior
+cells whose currents cannot affect any reported layer worst, wire over limit, or
+noise floor (on downstream GF180MCU blocks, this cuts `bit_11` from 74.7 s to
+5.7 s and `sar_logic/control` from 247.5 s after direct Arrow column slicing to
+19.3 s with byte-for-byte identical reports). `figures::PreparedResponse` scans
+a response tile once across all periods, deduplicating bit-identical finite rows
+into compact CSR storage, skipping all-zero rows and period-inactive regions,
+and packing surviving rows into 4-lane sparsity-sorted tiles
+(`PACKED_WIDTH = 16`, non-FMA rounding preserved on every architecture, with
+dense fallback for non-finite responses or periods). `figures::sums` keeps its
+fixed 4-way `RUNNING = 4` accumulation order while adding a bit-identical
+unipolar fast path (`bottom >= 0.0 || top <= 0.0` with finite endpoints, where
+no step crosses zero and `|a| * w` matches `±(a * w)`) and hoisting the
+zero-crossing check outside the 4-wide vector loop on the bipolar path so LLVM
+auto-vectorizes the hot loop cleanly. During `measuring::measure_net`,
+`PreparedResponse::over_period_pruned` computes each active region's `Sums` once
+per period, bounds every unique row's four figures in `O(nnz)` via exact mean
+linearity, convex directional-integral subadditivity, and Minkowski's `L^2`
+inequality for RMS (with conservative floating-point and, when region grouping
+is active, `1e-8 * scale` margins), seeds each layer's top upper-bound candidate
+first so bounds are tight even on period 0, and skips exact integration and
+`worst::record_row` only for rows strictly below `(1 - 1e-4)` of the current
+layer worst key, store maximum value, and limit `1.0`, at or after each layer's
+earliest proven-active row (preserving `by_layer` ordering) and above the
+noise-floor pre-filter (`10 * NOISE`). Grouped runs tighten lower bounds
+conservatively (`min(up, down) - 1e-8 * scale` on uncertified rows) and drop
+non-uncertain sparse buffers before ungrouped refinement. At the end of a net,
+`pruned_layers_verified` checks every pruned layer's final `judged`, `named`,
+and over-limit rows against the true `zero = names.zero()`, re-measuring the net
+without pruning if any pruned layer ends within the noise floor. *Rejected:*
+scaling `nnz == 1` rows directly from `sums(w_k)` without exact refinement
+(introduces 1–2 ULP drift on winning rows and breaks exact golden parity);
+skipping `by_layer` earliest-row tracking or end-of-net noise-floor verification
+(can reorder layers when leading rows carry tiny currents or alter
+`Names::first` tie-breaking on noise-floor layers); and updating `PruneBounds`
+from raw uncertified grouped `bi` figures (a flipped grouped peak direction
+could overstate a layer's lower bound and prune the true winner before ungrouped
+fallback).
+
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each
 direction's average to the steady limit and the RMS to the RMS limit (decided by

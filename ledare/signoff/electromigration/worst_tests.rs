@@ -631,3 +631,170 @@ fn record_range_tiles_rows_bit_for_bit_identically_to_record() {
     );
     assert!(matches!(err, Err(Raised::Index(_))), "{err:?}");
 }
+
+/// `record_row` and `Names::largest_of` match `record_range` bit-for-bit across
+/// multiple periods, rounding/tie boundaries, unlimited (`0.0`), negative, and
+/// `NaN` limits, `NaN`/`Inf` figures, and error checks.
+#[test]
+fn record_row_matches_record_range_bit_for_bit() {
+    let rows = 6usize;
+    let limits_mat: [[f64; 4]; 6] = [
+        [1.0, 2.0, 0.5, 4.0],
+        [0.0, 0.0, 0.0, 0.0],
+        [f64::NAN, 1.0, -1.0, f64::NAN],
+        [f64::NAN, f64::NAN, f64::NAN, f64::NAN],
+        [1.0, 1.0, 1.0, 1.0],
+        [2.0, f64::INFINITY, 0.0, 1.0],
+    ];
+    let periods: [[[f64; 4]; 6]; 3] = [
+        [
+            [0.0, 0.0, 0.0, 0.0],
+            [1.0, 1.0 + 5e-10, 0.5, 0.25],
+            [5.0, 0.8, 9.0, 3.0],
+            [2.0, 3.0, 4.0, 5.0],
+            [1.0 - 5e-8, 1.0 + 5e-8, 0.5, 0.25],
+            [f64::NAN, 3.0, 2.0, 0.5],
+        ],
+        [
+            [0.4, 1.2, 0.3, 0.8],
+            [1.0 + 2e-7, 0.5, 0.2, 0.1],
+            [1.0, 1.0 + 1e-7, 2.0, 0.0],
+            [1.0, 1.0, 1.0, 1.0],
+            [2.0, 1.0, 0.0, 0.0],
+            [1.0, 10.0, 2.5, f64::INFINITY],
+        ],
+        [
+            [0.4, 1.2 + 5e-10, 0.3, 5.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0 + 5e-10, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [2.0 * (1.0 + 5e-7), 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+        ],
+    ];
+
+    let mut ref_store = Store::new(rows);
+    let mut ref_names = Names::new_ok(rows);
+    let mut row_store = Store::new(rows);
+    let mut row_names = Names::new_ok(rows);
+    let flat_limits: Vec<f64> = limits_mat.iter().flatten().copied().collect();
+
+    for (p, vals) in periods.iter().enumerate() {
+        let first = (p * 4) as i64;
+        let flat_vals: Vec<f64> = vals.iter().flatten().copied().collect();
+        record_range(
+            ref_store.kept(),
+            &mut ref_names,
+            0,
+            shaped(&flat_vals, rows, 4),
+            shaped(&flat_limits, rows, 4),
+            first,
+        )
+        .expect("ref record_range");
+        for r in 0..rows {
+            record_row(
+                RowKept {
+                    key: &mut row_store.key[r],
+                    value: &mut row_store.value[r],
+                    limit: &mut row_store.limit[r],
+                    by: &mut row_store.by[r],
+                },
+                &mut row_names,
+                r,
+                &vals[r],
+                &limits_mat[r],
+                first,
+            )
+            .expect("record_row");
+        }
+    }
+
+    for r in 0..rows {
+        assert_eq!(
+            row_store.key[r].to_bits(),
+            ref_store.key[r].to_bits(),
+            "row {r} key"
+        );
+        assert_eq!(
+            row_store.value[r].to_bits(),
+            ref_store.value[r].to_bits(),
+            "row {r} value"
+        );
+        assert_eq!(
+            row_store.limit[r].to_bits(),
+            ref_store.limit[r].to_bits(),
+            "row {r} limit"
+        );
+        assert_eq!(row_store.by[r], ref_store.by[r], "row {r} by");
+        assert_eq!(
+            row_names.largest_of(r).to_bits(),
+            ref_names.largest_of(r).to_bits(),
+            "row {r} largest"
+        );
+    }
+    assert_eq!(row_names.zero().to_bits(), ref_names.zero().to_bits());
+    let zero = ref_names.zero();
+    for r in 0..rows {
+        for over_flag in [false, true] {
+            assert_eq!(
+                row_names.named(r, zero, over_flag),
+                ref_names.named(r, zero, over_flag),
+                "row {r} over={over_flag}"
+            );
+        }
+    }
+
+    // Error bounds: negative first, int64 overflow, and out-of-bounds row.
+    let mut k = -1.0;
+    let mut v = 0.0;
+    let mut l = 0.0;
+    let mut b = 0;
+    assert!(matches!(
+        record_row(
+            RowKept {
+                key: &mut k,
+                value: &mut v,
+                limit: &mut l,
+                by: &mut b
+            },
+            &mut row_names,
+            0,
+            &[1.0; 4],
+            &[1.0; 4],
+            -1,
+        ),
+        Err(Raised::Value(_))
+    ));
+    assert!(matches!(
+        record_row(
+            RowKept {
+                key: &mut k,
+                value: &mut v,
+                limit: &mut l,
+                by: &mut b
+            },
+            &mut row_names,
+            0,
+            &[1.0; 4],
+            &[1.0; 4],
+            i64::MAX - 2,
+        ),
+        Err(Raised::Value(_))
+    ));
+    assert!(matches!(
+        record_row(
+            RowKept {
+                key: &mut k,
+                value: &mut v,
+                limit: &mut l,
+                by: &mut b
+            },
+            &mut row_names,
+            rows,
+            &[1.0; 4],
+            &[1.0; 4],
+            0,
+        ),
+        Err(Raised::Index(_))
+    ));
+}

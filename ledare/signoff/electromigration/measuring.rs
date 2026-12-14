@@ -50,12 +50,12 @@ pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
 use crate::figures::{
-    FIGURES, PeakCert, Period, over_periods, over_periods_checked, period_carried,
-    period_carried_indexed, period_carried_weighted,
+    FIGURES, PeakCert, Period, PreparedResponse, PruneBounds, PruneTileSpec, PrunedPeriod,
+    period_carried, period_carried_indexed, period_carried_weighted,
 };
 use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
-use crate::worst::{self, Kept, Matrix, Named, Names};
+use crate::worst::{self, Kept, Matrix, Named, Names, RowKept};
 use crate::{
     Amount, Cell, Exit, LayerSections, MeshSize, Network, NetworkBudgets, Raised, Rules, Section,
     Sets, each_network_with_budgets,
@@ -1094,6 +1094,36 @@ impl Store {
             by: &mut self.by[row_start..row_end],
         };
         worst::record_range(kept, &mut self.names, row_start, value, limits, first)
+    }
+
+    /// Zero-allocation single-row equivalent of [`Store::record_range`] for a
+    /// `FIGURES`-wide row.
+    pub(crate) fn record_row(
+        &mut self,
+        row: usize,
+        values: &[f64; FIGURES],
+        limits: &[f64; FIGURES],
+        first: i64,
+    ) -> Result<(), Raised> {
+        if row >= self.key.len() {
+            return Err(Raised::Index(format!(
+                "index {row} is out of bounds for axis 0 with size {}",
+                self.key.len()
+            )));
+        }
+        worst::record_row(
+            RowKept {
+                key: &mut self.key[row],
+                value: &mut self.value[row],
+                limit: &mut self.limit[row],
+                by: &mut self.by[row],
+            },
+            &mut self.names,
+            row,
+            values,
+            limits,
+            first,
+        )
     }
 }
 
@@ -2228,6 +2258,289 @@ fn record_tile_figures(
     Ok(())
 }
 
+/// Dense per-row layer mapping for upper-bound pruning: section layers occupy
+/// `0..num_sec_layers` and cut layers occupy `num_sec_layers..num_layers`.
+struct NetLayerMap {
+    row_layer: Vec<u32>,
+    num_layers: usize,
+    sec_layer_id: HashMap<String, usize>,
+    cut_layer_id: HashMap<String, usize>,
+}
+
+impl NetLayerMap {
+    fn of(network: &Network) -> Self {
+        let mut sec_layer_id: HashMap<String, usize> = HashMap::new();
+        let mut cut_layer_id: HashMap<String, usize> = HashMap::new();
+        let mut row_layer = Vec::with_capacity(network.sections.len() + network.cuts.len());
+        let mut next_id = 0usize;
+        for s in &network.sections {
+            let id = *sec_layer_id.entry(s.layer.clone()).or_insert_with(|| {
+                let id = next_id;
+                next_id += 1;
+                id
+            });
+            row_layer.push(id as u32);
+        }
+        for c in &network.cuts {
+            let id = *cut_layer_id.entry(c.layer.clone()).or_insert_with(|| {
+                let id = next_id;
+                next_id += 1;
+                id
+            });
+            row_layer.push(id as u32);
+        }
+        Self {
+            row_layer,
+            num_layers: next_id,
+            sec_layer_id,
+            cut_layer_id,
+        }
+    }
+}
+
+/// Syncs `bounds` from all rows currently recorded in `worst` (after DC states).
+fn sync_bounds_from_worst(
+    n_sec: usize,
+    layer_map: &NetLayerMap,
+    worst: &Worst,
+    bounds: &mut PruneBounds,
+) {
+    for r in 0..n_sec {
+        let lid = layer_map.row_layer[r] as usize;
+        bounds.update_from_kept(
+            r,
+            lid,
+            0,
+            worst.section.key[r],
+            worst.section.value[r],
+            worst.section.names.largest_of(r),
+        );
+    }
+    let n_cut = worst.cut.key.len();
+    for c in 0..n_cut {
+        let global_r = n_sec + c;
+        let lid = layer_map.row_layer[global_r] as usize;
+        bounds.update_from_kept(
+            global_r,
+            lid,
+            1,
+            worst.cut.key[c],
+            worst.cut.value[c],
+            worst.cut.names.largest_of(c),
+        );
+    }
+}
+
+/// Verifies at the end of a pruned net measurement that no pruned layer ended
+/// in a noise-floor (`<= zero`) regime where omitted rows' `Names::first` could
+/// affect `first_named` or `naming`. If this rare check fails, the caller
+/// re-runs the net without pruning for bit-for-bit parity.
+fn pruned_layers_verified(
+    network: &Network,
+    worst: &Worst,
+    layer_map: &NetLayerMap,
+    bounds: &PruneBounds,
+) -> bool {
+    let check_store = |store: &Store,
+                       layers_iter: &mut dyn Iterator<Item = &str>,
+                       layer_ids: &HashMap<String, usize>|
+     -> bool {
+        let zero = store.names.zero();
+        if !zero.is_finite() {
+            return false;
+        }
+        let mut seen_layers = HashSet::new();
+        for (layer, ks) in by_layer(layers_iter, &store.key) {
+            let lid = layer_ids[&layer];
+            seen_layers.insert(lid);
+            if !bounds.layer_pruned[lid] {
+                continue;
+            }
+            let judged = first_worst(&ks, &store.key, &store.limit);
+            let named = first_named(&ks, judged, &store.key, &store.value, &store.limit, zero);
+            if !store.key[judged].is_finite()
+                || !store.value[judged].is_finite()
+                || store.value[judged].abs() <= zero
+            {
+                return false;
+            }
+            if !store.key[named].is_finite() || store.names.largest_of(named) <= zero {
+                return false;
+            }
+            for &k in &ks {
+                if store.limit[k] > 0.0 && store.key[k] > 1.0 && store.names.largest_of(k) <= zero {
+                    return false;
+                }
+            }
+        }
+        for &lid in layer_ids.values() {
+            if bounds.layer_pruned[lid]
+                && !seen_layers.contains(&lid)
+                && bounds.layer_earliest_active[lid] != usize::MAX
+            {
+                return false;
+            }
+        }
+        true
+    };
+    let mut sec_iter = network.sections.iter().map(|s| s.layer.as_str());
+    if !check_store(&worst.section, &mut sec_iter, &layer_map.sec_layer_id) {
+        return false;
+    }
+    let mut cut_iter = network.cuts.iter().map(|c| c.layer.as_str());
+    check_store(&worst.cut, &mut cut_iter, &layer_map.cut_layer_id)
+}
+
+/// Records one [`PrunedPeriod`] for tile `r0..r1` at column offset
+/// `period_first`, optionally skipping rows flagged in `skip` (uncertain
+/// grouped rows that will be recorded from ungrouped refinement instead).
+#[allow(clippy::too_many_arguments)]
+fn record_pruned_period(
+    pruned: &PrunedPeriod,
+    r0: usize,
+    r1: usize,
+    n_sec: usize,
+    period_first: i64,
+    net: &Net,
+    worst: &mut Worst,
+    skip: Option<&[bool]>,
+) -> Result<(), Raised> {
+    let sec_r0 = r0.min(n_sec);
+    let sec_r1 = r1.min(n_sec);
+    let sec_rows = sec_r1 - sec_r0;
+    let cut_r0 = r0.saturating_sub(n_sec);
+    let cut_r1 = r1.saturating_sub(n_sec);
+    let cut_rows = cut_r1 - cut_r0;
+    match pruned {
+        PrunedPeriod::Dense(figures) => match skip {
+            None => {
+                let (sec_figs, cut_figs) = figures.split_at(sec_rows * FIGURES);
+                if sec_rows > 0 {
+                    worst.section.record_range(
+                        sec_r0,
+                        matrix(sec_figs, sec_rows, FIGURES),
+                        matrix(
+                            &net.section_limits[sec_r0 * FIGURES..sec_r1 * FIGURES],
+                            sec_rows,
+                            FIGURES,
+                        ),
+                        period_first,
+                    )?;
+                }
+                if cut_rows > 0 {
+                    worst.cut.record_range(
+                        cut_r0,
+                        matrix(cut_figs, cut_rows, FIGURES),
+                        matrix(
+                            &net.cut_limits[cut_r0 * FIGURES..cut_r1 * FIGURES],
+                            cut_rows,
+                            FIGURES,
+                        ),
+                        period_first,
+                    )?;
+                }
+            }
+            Some(uncertain) => {
+                let tile_rows = r1 - r0;
+                for (local_r, &is_uncertain) in uncertain.iter().enumerate().take(tile_rows) {
+                    if is_uncertain {
+                        continue;
+                    }
+                    let off = local_r * FIGURES;
+                    let figs: &[f64; FIGURES] = figures[off..off + FIGURES]
+                        .try_into()
+                        .expect("FIGURES slice");
+                    let global_r = r0 + local_r;
+                    if global_r < n_sec {
+                        let lo = global_r * FIGURES;
+                        let lims: &[f64; FIGURES] = net.section_limits[lo..lo + FIGURES]
+                            .try_into()
+                            .expect("FIGURES slice");
+                        worst
+                            .section
+                            .record_row(global_r, figs, lims, period_first)?;
+                    } else {
+                        let c = global_r - n_sec;
+                        let lo = c * FIGURES;
+                        let lims: &[f64; FIGURES] = net.cut_limits[lo..lo + FIGURES]
+                            .try_into()
+                            .expect("FIGURES slice");
+                        worst.cut.record_row(c, figs, lims, period_first)?;
+                    }
+                }
+            }
+        },
+        PrunedPeriod::Sparse(rows) => {
+            for &(local_r, ref figs) in rows {
+                if skip.is_some_and(|unc| unc[local_r]) {
+                    continue;
+                }
+                let global_r = r0 + local_r;
+                if global_r < n_sec {
+                    let lo = global_r * FIGURES;
+                    let lims: &[f64; FIGURES] = net.section_limits[lo..lo + FIGURES]
+                        .try_into()
+                        .expect("FIGURES slice");
+                    worst
+                        .section
+                        .record_row(global_r, figs, lims, period_first)?;
+                } else {
+                    let c = global_r - n_sec;
+                    let lo = c * FIGURES;
+                    let lims: &[f64; FIGURES] = net.cut_limits[lo..lo + FIGURES]
+                        .try_into()
+                        .expect("FIGURES slice");
+                    worst.cut.record_row(c, figs, lims, period_first)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Builds flat per-row limits (`(r1 - r0) * FIGURES`) for tile `r0..r1`,
+/// borrowing directly from `section_limits` or `cut_limits` whenever the tile
+/// does not straddle the section/cut boundary.
+fn tile_limits<'a>(
+    net: &'a Net,
+    r0: usize,
+    r1: usize,
+    n_sec: usize,
+) -> std::borrow::Cow<'a, [f64]> {
+    if r1 <= n_sec {
+        std::borrow::Cow::Borrowed(&net.section_limits[r0 * FIGURES..r1 * FIGURES])
+    } else if r0 >= n_sec {
+        let c0 = r0 - n_sec;
+        let c1 = r1 - n_sec;
+        std::borrow::Cow::Borrowed(&net.cut_limits[c0 * FIGURES..c1 * FIGURES])
+    } else {
+        let sec_slice = &net.section_limits[r0 * FIGURES..n_sec * FIGURES];
+        let cut_slice = &net.cut_limits[..(r1 - n_sec) * FIGURES];
+        let mut combined = Vec::with_capacity(sec_slice.len() + cut_slice.len());
+        combined.extend_from_slice(sec_slice);
+        combined.extend_from_slice(cut_slice);
+        std::borrow::Cow::Owned(combined)
+    }
+}
+
+/// Conservative grouped `L1` scale (`unit * here_count`) for each row in tile
+/// `r0..r1`, used to pad upper bounds and shrink lower bounds when region
+/// grouping is active.
+fn tile_row_scales(run: &ExitRun<'_>, r0: usize, r1: usize, here_count: usize) -> Vec<f64> {
+    let n_sec = run.network.sections.len();
+    let count = here_count as f64;
+    (r0..r1)
+        .map(|global_row| {
+            let unit = if global_row < n_sec {
+                run.net.units.per_section[global_row]
+            } else {
+                run.net.units.per_cut[global_row - n_sec]
+            };
+            unit * count
+        })
+        .collect()
+}
+
 /// Combined sparse right-hand side columns for a switching component whose
 /// identically-fed regions have been collapsed by [`RegionGroups`].
 struct SwitchingBasis {
@@ -2488,6 +2801,328 @@ fn refine_uncertain_rows(
     Ok(())
 }
 
+/// Recomputes switching figures using the original ungrouped regions for the
+/// subset of tile rows (`uncertain_local`) whose grouped peak direction was not
+/// certified, tiling strictly inside `fallback_budget` and recording the exact
+/// ungrouped figures directly into `worst` (and tightening `bounds`).
+#[allow(clippy::too_many_arguments)]
+fn refine_uncertain_rows_pruned(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    r0: usize,
+    first_by: i64,
+    uncertain_local: &[usize],
+    all_within: &[i64],
+    fallback_budget: usize,
+    ungrouped_dedup: &mut Option<Deduplicated>,
+    layer_map: &NetLayerMap,
+    bounds: &mut PruneBounds,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let n_sec = run.network.sections.len();
+    let here_count = run.comp.here.len();
+    let col_entries = |c: usize| run.feeds.region_shares[run.comp.here[c]].as_slice();
+    let dedup = ungrouped_dedup.get_or_insert_with(|| {
+        solved.deduplicate_sparse(&run.feeds.nodes, here_count, col_entries)
+    });
+    let chunk_rows = response_tile_rows_with_budget(
+        uncertain_local.len(),
+        here_count,
+        run.comp.active.len(),
+        0,
+        fallback_budget,
+        run.options.response_tile,
+    );
+    let resp_elems = chunk_rows
+        .checked_mul(here_count)
+        .ok_or_else(|| Raised::Memory("ungrouped fallback buffer size overflow".to_string()))?;
+    let mut response = Vec::new();
+    response.try_reserve_exact(resp_elems).map_err(|_| {
+        Raised::Memory(format!(
+            "Unable to allocate {} bytes for ungrouped fallback ({chunk_rows} x {here_count})",
+            resp_elems.saturating_mul(std::mem::size_of::<f64>())
+        ))
+    })?;
+    response.resize(resp_elems, 0.0);
+    for subset in uncertain_local.chunks(chunk_rows) {
+        let sub_rows = subset.len();
+        let sub_buf = &mut response[..sub_rows * here_count];
+        fill_response_rows(
+            run,
+            solved,
+            dedup,
+            col_entries,
+            sub_rows,
+            |out_row| r0 + subset[out_row],
+            here_count,
+            sub_buf,
+        )?;
+        let exact_found = figures_over(sub_buf, &run.comp.active, all_within, ats, None, None)?;
+        for (p, figures) in exact_found.iter().enumerate() {
+            let period_first = first_by + (p * FIGURES) as i64;
+            for (out_row, &row_in_tile) in subset.iter().enumerate() {
+                let src_off = out_row * FIGURES;
+                let figs: &[f64; FIGURES] = figures[src_off..src_off + FIGURES]
+                    .try_into()
+                    .expect("FIGURES slice");
+                let global_r = r0 + row_in_tile;
+                let lid = layer_map.row_layer[global_r] as usize;
+                if global_r < n_sec {
+                    let lo = global_r * FIGURES;
+                    let lims: &[f64; FIGURES] = run.net.section_limits[lo..lo + FIGURES]
+                        .try_into()
+                        .expect("FIGURES slice");
+                    worst
+                        .section
+                        .record_row(global_r, figs, lims, period_first)?;
+                    bounds.update_row(global_r, lid, 0, *figs, *figs, lims);
+                } else {
+                    let c = global_r - n_sec;
+                    let lo = c * FIGURES;
+                    let lims: &[f64; FIGURES] = run.net.cut_limits[lo..lo + FIGURES]
+                        .try_into()
+                        .expect("FIGURES slice");
+                    worst.cut.record_row(c, figs, lims, period_first)?;
+                    bounds.update_row(global_r, lid, 1, *figs, *figs, lims);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Evaluates and records one switching response tile (`r0..r1`) using provably
+/// bit-exact upper-bound row pruning against `bounds`.
+///
+/// For ungrouped tiles (`!grouped`), each period's surviving rows are recorded
+/// directly into `worst` without buffering across periods. For grouped tiles
+/// (`grouped`), sparse per-period surviving rows are buffered until
+/// certification finishes; non-uncertain rows are then recorded and both the
+/// outer response buffer and per-period buffer are released before ungrouped
+/// refinement runs for any uncertain rows.
+#[allow(clippy::too_many_arguments)]
+fn eval_and_record_tile_pruned(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    r0: usize,
+    r1: usize,
+    first_by: i64,
+    within: &[i64],
+    all_within: &[i64],
+    full_projection: Option<(&[i64], &[usize])>,
+    response: &mut Vec<f64>,
+    needed: usize,
+    grouped: bool,
+    ungrouped_dedup: &mut Option<Deduplicated>,
+    layer_map: &NetLayerMap,
+    bounds: &mut PruneBounds,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let active = &run.comp.active;
+    if active.iter().any(|found| found.points == 0) {
+        return Err(
+            Raised::Index("index -1 is out of bounds for axis 0 with size 0".to_string()).into(),
+        );
+    }
+    let tile_rows = r1 - r0;
+    let regions = within.len();
+    if tile_rows == 0 {
+        return Ok(());
+    }
+    let n_sec = run.network.sections.len();
+    let sec_r0 = r0.min(n_sec);
+    let sec_r1 = r1.min(n_sec);
+    let n_sec_in_tile = sec_r1 - sec_r0;
+
+    // Read all held waves first to preserve exact held-before-derived error
+    // precedence from `figures_over`.
+    type HeldWave<'a> = (std::borrow::Cow<'a, [f64]>, Vec<f64>);
+    let mut held_waves: Vec<Option<HeldWave<'_>>> = (0..active.len()).map(|_| None).collect();
+    let mut held_count = 0usize;
+    for (p, period) in active.iter().enumerate() {
+        if ats.states[period.i].key().is_none() {
+            held_waves[p] = Some(wave_for_figures(ats, period.i, within, full_projection)?);
+            held_count += 1;
+        }
+    }
+
+    let uncertain_local: Vec<usize> = {
+        let prepared = PreparedResponse::new(matrix(&response[..needed], tile_rows, regions));
+        let row_limits = tile_limits(run.net, r0, r1, n_sec);
+        let row_scales = grouped.then(|| tile_row_scales(run, r0, r1, all_within.len()));
+        let spec = PruneTileSpec {
+            global_row_start: r0,
+            n_sec_in_tile,
+            row_layer: &layer_map.row_layer[r0..r1],
+            row_limits: &row_limits,
+            row_scales: row_scales.as_deref(),
+        };
+        let peak_certs = grouped.then(|| tile_peak_certs(run, r0, r1, all_within.len()));
+        let mut uncertain = if grouped {
+            vec![false; tile_rows]
+        } else {
+            Vec::new()
+        };
+        let mut by_key: HashMap<usize, PrunedPeriod> = HashMap::new();
+        let mut held_cache: HashMap<(usize, Vec<u64>, Vec<u64>), PrunedPeriod> = HashMap::new();
+        let mut buffered: Vec<PrunedPeriod> = if grouped {
+            Vec::with_capacity(active.len())
+        } else {
+            Vec::new()
+        };
+
+        for (p, period) in active.iter().enumerate() {
+            let period_first = first_by + (p * FIGURES) as i64;
+            let pruned = if let Some(key) = ats.states[period.i].key() {
+                if let Some(cached) = by_key.get(&key) {
+                    if grouped {
+                        buffered.push(cached.clone());
+                    } else {
+                        record_pruned_period(
+                            cached,
+                            r0,
+                            r1,
+                            n_sec,
+                            period_first,
+                            run.net,
+                            worst,
+                            None,
+                        )?;
+                    }
+                    continue;
+                }
+                let (times, values) = wave_for_figures(ats, period.i, within, full_projection)?;
+                let width = values.len().checked_div(regions).unwrap_or(0);
+                let one = Period {
+                    w: matrix(&values, regions, width),
+                    times: &times,
+                };
+                let res = prepared.over_period_pruned(
+                    one,
+                    &spec,
+                    bounds,
+                    peak_certs
+                        .as_deref()
+                        .map(|certs| (certs, uncertain.as_mut_slice())),
+                );
+                by_key.insert(key, res.clone());
+                res
+            } else {
+                let (times, values) = held_waves[p].as_ref().expect("held wave read");
+                let width = values.len().checked_div(regions).unwrap_or(0);
+                if held_count > 1 {
+                    let hkey = (
+                        width,
+                        values.iter().map(|v| v.to_bits()).collect(),
+                        times.iter().map(|v| v.to_bits()).collect(),
+                    );
+                    if let Some(cached) = held_cache.get(&hkey) {
+                        if grouped {
+                            buffered.push(cached.clone());
+                        } else {
+                            record_pruned_period(
+                                cached,
+                                r0,
+                                r1,
+                                n_sec,
+                                period_first,
+                                run.net,
+                                worst,
+                                None,
+                            )?;
+                        }
+                        continue;
+                    }
+                    let one = Period {
+                        w: matrix(values, regions, width),
+                        times,
+                    };
+                    let res = prepared.over_period_pruned(
+                        one,
+                        &spec,
+                        bounds,
+                        peak_certs
+                            .as_deref()
+                            .map(|certs| (certs, uncertain.as_mut_slice())),
+                    );
+                    held_cache.insert(hkey, res.clone());
+                    res
+                } else {
+                    let one = Period {
+                        w: matrix(values, regions, width),
+                        times,
+                    };
+                    prepared.over_period_pruned(
+                        one,
+                        &spec,
+                        bounds,
+                        peak_certs
+                            .as_deref()
+                            .map(|certs| (certs, uncertain.as_mut_slice())),
+                    )
+                }
+            };
+            if grouped {
+                buffered.push(pruned);
+            } else {
+                record_pruned_period(&pruned, r0, r1, n_sec, period_first, run.net, worst, None)?;
+            }
+        }
+
+        if grouped {
+            let skip = uncertain.as_slice();
+            for (p, pruned) in buffered.iter().enumerate() {
+                let period_first = first_by + (p * FIGURES) as i64;
+                record_pruned_period(
+                    pruned,
+                    r0,
+                    r1,
+                    n_sec,
+                    period_first,
+                    run.net,
+                    worst,
+                    Some(skip),
+                )?;
+            }
+            uncertain
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, &flag)| flag.then_some(idx))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    };
+
+    if !uncertain_local.is_empty() {
+        // Release the outer grouped response buffer before allocating the
+        // fallback buffer (`buffered` has already been recorded and dropped).
+        response.clear();
+        response.shrink_to_fit();
+        let live_bytes = uncertain_local
+            .capacity()
+            .saturating_mul(std::mem::size_of::<usize>());
+        let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
+        refine_uncertain_rows_pruned(
+            run,
+            solved,
+            ats,
+            r0,
+            first_by,
+            &uncertain_local,
+            all_within,
+            fallback_budget,
+            ungrouped_dedup,
+            layer_map,
+            bounds,
+            worst,
+        )?;
+    }
+    Ok(())
+}
+
 /// Integrates one grouped response tile with peak-direction certification and,
 /// if any row is uncertified, releases `response` before tiling ungrouped
 /// fallback recomputation strictly inside `RESPONSE_BUDGET_BYTES`.
@@ -2561,6 +3196,7 @@ fn measure_exit_switching(
     solved: &Solved,
     ats: &Ats<'_>,
     basis: Option<&SwitchingBasis>,
+    pruning: Option<(&NetLayerMap, &mut PruneBounds)>,
     worst: &mut Worst,
 ) -> Result<(), Refused> {
     let regions_count = basis.map_or(run.comp.here.len(), |b| b.rep_regions.len());
@@ -2622,6 +3258,7 @@ fn measure_exit_switching(
             .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
     }
     let mut ungrouped_dedup: Option<Deduplicated> = None;
+    let mut pruning = pruning;
     let mut r0 = 0usize;
     while r0 < total_rows {
         let r1 = (r0 + tile_height).min(total_rows);
@@ -2649,34 +3286,129 @@ fn measure_exit_switching(
             regions_count,
             &mut response[..needed],
         )?;
-        let found = if basis.is_some() {
-            eval_grouped_tile(
+        if let Some((layer_map, ref mut bounds)) = pruning {
+            eval_and_record_tile_pruned(
                 run,
                 solved,
                 ats,
                 r0,
                 r1,
+                first_by,
                 within,
                 &all_within,
                 full_projection,
                 &mut response,
                 needed,
+                basis.is_some(),
                 &mut ungrouped_dedup,
-            )?
+                layer_map,
+                bounds,
+                worst,
+            )?;
         } else {
-            figures_over(
-                &response[..needed],
-                &run.comp.active,
-                within,
-                ats,
-                None,
-                None,
-            )?
-        };
-        record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
+            let found = if basis.is_some() {
+                eval_grouped_tile(
+                    run,
+                    solved,
+                    ats,
+                    r0,
+                    r1,
+                    within,
+                    &all_within,
+                    full_projection,
+                    &mut response,
+                    needed,
+                    &mut ungrouped_dedup,
+                )?
+            } else {
+                figures_over(
+                    &response[..needed],
+                    &run.comp.active,
+                    within,
+                    ats,
+                    None,
+                    None,
+                )?
+            };
+            record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
+        }
         r0 = r1;
     }
     Ok(())
+}
+
+/// Prepared component plan for [`measure_net`] so an ultra-rare pruned-layer
+/// noise-floor fallback can re-measure without duplicating `resolve_component_exits`
+/// or `no_pin` problems.
+struct PlannedComponent<'a> {
+    nodes: Vec<usize>,
+    comp: ComponentFeeds<'a>,
+    leaving: Vec<Exit>,
+    basis: Option<SwitchingBasis>,
+}
+
+/// Runs all components, resistance corners, and exits of one net into a fresh
+/// [`Worst`], optionally using upper-bound switching-row pruning.
+#[allow(clippy::too_many_arguments)]
+fn measure_planned_components(
+    network: &Network,
+    reading: &Reading<'_>,
+    ats: &Ats<'_>,
+    feeds: &Feeds,
+    into: &[Vec<f64>],
+    net: &Net,
+    planned: &[PlannedComponent<'_>],
+    options: SolveOptions,
+    layer_map: Option<&NetLayerMap>,
+    mut worst: Worst,
+) -> Result<(Worst, Option<PruneBounds>), Refused> {
+    let mut bounds = layer_map.map(|lm| PruneBounds::new(lm.num_layers));
+    let n_sec = network.sections.len();
+    for plan in planned {
+        for (resistances, named) in RESISTANCES {
+            let conductances = conductances(network, reading.tech, resistances, None)?;
+            for exit in &plan.leaving {
+                let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+                let solved = Solved::of(
+                    network,
+                    &plan.nodes,
+                    &plan.comp.member,
+                    &grounded,
+                    &conductances,
+                )?;
+                let run = ExitRun {
+                    network,
+                    feeds,
+                    comp: &plan.comp,
+                    net,
+                    named,
+                    exit_name: &exit.name,
+                    options,
+                };
+                if !plan.comp.dc_here.is_empty() {
+                    measure_exit_dc(&run, &solved, ats.dc, into, &mut worst)?;
+                    if let (Some(lm), Some(b)) = (layer_map, bounds.as_mut()) {
+                        sync_bounds_from_worst(n_sec, lm, &worst, b);
+                    }
+                }
+                if !plan.comp.active.is_empty() {
+                    let pruning = match (layer_map, bounds.as_mut()) {
+                        (Some(lm), Some(b)) => Some((lm, b)),
+                        _ => None,
+                    };
+                    measure_exit_switching(
+                        &run,
+                        &solved,
+                        ats,
+                        plan.basis.as_ref(),
+                        pruning,
+                        &mut worst,
+                    )?;
+                }
+            }
+        }
+    }
+    Ok((worst, bounds))
 }
 
 /// One net's measuring, its worst kept: what it carries, and what is kept
@@ -2689,6 +3421,18 @@ fn measure_net(
     problems: &mut Vec<String>,
     options: SolveOptions,
     groups: Option<&RegionGroups>,
+) -> Result<Option<(f64, Worst)>, Refused> {
+    measure_net_with_pruning(network, reading, ats, problems, options, groups, true)
+}
+
+fn measure_net_with_pruning(
+    network: &Network,
+    reading: &mut Reading<'_>,
+    ats: &Ats<'_>,
+    problems: &mut Vec<String>,
+    options: SolveOptions,
+    groups: Option<&RegionGroups>,
+    enable_pruning: bool,
 ) -> Result<Option<(f64, Worst)>, Refused> {
     let (states, dc) = (ats.states, ats.dc);
     let feeds = Feeds::of(network);
@@ -2705,8 +3449,10 @@ fn measure_net(
     if network.a.is_empty() || most < FLOOR {
         return Ok(None);
     }
-    let (net, mut worst) = prepare_net_measurement(network, reading)?;
+    let (net, worst) = prepare_net_measurement(network, reading)?;
     let mut on_entries: Vec<(usize, f64)> = Vec::new();
+    let mut planned: Vec<PlannedComponent<'_>> = Vec::new();
+    let mut any_switching = false;
     for component in components(network) {
         let comp = component_feeds(
             network,
@@ -2723,33 +3469,45 @@ fn measure_net(
         let leaving =
             resolve_component_exits(network, &feeds, &comp, ats, &into, &sizes, problems)?;
         let basis = if !comp.active.is_empty() {
+            any_switching = true;
             build_switching_basis(&feeds, &comp, groups)
         } else {
             None
         };
-        for (resistances, named) in RESISTANCES {
-            let conductances = conductances(network, reading.tech, resistances, None)?;
-            for exit in &leaving {
-                let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
-                let solved =
-                    Solved::of(network, &component, &comp.member, &grounded, &conductances)?;
-                let run = ExitRun {
-                    network,
-                    feeds: &feeds,
-                    comp: &comp,
-                    net: &net,
-                    named,
-                    exit_name: &exit.name,
-                    options,
-                };
-                if !comp.dc_here.is_empty() {
-                    measure_exit_dc(&run, &solved, dc, &into, &mut worst)?;
-                }
-                if !comp.active.is_empty() {
-                    measure_exit_switching(&run, &solved, ats, basis.as_ref(), &mut worst)?;
-                }
-            }
-        }
+        planned.push(PlannedComponent {
+            nodes: component,
+            comp,
+            leaving,
+            basis,
+        });
+    }
+    let use_pruning = enable_pruning && any_switching;
+    let layer_map = use_pruning.then(|| NetLayerMap::of(network));
+    let (worst, bounds) = measure_planned_components(
+        network,
+        reading,
+        ats,
+        &feeds,
+        &into,
+        &net,
+        &planned,
+        options,
+        layer_map.as_ref(),
+        worst,
+    )?;
+    if let (Some(lm), Some(b)) = (layer_map.as_ref(), bounds.as_ref())
+        && !pruned_layers_verified(network, &worst, lm, b)
+    {
+        drop(worst);
+        let fresh = Worst {
+            section: Store::of(network.sections.len())?,
+            cut: Store::of(network.cuts.len())?,
+            by: Vec::new(),
+        };
+        let (unpruned, _) = measure_planned_components(
+            network, reading, ats, &feeds, &into, &net, &planned, options, None, fresh,
+        )?;
+        return Ok(Some((amperes, unpruned)));
     }
     Ok(Some((amperes, worst)))
 }
@@ -2845,6 +3603,7 @@ fn figures_over(
         return Ok(vec![vec![]; active.len()]);
     }
     let response = matrix(response, rows, regions);
+    let prepared = PreparedResponse::new(response);
     let mut found: Vec<Option<Vec<f64>>> = vec![None; active.len()];
     // The periods held, together, as `over_periods` integrates each exactly
     // equal period once, whose currents the check holds anyway.
@@ -2867,16 +3626,16 @@ fn figures_over(
             .collect();
         let results = match certify.as_mut() {
             Some((peak_scales, uncertain)) => {
-                over_periods_checked(response, &periods, peak_scales, uncertain)
+                prepared.over_periods_checked(&periods, peak_scales, uncertain)
             }
-            None => over_periods(response, &periods),
+            None => prepared.over_periods(&periods),
         };
         for (&k, figures) in held.iter().zip(results) {
             found[k] = Some(figures);
         }
     }
     // The periods derived, one at a time, each period once of every state
-    // that it is (`Derive::key`).
+    // that it is (`Derive::key`), reusing `prepared` across all periods.
     let mut by_key: HashMap<usize, Vec<f64>> = HashMap::new();
     for (k, period) in active.iter().enumerate() {
         let Some(key) = ats.states[period.i].key() else {
@@ -2888,17 +3647,16 @@ fn figures_over(
         }
         let (times, values) = wave_for_figures(ats, period.i, here, full_projection)?;
         let width = values.len().checked_div(regions).unwrap_or(0);
-        let one = [Period {
+        let one = Period {
             w: matrix(&values, regions, width),
             times: &times,
-        }];
-        let mut integrated = match certify.as_mut() {
-            Some((peak_scales, uncertain)) => {
-                over_periods_checked(response, &one, peak_scales, uncertain)
-            }
-            None => over_periods(response, &one),
         };
-        let figures = integrated.pop().unwrap_or_default();
+        let figures = match certify.as_mut() {
+            Some((peak_scales, uncertain)) => {
+                prepared.over_period_checked(one, peak_scales, uncertain)
+            }
+            None => prepared.over_period(one),
+        };
         by_key.insert(key, figures.clone());
         found[k] = Some(figures);
     }
