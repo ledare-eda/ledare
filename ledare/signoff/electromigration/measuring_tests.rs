@@ -9669,15 +9669,6 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
     let pending_cap =
         2 * SUPER_MAX_UNCERTAIN.next_power_of_two() * (std::mem::size_of::<u32>() + 1);
     let refine_aux_cap = 2 * SUPER_MAX_UNCERTAIN * std::mem::size_of::<u32>();
-    // Exact-reserved per-row compaction scratch at `row_len == SUPER_MAX_RECORDS`:
-    // RecordMetrics(32) + keep_a(1) + keep_b(1) + order_buf(16) + survivors(8) = 58 B.
-    let compact_scratch_cap = SUPER_MAX_RECORDS * 58;
-    assert!(
-        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
-            <= SUPER_RECORDS_BUDGET_BYTES,
-        "simultaneous Phase-1b records/unc/refine/compaction reserve ({}) exceeds SUPER_RECORDS_BUDGET_BYTES",
-        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
-    );
     let refine_regs = 4_000usize;
     let refine_rows = 4_000usize;
     let refine_extra = switching_tile_extra_bytes(refine_regs, false);
@@ -9692,7 +9683,7 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
         None,
     );
     // Exercise actual `PreparedResponse` + `compact_super_records` capacity on a
-    // scaled dense sub-tile so capacity assertions cover real allocations.
+    // scaled dense sub-tile and measure actual compaction scratch capacity.
     let sample_sub = 256usize;
     let sample_resp: Vec<f64> = (0..sample_sub * refine_regs)
         .map(|k| (k as f64 + 1.0) * 1e-4)
@@ -9701,7 +9692,8 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
     let actual_sub_per_row =
         (sample_resp.capacity() * 8 + sample_prep.allocated_bytes() + sample_sub * 32)
             .div_ceil(sample_sub);
-    let mut comp_recs: Vec<SuperRecord> = (0..1_024u32)
+    let sample_comp_n = 1_024usize;
+    let mut comp_recs: Vec<SuperRecord> = (0..sample_comp_n as u32)
         .map(|p| SuperRecord {
             row: 0,
             period: p,
@@ -9721,11 +9713,39 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
     let mut comp_bounds = PruneBounds::with_rows(1, 1);
     compact_super_records(&mut comp_recs, &comp_spec, &mut comp_bounds, None);
     assert!(comp_recs.len() < 16, "clean-gap records should compact");
+    let measured_compact_per_rec = last_compact_scratch_bytes().div_ceil(sample_comp_n);
+    let compact_scratch_cap = SUPER_MAX_RECORDS * measured_compact_per_rec;
+    assert!(
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap
+            <= SUPER_RECORDS_BUDGET_BYTES,
+        "simultaneous Phase-1b records/unc/refine/compaction reserve ({} with {} B/rec scratch) exceeds SUPER_RECORDS_BUDGET_BYTES",
+        sw_rec_cap + sw_unc_cap + pending_cap + refine_aux_cap + compact_scratch_cap,
+        measured_compact_per_rec
+    );
     let refine_peak = refine_sub * actual_sub_per_row + refine_reserve;
     assert!(
         refine_peak <= RESPONSE_BUDGET_BYTES,
         "refinement peak={refine_peak} exceeds RESPONSE_BUDGET_BYTES (sub={refine_sub}, per_row={actual_sub_per_row})"
     );
+    // Direct DC fallback sub-tile sizing must reserve recording scratch
+    // (`4 * n_cols * 8`) before sizing `dc_vals` (e.g. 4,096 cols × 8,192 rows).
+    {
+        let n_cols = 4_096usize;
+        let kept_len = 4_096usize;
+        let tile_rows = 8_192usize;
+        let per_row = kept_len * std::mem::size_of::<f64>();
+        let scratch = n_cols * 4 * std::mem::size_of::<f64>();
+        let dc_budget = RESPONSE_BUDGET_BYTES.saturating_sub(scratch);
+        let sub_height = (dc_budget / per_row).clamp(1, tile_rows);
+        assert!(
+            sub_height * per_row + scratch <= RESPONSE_BUDGET_BYTES,
+            "direct DC fallback sub_height={sub_height} exceeds RESPONSE_BUDGET_BYTES"
+        );
+        assert!(
+            sub_height < tile_rows,
+            "4,096 cols × 8,192 rows must split to keep dc_vals + recording scratch inside 256 MiB"
+        );
+    }
 
     // 7. Huge injection on a weak edge (`g = 1e-100`, `I = 1e250` on `g_0`):
     //    `L_0` drops `g_0`'s RHS while direct grounding of the other node
@@ -9796,6 +9816,178 @@ fn single_node_exit_superposition_matches_direct_across_cases() {
             .is_none(),
             "huge DC injection on 1e-100 S edge must disqualify superposition so potential overflow is preserved"
         );
+    }
+
+    // 8. End-to-end 3-node path (`g = 1.0` and `g_weak = 2^-26`) with switching
+    //    shares `(p, 1 - p)` (`p = 1027 / 2^28`, `limit = p * 1.0005`): strong
+    //    edge shift is `0.0`, while direct grounding of the weak-edge endpoint
+    //    suffers `V_0 - V_1` potential-subtraction cancellation (`~3.8296e-6 >
+    //    limit`). `measure_single_node_exit_run` must detect this via
+    //    `row_pot_factor` and match direct `Solved::of` bit-for-bit.
+    {
+        let p = 1027.0 / ((1u64 << 28) as f64);
+        let lim = p * 1.0005;
+        let g_weak = 1.0 / ((1u64 << 26) as f64);
+        let pot_net = Network {
+            net: "pot_cancel".to_string(),
+            nodes: 3,
+            a: vec![0, 1],
+            b: vec![1, 2],
+            layers: vec!["m1".to_string()],
+            face_layer: vec![0, 0],
+            face_factor: vec![1.0, 1.0],
+            sections: vec![Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 50.0,
+                    low: 0,
+                    high: 100,
+                },
+            )],
+            rows: vec![0],
+            columns: vec![0],
+            ..Default::default()
+        };
+        let pot_comp = [0usize, 1, 2];
+        let pot_conds = [1.0, g_weak];
+        let pot_feeds = Feeds {
+            nodes: vec![0, 1],
+            regions: vec![10],
+            node_shares: vec![vec![(0, p)], vec![(0, 1.0 - p)]],
+            region_shares: vec![vec![(0, p), (1, 1.0 - p)]],
+        };
+        let mut pot_share = HashMap::new();
+        pot_share.insert(0usize, 1.0);
+        let pot_wave = Switching {
+            i: 0,
+            points: 2,
+            carried: Ok((1.0, 1.0)),
+            switched: vec![true],
+        };
+        let pot_comp_feeds = ComponentFeeds {
+            member: vec![true, true, true],
+            ons: vec![0, 1],
+            dc_here: vec![],
+            here: vec![0],
+            active: vec![&pot_wave],
+            share: pot_share,
+        };
+        let pot_exits = [
+            Exit {
+                name: "e_mid".to_string(),
+                nodes: vec![1],
+            },
+            Exit {
+                name: "e_weak".to_string(),
+                nodes: vec![2],
+            },
+        ];
+        let pot_net_limits = Net {
+            units: Units {
+                per_section: vec![1.0],
+                per_cut: vec![],
+            },
+            dc_section_limits: vec![lim],
+            dc_cut_limits: vec![],
+            section_limits: vec![lim, f64::NAN, f64::NAN, f64::NAN],
+            cut_limits: vec![],
+        };
+        let sw_state = entering(Some(vec![0.0, 1e-9]), &[(10, vec![1.0, 1.0])]);
+        let states = [State::Held(&sw_state)];
+        let amperes = vec![
+            sw_state
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ];
+        let ats = Ats {
+            states: &states,
+            amperes,
+            dc: &[],
+            switching: &[0],
+        };
+        let into = vec![vec![], vec![]];
+        let elig = can_superpose_exit_run(
+            &pot_net,
+            &pot_feeds,
+            &pot_comp_feeds,
+            &pot_conds,
+            &into,
+            None,
+            true,
+            pot_comp.len(),
+            &pot_exits,
+        )
+        .expect("2^26 ratio is eligible for superposition");
+        let lm = NetLayerMap::of(&pot_net);
+        let mut bounds = PruneBounds::with_rows(lm.num_layers, 1);
+        let mut worst_super = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        measure_single_node_exit_run(
+            &pot_net,
+            &pot_comp,
+            &pot_feeds,
+            &pot_comp_feeds,
+            &pot_net_limits,
+            "typical",
+            &pot_conds,
+            &ats,
+            &into,
+            SolveOptions::default(),
+            None,
+            &pot_exits,
+            &elig,
+            &lm,
+            &mut bounds,
+            &mut worst_super,
+        )
+        .expect("superposition run");
+
+        let mut worst_direct = Worst {
+            section: Store::of(1).expect("sec"),
+            cut: Store::of(0).expect("cut"),
+            by: Vec::new(),
+        };
+        for exit in &pot_exits {
+            let grounded = [exit.nodes[0] as usize];
+            let solved = Solved::of(
+                &pot_net,
+                &pot_comp,
+                &pot_comp_feeds.member,
+                &grounded,
+                &pot_conds,
+            )
+            .expect("direct solve");
+            let run = ExitRun {
+                network: &pot_net,
+                feeds: &pot_feeds,
+                comp: &pot_comp_feeds,
+                net: &pot_net_limits,
+                named: "typical",
+                exit_name: &exit.name,
+                options: SolveOptions::default(),
+            };
+            measure_exit_switching(&run, &solved, &ats, None, None, &mut worst_direct)
+                .expect("direct switching");
+        }
+        assert!(
+            worst::over(worst_direct.section.key[0], worst_direct.section.limit[0]),
+            "direct weak-edge grounding must exceed limit via potential subtraction"
+        );
+        assert_eq!(
+            worst_super.section.key[0].to_bits(),
+            worst_direct.section.key[0].to_bits(),
+            "superposition must refine potential-cancellation row to match direct verdict bit-for-bit"
+        );
+        assert!(worst::over(
+            worst_super.section.key[0],
+            worst_super.section.limit[0]
+        ));
     }
 
     // 6. Extreme conductance ratio (3-node path `1.0` and `1e-18`): grounding

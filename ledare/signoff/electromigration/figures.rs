@@ -566,12 +566,14 @@ pub(crate) struct SuperRecord {
 pub(crate) struct SuperPeriodSpec<'a> {
     pub prune: &'a PruneTileSpec<'a>,
     pub col_total_shares: &'a [f64],
+    pub col_share_l1: &'a [f64],
     pub col_group_sizes: &'a [usize],
     pub u_table: &'a [f64],
     pub num_targets: usize,
     pub u_bounds: &'a [(f64, f64)],
     pub exit_target: &'a [Option<usize>],
     pub row_units: &'a [f64],
+    pub row_pot_factor: &'a [f64],
     pub bi_limits: &'a [f64],
     pub grouped: bool,
 }
@@ -607,26 +609,24 @@ struct BaseRowUb {
     any_active: bool,
 }
 
-fn row_can_prune_with_margin(
+/// Checks whether row `row_idx` is strictly dominated in value and key by the
+/// current `bounds` (every soundness check of [`row_can_prune_with_margin`]
+/// EXCEPT `global_r >= layer_earliest_active[lid]`). A row satisfying this
+/// predicate can never win its layer, exceed limit `1.0`, or raise
+/// `store_max_val`.
+fn row_dominated_value_and_key(
     row_idx: usize,
     ub: [f64; FIGURES],
     g_err: f64,
-    inactive: bool,
     spec: &PruneTileSpec<'_>,
     bounds: &PruneBounds,
 ) -> bool {
     if !g_err.is_finite() {
         return false;
     }
-    if inactive && g_err == 0.0 {
-        return true;
-    }
     let lid = spec.row_layer[row_idx] as usize;
     let kind = usize::from(row_idx >= spec.n_sec_in_tile);
     let global_r = spec.global_row_start + row_idx;
-    if global_r < bounds.layer_earliest_active[lid] {
-        return false;
-    }
     let m_val = bounds.store_max_val[kind];
     let l_key = bounds.layer_best_key[lid];
     let l_val = bounds.layer_best_val[lid];
@@ -667,12 +667,37 @@ fn row_can_prune_with_margin(
     true
 }
 
+fn row_can_prune_with_margin(
+    row_idx: usize,
+    ub: [f64; FIGURES],
+    g_err: f64,
+    inactive: bool,
+    spec: &PruneTileSpec<'_>,
+    bounds: &PruneBounds,
+) -> bool {
+    if !g_err.is_finite() {
+        return false;
+    }
+    if inactive && g_err == 0.0 {
+        return true;
+    }
+    let lid = spec.row_layer[row_idx] as usize;
+    let global_r = spec.global_row_start + row_idx;
+    if global_r < bounds.layer_earliest_active[lid] {
+        return false;
+    }
+    row_dominated_value_and_key(row_idx, ub, g_err, spec, bounds)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn is_superposed_uncertain(
     figs: [f64; FIGURES],
     s: Sums,
     peak_scale: f64,
     cancel_scale: f64,
+    pot_err: f64,
+    noise_floor: f64,
+    dominated: bool,
     lims: &[f64],
     bi_limit: f64,
     grouped: bool,
@@ -685,11 +710,20 @@ fn is_superposed_uncertain(
         || !s.down.is_finite()
         || !peak_scale.is_finite()
         || !cancel_scale.is_finite()
+        || !pot_err.is_finite()
     {
         return true;
     }
     if !check_super && !grouped {
         return false;
+    }
+    let eff_peak_scale = if check_super {
+        peak_scale + pot_err / GROUPED_PEAK_SCALE_MARGIN
+    } else {
+        peak_scale
+    };
+    if !eff_peak_scale.is_finite() {
+        return true;
     }
     if bi_limit.is_finite()
         && bi_limit > 0.0
@@ -702,7 +736,7 @@ fn is_superposed_uncertain(
                 row_scale: 0.0,
                 bi_limit,
             },
-            peak_scale,
+            eff_peak_scale,
             1.0,
         )
     {
@@ -728,16 +762,33 @@ fn is_superposed_uncertain(
         if lim > 0.0 {
             min_pos_lim = min_pos_lim.min(lim);
             let key = v / lim;
-            let err_k = SUPER_LIMIT_MARGIN.max(SUPER_PRUNE_SCALE_MARGIN * cancel_scale / lim);
+            let err_k =
+                SUPER_LIMIT_MARGIN.max((SUPER_PRUNE_SCALE_MARGIN * cancel_scale + pot_err) / lim);
             if !key.is_finite() || !err_k.is_finite() || (key - 1.0).abs() <= err_k {
                 return true;
             }
         }
     }
+    // Check base+shift cancellation unconditionally; apply potential-subtraction
+    // relative cancellation only on rows that are neither strictly dominated in
+    // key/value nor deep inside the net's `NOISE` floor (limit crossings and
+    // peak ties are already checked above unconditionally).
+    let base_cancel_err = GROUPED_PEAK_SCALE_MARGIN * cancel_scale;
+    let below_noise =
+        noise_floor.is_finite() && noise_floor > 0.0 && max_fig + pot_err < 0.1 * noise_floor;
+    let eff_pot_err = if dominated || below_noise {
+        0.0
+    } else {
+        pot_err
+    };
+    let cancel_err = base_cancel_err + eff_pot_err;
+    if !cancel_err.is_finite() {
+        return true;
+    }
     if max_fig > 0.0 {
-        GROUPED_PEAK_SCALE_MARGIN * cancel_scale > SUPER_CANCEL_REL * max_fig
+        cancel_err > SUPER_CANCEL_REL * max_fig
     } else if min_pos_lim.is_finite() {
-        GROUPED_PEAK_SCALE_MARGIN * cancel_scale > SUPER_CANCEL_REL * min_pos_lim
+        cancel_err > SUPER_CANCEL_REL * min_pos_lim
     } else {
         false
     }
@@ -749,6 +800,7 @@ fn tighten_super_bounds(
     figs: [f64; FIGURES],
     s: Sums,
     super_scale: f64,
+    pot_err: f64,
     uncertain: bool,
     exact_zero: bool,
     spec: &PruneTileSpec<'_>,
@@ -757,7 +809,7 @@ fn tighten_super_bounds(
     let lb_figs = if exact_zero {
         figs
     } else {
-        let g_err = SUPER_PRUNE_SCALE_MARGIN * super_scale;
+        let g_err = SUPER_PRUNE_SCALE_MARGIN * super_scale + pot_err;
         if !g_err.is_finite() {
             [0.0; FIGURES]
         } else {
@@ -852,6 +904,18 @@ fn record_metrics(figs: [f64; FIGURES], lims: &[f64]) -> RecordMetrics {
         chosen_key,
         rec_max_val,
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Peak allocated scratch bytes observed in the most recent
+    /// `compact_super_records` call (for budget regression tests).
+    static LAST_COMPACT_SCRATCH_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn last_compact_scratch_bytes() -> usize {
+    LAST_COMPACT_SCRATCH_BYTES.with(std::cell::Cell::get)
 }
 
 /// Compacts buffered `SuperRecord`s in place without changing any final
@@ -1102,6 +1166,33 @@ pub(crate) fn compact_super_records(
         }
         r0 = r1;
     }
+    #[cfg(test)]
+    {
+        let scratch_bytes = metrics_buf
+            .capacity()
+            .saturating_mul(std::mem::size_of::<RecordMetrics>())
+            .saturating_add(
+                keep_a
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<bool>()),
+            )
+            .saturating_add(
+                keep_b
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<bool>()),
+            )
+            .saturating_add(
+                order_buf
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<(f64, usize)>()),
+            )
+            .saturating_add(
+                survivors
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<usize>()),
+            );
+        LAST_COMPACT_SCRATCH_BYTES.with(|b| b.set(scratch_bytes));
+    }
     records.truncate(write);
 }
 
@@ -1157,6 +1248,7 @@ fn eval_superposed_row(
     w_tot_largest: f64,
     tot_scale: f64,
     period_group_l1: f64,
+    period_feed_l1: f64,
     prep: &PeriodPrep,
     eps_scale: f64,
     spec: &SuperPeriodSpec<'_>,
@@ -1171,9 +1263,11 @@ fn eval_superposed_row(
     } else {
         part_l1_0
     };
+    let pot_err_r = spec.row_pot_factor[r] * period_feed_l1;
     let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
     let bi_limit = spec.bi_limits[r];
     let lid = spec.prune.row_layer[r] as usize;
+    let kind = usize::from(r >= spec.prune.n_sec_in_tile);
     let ub_rel = 1.0 + PRUNE_UB_REL_MARGIN;
 
     let u_at = |e: usize| -> f64 {
@@ -1236,11 +1330,24 @@ fn eval_superposed_row(
         let any_super = group
             .iter()
             .any(|&(_, e)| spec.exit_target[e as usize].is_some());
+        let g_err = if any_super {
+            SUPER_PRUNE_SCALE_MARGIN * peak_scale + pot_err_r
+        } else if spec.grouped {
+            SUPER_PRUNE_SCALE_MARGIN * peak_scale
+        } else {
+            0.0
+        };
+        let noise_floor = worst::NOISE * bounds.store_max_val[kind];
+        let uni_figs = [figs[0], figs[2], figs[2], figs[3]];
+        let dominated = row_dominated_value_and_key(r, uni_figs, g_err, spec.prune, bounds);
         let unc_zero = is_superposed_uncertain(
             figs,
             s,
             peak_scale,
             cancel_scale,
+            0.0,
+            noise_floor,
+            dominated,
             lims,
             bi_limit,
             spec.grouped,
@@ -1252,6 +1359,9 @@ fn eval_superposed_row(
                 s,
                 peak_scale,
                 cancel_scale,
+                pot_err_r,
+                noise_floor,
+                dominated,
                 lims,
                 bi_limit,
                 spec.grouped,
@@ -1261,19 +1371,10 @@ fn eval_superposed_row(
             unc_zero
         };
         let any_unc = unc_zero || unc_super;
-        let g_err = if any_super || spec.grouped {
-            SUPER_PRUNE_SCALE_MARGIN * peak_scale
-        } else {
-            0.0
-        };
         // Before peak direction is certified, bound `bi` by `uni` (`figs[2]`)
         // so a near-tied peak whose opposite direction exceeds a limit cannot
         // be pruned away before direct refinement.
-        let prune_figs = if any_unc {
-            [figs[0], figs[2], figs[2], figs[3]]
-        } else {
-            figs
-        };
+        let prune_figs = if any_unc { uni_figs } else { figs };
         let inactive = !any_unc && figs == [0.0; FIGURES];
         if row_can_prune_with_margin(r, prune_figs, g_err, inactive, spec.prune, bounds) {
             bounds.layer_pruned[lid] = true;
@@ -1312,6 +1413,9 @@ fn eval_superposed_row(
             s,
             grouped_base_scale,
             part_l1_0,
+            0.0,
+            worst::NOISE * bounds.store_max_val[kind],
+            false,
             lims,
             bi_limit,
             spec.grouped,
@@ -1322,6 +1426,7 @@ fn eval_superposed_row(
             figs,
             s,
             grouped_base_scale,
+            0.0,
             unc0,
             !spec.grouped,
             spec.prune,
@@ -1335,8 +1440,8 @@ fn eval_superposed_row(
             exit_us,
             figs,
             s,
-            grouped_base_scale,
-            part_l1_0,
+            peak_scale_at(0.0),
+            cancel_scale_at(0.0),
             bounds,
             sink,
         );
@@ -1347,11 +1452,15 @@ fn eval_superposed_row(
     let (figs_lo, s_lo) = eval_u(u_lo, shifted);
     let pscale_lo = peak_scale_at(u_lo);
     let cscale_lo = cancel_scale_at(u_lo);
+    let pot_lo = if u_lo != 0.0 { pot_err_r } else { 0.0 };
     let unc_lo = is_superposed_uncertain(
         figs_lo,
         s_lo,
         pscale_lo,
         cscale_lo,
+        pot_lo,
+        worst::NOISE * bounds.store_max_val[kind],
+        false,
         lims,
         bi_limit,
         spec.grouped,
@@ -1362,6 +1471,7 @@ fn eval_superposed_row(
         figs_lo,
         s_lo,
         pscale_lo,
+        pot_lo,
         unc_lo,
         !spec.grouped && u_lo == 0.0,
         spec.prune,
@@ -1371,11 +1481,15 @@ fn eval_superposed_row(
     let (figs_hi, s_hi) = eval_u(u_hi, shifted);
     let pscale_hi = peak_scale_at(u_hi);
     let cscale_hi = cancel_scale_at(u_hi);
+    let pot_hi = if u_hi != 0.0 { pot_err_r } else { 0.0 };
     let unc_hi = is_superposed_uncertain(
         figs_hi,
         s_hi,
         pscale_hi,
         cscale_hi,
+        pot_hi,
+        worst::NOISE * bounds.store_max_val[kind],
+        false,
         lims,
         bi_limit,
         spec.grouped,
@@ -1386,6 +1500,7 @@ fn eval_superposed_row(
         figs_hi,
         s_hi,
         pscale_hi,
+        pot_hi,
         unc_hi,
         !spec.grouped && u_hi == 0.0,
         spec.prune,
@@ -1394,7 +1509,7 @@ fn eval_superposed_row(
 
     let peak_scale_ub = grouped_base_scale + (-u_lo).max(u_hi) * tot_scale;
     let conv_uni = figs_lo[2].max(figs_hi[2]);
-    let conv_abs = eps_scale * peak_scale_ub + SUPER_PRUNE_SCALE_MARGIN * peak_scale_ub;
+    let conv_abs = eps_scale * peak_scale_ub + SUPER_PRUNE_SCALE_MARGIN * peak_scale_ub + pot_err_r;
     let conv_ub = [
         (figs_lo[0].max(figs_hi[0]) + conv_abs) * ub_rel,
         (conv_uni + conv_abs) * ub_rel,
@@ -1438,11 +1553,15 @@ fn eval_superposed_row(
             let (figs, s) = lookup_or_eval(u_start, shifted);
             let psc = peak_scale_at(u_start);
             let csc = cancel_scale_at(u_start);
+            let pot_u = if u_start != 0.0 { pot_err_r } else { 0.0 };
             let unc = is_superposed_uncertain(
                 figs,
                 s,
                 psc,
                 csc,
+                pot_u,
+                worst::NOISE * bounds.store_max_val[kind],
+                false,
                 lims,
                 bi_limit,
                 spec.grouped,
@@ -1453,6 +1572,7 @@ fn eval_superposed_row(
                 figs,
                 s,
                 psc,
+                pot_u,
                 unc,
                 !spec.grouped && u_start == 0.0,
                 spec.prune,
@@ -1483,6 +1603,9 @@ fn eval_superposed_row(
             s,
             cluster_pscale,
             cluster_cscale,
+            pot_err_r,
+            worst::NOISE * bounds.store_max_val[kind],
+            false,
             lims,
             bi_limit,
             spec.grouped,
@@ -1493,6 +1616,7 @@ fn eval_superposed_row(
             figs,
             s,
             cluster_pscale,
+            pot_err_r,
             unc_cluster,
             false,
             spec.prune,
@@ -1509,7 +1633,7 @@ fn eval_superposed_row(
         if row_can_prune_with_margin(
             r,
             cluster_ub,
-            SUPER_PRUNE_SCALE_MARGIN * cluster_pscale,
+            SUPER_PRUNE_SCALE_MARGIN * cluster_pscale + pot_err_r,
             false,
             spec.prune,
             bounds,
@@ -1530,11 +1654,15 @@ fn eval_superposed_row(
             let (g_figs, g_s) = lookup_or_eval(u_val, shifted);
             let psc = peak_scale_at(u_val);
             let csc = cancel_scale_at(u_val);
+            let pot_u = if u_val != 0.0 { pot_err_r } else { 0.0 };
             let unc = is_superposed_uncertain(
                 g_figs,
                 g_s,
                 psc,
                 csc,
+                pot_u,
+                worst::NOISE * bounds.store_max_val[kind],
+                false,
                 lims,
                 bi_limit,
                 spec.grouped,
@@ -1545,6 +1673,7 @@ fn eval_superposed_row(
                 g_figs,
                 g_s,
                 psc,
+                pot_u,
                 unc,
                 !spec.grouped && u_val == 0.0,
                 spec.prune,
@@ -2539,7 +2668,10 @@ impl<'a> PreparedResponse<'a> {
         let period_group_l1: f64 = (0..regions)
             .map(|c| (spec.col_group_sizes[c] as f64) * prep.largest_of[c])
             .sum();
-        if !period_group_l1.is_finite() {
+        let period_feed_l1: f64 = (0..regions)
+            .map(|c| spec.col_share_l1[c] * prep.largest_of[c])
+            .sum();
+        if !period_group_l1.is_finite() || !period_feed_l1.is_finite() {
             return SuperPeriodStatus::FallbackAll;
         }
 
@@ -2624,8 +2756,9 @@ impl<'a> PreparedResponse<'a> {
             } else {
                 base.part_l1
             };
+            let pot_err_r = spec.row_pot_factor[r] * period_feed_l1;
             let super_scale_ub = base_scale + u_abs_max * tot_scale;
-            row_scale_ub[r] = super_scale_ub;
+            row_scale_ub[r] = SUPER_PRUNE_SCALE_MARGIN * super_scale_ub + pot_err_r;
             if !active {
                 row_ub[r] = [0.0; FIGURES];
                 return;
@@ -2639,7 +2772,8 @@ impl<'a> PreparedResponse<'a> {
             let total_l1 = base.part_l1 + u_abs_max * tot_part_l1;
             let abs_err = eps_scale * total_l1
                 + (base.terms + 1.0) * 1e-300
-                + SUPER_PRUNE_SCALE_MARGIN * super_scale_ub;
+                + SUPER_PRUNE_SCALE_MARGIN * super_scale_ub
+                + pot_err_r;
             let ub = [
                 (mean_max + abs_err) * ub_rel,
                 (ub_uni + abs_err) * ub_rel,
@@ -2743,6 +2877,7 @@ impl<'a> PreparedResponse<'a> {
                     w_tot_largest,
                     tot_scale,
                     period_group_l1,
+                    period_feed_l1,
                     &prep,
                     eps_scale,
                     spec,
@@ -2809,6 +2944,7 @@ impl<'a> PreparedResponse<'a> {
                                     w_tot_largest,
                                     tot_scale,
                                     period_group_l1,
+                                    period_feed_l1,
                                     &prep,
                                     eps_scale,
                                     spec,
@@ -2888,6 +3024,7 @@ impl<'a> PreparedResponse<'a> {
                                 w_tot_largest,
                                 tot_scale,
                                 period_group_l1,
+                                period_feed_l1,
                                 &prep,
                                 eps_scale,
                                 spec,
@@ -2918,14 +3055,34 @@ impl<'a> PreparedResponse<'a> {
             if evaluated_row[r] {
                 continue;
             }
-            if row_can_prune_with_margin(
-                r,
-                row_ub[r],
-                SUPER_PRUNE_SCALE_MARGIN * row_scale_ub[r],
-                row_inactive[r],
-                spec.prune,
-                bounds,
-            ) {
+            let inactive_safe = row_inactive[r] && {
+                let g_err = row_scale_ub[r];
+                if g_err == 0.0 {
+                    true
+                } else {
+                    let kind = usize::from(r >= spec.prune.n_sec_in_tile);
+                    let m_val = bounds.store_max_val[kind];
+                    let below_noise =
+                        m_val.is_finite() && m_val > 0.0 && g_err < 0.1 * worst::NOISE * m_val;
+                    let lims = &spec.prune.row_limits[r * FIGURES..(r + 1) * FIGURES];
+                    let safe_lims = lims.iter().all(|&lim| {
+                        lim.is_nan()
+                            || lim < 0.0
+                            || (lim.is_finite() && (lim == 0.0 || g_err < SUPER_CANCEL_REL * lim))
+                    });
+                    g_err.is_finite() && below_noise && safe_lims
+                }
+            };
+            if inactive_safe
+                || row_can_prune_with_margin(
+                    r,
+                    row_ub[r],
+                    row_scale_ub[r],
+                    row_inactive[r],
+                    spec.prune,
+                    bounds,
+                )
+            {
                 bounds.layer_pruned[spec.prune.row_layer[r] as usize] = true;
             } else {
                 surviving_rows.push(r);

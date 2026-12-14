@@ -50,6 +50,8 @@ use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
+#[cfg(test)]
+use crate::figures::last_compact_scratch_bytes;
 use crate::figures::{
     FIGURES, PeakCert, Period, PreparedResponse, PruneBounds, PruneTileSpec, PrunedPeriod,
     SUPER_PRUNE_SCALE_MARGIN, SuperPeriodSink, SuperPeriodSpec, SuperPeriodStatus, SuperRecord,
@@ -3610,6 +3612,7 @@ struct SuperEligibility {
     i_tot_dc: Vec<f64>,
     dc_l1: Vec<f64>,
     col_total_shares: Vec<f64>,
+    col_share_l1: Vec<f64>,
 }
 
 /// Checks whether a contiguous run of single-node exits (`exits_slice.len() >= 2`,
@@ -3735,6 +3738,7 @@ fn can_superpose_exit_run(
     // Every switching share and column total on `comp.here` / `basis` must be
     // finite and within the potential overflow guard so no exit's RHS or solve
     // error can differ from `g_0`.
+    let mut ungrouped_l1 = Vec::with_capacity(comp.here.len());
     for &k in &comp.here {
         let mut col_l1 = 0.0f64;
         for &(n, s) in &feeds.region_shares[k] {
@@ -3755,9 +3759,11 @@ fn can_superpose_exit_run(
         {
             return None;
         }
+        ungrouped_l1.push(col_l1);
     }
-    let col_total_shares = if let Some(b) = basis {
+    let (col_total_shares, col_share_l1) = if let Some(b) = basis {
         let mut totals = Vec::with_capacity(b.basis_shares.len());
+        let mut l1s = Vec::with_capacity(b.basis_shares.len());
         for col in &b.basis_shares {
             let mut sum_s = 0.0f64;
             let mut col_l1 = 0.0f64;
@@ -3778,18 +3784,23 @@ fn can_superpose_exit_run(
                 return None;
             }
             totals.push(sum_s);
+            l1s.push(col_l1);
         }
-        totals
+        (totals, l1s)
     } else {
-        comp.here
-            .iter()
-            .map(|&k| comp.share[&k])
-            .collect::<Vec<f64>>()
+        (
+            comp.here
+                .iter()
+                .map(|&k| comp.share[&k])
+                .collect::<Vec<f64>>(),
+            ungrouped_l1,
+        )
     };
     Some(SuperEligibility {
         i_tot_dc,
         dc_l1,
         col_total_shares,
+        col_share_l1,
     })
 }
 
@@ -3842,7 +3853,9 @@ pub(crate) fn super_tile_height(
 /// Solves `L_0 v^(d) = e_{target_nodes[d]}` in bounded chunks and fills the
 /// unit-scaled current shifts `u_table[local_r * D + d] = -unit_r * readout_r(v^(d))`
 /// and per-row `[u_min, u_max]` envelope (including exit 0's `0.0`). Returns
-/// `Ok(false)` if any computed shift is non-finite.
+/// `Ok(Some(r_eff_max))` where `r_eff_max = max_d |v^(d)[target_nodes[d]]|` is
+/// the maximum effective resistance between `g_0` and any target exit, or
+/// `Ok(None)` if any computed shift or effective resistance is non-finite.
 #[allow(clippy::too_many_arguments)]
 fn fill_unit_shifts(
     network: &Network,
@@ -3854,7 +3867,7 @@ fn fill_unit_shifts(
     solve_chunk: Option<usize>,
     u_table: &mut Vec<f64>,
     u_bounds: &mut Vec<(f64, f64)>,
-) -> Result<bool, Refused> {
+) -> Result<Option<f64>, Refused> {
     let tile_rows = r1 - r0;
     let num_targets = target_nodes.len();
     let n_sec = network.sections.len();
@@ -3867,7 +3880,7 @@ fn fill_unit_shifts(
     u_bounds.resize(tile_rows, (0.0, 0.0));
     u_table.clear();
     if num_targets == 0 {
-        return Ok(true);
+        return Ok(Some(0.0));
     }
     let total = tile_rows
         .checked_mul(num_targets)
@@ -3879,8 +3892,19 @@ fn fill_unit_shifts(
     }
     u_table.resize(total, 0.0);
     let mut all_finite = true;
+    let mut r_eff_max = 0.0f64;
     let res = solved_0.solve_unit_nodes(target_nodes, solve_chunk, |d_range, pot_chunk| {
         let count = d_range.len();
+        for local_d in 0..count {
+            let r_eff = solved_0
+                .potential_in_chunk(pot_chunk, target_nodes[d_range.start + local_d], local_d)
+                .abs();
+            if !r_eff.is_finite() {
+                all_finite = false;
+                return Ok::<(), solve::Error>(());
+            }
+            r_eff_max = r_eff_max.max(r_eff);
+        }
         for (local_r, u_bound) in u_bounds.iter_mut().enumerate().take(tile_rows) {
             let r = r0 + local_r;
             let row_base = local_r * num_targets;
@@ -3928,10 +3952,65 @@ fn fill_unit_shifts(
         Ok(())
     });
     match res {
-        Ok(()) => Ok(all_finite),
-        Err(solve::Error::NotFinite(_)) => Ok(false),
+        Ok(()) => Ok(all_finite.then_some(r_eff_max)),
+        Err(solve::Error::NotFinite(_)) => Ok(None),
         Err(other) => Err(other.into()),
     }
+}
+
+/// Computes per-row potential-subtraction rounding error factors
+/// `16 * f64::EPSILON * g_sum[r] * r_eff_max` for tile `r0..r1`, where
+/// `g_sum[r]` is the unit-scaled sum of edge conductances crossing row `r` on
+/// this component. Multiplied by a period's or DC column's total feed L1 norm,
+/// this directly bounds direct-solve `g_r * (V_a - V_b)` floating-point
+/// potential-subtraction rounding across all single-node groundings in row
+/// current units (`~3.55e-15 * g_sum * r_eff_max * feed_l1`).
+fn compute_tile_pot_factors(
+    network: &Network,
+    net: &Net,
+    comp: &ComponentFeeds<'_>,
+    conductances: &[f64],
+    r0: usize,
+    r1: usize,
+    r_eff_max: f64,
+) -> Vec<f64> {
+    let tile_rows = r1 - r0;
+    let n_sec = network.sections.len();
+    let n_cuts = network.cuts.len();
+    let mut factors = vec![0.0f64; tile_rows];
+    if r_eff_max == 0.0 {
+        return factors;
+    }
+    let sec_start = r0.min(n_sec);
+    let sec_end = r1.min(n_sec);
+    if sec_start < sec_end {
+        for (&row, &col) in network.rows.iter().zip(&network.columns) {
+            let s = row as usize;
+            if s >= sec_start && s < sec_end {
+                let edge = n_cuts + col as usize;
+                let a = network.a[edge] as usize;
+                if comp.member[a] {
+                    factors[s - r0] += conductances[edge];
+                }
+            }
+        }
+        for s in sec_start..sec_end {
+            factors[s - r0] *= net.units.per_section[s];
+        }
+    }
+    let cut_start = r0.saturating_sub(n_sec);
+    let cut_end = r1.saturating_sub(n_sec);
+    for c in cut_start..cut_end {
+        let a = network.a[c] as usize;
+        if comp.member[a] {
+            factors[n_sec + c - r0] = conductances[c] * net.units.per_cut[c];
+        }
+    }
+    let scale = (16.0 * f64::EPSILON) * r_eff_max;
+    for slot in &mut factors {
+        *slot *= scale;
+    }
+    factors
 }
 
 /// Records DC figures for rows `r0..r1` of one exit directly from `solved_e`
@@ -3961,13 +4040,27 @@ fn record_tile_dc_direct(
     let tile_rows = r1 - r0;
     let n_sec = run.network.sections.len();
     let kept_len = dedup.kept.len();
-    // Sub-tile rows strictly inside `RESPONSE_BUDGET_BYTES` for `dc_vals`.
+    // Sub-tile rows strictly inside `RESPONSE_BUDGET_BYTES`, reserving
+    // recording scratch (`row_vals`, `cur_buf`, `lim_buf`, and `Names::add_row`
+    // size scratch = `4 * n_cols * 8` bytes) before sizing `dc_vals`.
     let per_row = kept_len.saturating_mul(std::mem::size_of::<f64>()).max(1);
-    let sub_height = (RESPONSE_BUDGET_BYTES / per_row).clamp(1, tile_rows);
+    let scratch_bytes = n_cols.saturating_mul(4 * std::mem::size_of::<f64>());
+    let dc_budget = RESPONSE_BUDGET_BYTES.saturating_sub(scratch_bytes);
+    let sub_height = (dc_budget / per_row).clamp(1, tile_rows);
     let mut dc_vals = Vec::new();
-    let mut row_vals = vec![0.0f64; n_cols];
+    let mut row_vals = Vec::new();
+    row_vals
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC row scratch".to_string()))?;
+    row_vals.resize(n_cols, 0.0);
     let mut cur_buf = Vec::new();
+    cur_buf
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC current scratch".to_string()))?;
     let mut lim_buf = Vec::new();
+    lim_buf
+        .try_reserve_exact(n_cols)
+        .map_err(|_| Raised::Memory("Unable to allocate DC limit scratch".to_string()))?;
     let mut s0 = r0;
     while s0 < r1 {
         let s1 = (s0 + sub_height).min(r1);
@@ -3978,7 +4071,7 @@ fn record_tile_dc_direct(
         dc_vals.clear();
         if dc_vals.capacity() < needed {
             dc_vals
-                .try_reserve_exact(needed - dc_vals.capacity())
+                .try_reserve_exact(needed)
                 .map_err(|_| Raised::Memory("Unable to allocate DC tile buffer".to_string()))?;
         }
         dc_vals.resize(needed, 0.0);
@@ -4576,7 +4669,7 @@ fn measure_single_node_exit_run(
         let r1 = (r0 + tile_height).min(total_rows);
         let tile_rows = r1 - r0;
 
-        let shifts_ok = fill_unit_shifts(
+        let r_eff_max = fill_unit_shifts(
             network,
             net,
             &solved_0,
@@ -4587,7 +4680,7 @@ fn measure_single_node_exit_run(
             &mut u_table,
             &mut u_bounds,
         )?;
-        if !shifts_ok {
+        let Some(r_eff_max) = r_eff_max else {
             #[cfg(test)]
             SUPER_TILE_STATS.with(|s| {
                 let (ok, fb) = s.get();
@@ -4625,7 +4718,9 @@ fn measure_single_node_exit_run(
             )?;
             r0 = r1;
             continue;
-        }
+        };
+        let row_pot_factor =
+            compute_tile_pot_factors(network, net, comp, conductances, r0, r1, r_eff_max);
 
         // Phase 1: Switching pass across all unique periods and all `E` exits.
         let mut sw_records: Vec<SuperRecord> = Vec::new();
@@ -4684,12 +4779,14 @@ fn measure_single_node_exit_run(
                 let super_spec = SuperPeriodSpec {
                     prune: &prune_spec,
                     col_total_shares: &elig.col_total_shares,
+                    col_share_l1: &elig.col_share_l1,
                     col_group_sizes: &col_group_sizes,
                     u_table: &u_table,
                     num_targets,
                     u_bounds: &u_bounds,
                     exit_target: &exit_target,
                     row_units: &row_units,
+                    row_pot_factor: &row_pot_factor,
                     bi_limits: &bi_limits,
                     grouped: basis.is_some(),
                 };
@@ -4814,6 +4911,11 @@ fn measure_single_node_exit_run(
                             f64,
                         )>(
                         )))
+                        .saturating_add(
+                            row_pot_factor
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<f64>()),
+                        )
                         .saturating_add(records_and_unc_reserve);
                     let fallback_budget = RESPONSE_BUDGET_BYTES.saturating_sub(live_bytes);
                     let ok = refine_superposed_uncertain_exit(
@@ -4912,7 +5014,8 @@ fn measure_single_node_exit_run(
                         let v_lo = (b + u_lo * elig.i_tot_dc[c]).abs();
                         let v_hi = (b + u_hi * elig.i_tot_dc[c]).abs();
                         let s_ub = (unit * elig.dc_l1[c]).max(v0) + u_abs_max * elig.dc_l1[c];
-                        let g_err = SUPER_PRUNE_SCALE_MARGIN * s_ub;
+                        let g_err = SUPER_PRUNE_SCALE_MARGIN * s_ub
+                            + row_pot_factor[local_r] * elig.dc_l1[c];
                         let lb_c = v0.max((v_lo.max(v_hi) - g_err).max(0.0));
                         max_raw = max_raw.max(v0.max(v_lo.max(v_hi)));
                         max_lb = max_lb.max(lb_c);
@@ -4950,7 +5053,9 @@ fn measure_single_node_exit_run(
                             .abs()
                             .max((b + u_hi * elig.i_tot_dc[c]).abs());
                         let s_ub = (unit * elig.dc_l1[c]).max(b.abs()) + u_abs_max * elig.dc_l1[c];
-                        let ub_c = v_ext + SUPER_PRUNE_SCALE_MARGIN * s_ub;
+                        let ub_c = v_ext
+                            + SUPER_PRUNE_SCALE_MARGIN * s_ub
+                            + row_pot_factor[local_r] * elig.dc_l1[c];
                         if !ub_c.is_finite() {
                             dc_ub = f64::INFINITY;
                             break;
@@ -4962,9 +5067,8 @@ fn measure_single_node_exit_run(
                     let l_key = bounds.layer_best_key[lid];
                     let l_val = bounds.layer_best_val[lid];
                     let row_floor = bounds.row_best_key.get(r).copied().unwrap_or(0.0);
-                    let can_prune = dc_ub.is_finite()
+                    let dc_dominated = dc_ub.is_finite()
                         && row_floor.is_finite()
-                        && r >= bounds.layer_earliest_active[lid]
                         && m_val.is_finite()
                         && m_val > 0.0
                         && l_key.is_finite()
@@ -4978,6 +5082,7 @@ fn measure_single_node_exit_run(
                                     && (dc_lim == 0.0 || ub_k < keep_ratio * row_floor.max(1.0))
                                     && ub_k < keep_ratio * l_key
                             }));
+                    let can_prune = dc_dominated && r >= bounds.layer_earliest_active[lid];
                     if can_prune {
                         bounds.layer_pruned[lid] = true;
                         continue;
@@ -4986,6 +5091,7 @@ fn measure_single_node_exit_run(
                     // Certify superposed DC exits for this surviving row,
                     // capping uncertainty storage during collection so peak
                     // memory stays strictly inside `RESPONSE_BUDGET_BYTES`.
+                    let dc_noise_floor = worst::NOISE * m_val;
                     for (e, target) in exit_target.iter().enumerate() {
                         let Some(d) = *target else {
                             continue;
@@ -4997,14 +5103,17 @@ fn measure_single_node_exit_run(
                             let val = (b + u * elig.i_tot_dc[c]).abs();
                             let dc_scale =
                                 (unit * elig.dc_l1[c]).max(b.abs()) + u.abs() * elig.dc_l1[c];
-                            if !val.is_finite() || !dc_scale.is_finite() {
+                            let dc_pot_err = row_pot_factor[local_r] * elig.dc_l1[c];
+                            if !val.is_finite() || !dc_scale.is_finite() || !dc_pot_err.is_finite()
+                            {
                                 unc = true;
                                 break;
                             }
                             if dc_lim.is_finite() && dc_lim > 0.0 {
                                 let key = val / dc_lim;
-                                let err_k =
-                                    1e-5f64.max(SUPER_PRUNE_SCALE_MARGIN * dc_scale / dc_lim);
+                                let err_k = 1e-5f64.max(
+                                    (SUPER_PRUNE_SCALE_MARGIN * dc_scale + dc_pot_err) / dc_lim,
+                                );
                                 if !key.is_finite()
                                     || !err_k.is_finite()
                                     || (key - 1.0).abs() <= err_k
@@ -5013,7 +5122,15 @@ fn measure_single_node_exit_run(
                                     break;
                                 }
                             }
-                            if val > 0.0 && 1e-10 * dc_scale > 1e-6 * val {
+                            let below_noise = dc_noise_floor.is_finite()
+                                && dc_noise_floor > 0.0
+                                && val + dc_pot_err < 0.1 * dc_noise_floor;
+                            let eff_pot_err = if dc_dominated || below_noise {
+                                0.0
+                            } else {
+                                dc_pot_err
+                            };
+                            if val > 0.0 && 1e-10 * dc_scale + eff_pot_err > 1e-6 * val {
                                 unc = true;
                                 break;
                             }
@@ -5039,6 +5156,11 @@ fn measure_single_node_exit_run(
                             f64,
                         )>(
                         )))
+                        .saturating_add(
+                            row_pot_factor
+                                .capacity()
+                                .saturating_mul(std::mem::size_of::<f64>()),
+                        )
                         .saturating_add(dc_0.capacity().saturating_mul(std::mem::size_of::<f64>()))
                         .saturating_add(
                             sw_records
@@ -5138,6 +5260,7 @@ fn measure_single_node_exit_run(
             drop(dc_surviving_rows);
             drop(dc_0);
             drop(sw_records);
+            drop(row_pot_factor);
             u_table.clear();
             u_table.shrink_to_fit();
             u_bounds.clear();

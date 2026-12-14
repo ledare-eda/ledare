@@ -1660,15 +1660,18 @@ fn superposed_period_matches_direct_certifies_and_compacts() {
         row_limits: &row_limits,
         row_scales: None,
     };
+    let row_pot_factor = vec![0.0f64; rows];
     let super_spec = SuperPeriodSpec {
         prune: &prune_spec,
         col_total_shares: &col_total_shares,
+        col_share_l1: &col_total_shares,
         col_group_sizes: &col_group_sizes,
         u_table: &u_table,
         num_targets,
         u_bounds: &u_bounds,
         exit_target: &exit_target,
         row_units: &row_units,
+        row_pot_factor: &row_pot_factor,
         bi_limits: &bi_limits,
         grouped: false,
     };
@@ -1847,15 +1850,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
+        let row_pot_factor = [0.0, 0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
+            col_share_l1: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 1,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
+            row_pot_factor: &row_pot_factor,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2002,15 +2008,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
+        let row_pot_factor = [0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
+            col_share_l1: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 2,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
+            row_pot_factor: &row_pot_factor,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2098,15 +2107,18 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             row_limits: &row_limits,
             row_scales: None,
         };
+        let row_pot_factor = [0.0];
         let super_spec = SuperPeriodSpec {
             prune: &prune_spec,
             col_total_shares: &col_total_shares,
+            col_share_l1: &col_total_shares,
             col_group_sizes: &col_group_sizes,
             u_table: &u_table,
             num_targets: 2,
             u_bounds: &u_bounds,
             exit_target: &exit_target,
             row_units: &row_units,
+            row_pot_factor: &row_pot_factor,
             bi_limits: &bi_limits,
             grouped: false,
         };
@@ -2136,6 +2148,90 @@ fn superposed_uncertified_peak_compaction_staircase_and_noise_cluster_naming() {
             zero_group_exits,
             vec![0],
             "canonicalized [+0.0, -0.0] group must emit earliest chronological exit 0"
+        );
+    }
+
+    // 5. Direct-solve potential-subtraction cancellation (`u == 0.0`, strong
+    //    edge next to weak `2^-26` exit edge, feed share `p = 1027 / 2^28`,
+    //    limit `p * 1.0005`): `row_pot_factor * period_feed_l1` must prevent
+    //    pruning and route exit 1 to direct refinement.
+    {
+        let p = 1027.0 / ((1u64 << 28) as f64);
+        let lim = p * 1.0005;
+        let rows = 2usize;
+        let regs = 1usize;
+        // r0: strong layer-0 winner so pruning would trigger without pot_scale_r;
+        // r1: strong edge carrying `p` with `u == 0.0`.
+        let base_resp = vec![1.0, p];
+        let prep = PreparedResponse::new(matrix(&base_resp, regs));
+        let times = vec![0.0, 1e-9];
+        let w_vals = vec![1.0, 1.0];
+        let period = Period {
+            w: matrix(&w_vals, times.len()),
+            times: &times,
+        };
+        let col_total_shares = [1.0];
+        let col_share_l1 = [1.0];
+        let col_group_sizes = [1usize];
+        let exit_target = [None, Some(0)];
+        let u_table = vec![0.0, 0.0];
+        let u_bounds = vec![(0.0, 0.0), (0.0, 0.0)];
+        let row_layer = [0u32, 0u32];
+        let row_limits = [
+            1.0,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+            lim,
+            f64::NAN,
+            f64::NAN,
+            f64::NAN,
+        ];
+        let bi_limits = [f64::NAN, f64::NAN];
+        let row_units = [1.0, 1.0];
+        let r_eff_max = (1u64 << 26) as f64;
+        let row_pot_factor = [0.0, (16.0 * f64::EPSILON) * r_eff_max];
+        let prune_spec = PruneTileSpec {
+            global_row_start: 0,
+            n_sec_in_tile: rows,
+            row_layer: &row_layer,
+            row_limits: &row_limits,
+            row_scales: None,
+        };
+        let super_spec = SuperPeriodSpec {
+            prune: &prune_spec,
+            col_total_shares: &col_total_shares,
+            col_share_l1: &col_share_l1,
+            col_group_sizes: &col_group_sizes,
+            u_table: &u_table,
+            num_targets: 1,
+            u_bounds: &u_bounds,
+            exit_target: &exit_target,
+            row_units: &row_units,
+            row_pot_factor: &row_pot_factor,
+            bi_limits: &bi_limits,
+            grouped: false,
+        };
+        let mut bounds = PruneBounds::with_rows(1, rows);
+        let mut records = Vec::new();
+        let mut unc_exits = vec![Vec::new(), Vec::new()];
+        let mut pending_unc = HashSet::new();
+        let mut sink = SuperPeriodSink {
+            period: 0,
+            records: &mut records,
+            max_records: 1024,
+            uncertain_exits: &mut unc_exits,
+            pending_uncertain_rows: &mut pending_unc,
+            uncertain_count: 0,
+            max_uncertain: 1024,
+        };
+        assert_eq!(
+            prep.eval_superposed_period(period, &super_spec, &mut bounds, &mut sink),
+            SuperPeriodStatus::Ok
+        );
+        assert!(
+            unc_exits[1].contains(&1),
+            "potential-subtraction cancellation on r1/e1 must not be pruned and must trigger direct refinement"
         );
     }
 }
