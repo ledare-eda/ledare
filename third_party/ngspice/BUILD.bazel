@@ -30,6 +30,7 @@ exports_files([
     "analysis_status.patch",
     "bsim4_mulu0_stress.patch",
     "cards.c",
+    "huge_val.patch",
     "ifeval_discarded_errors.patch",
     "ifeval_discarded_errors_repro.cir",
     "keep_lines.patch",
@@ -143,6 +144,20 @@ py_test(
         "NGSPICE_RLOCATION": "$(rlocationpath :ngspice)",
         "REPRO_RLOCATION": "$(rlocationpath :ifeval_discarded_errors_repro.cir)",
     },
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Regression test of huge_val.patch, which fails without it on macOS where
+# `<math.h>` defines `HUGE` as `MAXFLOAT`: verifies that B-source `pow`, `^`,
+# and `sinh` overflows report `E_PARMVAL` and that an exact `MAXFLOAT`
+# intermediate value is not falsely rejected.
+py_test(
+    name = "huge_val_test",
+    size = "small",
+    srcs = ["huge_val_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )

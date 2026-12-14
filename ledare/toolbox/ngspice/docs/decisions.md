@@ -2327,6 +2327,28 @@ in Ledare's copy of the PDK models (modifies PDK device equations, risking
 divergence from signoff models at large swings and fixing only one PDK's
 resistor cell rather than ngspice's general discarded-iterate diagnostic bug).
 
+**ngspice defines `HUGE` as `HUGE_VAL` (`+inf`) unconditionally on every
+platform (`third_party/ngspice/huge_val.patch`).**
+`src/include/ngspice/ngspice.h` includes `<math.h>` before
+`#ifndef HUGE / #define HUGE HUGE_VAL`. On Linux (glibc with `-std=gnu11`),
+`<math.h>` leaves `HUGE` undefined so `HUGE` becomes `HUGE_VAL` (`+inf`),
+whereas on macOS `<math.h>` defines `#define HUGE MAXFLOAT` (`3.40282347e+38F`),
+skipping the fallback. Because `PTeval` (`src/spicelib/parser/ifeval.c`) checks
+`if (*res == HUGE)` while `<math.h>` functions (`pow`, `sinh`, `cosh`) return
+`HUGE_VAL` on overflow, macOS builds silently failed to catch `pow`/`^`/`sinh`
+overflows as `E_PARMVAL` (failing 13 of 16 subtests in
+`//third_party/ngspice:ifeval_discarded_errors_test` on macOS) and falsely
+rejected any finite B-source subexpression equal to `MAXFLOAT`. Every file in
+ngspice that uses `HUGE` includes `ngspice/ngspice.h` before any use of `HUGE`,
+so `#undef HUGE` before `#define HUGE HUGE_VAL` preserves Linux behavior and
+makes macOS match Linux across all `HUGE` callers. Regressed by
+`//third_party/ngspice:huge_val_test` and
+`//third_party/ngspice:ifeval_discarded_errors_test`. *Rejected:* patching only
+`ifeval.c` (leaves `ptfuncs.c`, `ckttrunc.c`, `cmath1.c`, and plotting sentinels
+using `MAXFLOAT` on macOS instead of Linux's `HUGE_VAL`); passing
+`-DHUGE=HUGE_VAL` in `COPTS` (overridden when macOS `<math.h>` defines `HUGE`
+unconditionally).
+
 ## Compile program and solve program
 
 **The deck compiler is the crate `sim_compile`, the ngspice simulator's, in the
