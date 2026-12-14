@@ -540,6 +540,11 @@ impl Plots {
         let path = directory.join(&stored.session).join(&stored.plot);
         self.opened.borrow_mut().remove(&path);
     }
+
+    /// Number of plot mappings currently retained in this cache.
+    pub fn opened_count(&self) -> usize {
+        self.opened.borrow().len()
+    }
 }
 
 /// A ValueError of `words`: of a period whose plot the check can't read,
@@ -764,15 +769,52 @@ impl Period<'_> {
     pub fn stream_channels<E: From<Raised>>(
         &self,
         channels: &[(&StoredTerminal, &StoredTerminal, &StoredTerminal)],
-        mut each: impl FnMut(usize, &[f64], ChannelCurrent<'_>, &[f64], &[f64]) -> Result<(), E>,
+        each: impl FnMut(usize, &[f64], ChannelCurrent<'_>, &[f64], &[f64]) -> Result<(), E>,
     ) -> Result<(), E> {
+        if let Some((_, err)) = self.stream_channels_prefix(channels, each)? {
+            return Err(err.into());
+        }
+        Ok(())
+    }
+
+    /// Like [`Period::stream_channels`], but if channel `bad_idx` fails
+    /// terminal validation, streams all strictly earlier valid channels
+    /// `0..bad_idx` through the period first and then returns
+    /// `Ok(Some((bad_idx, err)))`. This allows session-first callers to
+    /// preserve exact device-order error precedence across periods.
+    pub fn stream_channels_prefix<E: From<Raised>>(
+        &self,
+        channels: &[(&StoredTerminal, &StoredTerminal, &StoredTerminal)],
+        mut each: impl FnMut(usize, &[f64], ChannelCurrent<'_>, &[f64], &[f64]) -> Result<(), E>,
+    ) -> Result<Option<(usize, Raised)>, E> {
         let mut validated = Vec::with_capacity(channels.len());
-        for &(current, drain, source) in channels {
-            validated.push((
-                self.validate_terminal(current)?,
-                self.validate_terminal(drain)?,
-                self.validate_terminal(source)?,
-            ));
+        let mut first_invalid: Option<(usize, Raised)> = None;
+        for (idx, &(current, drain, source)) in channels.iter().enumerate() {
+            let cur = match self.validate_terminal(current) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            let d = match self.validate_terminal(drain) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            let s = match self.validate_terminal(source) {
+                Ok(v) => v,
+                Err(err) => {
+                    first_invalid = Some((idx, err));
+                    break;
+                }
+            };
+            validated.push((cur, d, s));
+        }
+        if validated.is_empty() {
+            return Ok(first_invalid);
         }
         let start = [self.stored.start];
         for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
@@ -882,7 +924,7 @@ impl Period<'_> {
                 }
             }
         }
-        Ok(())
+        Ok(first_invalid)
     }
 
     /// Its times and the series of `terminals`, in turn: first its start

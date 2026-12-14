@@ -428,6 +428,8 @@ struct Frontier<'a> {
     kept: Vec<Point<'a>>,
     pending: Vec<Point<'a>>,
     has_nan: bool,
+    #[cfg(test)]
+    compactions: usize,
 }
 
 impl<'a> Frontier<'a> {
@@ -454,7 +456,9 @@ impl<'a> Frontier<'a> {
             }
         }
         self.pending.push(point);
-        if self.pending.len() >= Self::COMPACT_AT {
+        // Adaptive threshold keeps amortized compaction O(N log N) even on
+        // large non-dominated frontiers.
+        if self.pending.len() >= Self::COMPACT_AT.max(self.kept.len()) {
             self.compact();
         }
     }
@@ -462,6 +466,10 @@ impl<'a> Frontier<'a> {
     fn compact(&mut self) {
         if self.pending.is_empty() {
             return;
+        }
+        #[cfg(test)]
+        {
+            self.compactions += 1;
         }
         self.kept.append(&mut self.pending);
         self.kept
@@ -869,16 +877,32 @@ pub fn frontier_of(
 }
 
 /// Both `forward` (`sign = 1.0`) and `reverse` (`sign = -1.0`) frontiers of
-/// `read` computed in a single pass.
+/// `read` computed in a single pass when every held period is one-dimensional;
+/// falls back to forward-then-reverse passes if any held period uses the
+/// exceptional multi-dimensional array path so forward errors still precede
+/// reverse errors across periods.
 fn both_frontiers_of(
     read: &[Read<'_>],
     plots: &Plots,
 ) -> Result<(Vec<HotCarrierPoint>, Vec<HotCarrierPoint>), Raised> {
+    let all_1d = read.iter().all(|entry| match entry {
+        Read::Held(period) => one_dimensional(period).is_some(),
+        Read::Stored(_) => true,
+    });
+    if !all_1d {
+        return Ok((
+            frontier_of(read, 1.0, plots)?,
+            frontier_of(read, -1.0, plots)?,
+        ));
+    }
     let mut forward = Frontier::default();
     let mut reverse = Frontier::default();
     for period in read {
         match period {
-            Read::Held(period) => held_points_both(period, &mut forward, &mut reverse)?,
+            Read::Held(period) => {
+                let n = one_dimensional(period).expect("checked 1D above");
+                line_points_both(period, n, &mut forward, &mut reverse);
+            }
             Read::Stored(line) => stored_points_both(line, plots, &mut forward, &mut reverse)?,
         }
     }
@@ -895,22 +919,6 @@ fn held_points<'a>(
     match one_dimensional(period) {
         Some(n) => line_points(period, sign, n, frontier),
         None => array_points(period, sign, frontier)?,
-    }
-    Ok(())
-}
-
-/// Both ways of `period`, held, in one pass for 1D periods.
-fn held_points_both<'a>(
-    period: &Period<'a>,
-    forward: &mut Frontier<'a>,
-    reverse: &mut Frontier<'a>,
-) -> Result<(), Raised> {
-    match one_dimensional(period) {
-        Some(n) => line_points_both(period, n, forward, reverse),
-        None => {
-            array_points(period, 1.0, forward)?;
-            array_points(period, -1.0, reverse)?;
-        }
     }
     Ok(())
 }
@@ -1390,7 +1398,11 @@ pub fn device_findings<E>(
         for entry in read {
             match entry {
                 Read::Held(period) => {
-                    if let Err(err) = held_points_both(&period, &mut forward, &mut reverse) {
+                    if let Some(n) = one_dimensional(&period) {
+                        line_points_both(&period, n, &mut forward, &mut reverse);
+                    } else if let Err(err) = array_points(&period, 1.0, &mut forward)
+                        .and_then(|()| array_points(&period, -1.0, &mut reverse))
+                    {
                         held_error = Some(err);
                         break;
                     }
@@ -1412,30 +1424,34 @@ pub fn device_findings<E>(
         });
     }
 
-    if !pending.is_empty() {
+    let mut active_len = pending.len();
+    let mut first_device_error: Option<(usize, Raised)> = None;
+    if active_len > 0 {
         let period_count = pending[0].stored.len();
-        let mut remaining_uses: HashMap<(u32, &str, &str), usize> = HashMap::new();
-        for line in &pending[0].stored {
-            *remaining_uses
-                .entry((
-                    line.stored.results,
-                    line.stored.session.as_str(),
-                    line.stored.plot.as_str(),
-                ))
-                .or_insert(0) += 1;
-        }
-        let mut triples = Vec::with_capacity(pending.len());
+        let mut triples = Vec::with_capacity(active_len);
         for p in 0..period_count {
+            if active_len == 0 {
+                break;
+            }
             let at = pending[0].stored[p].at;
             let stored = pending[0].stored[p].stored;
             triples.clear();
-            for dev in &pending {
+            for dev in &pending[..active_len] {
                 triples.push(line_terminals(&dev.stored[p]));
             }
             {
-                let period = readings.plots.period(Pool::Channels, stored)?;
+                let period = match readings.plots.period(Pool::Channels, stored) {
+                    Ok(period) => period,
+                    Err(err) => {
+                        // A period-level error hits device 0 before any later
+                        // device can be inspected.
+                        first_device_error = Some((0, err));
+                        active_len = 0;
+                        break;
+                    }
+                };
                 let start = stored.start;
-                period.stream_channels::<Raised>(
+                if let Some((bad_idx, err)) = period.stream_channels_prefix::<Raised>(
                     &triples,
                     |idx, times, current, drain, source| {
                         let dev = &mut pending[idx];
@@ -1451,24 +1467,34 @@ pub fn device_findings<E>(
                         );
                         Ok(())
                     },
-                )?;
-            }
-            let key = (
-                stored.results,
-                stored.session.as_str(),
-                stored.plot.as_str(),
-            );
-            if let Some(left) = remaining_uses.get_mut(&key) {
-                *left -= 1;
-                if *left == 0 {
-                    readings.plots.release(Pool::Channels, stored);
+                )? {
+                    // Preserve strict device-order error precedence: record
+                    // `bad_idx`'s failure and keep only strictly earlier
+                    // devices `0..bad_idx` active in later periods.
+                    first_device_error = Some((bad_idx, err));
+                    active_len = bad_idx;
                 }
+            }
+            // Keep at most one session mapping resident at a time: retain the
+            // cache entry only when the immediately following period reads the
+            // exact same file and more devices remain active.
+            let keep_for_next = active_len > 0 && p + 1 < period_count && {
+                let next = pending[0].stored[p + 1].stored;
+                (next.results, next.session.as_str(), next.plot.as_str())
+                    == (
+                        stored.results,
+                        stored.session.as_str(),
+                        stored.plot.as_str(),
+                    )
+            };
+            if !keep_for_next {
+                readings.plots.release(Pool::Channels, stored);
             }
         }
     }
 
-    let mut found = Vec::with_capacity(pending.len());
-    for mut dev in pending {
+    let mut found = Vec::with_capacity(active_len);
+    for mut dev in pending.into_iter().take(active_len) {
         dev.device.forward = dev.forward.finish()?;
         dev.device.reverse = dev.reverse.finish()?;
         populate_findings(
@@ -1480,6 +1506,9 @@ pub fn device_findings<E>(
             aging_critical,
         )?;
         found.push(dev.device);
+    }
+    if let Some((_, err)) = first_device_error {
+        return Err(err.into());
     }
     if let Some(err) = deferred_error {
         return Err(err);

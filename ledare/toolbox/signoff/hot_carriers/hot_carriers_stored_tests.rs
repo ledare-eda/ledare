@@ -324,12 +324,67 @@ fn streaming_frontier_compaction_matches_full_sort_with_ties() {
             condition: format!("c{k}"),
         })
         .collect();
+    let brute_force = |mut all: Vec<Point<'_>>| -> Vec<HotCarrierPoint> {
+        all.sort_by(|a, b| (-a.0).partial_cmp(&-b.0).expect("no NaN"));
+        let mut expected = Vec::new();
+        let mut most = f64::NEG_INFINITY;
+        for (amperes, volts, past, at, time_s) in all {
+            if past > most {
+                most = past;
+                expected.push(HotCarrierPoint {
+                    current_ua: amperes * 1e6,
+                    volts,
+                    beyond_v: past,
+                    state: at.state.clone(),
+                    condition: at.condition.clone(),
+                    time_s,
+                    ..Default::default()
+                });
+            }
+        }
+        expected
+    };
+
+    // Deterministic stream of >2,000 non-dominated candidates (decreasing
+    // currents with increasing `past`) interleaved with equal-current ties
+    // crossing compaction boundaries, forcing multiple compactions.
+    let mut det_all: Vec<Point<'_>> = Vec::new();
+    let mut det_streamed = Frontier::default();
+    for step in 0..2_200usize {
+        // Pair equal-current ties across step 511/512 and 1023/1024 boundaries.
+        let bucket = if step.is_multiple_of(7) {
+            step - (step % 2)
+        } else {
+            step
+        };
+        let cur = 10.0 - (bucket as f64) * 1e-3;
+        let past = 0.01 + (step as f64) * 1e-3;
+        let pt = (
+            cur,
+            past + 0.01,
+            past,
+            &ats[step % ats.len()],
+            step as f64 * 1e-9,
+        );
+        det_all.push(pt);
+        det_streamed.push(pt);
+    }
+    assert!(
+        det_streamed.compactions >= 2,
+        "expected multiple compactions, saw {}",
+        det_streamed.compactions
+    );
+    let det_got = det_streamed
+        .finish()
+        .expect("deterministic streamed frontier");
+    assert_eq!(det_got, brute_force(det_all));
+
+    // Randomized stream with ties, infinities, and NaN `past`.
     let currents = [1e-6, 1e-6, 5e-6, 1e-4, 1e-4, 2e-3, f64::INFINITY];
     let pasts = [0.1, 0.2, 0.2, 0.5, 1.5, 1.5, 3.0, f64::INFINITY, f64::NAN];
     let mut state = 0x517c_c1b7_2722_0a95u64;
     let mut all: Vec<Point<'_>> = Vec::new();
     let mut streamed = Frontier::default();
-    // Over 2,000 points forces multiple compactions (COMPACT_AT = 512).
     for step in 0..2_100usize {
         let cur = drawn(&mut state, &currents);
         let past = drawn(&mut state, &pasts);
@@ -339,32 +394,22 @@ fn streaming_frontier_compaction_matches_full_sort_with_ties() {
         streamed.push(pt);
     }
     let got = streamed.finish().expect("streamed frontier");
-    // Brute-force reference matching the original `ordered()` algorithm.
-    all.sort_by(|a, b| (-a.0).partial_cmp(&-b.0).expect("no NaN"));
-    let mut expected = Vec::new();
-    let mut most = f64::NEG_INFINITY;
-    for (amperes, volts, past, at, time_s) in all {
-        if past > most {
-            most = past;
-            expected.push(HotCarrierPoint {
-                current_ua: amperes * 1e6,
-                volts,
-                beyond_v: past,
-                state: at.state.clone(),
-                condition: at.condition.clone(),
-                time_s,
-                ..Default::default()
-            });
-        }
-    }
+    let expected = brute_force(all);
     assert!(!expected.is_empty());
     assert_eq!(got, expected);
 
     // A NaN current is still refused even if a compaction already ran.
     let mut with_nan = Frontier::default();
     for step in 0..600usize {
-        with_nan.push((1e-3, 1.0, 0.5, &ats[0], step as f64));
+        with_nan.push((
+            10.0 - step as f64 * 1e-3,
+            1.0,
+            0.5 + step as f64 * 1e-3,
+            &ats[0],
+            step as f64,
+        ));
     }
+    assert!(with_nan.compactions >= 1);
     with_nan.push((f64::NAN, 1.0, 0.5, &ats[0], 600.0));
     assert!(with_nan.finish().is_err());
 }
@@ -665,6 +710,133 @@ fn session_first_device_findings_matches_held_and_releases_plots() {
     assert_eq!(got_longer, 1);
     assert_eq!(got_longer, want_longer);
     assert_eq!(got_devices, want_devices);
+    // Non-contiguous session reuse (s0, s1, s0) still releases mappings on
+    // file transitions so nothing stays mapped once device_findings returns.
+    assert_eq!(plots.opened_count(), 0);
+
+    // Competing error precedence (1): M1 fails terminal validation in period 1
+    // while M2 fails terminal validation in period 0. Device order requires
+    // M1's period-1 error (session s1) to win over M2's period-0 error (s0).
+    let mut s0_bad_m2 = (*s0_rc).clone();
+    s0_bad_m2.devices[1].terminals[0].first += 1.0;
+    let mut s1_bad_m1 = (*s1_rc).clone();
+    s1_bad_m1.devices[0].terminals[0].first += 1.0;
+    let s0_bad_m2_rc = std::rc::Rc::new(s0_bad_m2);
+    let s1_bad_m1_rc = std::rc::Rc::new(s1_bad_m1);
+    let mut err_channels = Dict::new();
+    err_channels.insert(
+        At {
+            state: "cycling".to_string(),
+            condition: "c0".to_string(),
+        },
+        make_channels(&s0_bad_m2_rc),
+    );
+    err_channels.insert(
+        At {
+            state: "cycling".to_string(),
+            condition: "c1".to_string(),
+        },
+        make_channels(&s1_bad_m1_rc),
+    );
+    let err_readings = HotReadings {
+        currents: Vec::new(),
+        voltages: &empty_volts,
+        channels: &err_channels,
+        fetch: &fetch,
+        plots: &plots,
+    };
+    match device_findings(&pdk, &limits, &devices, &err_readings, &[], &HashSet::new()) {
+        Err(Fault::Raised(raised)) => {
+            assert!(
+                raised.words.contains("session s1"),
+                "expected M1's period-1 (s1) error, got: {}",
+                raised.words
+            );
+        }
+        other => panic!("expected Raised from M1 in s1, got: {other:?}"),
+    }
+    assert_eq!(plots.opened_count(), 0);
+
+    // Competing error precedence (2): M1 has no drain_figure (Fault::Reported)
+    // while M2 fails terminal validation in period 0 (Fault::Raised). Device
+    // order requires M1's Fault::Reported to win over M2's Fault::Raised.
+    let mut pdk_no_nmos_vds = pdk.clone();
+    if let Some(signoff) = pdk_no_nmos_vds.signoff.as_option_mut()
+        && let Some(voltages) = signoff.voltages.as_option_mut()
+        && let Some(pdk_rust_proto::ledare::voltages::Answer::Limits(ref mut vlim)) =
+            voltages.answer
+    {
+        for m in &mut vlim.mosfets {
+            m.nmos = MessageField::none();
+        }
+    }
+    let mut err2_channels = Dict::new();
+    err2_channels.insert(
+        At {
+            state: "cycling".to_string(),
+            condition: "c0".to_string(),
+        },
+        make_channels(&s0_bad_m2_rc),
+    );
+    let err2_readings = HotReadings {
+        currents: Vec::new(),
+        voltages: &empty_volts,
+        channels: &err2_channels,
+        fetch: &fetch,
+        plots: &plots,
+    };
+    match device_findings(
+        &pdk_no_nmos_vds,
+        &limits,
+        &devices,
+        &err2_readings,
+        &[],
+        &HashSet::new(),
+    ) {
+        Err(Fault::Reported(words)) => {
+            assert!(
+                words.contains("no most V_DS"),
+                "expected M1's missing drain_figure error, got: {words}"
+            );
+        }
+        other => panic!("expected Fault::Reported from M1, got: {other:?}"),
+    }
+    assert_eq!(plots.opened_count(), 0);
+
+    // Competing error precedence (3): multi-dimensional held arrays preserve
+    // forward-before-reverse error precedence across periods (a forward error
+    // in period 2 beats a reverse-only indexing error in period 1).
+    let at_a = At {
+        state: "cycling".to_string(),
+        condition: "a".to_string(),
+    };
+    let at_b = At {
+        state: "cycling".to_string(),
+        condition: "b".to_string(),
+    };
+    // Period 1: reverse conducts (current = -1, vds = -2) on a 2D array where
+    // row(0).float() fails only when reverse qualifies (forward has 0 matches).
+    let p1 = Period {
+        at: &at_a,
+        times: Nd::of(vec![0.0, 1.0], vec![1, 2]),
+        current: Nd::of(vec![-1.0, -1.0], vec![1, 2]),
+        drain_v: Nd::of(vec![0.0, 0.0], vec![1, 2]),
+        source_v: Nd::of(vec![2.0, 2.0], vec![1, 2]),
+        reltol: TRANSIENT_RELTOL,
+    };
+    // Period 2: broadcasting shape mismatch hits forward pass first.
+    let p2 = Period {
+        at: &at_b,
+        times: Nd::of(vec![0.0, 1.0], vec![2]),
+        current: Nd::of(vec![1.0, 1.0], vec![2]),
+        drain_v: Nd::of(vec![2.0, 2.0], vec![2]),
+        source_v: Nd::of(vec![0.0, 0.0, 0.0], vec![3]),
+        reltol: TRANSIENT_RELTOL,
+    };
+    let reads = [Read::Held(p1), Read::Held(p2)];
+    let expected_fwd_err = frontier_of(&reads, 1.0, &none_plots).expect_err("forward err");
+    let got_both_err = both_frontiers_of(&reads, &none_plots).expect_err("both err");
+    assert_eq!(got_both_err, expected_fwd_err);
 
     let _ = std::fs::remove_dir_all(&directory);
 }
