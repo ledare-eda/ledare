@@ -945,31 +945,18 @@ impl<'a> Expander<'a> {
                 let (&first, &last) = (run.first()?, run.last()?);
                 let (piece, upper) = &made.pieces[first];
                 let lower = made.pieces[last].1 + 1;
-                if foreign_only {
-                    return Some(ColumnRun {
-                        piece: piece.clone(),
-                        top: full.0,
-                        bottom: full.1,
-                        upper: (made.chain[*upper].0.clone(), None),
-                        lower: (made.chain[lower].0.clone(), None),
-                    });
-                }
-                let places: Vec<isize> = (*upper..=lower).filter_map(place).collect();
-                if places.is_empty() {
-                    return Some(ColumnRun {
-                        piece: piece.clone(),
-                        top: full.0,
-                        bottom: full.1,
-                        upper: (made.chain[*upper].0.clone(), None),
-                        lower: (made.chain[lower].0.clone(), None),
-                    });
-                }
+                // Because `made.chain` is strictly ordered top to bottom across
+                // frames, each run end anchored in `frame` bounds that end in
+                // `frame`'s lines (preserving `Def::Cells` pin direction),
+                // while a foreign-frame run end falls back to `full`'s bound.
+                let upper_at = place(*upper);
+                let lower_at = place(lower);
                 Some(ColumnRun {
                     piece: piece.clone(),
-                    top: *places.iter().min()?,
-                    bottom: *places.iter().max()?,
-                    upper: (made.chain[*upper].0.clone(), place(*upper)),
-                    lower: (made.chain[lower].0.clone(), place(lower)),
+                    top: upper_at.unwrap_or(full.0),
+                    bottom: lower_at.unwrap_or(full.1),
+                    upper: (made.chain[*upper].0.clone(), upper_at),
+                    lower: (made.chain[lower].0.clone(), lower_at),
                 })
             })
             .collect();

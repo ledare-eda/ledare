@@ -1298,10 +1298,10 @@ layout(
                 xb_r_c := column("xb"),
                 left_end(res_c),
                 vss_r_c := column("vss", layer = "m4"),
-                cm_r_c := column("cm", layer = "m4"),
-                right_end(res_c),
                 na_r_c := column("na"),
                 nb_r_c := column("nb"),
+                cm_r_c := column("cm", layer = "m4"),
+                right_end(res_c),
             ],
             rows = [
                 res_c := cells(
@@ -1444,8 +1444,9 @@ layout(
                 na_cc_c := column("na"),
                 nb_cc_c := column("nb"),
                 left_end(top16_u, tail16_u, comp_c, tail16_l, bot16_l),
+                right_end(top16_u, tail16_u, tail16_l, bot16_l, when = gf180),
                 vss_cc_c := column("vss"),
-                right_end(top16_u, tail16_u, comp_c, tail16_l, bot16_l),
+                right_end(comp_c),
                 outp_cc_c := column("outp"),
                 outn_cc_c := column("outn"),
             ],

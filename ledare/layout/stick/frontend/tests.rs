@@ -7696,3 +7696,452 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         "unbracketed straps on cells row must still be refused in frontend, got {err:?}"
     );
 }
+
+#[test]
+fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation() {
+    // A mixed column declared in frame 0 (`mix_a` on m3, landing at top track
+    // `t1` in frame 0 AND on `t_f` in frame 1) must NOT collapse its vertical
+    // span to its own-frame landing alone:
+    // 1. Without authored vertical separation, its foreign leg binds
+    //    `Bound::End` against lower band `r2`, binds `Bound::Columns` against
+    //    `mix_b` and `local_bot`, and is caught by `clear` over `r2`.
+    // 2. Adding `above(va_f, r2)` proves every station of `mix_a` strictly
+    //    above `r2` and `t2`, releasing `Bound::End(mix_a, r2)`,
+    //    `Bound::Columns(mix_a, local_bot)`, and `clear` over `r2`, while
+    //    keeping `Bound::End(mix_a, r1)` and `Bound::Columns(mix_a, mix_b)`.
+    // 3. `shield` on a mixed signal column checks lines of its declaring frame
+    //    that `reaches_line` cannot rule out.
+    let facts = Facts {
+        module: schematic(&["a", "b", "c", "x", "y", "vss"]),
+        devices: [
+            (
+                "M1".to_string(),
+                Device {
+                    kind: DeviceKind::Mosfet,
+                    terminals: [("d", "x"), ("g", "y"), ("s", "vss"), ("b", "vss")]
+                        .map(|(t, n)| (t.to_string(), n.to_string()))
+                        .into(),
+                },
+            ),
+            (
+                "M2".to_string(),
+                Device {
+                    kind: DeviceKind::Mosfet,
+                    terminals: [("d", "x"), ("g", "y"), ("s", "vss"), ("b", "vss")]
+                        .map(|(t, n)| (t.to_string(), n.to_string()))
+                        .into(),
+                },
+            ),
+        ]
+        .into(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4", "m5"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec(),
+            min_widths: [("m3".to_string(), 280)].into(),
+            min_spaces: [("m3".to_string(), 280)].into(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        unit_sizes: Default::default(),
+        capacitors: Default::default(),
+    };
+    let build = |col_extra: &str, extra_stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1, r2),
+                right_end(r1, r2),
+                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"], pin = True),
+                mix_a := column(\"a\", layer = \"m3\"{col_extra}),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                mix_b := column(\"b\", layer = \"m3\"),
+                local_bot := column(\"c\", layer = \"m3\", to = \"bottom\"),
+            ],
+            rows = [
+                t1 := track(wire(\"a\", va_0 := via(mix_a), to = \"left\")),
+                r1 := row(\"M1\", sd = \"up\"),
+                t_sep := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                r2 := row(\"M2\", sd = \"down\"),
+                t2 := track(
+                    wire(\"b\", vb_0 := via(mix_b), to = \"left\"),
+                    wire(\"c\", local_bot, to = \"left\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rf),
+                right_end(rf),
+            ],
+            rows = [
+                rf := rail(\"vss\"),
+                t_f := track(
+                    wire(\"a\", va_f := via(mix_a), to = \"right\"),
+                    wire(\"b\", vb_f := via(mix_b), to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(va_0, va_f),
+        above(vb_0, vb_f),
+{extra_stmts}    ],
+)
+"
+        )
+    };
+    let run = |src: &str| {
+        let document = read(src, &schema()).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        resolve(&document, &switches, &values, &facts)
+    };
+    use variant::{Against, Bound};
+    let check_bounds = |variant: &Variant| {
+        let id = |label: &str| {
+            let at = variant
+                .things
+                .iter()
+                .position(|t| t.label.as_deref() == Some(label))
+                .unwrap_or_else(|| panic!("{label}"));
+            variant::Id(at as u32)
+        };
+        let has_cols = |l: &str, r: &str, layer: &str| {
+            variant.bound.iter().any(|b| {
+                matches!(
+                    b,
+                    Bound::Columns { left, right, layers }
+                        if *left == id(l) && *right == id(r) && layers.iter().any(|x| x == layer)
+                )
+            })
+        };
+        let has_end = |c: &str, band: &str, want: Against| {
+            variant.bound.iter().any(|b| {
+                matches!(
+                    b,
+                    Bound::End { column, band: bb, against }
+                        if *column == id(c) && *bb == id(band) && *against == want
+                )
+            })
+        };
+        (
+            has_end("mix_a", "r1", Against::Right),
+            has_end("mix_a", "r2", Against::Right),
+            has_cols("mix_a", "mix_b", "m3"),
+            has_cols("mix_a", "local_bot", "m3"),
+        )
+    };
+
+    // 1. Unresolved foreign leg: `mix_a` binds against both `r1` and `r2` and
+    //    against both `mix_b` and `local_bot`.
+    let unresolved = run(&build("", "")).unwrap();
+    assert_eq!(check_bounds(&unresolved), (true, true, true, true));
+
+    // 2. Separating `va_f` above `t_sep` proves `va_0, va_f < t_sep < r2 <
+    //    vb_0 < vb_f`, releasing `r2`, `mix_b`, and `local_bot` while keeping
+    //    `r1` (since `va_0 < r1` and `va_f` is only bounded above `t_sep`).
+    let separated = run(&build("", "        above(va_f, t_sep),\n")).unwrap();
+    assert_eq!(check_bounds(&separated), (true, false, false, false));
+
+    // 3. `clear(r2)` when `mix_a` sits between `left_end(r2)` and `right_end(r2)`
+    //    fails while `va_f` is unresolved (because `mix_a` may reach `r2`) and
+    //    passes once `va_f` is proven above `t_sep`.
+    let inside_r2 = |extra: &str| {
+        build("", extra)
+            .replace(
+                "left_end(r1, r2),\n                right_end(r1, r2),",
+                "left_end(r1, r2),\n                right_end(r1),",
+            )
+            .replace(
+                "sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),",
+                "right_end(r2),\n                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),",
+            )
+    };
+    let clear_err = run(&inside_r2("        clear(r2),\n")).unwrap_err();
+    assert!(
+        clear_err
+            .iter()
+            .any(|d| d.message.contains("`mix_a`") && d.message.contains("`clear`")),
+        "expected clear refusal on mixed column mix_a inside r2, got {clear_err:?}"
+    );
+    run(&inside_r2(
+        "        above(va_f, t_sep),\n        clear(r2),\n",
+    ))
+    .expect("mixed column proven above t_sep should clear r2");
+
+    // 4. `shield("a", by = "vss")`: `sh_r` covers only `t1..t_sep`, so `mix_a`
+    //    is unshielded at `r2` when unresolved and shielded on all reachable
+    //    lines once `va_f` is proven above `t_sep`.
+    let shield_err = run(&build("", "        shield(\"a\", by = \"vss\"),\n")).unwrap_err();
+    assert!(
+        shield_err
+            .iter()
+            .any(|d| d.message.contains("doesn't shield `mix_a`") && d.message.contains("`r2`")),
+        "expected shield refusal on mix_a at lower line r2, got {shield_err:?}"
+    );
+    let shield_sep = run(&build(
+        "",
+        "        above(va_f, t_sep),\n        shield(\"a\", by = \"vss\"),\n",
+    ));
+    let sep_errs = shield_sep.err().unwrap_or_default();
+    assert!(
+        !sep_errs.iter().any(|d| d.message.contains("`mix_a`")),
+        "expected mix_a to be shielded once above t_sep, got {sep_errs:?}"
+    );
+
+    // 5. `shield` must not credit shield candidates proven vertically disjoint
+    //    from the signal column: mixed M3 signal `mix` extends downward from
+    //    `t_mid` while grounded M3 shields `sh_l`/`sh_r` extend upward from
+    //    `t_mid`. Without `above`, both shields bind horizontally and pass;
+    //    with `above(sh_l, mix)` and `above(sh_r, mix)` on M3, neither is
+    //    bound against `mix` and `shield` must refuse both sides. Likewise a
+    //    grounded M4 column's via at `t_mid` spanning M3 must not be credited
+    //    when proven disjoint from `mix` by `above`.
+    let disjoint_shield = |extra_stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                sh_l := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                mix := column(\"a\", layer = \"m3\"),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+            ],
+            rows = [
+                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                r1 := row(\"M1\", sd = \"up\"),
+                t_mid := track(
+                    wire(\"vss\", sh_l, sh_r, to = \"left\"),
+                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rf),
+                right_end(rf),
+            ],
+            rows = [
+                rf := rail(\"vss\"),
+                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(vm_0, vm_f),
+        shield(\"a\", by = \"vss\"),
+{extra_stmts}    ],
+)
+"
+        )
+    };
+    run(&disjoint_shield("")).expect("bound shields at t_mid should shield mix");
+    let disjoint_err = run(&disjoint_shield(
+        "        above(sh_l, mix, layers = [\"m3\"]),\n        above(sh_r, mix, layers = [\"m3\"]),\n",
+    ))
+    .unwrap_err();
+    assert!(
+        disjoint_err
+            .iter()
+            .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("left"))
+            && disjoint_err
+                .iter()
+                .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("right")),
+        "shields proven vertically disjoint by `above` must not be credited, got {disjoint_err:?}"
+    );
+    let disjoint_via_shield = |extra_stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                sh_l := column(\"vss\", layer = \"m4\", to = \"top\", pin = True),
+                mix := column(\"a\", layer = \"m3\"),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+            ],
+            rows = [
+                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                r1 := row(\"M1\", sd = \"up\"),
+                t_mid := track(
+                    wire(\"vss\", v_shl := via(sh_l), sh_r, to = \"left\"),
+                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rf),
+                right_end(rf),
+            ],
+            rows = [
+                rf := rail(\"vss\"),
+                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(vm_0, vm_f),
+        shield(\"a\", by = \"vss\"),
+{extra_stmts}    ],
+)
+"
+        )
+    };
+    run(&disjoint_via_shield("").replace("v_shl := via(sh_l)", "sh_l"))
+        .expect("bound shield via spanning M3 at t_mid should shield mix");
+    let disjoint_via_err = run(&disjoint_via_shield(
+        "        above(v_shl, mix, layers = [\"m3\"]),\n",
+    ))
+    .unwrap_err();
+    assert!(
+        disjoint_via_err
+            .iter()
+            .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("left")),
+        "shield via proven vertically disjoint by `above` must not be credited, \
+         got {disjoint_via_err:?}"
+    );
+
+    // 6. A shield wire on the signal's layer (`layer = "m3"`) whose endpoint
+    //    column is proven vertically disjoint from `mix` must not bypass the
+    //    horizontal binding check.
+    let disjoint_wire_shield = |extra_stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                sh_l := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                mix := column(\"a\", layer = \"m3\"),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+            ],
+            rows = [
+                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                r1 := row(\"M1\", sd = \"up\"),
+                t_mid := track(
+                    wire(\"vss\", sh_l, to = \"left\", layer = \"m3\"),
+                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
+                    wire(\"vss\", sh_r, to = \"right\", layer = \"m3\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rf),
+                right_end(rf),
+            ],
+            rows = [
+                rf := rail(\"vss\"),
+                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(vm_0, vm_f),
+        shield(\"a\", by = \"vss\"),
+{extra_stmts}    ],
+)
+"
+        )
+    };
+    run(&disjoint_wire_shield("")).expect("bound M3 shield wires at t_mid should shield mix");
+    let disjoint_wire_err = run(&disjoint_wire_shield(
+        "        above(sh_l, mix, layers = [\"m3\"]),\n        above(sh_r, mix, layers = [\"m3\"]),\n",
+    ))
+    .unwrap_err();
+    assert!(
+        disjoint_wire_err
+            .iter()
+            .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("left"))
+            && disjoint_wire_err
+                .iter()
+                .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("right")),
+        "shield wires whose endpoint columns are proven vertically disjoint must not be credited, \
+         got {disjoint_wire_err:?}"
+    );
+
+    // 7. A foreign-only M3 signal (`sig`) next to a mixed M4 ground column
+    //    (`sh_l`) that lands on an own-frame M4 track and on both foreign M2
+    //    signal tracks has no M3 `Bound::Columns` edge (since foreign via pads
+    //    are not projected in `foreign_metal_extents`), so `shield` must not
+    //    credit `sh_l`'s unbound foreign M3 vias.
+    let unbound_foreign_via_shield = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                sh_l := column(\"vss\", layer = \"m4\", pin = True),
+                sig := column(\"a\", layer = \"m3\"),
+                sh_r := column(\"vss\", layer = \"m3\", pin = True),
+            ],
+            rows = [
+                t_own := track(wire(\"vss\", sh_l, to = \"left\", layer = \"m4\")),
+                r1 := row(\"M1\", sd = \"up\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rf),
+                right_end(rf),
+            ],
+            rows = [
+                rf := rail(\"vss\"),
+                t_f1 := track(
+                    wire(\"vss\", sh_l, to = \"left\"),
+                    wire(\"a\", sig, to = \"right\"),
+                    wire(\"vss\", sh_r, to = \"right\"),
+                ),
+                t_f2 := track(
+                    wire(\"vss\", sh_l, to = \"left\"),
+                    wire(\"a\", sig, to = \"right\"),
+                    wire(\"vss\", sh_r, to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        shield(\"a\", by = \"vss\"),
+    ],
+)
+";
+    let unbound_via_err = run(unbound_foreign_via_shield).unwrap_err();
+    assert!(
+        unbound_via_err
+            .iter()
+            .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("left"))
+            && !unbound_via_err
+                .iter()
+                .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("right")),
+        "unbound foreign M3 via of mixed M4 column must not receive shield credit while bound \
+         foreign-only M3 right shield passes, got {unbound_via_err:?}"
+    );
+}

@@ -5726,6 +5726,122 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
             .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
         "crossed cross-frame cell-pin runs must still be refused, got {err:?}"
     );
+
+    // Also verify non-flush (`layer = "m5"` over `m4` straps above `m3` cell
+    // pins) cross-frame cell pins: the front end defers via
+    // `cells_pin_only_overlap` and expansion preserves each run's own-frame
+    // `Def::Cells` endpoint.
+    let make_m5 = |a_net: &str, b_net: &str| {
+        make(a_net, b_net)
+            .replace(
+                &format!("a := column(\"{a_net}\"),"),
+                &format!("a := column(\"{a_net}\", layer = \"m5\"),"),
+            )
+            .replace(
+                &format!("b := column(\"{b_net}\"),"),
+                &format!("b := column(\"{b_net}\", layer = \"m5\"),"),
+            )
+            .replace("layer = \"m3\"", "layer = \"m4\"")
+    };
+    let ok_m5 = expanded(&make_m5("outp", "outn"))
+        .expect("non-flush cross-frame columns leaving top/bottom pins outward should expand");
+    assert!(
+        !ok_m5
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint non-flush cross-frame cell-pin runs must not emit left_of(a, b)"
+    );
+    let err_m5 = expanded(&make_m5("outn", "outp")).unwrap_err();
+    assert!(
+        err_m5
+            .iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+        "crossed non-flush cross-frame cell-pin runs must still be refused, got {err_m5:?}"
+    );
+
+    // Different-layer same-direction case: M5 mixed column `a` leaves `stage`'s
+    // bottom pin (`outn`) upward via an M4 strap to frame 0, while M4 local
+    // column `b` leaves `stage`'s top pin (`outp`) upward. Their only shared
+    // metal is M4 at `stage` (`va_cell`'s M4 via vs `b`'s upward M4 run), so
+    // `cells_pin_only_overlap` defers to expansion and `left_of(b, va_cell,
+    // layers = ["m4"])` is accepted when disjoint (`outn`/`outp`) and refused
+    // when crossed (`outp`/`outn`) or when `b` passes strictly through `stage`.
+    let make_mixed_diff_layer = |a_net: &str, b_net: &str, b_below: bool| {
+        let extra_row = if b_below {
+            format!("\n                t_dn := track(wire(\"{b_net}\", b, to = \"right\")),")
+        } else {
+            String::new()
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(plug),
+                right_end(plug),
+            ],
+            rows = [
+                t_f := track(wire(\"{a_net}\", va_up := via(a), to = \"left\", layer = \"m4\")),
+                plug := cells(\"X3\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"{a_net}\", layer = \"m5\"),
+                b := column(\"{b_net}\", layer = \"m4\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"{b_net}\", b, to = \"right\", layer = \"m4\")),
+                stage := cells(\"X7\", turned = {{\"X7\": 270}}),{extra_row}
+            ],
+            straps = [
+                strap(\"{a_net}\", [contacts(stage, \"{a_net}\"), va_cell := via(a)], layer = \"m4\"),
+                strap(\"{b_net}\", [contacts(stage, \"{b_net}\"), b], layer = \"m4\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [
+        above(va_up, va_cell),
+        left_of(b, va_cell, layers = [\"m4\"]),
+    ],
+)
+"
+        )
+    };
+    let ok_diff = expanded(&make_mixed_diff_layer("outn", "outp", false))
+        .expect("disjoint mixed M5-via vs local M4-run at cell pins should expand");
+    assert!(
+        !ok_diff
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint M4 via and upward M4 run must not emit bound left_of(a, b)"
+    );
+    let err_diff_crossed = expanded(&make_mixed_diff_layer("outp", "outn", false)).unwrap_err();
+    assert!(
+        err_diff_crossed
+            .iter()
+            .any(|m| m.contains("left_of(b, va_cell") && m.contains("left_of(a, b)")),
+        "crossed M4 via and upward M4 run must be refused in expansion, got {err_diff_crossed:?}"
+    );
+    let err_diff_through = expanded(&make_mixed_diff_layer("outn", "outp", true)).unwrap_err();
+    assert!(
+        err_diff_through
+            .iter()
+            .any(|m| m.contains("against the written order")),
+        "local M4 column passing strictly through stage must be refused by front end, \
+         got {err_diff_through:?}"
+    );
 }
 
 #[test]
@@ -7078,4 +7194,67 @@ fn a_mirror_y_makes_a_site_on_its_axis_its_own_image() {
     };
     assert_eq!(image.site, site.name);
     assert!(image.alternatives.iter().all(|m| m.alternative == m.image));
+}
+
+#[test]
+fn mixed_frame_column_run_emits_end_and_column_orders_for_foreign_leg() {
+    // A mixed column (`mix_a`, declared in frame 0 on m3, landing at top track
+    // `t_top` in frame 0 AND on `t_other` in frame 1) must emit both its
+    // `Bound::End` order against lower band `mid_vss` and its `Bound::Columns`
+    // order against lower own-frame column `local_bot` without hitting an
+    // internal facing failure.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+                mix_a := column(\"outp\", layer = \"m3\"),
+                local_bot := column(\"outn\", layer = \"m3\", to = \"bottom\"),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"outp\", contacts(pair, \"outp\"), va_0 := via(mix_a)),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+                t_bot := track(
+                    wire(\"outn\", local_bot, to = \"left\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_other := track(
+                    wire(\"outp\", va_f := via(mix_a), to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(va_0, va_f),
+    ],
+)
+";
+    let exp = expanded(text).unwrap_or_else(|errs| panic!("unexpected refusal: {errs:?}"));
+    let graph = exp.graph.as_option().expect("graph");
+    let has_order = |label: &str, layer: Option<&str>| {
+        graph.orders.iter().any(|o| {
+            o.label == label
+                && match layer {
+                    Some(l) => o.layers.iter().any(|x| x == l),
+                    None => true,
+                }
+        })
+    };
+    assert!(has_order("left_of(pair, mix_a)", None));
+    assert!(has_order("left_of(mid_vss, mix_a)", None));
+    assert!(has_order("left_of(mix_a, local_bot)", Some("m3")));
 }

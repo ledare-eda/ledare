@@ -10,7 +10,7 @@ layout(
                 v := column("vdd", layer = "m3", to = "top"),
             ],
             rows = [
-                t := track(wire("vdd", v, to = "right")),
+                t := track(wire("vdd", v_t := via(v), to = "right")),
                 top := rail("vss"),
                 pair := row("M1 | M2", sd = "up"),
             ],
@@ -28,9 +28,10 @@ layout(
     ],
     align = "top",
     straps = [
-        strap("vdd", v, right_top, layer = "m5"),
+        strap("vdd", v_strap := via(v), right_top, layer = "m5"),
     ],
     statements = [
+        above(v_strap, v_t),
         clear(top, pair),
     ],
 )

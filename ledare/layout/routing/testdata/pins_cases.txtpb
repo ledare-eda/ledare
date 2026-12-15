@@ -360,6 +360,16 @@ cases {
     }
     orders {
       order {
+        first: "v_g"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+        layers: "m2"
+      }
+      open: true
+    }
+    orders {
+      order {
         first: "v_b"
         second: "v_g"
         relation: BELOW
@@ -374,24 +384,6 @@ cases {
         second: "x_col/rz-t_x_driver"
         relation: LEFT_OF
         layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "bias_pin/t_bias_source-t_bias_load"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-        relation: LEFT_OF
-        layers: "m2"
       }
       open: true
     }
@@ -447,15 +439,6 @@ cases {
         second: "metal.source.out"
         relation: BELOW
         layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "vss_left/body-ground"
-        second: "b_src"
-        relation: LEFT_OF
-        layers: "m3"
       }
       open: true
     }
@@ -655,15 +638,6 @@ cases {
     }
     orders {
       order {
-        first: "vss_left/body-ground"
-        second: "x_col/rz-t_x_driver"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
@@ -787,7 +761,6 @@ cases {
         first: "v_g"
         second: "x_in"
         relation: BELOW
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -833,19 +806,8 @@ cases {
     orders {
       order {
         first: "v_g"
-        second: "b_src"
-        relation: BELOW
-        layers: "m3"
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
         second: "x_drv"
         relation: LEFT_OF
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -856,7 +818,6 @@ cases {
         first: "x_rz"
         second: "v_g"
         relation: BELOW
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -1146,8 +1107,11 @@ cases {
       other: "t_bias_source.bias/source.bias.gate.0.via"
       relation: LEFT_OF
     }
+    sides { via: "x_in" layer: "via2" other: "v_g" relation: RIGHT_OF }
     sides { via: "x_in" layer: "via2" other: "b_src" relation: LEFT_OF }
     sides { via: "v_g" layer: "m2" other: "x_rz" relation: LEFT_OF }
+    sides { via: "v_g" layer: "via2" other: "x_in" relation: LEFT_OF }
+    sides { via: "v_g" layer: "via2" other: "x_drv" relation: LEFT_OF }
     sides { via: "v_g" layer: "via2" other: "x_rz" relation: LEFT_OF }
     sides { via: "v_g" layer: "m3" other: "x_rz" relation: LEFT_OF }
     sides {
@@ -1164,6 +1128,7 @@ cases {
       other: "t_x_input.x/input.x.sd.3.via"
       relation: RIGHT_OF
     }
+    sides { via: "x_drv" layer: "via2" other: "v_g" relation: RIGHT_OF }
     sides { via: "x_drv" layer: "via2" other: "b_src" relation: LEFT_OF }
     sides { via: "w_g" layer: "m2" other: "x_rz" relation: RIGHT_OF }
     sides { via: "w_g" layer: "via2" other: "x_rz" relation: RIGHT_OF }
@@ -1410,6 +1375,15 @@ cases {
     }
     statements {
       ordered {
+        first: "v_g"
+        second: "b_src"
+        relation: LEFT_OF
+        layers: "m3"
+        layers: "m2"
+      }
+    }
+    statements {
+      ordered {
         first: "v_b"
         second: "v_g"
         relation: BELOW
@@ -1423,22 +1397,6 @@ cases {
         second: "x_col/rz-t_x_driver"
         relation: LEFT_OF
         layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "bias_pin/t_bias_source-t_bias_load"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-        relation: LEFT_OF
-        layers: "m2"
       }
     }
     statements {
@@ -1488,14 +1446,6 @@ cases {
         second: "metal.source.out"
         relation: BELOW
         layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "vss_left/body-ground"
-        second: "b_src"
-        relation: LEFT_OF
-        layers: "m3"
       }
     }
     statements {
@@ -1672,14 +1622,6 @@ cases {
     }
     statements {
       ordered {
-        first: "vss_left/body-ground"
-        second: "x_col/rz-t_x_driver"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
         first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
@@ -1790,7 +1732,6 @@ cases {
         first: "v_g"
         second: "x_in"
         relation: BELOW
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -1831,18 +1772,8 @@ cases {
     statements {
       ordered {
         first: "v_g"
-        second: "b_src"
-        relation: BELOW
-        layers: "m3"
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
         second: "x_drv"
         relation: LEFT_OF
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -1852,7 +1783,6 @@ cases {
         first: "x_rz"
         second: "v_g"
         relation: BELOW
-        layers: "via2"
         layers: "m2"
         layers: "m3"
       }
@@ -2119,10 +2049,19 @@ cases {
       }
     }
     statements {
+      sided { via: "x_in" other: "v_g" relation: RIGHT_OF layer: "via2" }
+    }
+    statements {
       sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "via2" }
     }
     statements {
       sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "m2" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_in" relation: LEFT_OF layer: "via2" }
+    }
+    statements {
+      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "via2" }
     }
     statements {
       sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "via2" }
@@ -2151,6 +2090,9 @@ cases {
         relation: RIGHT_OF
         layer: "m2"
       }
+    }
+    statements {
+      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "via2" }
     }
     statements {
       sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "via2" }

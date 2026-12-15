@@ -2213,11 +2213,12 @@ Left to right, the lowering keeps the written order between
   shares its own run metal layer, on that layer (skipping pairs already joined
   on it).
 
-A column declared in one frame whose landings are all in other frames has no
-heights of its own in its frame, so its own layer spans the whole frame against
+A column declared in one frame that has landings in another frame (whether all
+of its landings lie in other frames or it spans both its own frame and another)
+has heights outside its frame's lines, so its own layer spans its frame against
 its frame's bands and other columns wherever authored vertical relations
-(`above` and horizontal run membership) do not separate them — except two such
-columns whose landings all lie in one other frame, which compare by their
+(`above` and horizontal run membership) do not separate them — except two
+columns whose landings all lie in one shared other frame, which compare by their
 heights and landings in that frame.
 
 Between anything else the order says only how a view draws them. Against
