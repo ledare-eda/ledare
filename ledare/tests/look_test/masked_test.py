@@ -60,6 +60,30 @@ def figures(query: str) -> Figures:
     return held
 
 
+def sessions() -> list[tuple[str, list[str]]]:
+    """Each session of the look's pool's first round, as the plan's listing
+    gives it after its digest, and the ids of every call whose simulations
+    it holds, as the round planned them."""
+    with open(located(PLAN), encoding="utf-8") as listing:
+        lines = listing.read().splitlines()
+    found = []
+    for line in lines:
+        if not line.startswith("  session "):
+            continue
+        session = line.split(" ", 4)[4]
+        listed = session.split(", of call", 1)[1].split(": ", 1)[0]
+        found.append(
+            (
+                session,
+                [
+                    call.strip().removeprefix("s ").strip()
+                    for call in listed.split(", ")
+                ],
+            )
+        )
+    return found
+
+
 class MaskedTest(unittest.TestCase):
     def test_the_one_seed_baseline_has_one_call_at_each_condition(self) -> None:
         self.assertEqual(
@@ -69,6 +93,16 @@ class MaskedTest(unittest.TestCase):
                 ("matched/1/delays/0", 1, 1, "measured"),
             ],
         )
+        # And the pool plans no more of it than it exports: the tables
+        # choose their rows apart from the planner, so a call planned for a
+        # seed that `seeds` leaves out shows in the round's sessions alone.
+        planned = sorted(
+            call
+            for _, held in sessions()
+            for call in held
+            if call.startswith("matched/")
+        )
+        self.assertEqual(planned, ["matched/0/delays/0", "matched/1/delays/0"])
 
     def test_the_every_seed_baseline_is_alike_at_every_seed(self) -> None:
         each = figures("matched_each")
@@ -94,24 +128,15 @@ class MaskedTest(unittest.TestCase):
         self.assertNotEqual(figures("r1"), figures("r2"))
 
     def test_the_full_querys_sessions_are_the_checks(self) -> None:
-        with open(located(PLAN), encoding="utf-8") as listing:
-            lines = listing.read().splitlines()
-        sessions = [
-            line.split(" ", 4)[4] for line in lines if line.startswith("  session ")
-        ]
+        listed = sessions()
         by_query: dict[str, set[str]] = defaultdict(set)
-        for session in sessions:
-            listed = session.split(", of call", 1)[1].split(": ", 1)[0]
-            queries = {
-                call.strip().removeprefix("s ").split("/")[0]
-                for call in listed.split(", ")
-            }
-            for query in queries:
-                by_query[query].add(session)
+        for session, held in listed:
+            for call in held:
+                by_query[call.split("/")[0]].add(session)
         # The full query's two sessions, one at each temperature, of its 8
         # samples each, are the check's, and hold no other query's call.
         full = sorted(by_query["full"])
-        self.assertEqual(len(full), 2, sessions)
+        self.assertEqual(len(full), 2, listed)
         for session in full:
             self.assertTrue(
                 session.endswith(": in the block's check's first round too"), session

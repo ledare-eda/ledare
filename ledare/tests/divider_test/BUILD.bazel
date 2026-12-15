@@ -27,8 +27,8 @@ ledare_verification(
 # test is a transient's Monte Carlo population of 8 at two temperatures, a
 # session of gf180mcuD's chunk of seeds at each, which merge nothing, so that
 # a look's query in which every device varies plans the check's sessions.
-# Its check simulates two transients of 400 steps of a few nodes, a second or
-# so. A look of another package's names it, which its target's visibility
+# Its check simulates two sessions, one at each temperature, each of eight
+# transients of 400 steps of a few nodes, a second or so. A look of another package's names it, which its target's visibility
 # grants; its pools take the package's default, which keeps them private.
 ledare_block(
     name = "divider",

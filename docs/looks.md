@@ -230,8 +230,11 @@ samples that are planned
 ([A query of the look's own](#a-query-of-the-looks-own)). A sample's session is
 its PDK's chunk of seeds whichever seeds are kept, so `seeds = [1]` of a matched
 baseline, `only = []`, plans one call at each condition but runs the chunk that
-holds seed 1. Where the bench reads nothing of the sample's number, every seed
-of a baseline gives the same figures.
+holds seed 1. One baseline at `seeds = [1]` serves every seed only where no
+parameter of the call reads the sample's number, `condition().sample`: neither
+the bench's fixture's and measurement's parameters nor those that the look gives
+itself, with `altered(...)` or an instance written whole. Where one does, each
+seed's baseline differs, so keep every seed.
 
 ### Names
 
