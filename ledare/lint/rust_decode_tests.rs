@@ -464,17 +464,17 @@ fn a_module_in_a_non_root_file_is_in_its_directory() {
     assert_eq!(found, Ok(vec![("ledare/x/a/b.rs".to_string(), 1)]));
 }
 
+/// A generated source, which rust_decode.bzl passes by its short path, as
+/// rustc finds it beside the crate's others, resolves its module and isn't
+/// read.
 #[test]
 fn a_generated_module_is_not_read() {
     let mut sources = BTreeMap::new();
     sources.insert(PathBuf::from("ledare/x/lib.rs"), Source::Read);
-    sources.insert(
-        PathBuf::from("bazel-out/bin/ledare/x/gen.rs"),
-        Source::Generated,
-    );
+    sources.insert(PathBuf::from("ledare/x/generated.rs"), Source::Generated);
     let found = crate_refusals(Path::new("ledare/x/lib.rs"), &sources, |path| {
         assert_eq!(path, Path::new("ledare/x/lib.rs"));
-        Ok("#[path = \"../../bazel-out/bin/ledare/x/gen.rs\"]\nmod gen;".to_string())
+        Ok("mod generated;".to_string())
     });
     assert_eq!(found, Ok(vec![]));
 }
