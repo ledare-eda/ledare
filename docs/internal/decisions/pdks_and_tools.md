@@ -3739,14 +3739,20 @@ that may not depend on `//ledare`, which bounds its own descriptor sets; the
 crate `quantity`, which depends on no other package of Ledare's (specs.md,
 "Quantities' units are one library in Rust, ...") and reads only its registry,
 embedded and of a fixed size, with buffa's defaults; and the prost users, the
-solver kernel and the merge tool. *Rejected:* a raised finite limit, such as 1
-GiB, which moves the failure to a larger layout after an equally long build; a
-check of a message's size up front, which refuses a layout that the build can
-read; options written at each reader, where one that was missed fails alone; and
-classing each input as the build's or from outside it, which a first version
-did, with buffa's defaults kept on a PDK's descriptor: it capped round trips of
-Python's objects that were uncapped before, and files that were uncapped before,
-and each new reader needed a judgment of which it was.
+solver kernel and the merge tool. The lint configuration enforces the rule: the
+`rust_decode` aspect (ledare/lint/rust_decode.bzl) refuses, in the sources of
+each Rust library and binary that isn't `testonly`, a message type's own
+`decode_from_slice`, `DecodeOptions::new()`, and a `DescriptorPool` or
+`DynamicMessage` decoded without options, and it reads neither a file of tests
+nor an item after `#[cfg(test)]`; a first pass of the rule missed readers that
+no review saw until a block failed on them. *Rejected:* a raised finite limit,
+such as 1 GiB, which moves the failure to a larger layout after an equally long
+build; a check of a message's size up front, which refuses a layout that the
+build can read; options written at each reader, where one that was missed fails
+alone; and classing each input as the build's or from outside it, which a first
+version did, with buffa's defaults kept on a PDK's descriptor: it capped round
+trips of Python's objects that were uncapped before, and files that were
+uncapped before, and each new reader needed a judgment of which it was.
 
 **Ledare's Rust reaches Python through PyO3 extensions, which rules_rust_pyo3
 builds optimized for the hermetic Python, with the stubs that its stubgen writes

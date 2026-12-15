@@ -189,6 +189,31 @@ py_test(
     ],
 )
 
+# Ledare's Rust decodes every protobuf input through
+# `//ledare:build_decode_rust`: the check that the `rust_decode` aspect
+# (rust_decode.bzl) runs on each Rust target's sources in the lint
+# configuration (decisions/pdks_and_tools.md, "Ledare's Rust decodes every
+# protobuf input ...").
+py_library(
+    name = "rust_decode",
+    srcs = ["rust_decode.py"],
+)
+
+py_binary(
+    name = "rust_decode_tool",
+    main_module = "ledare.lint.rust_decode",
+    python_version = PYTHON_VERSION,
+    deps = [":rust_decode"],
+)
+
+py_test(
+    name = "rust_decode_test",
+    size = "small",
+    srcs = ["rust_decode_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":rust_decode"],
+)
+
 # Every .proto file of the source tree, a `manual` target's, one that no
 # target builds and one that git doesn't track in the directories that it
 # scans too, checked as the aspect checks a proto_library's, so
