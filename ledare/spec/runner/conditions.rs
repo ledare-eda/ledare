@@ -19,7 +19,7 @@ use pdk_rust_proto::ledare::voltage_figure::Figure;
 use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::voltages::Answer;
 use quantity_rust_proto::ledare::Quantity;
-use spec_format::model::{Axis, ConditionOverride, axis};
+use spec_format::model::{Axis, ConditionOverride, MonteCarlo, axis, monte_carlo};
 use spec_format::{Expanded, Factor};
 
 use crate::compile;
@@ -55,7 +55,8 @@ pub struct Gradient {
 
 /// A condition, every field of conditions.py's `Condition` but its PDK and
 /// its estimates, which every condition of a check carries alike
-/// (`BlockUnderTest.estimated`).
+/// (`BlockUnderTest.estimated`), and of a look's Monte Carlo sample which
+/// devices draw mismatch, which conditions.py's has no field of.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
     pub corner: String,
@@ -73,6 +74,75 @@ pub struct Condition {
     /// unit.
     pub values: Vec<(String, f64, String)>,
     pub gradient: Option<Gradient>,
+    /// Of a Monte Carlo sample of a look's population that says which
+    /// devices draw, its mask; none of every other condition, a check's
+    /// samples among them, so that their requests are as they were.
+    pub mask: Option<Mask>,
+}
+
+/// Which devices of a Monte Carlo sample draw mismatch, by their paths from
+/// the testbench (`compile::MismatchMask`; proposals/mismatch_budget.md):
+/// those at or under `Only`'s paths, every device but those at or under
+/// `Without`'s, or none, each list sorted, as the look's reader reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mask {
+    Only(Vec<String>),
+    Without(Vec<String>),
+    None,
+}
+
+impl Mask {
+    /// The mask of `population`, a look's `monte_carlo(...)`: `only = []`
+    /// none; none where it states neither `only` nor `without`.
+    pub fn of(population: &MonteCarlo) -> Option<Mask> {
+        let paths = |found: &spec_format::model::References| {
+            let mut paths: Vec<String> = found.names.iter().map(|n| n.name.clone()).collect();
+            paths.sort();
+            paths
+        };
+        match &population.mask {
+            Some(monte_carlo::Mask::Only(found)) if found.names.is_empty() => Some(Mask::None),
+            Some(monte_carlo::Mask::Only(found)) => Some(Mask::Only(paths(found))),
+            Some(monte_carlo::Mask::Without(found)) => Some(Mask::Without(paths(found))),
+            None => None,
+        }
+    }
+
+    /// `message` as it crosses (`proto`), its kind's paths as given.
+    ///
+    /// # Errors
+    ///
+    /// A mask of no kind, or of `none` false.
+    pub fn from_proto(message: &compile::MismatchMask) -> Result<Mask, String> {
+        match &message.kind {
+            Some(compile::mismatch_mask::Kind::Only(list)) => Ok(Mask::Only(list.paths.clone())),
+            Some(compile::mismatch_mask::Kind::Without(list)) => {
+                Ok(Mask::Without(list.paths.clone()))
+            }
+            Some(compile::mismatch_mask::Kind::None(true)) => Ok(Mask::None),
+            Some(compile::mismatch_mask::Kind::None(false)) | None => Err(
+                "the condition's mismatch mask states none of only, without and none".to_string(),
+            ),
+        }
+    }
+
+    /// As the compiler reads it (`compile::MismatchMask`).
+    pub fn proto(&self) -> compile::MismatchMask {
+        let list = |paths: &[String]| {
+            Box::new(compile::PathList {
+                paths: paths.to_vec(),
+                ..Default::default()
+            })
+        };
+        compile::MismatchMask {
+            kind: Some(match self {
+                Mask::Only(paths) => compile::mismatch_mask::Kind::Only(list(paths)),
+                Mask::Without(paths) => compile::mismatch_mask::Kind::Without(list(paths)),
+                Mask::None => compile::mismatch_mask::Kind::None(true),
+            }),
+            ..Default::default()
+        }
+    }
 }
 
 impl Default for Condition {
@@ -88,6 +158,7 @@ impl Default for Condition {
             process: false,
             values: Vec::new(),
             gradient: None,
+            mask: None,
         }
     }
 }
@@ -442,13 +513,16 @@ fn names_or(names: &[spec_format::model::Reference], all: &[&str]) -> Vec<String
 }
 
 /// The Monte Carlo samples of `condition`, 1 to `samples`, each dealing
-/// mismatch and no process variation, as `spec.MonteCarlo` declares them.
-pub fn monte_carlo(condition: &Condition, samples: u32) -> Vec<Condition> {
+/// mismatch and no process variation, as `spec.MonteCarlo` declares them,
+/// to the devices that `mask` selects, a look's population's, or to every
+/// device where it has none, as a check's.
+pub fn monte_carlo(condition: &Condition, samples: u32, mask: Option<&Mask>) -> Vec<Condition> {
     (1..=samples)
         .map(|sample| Condition {
             sample,
             mismatch: true,
             process: false,
+            mask: mask.cloned(),
             ..condition.clone()
         })
         .collect()
@@ -579,6 +653,7 @@ impl Condition {
             mismatch: self.mismatch,
             process: self.process,
             swept: self.compile_swept(),
+            mismatch_mask: self.mask.as_ref().map(Mask::proto).into(),
             ..Default::default()
         };
         if let Some(gradient) = &self.gradient {

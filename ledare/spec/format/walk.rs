@@ -13,7 +13,7 @@ use buffa::{MessageField, ProtoBox};
 use crate::model::{
     Argument, Axis, AxisNames, Bench, ConditionOverride, Conditions, Expression, FixtureUse,
     Formula, Instance, Look, Place, Reason, Reference, Spec, argument, axis, element, expectation,
-    formula, label, measure, query, simulated, source, wire_step,
+    formula, label, measure, monte_carlo, query, simulated, source, wire_step,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -310,6 +310,18 @@ impl Walk<'_> {
                         }
                         if let Some(samples) = measure.monte_carlo.as_option_mut() {
                             unplace(&mut samples.place);
+                            match &mut samples.mask {
+                                Some(
+                                    monte_carlo::Mask::Only(found)
+                                    | monte_carlo::Mask::Without(found),
+                                ) => {
+                                    unplace(&mut found.place);
+                                    for path in &mut found.names {
+                                        unplace(&mut path.place);
+                                    }
+                                }
+                                None => {}
+                            }
                         }
                     }
                 }

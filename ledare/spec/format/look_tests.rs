@@ -8,7 +8,7 @@
 //! words and its place, `file:line:column: message`.
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{query, simulated};
+use crate::model::{References, measure, monte_carlo, query, simulated};
 use crate::tests::{BENCH, SPEC, replaced, schema};
 use crate::{
     Inside, Sources, check_look_with, format, print_look, read_bench, read_look, read_spec,
@@ -684,6 +684,295 @@ fn two_columns_of_one_name_are_refused() {
         .map(|found| found.message.clone())
         .collect();
     assert_eq!(refusals, ["columns has v(\"out\") twice"]);
+}
+
+/// A query's population of `offset` whose keywords after `samples` are
+/// `mask`, as `of_one` writes it.
+fn masked(mask: &str) -> String {
+    of_one(&format!(
+        "query(simulate = [offsets := monte_carlo(bench().offset, samples = 30{mask})])"
+    ))
+}
+
+/// The column, from 1, at which `found` first stands in `text`'s third line,
+/// where `of_one` writes its query.
+fn column(text: &str, found: &str) -> usize {
+    let line = text.lines().nth(2).expect("a third line");
+    line.find(found)
+        .unwrap_or_else(|| panic!("{found:?} in {line:?}"))
+        + 1
+}
+
+#[test]
+fn a_populations_mask_reads_sorted_and_prints_after_samples() {
+    // Each of only, only = [] and without, its paths read sorted, and each
+    // checks.
+    let look = r#"look(
+    queries = {
+        "full": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+        ),
+        "matched": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30, only = [])],
+            seeds = [1],
+        ),
+        "pair": query(
+            simulate = [
+                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M2", "DUT/M1"]),
+            ],
+        ),
+        "rest": query(
+            simulate = [
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    without = ["XDRIVER", "DUT/X1/M3", "DUT/M1"],
+                ),
+            ],
+        ),
+    },
+)
+"#;
+    let read = read_look(look).expect("the look reads");
+    let masks: Vec<Option<(&str, Vec<&str>)>> = read
+        .queries
+        .iter()
+        .map(|asked| {
+            let Some(query::Source::Simulate(planned)) = &asked.source else {
+                panic!("{} simulates", asked.name);
+            };
+            match &planned.measures[0].monte_carlo.mask {
+                Some(monte_carlo::Mask::Only(found)) => Some((
+                    "only",
+                    found.names.iter().map(|n| n.name.as_str()).collect(),
+                )),
+                Some(monte_carlo::Mask::Without(found)) => Some((
+                    "without",
+                    found.names.iter().map(|n| n.name.as_str()).collect(),
+                )),
+                None => None,
+            }
+        })
+        .collect();
+    assert_eq!(
+        masks,
+        [
+            None,
+            Some(("only", vec![])),
+            Some(("only", vec!["DUT/M1", "DUT/M2"])),
+            Some(("without", vec!["DUT/M1", "DUT/X1/M3", "XDRIVER"])),
+        ]
+    );
+    // The printer writes each after samples, its paths sorted, which the
+    // formatter gives of the text as written.
+    let canonical = print_look(&read);
+    assert!(
+        canonical.contains(
+            "offsets := monte_carlo(bench().offset, samples = 30, only = [\"DUT/M1\", \"DUT/M2\"]),"
+        ),
+        "{canonical}"
+    );
+    assert!(
+        canonical.contains("without = [\"DUT/M1\", \"DUT/X1/M3\", \"XDRIVER\"],"),
+        "{canonical}"
+    );
+    assert!(
+        canonical.contains("samples = 30, only = [])],"),
+        "{canonical}"
+    );
+    assert_eq!(format(look, File::Look), Ok(canonical.clone()));
+    assert_eq!(
+        print_look(&read_look(&canonical).expect("it reads back")),
+        canonical
+    );
+    let (found, _) = checked(look, PLANS);
+    assert_eq!(found, Vec::<String>::new());
+    // A model's paths out of order print sorted, as the reader reads them.
+    let mut model = read.clone();
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[2].source else {
+        panic!("pair simulates");
+    };
+    let Some(monte_carlo::Mask::Only(found)) = &mut planned.measures[0]
+        .monte_carlo
+        .as_option_mut()
+        .expect("a population")
+        .mask
+    else {
+        panic!("pair's is only");
+    };
+    found.names.reverse();
+    assert_eq!(print_look(&model), canonical);
+}
+
+#[test]
+fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
+    let both = masked(", only = [\"DUT/M1\"], without = [\"DUT/M2\"]");
+    let none = masked(", without = []");
+    let list = masked(", only = \"DUT/M1\"");
+    let word = masked(", only = [DUT]");
+    let twice = masked(", only = [\"DUT/M1\", \"DUT/M2\", \"DUT/M1\"]");
+    let under = masked(", without = [\"DUT/X1/M3\", \"DUT/X1\"]");
+    let inside = masked(", only = [\"DUT/X1\", \"DUT/X1/M3\"]");
+    let pin = masked(", only = [\"DUT/M1.d\"]");
+    let group = masked(", without = [\"DUT/M1+M2\"]");
+    let net = masked(", only = [\"DUT/d[3]\"]");
+    let formless = masked(", only = [\"DUT/\"]");
+    let instance = masked(", only = [\"D-T/M1\"]");
+    let cases = [
+        (
+            &both,
+            column(&both, "without"),
+            "monte_carlo states only or without, not both: only lists the devices that draw mismatch, and without those that don't".to_string(),
+        ),
+        (
+            &none,
+            column(&none, "[])"),
+            "without = [] leaves out no device, as leaving it out does: leave it out, or write only = [] for samples in which no device draws".to_string(),
+        ),
+        (
+            &list,
+            column(&list, "\"DUT/M1\""),
+            "only lists the paths of the devices that draw mismatch, as only = [\"DUT/MFN\", \"DUT/MFP\"], or none, only = []".to_string(),
+        ),
+        (
+            &word,
+            column(&word, "DUT]"),
+            "a path of only is a string, as \"...\"".to_string(),
+        ),
+        (
+            &twice,
+            column(&twice, "\"DUT/M1\"])") ,
+            "only has 'DUT/M1' twice".to_string(),
+        ),
+        (
+            &under,
+            column(&under, "\"DUT/X1\""),
+            "without lists 'DUT/X1' and 'DUT/X1/M3', which is under it: 'DUT/X1' takes every device under it".to_string(),
+        ),
+        (
+            &inside,
+            column(&inside, "\"DUT/X1/M3\""),
+            "only lists 'DUT/X1' and 'DUT/X1/M3', which is under it: 'DUT/X1' takes every device under it".to_string(),
+        ),
+        (
+            &pin,
+            column(&pin, "\"DUT/M1.d\""),
+            format!("'DUT/M1.d' is a pin's form, M1.d, which names a terminal, not a device or an instance: {}", crate::read::MASK_PATH),
+        ),
+        (
+            &group,
+            column(&group, "\"DUT/M1+M2\""),
+            format!("'DUT/M1+M2' is a group's form, M1+M2, whose members only and without list as paths of their own: {}", crate::read::MASK_PATH),
+        ),
+        (
+            &net,
+            column(&net, "\"DUT/d[3]\""),
+            format!("'DUT/d[3]' ends in a net's name, d[3], which is no device's or instance's: {}", crate::read::MASK_PATH),
+        ),
+        (
+            &formless,
+            column(&formless, "\"DUT/\""),
+            format!("a path of only or without 'DUT/' is of no form: it names nothing after its last /; {}", circuit_references::FORMS),
+        ),
+        (
+            &instance,
+            column(&instance, "\"D-T/M1\""),
+            format!("a path of only or without 'D-T/M1' is of no form: 'D-T' is no instance's name; {}", circuit_references::FORMS),
+        ),
+    ];
+    for (text, at, refusal) in cases {
+        assert_eq!(
+            read_refusals(text),
+            [format!("look:3:{at}: {refusal}")],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_models_mask_is_held_as_the_reader_holds_one() {
+    let mut model =
+        read_look(&masked(", without = [\"DUT/M1\", \"DUT/X1\"]")).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+        panic!("q simulates");
+    };
+    let Some(monte_carlo::Mask::Without(found)) = &mut planned.measures[0]
+        .monte_carlo
+        .as_option_mut()
+        .expect("a population")
+        .mask
+    else {
+        panic!("its mask is without");
+    };
+    found.names[1].name = "DUT/M1/M3".to_string();
+    let refusals: Vec<String> = crate::structure::look(&model)
+        .iter()
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(
+        refusals,
+        [
+            "without lists 'DUT/M1' and 'DUT/M1/M3', which is under it: 'DUT/M1' takes every device under it"
+        ]
+    );
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+        panic!("q simulates");
+    };
+    let Some(monte_carlo::Mask::Without(found)) = &mut planned.measures[0]
+        .monte_carlo
+        .as_option_mut()
+        .expect("a population")
+        .mask
+    else {
+        panic!("its mask is without");
+    };
+    found.names.clear();
+    let refusals: Vec<String> = crate::structure::look(&model)
+        .iter()
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(refusals, [crate::read::WITHOUT_NONE]);
+}
+
+#[test]
+fn a_spec_refuses_a_populations_mask_in_words_that_point_to_a_look() {
+    for word in ["only", "without"] {
+        let spec = replaced(
+            SPEC,
+            "monte_carlo(bench().offset, samples = 30)",
+            &format!("monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"),
+        );
+        let errors = read_spec(&spec).expect_err("a spec refuses it");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].message,
+            format!(
+                "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"
+            )
+        );
+        // A model's, which no file could write, as its structure holds it.
+        let mut model = read_spec(SPEC).expect("the spec reads");
+        let population = model
+            .tests
+            .iter_mut()
+            .flat_map(|test| test.measures.iter_mut())
+            .find_map(|found| match &mut found.population {
+                Some(measure::Population::MonteCarlo(population)) => Some(population),
+                _ => None,
+            })
+            .expect("a population");
+        let paths = Box::new(References::default());
+        population.mask = Some(if word == "only" {
+            monte_carlo::Mask::Only(paths)
+        } else {
+            monte_carlo::Mask::Without(paths)
+        });
+        let refusals: Vec<String> = crate::structure::spec(&model)
+            .iter()
+            .map(|found| found.message.clone())
+            .collect();
+        assert_eq!(refusals, [crate::names::masked_in_a_spec(word)]);
+    }
 }
 
 /// A spec's test whose `expect` reads `value`, and a bench's element whose

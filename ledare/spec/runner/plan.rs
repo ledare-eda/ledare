@@ -30,7 +30,7 @@ use spec_report_rust_proto::ledare::spec_report::Netlist;
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{
-    Condition, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
+    Condition, Mask, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
 };
 use crate::groups;
 use crate::hooks::fixture_of;
@@ -572,9 +572,11 @@ impl Planner<'_> {
             return;
         };
         let population = match &found.population {
-            Some(measure::Population::MonteCarlo(population)) => {
-                monte_carlo(condition, mc_samples.unwrap_or(population.samples))
-            }
+            Some(measure::Population::MonteCarlo(population)) => monte_carlo(
+                condition,
+                mc_samples.unwrap_or(population.samples),
+                Mask::of(population).as_ref(),
+            ),
             Some(measure::Population::Gradients(_)) => gradients(condition),
             None => vec![condition.clone()],
         };

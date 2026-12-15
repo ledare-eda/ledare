@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+stepped = fixture(
+    ground = "b",
+    elements = {
+        "DUT": dut(at = (6, 10)),
+        "VA": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                q("1 V"),
+                delay = q("1e-9 s"),
+                rise = q("1e-10 s"),
+                fall = q("1e-10 s"),
+                width = q("2e-8 s"),
+                period = q("1 s"),
+            ),
+            at = (14, 13),
+            doc = "A step of 1 V into a from 1 ns, which falls back at 21 ns.",
+        ),
+        "CM": capacitor(q("1 pF"), at = (24, 18)),
+    },
+    wires = [
+        wire("a", ["DUT.a", "VA.p"]),
+    ],
+    labels = [
+        label("m", at = "DUT.m"),
+        label("m", at = "CM.a"),
+        label("b", at = "DUT.b"),
+        label("b", at = "VA.n"),
+        label("b", at = "CM.b"),
+    ],
+    doc = """
+        The divider stepped from a, its middle m loaded by 1 pF: m settles towards half the step,
+        through R1 and R2 in parallel, so that its delay to a quarter of the step moves with each
+        resistor's value.
+    """,
+)
+
+bench(
+    measurements = {
+        "delay": propagation_delay(
+            stepped,
+            input = "a",
+            output = "m",
+            level = q("0.25 V"),
+            step = q("1e-10 s"),
+            stop = q("4e-8 s"),
+            max_step = q("1e-10 s"),
+            doc = "From a's edges to m's, each timed at 0.25 V: one transient.",
+        ),
+    },
+)

@@ -29,7 +29,7 @@ use crate::model::{
     argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
 };
 use crate::model::{
-    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, query, simulated,
+    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
 };
 use crate::print::{float, quote};
 use crate::{
@@ -2187,6 +2187,45 @@ impl Maker {
         }
     }
 
+    /// Now and then a population's `only`, of none or some paths, or its
+    /// `without`, of some, each of a device's or an instance's form, in
+    /// order and none under another, as the reader reads them.
+    fn mask(&mut self) -> Option<monte_carlo::Mask> {
+        if self.chance(20) {
+            return None;
+        }
+        let only = self.chance(50);
+        let mut paths: Vec<Reference> = Vec::new();
+        for path in ["DUT/M1", "DUT/X1/M3", "DUT/XC", "XDRIVER/M2"] {
+            if self.chance(50) {
+                paths.push(Reference {
+                    name: path.to_string(),
+                    place: self.place(),
+                    ..Default::default()
+                });
+            }
+        }
+        let paths = if paths.is_empty() && !only {
+            vec![Reference {
+                name: "DUT/M1".to_string(),
+                place: self.place(),
+                ..Default::default()
+            }]
+        } else {
+            paths
+        };
+        let found = Box::new(References {
+            names: paths,
+            place: self.place(),
+            ..Default::default()
+        });
+        Some(if only {
+            monte_carlo::Mask::Only(found)
+        } else {
+            monte_carlo::Mask::Without(found)
+        })
+    }
+
     fn simulated(&mut self, labels: &mut Vec<String>) -> Simulated {
         let kind = self.below(3);
         let name = if (kind > 0 && !self.chance(2)) || self.chance(20) {
@@ -2238,6 +2277,7 @@ impl Maker {
                     2 + self.below(60) as u32
                 },
                 place: self.place(),
+                mask: self.mask(),
                 ..Default::default()
             }
             .into()
@@ -2960,8 +3000,8 @@ fn models_made_at_random_print_and_read_back() {
         "{with_points} specs taken with a points axis"
     );
     // Looks are taken and formatted, and some refused, as of a query of no
-    // source or of a keyword that its source doesn't take: 57 of 200 looks
-    // and 130 of 400 texts at this seed.
+    // source or of a keyword that its source doesn't take: 56 of 200 looks
+    // and 134 of 400 texts at this seed.
     assert!(
         (MODELS / 5..MODELS).contains(&looks_taken)
             && (2 * MODELS / 5..2 * MODELS).contains(&looks_formatted),

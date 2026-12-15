@@ -466,6 +466,15 @@ pub const DERIVED_EXAMPLE: &str = "kick := greatest(abs(cycles.cycles[1:].kickba
 /// its elements' values read, and stating its dimension.
 pub const PARAMETER_EXAMPLE: &str = "common_mode := parameter(\"V\")";
 
+/// A spec's `only` or `without`, `word`, on its `monte_carlo(...)`, in
+/// words that point to a look's (proposals/mismatch_budget.md, "Why a
+/// look").
+pub fn masked_in_a_spec(word: &str) -> String {
+    format!(
+        "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"
+    )
+}
+
 /// What a second key of one name in `what` is.
 pub fn twice(what: &str, name: &str) -> String {
     format!("{what} has {name} twice")

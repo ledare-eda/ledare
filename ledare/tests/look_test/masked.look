@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+warm = temperatures(27, 85)
+
+look(
+    queries = {
+        "full": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8)],
+            conditions = warm,
+            doc = """
+                The divider's delay at each of the check's samples and conditions, every device
+                varying: the check's sessions.
+            """,
+        ),
+        "matched": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = [])],
+            conditions = warm,
+            seeds = [1],
+            doc = "The matched baseline, one sample at each condition, as no device varies.",
+        ),
+        "matched_each": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = [])],
+            conditions = warm,
+            doc = """
+                The matched baseline at every seed, alike at each, as the bench reads no sample.
+            """,
+        ),
+        "r1": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = ["DUT/R1"])],
+            conditions = warm,
+            doc = "R1 alone varying.",
+        ),
+        "r2": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = ["DUT/R2"])],
+            conditions = warm,
+            doc = "R2 alone varying.",
+        ),
+        "without_r1": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, without = ["DUT/R1"])],
+            conditions = warm,
+            doc = "Every device but R1 varying, which is R2 alone.",
+        ),
+        "without_r2": query(
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, without = ["DUT/R2"])],
+            conditions = warm,
+            doc = "Every device but R2 varying, which is R1 alone.",
+        ),
+    },
+)

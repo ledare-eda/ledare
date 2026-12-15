@@ -22,6 +22,7 @@ use crate::round::{Round, held, listing, sessions};
 use crate::terms::{Axis, Window};
 use crate::tests::{messages, pdk};
 use crate::{Lowered, Pool};
+use spec_fixtures::conditions::Mask;
 
 const SPEC: &str = r#"spec(
     no_dc_state = "a fixture",
@@ -598,6 +599,64 @@ fn a_query_that_simulates_has_each_call_of_its_conditions_as_its_pool_names_it()
         assert!(lowered.spec.tests.is_empty());
         assert_eq!(messages(refused), [why]);
     }
+}
+
+#[test]
+fn a_masked_populations_calls_are_simulated_with_its_mask() {
+    // Each sample of a population that says which devices draw mismatch is
+    // simulated with its mask, as the planner gives it, `only = []` as no
+    // device's; its condition as written has none, and a population that
+    // says nothing none either; and the plan's listing says it.
+    let look = simulating(
+        "simulate = [full := monte_carlo(bench().current, samples = 2), pair := monte_carlo(bench().current, samples = 2, only = [\"DUT/M2\", \"DUT/M1\"]), matched := monte_carlo(bench().current, samples = 2, only = []), rest := monte_carlo(bench().current, samples = 2, without = [\"DUT/X1\"])], seeds = [2]",
+    );
+    let (found, faults) = chosen_with(&look, false, |chosen| {
+        chosen[0]
+            .calls
+            .iter()
+            .map(|call| {
+                assert_eq!(call.written.mask, None, "{}", call.id);
+                (call.id.clone(), call.simulated.mask.clone())
+            })
+            .collect::<Vec<_>>()
+    });
+    assert!(faults.is_empty(), "{faults:?}");
+    let paths = |paths: &[&str]| paths.iter().map(|path| path.to_string()).collect();
+    assert_eq!(
+        found,
+        [
+            ("own/0/full/1".to_string(), None),
+            (
+                "own/0/pair/1".to_string(),
+                Some(Mask::Only(paths(&["DUT/M1", "DUT/M2"])))
+            ),
+            ("own/0/matched/1".to_string(), Some(Mask::None)),
+            (
+                "own/0/rest/1".to_string(),
+                Some(Mask::Without(paths(&["DUT/X1"])))
+            ),
+        ]
+    );
+    let (listed, _) = chosen_with(&look, false, |chosen| {
+        listing(
+            chosen,
+            &Round::of(&StageSimulations::default()),
+            "schematic",
+        )
+    });
+    let simulated: Vec<&str> = listed
+        .lines()
+        .filter_map(|line| line.strip_prefix("    as simulated: "))
+        .collect();
+    assert_eq!(
+        simulated,
+        [
+            "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2",
+            "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of DUT/M1 DUT/M2 alone",
+            "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of no device",
+            "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of every device but DUT/X1",
+        ]
+    );
 }
 
 /// A first round of the call `own/0/current/0`, of one transient that

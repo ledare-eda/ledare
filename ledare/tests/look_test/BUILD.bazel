@@ -209,6 +209,50 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look of populations that say which devices draw mismatch
+# (proposals/mismatch_budget.md, step 2), of a fixture block of exactly two
+# devices that vary, R1 and R2: the check's population of the divider's delay
+# in which every device varies, the matched baseline at seed 1 and at every
+# seed (`only = []`), each resistor alone (`only`), and every device but each
+# (`without`), at the check's two temperatures. Its check plans its pool's
+# first round, which solves nothing.
+ledare_look(
+    name = "masked",
+    src = "masked.look",
+    block = "//ledare/tests/divider_test:divider",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+# Its plan's listing says that the full query's sessions, transients that
+# merge nothing, are the block's check's, and that each resistor alone and
+# every device but the other are one session, as they deal alike; its tables
+# hold one call of the one-seed baseline at each condition, the every-seed
+# baseline's figures alike at every seed, and each resistor alone equal, seed
+# for seed, to every device but the other. Not `manual`: the full query's
+# sessions are the block's check's, which `//...` builds, and the masked
+# queries add three sessions of eight transients at each temperature, of 400
+# steps of a few nodes, the baseline's, R1's and R2's, about two seconds.
+py_test(
+    name = "masked_test",
+    size = "small",
+    srcs = ["masked_test.py"],
+    args = [
+        "$(rlocationpath :masked)",
+        "$(rlocationpath :masked_plan)",
+    ],
+    data = [
+        ":masked",
+        ":masked_plan",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec/look:dumped",
+        "//ledare/spec/look:tables",
+        "@pypi//pyarrow",
+    ],
+)
+
 # A look of the same block's instances of its own (proposals/done/looks.md, step
 # 9): the bench's `current` altered to measure at 40 degC at the nominal
 # condition, an instance written whole at 40 degC that measures as the

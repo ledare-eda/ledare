@@ -638,6 +638,21 @@ message Measure {
 message MonteCarlo {
   uint32 samples = 1;
   Place place = 2;
+  // Of a look's query that simulates, which devices draw mismatch in each
+  // sample (proposals/mismatch_budget.md, "The look's part"); unset, every
+  // device, as a spec's samples, which state none. Each list's paths are
+  // references from the testbench to an instance or a device, `DUT/XC`,
+  // `DUT/MFP`, sorted, each once and none under another, and the list's
+  // place is the keyword's value; a sample crosses to the compiler as
+  // `ledare.sim.MismatchMask`.
+  oneof mask {
+    // `only = ["DUT/MFN", "DUT/MFP"]`: the devices at or under these paths
+    // alone; `only = []`, none, the matched baseline (`none`).
+    References only = 3;
+    // `without = ["DUT/XC"]`: every device but those at or under these
+    // paths, one or more.
+    References without = 4;
+  }
 }
 
 // The cases of linear gradients across the die (decisions/specs.md,

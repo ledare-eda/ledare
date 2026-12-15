@@ -20,7 +20,7 @@ use spec_format::Values;
 use spec_format::model::{Bench, Fixture, FixtureUse};
 
 use crate::compile;
-use crate::conditions::{Condition, Gradient, nominal_supply};
+use crate::conditions::{Condition, Gradient, Mask, nominal_supply};
 use crate::load::Loaded;
 use crate::scope::{Owner, Scope, evaluated, value_in};
 use crate::testbench::built;
@@ -128,6 +128,11 @@ pub fn condition_of(found: &compile::Condition, pdk: &Pdk) -> Result<(Condition,
         process: found.process,
         values,
         gradient,
+        mask: found
+            .mismatch_mask
+            .as_option()
+            .map(Mask::from_proto)
+            .transpose()?,
     };
     let vdd = nominal_supply(pdk, &found.supply_class)? * supply_scale;
     Ok((condition, vdd))

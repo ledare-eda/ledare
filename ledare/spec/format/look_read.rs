@@ -9,6 +9,9 @@
 //! a look's alone stands here, and a look's words are refused in a bench
 //! and a spec as any word that their files lack.
 
+use circuit_names::is_name;
+use circuit_references::{INSIDE, Leaf, Reference as Path};
+use ledare_literals::quoted;
 use ruff_python_ast::{Expr as Py, ExprCall, Number};
 use ruff_text_size::{Ranged, TextRange};
 
@@ -17,8 +20,8 @@ use crate::columns::{bare, term_name};
 use crate::diagnostic::{Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Altered, Binding, Column, Conditions, Expression, Look, MonteCarlo, Query, Reference, Seeds,
-    Simulate, Simulated, Window, query, simulated,
+    Altered, Binding, Column, Conditions, Expression, Look, MonteCarlo, Query, Reference,
+    References, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -51,6 +54,82 @@ pub fn read_look(text: &str) -> Result<Look, Vec<Diagnostic>> {
     let look = reader.done(look)?;
     super::within(text, File::Look, print::faults_look(&look))?;
     Ok(look)
+}
+
+/// `only` and `without` together, in their words.
+pub(crate) const BOTH_MASKS: &str = "monte_carlo states only or without, not both: only lists the devices that draw mismatch, and without those that don't";
+
+/// `without = []`, in its words.
+pub(crate) const WITHOUT_NONE: &str = "without = [] leaves out no device, as leaving it out does: leave it out, or write only = [] for samples in which no device draws";
+
+/// The form of a path of `only` or `without`, as a refusal shows it.
+pub(crate) const MASK_PATH: &str = "a path of only or without is the instances that hold what it names, outermost first, each followed by /, then a device's or an instance's name: DUT/MFP, DUT/XC, DUT/XC/MFP";
+
+/// What `word`, `only` or `without`, lists, as its refusal of another
+/// value says.
+fn mask_list(word: &str) -> String {
+    if word == "only" {
+        "only lists the paths of the devices that draw mismatch, as only = [\"DUT/MFN\", \"DUT/MFP\"], or none, only = []".to_string()
+    } else {
+        "without lists the paths of the devices that draw no mismatch, as without = [\"DUT/XC\"]"
+            .to_string()
+    }
+}
+
+/// Why `path`, a path of `only` or `without`, names no device or instance
+/// by its form, as the compiler holds a mask's paths
+/// (ledare/toolbox/ngspice/compile/mask.rs): a reference
+/// (`circuit_references`) whose leaf is a device's or an instance's name,
+/// not a pin's form, which names a terminal, nor a group's, whose members
+/// are paths of their own; none where it does.
+pub(crate) fn mask_path_refusal(path: &str) -> Option<String> {
+    match Path::parse(path) {
+        Err(refusal) => Some(format!("a path of only or without {refusal}")),
+        Ok((_, Leaf::Identifier(name))) if is_name(name) => None,
+        Ok((_, Leaf::Identifier(name))) => Some(format!(
+            "{} ends in a net's name, {name}, which is no device's or instance's: {MASK_PATH}",
+            quoted(path)
+        )),
+        Ok((_, Leaf::Pin(pin))) => Some(format!(
+            "{} is a pin's form, {pin}, which names a terminal, not a device or an instance: {MASK_PATH}",
+            quoted(path)
+        )),
+        Ok((_, Leaf::Group(members))) => Some(format!(
+            "{} is a group's form, {}, whose members only and without list as paths of their own: {MASK_PATH}",
+            quoted(path),
+            members.join("+")
+        )),
+    }
+}
+
+/// Why `path` can't follow `listed`, the paths before it in `word`'s list,
+/// `only` or `without`: it is one of them, or one of them holds it or it
+/// holds one, as a path takes every device under it; none where it can.
+pub(crate) fn mask_listed_refusal(word: &str, path: &str, listed: &[&str]) -> Option<String> {
+    let under = |inner: &str, outer: &str| {
+        inner
+            .strip_prefix(outer)
+            .is_some_and(|rest| rest.starts_with(INSIDE))
+    };
+    listed.iter().find_map(|&seen| {
+        if seen == path {
+            Some(names::twice(word, &quoted(path)))
+        } else if under(path, seen) || under(seen, path) {
+            let (outer, inner) = if under(path, seen) {
+                (seen, path)
+            } else {
+                (path, seen)
+            };
+            Some(format!(
+                "{word} lists {} and {}, which is under it: {} takes every device under it",
+                quoted(outer),
+                quoted(inner),
+                quoted(outer)
+            ))
+        } else {
+            None
+        }
+    })
 }
 
 /// A computed column without a label, in its words: a bare term is named
@@ -418,6 +497,43 @@ impl Reader<'_> {
         ok.then_some(found)
     }
 
+    /// A Monte Carlo population's `only` or `without`, `word`, the paths of
+    /// `expr`, each a string of a reference from the testbench to an
+    /// instance or a device (`mask_path_refusal`), each once and none under
+    /// another, sorted; `only = []` and no `without = []`, which says what
+    /// leaving it out says.
+    fn mask(&mut self, word: &str, expr: &Py) -> Option<References> {
+        let Py::List(list) = expr else {
+            return self.fail(expr.range(), mask_list(word));
+        };
+        if list.elts.is_empty() && word == "without" {
+            return self.fail(list.range, WITHOUT_NONE);
+        }
+        let mut names: Vec<Reference> = Vec::new();
+        let mut ok = true;
+        for item in &list.elts {
+            let Some(path) = self.reference(item, &format!("a path of {word}")) else {
+                ok = false;
+                continue;
+            };
+            let listed: Vec<&str> = names.iter().map(|seen| seen.name.as_str()).collect();
+            if let Some(why) = mask_path_refusal(&path.name)
+                .or_else(|| mask_listed_refusal(word, &path.name, &listed))
+            {
+                self.error(item.range(), why);
+                ok = false;
+                continue;
+            }
+            names.push(path);
+        }
+        names.sort_by(|a, b| a.name.cmp(&b.name));
+        ok.then(|| References {
+            names,
+            place: self.place(list.range).into(),
+            ..Default::default()
+        })
+    }
+
     /// A query's measures that it plans, `[bench().decisions, ...]`: each
     /// once by the name that it is known by, its label or its instance's.
     fn simulate(&mut self, expr: &Py) -> Option<Simulate> {
@@ -496,7 +612,14 @@ impl Reader<'_> {
         let forms = "a measure of simulate is bench().<instance>, altered(bench().<instance>, ...) or an instance written whole, each alone or as monte_carlo(..., samples = 30)";
         let (inner, population) = match expr {
             Py::Call(call) if word_of(call) == Some("monte_carlo") => {
-                let bound = self.bind(call, &signature(1, 1, &[("samples", true)]))?;
+                let bound = self.bind(
+                    call,
+                    &signature(
+                        1,
+                        1,
+                        &[("samples", true), ("only", false), ("without", false)],
+                    ),
+                )?;
                 let samples = bound.keyword("samples")?;
                 let count = match samples {
                     Py::NumberLiteral(number) => match &number.value {
@@ -518,9 +641,28 @@ impl Reader<'_> {
                         },
                     );
                 };
+                let mask = match (bound.keyword("only"), bound.keyword("without")) {
+                    (Some(_), Some(without)) => {
+                        let at = bound
+                            .keywords
+                            .iter()
+                            .rev()
+                            .find(|(word, _, _)| matches!(*word, "only" | "without"))
+                            .map_or(without.range(), |(_, at, _)| *at);
+                        return self.fail(at, BOTH_MASKS);
+                    }
+                    (Some(only), None) => {
+                        Some(monte_carlo::Mask::Only(Box::new(self.mask("only", only)?)))
+                    }
+                    (None, Some(without)) => Some(monte_carlo::Mask::Without(Box::new(
+                        self.mask("without", without)?,
+                    ))),
+                    (None, None) => None,
+                };
                 let population = MonteCarlo {
                     samples: count,
                     place: self.place(call.range()).into(),
+                    mask,
                     ..Default::default()
                 };
                 (bound.positional[0], Some(population))

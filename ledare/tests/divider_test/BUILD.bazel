@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+ledare_verification(
+    name = "divider_verification",
+    bench = "divider.bench",
+    measurements = ["//ledare/spec/measurements/library:propagation_delay"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "divider.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
+# Two poly resistors in series on gf180mcuD, the block of a look's populations
+# that say which devices draw mismatch (proposals/mismatch_budget.md, step 2;
+# //ledare/tests/look_test:masked): exactly two devices vary, R1 and R2, so
+# that `only` of one deals what `without` of the other does. Its spec's one
+# test is a transient's Monte Carlo population of 8 at two temperatures, a
+# session of gf180mcuD's chunk of seeds at each, which merge nothing, so that
+# a look's query in which every device varies plans the check's sessions.
+# Its check simulates two sessions, one at each temperature, each of eight
+# transients of 400 steps of a few nodes, a second or so. A look of another package's names it, which its target's visibility
+# grants; its pools take the package's default, which keeps them private.
+ledare_block(
+    name = "divider",
+    parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = PDKS,
+    schematic = "divider.schi.star",
+    verification = ":divider_verification",
+    visibility = ["//ledare/tests/look_test:__pkg__"],
+)
+
+license_check(name = "license_query")
