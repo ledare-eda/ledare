@@ -1516,8 +1516,12 @@ ledare_look(
   `without = ["DUT/XC"]` of a comparator whose first stage `XA` drives a
   cancelling charge pump `XC` keeps `XA`'s whole offset driving it. Its figures
   are the spread without g, `sigma(y_without_g)`, and the marginal effect,
-  `d_g(k) = y_full(k) − y_without_g(k)`. Where a group's isolated spread and its
-  marginal one differ, the groups couple. A look may hold both kinds of query.
+  `d_g(k) = y_full(k) − y_without_g(k)`. A group's isolated spread and its
+  marginal one can differ where the groups couple, but also where the measure
+  resolves its figure coarsely: an effect smaller than a step can move one
+  query's figure across a step's boundary and not another's. Before reading a
+  difference as the circuit's, check what the measure resolves. A look may hold
+  both kinds of query.
 
 The tables hold every figure of every call. A script reads the measure's field
 from them, pairs the calls and computes the budget:

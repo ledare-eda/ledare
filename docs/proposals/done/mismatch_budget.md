@@ -160,8 +160,10 @@ Two kinds of group answer different questions:
     at the full mismatched operating point.
 
 Where a group's isolated spread `sigma(dy_g)` and its marginal `sigma(d_g)`
-diverge, the circuit couples the groups nonlinearly or through its operating
-point.
+diverge, the circuit may couple the groups nonlinearly or through its operating
+point, or the measure may resolve its figure too coarsely for the two to agree,
+as the StrongARM's offset scan does in steps of 2 mV
+([looks.md](../../looks.md#a-mismatch-budget)).
 
 ### Paths
 
