@@ -53,8 +53,13 @@ use crate::transient::{self, PULSE_TIMES};
 #[path = "look_read.rs"]
 mod look_read;
 
+/// The form of a mask's path, which the look's tests hold its refusals to.
+#[cfg(test)]
+pub(crate) use look_read::MASK_PATH;
 pub use look_read::read_look;
-pub(crate) use look_read::{UNLABELLED, named_refusal, simulated_name};
+pub(crate) use look_read::{
+    UNLABELLED, WITHOUT_NONE, mask_listed_refusal, mask_path_refusal, named_refusal, simulated_name,
+};
 
 /// The largest file that reading takes, in bytes, as it is written, which
 /// bounds the parser's work, and as the format writes it, which bounds the
@@ -2828,6 +2833,17 @@ impl<'t> Reader<'t> {
                     &format!("measure {name}"),
                 )?;
                 if word == "monte_carlo" {
+                    // A look's words, which say which devices draw: a
+                    // spec's samples are its use's, every device drawing.
+                    if let Some(found) = call.arguments.keywords.iter().find(|keyword| {
+                        keyword
+                            .arg
+                            .as_ref()
+                            .is_some_and(|arg| matches!(arg.id.as_str(), "only" | "without"))
+                    }) {
+                        let arg = found.arg.as_ref().expect("a keyword's name");
+                        return self.fail(arg.range, names::masked_in_a_spec(arg.id.as_str()));
+                    }
                     let bound = self.bind(call, &signature(1, 1, &[("samples", true)]))?;
                     let instance = self.measurement_reference(bound.positional[0]);
                     let samples = bound.keyword("samples")?;

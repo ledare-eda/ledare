@@ -227,7 +227,11 @@ sample index *k*−1, so seed 17 is `offset/0/offsets/16`, whose `seed` column i
 else: a call of no population is kept, and a gradient's cases aren't seeds. A
 seed that no call has is an error. Of a query that simulates, `seeds` choose the
 samples that are planned
-([A query of the look's own](#a-query-of-the-looks-own)).
+([A query of the look's own](#a-query-of-the-looks-own)). A sample's session is
+its PDK's chunk of seeds whichever seeds are kept, so `seeds = [1]` of a matched
+baseline, `only = []`, plans one call at each condition but runs the chunk that
+holds seed 1. Where the bench reads nothing of the sample's number, every seed
+of a baseline gives the same figures.
 
 ### Names
 
@@ -315,6 +319,28 @@ ledare_look(
 - **`conditions` are planned**, written as a test's are; without them the query
   runs at the nominal condition. They sweep each axis of the block's own that
   the measures read: `decisions` reads `common_mode`, so `warm` states it.
+
+- **`only` and `without` say which devices vary.** After `samples`,
+  `monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"])` deals
+  mismatch to the devices at or under those paths alone, and
+  `without = ["DUT/XC"]` to every device but those. `only = []` deals none on
+  the mismatch models, the matched baseline. Without either, every device
+  varies, as in the check's samples. A path is a reference from the testbench,
+  as a column's terms write one: `DUT/M1` is a device of the block, `DUT/XC` a
+  placed child and every device under it, `DUT/XC/M1` a device of the child, and
+  a fixture's devices are under their element, `XDRIVER/M1`. Each device that
+  varies draws at each seed what the check's sample of that seed deals it, so
+  the queries pair seed for seed.
+
+  The reader sorts the paths and refuses both keywords together, `without = []`
+  (which says what leaving it out says), a path given twice, a path under
+  another of the same list, and a path of no device's or instance's form: a
+  pin's (`DUT/M1.d`), a group's (`DUT/M1+M2`) or a net's (`DUT/d[3]`).
+  `<name>_check` holds that much. A path that names nothing in the testbench,
+  and `only` that selects no device that varies, are refused when the pool
+  compiles, as `<name>_plan` and the tables build it. After layout, a mask must
+  take or leave the whole of each pool of an extracted block's passives or
+  diodes. A spec's `monte_carlo(...)` takes neither keyword.
 
 - **`seeds` choose the samples that are planned.** `sample_17` plans one call of
   the 30, of `offset`'s one transient. A kept sample of a search, as of the

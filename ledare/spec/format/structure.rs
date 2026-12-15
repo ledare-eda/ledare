@@ -23,7 +23,7 @@ use crate::expression;
 use crate::model::{
     Argument, Axis, AxisNames, Bench, ConditionOverride, Conditions, Expectation, Expression,
     FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis, expectation, formula,
-    label, measure, wire_step,
+    label, measure, monte_carlo, wire_step,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -949,15 +949,24 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                 &format!("a measure of test {}", test.name),
             );
             structure.identifier(&measure.instance.place, &measure.instance.name);
-            if let Some(measure::Population::MonteCarlo(samples)) = &measure.population
-                && samples.samples < LEAST_SAMPLES
-            {
-                structure.error(
-                    &samples.place,
-                    format!(
-                        "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 50"
-                    ),
-                );
+            if let Some(measure::Population::MonteCarlo(samples)) = &measure.population {
+                if samples.samples < LEAST_SAMPLES {
+                    structure.error(
+                        &samples.place,
+                        format!(
+                            "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 50"
+                        ),
+                    );
+                }
+                // A look's words, which a spec's reader refuses too.
+                let masked = match &samples.mask {
+                    Some(monte_carlo::Mask::Only(found)) => Some(("only", &found.place)),
+                    Some(monte_carlo::Mask::Without(found)) => Some(("without", &found.place)),
+                    None => None,
+                };
+                if let Some((word, place)) = masked {
+                    structure.error(place, names::masked_in_a_spec(word));
+                }
             }
         }
         structure.keys(

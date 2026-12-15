@@ -12,7 +12,9 @@
 //! `conditions`, as a test's conditions are written, and of its measures,
 //! each named by its label, or by its instance's name where it has none:
 //! `bench().decisions` a measure of the instance, and `monte_carlo(...,
-//! samples = 30)` a population of it. So a call of a query of the look's
+//! samples = 30)` a population of it, with the devices that it says draw
+//! mismatch, `only` or `without`, which the planner gives each sample's
+//! condition (proposals/mismatch_budget.md, "The look's part"). So a call of a query of the look's
 //! own is `<query>/<index>/<measure>/<sample>`, as a test's is
 //! `<test>/<index>/<measure>/<sample>`, its index its condition's place in
 //! the query's conditions as the runner resolves them, and the look's
@@ -367,6 +369,8 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
                 name: name.to_string(),
                 place: found.place.clone(),
                 instance: instance.into(),
+                // Its mask with it, which a spec's population, read as a
+                // spec, never carries.
                 population: found.monte_carlo.as_option().map(|population| {
                     measure::Population::MonteCarlo(Box::new(population.clone()))
                 }),

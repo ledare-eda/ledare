@@ -1084,7 +1084,7 @@ fn a_test_without_axes_is_at_the_nominal_condition_and_an_axis_without_names_at_
 #[test]
 fn populations_are_conditions_py_s() {
     let at = condition("ss", 0.9);
-    let samples = monte_carlo(&at, 3);
+    let samples = monte_carlo(&at, 3, None);
     assert_eq!(
         samples
             .iter()
@@ -2863,6 +2863,132 @@ spec(
     assert!(checked["probe"].compile_inputs.calls[0].saves.is_empty());
     assert!(checked["probe"].compile_inputs.calls[0].meters.is_empty());
     assert!(checked["probe"].compile_inputs.calls[0].readings.is_empty());
+}
+
+/// A look's population that says which devices draw mismatch
+/// (proposals/mismatch_budget.md, "The look's part"), as `spec_lowered`
+/// lowers it, its mask on the measure's population: each sample's condition
+/// carries the mask to the compiler, `only = []` as `none`, a sample of
+/// `at = pvt(...)` among them, and a population without one none, so that a
+/// check's conditions cross as they did.
+#[test]
+fn a_masked_populations_samples_carry_its_mask_to_the_compiler() {
+    use spec_format::model::{Reference, References, measure, monte_carlo as mask};
+    let types = [probe(false)];
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let mut spec = read_spec(&spec_text(
+        r#""budget": test(
+            measures = [
+                full := monte_carlo(bench().gain, samples = 2),
+                pair := monte_carlo(bench().gain, samples = 2),
+                matched := monte_carlo(bench().gain, samples = 2),
+                rest := monte_carlo(bench().nominal_gain, samples = 2),
+            ],
+            expect = [at_most(sigma(full.gain), q("1 V/V"), label = "sigma")],
+        ),"#,
+    ))
+    .expect("the spec reads");
+    let paths = |names: &[&str]| {
+        Box::new(References {
+            names: names
+                .iter()
+                .map(|name| Reference {
+                    name: name.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        })
+    };
+    for (found, given) in spec.tests[0].measures.iter_mut().zip([
+        None,
+        Some(mask::Mask::Only(paths(&["DUT/M2", "DUT/M1"]))),
+        Some(mask::Mask::Only(paths(&[]))),
+        Some(mask::Mask::Without(paths(&["DUT/X1"]))),
+    ]) {
+        let Some(measure::Population::MonteCarlo(population)) = &mut found.population else {
+            panic!("{} is a population", found.name);
+        };
+        population.mask = given;
+    }
+    let block = block();
+    let planned = plan_kept(
+        &Check {
+            bench: &bench,
+            spec: &spec,
+            bench_file: "test.bench",
+            spec_file: "test.look",
+            pool,
+            types: &types,
+            block: &block,
+            messages: &messages,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        },
+        &Own::default(),
+    )
+    .expect("plans");
+    let list = |paths: &[&str]| {
+        Box::new(compile::PathList {
+            paths: paths.iter().map(|path| path.to_string()).collect(),
+            ..Default::default()
+        })
+    };
+    let only = compile::MismatchMask {
+        kind: Some(compile::mismatch_mask::Kind::Only(list(&[
+            "DUT/M1", "DUT/M2",
+        ]))),
+        ..Default::default()
+    };
+    let none = compile::MismatchMask {
+        kind: Some(compile::mismatch_mask::Kind::None(true)),
+        ..Default::default()
+    };
+    let without = compile::MismatchMask {
+        kind: Some(compile::mismatch_mask::Kind::Without(list(&["DUT/X1"]))),
+        ..Default::default()
+    };
+    let found: Vec<(&str, u32, bool, &str, Option<&compile::MismatchMask>)> = planned["probe"]
+        .compile_inputs
+        .calls
+        .iter()
+        .map(|call| {
+            let condition = call.condition.as_option().expect("a condition");
+            (
+                call.id.as_str(),
+                condition.sample,
+                condition.mismatch,
+                condition.corner.as_str(),
+                condition.mismatch_mask.as_option(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("budget/0/full/0", 1, true, "tt", None),
+            ("budget/0/full/1", 2, true, "tt", None),
+            // Its paths sorted, as the compiler holds them.
+            ("budget/0/pair/0", 1, true, "tt", Some(&only)),
+            ("budget/0/pair/1", 2, true, "tt", Some(&only)),
+            // `only = []`, the matched baseline, crosses as `none`.
+            ("budget/0/matched/0", 1, true, "tt", Some(&none)),
+            ("budget/0/matched/1", 2, true, "tt", Some(&none)),
+            // Of an instance of its own condition, at its corner.
+            ("budget/0/rest/0", 1, true, "ss", Some(&without)),
+            ("budget/0/rest/1", 2, true, "ss", Some(&without)),
+        ]
+    );
+    // As it crosses back, a hook's condition (`condition_of`).
+    let pdk = block.pdk.as_option().expect("a PDK");
+    for call in &planned["probe"].compile_inputs.calls {
+        let crossed = call.condition.as_option().expect("a condition");
+        let (back, _) = crate::hooks::condition_of(crossed, pdk).expect("it reads back");
+        assert_eq!(&back.proto(), crossed, "{}", call.id);
+    }
 }
 
 #[test]

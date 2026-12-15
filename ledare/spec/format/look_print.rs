@@ -15,7 +15,9 @@ use super::{
     instance_in, laid, list, pvt, quote, string, sum,
 };
 use crate::diagnostic::File;
-use crate::model::{Altered, Conditions, Look, Place, Query, Simulated, query, simulated};
+use crate::model::{
+    Altered, Conditions, Look, Place, Query, References, Simulated, monte_carlo, query, simulated,
+};
 use crate::walk;
 
 /// The canonical text of `look`: its file comment, its formulas, one to a
@@ -148,13 +150,29 @@ fn simulated(planned: &Simulated) -> P {
         None => P::Text("None".to_string()),
     };
     let value = match planned.monte_carlo.as_option() {
-        Some(samples) => call(
-            "monte_carlo",
-            vec![inner],
-            Keywords::new()
-                .add("samples", P::Text(samples.samples.to_string()))
-                .done(),
-        ),
+        Some(samples) => {
+            // Its mask after `samples`, its paths sorted, as the reader
+            // sorts them.
+            let paths = |found: &References| {
+                let mut names: Vec<&str> = found.names.iter().map(|n| n.name.as_str()).collect();
+                names.sort_unstable();
+                list(names.into_iter().map(string).collect(), false)
+            };
+            let (only, without) = match &samples.mask {
+                Some(monte_carlo::Mask::Only(found)) => (Some(paths(found)), None),
+                Some(monte_carlo::Mask::Without(found)) => (None, Some(paths(found))),
+                None => (None, None),
+            };
+            call(
+                "monte_carlo",
+                vec![inner],
+                Keywords::new()
+                    .add("samples", P::Text(samples.samples.to_string()))
+                    .some("only", only)
+                    .some("without", without)
+                    .done(),
+            )
+        }
         None => inner,
     };
     if planned.name.is_empty() {

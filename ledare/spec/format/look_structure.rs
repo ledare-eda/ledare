@@ -11,10 +11,12 @@
 use super::Structure;
 use crate::columns::{AXES, bare, read_as};
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{Argument, Conditions, Look, Place, Query, query, simulated};
+use crate::model::{Argument, Conditions, Look, Place, Query, monte_carlo, query, simulated};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
-use crate::read::{UNLABELLED, named_refusal, simulated_name};
+use crate::read::{
+    UNLABELLED, WITHOUT_NONE, mask_listed_refusal, mask_path_refusal, named_refusal, simulated_name,
+};
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
@@ -268,15 +270,16 @@ impl Structure {
                         self.over_condition(found.at.as_option());
                     }
                 }
-                if let Some(samples) = measure.monte_carlo.as_option()
-                    && samples.samples < LEAST_SAMPLES
-                {
-                    self.error(
-                        &samples.place,
-                        format!(
-                            "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 30"
-                        ),
-                    );
+                if let Some(samples) = measure.monte_carlo.as_option() {
+                    if samples.samples < LEAST_SAMPLES {
+                        self.error(
+                            &samples.place,
+                            format!(
+                                "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 30"
+                            ),
+                        );
+                    }
+                    self.mask(samples.mask.as_ref());
                 }
                 let known_as = simulated_name(measure);
                 if !known_as.is_empty() {
@@ -285,6 +288,29 @@ impl Structure {
                     }
                     known.push(known_as);
                 }
+            }
+        }
+    }
+
+    /// That `mask`, a Monte Carlo population's `only` or `without`, is as
+    /// the reader reads one: each path of a device's or an instance's form,
+    /// each once and none under another, and no `without = []`.
+    fn mask(&mut self, mask: Option<&monte_carlo::Mask>) {
+        let (word, found) = match mask {
+            Some(monte_carlo::Mask::Only(found)) => ("only", found),
+            Some(monte_carlo::Mask::Without(found)) => ("without", found),
+            None => return,
+        };
+        if word == "without" && found.names.is_empty() {
+            self.error(&found.place, WITHOUT_NONE);
+        }
+        let mut listed: Vec<&str> = Vec::new();
+        for path in &found.names {
+            match mask_path_refusal(&path.name)
+                .or_else(|| mask_listed_refusal(word, &path.name, &listed))
+            {
+                Some(why) => self.error(&path.place, why),
+                None => listed.push(&path.name),
             }
         }
     }

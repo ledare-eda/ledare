@@ -3492,12 +3492,15 @@ beside the PDK's descriptor in `CompileInputs.pdk`, for the deck compiler to
 compile each simulation at it as today's planning does; a type's program reads
 neither `CompileInputs`, `Condition` nor the PDK.** Its corners, its temperature
 and its supply's scale as quantities, its supply's class, a Monte Carlo sample's
-number and what varies, its swept dimensions, a gradient, whose size is its
-parameter's field (in V/m of the threshold, in 1/m of the current factor), and
-Ledare's estimates; through its message a condition is the one given, to the
-last bit (ledare/spec/measurements/protocol_test.py). A Monte Carlo sample's
-session is the PDK's chunk of `monte_carlo_session` seeds that holds it, unless
-the condition gives its own, `session_seeds`, which is for sign-off's own
+number and what varies, of a look's sample which devices draw mismatch
+(`mismatch_mask`, which a check's samples leave unset, so that their requests
+are as they were; "A look's population says which devices draw mismatch, ...",
+below), its swept dimensions, a gradient, whose size is its parameter's field
+(in V/m of the threshold, in 1/m of the current factor), and Ledare's estimates;
+through its message a condition is the one given, to the last bit
+(ledare/spec/measurements/protocol_test.py). A Monte Carlo sample's session is
+the PDK's chunk of `monte_carlo_session` seeds that holds it, unless the
+condition gives its own, `session_seeds`, which is for sign-off's own
 measurements (the symmetry calibration's chunks of 32), as a simulation's
 `device_currents` is; a spec's calls leave both unset, so that their decks are
 the PDK's sessions' (proposals/done/measurement_api.md, "Sign-off's own
@@ -6312,11 +6315,13 @@ a look: no spec, no bench and no measurement type, so a look changes no verdict,
 and a spec still refuses a test with no expectations. It is the spec's format
 with another root word, as the proposal's reading test held agents to read it,
 so its formulas, its condition words, `bench()`, `r()`, `p()`, `condition()`,
-`monte_carlo(...)`, `doc`, comments and the canonical text are the spec's; its
-file comment, its SPDX header, is a spec's too, and a look's description stands
-in its queries' docs. Its words are refused in a bench and a spec as any word
-that their files lack, `look(...)`, `query(...)`, `altered(...)` and a query's
-keywords by the reader's signatures and `v` and `i` by the expression's
+`monte_carlo(...)`, `doc`, comments and the canonical text are the spec's, a
+look's `monte_carlo(...)` taking `only` and `without` besides, which a spec's
+refuses ("A look's population says which devices draw mismatch, ...", below);
+its file comment, its SPDX header, is a spec's too, and a look's description
+stands in its queries' docs. Its words are refused in a bench and a spec as any
+word that their files lack, `look(...)`, `query(...)`, `altered(...)` and a
+query's keywords by the reader's signatures and `v` and `i` by the expression's
 conversion ("A look's columns and formulas are converted in a mode of their own,
 ...", below), which the reader's tests hold of each word in both files
 (look_tests.rs). Its model's every field is made at random and printed and read
@@ -6353,11 +6358,13 @@ query simulates is `bench().<instance>`, named by its instance's name unless
 labelled, an
 `altered(bench().<instance>, testbench(...), <parameter> = ..., at = pvt(...))`
 or an instance written whole, each of the last two labelled, and any of them
-alone or as `monte_carlo(..., samples = n)`; no gradients' cases, which the
-drawn layout's fingers shift. `testbench(...)` in `altered(...)` names no
-fixture, as it replaces the parameters of the instance's own; an instance
-written whole is written as a bench writes one, its doc too, which an instance
-copied from the bench keeps, but names its fixture as a look reads the bench's,
+alone or as `monte_carlo(..., samples = n)`, which may say which devices draw
+mismatch, `only = [...]` or `without = [...]` ("A look's population says which
+devices draw mismatch, ...", below); no gradients' cases, which the drawn
+layout's fingers shift. `testbench(...)` in `altered(...)` names no fixture, as
+it replaces the parameters of the instance's own; an instance written whole is
+written as a bench writes one, its doc too, which an instance copied from the
+bench keeps, but names its fixture as a look reads the bench's,
 `logic_transfer(bench().transfer, ...)`, and inside `testbench(...)` too,
 `testbench(bench().transfer, ...)`: the bench's own spelling,
 `logic_transfer(transfer, ...)`, is refused in a look, where the fixture's name
@@ -7057,6 +7064,51 @@ same bytes, so the same requests); every sample of a query's population planned
 and its `seeds` filtering only what the tables export (a query of one sample of
 30 would plan and simulate every chunk of the population's seeds, the cost that
 `seeds` exist to avoid).
+
+**A look's population says which devices draw mismatch, `only = [...]` or
+`without = [...]` after `samples` on a query's `monte_carlo(...)`, each a list
+of strings, references from the testbench to instances or devices, which the
+planner gives each of its samples' conditions as `Condition.mismatch_mask`
+(proposals/mismatch_budget.md, step 2).** The format's `MonteCarlo` holds them
+in a oneof, each a `References` of paths with their places; `only = []` deals no
+device on the mismatch models, the matched baseline, and crosses as `none`. The
+reader (look_read.rs) refuses both keywords together, `without = []`, a path
+that is no string, a path of no device's or instance's form by
+`circuit_references` as the compiler holds one (a pin's form, a group's, a net's
+of brackets or a text of no form; `mask_path_refusal`), a path given twice and a
+path under another of the same list, and sorts the paths, which the printer
+writes after `samples`, sorted; the look's structure holds a model's mask to the
+same rules. `spec_lowered` carries the population, its mask with it, to the
+lowered test's measure; the planner (plan.rs) and `calls::chosen_calls` give
+each of its samples the mask (`conditions::Mask::of` and
+`conditions::monte_carlo`), at an instance's own condition too;
+`Condition::proto` writes it, and `hooks::condition_of` reads it back, so that a
+condition crosses whole. A check's populations carry none, so its plans and
+requests are those of before. `<name>_check`, which plans the first round and
+compiles nothing, holds the paths' syntax; whether a path names an instance or a
+device of the testbench, whether `only` selects a device that varies, and
+whether a mask splits an extracted block's pool are the compile action's to
+refuse, when the look's pool builds
+([netlists_and_simulation.md](netlists_and_simulation.md#the-simulator), "A
+Monte Carlo sample's condition can say which devices draw mismatch ...").
+`<name>_plan` lists the mask among a call's condition as simulated,
+`mismatch of DUT/R1 alone`, `mismatch of every device but DUT/R1` or
+`mismatch of no device`, and the tables gain no column, as the query names its
+group. ledare/tests/look_test's `masked`, of a fixture of exactly two resistors
+that vary (ledare/tests/divider_test), holds the one-seed baseline's one call at
+each condition, the every-seed baseline's figures alike at every seed, each
+resistor alone equal, seed for seed, to every device but the other, the two one
+session, and the full query's transients the check's sessions, cheap enough for
+a wildcard. *Why:* a mismatch budget is a look of a query for each group, whose
+tables pair each group's samples with the check's by seed ("A spec's
+`monte_carlo(...)` varies every device that varies, ...", below). *Rejected:*
+paths out of order refused (the order says nothing, and the canonical order is
+the printer's to give, as `//:format` gives it of any order written); a path's
+existence held by `<name>_check` (it compiles nothing, and the compiler holds
+every caller to one contract, which a second check would drift from); a word of
+its own for the baseline, `none = True` (`only = []` says it); `without = []`
+accepted (it says what leaving it out says); a column of the tables for the mask
+(the query names its group, which a column would repeat at every row).
 
 **A look's query that simulates saves each net inside the block that its columns
 read of its analyses' plots, beside its type's probes and apart from them, and
@@ -11392,6 +11444,24 @@ and silent about which: the parallel devices' 0.6 to 1.6, of 24 samples, held at
 97.7 % and passed their doubling one time in seven); the spec's bounds at 95 %
 (two-sided, an interval at 90 %, which a redeal leaves one time in ten); a level
 per test (a test could widen its interval until it passes).
+
+**A spec's `monte_carlo(...)` varies every device that varies, and only a look's
+says which, with `only` or `without` (proposals/mismatch_budget.md, "Why a
+look").** A spec states what the block's use requires of the real part, every
+device of which varies, so the spec's reader refuses both keywords in words that
+point to a look (`names::masked_in_a_spec`), and its structure refuses a model's
+mask alike. A look's query that simulates plans masked samples in a pool of its
+own ("A look's population says which devices draw mismatch, ...", in the looks'
+entries). The statistics above, their bounds and the refusal of samples that
+don't spread are unchanged: a look judges nothing, so a group that adds no
+spread is a result, not a refusal. *Rejected:* the keywords on a spec's
+population (a test that reads several fields of one measure, as a comparator's
+offset beside its raw offset and its loop gain, loses the spread of what a mask
+leaves matched; qualification refuses a group that adds no spread; every group
+repeats the check's simulations in `bazel test //...` and in each sweep's
+variant; and a group under study would edit the block's verification target);
+budgets enforced by a spec (deferred until a project's coupled children need
+one).
 
 ## Hooks, DC states and activities
 

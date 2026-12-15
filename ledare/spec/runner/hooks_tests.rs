@@ -216,7 +216,7 @@ fn an_activity_is_its_fixture_s_testbench_and_its_times_in_seconds() {
 fn a_condition_crosses_back_as_it_crossed() {
     let pdk = pdk();
     let mut crossed: Vec<Condition> = gradients(&condition("fs", 0.9));
-    crossed.extend(monte_carlo(&condition("ss", 1.0), 2));
+    crossed.extend(monte_carlo(&condition("ss", 1.0), 2, None));
     // With axes of the block's own, each in its own unit.
     crossed.push(Condition {
         values: vec![

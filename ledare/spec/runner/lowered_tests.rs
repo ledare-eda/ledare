@@ -3,7 +3,7 @@
 
 //! A look's queries that simulate, lowered to tests with no expectations.
 
-use spec_format::model::{Bench, argument, axis, formula, measure};
+use spec_format::model::{Bench, argument, axis, formula, measure, monte_carlo};
 use spec_format::{Owned, read_bench, read_look};
 
 use crate::lowered;
@@ -96,6 +96,69 @@ look(
     let spec = lowered(&look, &Bench::default()).expect("lowered").spec;
     assert!(spec.tests[0].conditions.is_empty());
     assert!(spec.tests[0].added.is_empty());
+}
+
+/// A population's mask as a test reads it: its keyword and its paths.
+type Masked<'s> = (&'s str, Vec<&'s str>);
+
+#[test]
+fn a_populations_mask_is_its_lowered_measures() {
+    // Each query's population, as `only`, `only = []` and `without` say
+    // which devices draw, and one that says nothing, lowered to its test's
+    // measure, whose population the planner deals the samples of.
+    let look = read(
+        r#"
+look(
+    queries = {
+        "full": query(simulate = [offsets := monte_carlo(bench().offset, samples = 8)]),
+        "pair": query(
+            simulate = [
+                offsets := monte_carlo(bench().offset, samples = 8, only = ["DUT/M2", "DUT/M1"]),
+            ],
+        ),
+        "matched": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 8, only = [])],
+            seeds = [1],
+        ),
+        "rest": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 8, without = ["DUT/X1"])],
+        ),
+    },
+)
+"#,
+    );
+    let spec = lowered(&look, &Bench::default()).expect("lowered").spec;
+    let masks: Vec<(&str, Option<Masked>)> = spec
+        .tests
+        .iter()
+        .map(|test| {
+            let Some(measure::Population::MonteCarlo(population)) = &test.measures[0].population
+            else {
+                panic!("{} lowers a population", test.name);
+            };
+            let mask = match &population.mask {
+                Some(monte_carlo::Mask::Only(found)) => Some((
+                    "only",
+                    found.names.iter().map(|n| n.name.as_str()).collect(),
+                )),
+                Some(monte_carlo::Mask::Without(found)) => Some((
+                    "without",
+                    found.names.iter().map(|n| n.name.as_str()).collect(),
+                )),
+                None => None,
+            };
+            (test.name.as_str(), mask)
+        })
+        .collect();
+    assert_eq!(
+        masks,
+        [
+            ("full", None),
+            ("pair", Some(("only", vec!["DUT/M1", "DUT/M2"]))),
+            ("matched", Some(("only", vec![]))),
+            ("rest", Some(("without", vec!["DUT/X1"]))),
+        ]
+    );
 }
 
 #[test]

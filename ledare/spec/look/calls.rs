@@ -25,10 +25,12 @@
 //! `conditions::monte_carlo`, `gradients`), `seeds` keeping those samples
 //! of a Monte Carlo population, a call of no population and a gradient's
 //! case kept. Each call has its condition as written and as simulated,
-//! which differ where its instance states `at = pvt(...)`.
+//! which differ where its instance states `at = pvt(...)`, and of a
+//! population that says which devices draw mismatch (`only`, `without`),
+//! each sample's mask, as the planner gives it (`Mask::of`).
 
 use pdk_rust_proto::ledare::Pdk;
-use spec_fixtures::conditions::{Condition, gradients, monte_carlo, overridden};
+use spec_fixtures::conditions::{Condition, Mask, gradients, monte_carlo, overridden};
 use spec_fixtures::load::Loaded;
 use spec_format::model::{Bench, Look, Query, Spec, Test, measure, query};
 use spec_format::{At, Formulas};
@@ -225,7 +227,7 @@ fn calls_of<'l>(
                     Some(measure::Population::MonteCarlo(population)) => {
                         let samples = effective_samples(test, found, extracted, &pdk.name)
                             .unwrap_or(population.samples);
-                        monte_carlo(written, samples)
+                        monte_carlo(written, samples, Mask::of(population).as_ref())
                     }
                     Some(measure::Population::Gradients(_)) => gradients(written),
                     None => vec![written.clone()],
@@ -297,8 +299,8 @@ fn calls_of<'l>(
 }
 
 /// `condition` as a line says it: its corner, its passive corner, its
-/// temperature, its supply, each axis of the block's own, its gradient and
-/// its sample.
+/// temperature, its supply, each axis of the block's own, its gradient, its
+/// sample and which devices it draws mismatch on, where its mask says.
 pub fn shown(condition: &Condition) -> String {
     let mut parts = vec![
         format!("corner {}", condition.corner),
@@ -314,6 +316,14 @@ pub fn shown(condition: &Condition) -> String {
     }
     if condition.sample > 0 {
         parts.push(format!("sample {}", condition.sample));
+    }
+    match &condition.mask {
+        Some(Mask::Only(paths)) => parts.push(format!("mismatch of {} alone", paths.join(" "))),
+        Some(Mask::Without(paths)) => {
+            parts.push(format!("mismatch of every device but {}", paths.join(" ")))
+        }
+        Some(Mask::None) => parts.push("mismatch of no device".to_string()),
+        None => {}
     }
     parts.join(", ")
 }
