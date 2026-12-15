@@ -3141,3 +3141,109 @@ fn singleton_guard_domains_fold_before_emitting_rows() {
     assert_eq!(conflict.outcome, Outcome::Infeasible);
     assert_eq!(conflict.rows, [0]);
 }
+
+#[test]
+fn single_worker_boolean_leads_interleave_default_and_core_deterministically() {
+    // 3 coordinates x0, x1, x2 (cols 0..3) and 7 binaries b0..b6 (cols 3..10):
+    // - big-M disjunctive choices on coordinates coupled to binaries;
+    // - b0 + b1 >= 1, b2 + b3 >= 1, b3 + b4 >= 1, b5 + b6 >= 1;
+    // - lead 0 (unhinted, pure Boolean, mixed signs): `2*b0 + b1 - 3*b2 + b3`
+    //   has unique minimum -2 at b0=0, b1=1, b2=1, b3=0 (forcing b4=1 while
+    //   leaving b5 and b6 open);
+    // - lead 1 (hinted from lead 0, pure Boolean, 2+ open vars): `b5 + 2*b6`
+    //   has unique minimum 1 at b5=1, b6=0;
+    // - lead 2 (coordinate): minimizes x2 - x0 (unique optimum 30);
+    // - ties pin x0 = 0 and all remaining binaries/coordinates deterministically.
+    const M: i64 = 10_000;
+    let arrays = rows(
+        &[
+            // x0 >= 0
+            (&[(0, 1)], Some(0), None),
+            // b0 + b1 >= 1, b2 + b3 >= 1, b3 + b4 >= 1, b5 + b6 >= 1
+            (&[(3, 1), (4, 1)], Some(1), None),
+            (&[(5, 1), (6, 1)], Some(1), None),
+            (&[(6, 1), (7, 1)], Some(1), None),
+            (&[(8, 1), (9, 1)], Some(1), None),
+            // b1 = 1 => x1 - x0 >= 10 (via big-M)
+            (&[(1, 1), (0, -1), (4, -M)], Some(10 - M), None),
+            // b0 = 1 => x1 - x0 >= 5
+            (&[(1, 1), (0, -1), (3, -M)], Some(5 - M), None),
+            // b2 = 1 => x2 - x1 >= 20
+            (&[(2, 1), (1, -1), (5, -M)], Some(20 - M), None),
+            // b3 = 1 => x2 - x1 >= 40
+            (&[(2, 1), (1, -1), (6, -M)], Some(40 - M), None),
+            // b6 = 1 => x2 - x1 >= 25 (keeps b5/b6 coupled to coordinates)
+            (&[(2, 1), (1, -1), (9, -M)], Some(25 - M), None),
+        ],
+        10,
+        7,
+    );
+    let lead0 = &[(3, 2), (4, 1), (5, -3), (6, 1)][..];
+    let lead1 = &[(8, 1), (9, 2)][..];
+    let lead2 = &[(2, 1), (0, -1)][..];
+    let ties = &[3, 4, 5, 6, 7, 8, 9, 0, 1, 2];
+
+    // Confirm lead 1 is not skipped as already fixed after lead 0: solving
+    // [lead0] takes 1 native solve while solving [lead0, lead1] takes 2.
+    let lead0_only = solved(&arrays, &[lead0], &[], &[], 20.0).unwrap();
+    assert_eq!(lead0_only.outcome, Outcome::Optimal);
+    assert_eq!(lead0_only.optima, [-2]);
+    assert_eq!(lead0_only.solves, 1);
+
+    let two_leads = solved(&arrays, &[lead0, lead1], &[], &[], 20.0).unwrap();
+    assert_eq!(two_leads.outcome, Outcome::Optimal);
+    assert_eq!(two_leads.optima, [-2, 1]);
+    assert_eq!(two_leads.solves, 2);
+
+    let one_worker = solved(&arrays, &[lead0, lead1, lead2], ties, &[], 20.0).unwrap();
+    assert_eq!(one_worker.outcome, Outcome::Optimal);
+    assert_eq!(one_worker.optima, [-2, 1, 30]);
+    assert_eq!(one_worker.point, [0, 10, 30, 0, 1, 1, 0, 1, 1, 0]);
+
+    // Bit-deterministic work across repeated solves and exact agreement with
+    // multi-worker portfolio.
+    let repeat = solved(&arrays, &[lead0, lead1, lead2], ties, &[], 20.0).unwrap();
+    assert_eq!(repeat.point, one_worker.point);
+    assert_eq!(repeat.optima, one_worker.optima);
+    assert_eq!(repeat.solves, one_worker.solves);
+    assert_eq!(repeat.work.to_bits(), one_worker.work.to_bits());
+
+    let parallel = solved_at(
+        &arrays,
+        &[lead0, lead1, lead2],
+        ties,
+        &[],
+        20.0,
+        SolveLimits {
+            workers: 2,
+            ..SolveLimits::DEFAULT
+        },
+    )
+    .unwrap();
+    assert_eq!(parallel.outcome, Outcome::Optimal);
+    assert_eq!(parallel.optima, one_worker.optima);
+    assert_eq!(parallel.point, one_worker.point);
+
+    // Single-variable pure-Boolean lead (vars_size == 1) skips interleaving
+    // cleanly and finds the exact optimum.
+    let single_var = solved(&arrays, &[&[(3, 1)], lead2], ties, &[], 20.0).unwrap();
+    assert_eq!(single_var.outcome, Outcome::Optimal);
+    assert_eq!(single_var.optima[0], 0);
+
+    // Infeasible model with 2 open Boolean objective variables enters
+    // interleaved search and returns Outcome::Infeasible at level 0.
+    let infeasible = rows(
+        &[
+            (&[(2, 1), (3, 1)], Some(1), None),
+            (&[(0, 1), (1, -1), (2, -M)], Some(10 - M), None),
+            (&[(1, 1), (0, -1), (2, -M)], Some(10 - M), None),
+            (&[(0, 1), (1, -1), (3, -M)], Some(10 - M), None),
+            (&[(1, 1), (0, -1), (3, -M)], Some(10 - M), None),
+        ],
+        4,
+        2,
+    );
+    let inf_sol = solved(&infeasible, &[&[(2, 1), (3, 1)]], &[2, 3, 0, 1], &[], 20.0).unwrap();
+    assert_eq!(inf_sol.outcome, Outcome::Infeasible);
+    assert_eq!(inf_sol.level, 0);
+}

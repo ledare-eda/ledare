@@ -4457,60 +4457,80 @@ reproducers and the creep's, and it moves to v10.0's tag once there is one
 solver's faults are caught by the exact check of every point, in C++ and again
 in the crate `metric`, and by `cpsat_rust_test`, which solves 64 of the exported
 solves, a few of each layout's and kind's and the three faults, as recorded.
-Single-worker solves keep `use_objective_lb_search(true)`: turning it off left
-single-worker CP-SAT in linear scan
+Single-worker solves keep `use_objective_lb_search(true)` on integer objectives:
+turning it off left single-worker CP-SAT in linear scan
 (`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`), which stepped down a
 wide ±2^31 box domain one unit per feasible solution with zero conflicts and
 negligible deterministic time, hanging >1,000 s on
 `ledare/layout/stick/expansion/fixtures/order_row_track_far.stk` (16 s with it
-on). Multi-worker solves (`--workers=<n>`, tool-only, through the drawing
-program's flags) leave `use_objective_lb_search` off on the base parameters and
-prepend `objective_lb_search_max_lp` via `extra_subsolvers`, so worker 0 still
-runs the exact objective-LB strategy to guard against linear-scan box-stepping
-while the remaining portfolio workers (`default_lp`, `core`, `no_lp`, `max_lp`)
-run without level-0 objective shaving (which otherwise stalls freed-order big-M
-solves: with all 4 workers forcing `use_objective_lb_search(true)`,
-`current_dac` on sky130A `--free=*` timed out past 240 s, whereas the hybrid
-portfolio finishes in 39.1 s wall / 139.3 work). Multiple CP-SAT workers apply
-only to `Solve`'s lead objectives and binary tie runs that have open binaries
-and a non-empty objective, while `Minimize`, `Narrow` (CP-SAT disables
-`sufficient_assumptions_for_infeasibility` above 1 worker) and coordinate ties
-always run on 1 worker; on freed-order (`--free=*`) solves this gives 1.5×–4.2×
-wall-clock speedups with byte-identical drawn geometry (the lexicographic
-tie-breaks uniquely pin the point, though wall-clock race order can vary
-deterministic work reported; in multi-worker mode `max_deterministic_time` is a
-soft portfolio limit checked at worker synchronization points, so a parallel
-solve can slightly overshoot its work or remaining budget and an already-proven
-optimum is accepted before checking the budget for the next level; stop reasons
-are carried explicitly in `cpsat::Outcome` (`kWorkLimit`, `kBudget`,
-`kConflictLimit`) by comparing elapsed deterministic time against `limit.work`
-rather than inspecting the cumulative conflict counter, because OR-Tools applies
-`max_number_of_conflicts` per internal search (so in a multi-worker portfolio
-other subsolvers can keep running until deterministic time expires even after
-worker 0 reaches the cap, making `--work-limit`/`--budget` the effective
-multi-worker stop); and `replay` ignores portfolio search counters and `solve`'s
-full-vector point hash for `workers > 1` traces while verifying every proven
-optimum, every tied variable, and witness feasibility and half-box anchoring on
-untied variables), while checked-in block builds stay at 1 worker (measured
-0.92×–1.04×, keeps single-worker solves bit-identical to `main`, and keeps Bazel
-`LedareLayout` actions single-core without `resource_set` scheduling). CP-SAT
-turns on random permutations where it finds itself in a unit test and the
-parameters leave them unset, so they are set off, and its handler of SIGINT is
-off, so that a timeout stops the process. *Rejected:* HiGHS at any version (each
-has the faults above); two solvers, HiGHS, or OR-Tools' GLOP, for linear
-programs and CP-SAT for the rest (two sets of faults and code paths, where the
-narrowing needs no duals: "An infeasible lowering reports a conflict, ...");
-CP-SAT through its Python API (above); a released 9.15 (#5552 and #5293 are
-wrong optima, and #5564's wrong INFEASIBLE comes from the linear and at-most-one
-presolve, the structure of the open choices' solves); presolve off, as at first,
-for the speed above and as all three of 9.15's wrong answers were in presolve
-(the stall above, and a clock that doesn't count it, on a path that CP-SAT is
-less often run on); presolve with its dual reductions (their rounds above; the
-corpus's solves took longer in all with them); keeping CP-SAT's default presolve
-probing (`cp_model_probing_level = 2`, which spends 61% more deterministic work
-across checked-in blocks and slows `order_row_track_far` and freed-order solves
-above) or disabling probing only in `Solve` (forfeits the 23.0% `Narrow` speedup
-and splits the single pinned `SatParameters` configuration for a 0.028-unit
+on). For single-worker pure-Boolean lead solves
+(`is_lead && has_open_binary && objective.vars_size() > 1 && IsBooleanObjective`,
+such as the decide pass's fewest-single-cuts and pads'-line-ends objectives,
+whose `[0, 1]` objective variables cannot box-step across ±2^31 domains),
+`MinimizeRowsForSolve` enables `interleave_search(true)` with
+`use_objective_lb_search(false)` and
+`subsolvers = filter_subsolvers = ["default", "core"]`: with `num_workers == 1`,
+OR-Tools sets `batch_size = 1` and runs `SequentialLoop` on the calling thread
+(zero thread pool, scheduled purely by deterministic time), interleaving the
+default LP worker (`linearization_level = 2`) with core-guided SAT
+(`optimize_with_core = true, linearization_level = 0`) inside one presolved
+CP-SAT solve while sharing objective bounds and incumbents at every chunk
+boundary. Across 12 heavy checked-in block layouts (`-c opt`, `--jobs=1`), this
+adds +1.04 s total (+4.7%, 22.35 s to 23.39 s) with zero layout-golden changes,
+speeds up `draw_test` (57.8 s to 52.4 s, -9.3%) and the `lowering_cases` suites
+(-4% to -10%), and on an unpinned `charge_pump_tapered` first request (1,771
+open orders, 158k rows, 1 worker, `--work-limit=50`) solves both Lead 0
+(`the fewest single cuts`, previously refused at the 50-unit work limit) and
+Lead 1 (`the pads' line ends`) to exact optimality in 74.7 combined work units
+(1 solve per lead). Multi-worker solves (`--workers=<n>`, tool-only, through the
+drawing program's flags) leave `use_objective_lb_search` off on the base
+parameters and prepend `objective_lb_search_max_lp` via `extra_subsolvers`, so
+worker 0 still runs the exact objective-LB strategy to guard against linear-scan
+box-stepping while the remaining portfolio workers (`default_lp`, `core`,
+`no_lp`, `max_lp`) run without level-0 objective shaving (which otherwise stalls
+freed-order big-M solves: with all 4 workers forcing
+`use_objective_lb_search(true)`, `current_dac` on sky130A `--free=*` timed out
+past 240 s, whereas the hybrid portfolio finishes in 39.1 s wall / 139.3 work).
+Multiple CP-SAT workers apply only to `Solve`'s lead objectives and binary tie
+runs that have open binaries and a non-empty objective, while `Minimize`,
+`Narrow` (CP-SAT disables `sufficient_assumptions_for_infeasibility` above 1
+worker) and coordinate ties always run on 1 worker; on freed-order (`--free=*`)
+solves this gives 1.5×–4.2× wall-clock speedups with byte-identical drawn
+geometry (the lexicographic tie-breaks uniquely pin the point, though wall-clock
+race order can vary deterministic work reported; in multi-worker mode
+`max_deterministic_time` is a soft portfolio limit checked at worker
+synchronization points, so a parallel solve can slightly overshoot its work or
+remaining budget and an already-proven optimum is accepted before checking the
+budget for the next level; stop reasons are carried explicitly in
+`cpsat::Outcome` (`kWorkLimit`, `kBudget`, `kConflictLimit`) by comparing
+elapsed deterministic time against `limit.work` rather than inspecting the
+cumulative conflict counter, because OR-Tools applies `max_number_of_conflicts`
+per internal search (so in a multi-worker portfolio other subsolvers can keep
+running until deterministic time expires even after worker 0 reaches the cap,
+making `--work-limit`/`--budget` the effective multi-worker stop); and `replay`
+ignores portfolio search counters and `solve`'s full-vector point hash for
+`workers > 1` traces while verifying every proven optimum, every tied variable,
+and witness feasibility and half-box anchoring on untied variables), while
+checked-in block builds stay at 1 worker (measured 0.92×–1.04×, keeps
+single-worker solves bit-identical to `main`, and keeps Bazel `LedareLayout`
+actions single-core without `resource_set` scheduling). CP-SAT turns on random
+permutations where it finds itself in a unit test and the parameters leave them
+unset, so they are set off, and its handler of SIGINT is off, so that a timeout
+stops the process. *Rejected:* HiGHS at any version (each has the faults above);
+two solvers, HiGHS, or OR-Tools' GLOP, for linear programs and CP-SAT for the
+rest (two sets of faults and code paths, where the narrowing needs no duals: "An
+infeasible lowering reports a conflict, ..."); CP-SAT through its Python API
+(above); a released 9.15 (#5552 and #5293 are wrong optima, and #5564's wrong
+INFEASIBLE comes from the linear and at-most-one presolve, the structure of the
+open choices' solves); presolve off, as at first, for the speed above and as all
+three of 9.15's wrong answers were in presolve (the stall above, and a clock
+that doesn't count it, on a path that CP-SAT is less often run on); presolve
+with its dual reductions (their rounds above; the corpus's solves took longer in
+all with them); keeping CP-SAT's default presolve probing
+(`cp_model_probing_level = 2`, which spends 61% more deterministic work across
+checked-in blocks and slows `order_row_track_far` and freed-order solves above)
+or disabling probing only in `Solve` (forfeits the 23.0% `Narrow` speedup and
+splits the single pinned `SatParameters` configuration for a 0.028-unit
 difference across 64 tiny `Minimize` calls); turning `use_objective_lb_search`
 off on 1 worker (hangs `order_row_track_far` >1,000 s in linear scan across the
 ±2^31 box); forcing `use_objective_lb_search(true)` on every worker of a
@@ -4520,13 +4540,21 @@ sky130A past 240 s); multi-worker builds without a Bazel `resource_set` or on
 conflict-core assumptions in `Narrow`, adds thread-pool overhead on small
 LP-like solves); `interleave_search=true` for deterministic multi-worker work
 (measured 0.49×–1.03×, slower everywhere with ~2× RSS and 1.5×–4× work);
-silently multiplying `max_deterministic_time` by `workers` (the CLI value is
-CP-SAT's own limit); `exploit_integer_lp_solution` off, rather than the patch of
-the fault that it had (lp_solution_assumptions.patch: the fault fixed where it
-is, rather than a feature turned off); a solver in Rust (its work, and so the
-limits' outcomes, would differ: proposals/done/lowering_in_rust.md, "Not
-chosen"); the solver's own choice among optima as a result (the tie-breaks make
-every coordinate's value unique, whatever path the solver takes).
+unconditional single-worker `optimize_with_core(true) + linearization_level(0)`
+on pure-Boolean leads (without LP, tight geometry-coupled layouts such as
+`mirror_bank` gf180mcuD, `strongarm` sky130A, and `frame_fill_test`'s
+`axis_script`/`edge_script` sky130A hit the 50-unit work limit and `draw_test`
+slowed from 57.8 s to 247 s); a two-phase LP-probe cutoff (`5.0` units LP then
+restart in `core`, which creates a hard regression cliff for medium-LP blocks
+between 5 and 50 units, discards learned clauses and presolve state on restart,
+and turns one level into two CP-SAT calls); silently multiplying
+`max_deterministic_time` by `workers` (the CLI value is CP-SAT's own limit);
+`exploit_integer_lp_solution` off, rather than the patch of the fault that it
+had (lp_solution_assumptions.patch: the fault fixed where it is, rather than a
+feature turned off); a solver in Rust (its work, and so the limits' outcomes,
+would differ: proposals/done/lowering_in_rust.md, "Not chosen"); the solver's
+own choice among optima as a result (the tie-breaks make every coordinate's
+value unique, whatever path the solver takes).
 
 **The metric solve breaks its ties in the graph's order.** Among the objective's
 optima (wire length, then the cell's extent), `IntegerMetric::solve` minimises

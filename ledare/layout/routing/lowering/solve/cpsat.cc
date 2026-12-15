@@ -2078,10 +2078,26 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
   return built;
 }
 
+// Whether every variable in `model`'s objective has a domain contained in
+// [0, 1] (a pure-Boolean objective, which cannot box-step across wide ±2^31
+// integer domains).
+bool IsBooleanObjective(const CpModelProto& model) {
+  const auto& obj = model.objective();
+  if (obj.vars_size() == 0) return false;
+  for (const int32_t var : obj.vars()) {
+    const auto& domain = model.variables(var).domain();
+    if (domain.size() != 2 || domain.Get(0) < 0 || domain.Get(1) > 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 absl::StatusOr<Minimized> MinimizeRowsForSolve(
     absl::Span<const Row> rows, const Rows& bounds, const Objective& objective,
     const Settled& settled, absl::Span<const int64_t> point, bool hinted,
-    const SolveLimits& limit, const SolveLimits& limits, bool parallel) {
+    bool is_lead, const SolveLimits& limit, const SolveLimits& limits,
+    bool parallel) {
   SolveBuilt built;
   Minimized minimized;
   for (const bool allow_elim : {true, false}) {
@@ -2152,9 +2168,27 @@ absl::StatusOr<Minimized> MinimizeRowsForSolve(
   const bool use_workers = parallel && limit.workers > 1 &&
                            built.model.objective().vars_size() > 0 &&
                            built.has_open_binary;
+  SatParameters params = Parameters(limit, use_workers);
+  // On a single worker, a pure-Boolean lead solve (such as the decide pass's
+  // fewest-single-cuts and pads'-line-ends objectives) cannot box-step across
+  // ±2^31 integer domains. Interleaving `default` (LP linearization_level=2)
+  // and `core` (optimize_with_core, linearization_level=0) inside one
+  // single-threaded deterministic solve (`SequentialLoop`) keeps LP reasoning
+  // for tight geometry-coupled models while letting core-guided SAT solve
+  // large weak-LP big-M open-order models, sharing objective bounds and
+  // incumbents between chunks without any hard cutoff or extra threads.
+  if (!use_workers && is_lead && built.has_open_binary &&
+      built.model.objective().vars_size() > 1 &&
+      IsBooleanObjective(built.model)) {
+    params.set_interleave_search(true);
+    params.set_use_objective_lb_search(false);
+    params.add_subsolvers("default");
+    params.add_subsolvers("core");
+    params.add_filter_subsolvers("default");
+    params.add_filter_subsolvers("core");
+  }
   const CpSolverResponse response =
-      operations_research::sat::SolveWithParameters(
-          built.model, Parameters(limit, use_workers));
+      operations_research::sat::SolveWithParameters(built.model, params);
   minimized.solves = 1;
   minimized.work = response.deterministic_time();
   minimized.conflicts = response.num_conflicts();
@@ -2352,9 +2386,10 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
       return false;
     }
     const bool hinted = index > 0;
+    const bool is_lead = index < num_leads;
     absl::StatusOr<Minimized> minimized =
         MinimizeRowsForSolve(held, rows, objective, settled, point, hinted,
-                             *limit, limits, parallel);
+                             is_lead, *limit, limits, parallel);
     if (!minimized.ok()) {
       return absl::Status(
           minimized.status().code(),
