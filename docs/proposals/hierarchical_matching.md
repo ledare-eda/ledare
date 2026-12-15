@@ -6,8 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: hierarchical matching checks and interference-scoped measurement
 
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
-after Astra's reviews of `dde81f21c` (round 1) and `d8489738b` (round 2);
-nothing is built.
+after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
+`425b0ac2d` (round 3); nothing is built.
 
 A downstream 12-bit SAR ADC project filed a bug report against a layout probe of
 its converter top level (`//blocks/sar_adc/probe`, placing `cdac`, `dac_driver`,
@@ -1053,10 +1053,11 @@ green and records durable decisions in `docs/internal/decisions/`.
      and a matched-MOSFET analog sibling sharing `vss`—tested both untouched and
      with a parent `m2` wire crossing the MIM array (distinct from GF180MCU's
      `m4` bottom plate)—verifying parent shortfall detection, deterministic work
-     counters (zero `em_network` builds, zero reads of untouched digital/analog
-     siblings, zero child `subtree()` reads), `< 256 MiB` peak RSS, and a
-     reported wall-time benchmark (avoiding flaky wall-time assertions under
-     concurrent CI runs).
+     counters (zero `em_network` builds, zero standalone baseline `alone` reads
+     in both cases, zero reads of untouched digital/analog siblings, zero
+     canonical geometry reads when untouched and one—only the crossed MIM
+     array—when crossed), `< 256 MiB` peak RSS, and a reported wall-time
+     benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
 
 ## Verification
 
@@ -1180,8 +1181,9 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
 1. **`equal_wiring` on verified tested children (Policy 1 vs. distributed-pin
    tapping):** Confirm that leaving `equal_wiring` of verified tested children
    to their own matching tests—accepting that asymmetric tapping of a child's
-   long distributed pin bar is caught by post-layout simulation / EM rather than
-   by parent `matching`—is the right contract, matching `symmetry` and `drops`.
+   long distributed pin bar is caught by post-layout simulation (and by parent
+   EM/IR checks where activity or DC states are declared) rather than by parent
+   `matching`—is the right contract, matching `symmetry` and `drops`.
 2. **Child-frame `detail` wording and canonical-frame evaluation for rotated
    tested children:** Confirm updating `docs/layout.md:99-104` and
    `turned_checks_test.py:113-118` so inherited intrinsic rules keep the
