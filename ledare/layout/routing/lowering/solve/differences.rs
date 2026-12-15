@@ -110,11 +110,36 @@ pub enum DistanceOnce {
 /// added, within a class too, drops them, found again as asked, rather
 /// than growing them all; between edges added, as the sides' queries after
 /// the solve ask them, every path asked is kept.
+/// A variable's location in [`Tied`]: either directly in a core equality class
+/// held in `classes`, or in a degree-1 leaf class attached to a single core
+/// class (promoted into `classes` on demand if `grow` connects it elsewhere).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NodeRef {
+    Core(usize),
+    Leaf(usize),
+}
+
+/// State of a two-sided bounded degree-1 leaf class factored out of
+/// [`Tied::classes`] (e.g. a `$pad.*` or `$room.*` coordinate bounded on both
+/// sides against a single core via coordinate).
+#[derive(Clone, Copy, Debug)]
+enum LeafState {
+    Attached {
+        parent: usize,
+        from_parent: i128,
+        to_parent: i128,
+    },
+    Promoted(usize),
+}
+
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
-    // Each variable's class index in `classes` and its offset from the class root.
-    at: HashMap<K, (usize, i128)>,
-    // The differences between the classes, indexed directly by class id.
+    // Each variable's class reference (core or factored degree-1 leaf) and its
+    // offset from the class root.
+    at: HashMap<K, (NodeRef, i128)>,
+    // Factored two-sided degree-1 leaf classes.
+    leaves: Vec<LeafState>,
+    // The differences between the core classes, indexed directly by class id.
     classes: IndexedGrowing,
     // The relaxations left to `distance_once` and `grow` (including potential
     // repair).
@@ -236,7 +261,6 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         let mut var_class: Vec<(usize, i128)> = vec![(0, 0); n];
         let mut class_pots: Vec<i128> = Vec::new();
         let mut num_classes = 0_usize;
-        let mut at: HashMap<K, (usize, i128)> = HashMap::with_capacity(n);
         for i in 0..n {
             if !seen[i] {
                 continue;
@@ -255,21 +279,143 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 }
             };
             var_class[i] = (class_id, offset);
-            at.insert(names[i].clone(), (class_id, offset));
         }
-        let mut classes = match potentials {
-            Some(_) => IndexedGrowing::with_nodes_and_potentials(class_pots),
-            None => IndexedGrowing::with_nodes(num_classes),
-        };
+        // Deduplicate inter-class edges (keeping the tightest weight per
+        // directed pair) so degree-1 leaf classes attached to a single core
+        // class (e.g. `$pad.*` / `$room.*` bounds on a via coordinate) can be
+        // factored out of `IndexedGrowing`. Since no positive cycle exists, a
+        // longest path between distinct non-leaf classes never detours through
+        // a degree-1 leaf, and queries from/to any leaf collapse onto its
+        // parent's cached paths.
+        let mut inter_slot: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut inter_edges: Vec<(usize, usize, i128)> = Vec::new();
         for &(u, v, d) in unique {
             let (p, x) = var_class[u];
             let (q, y) = var_class[v];
-            if p != q {
-                classes.insert_initial_edge(p, q, x + i128::from(d) - y);
+            if p == q {
+                continue;
+            }
+            let w = x + i128::from(d) - y;
+            match inter_slot.get(&(p, q)) {
+                Some(&slot) => {
+                    if w > inter_edges[slot].2 {
+                        inter_edges[slot].2 = w;
+                    }
+                }
+                None => {
+                    inter_slot.insert((p, q), inter_edges.len());
+                    inter_edges.push((p, q, w));
+                }
+            }
+        }
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Neighbor {
+            None,
+            One(usize),
+            Many,
+        }
+        let mut nbr = vec![Neighbor::None; num_classes];
+        let mut has_in = vec![false; num_classes];
+        let mut has_out = vec![false; num_classes];
+        let mut add_nbr = |a: usize, b: usize| {
+            nbr[a] = match nbr[a] {
+                Neighbor::None => Neighbor::One(b),
+                Neighbor::One(prev) if prev == b => Neighbor::One(b),
+                _ => Neighbor::Many,
+            };
+        };
+        for &(p, q, _) in &inter_edges {
+            add_nbr(p, q);
+            add_nbr(q, p);
+            has_out[p] = true;
+            has_in[q] = true;
+        }
+        // Factor only two-sided bounded degree-1 leaves attached to a
+        // degree->=2 core class (such as `$pad.*` / `$room.*` intervals around
+        // a via coordinate). Both `parent -> leaf` and `leaf -> parent` exist,
+        // and `parent` is always a core class (`Neighbor::Many`).
+        let mut class_ref: Vec<NodeRef> = vec![NodeRef::Core(0); num_classes];
+        let mut core_pots: Vec<i128> = Vec::new();
+        let mut num_core = 0_usize;
+        let mut leaf_parent_raw: Vec<usize> = Vec::new();
+        for c in 0..num_classes {
+            if let Neighbor::One(p) = nbr[c]
+                && has_in[c]
+                && has_out[c]
+                && nbr[p] == Neighbor::Many
+            {
+                let lid = leaf_parent_raw.len();
+                leaf_parent_raw.push(p);
+                class_ref[c] = NodeRef::Leaf(lid);
+            } else {
+                let cid = num_core;
+                num_core += 1;
+                class_ref[c] = NodeRef::Core(cid);
+                if potentials.is_some() {
+                    core_pots.push(class_pots[c]);
+                }
+            }
+        }
+        let mut leaves: Vec<LeafState> = leaf_parent_raw
+            .iter()
+            .map(|&p| {
+                let NodeRef::Core(parent) = class_ref[p] else {
+                    unreachable!("a factored leaf's parent must be a core class");
+                };
+                LeafState::Attached {
+                    parent,
+                    from_parent: i128::MIN,
+                    to_parent: i128::MIN,
+                }
+            })
+            .collect();
+        let mut at: HashMap<K, (NodeRef, i128)> = HashMap::with_capacity(n);
+        for i in 0..n {
+            if !seen[i] {
+                continue;
+            }
+            let (class_id, offset) = var_class[i];
+            at.insert(names[i].clone(), (class_ref[class_id], offset));
+        }
+        let mut classes = match potentials {
+            Some(_) => IndexedGrowing::with_nodes_and_potentials(core_pots),
+            None => IndexedGrowing::with_nodes(num_core),
+        };
+        for &(p, q, w) in &inter_edges {
+            match (class_ref[p], class_ref[q]) {
+                (NodeRef::Core(cp), NodeRef::Core(cq)) => {
+                    classes.insert_initial_edge(cp, cq, w);
+                }
+                (NodeRef::Core(cp), NodeRef::Leaf(lq)) => {
+                    let LeafState::Attached {
+                        parent,
+                        from_parent,
+                        ..
+                    } = &mut leaves[lq]
+                    else {
+                        unreachable!();
+                    };
+                    debug_assert_eq!(*parent, cp);
+                    *from_parent = (*from_parent).max(w);
+                }
+                (NodeRef::Leaf(lp), NodeRef::Core(cq)) => {
+                    let LeafState::Attached {
+                        parent, to_parent, ..
+                    } = &mut leaves[lp]
+                    else {
+                        unreachable!();
+                    };
+                    debug_assert_eq!(*parent, cq);
+                    *to_parent = (*to_parent).max(w);
+                }
+                (NodeRef::Leaf(_), NodeRef::Leaf(_)) => {
+                    unreachable!("two adjacent classes cannot both be factored leaves");
+                }
             }
         }
         let mut tied = Tied {
             at,
+            leaves,
             classes,
             work: 0,
         };
@@ -285,6 +431,30 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST
     }
 
+    /// Promotes a factored degree-1 leaf class into `self.classes`, returning
+    /// its core class id and whether inserting its attachment edges stayed
+    /// within `self.work`.
+    fn promote_leaf(&mut self, leaf_id: usize) -> (usize, bool) {
+        match self.leaves[leaf_id] {
+            LeafState::Promoted(core) => (core, true),
+            LeafState::Attached {
+                parent,
+                from_parent,
+                to_parent,
+            } => {
+                let core = self.classes.add_node();
+                self.leaves[leaf_id] = LeafState::Promoted(core);
+                let ok_from = self
+                    .classes
+                    .grow_wide([(parent, core, from_parent)], &mut self.work);
+                let ok_to = self
+                    .classes
+                    .grow_wide([(core, parent, to_parent)], &mut self.work);
+                (core, ok_from && ok_to)
+            }
+        }
+    }
+
     /// `b >= a + distance` added (`grow`), which ties no two classes and
     /// closes no cycle that adds up to more than nothing, as its caller
     /// checks: the edge between their classes, which grows each path kept
@@ -297,20 +467,20 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         K: Borrow<Q>,
         Q: Eq + Hash + ToOwned<Owned = K> + ?Sized,
     {
-        let (p, x) = match self.at.get(a) {
+        let (ra, x) = match self.at.get(a) {
             Some(&found) => found,
             None => {
                 let id = self.classes.add_node();
-                self.at.insert(a.to_owned(), (id, 0));
-                (id, 0)
+                self.at.insert(a.to_owned(), (NodeRef::Core(id), 0));
+                (NodeRef::Core(id), 0)
             }
         };
-        let (q, y) = match self.at.get(b) {
+        let (rb, y) = match self.at.get(b) {
             Some(&found) => found,
             None => {
                 let id = self.classes.add_node();
-                self.at.insert(b.to_owned(), (id, 0));
-                (id, 0)
+                self.at.insert(b.to_owned(), (NodeRef::Core(id), 0));
+                (NodeRef::Core(id), 0)
             }
         };
         // Before anything else, so that edges added within a class, which
@@ -319,11 +489,64 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         if self.classes.kept() > self.bound() {
             self.classes.forget();
         }
+        if ra == rb {
+            return true;
+        }
+        let w = x + i128::from(distance) - y;
+        match (ra, rb) {
+            (NodeRef::Core(p), NodeRef::Leaf(lb)) => {
+                if let LeafState::Attached {
+                    parent,
+                    from_parent,
+                    to_parent,
+                } = &mut self.leaves[lb]
+                    && *parent == p
+                {
+                    if w > *from_parent {
+                        assert!(
+                            w + *to_parent <= 0,
+                            "no cycle of differences that adds up to more than nothing, as checked"
+                        );
+                        *from_parent = w;
+                    }
+                    return true;
+                }
+            }
+            (NodeRef::Leaf(la), NodeRef::Core(q)) => {
+                if let LeafState::Attached {
+                    parent,
+                    from_parent,
+                    to_parent,
+                } = &mut self.leaves[la]
+                    && *parent == q
+                {
+                    if w > *to_parent {
+                        assert!(
+                            *from_parent + w <= 0,
+                            "no cycle of differences that adds up to more than nothing, as checked"
+                        );
+                        *to_parent = w;
+                    }
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        let (p, ok_a) = match ra {
+            NodeRef::Core(c) => (c, true),
+            NodeRef::Leaf(l) => self.promote_leaf(l),
+        };
+        let (q, ok_b) = match rb {
+            NodeRef::Core(c) => (c, true),
+            NodeRef::Leaf(l) => self.promote_leaf(l),
+        };
+        if !ok_a || !ok_b {
+            return false;
+        }
         if p == q {
             return true;
         }
-        self.classes
-            .grow_wide([(p, q, x + i128::from(distance) - y)], &mut self.work)
+        self.classes.grow_wide([(p, q, w)], &mut self.work)
     }
 
     /// The longest path from `before` to `after`, by the paths between
@@ -339,14 +562,37 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         if before == after {
             return Some(0);
         }
-        let &(p, x) = self.at.get(before)?;
-        let &(q, y) = self.at.get(after)?;
-        if p == q {
+        let &(ra, x) = self.at.get(before)?;
+        let &(rb, y) = self.at.get(after)?;
+        if ra == rb {
             return Some(y - x);
+        }
+        let (p, out_shift) = match ra {
+            NodeRef::Core(c) => (c, -x),
+            NodeRef::Leaf(l) => match self.leaves[l] {
+                LeafState::Promoted(c) => (c, -x),
+                LeafState::Attached {
+                    parent, to_parent, ..
+                } => (parent, to_parent - x),
+            },
+        };
+        let (q, in_shift) = match rb {
+            NodeRef::Core(c) => (c, y),
+            NodeRef::Leaf(l) => match self.leaves[l] {
+                LeafState::Promoted(c) => (c, y),
+                LeafState::Attached {
+                    parent,
+                    from_parent,
+                    ..
+                } => (parent, from_parent + y),
+            },
+        };
+        if p == q {
+            return Some(out_shift + in_shift);
         }
         self.classes
             .distance(p, q, anchor)
-            .map(|found| found - x + y)
+            .map(|found| found + out_shift + in_shift)
     }
 
     /// `distance`, by a path kept where one gives it, and else by a path
@@ -363,14 +609,37 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         if before == after {
             return DistanceOnce::Found(0);
         }
-        let (Some(&(p, x)), Some(&(q, y))) = (self.at.get(before), self.at.get(after)) else {
+        let (Some(&(ra, x)), Some(&(rb, y))) = (self.at.get(before), self.at.get(after)) else {
             return DistanceOnce::Unreachable;
         };
-        if p == q {
+        if ra == rb {
             return DistanceOnce::Found(y - x);
         }
+        let (p, out_shift) = match ra {
+            NodeRef::Core(c) => (c, -x),
+            NodeRef::Leaf(l) => match self.leaves[l] {
+                LeafState::Promoted(c) => (c, -x),
+                LeafState::Attached {
+                    parent, to_parent, ..
+                } => (parent, to_parent - x),
+            },
+        };
+        let (q, in_shift) = match rb {
+            NodeRef::Core(c) => (c, y),
+            NodeRef::Leaf(l) => match self.leaves[l] {
+                LeafState::Promoted(c) => (c, y),
+                LeafState::Attached {
+                    parent,
+                    from_parent,
+                    ..
+                } => (parent, from_parent + y),
+            },
+        };
+        if p == q {
+            return DistanceOnce::Found(out_shift + in_shift);
+        }
         match self.classes.distance_once(p, q, anchor, &mut self.work) {
-            DistanceOnce::Found(found) => DistanceOnce::Found(found - x + y),
+            DistanceOnce::Found(found) => DistanceOnce::Found(found + out_shift + in_shift),
             other => other,
         }
     }

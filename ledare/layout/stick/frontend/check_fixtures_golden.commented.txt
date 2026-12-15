@@ -555,8 +555,8 @@ clear_strap_frames_two_rows.stk:30:9: this strap on "bias" runs side by side fro
 == clear_strap_frames_unbound.stk
 passes on: 
 clear_strap_frames_unbound.stk:31:9: this strap on "vdd" runs side by side from frame to frame past the frame of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
-        strap("vdd", v, right_top, layer = "m5"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        strap("vdd", v_strap := via(v), right_top, layer = "m5"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_strap_vertical.stk
 passes on: 

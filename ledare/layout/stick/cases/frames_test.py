@@ -73,7 +73,7 @@ DERIVED = {
         (600, 6450, 405, 405, 7485, 405, 840),
     ),
     ("bottom gaps=at_least_2500_1000", "gf180mcuD"): (
-        (2695, 1610),
+        (2940, 1610),
         (630, 1930, 965, 630, 1460, 965, 420),
     ),
     ("bottom gaps=at_least_2500_1000", "sky130A"): (
@@ -113,7 +113,7 @@ PINNED = {
     ),
     ("bottom gaps=2000_2500", "gf180mcuD"): (
         (2260, 2500),
-        (1135, 7670, 965, 630, 4670, 965, 420),
+        (1135, 7670, 965, 1690, 5315, 965, 420),
     ),
     ("bottom gaps=2000_2500", "sky130A"): (
         (2000, 2500),
@@ -129,17 +129,17 @@ _WIDE_PINNED_REFUSAL = (
     "up to 0 >= 1.85 um:\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 9.74 um\n"
-    "  left_of(source, out_pin): row.source (frames_top.stk:38:17) left of "
+    "  left_of(power2, out_pin): row.power2 (frames_top.stk:36:17) left of "
     "out_pin/t_out_source-cc (frames_top.stk:33:17): "
     "o_src.x >= $frame.second + 1.985 um\n"
     "  left_of(out_pin, rz): out_pin/t_out_source-cc (frames_top.stk:33:17) "
     "left of row.rz (frames_top.stk:53:17): "
     "$frame.compensation >= o_src.x + 9.605 um\n"
     "Where the diagram writes them:\n"
-    "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
+    "frames_top.stk:36:17: row.power2: the bound of `power2`, as the rows "
     "place it\n"
-    '                source := row("MP2", sd = "up"),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:33:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
@@ -164,17 +164,17 @@ _WIDE_NEARER_REFUSAL = (
     "up to 0 >= 0.005 um:\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 11.585 um\n"
-    "  left_of(source, out_pin): row.source (frames_top.stk:38:17) left of "
+    "  left_of(power2, out_pin): row.power2 (frames_top.stk:36:17) left of "
     "out_pin/t_out_source-cc (frames_top.stk:33:17): "
     "o_src.x >= $frame.second + 1.985 um\n"
     "  left_of(out_pin, rz): out_pin/t_out_source-cc (frames_top.stk:33:17) "
     "left of row.rz (frames_top.stk:53:17): "
     "$frame.compensation >= o_src.x + 9.605 um\n"
     "Where the diagram writes them:\n"
-    "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
+    "frames_top.stk:36:17: row.power2: the bound of `power2`, as the rows "
     "place it\n"
-    '                source := row("MP2", sd = "up"),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:33:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
@@ -201,6 +201,9 @@ _ALIKE_ACROSS_FRAMES_REFUSAL = (
 _NARROW_STATEMENT_REFUSAL = (
     "contradictory geometry constraints: these 3 can't all hold, as they add "
     "up to 0 >= 0.5 um:\n"
+    "  left_of(power2, out_pin): row.power2 (frames_top_narrow.stk:36:17) "
+    "left of out_pin/t_out_source-cc (frames_top_narrow.stk:33:17): "
+    "o_src.x >= $frame.second + 0.71 um\n"
     "  left_of(out_pin, cc): out_pin/t_out_source-cc "
     "(frames_top_narrow.stk:33:17) left of row.cc "
     "(frames_top_narrow.stk:52:17), 1.2 um apart on m3 by row.cc "
@@ -208,10 +211,11 @@ _NARROW_STATEMENT_REFUSAL = (
     "$frame.compensation >= o_src.x + 5.04 um\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 5.25 um\n"
-    "  left_of(source, out_pin): row.source (frames_top_narrow.stk:38:17) "
-    "left of out_pin/t_out_source-cc (frames_top_narrow.stk:33:17): "
-    "o_src.x >= $frame.second + 0.71 um\n"
     "Where the diagram writes them:\n"
+    "frames_top_narrow.stk:36:17: row.power2: the bound of `power2`, as the "
+    "rows place it\n"
+    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top_narrow.stk:33:17: out_pin/t_out_source-cc: a piece of "
     "`out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
@@ -220,10 +224,6 @@ _NARROW_STATEMENT_REFUSAL = (
     "place it\n"
     '                cc := capacitors("CC", contacts = "left"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "frames_top_narrow.stk:38:17: row.source: the bound of `source`, as the "
-    "rows place it\n"
-    '                source := row("MP2", sd = "up"),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "More room between the rows and the frames would let them all hold, at "
     "the least these, which the diagram pins nearer: raise each, or remove it "
     "to let the lowering derive the gap:\n"

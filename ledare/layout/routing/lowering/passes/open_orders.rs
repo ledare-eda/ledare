@@ -466,14 +466,24 @@ fn holding_orders(
     let mut found: HashSet<BTreeSet<String>> = forced.iter().map(items_of).collect();
     found.extend(pairs.iter().flatten().map(items_of));
     let mut stated: Ordered<BTreeSet<String>, SpatialOrder> = Ordered::new();
+    // Index stated orders by their ordered item slice (`same_order` compares
+    // `items` directly) so each candidate option only inspects stated orders
+    // for its own item pair instead of scanning all of `opened.stated`.
+    let mut stated_by_items: HashMap<&[String], Vec<&SpatialOrder>> =
+        HashMap::with_capacity(opened.stated.len());
     for o in &opened.stated {
         stated.insert(items_of(o), o.clone());
+        stated_by_items
+            .entry(o.items.as_slice())
+            .or_default()
+            .push(o);
     }
     for options in pairs {
-        let Some(taken) = options
-            .iter()
-            .find(|o| opened.stated.iter().any(|s| same_order(s, o)))
-        else {
+        let Some(taken) = options.iter().find(|o| {
+            stated_by_items
+                .get(o.items.as_slice())
+                .is_some_and(|ss| ss.iter().any(|s| same_order(s, o)))
+        }) else {
             continue;
         };
         for o in options {

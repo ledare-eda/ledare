@@ -4457,60 +4457,80 @@ reproducers and the creep's, and it moves to v10.0's tag once there is one
 solver's faults are caught by the exact check of every point, in C++ and again
 in the crate `metric`, and by `cpsat_rust_test`, which solves 64 of the exported
 solves, a few of each layout's and kind's and the three faults, as recorded.
-Single-worker solves keep `use_objective_lb_search(true)`: turning it off left
-single-worker CP-SAT in linear scan
+Single-worker solves keep `use_objective_lb_search(true)` on integer objectives:
+turning it off left single-worker CP-SAT in linear scan
 (`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`), which stepped down a
 wide ±2^31 box domain one unit per feasible solution with zero conflicts and
 negligible deterministic time, hanging >1,000 s on
 `ledare/layout/stick/expansion/fixtures/order_row_track_far.stk` (16 s with it
-on). Multi-worker solves (`--workers=<n>`, tool-only, through the drawing
-program's flags) leave `use_objective_lb_search` off on the base parameters and
-prepend `objective_lb_search_max_lp` via `extra_subsolvers`, so worker 0 still
-runs the exact objective-LB strategy to guard against linear-scan box-stepping
-while the remaining portfolio workers (`default_lp`, `core`, `no_lp`, `max_lp`)
-run without level-0 objective shaving (which otherwise stalls freed-order big-M
-solves: with all 4 workers forcing `use_objective_lb_search(true)`,
-`current_dac` on sky130A `--free=*` timed out past 240 s, whereas the hybrid
-portfolio finishes in 39.1 s wall / 139.3 work). Multiple CP-SAT workers apply
-only to `Solve`'s lead objectives and binary tie runs that have open binaries
-and a non-empty objective, while `Minimize`, `Narrow` (CP-SAT disables
-`sufficient_assumptions_for_infeasibility` above 1 worker) and coordinate ties
-always run on 1 worker; on freed-order (`--free=*`) solves this gives 1.5×–4.2×
-wall-clock speedups with byte-identical drawn geometry (the lexicographic
-tie-breaks uniquely pin the point, though wall-clock race order can vary
-deterministic work reported; in multi-worker mode `max_deterministic_time` is a
-soft portfolio limit checked at worker synchronization points, so a parallel
-solve can slightly overshoot its work or remaining budget and an already-proven
-optimum is accepted before checking the budget for the next level; stop reasons
-are carried explicitly in `cpsat::Outcome` (`kWorkLimit`, `kBudget`,
-`kConflictLimit`) by comparing elapsed deterministic time against `limit.work`
-rather than inspecting the cumulative conflict counter, because OR-Tools applies
-`max_number_of_conflicts` per internal search (so in a multi-worker portfolio
-other subsolvers can keep running until deterministic time expires even after
-worker 0 reaches the cap, making `--work-limit`/`--budget` the effective
-multi-worker stop); and `replay` ignores portfolio search counters and `solve`'s
-full-vector point hash for `workers > 1` traces while verifying every proven
-optimum, every tied variable, and witness feasibility and half-box anchoring on
-untied variables), while checked-in block builds stay at 1 worker (measured
-0.92×–1.04×, keeps single-worker solves bit-identical to `main`, and keeps Bazel
-`LedareLayout` actions single-core without `resource_set` scheduling). CP-SAT
-turns on random permutations where it finds itself in a unit test and the
-parameters leave them unset, so they are set off, and its handler of SIGINT is
-off, so that a timeout stops the process. *Rejected:* HiGHS at any version (each
-has the faults above); two solvers, HiGHS, or OR-Tools' GLOP, for linear
-programs and CP-SAT for the rest (two sets of faults and code paths, where the
-narrowing needs no duals: "An infeasible lowering reports a conflict, ...");
-CP-SAT through its Python API (above); a released 9.15 (#5552 and #5293 are
-wrong optima, and #5564's wrong INFEASIBLE comes from the linear and at-most-one
-presolve, the structure of the open choices' solves); presolve off, as at first,
-for the speed above and as all three of 9.15's wrong answers were in presolve
-(the stall above, and a clock that doesn't count it, on a path that CP-SAT is
-less often run on); presolve with its dual reductions (their rounds above; the
-corpus's solves took longer in all with them); keeping CP-SAT's default presolve
-probing (`cp_model_probing_level = 2`, which spends 61% more deterministic work
-across checked-in blocks and slows `order_row_track_far` and freed-order solves
-above) or disabling probing only in `Solve` (forfeits the 23.0% `Narrow` speedup
-and splits the single pinned `SatParameters` configuration for a 0.028-unit
+on). For single-worker pure-Boolean lead solves
+(`is_lead && has_open_binary && objective.vars_size() > 1 && IsBooleanObjective`,
+such as the decide pass's fewest-single-cuts and pads'-line-ends objectives,
+whose `[0, 1]` objective variables cannot box-step across ±2^31 domains),
+`MinimizeRowsForSolve` enables `interleave_search(true)` with
+`use_objective_lb_search(false)` and
+`subsolvers = filter_subsolvers = ["default", "core"]`: with `num_workers == 1`,
+OR-Tools sets `batch_size = 1` and runs `SequentialLoop` on the calling thread
+(zero thread pool, scheduled purely by deterministic time), interleaving the
+default LP worker (`linearization_level = 2`) with core-guided SAT
+(`optimize_with_core = true, linearization_level = 0`) inside one presolved
+CP-SAT solve while sharing objective bounds and incumbents at every chunk
+boundary. Across 12 heavy checked-in block layouts (`-c opt`, `--jobs=1`), this
+adds +1.04 s total (+4.7%, 22.35 s to 23.39 s) with zero layout-golden changes,
+speeds up `draw_test` (57.8 s to 52.4 s, -9.3%) and the `lowering_cases` suites
+(-4% to -10%), and on an unpinned `charge_pump_tapered` first request (1,771
+open orders, 158k rows, 1 worker, `--work-limit=50`) solves both Lead 0
+(`the fewest single cuts`, previously refused at the 50-unit work limit) and
+Lead 1 (`the pads' line ends`) to exact optimality in 74.7 combined work units
+(1 solve per lead). Multi-worker solves (`--workers=<n>`, tool-only, through the
+drawing program's flags) leave `use_objective_lb_search` off on the base
+parameters and prepend `objective_lb_search_max_lp` via `extra_subsolvers`, so
+worker 0 still runs the exact objective-LB strategy to guard against linear-scan
+box-stepping while the remaining portfolio workers (`default_lp`, `core`,
+`no_lp`, `max_lp`) run without level-0 objective shaving (which otherwise stalls
+freed-order big-M solves: with all 4 workers forcing
+`use_objective_lb_search(true)`, `current_dac` on sky130A `--free=*` timed out
+past 240 s, whereas the hybrid portfolio finishes in 39.1 s wall / 139.3 work).
+Multiple CP-SAT workers apply only to `Solve`'s lead objectives and binary tie
+runs that have open binaries and a non-empty objective, while `Minimize`,
+`Narrow` (CP-SAT disables `sufficient_assumptions_for_infeasibility` above 1
+worker) and coordinate ties always run on 1 worker; on freed-order (`--free=*`)
+solves this gives 1.5×–4.2× wall-clock speedups with byte-identical drawn
+geometry (the lexicographic tie-breaks uniquely pin the point, though wall-clock
+race order can vary deterministic work reported; in multi-worker mode
+`max_deterministic_time` is a soft portfolio limit checked at worker
+synchronization points, so a parallel solve can slightly overshoot its work or
+remaining budget and an already-proven optimum is accepted before checking the
+budget for the next level; stop reasons are carried explicitly in
+`cpsat::Outcome` (`kWorkLimit`, `kBudget`, `kConflictLimit`) by comparing
+elapsed deterministic time against `limit.work` rather than inspecting the
+cumulative conflict counter, because OR-Tools applies `max_number_of_conflicts`
+per internal search (so in a multi-worker portfolio other subsolvers can keep
+running until deterministic time expires even after worker 0 reaches the cap,
+making `--work-limit`/`--budget` the effective multi-worker stop); and `replay`
+ignores portfolio search counters and `solve`'s full-vector point hash for
+`workers > 1` traces while verifying every proven optimum, every tied variable,
+and witness feasibility and half-box anchoring on untied variables), while
+checked-in block builds stay at 1 worker (measured 0.92×–1.04×, keeps
+single-worker solves bit-identical to `main`, and keeps Bazel `LedareLayout`
+actions single-core without `resource_set` scheduling). CP-SAT turns on random
+permutations where it finds itself in a unit test and the parameters leave them
+unset, so they are set off, and its handler of SIGINT is off, so that a timeout
+stops the process. *Rejected:* HiGHS at any version (each has the faults above);
+two solvers, HiGHS, or OR-Tools' GLOP, for linear programs and CP-SAT for the
+rest (two sets of faults and code paths, where the narrowing needs no duals: "An
+infeasible lowering reports a conflict, ..."); CP-SAT through its Python API
+(above); a released 9.15 (#5552 and #5293 are wrong optima, and #5564's wrong
+INFEASIBLE comes from the linear and at-most-one presolve, the structure of the
+open choices' solves); presolve off, as at first, for the speed above and as all
+three of 9.15's wrong answers were in presolve (the stall above, and a clock
+that doesn't count it, on a path that CP-SAT is less often run on); presolve
+with its dual reductions (their rounds above; the corpus's solves took longer in
+all with them); keeping CP-SAT's default presolve probing
+(`cp_model_probing_level = 2`, which spends 61% more deterministic work across
+checked-in blocks and slows `order_row_track_far` and freed-order solves above)
+or disabling probing only in `Solve` (forfeits the 23.0% `Narrow` speedup and
+splits the single pinned `SatParameters` configuration for a 0.028-unit
 difference across 64 tiny `Minimize` calls); turning `use_objective_lb_search`
 off on 1 worker (hangs `order_row_track_far` >1,000 s in linear scan across the
 ±2^31 box); forcing `use_objective_lb_search(true)` on every worker of a
@@ -4520,13 +4540,21 @@ sky130A past 240 s); multi-worker builds without a Bazel `resource_set` or on
 conflict-core assumptions in `Narrow`, adds thread-pool overhead on small
 LP-like solves); `interleave_search=true` for deterministic multi-worker work
 (measured 0.49×–1.03×, slower everywhere with ~2× RSS and 1.5×–4× work);
-silently multiplying `max_deterministic_time` by `workers` (the CLI value is
-CP-SAT's own limit); `exploit_integer_lp_solution` off, rather than the patch of
-the fault that it had (lp_solution_assumptions.patch: the fault fixed where it
-is, rather than a feature turned off); a solver in Rust (its work, and so the
-limits' outcomes, would differ: proposals/done/lowering_in_rust.md, "Not
-chosen"); the solver's own choice among optima as a result (the tie-breaks make
-every coordinate's value unique, whatever path the solver takes).
+unconditional single-worker `optimize_with_core(true) + linearization_level(0)`
+on pure-Boolean leads (without LP, tight geometry-coupled layouts such as
+`mirror_bank` gf180mcuD, `strongarm` sky130A, and `frame_fill_test`'s
+`axis_script`/`edge_script` sky130A hit the 50-unit work limit and `draw_test`
+slowed from 57.8 s to 247 s); a two-phase LP-probe cutoff (`5.0` units LP then
+restart in `core`, which creates a hard regression cliff for medium-LP blocks
+between 5 and 50 units, discards learned clauses and presolve state on restart,
+and turns one level into two CP-SAT calls); silently multiplying
+`max_deterministic_time` by `workers` (the CLI value is CP-SAT's own limit);
+`exploit_integer_lp_solution` off, rather than the patch of the fault that it
+had (lp_solution_assumptions.patch: the fault fixed where it is, rather than a
+feature turned off); a solver in Rust (its work, and so the limits' outcomes,
+would differ: proposals/done/lowering_in_rust.md, "Not chosen"); the solver's
+own choice among optima as a result (the tie-breaks make every coordinate's
+value unique, whatever path the solver takes).
 
 **The metric solve breaks its ties in the graph's order.** Among the objective's
 optima (wire length, then the cell's extent), `IntegerMetric::solve` minimises
@@ -5484,49 +5512,60 @@ paths or potentials runs past it, the proved feasibility stays checked and only
 the classes are rebuilt. And where the paths kept hold more entries than that
 bound, an edge added drops them, found again as asked, rather than growing them
 all. Queries that add no edge, as the sides' after the solve, keep every path
-that they ask. *Rejected:* the check and the classes' paths found again after
-every difference added (on the 8-bit `blocks/cdac`, the decide pass's completion
-took 25 to 37 s so, as the machine's load varied, and takes 3 to 7 s with the
-paths kept; its peak memory is 1.22 GB either way, commit 6064cf04d). The metric
-solve's comes from a deletion filter (drop rows, a chunk at a time, keeping each
-drop where the rest still can't hold), from the smallest group of rows sharing
-variables that can't hold, then the rows that CP-SAT's assumptions single out of
-it (a core: each row enforced by a literal that the solve assumes), all in one
-call of the native solver ("The metric solve runs CP-SAT, ..."), its solves in
-integers, which also catch a contradiction on the grid alone (a free centre
-between two points an odd number of grid steps apart). Every solve of the
-narrowing is so guarded, its own form, in which its first solve finds the core,
-so that each of its solves takes the same path. Only the first solve's rows can
-be in a conflict: the fixed rows of the solves after it (the wire length, the
-extent, the tie-breaks) are the solver's own, and an infeasible verdict there
-stays its fault. The origin is left out at 0, and an equality's two differences
-of one reason are one unit, kept or dropped together: a half kept alone and
-shown as the equality would state more than the conflict needs, and could make
-another row unneeded. The search shares the solve's budget and reports the rows
-narrowed so far where it runs out, and a conflict's sum is found and checked in
-exact integers, so that the report doesn't rest on the solver. Without binaries
-and without a sum, the rows hold over the rationals, as rows that can't hold in
-integers, each of them needed, and can't in rationals either, are an irreducible
-set of a linear system, whose rows add up to nothing in one way only, but for
-its scale, which `certificates::certificate` finds; but they may hold only
-beyond the box that every coordinate stands in, as x >= 2^31 + 1 grid units
-does. So an exact elimination of their variables one at a time, with the box's
-bounds (`certificates::in_the_box`, Fourier-Motzkin, each inequality counting
-the rows that it adds up), tells whether they could hold off the grid within the
-box, which the report then says, or adds the box's bounds that their sum needs
-to them, which the report lists as rows. Where eliminating a variable would
-build more than 4,096 inequalities, which it counts before it builds them, it
-gives up, and the report claims neither: five equalities near the box's top,
-which could hold off the grid within it, took half a minute and hundreds of MiB
-to tell so, outside the solve's budget. *Rejected:* taking a conflict without a
-sum for the grid's, as before (x >= 2^31 + 1 has none, and can't hold off the
-grid in the box either); an exact simplex (more code, for conflicts of a few
-rows); a linear program's IIS, the relaxation's (a grid contradiction has none,
-and it needn't be irreducible in integers), from HiGHS, or from the duals of an
-elastic relaxation, as before (each a linear solver beside CP-SAT, which has no
-duals); a deletion filter one row at a time over the whole solve (a solve per
-row, of thousands); the duals' floating multipliers as the sum (rounding could
-print a sum that doesn't hold); one line per order list
+that they ask. At construction (`Tied::build_from_indexed`), two-sided degree-1
+classes attached to a degree-≥2 core class (such as the decide pass's `$pad.*`
+and `$room.*` variables bounded on both sides against their via's `x` or `y`
+coordinate) are factored out of `IndexedGrowing` into a side table
+(`LeafState::Attached`) and promoted on demand if `Tied::grow` later links one
+elsewhere. Because the graph has no positive cycle, no longest path between
+non-leaf classes detours through a degree-1 leaf, and queries starting or ending
+at any leaf collapse onto its parent core class's cached paths. On the unpinned
+tapered charge pump's decide pass (18,559 classes, 15,628 `$pad`/`$room`
+leaves), factoring leaves cuts `orders_opened` from 15.0 s to 4.69 s and
+`near_pairs` from 20.3 s to 2.00 s (35.3 s to 6.69 s combined) with
+bit-identical results. *Rejected:* the check and the classes' paths found again
+after every difference added (on the 8-bit `blocks/cdac`, the decide pass's
+completion took 25 to 37 s so, as the machine's load varied, and takes 3 to 7 s
+with the paths kept; its peak memory is 1.22 GB either way, commit 6064cf04d).
+The metric solve's comes from a deletion filter (drop rows, a chunk at a time,
+keeping each drop where the rest still can't hold), from the smallest group of
+rows sharing variables that can't hold, then the rows that CP-SAT's assumptions
+single out of it (a core: each row enforced by a literal that the solve
+assumes), all in one call of the native solver ("The metric solve runs CP-SAT,
+..."), its solves in integers, which also catch a contradiction on the grid
+alone (a free centre between two points an odd number of grid steps apart).
+Every solve of the narrowing is so guarded, its own form, in which its first
+solve finds the core, so that each of its solves takes the same path. Only the
+first solve's rows can be in a conflict: the fixed rows of the solves after it
+(the wire length, the extent, the tie-breaks) are the solver's own, and an
+infeasible verdict there stays its fault. The origin is left out at 0, and an
+equality's two differences of one reason are one unit, kept or dropped together:
+a half kept alone and shown as the equality would state more than the conflict
+needs, and could make another row unneeded. The search shares the solve's budget
+and reports the rows narrowed so far where it runs out, and a conflict's sum is
+found and checked in exact integers, so that the report doesn't rest on the
+solver. Without binaries and without a sum, the rows hold over the rationals, as
+rows that can't hold in integers, each of them needed, and can't in rationals
+either, are an irreducible set of a linear system, whose rows add up to nothing
+in one way only, but for its scale, which `certificates::certificate` finds; but
+they may hold only beyond the box that every coordinate stands in, as x >= 2^31
+\+ 1 grid units does. So an exact elimination of their variables one at a time,
+with the box's bounds (`certificates::in_the_box`, Fourier-Motzkin, each
+inequality counting the rows that it adds up), tells whether they could hold off
+the grid within the box, which the report then says, or adds the box's bounds
+that their sum needs to them, which the report lists as rows. Where eliminating
+a variable would build more than 4,096 inequalities, which it counts before it
+builds them, it gives up, and the report claims neither: five equalities near
+the box's top, which could hold off the grid within it, took half a minute and
+hundreds of MiB to tell so, outside the solve's budget. *Rejected:* taking a
+conflict without a sum for the grid's, as before (x >= 2^31 + 1 has none, and
+can't hold off the grid in the box either); an exact simplex (more code, for
+conflicts of a few rows); a linear program's IIS, the relaxation's (a grid
+contradiction has none, and it needn't be irreducible in integers), from HiGHS,
+or from the duals of an elastic relaxation, as before (each a linear solver
+beside CP-SAT, which has no duals); a deletion filter one row at a time over the
+whole solve (a solve per row, of thousands); the duals' floating multipliers as
+the sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
 pair contradicts is the point); a period of up to 4 (above); up to 32, each
 tried in every pass (on the mirror bank, whose slow cycle a fast one overtakes
@@ -6159,26 +6198,28 @@ as the proof names the run's footprint, though a relation along the run names
 its last, so that the proof's lack of the run finds the pair. An `order` that
 pins a completed one is held by it in the draw pass too (`held_orders`), so that
 pinning it draws the same cell, and a pair's relation, chosen or not, is found
-by any of its relations' names (`holding_orders`). On gf180mcuD, the StrongARM's
-clkb feed from K runs under the clock's gate vias, and its first segment is left
-of them, which the solve took as it cost nothing and held nothing of the run;
-the run below them, which held its first segment's ends, clkb's gate via among
-them, below them too, grew the four tracks' cell to 322.0 µm², past the 321.25
-µm² that its use allows. With both rules it draws 316.3 µm², and of the 59 block
-layouts nine moved, five smaller and none larger. *Rejected:* an object for the
-run's union (no client names it, so `order` couldn't state it, and a layout's
-completed orders would name it); an order of the run that names its first
-segment whichever end faces the other object (it holds that segment alone, where
-the proof reads the run); every order keeping its items' own shapes alone, the
-ones that a client states too (an order that it states keeps every shape of its
-items apart, lowering.md, "Orders, withins and correspondences"); matching a
-choice to its image by its first relation's names (a mirror takes a run's end to
-the image run's other end, which the image's choice may not name, so that the
-two weren't held alike); holding a run's choice alike with the choice of a run
-that holds the image of any of its segments (where a correspondence maps a run
-only in part, its ends unmatched, the two may keep apart from their objects by
-different relations, and holding them alike could leave the solve none); a
-larger area for the four tracks (the limit is the use's).
+by any of its relations' names (`holding_orders`, indexing `opened.stated` by
+ordered item slice rather than scanning all stated orders for every candidate
+option). On gf180mcuD, the StrongARM's clkb feed from K runs under the clock's
+gate vias, and its first segment is left of them, which the solve took as it
+cost nothing and held nothing of the run; the run below them, which held its
+first segment's ends, clkb's gate via among them, below them too, grew the four
+tracks' cell to 322.0 µm², past the 321.25 µm² that its use allows. With both
+rules it draws 316.3 µm², and of the 59 block layouts nine moved, five smaller
+and none larger. *Rejected:* an object for the run's union (no client names it,
+so `order` couldn't state it, and a layout's completed orders would name it); an
+order of the run that names its first segment whichever end faces the other
+object (it holds that segment alone, where the proof reads the run); every order
+keeping its items' own shapes alone, the ones that a client states too (an order
+that it states keeps every shape of its items apart, lowering.md, "Orders,
+withins and correspondences"); matching a choice to its image by its first
+relation's names (a mirror takes a run's end to the image run's other end, which
+the image's choice may not name, so that the two weren't held alike); holding a
+run's choice alike with the choice of a run that holds the image of any of its
+segments (where a correspondence maps a run only in part, its ends unmatched,
+the two may keep apart from their objects by different relations, and holding
+them alike could leave the solve none); a larger area for the four tracks (the
+limit is the use's).
 
 **A native row's bound stands for the row's own layers.** An object's record
 that `lower` takes (`Object.layers`) gives some placed objects layers, and an
@@ -10883,97 +10924,118 @@ where neighbours alone were 726); the items' pads in the bound orders (a pad
 held a space from what it doesn't face); a client rule of the completion's
 (proposals/done/lowering.md, "The orders' completion").
 
-**A column declared in frame `f` whose landings are all in other frames falls
-back to full-frame span `(-1, lines[f].len())` in `f` for unresolved heights —
-yielding where authored vertical relations (`above`, run membership) prove
-vertical separation, and comparing two columns landing solely in one shared
-foreign frame in that frame — while explicit `left_of` checks bound relations
-and run membership including foreign vias, `shield` evaluates shared-foreign
-coverage against unresolved in-between metal, and expansion mirrors the span in
-its runs, joins, and pins.** Heights of another frame's lines have no fixed
-relation to `f`'s lines in the text (stick_format.md, "The layout and its
-frames"), so a column declared in `f` whose landings are all in other frames may
-stand at any height of `f` that the diagram's vertical relations do not rule out
-— whether it is a drop column spanning two neighbouring frames with no `to`, a
-single-`to` column (such as `to = "bottom"` landing on a neighbour frame's
-rail), or a single-station column landing once in another frame. Before step 13
-of proposals/done/frame_fill.md, `checks.rs::Index::new` collected only landings
-in `f`, leaving `index.span` empty for no-`to` foreign-only columns and
-collapsing single-`to` ones to `(-1, -1)` or `(len, len)`, which silently
-dropped every `Bound::End`, `Bound::Columns`, `clear`, and `left_of` relation;
-likewise `orders.rs::column_metal` dropped foreign joins and gave single-`to`
-foreign-only runs a degenerate edge span. Giving every foreign-only column
-(`Index::foreign_only_frame`) the full-frame fallback span
-`(-1, lines[f].len())` on its own layer in `f` binds it against bands of `f`
-(unless released by `unordered`) and same-layer columns of `f` wherever heights
-remain unresolved. Before applying that fallback, `checks.rs::VerticalOrder`
-(built lazily on the first cross-frame query, with `O(T * |layers|)` per-(track,
-layer) entry/exit hub chains and anchor-memoized forward/reverse reachability so
-single-frame diagrams pay nothing and large multi-frame diagrams stay linear)
-builds a strict/weak partial order from cell edges (`Top`, `Bottom`), each
-frame's band/track order (giving each physical band distinct top/bottom bounds
-and following `orders.rs`'s rules for row-owned tracks and passive body rails),
-horizontal wire and strap run membership, and authored `above` statements (on
-layers where both sides carry non-flush metal, or unconditionally for
-cross-frame joins of one column), omitting `Bound::Columns`, `Bound::End`, and
-`unordered` relations where every vertical station of one extent is strictly
-above every station of the other, and letting `clear` skip its horizontal proof
-only when a column is proven entirely above or entirely below the whole cleared
-interval (`Index::reaches_interval`, matching `finish/stated_metal.rs`). Where
-two columns of `f` are both foreign-only in the same single foreign frame `lf`,
-both `checks.rs::columns_overlap` and `orders.rs::columns_order` compare them in
-`lf` instead, so vertically disjoint columns landing in `lf` (such as top and
-bottom differential stubs) keep no false overlap order between them while
-overlapping ones still order on every shared layer of their runs and vias. Mixed
-columns that land both in `f` and in another frame keep their own-frame span
-(`span_in_frame(id, f)`), as their own-frame landings already place them in `f`.
-Explicit `left_of` statements (`checks.rs::Checker::ordered`) check single
-statements against the bound relation and run membership across all frames,
-including foreign via endpoints (`orderable_layers_of`, `bound_columns_forced`,
-and same-column run checks), while `orders.rs::check_explicit_left_of_conflicts`
-is the single combined-graph cycle check over emitted vertical runs, bound
-orders, `withins`, horizontal segments, and all explicit `left_of` statements,
-reporting every authored statement on each cycle so flush-cell-pin, cross-frame,
-and multi-statement reversals are refused without the front end inventing false
-bound edges where two columns meet only on one shared cell pin
-(`runs_meet_joined`). Checks whose refusal or acceptance relies on proven
-coverage at a specific height — `most_gap`'s front-end impossibility check
-(`checks.rs`) and candidate shield columns of the shield net `by`
-(`shield.rs::beside`) — read proven `span_in_frame` spans rather than the
-synthetic full-frame span: `most_gap` uses `lf` for a shared-foreign pair and
-`f` otherwise; `shield` evaluates a foreign-only signal column whose landings
-all lie in one neighbouring frame `lf` across `lf`'s heights, requiring proven
-`span_in_frame(other, lf)` for candidate shields while checking any non-shield
-column or via (including neighbouring-metal columns in `between`) whose height
-against `lf` cannot be ruled out via `column_may_reach_line_in_frame` /
+**A column declared in frame `f` that has landings in another frame
+(foreign-only or mixed own-and-foreign) falls back to full-frame span in `f` for
+unresolved heights — yielding where authored vertical relations (`above`, run
+membership) prove vertical separation, and comparing two columns landing solely
+in one shared foreign frame in that frame — while explicit `left_of` checks
+bound relations and run membership including foreign vias, `shield` evaluates
+shared-foreign coverage and mixed-column reach against unresolved in-between
+metal, and expansion mirrors the span in its runs, joins, and pins.** Heights of
+another frame's lines have no fixed relation to `f`'s lines in the text
+(stick_format.md, "The layout and its frames"), so a column declared in `f` that
+lands in another frame may stand at any height of `f` that the diagram's
+vertical relations do not rule out — whether it is a foreign-only drop column
+spanning two neighbouring frames with no `to`, a single-`to` foreign-only column
+(such as `to = "bottom"` landing on a neighbour frame's rail), a single-station
+foreign-only column, or a mixed column landing both in `f` and in a neighbour
+frame (whose foreign leg may cross bands and columns of `f` outside its
+own-frame landings). Before step 13 of proposals/done/frame_fill.md,
+`checks.rs::Index::new` collected only landings in `f`, leaving `index.span`
+empty for no-`to` foreign-only columns and collapsing single-`to` ones to
+`(-1, -1)` or `(len, len)`, which silently dropped every `Bound::End`,
+`Bound::Columns`, `clear`, and `left_of` relation; step 13 handled foreign-only
+columns (`Index::foreign_only_frame`) but still let mixed columns drop their
+foreign landings from `reaches_line`, `reaches_interval`, `columns_overlap`,
+`cells_pin_only_overlap`, `shield`, and `orders.rs::column_metal_in` (causing a
+mixed column declared after `right_end` to miss `Bound::End` against bands its
+foreign leg crossed and `Bound::Columns` against neighbouring same-layer
+columns). Tracking `Index::has_foreign` alongside `foreign_only`, computing each
+mixed column's per-end line-index span in `Index::effective_span` (anchoring
+each end at its extreme own-frame landing when `VerticalOrder` proves every
+foreign landing strictly on the interior side of that end and no `to` edge
+extends it, otherwise falling back to `-1` / `lines[f].len()`), routing any
+column with a foreign landing through both `effective_span` and `VerticalOrder`
+(`reaches_line`, `reaches_interval`, `foreign_columns_overlap`,
+`cells_pin_only_overlap`, `shield`), and bounding each run in
+`orders.rs::column_metal_in` per end (`upper_at.unwrap_or(-1)` to
+`lower_at.unwrap_or(isize::MAX / 2)` while keeping own-frame `upper`/`lower`
+endpoints so `Def::Cells` pin direction stays intact) closes that gap while
+preserving exact shared-foreign-frame comparison when two columns land solely in
+one foreign frame `lf`. Before applying that fallback,
+`checks.rs::VerticalOrder` (built lazily on the first cross-frame query, with
+`O(T * |layers|)` per-(track, layer) entry/exit hub chains and anchor-memoized
+forward/reverse reachability so single-frame diagrams pay nothing and large
+multi-frame diagrams stay linear) builds a strict/weak partial order from cell
+edges (`Top`, `Bottom`), each frame's band/track order (giving each physical
+band distinct top/bottom bounds and following `orders.rs`'s rules for row-owned
+tracks and passive body rails), horizontal wire and strap run membership, and
+authored `above` statements (on layers where both sides carry non-flush metal,
+or unconditionally for cross-frame joins of one column), omitting
+`Bound::Columns`, `Bound::End`, and `unordered` relations where every vertical
+station of one extent is strictly above every station of the other, and letting
+`clear` skip its horizontal proof only when a column is proven entirely above or
+entirely below the whole cleared interval (`Index::reaches_interval`, matching
+`finish/stated_metal.rs`). Where two columns of `f` are both foreign-only in the
+same single foreign frame `lf`, both `checks.rs::columns_overlap` and
+`orders.rs::columns_order` compare them in `lf` instead, so vertically disjoint
+columns landing in `lf` (such as top and bottom differential stubs) keep no
+false overlap order between them while overlapping ones still order on every
+shared layer of their runs and vias. Explicit `left_of` statements
+(`checks.rs::Checker::ordered`) check single statements against the bound
+relation and run membership across all frames, including foreign via endpoints
+(`orderable_layers_of`, `bound_columns_forced`, and same-column run checks),
+while `orders.rs::check_explicit_left_of_conflicts` is the single combined-graph
+cycle check over emitted vertical runs, bound orders, `withins`, horizontal
+segments, and all explicit `left_of` statements, reporting every authored
+statement on each cycle so flush-cell-pin, cross-frame, and multi-statement
+reversals are refused without the front end inventing false bound edges where
+two columns meet only on one shared cell pin (`runs_meet_joined`). Checks whose
+refusal or acceptance relies on proven coverage at a specific height —
+`most_gap`'s front-end impossibility check (`checks.rs`) and candidate shield
+columns of the shield net `by` (`shield.rs::beside`) — read proven
+`span_in_frame` spans rather than the synthetic full-frame span: `most_gap` uses
+`lf` for a shared-foreign pair and `f` otherwise; `shield` evaluates a
+foreign-only signal column whose landings all lie in one neighbouring frame `lf`
+across `lf`'s heights, and evaluates a multi-foreign or mixed signal column
+across the lines of `f` that `reaches_line` cannot rule out, requiring proven
+`span_in_frame(other, lf)` and horizontal binding (`columns_overlap` and
+`!via_disjoint_from_column`) for candidate shield columns, vias, and same-frame
+wire endpoints while checking any non-shield column or via (including
+neighbouring-metal columns in `between`) whose height against the evaluated
+frame cannot be ruled out via `column_may_reach_line_in_frame` /
 `via_disjoint_from_line`. `column_has_vertical_segment` counts distinct landing
 lines across all frames plus `to` edges (`>= 2`) to match the expansion's
 `!made.pieces.is_empty()`, and `orderable_layers_of` /
 `guaranteed_orderable_layers` include non-flush foreign landing vias. In the
 expansion (`orders.rs`), `ColumnMetal`'s `joins` and `pins` carry height spans
 `(isize, isize)` — `(at, at)` for own-frame stations and `(-1, isize::MAX / 2)`
-for foreign-only columns — and `column_metal_in` gives every run of a
-foreign-only column `(-1, isize::MAX / 2)`, so `runs_meet_joined`, `facing_on`,
-and `end_items` match by interval overlap (`t1 <= b2 && t2 <= b1`). *Rejected:*
-applying the whole-frame fallback blindly without consulting authored `above`
-and run membership (it overrode vertical separation proved by the diagram,
-refusing valid reversed `left_of` between disjoint local/foreign single-station
-columns and forcing false `Bound::End` orders against separated bands);
-filtering `left_of` via endpoints to the declaring frame alone (it let reversed
-foreign vias pass the front end and emit contradictory opposite-x orders in
-expansion); evaluating `shield` for a shared-foreign signal column only in its
-declaring frame (it refused valid flanking shields proved in the shared landing
-frame); projecting a foreign landing's lower via-pad layers across the entire
-height of `f` in `metal_of` (it would force a higher-layer foreign-only column
-against every unrelated lower-layer column in `f`, whereas own-layer fallback
-plus shared-foreign-frame comparison keeps lower-layer via conflicts exact in
-the shared frame and leaves explicit `left_of(via, ...)` available across
-frames); comparing two columns in one shared foreign frame as full-frame in `f`
-(it would invent `Bound::Columns` orders between vertically disjoint columns in
-that foreign frame, breaking stacked top/bottom columns such as under
-`mirror_y(columns = {a: b})`); leaving single-`to` foreign-only columns on their
-degenerate `(-1, -1)` or `(len, len)` span (it still missed every band and
-same-layer column of `f`, as on `wire_pin_landed.stk` and `fd_ota`'s `vss_pin`).
+for foreign-only columns — and `column_metal_in` bounds each run per end as
+`place(*upper).unwrap_or(-1)` to `place(lower).unwrap_or(isize::MAX / 2)`, so
+`runs_meet_joined`, `facing_on`, and `end_items` match by interval overlap
+(`t1 <= b2 && t2 <= b1`). *Rejected:* keeping mixed columns on their own-frame
+`span_in_frame(id, f)` alone (it dropped their foreign leg, leaving inter-frame
+trunk columns unordered against every band and same-layer column outside their
+own-frame landings); applying the whole-frame fallback blindly without
+consulting authored `above` and run membership (it overrode vertical separation
+proved by the diagram, refusing valid reversed `left_of` between disjoint
+local/foreign single-station columns and forcing false `Bound::End` orders
+against separated bands); filtering `left_of` via endpoints to the declaring
+frame alone (it let reversed foreign vias pass the front end and emit
+contradictory opposite-x orders in expansion); evaluating `shield` for a
+shared-foreign signal column only in its declaring frame (it refused valid
+flanking shields proved in the shared landing frame); projecting a foreign
+landing's lower via-pad layers across the entire height of `f` in `metal_of` (it
+would force a higher-layer foreign-only column against every unrelated
+lower-layer column in `f`, whereas own-layer fallback plus shared-foreign-frame
+comparison keeps lower-layer via conflicts exact in the shared frame and leaves
+explicit `left_of(via, ...)` available across frames); comparing two columns in
+one shared foreign frame as full-frame in `f` (it would invent `Bound::Columns`
+orders between vertically disjoint columns in that foreign frame, breaking
+stacked top/bottom columns such as under `mirror_y(columns = {a: b})`); leaving
+single-`to` foreign-only columns on their degenerate `(-1, -1)` or `(len, len)`
+span (it still missed every band and same-layer column of `f`, as on
+`wire_pin_landed.stk` and `fd_ota`'s `vss_pin`).
 
 **A diagram names some of a set's contacts or gate straps by their distance from
 the frame's axis, never by a count from the left: `inner(set, n)` and

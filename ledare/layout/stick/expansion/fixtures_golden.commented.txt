@@ -5721,6 +5721,7 @@ segments:
   roof/left_end-link on m1: roof.left_end left to link_roof, continues
 accesses:
 orders:
+  left_of(pair, link)/row.pair/link/ground-roof: row.pair left of link/ground-roof, own, labelled left_of(pair, link)
   left_of(link, tail)/link/ground-roof/row.tail: link/ground-roof left of row.tail, own, labelled left_of(link, tail)
 provenance:
   link_ground: frames_ordered.stk:14:39: the via where `link` lands on `ground`
@@ -5730,6 +5731,7 @@ provenance:
   link/ground-roof: frames_ordered.stk:10:17: a piece of `link`
   ground/right_end-link: frames_ordered.stk:14:17: `ground`'s metal taken on beyond its right end
   roof/left_end-link: frames_ordered.stk:23:17: `roof`'s metal taken on beyond its left end
+  left_of(pair, link)/row.pair/link/ground-roof: frames_ordered.stk:10:17: the order of `link` right of the right end of `pair`, as `columns` writes them
   left_of(link, tail)/link/ground-roof/row.tail: frames_ordered.stk:10:17: the order of `link` left of `tail`, as `frames` places its frame left of `tail`'s
   native.pair.inn.gate.0: frames_ordered.stk:13:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: frames_ordered.stk:13:17: the support of one of `pair`'s gate straps of "inp", as the rows place it

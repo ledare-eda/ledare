@@ -66,10 +66,14 @@ pub(crate) fn check(
         // When `column` lands solely in one foreign frame `lf`, evaluate its
         // shield coverage across `lf`'s heights (matching `Bound::Columns`),
         // while still checking any in-between metal whose height against `lf`
-        // cannot be ruled out.
-        let (eval_f, span) = match ix.foreign_only_frame(column) {
-            Some(Some(lf)) => (lf, ix.span_in_frame(column, lf)),
-            _ => (decl_f, ix.span.get(&column).copied()),
+        // cannot be ruled out. When `column` has foreign landings outside a
+        // single shared foreign frame (multi-foreign or mixed own-and-foreign),
+        // check every line of `decl_f` that `reaches_line` cannot rule out.
+        let (eval_f, span, filter_vertical) = match ix.foreign_only_frame(column) {
+            Some(Some(lf)) => (lf, ix.span_in_frame(column, lf), false),
+            Some(None) => (decl_f, ix.span.get(&column).copied(), true),
+            None if ix.has_foreign_landing(column) => (decl_f, ix.effective_span(column), true),
+            None => (decl_f, ix.span.get(&column).copied(), false),
         };
         let Some((top, bottom)) = span else {
             continue;
@@ -83,6 +87,9 @@ pub(crate) fn check(
         // One diagnostic for each side of a column.
         let mut reported: BTreeSet<bool> = BTreeSet::new();
         for (h, &line) in lines.iter().enumerate().take(bottom + 1).skip(top) {
+            if filter_vertical && !ix.reaches_line(column, line) {
+                continue;
+            }
             let metal = beside(ix, facts, decl_f, eval_f, h, &layer, column, by);
             for left in [true, false] {
                 if reported.contains(&left) {
@@ -136,10 +143,11 @@ pub(crate) fn check(
 }
 
 /// The metal on `layer` at the height `h` of `eval_f` whose side of
-/// `column` (declared in `decl_f`) the written order binds. A column of the
-/// shield's own net `by` counts only where its proven span in `eval_f`
-/// (`span_in_frame`) reaches `h`, so a column is credited with shielding only
-/// heights it is proven to cover; other nets use
+/// `column` (declared in `decl_f`) the written order binds. A column, via, or
+/// same-frame wire endpoint of the shield's own net `by` counts only where it
+/// is proven to cover `h` and horizontally bound against `column` on `layer`
+/// (`columns_overlap` and `!via_disjoint_from_column`), so shield candidates
+/// are credited only where the written order binds them; other nets use
 /// `column_may_reach_line_in_frame` so any aggressor whose height against
 /// `eval_f`'s line cannot be ruled out is still caught.
 #[allow(clippy::too_many_arguments)]
@@ -156,19 +164,26 @@ fn beside(
     let v = ix.variant;
     let line = ix.lines[eval_f][h];
     let level = |l: &str| Index::level(facts, l);
+    let layer_filter = [layer.to_string()];
     let mut found = Vec::new();
     for (&other, &at) in &ix.column {
         if other == column || at.0 != decl_f {
             continue;
         }
         let c = v.column(other);
+        if c.layer != layer {
+            continue;
+        }
         let at_height = if c.net == by {
             ix.span_in_frame(other, eval_f)
                 .is_some_and(|(t, b)| t <= h as isize && h as isize <= b)
+                && !ix
+                    .columns_overlap(column, other, Some(&layer_filter))
+                    .is_empty()
         } else {
             ix.column_may_reach_line_in_frame(other, eval_f, h)
         };
-        if c.layer == layer && at_height {
+        if at_height {
             found.push(Metal {
                 at,
                 net: c.net.clone(),
@@ -188,9 +203,16 @@ fn beside(
             continue;
         }
         let c = v.column(other);
+        if c.layer == layer {
+            continue;
+        }
+        let bound_shield = c.net != by
+            || !ix
+                .columns_overlap(column, other, Some(&layer_filter))
+                .is_empty();
         for (at_line, via, from) in landings {
             let matches_height = if *at_line == line {
-                true
+                c.net != by || (bound_shield && !ix.via_disjoint_from_column(*via, column))
             } else {
                 c.net != by
                     && ix.line.get(at_line).is_some_and(|&(lf, _)| lf != eval_f)
@@ -202,7 +224,7 @@ fn beside(
             let (Some(a), Some(b), Some(l)) = (level(from), level(&c.layer), here) else {
                 continue;
             };
-            if a.min(b) <= l && l <= a.max(b) && c.layer != layer {
+            if a.min(b) <= l && l <= a.max(b) {
                 found.push(Metal {
                     at,
                     net: c.net.clone(),
@@ -221,9 +243,25 @@ fn beside(
                 continue;
             }
             let joins: Vec<&Join> = w.joins.iter().flat_map(Item::joins).collect();
-            let place = |j: Option<&&Join>| match j {
-                Some(Join::Via(via)) => ix.column.get(&v.via(*via).column).copied(),
-                _ => None,
+            let place = |j: Option<&&Join>| -> Option<X> {
+                let Some(Join::Via(via)) = j else {
+                    return None;
+                };
+                let end_col = v.via(*via).column;
+                let end_at = *ix.column.get(&end_col)?;
+                if w.net == by {
+                    if ix.via_disjoint_from_column(*via, column) {
+                        return None;
+                    }
+                    if end_at.0 == decl_f
+                        && ix
+                            .columns_overlap(column, end_col, Some(&layer_filter))
+                            .is_empty()
+                    {
+                        return None;
+                    }
+                }
+                Some(end_at)
             };
             let (first, last) = (place(joins.first()), place(joins.last()));
             let metal = |x: X| Metal {
