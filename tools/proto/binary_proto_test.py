@@ -781,6 +781,14 @@ _REFUSALS: list[tuple[bytes, type[Message], str, bytes | None]] = [
             _Proto3(child=_with_any(_PROTO3_URL, _bytes(_Proto3(float_field=math.inf))))
         ),
     ),
+    (
+        b'any { type_url: "" [' + _PROTO3_URL.encode() + b"] { float_field: 1e39 } }",
+        _Proto3,
+        "1:20: The build's compiler takes no Any in its expanded form: no"
+        " compiled message has one, and its checks don't reach inside one."
+        " Give its type_url and value.",
+        _bytes(_with_any(_PROTO3_URL, _bytes(_Proto3(float_field=math.inf)))),
+    ),
 ]
 
 # Where the compiler, which protobuf's C++ parser defines, parts from

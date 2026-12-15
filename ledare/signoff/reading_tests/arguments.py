@@ -28,6 +28,7 @@ from pathlib import Path
 from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
+from ledare.runfiles import REPOSITORY
 from ledare.signoff.reading_tests import listing_arguments_pb2
 
 # The tests' program, by its path in its repository.
@@ -57,8 +58,7 @@ def _repository() -> str:
     """The canonical name of this module's repository, "" of the main one:
     Ledare's own build's, or of a build that has Ledare as a module, its
     repository's, "ledare+"."""
-    files = runfiles.Create()
-    return files.CurrentRepository() if files is not None else ""
+    return "" if REPOSITORY == "_main" else REPOSITORY
 
 
 def _program(repository: str) -> str:

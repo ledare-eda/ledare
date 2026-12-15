@@ -3178,15 +3178,20 @@ own targets was rejected because toolchain extensions give that choice to the
 consuming project. Repeating version literals was rejected because they drift
 and make upgrades touch hundreds of targets.
 
-**Ledare declares protobuf 35 and uses the matching Python 7.35 wheel.** The
-dependency graph already selects 35 through Abseil's Gloop dependency. The root
-build retains its patch that hides protobuf's pure-Python runtime, but does not
-override its version. Downstream users need no protobuf override for this graph.
-Keeping 33.4 was rejected because it required every consuming project to repeat
-a root-only version override. A future graph that selects a newer protoc must
-update the Python runtime alongside it. Native decoding keeps its existing
-errors; parity tests ignore protobuf 35's new backend-specific DecodeError
-suffixes.
+**Ledare declares protobuf 37, uses the matching Python 7.37 wheel, and aligns
+rules_python with protobuf's 2.3.0.** Protobuf 35's `MODULE.bazel` called the
+deprecated `@rules_rust//crate_universe:extension.bzl` with `crate.from_specs()`
+and no `lockfile`, which `rules_rust` 0.71.1+ rejects for non-root modules
+whenever `bazel mod deps` evaluates every module extension in the graph.
+Protobuf 37.0 switches to `extensions.bzl` with checked-in `Cargo.lock` and
+`Cargo.Bazel.lock`, and raises `rules_python` to 2.3.0 (and `rules_cc` to
+0.2.18). Ledare updates both `MODULE.bazel` and `project_template/MODULE.bazel`
+to `protobuf` 37.0 and `rules_python` 2.3.0 so downstream projects share the
+same versions without root-only version overrides, keeping its root-only patches
+that hide protobuf's pure-Python runtime and precompile `rules_python`'s
+directories. A future graph that selects a newer protoc must update the Python
+runtime alongside it. Native decoding keeps its existing errors; parity tests
+ignore protobuf 35+'s backend-specific DecodeError suffixes.
 
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
@@ -3565,9 +3570,9 @@ OR-Tools needs.** MODULE.bazel fetches it as a checksum-pinned `http_archive`.
 The archive uses the repositories visible to Ledare, so a downstream module can
 build the same solver with Ledare's patches and without an override. CP-SAT uses
 Abseil, protobuf and zlib. The upstream BUILD files load Skylib and Go rules
-while Bazel reads their packages. Abseil stays at 20260817.0, protobuf at 33.4
-with its compatibility patch, and rules_cc, bazel_skylib and zlib keep the
-versions that Ledare's tools build with. A transition
+while Bazel reads their packages. Abseil stays at 20260817.0, protobuf at 37.0
+(no compatibility patch needed since 35+), and rules_cc, bazel_skylib and zlib
+keep the versions that Ledare's tools build with. A transition
 (third_party/ortools/native.bzl) builds OR-Tools' targets and the code that uses
 them with optimization and C++20. Ledare's other C++ builds as C++17 in the
 default mode. The code that uses them is the solver's C++
@@ -3584,8 +3589,8 @@ actions, and 3 s from the disk cache. The patches, the reproducers of the issues
 whose fixes the pin holds, and when to move it are in
 third_party/ortools/README.md; the solver's own decision is routing.md, "The
 metric solve runs CP-SAT, ...". *Rejected:* the registry's 9.15 (three wrong
-answers in its presolve); protobuf 35 for the repository (it changes the PyPI
-runtime and every generated module, and so every Python action); C++20, or
+answers in its presolve); bumping protobuf for OR-Tools alone at the time
+(Ledare later moved to protobuf 35 and 37 for independent reasons); C++20, or
 optimization, for the whole repository (every C++ tool would build again, and
 every check that they run would run again); OR-Tools' own MODULE.bazel (its pip,
 maven and Go extensions would join the repository's, pip's querying PyPI for
@@ -3620,14 +3625,17 @@ as the schematic host's `starlark` (`@starlark_crates`, lockfiles in
 its own, and its features change nothing that the solver kernel, the lowering or
 Stick link; a crate in both repositories builds once for each. Its
 `use_extension` is isolated, as a `crate.spec` that names no repository applies
-to every repository of its usage. *Rejected:* one shared repository (adding
-`starlark` to `@crates` changed the features of libc, which the kernel links on
-ARM64 Macs through `cpufeatures`, so that every simulation there would rerun,
-and rebuilt the lowering and Stick's front end); one usage whose specs each name
-their repository (a spec that forgot would enter both); a SHA-256 of Ledare's
-own (a few dozen lines, checkable against the standard's vectors, but
-cryptographic code to review and keep, and a portable one several times slower
-than the SHA instructions); the crates' sources vendored into the repository
+to every repository of its usage; `@crates`'s own `use_extension` is isolated
+too so that its default `crates` repository never collides with another module's
+non-isolated `crates` repository (such as `protobuf@37.0`'s or a consuming
+project's). *Rejected:* one shared repository (adding `starlark` to `@crates`
+changed the features of libc, which the kernel links on ARM64 Macs through
+`cpufeatures`, so that every simulation there would rerun, and rebuilt the
+lowering and Stick's front end); one usage whose specs each name their
+repository (a spec that forgot would enter both); a SHA-256 of Ledare's own (a
+few dozen lines, checkable against the standard's vectors, but cryptographic
+code to review and keep, and a portable one several times slower than the SHA
+instructions); the crates' sources vendored into the repository
 (`crates_vendor`: thousands of lines of others' code in review, for what a
 checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
 for one hash); rules_rust_prost's crate repository (it has no SHA-256).

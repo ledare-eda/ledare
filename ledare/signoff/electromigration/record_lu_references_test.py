@@ -40,11 +40,9 @@ from ledare.signoff.electromigration import record_lu_references as lu
 # How far a solution of SciPy's may be from the exact one, of the largest
 # figure of the exact one, of a network's potentials or of a column of a
 # grid's edge currents: Decided 8's 1e-7, which measuring_tests.rs holds the
-# crate's LU to too, as base held its solve. The recorded, x86's, are GRID
-# 1.25e-08, GRID_8 1.19e-11, GRID_3 9.07e-14 and NEGATIVE 3.27e-16 from it;
-# Apple silicon's SciPy solved them, at 23e4042ca, GRID 1.03e-08, GRID_8
-# 1.41e-11, GRID_3 7.21e-14 and NEGATIVE 3.66e-16 of their largest from
-# x86's.
+# crate's LU to too, as base held its solve. The recorded, Apple silicon's,
+# are GRID 2.28e-08, GRID_8 1.03e-11, GRID_3 1.03e-13 and NEGATIVE 6.53e-16
+# from it (earlier x86's were 1.25e-08, 1.19e-11, 9.07e-14 and 3.27e-16).
 TOLERANCE = 1e-7
 
 # How large an LU's backward error of a solution of potentials may be,
@@ -52,7 +50,8 @@ TOLERANCE = 1e-7
 # largest of a column's, which an LU keeps near its doubles' rounding
 # whatever its BLAS: Decided 8's trial measured each solve's at most 3e-15
 # (decisions/signoff.md), and the recorded are NEGATIVE 4.04e-17 and
-# GRID 2.74e-17. Of the chain's it bounds nothing, as above.
+# GRID 7.46e-17 (earlier x86's were 4.04e-17 and 2.74e-17). Of the chain's
+# it bounds nothing, as above.
 BACKWARD = 1e-14
 
 

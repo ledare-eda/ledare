@@ -5,7 +5,7 @@ module(name = "ledare")
 
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_shell", version = "0.8.0")
-bazel_dep(name = "rules_python", version = "1.7.0")
+bazel_dep(name = "rules_python", version = "2.3.0")
 
 # The runtime's standard library and each distribution's packages
 # precompiled, read-only and each one input, a directory; see the patch.
@@ -13,10 +13,10 @@ single_version_override(
     module_name = "rules_python",
     patch_strip = 1,
     patches = ["//third_party/python:rules_python_precompiled_directories.patch"],
-    version = "1.7.0",
+    version = "2.3.0",
 )
 
-bazel_dep(name = "protobuf", version = "35.0")
+bazel_dep(name = "protobuf", version = "37.0")
 
 # Hides protobuf's pure-Python runtime; see //third_party/python:protobuf.
 single_version_override(
@@ -142,7 +142,7 @@ bazel_dep(name = "rules_go", version = "0.63.0")
 
 # ngspice is built from its pinned source release with native C rules, and
 # these are what that build needs; see //third_party/ngspice.
-bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "rules_cc", version = "0.2.18")
 bazel_dep(name = "rules_cc_autoconf", version = "0.24.0")
 bazel_dep(name = "fftw", version = "3.3.10")
 
@@ -326,7 +326,13 @@ use_repo(rust_prost, "rrprd")
 #   @arborium_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arborium_crates bazel query @arborium_crates//:all
 #   @sim_crates:      CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sim_crates bazel query @sim_crates//:all
 #   @arrow_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arrow_crates bazel query @arrow_crates//:all
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+# Isolated so `@crates` never collides with another module's default `crates`
+# crate_universe usage (such as `protobuf@37.0`'s or a consuming project's).
+crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
 
 # The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
 # tool's (decisions/pdks_and_tools.md), its reflection, and the code generator
@@ -783,7 +789,6 @@ http_archive(
     integrity = "sha256-cjvNDpayUYvAypHxRLnDhQmkEw4yewroEU/Whk+dvLQ=",
     patch_strip = 1,
     patches = [
-        "//third_party/ortools:protobuf_33.patch",
         "//third_party/ortools:lp_solution_assumptions.patch",
         "//third_party/ortools:deterministic_time_order.patch",
     ],
@@ -866,7 +871,7 @@ bazel_dep(name = "abseil-cpp", version = "20260817.0")
 # archive builds with the same repositories.
 single_version_override(
     module_name = "rules_cc",
-    version = "0.2.17",
+    version = "0.2.18",
 )
 
 single_version_override(

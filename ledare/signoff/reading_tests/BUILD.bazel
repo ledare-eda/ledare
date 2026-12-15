@@ -245,6 +245,7 @@ py_library(
     data = [":reading"],
     deps = [
         ":listing_arguments_py_pb2",
+        "//ledare:runfiles",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

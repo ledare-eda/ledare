@@ -214,22 +214,16 @@ fn libraries_are_equal_as_upb_compares_them() {
     let mut long = base.clone();
     long.extend([varint(1000 << 3), vec![0x81, 0x00]].concat());
     assert_eq!(kept(vec![long, with(&[(1000, 1)])]), 1);
-    // upb's merge, of 1005, 1001 and 1007: the first half, 1005, ends
-    // before the second, and the rest of the second is copied from where
-    // the first ended, 1001 again, so that 1007's value is never compared:
-    // the hermetic interpreter's protobuf holds the two equal.
+    // Unsorted unknown fields of 1005, 1001 and 1007: protobuf 37.0 fixed
+    // upb's merge sort, so 1007's value is compared whether sorted or not.
     assert_eq!(
         kept(vec![
             with(&[(1005, 1), (1001, 2), (1007, 3)]),
             with(&[(1005, 1), (1001, 2), (1007, 4)]),
         ]),
-        1
+        2
     );
-    // Where the field that stands in is a group, upb compares its fields
-    // twice, and the key once, the second time empty: groups by tag 1001,
-    // 1002, 1001, 1001*, 1002 and 1001, 1001, 1002, 1004*, 1001*, where *
-    // holds field 1 = 1, are two children in Python (cell_tree_test.py's
-    // `UpbTest`) and one here, the key's one departure from upb.
+    // Groups in differing orders/contents stay distinct without upb's old copy.
     let groups = |tags: &[(u64, bool)]| -> Vec<u8> {
         let mut bytes = base.clone();
         for &(number, holds) in tags {
@@ -255,8 +249,8 @@ fn libraries_are_equal_as_upb_compares_them() {
         (1004, true),
         (1001, true),
     ];
-    assert_eq!(kept(vec![groups(&first), groups(&second)]), 1);
-    // Sorted already, they aren't sorted, and the third is compared.
+    assert_eq!(kept(vec![groups(&first), groups(&second)]), 2);
+    // Sorted already, the third is compared as well.
     assert_eq!(
         kept(vec![
             with(&[(1001, 2), (1005, 1), (1007, 3)]),

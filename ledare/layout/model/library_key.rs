@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The key of a `Library` by which children are the same: two libraries
-//! have one key where Python's protobuf (upb, of protobuf 33.4,
-//! python/message.c's `PyUpb_Message_IsEqual`) holds them equal, and,
-//! but in one thing that no writer of the build's files writes, only
+//! have one key where Python's protobuf (upb, of protobuf 37.0,
+//! python/message.c's `PyUpb_Message_IsEqual`) holds them equal, and only
 //! there, so that `Children` finds a child by its key alone, as the Python
 //! compared it with each before it.
 //!
@@ -18,26 +17,10 @@
 //!   keeps as buffa writes them, each message's by its own key.
 //! - **The unknown fields of each message,** read as fields, a varint by
 //!   its value, a length-delimited one by its bytes, a group by its fields
-//!   in turn, each list sorted by tag where it isn't already, then compared
-//!   field by field. The sort is upb's merge sort, which, where the first
-//!   half of a merge ends before the second, copies the rest of the second
-//!   from where the first ended: a field sorted after another may stand in
-//!   for it, so that two libraries whose unknown fields differ in it are
-//!   equal. The key sorts as upb sorts, that copy and all, which
-//!   cell_tree_test.py's `UpbTest` pins of the hermetic interpreter's
-//!   protobuf, so that an upgrade that drops the copy fails there first.
-//!   Once step 7 leaves no Python's `ChildCells` to agree with, children
-//!   compare by their bytes, or by a key that sorts correctly.
-//! - **Where the field that stands in is a group,** the sorted list holds
-//!   its fields twice, which upb compares twice. The key writes them once,
-//!   the second time an empty group, so that two libraries that differ
-//!   only in the second are one key where upb finds them unequal: the one
-//!   thing in which the key departs from upb, of unknown groups, which no
-//!   proto3 writer writes, and so of a file that only corrupting makes, of
-//!   the class of buffa's three (decisions/pdks_and_tools.md). Writing them
-//!   twice would write a group copied within a group copied, to any depth,
-//!   as often as upb compares it, exponentially; child_cells_tests.rs pins
-//!   a pair so.
+//!   in turn, each list stably sorted by tag where it isn't already, then
+//!   compared field by field. Protobuf 37.0 fixed upb's earlier merge-sort
+//!   bug that copied over the second half, so a plain stable sort matches
+//!   upb without any group departure.
 //! - **No more than 100 groups within groups** of one message's unknown
 //!   fields: past that the comparison fails, and two libraries so are
 //!   never equal, but where they are one message, which no two children
@@ -304,16 +287,14 @@ impl Unknown<'_> {
         Some(())
     }
 
-    /// List `list` written into `written`, sorted as upb sorts it where its
+    /// List `list` written into `written`, stably sorted by tag where its
     /// tags fall, each field its tag and its value, a group's its list in
     /// turn, so that two lists are written alike where upb finds them
-    /// equal (`upb_UnknownFields_IsEqual`). A list is written once: a group
-    /// that upb's copy puts twice in a list is written empty the second
-    /// time (the module's one departure).
+    /// equal (`upb_UnknownFields_IsEqual`).
     fn write(&mut self, list: usize, written: &mut Vec<u8>) {
         let mut fields = std::mem::take(&mut self.lists[list]);
         if !self.sorted[list] {
-            sorted(&mut fields);
+            fields.sort_by_key(|field| field.tag);
         }
         written.extend_from_slice(&(fields.len() as u64).to_le_bytes());
         for field in &fields {
@@ -331,45 +312,4 @@ impl Unknown<'_> {
             }
         }
     }
-}
-
-/// `fields` sorted by tag as upb's merge sort sorts them
-/// (`upb_UnknownFields_SortRecursive`), its merge's copy as it is.
-fn sorted(fields: &mut [Field]) {
-    fn merge(fields: &mut [Field], start: usize, mid: usize, end: usize, spare: &mut [Field]) {
-        spare[..end - start].copy_from_slice(&fields[start..end]);
-        let (mut first, first_end) = (0, mid - start);
-        let (mut second, second_end) = (mid - start, end - start);
-        let mut out = start;
-        while first < first_end && second < second_end {
-            if spare[first].tag <= spare[second].tag {
-                fields[out] = spare[first];
-                first += 1;
-            } else {
-                fields[out] = spare[second];
-                second += 1;
-            }
-            out += 1;
-        }
-        if first < first_end {
-            let left = first_end - first;
-            fields[out..out + left].copy_from_slice(&spare[first..first_end]);
-        } else if second < second_end {
-            // upb's `memcpy(out, ptr1, (end2 - ptr2) * sizeof(*out))`: the
-            // rest of the second half's count, from where the first ended.
-            let left = second_end - second;
-            fields[out..out + left].copy_from_slice(&spare[first..first + left]);
-        }
-    }
-    fn sort(fields: &mut [Field], start: usize, end: usize, spare: &mut [Field]) {
-        if end - start > 1 {
-            let mid = start + (end - start) / 2;
-            sort(fields, start, mid, spare);
-            sort(fields, mid, end, spare);
-            merge(fields, start, mid, end, spare);
-        }
-    }
-    let mut spare = fields.to_vec();
-    let length = fields.len();
-    sort(fields, 0, length, &mut spare);
 }

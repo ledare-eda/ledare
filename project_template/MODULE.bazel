@@ -11,8 +11,8 @@ git_override(
 
 # Direct dependencies for declaring block/measurement protos (`proto_library`),
 # custom measurement types (`ledare_measurement`), and Python tests (`py_test`).
-bazel_dep(name = "protobuf", version = "35.0")
-bazel_dep(name = "rules_python", version = "1.7.0")
+bazel_dep(name = "protobuf", version = "37.0")
+bazel_dep(name = "rules_python", version = "2.3.0")
 
 # Makes `@rules_rust` visible to .bazelrc's one-codegen-unit setting, which
 # compiles each crate, Ledare's and their dependencies included, as one code

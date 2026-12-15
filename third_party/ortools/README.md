@@ -44,10 +44,6 @@ consumer's C++ and Rust toolchains, with Rust edition 2024, and build
 
 ## Patches
 
-- `protobuf_33.patch` calls `RepeatedField::Resize`, which protobuf 33.4 has,
-  for `resize`, which OR-Tools takes from protobuf 35 and which does the same,
-  so that OR-Tools builds with the repository's protobuf. Drop it with the move
-  to protobuf 35.
 - `lp_solution_assumptions.patch` makes CP-SAT check a model's assumptions
   before it reports an integral LP solution as a solution: since 96d56eaac (13
   May 2026), at linearization level 2, a model whose rows each hold under an
