@@ -5,14 +5,16 @@
 through `//ledare:build_decode_rust`, which reads with no bound of buffa's
 own on a message's elements or unknown fields (decisions/pdks_and_tools.md,
 "Ledare's Rust decodes every protobuf input ..."). Of each Rust library and
-binary of the main repository, one action, rust_decode.py, reads the sources
-that the target lists and refuses a decode that uses buffa's defaults, which
-refused a capacitor array's rows placed and its lowering's request.
+binary of the main repository, one action, rust_decode_main.rs, parses the
+sources that the target lists with rust-analyzer's parser and refuses a decode
+that uses buffa's defaults, which refused a capacitor array's rows placed and
+its lowering's request.
 
 The lint configuration applies it (.bazelrc, `build:lint`), as it does
 clippy, to a target's own sources. A `testonly` target, a `rust_test`, a file
-of tests and an item after `#[cfg(test)]` are exempt, as the rule is the
-programs'; `_EXEMPT` names the packages that the rule doesn't reach.
+of tests and code that `#[cfg(test)]` or `#[test]` marks are exempt, as the
+rule is the programs'; `_EXEMPT` names the packages that the rule doesn't
+reach.
 """
 
 # The packages that the rule doesn't govern, each with its reason: the code

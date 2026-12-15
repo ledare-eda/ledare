@@ -3743,10 +3743,14 @@ solver kernel and the merge tool. The lint configuration enforces the rule: the
 `rust_decode` aspect (ledare/lint/rust_decode.bzl) refuses, in the sources of
 each Rust library and binary that isn't `testonly`, a message type's own
 `decode_from_slice`, `DecodeOptions::new()`, and a `DescriptorPool` or
-`DynamicMessage` decoded without options, and it reads neither a file of tests
-nor an item after `#[cfg(test)]`; a first pass of the rule missed readers that
-no review saw until a block failed on them. *Rejected:* a raised finite limit,
-such as 1 GiB, which moves the failure to a larger layout after an equally long
+`DynamicMessage` decoded without options, in code and in a macro's tokens, and
+it reads neither a file of tests nor code that `#[cfg(test)]` or `#[test]`
+marks; a first pass of the rule missed readers that no review saw until a block
+failed on them. The check reads each file as a syntax tree of rust-analyzer's
+parser (`ra_ap_syntax`, in `@lint_crates`), not with a scanner of its own, which
+had to tell comments, strings, raw strings, characters and lifetimes apart and
+find an item's end by counting braces. *Rejected:* a raised finite limit, such
+as 1 GiB, which moves the failure to a larger layout after an equally long
 build; a check of a message's size up front, which refuses a layout that the
 build can read; options written at each reader, where one that was missed fails
 alone; and classing each input as the build's or from outside it, which a first
