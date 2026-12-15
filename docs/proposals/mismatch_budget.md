@@ -5,8 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: mismatch budgets by device group
 
-Status: proposed on 2026-12-08, and amended on 2026-12-11 to build on looks
-([Why a look](#why-a-look)), with its [steps](#steps); nothing is built.
+Status: proposed on 2026-12-08, amended on 2026-12-11 to build on looks
+([Why a look](#why-a-look)), and on 2026-12-14 to take each extracted block's
+passive pools and the references' syntax that main has since built
+([Where the code stands](#where-the-code-stands)), with its [steps](#steps);
+nothing is built.
 
 A downstream SAR ADC project asked for a way to attribute Monte Carlo mismatch
 spread to groups of devices or placed children: on its charge pump
@@ -161,9 +164,14 @@ A fixture's devices are named under their element: the buffer's bench places a
 devices only where it names them, and `without` of the block's groups' union
 takes the fixture's devices with the rest.
 
-Paths are case-sensitive and `/`-separated, without a leading or trailing `/` or
-an empty segment. The reader sorts them, and refuses a path given twice and a
-path under another path of the same list.
+A path is a reference
+([names_and_terminals.md](done/names_and_terminals.md#references), the crate
+`circuit_references`): instances' names, outermost first, each followed by `/`,
+then a device's or an instance's name. A pin's form (`DUT/M1.d`) names a
+terminal, not a device, and a group's (`DUT/M1+M2`) members are written as paths
+of their own, so both are refused, as a text of no form is, in the references'
+words. The reader sorts the paths, and refuses a path given twice and a path
+under another path of the same list.
 
 A path that names no instance or device of the testbench is refused by the
 compile action ([Compiler boundary contract](#compiler-boundary-contract)), so a
@@ -175,9 +183,10 @@ that leaves no device varying deals none, as `only = []` does.
 
 After layout, the same paths name the same devices. An extracted module's paths
 are checked against the schematic that it carries (`Annotated.schematic`), and
-its units say which of its cards vary. A mask may not split a pool of passives
-that extraction deals as one
-([Two cell sets](#two-cell-sets-pool-cells-and-varying-cells)).
+its units say which of its cards vary. A mask may not split a pool, the PDK
+passives or diodes of one key, whose cards mismatch dealing gives to its devices
+in path order rather than by their places
+([Compiler boundary contract](#compiler-boundary-contract), item 6).
 
 ### Seeds and the baseline
 
@@ -257,9 +266,11 @@ Extraction and mismatch dealing use two related but distinct cell sets
   non-declined loaded mismatch estimates. The deck compiler deals draws only to
   devices whose cell is one of these.
 
-The passive-pool split check works on pool cells, matching extraction. Whether
-`only` selects a device that varies, and whether `without` leaves none, are
-decided on varying cells.
+Whether `only` selects a device that varies, and whether `without` leaves none,
+are decided on varying cells. The pool-split check doesn't build pools of its
+own: it takes the extracted block's, which `Annotated.pools` gives of every PDK
+passive and diode, whatever its cell
+([Compiler boundary contract](#compiler-boundary-contract), item 6).
 
 ### Proto: `ledare.sim.MismatchMask`
 
@@ -290,9 +301,10 @@ message MismatchMask {
 }
 
 message PathList {
-  // Canonical testbench-rooted instance or device paths ("DUT/XC",
-  // "DUT/MFP"), strictly sorted, deduplicated, with no empty/redundant paths
-  // and no leading, trailing, or repeated '/'. Must be non-empty.
+  // Testbench-rooted references to instances or devices ("DUT/XC",
+  // "DUT/MFP"): each part an instance's name and the leaf a device's or an
+  // instance's (circuit_references), strictly sorted, with no path under
+  // another. Must be non-empty.
   repeated string paths = 1;
 }
 ```
@@ -302,15 +314,17 @@ A look's `only = []` is `none = true`. Testbench-rooted paths keep
 
 ### Compiler boundary contract
 
-Step 2 holds every compiler caller, not only a look's pool, to one contract in
+Step 1 holds every compiler caller, not only a look's pool, to one contract in
 `adapt.rs`, `deck.rs` and `netlister.rs`:
 
 1. **Preconditions:** `mismatch_mask` is refused if `!condition.mismatch` or
    `condition.sample == 0`.
 2. **Well-formed `oneof`:** a `MismatchMask` with unset `kind`, `none = false`,
    or empty `only.paths` / `without.paths` is refused.
-3. **Canonical path syntax:** every path in `only.paths` or `without.paths` is
-   non-empty, has no leading or trailing `'/'` and no empty segment, and the
+3. **Canonical path syntax:** every path in `only.paths` or `without.paths` is a
+   reference whose parts are instances' names and whose leaf is a device's or an
+   instance's name (`circuit_references`'s `Reference::parse`, of an identifier
+   leaf that `is_name` holds; a pin's or a group's form is refused), and the
    list is strictly sorted with no duplicates and no path under another path of
    the list.
 4. **Existence against the full schematic tree:** the compiler walks the
@@ -328,25 +342,31 @@ Step 2 holds every compiler caller, not only a look's pool, to one contract in
    - `only` that selects no device of a varying cell is refused.
    - `without` that excludes every device of a varying cell succeeds with 0
      draws, as `none = true` does.
-6. **Whole passive pools after extraction:** step 1 factors the pure passive
-   pool grouping (`PoolKey`: kind, cell, flat nets, whole-nm `(w, l)` via
-   `net_names::walk_schematic_with_paths`) out of
-   [places.rs](../../ledare/spec/dut/places/places.rs) into a shared crate under
-   `//ledare/circuit`, with no dependency on `//ledare/spec`, taking
-   `(package: &Package, pool_cells: &HashSet<&str>)`. Both `places::units` and
-   the compiler call it:
+6. **Whole passive pools after extraction:** `places::units` deals a pool of
+   several passives' cards to its devices in path order. It doesn't read the
+   places that `Pool.placed` gives a terminal's reading, so a mask that took
+   some of a pool's devices and left others would vary cards that aren't theirs.
+   Every Ledare extracted block's `Annotated` carries `pools`
+   ([compile.proto](../../ledare/sim/compile/compile.proto)'s `Pool`, built by
+   `places::pools`): each key's schematic devices by their paths in the block
+   and its cards, of every PDK resistor, capacitor and diode, whatever its cell.
    - Wherever `mismatch_mask` is `only` or `without` on an extracted module
-     (`Body::Cards`) that carries `Annotated.schematic`, `netlister.rs` computes
-     the module's multi-device passive pools over pool cells and refuses a mask
-     that selects some members of a pool and excludes others, naming the pool's
-     devices.
+     (`Body::Cards`), the compiler takes each pool of several devices under each
+     placement of the module, its devices' paths under the placement's prefix,
+     and refuses a mask that selects some of them and excludes others, naming
+     the pool's devices and its key. A pool of a cell that doesn't vary is held
+     alike, though splitting it would change no draw: a rule of pools taken
+     whole is simpler to state than one that depends on cells.
    - A direct compiler caller may supply `Body::Cards` and `Units` without
-     `Annotated.schematic`. The compiler then has no schematic under that
-     placement: it checks paths against `Units` alone and can't detect a pool
-     split. Every Ledare extracted block carries `Annotated.schematic`, so a
-     look's pool always gets the full contract.
+     `Annotated.schematic` or `pools`. Without the schematic, the compiler
+     checks that module's paths against `Units` alone; without pools, it can't
+     detect a pool split. Every Ledare extracted block carries both, so a look's
+     pool always gets the full contract.
    - A pool of one device, as the charge pump's `C1` on `vbp`/`vss` and `C2` on
      `vbn`/`vss`, is unaffected before and after layout.
+   - Devices of one key under different instances are one pool: a decoupling
+     capacitor of a placed child and one of its parent of the same cell and size
+     on the same supplies can't be split by a mask. The refusal names them.
 
 ### Netlister, `par`, provenance, and stress read-back
 
@@ -381,6 +401,12 @@ Where `!self.is_selected(full_device)`:
    device has no draw in either sign's pass, and a selected one negates
    symmetrically, so the read-back verifies selected and excluded stressed
    MOSFETs alike.
+5. **Meters and readings.** A look's meters of a terminal's current carry pins
+   up through copies of modules named by their content, and keep instances' and
+   devices' names (`Simulation.meters`), and a reading of a voltage adds saves
+   alone. A mask selects by a device's full path, so it selects in a metered or
+   read simulation the devices that it selects in one without them, and deals
+   them the same draws.
 
 ### Sessions and cache reuse
 
@@ -392,7 +418,11 @@ A sample's session is its PDK's chunk of seeds that holds it, whichever samples
 a query keeps ([looks.md](../looks.md#a-query-of-the-looks-own)), and the solver
 runs every seed of the chunk. The mask is an input of the compile action. It
 reaches a session's final request only through the deck that it compiles, as the
-final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`).
+final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`). A
+look's meters, saves and readings change a request too, though not its draws
+([Netlister](#netlister-par-provenance-and-stress-read-back), item 5), so what
+follows of the check's requests holds of a query that has none of them, as a
+budget's queries, which read the type's fields, have none.
 
 - **Analyses that share no session (`Tran`, `Dc`, `Noise`):** `deck::shares` is
   false, so each chunk of seeds is a session of its own:
@@ -443,7 +473,7 @@ final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`).
 - **A `_library` target.** `ledare_look` names the block's checks, its check's
   pool and its post-layout targets from `block.name` (`checks_name`,
   `ledare/look.bzl`). The block's macro declares them under the block's name, so
-  a look of `:charge_pump_library` finds none today. Step 3 resolves a
+  a look of `:charge_pump_library` finds none today. Step 2 resolves a
   `_library` target's companions by the block's name, so that a budget of an
   unfinished block, a primary use, builds.
 
@@ -577,12 +607,12 @@ excursion. The type extracts every field of each call; the script reads the
 
 ## Where the code stands
 
-Read at commit `71ca6043e`.
+Read at commit `7be21b111`.
 
 - **Compiler input ([compile.proto](../../ledare/sim/compile/compile.proto)).**
   `Condition` holds `sample` (6), `mismatch` (7), `process` (8) and
   `session_seeds` (12), and has no device filter; field 13 is free. `Annotated`
-  carries `units` (3) and `schematic` (5).
+  carries `units` (3), `schematic` (5), `pools` (7) and `pins` (8).
 - **Mismatch dealing (`ledare/toolbox/ngspice/compile/`).** `Mismatch`
   (`netlister.rs`) implements `Sample` for schematic devices (`spice_writer.rs`,
   passing `identity = "{prefix}{device}"`) and for extracted cards
@@ -592,6 +622,9 @@ Read at commit `71ca6043e`.
   and `Draw::value` combines a device's units' normals, rounded to 12
   significant digits. `mismatch_models.py` defaults an omitted `mm_<param>` to
   `0`. The stress read-back's sign passes are `words/lines.rs`'s `SIGNS`.
+  `Simulation.meters` and `Simulation.readings` ([looks.md](done/looks.md) and
+  [names_and_terminals.md](done/names_and_terminals.md)) copy modules or add
+  saves, and keep instances' and devices' names.
 - **Sessions (`ledare/toolbox/ngspice/`).** `deck::shares` merges sessions for
   `Op` and `Ac` analyses alone; `preparation_merge::key` (`merge/lib.rs`) hashes
   the shared deck prefix, seams and `.spiceinit`; `batch.rs` merges a stage's
@@ -599,9 +632,15 @@ Read at commit `71ca6043e`.
   PDK's chunk of seeds that holds it.
 - **Passive pools ([places.rs](../../ledare/spec/dut/places/places.rs)).**
   `places::units` builds passive pools over `facts.mismatch_cells` and every
-  loaded estimate's cell, which `block_under_test.rs` passes it, using
-  `net_names::walk_schematic_with_paths` (in `//ledare/circuit`), and discards
-  the pools after building its `Vec<Unit>`.
+  loaded estimate's cell, and deals a pool's cards to its devices in path order.
+  `places::pools` keys every PDK resistor, capacitor and diode of an extracted
+  block's schematic, of every cell, with the cards of its key, and
+  `block_under_test.rs` gives them to the compiler as `Annotated.pools`, each
+  pool's devices by their paths in the block.
+- **References ([references.rs](../../ledare/circuit/references.rs)).** The
+  crate `circuit_references` (`//ledare/circuit:references_rust`) parses a
+  reference's parts and its leaf's form, an identifier, a pin's or a group's,
+  and refuses a text of no form in words that show the forms.
 - **Looks.** `look_read.rs` binds a query's `monte_carlo(...)` with `samples`
   alone, as the spec's reader (`read.rs`) does, into the format's
   `MonteCarlo { samples, place }`. `spec_lowered` lowers a query that simulates
@@ -610,7 +649,9 @@ Read at commit `71ca6043e`.
   `Condition::proto` crosses to the compiler. A look's own pool is a spec pool's
   rule given the look (`ledare/spec/simulation.bzl`). `ledare_look`
   (`ledare/look.bzl`) takes a block target with a spec, and names the block's
-  checks and pools from the target's name (`checks_name`). `calls::chosen_calls`
+  checks and pools from the target's name (`checks_name`); an unfinished block's
+  macro declares its block as `<name>_library` and `<name>` as a target that
+  refuses its users (`ledare/ledare.bzl`). `calls::chosen_calls`
   (`ledare/spec/look/calls.rs`) rebuilds each call's condition as simulated for
   `<name>_plan`.
 - **By hand.** Each ngspice PDK's `ngspice_session_deck` lists a pool's
@@ -620,18 +661,12 @@ Read at commit `71ca6043e`.
 ## Steps
 
 Each step lands on its own with every existing test passing, and changes no
-existing simulation request, session digest or spec report.
+existing simulation request, session digest or spec report. The proposal of
+2026-12-11 had a first step that factored the passive pools out of `places.rs`
+for the compiler; `Annotated.pools` gives the compiler them, so that step is
+gone.
 
-1. **Shared passive-pool helper (`//ledare/circuit:passive_pools_rust`).**
-   Factor `PoolKey` and the schematic passive pool grouping out of
-   `ledare/spec/dut/places/places.rs` into a small crate in `//ledare/circuit`
-   that depends only on `circuit_rust_proto` and `net_names_rust`, taking
-   `(package: &Package, pool_cells: &HashSet<&str>)`. Have `places::units` call
-   it, and add unit tests for separate pools (`C1` and `C2` on distinct nets)
-   and for shared parallel pools (identical passives on the same flat nets,
-   declined estimate cells included).
-
-2. **`MismatchMask` in `compile.proto` and the ngspice compiler.** Add
+1. **`MismatchMask` in `compile.proto` and the ngspice compiler.** Add
    `MismatchMask` and `PathList` to `ledare/sim/compile/compile.proto`, thread
    them through `adapt.rs`, `deck.rs` and `netlister.rs`, and enforce the
    [compiler boundary contract](#compiler-boundary-contract). Unit tests in
@@ -646,6 +681,10 @@ existing simulation request, session digest or spec report.
    - a group of a varying device and a nominal-only device (a diode or a cell
      that doesn't vary) accepted alike on schematic and extracted modules, and a
      typo refused;
+   - a path of a pin's or a group's form refused in the references' words;
+   - a mask that splits a pool of several devices of an extracted module
+     refused, naming the pool's devices, and one that takes the pool whole
+     accepted;
    - a mask selecting one of several `per_instance` copies;
    - `gf180mcuD`'s stress read-back verified in both sign passes, of selected
      and of excluded stressed MOSFETs;
@@ -658,7 +697,7 @@ existing simulation request, session digest or spec report.
 
    Record the mask in the decisions (below).
 
-3. **`only` and `without` on a look's `monte_carlo(...)`.** The reader, the
+2. **`only` and `without` on a look's `monte_carlo(...)`.** The reader, the
    printer and the format's `MonteCarlo` message; the spec reader's refusal;
    lowering; the runner's condition and its proto; `calls::chosen_calls`; and
    `ledare_look`'s resolution of a `_library` target's companions. Tests:
@@ -684,24 +723,27 @@ existing simulation request, session digest or spec report.
    - a look of an unfinished block's `_library` target through the public macro,
      of the schematic and with `postlayout = True`.
 
-   Document a budget in [looks.md](../looks.md), in a section of its own with a
-   checked example of the StrongARM's offset: the input pair (`DUT/M1`,
-   `DUT/M2`), the latch (`DUT/M3` to `DUT/M6`), and the rest, by `without` of
-   their union, beside the full query and the baseline. The example is held by
-   its `_check` and the guide's `guide_test`, with a `manual` script that reads
-   its tables. Point to it from [simulations.md](../simulations.md#populations),
-   and record the look's part in the decisions (below).
+   Record the look's part in the decisions (below).
+
+3. **A budget in the guide.** Document a budget in [looks.md](../looks.md), in a
+   section of its own with a checked example of the StrongARM's offset: the
+   input pair (`DUT/M1`, `DUT/M2`), the latch (`DUT/M3` to `DUT/M6`), and the
+   rest, by `without` of their union, beside the full query and the baseline.
+   The example is held by its `_check` and the guide's `guide_test`, with a
+   `manual` script that reads its tables. Point to it from
+   [simulations.md](../simulations.md#populations), and mark this proposal
+   implemented.
 
 ## What it changes of the decisions
 
 - **[decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator)
   and
   [ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator)
-  (step 2):** extend *"Mismatch is dealt by device"* with `MismatchMask`
+  (step 1):** extend *"Mismatch is dealt by device"* with `MismatchMask`
   (`only`, `without`, `none`) on `Condition`, keeping each seed's draws, `par`,
   stress read-back and whole extracted passive pools.
 - **[decisions/specs.md](../internal/decisions/specs.md#monte-carlo-statistics)
-  (step 3):** a look's `monte_carlo(...)` may say which devices vary, and a
+  (step 2):** a look's `monte_carlo(...)` may say which devices vary, and a
   spec's may not, for the reasons in [Why a look](#why-a-look). The look entries
   on a query that simulates gain the mask, and so do the entry on a look's file
   (*"A look is a third kind of file of the format's, ..."*), which gives looks
