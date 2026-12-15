@@ -111,6 +111,11 @@ name Ledare's reading of the documented matching and the PDK package's estimate,
 with the tests that rest on them, and not the PDK's own figure that the copy
 puts back.
 
+A spec's samples deal mismatch to every device that varies. To learn which
+devices make a statistic's spread, simulate the same samples with mismatch dealt
+to chosen groups alone, in a look, and pair them seed by seed
+([looks.md, A mismatch budget](looks.md#a-mismatch-budget)).
+
 `gradients(...)` measures the sixteen signed cases in the framework's stable
 order (`ledare/spec/gradient_cases.bzl`), each a gradient of threshold or of
 current factor, of the NMOS or the PMOS fingers, along x or y, both ways. A

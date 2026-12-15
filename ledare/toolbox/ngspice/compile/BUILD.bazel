@@ -590,7 +590,7 @@ rust_test(
 # swapped, summed in the right sign, and the compile action's refusals of a
 # meter after layout (proposals/done/looks.md, step 15); and a mismatch mask
 # after layout, its draws, its stress read-back and its refusals
-# (proposals/mismatch_budget.md, step 1). Measured ~7.9 s at
+# (proposals/done/mismatch_budget.md, step 1). Measured ~7.9 s at
 # `--test-threads=1` (2026-12-11), before the mask's tests; with them, uncached,
 # 22.5 s beside two other tests and 29.2 s beside 41 (2026-12-15), and 33.7 s
 # at a 1-minute load of 25 to 37 (2026-12-14). Four times 22.5 s is past

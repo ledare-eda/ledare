@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's populations that say which devices draw mismatch
-(proposals/mismatch_budget.md, step 2), of a fixture block of exactly two
+(proposals/done/mismatch_budget.md, step 2), of a fixture block of exactly two
 devices that vary, R1 and R2, read with PyArrow: the one-seed baseline's one
 call at each condition; the every-seed baseline's figures alike at every
 seed, as the bench reads no sample's number; each resistor alone equal, seed

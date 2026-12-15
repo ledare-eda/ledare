@@ -7069,18 +7069,18 @@ and its `seeds` filtering only what the tables export (a query of one sample of
 `without = [...]` after `samples` on a query's `monte_carlo(...)`, each a list
 of strings, references from the testbench to instances or devices, which the
 planner gives each of its samples' conditions as `Condition.mismatch_mask`
-(proposals/mismatch_budget.md, step 2).** The format's `MonteCarlo` holds them
-in a oneof, each a `References` of paths with their places; `only = []` deals no
-device on the mismatch models, the matched baseline, and crosses as `none`. The
-reader (look_read.rs) refuses both keywords together, `without = []`, a path
-that is no string, a path of no device's or instance's form by
-`circuit_references` as the compiler holds one (a pin's form, a group's, a net's
-of brackets or a text of no form; `mask_path_refusal`), a path given twice and a
-path under another of the same list, and sorts the paths, which the printer
-writes after `samples`, sorted; the look's structure holds a model's mask to the
-same rules. `spec_lowered` carries the population, its mask with it, to the
-lowered test's measure; the planner (plan.rs) and `calls::chosen_calls` give
-each of its samples the mask (`conditions::Mask::of` and
+(proposals/done/mismatch_budget.md, step 2).** The format's `MonteCarlo` holds
+them in a oneof, each a `References` of paths with their places; `only = []`
+deals no device on the mismatch models, the matched baseline, and crosses as
+`none`. The reader (look_read.rs) refuses both keywords together,
+`without = []`, a path that is no string, a path of no device's or instance's
+form by `circuit_references` as the compiler holds one (a pin's form, a group's,
+a net's of brackets or a text of no form; `mask_path_refusal`), a path given
+twice and a path under another of the same list, and sorts the paths, which the
+printer writes after `samples`, sorted; the look's structure holds a model's
+mask to the same rules. `spec_lowered` carries the population, its mask with it,
+to the lowered test's measure; the planner (plan.rs) and `calls::chosen_calls`
+give each of its samples the mask (`conditions::Mask::of` and
 `conditions::monte_carlo`), at an instance's own condition too;
 `Condition::proto` writes it, and `hooks::condition_of` reads it back, so that a
 condition crosses whole. A check's populations carry none, so its plans and
@@ -11446,7 +11446,7 @@ and silent about which: the parallel devices' 0.6 to 1.6, of 24 samples, held at
 per test (a test could widen its interval until it passes).
 
 **A spec's `monte_carlo(...)` varies every device that varies, and only a look's
-says which, with `only` or `without` (proposals/mismatch_budget.md, "Why a
+says which, with `only` or `without` (proposals/done/mismatch_budget.md, "Why a
 look").** A spec states what the block's use requires of the real part, every
 device of which varies, so the spec's reader refuses both keywords in words that
 point to a look (`names::masked_in_a_spec`), and its structure refuses a model's

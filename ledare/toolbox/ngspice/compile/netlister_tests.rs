@@ -2545,8 +2545,8 @@ fn without(paths: &[&str]) -> MismatchMask {
 /// Each device that a mask selects draws what the sample without a mask
 /// deals it, unit for unit and so bit for bit at every seed; one that it
 /// leaves out draws nothing, and every module placed more than once keeps
-/// its copy (proposals/mismatch_budget.md, "Netlister, `par`, provenance, and
-/// stress read-back").
+/// its copy (proposals/done/mismatch_budget.md, "Netlister, `par`,
+/// provenance, and stress read-back").
 #[test]
 fn a_mask_deals_its_devices_the_draws_of_the_sample_without_one() {
     let sky = load_pdk("SKY130A_PDK");

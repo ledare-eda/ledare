@@ -467,7 +467,7 @@ pub const DERIVED_EXAMPLE: &str = "kick := greatest(abs(cycles.cycles[1:].kickba
 pub const PARAMETER_EXAMPLE: &str = "common_mode := parameter(\"V\")";
 
 /// A spec's `only` or `without`, `word`, on its `monte_carlo(...)`, in
-/// words that point to a look's (proposals/mismatch_budget.md, "Why a
+/// words that point to a look's (proposals/done/mismatch_budget.md, "Why a
 /// look").
 pub fn masked_in_a_spec(word: &str) -> String {
     format!(

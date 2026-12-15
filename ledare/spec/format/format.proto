@@ -639,7 +639,7 @@ message MonteCarlo {
   uint32 samples = 1;
   Place place = 2;
   // Of a look's query that simulates, which devices draw mismatch in each
-  // sample (proposals/mismatch_budget.md, "The look's part"); unset, every
+  // sample (proposals/done/mismatch_budget.md, "The look's part"); unset, every
   // device, as a spec's samples, which state none. Each list's paths are
   // references from the testbench to an instance or a device, `DUT/XC`,
   // `DUT/MFP`, sorted, each once and none under another, and the list's

@@ -182,6 +182,19 @@ ledare_look(
     reads = ["spec"],
 )
 
+# A mismatch budget of the offset (proposals/done/mismatch_budget.md, step
+# 3): the check's 30 samples, the matched baseline at one seed, and the input
+# pair, the latch and the rest of the devices each alone varying. Its check
+# plans the pool's first round, which solves nothing; budget.py reads its
+# tables.
+ledare_look(
+    name = "budget",
+    src = "budget.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
 # The guide's examples are these files: each block of the guide that a
 # comment `<!-- example: <file> -->` marks is the file's text after its
 # SPDX header, and each file here is marked. Small: reads text.
@@ -195,6 +208,8 @@ py_test(
             ":activity.look",
             ":altered.look",
             ":bias.look",
+            ":budget.look",
+            ":budget.py",
             ":computed.look",
             ":fine_scan.look",
             ":loop.look",
@@ -212,6 +227,8 @@ py_test(
         ":activity.look",
         ":altered.look",
         ":bias.look",
+        ":budget.look",
+        ":budget.py",
         ":computed.look",
         ":fine_scan.look",
         ":loop.look",
@@ -243,6 +260,26 @@ py_test(
     data = [
         ":second_period.py",
         ":second_period_python",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# The guide's budget script, budget.py, run by `budget_python` on the look's
+# tables as `bazel run` runs it. `manual`, as the tables simulate the masked
+# queries' Monte Carlo transients; with them built, seconds.
+py_test(
+    name = "budget_script_test",
+    size = "small",
+    srcs = ["budget_script_test.py"],
+    args = [
+        "$(rlocationpath :budget_python)",
+        "$(rlocationpath :budget.py)",
+    ],
+    data = [
+        ":budget.py",
+        ":budget_python",
     ],
     python_version = PYTHON_VERSION,
     tags = ["manual"],

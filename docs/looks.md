@@ -1407,6 +1407,267 @@ tables = open_runfile(sys.argv[1])
 Each file is an Arrow IPC file, so `pyarrow.ipc.open_file(path).read_all()`
 reads it too, and any tool that reads Arrow opens it.
 
+## A mismatch budget
+
+A check says how far a Monte Carlo figure spreads. A **budget** says which
+devices make that spread: it simulates the check's samples again with mismatch
+dealt only to chosen groups of devices, and a script sets each group's spread
+beside the whole. It answers where to spend area, or which child of a parent
+owns its offset. It is a look of a query for each group, each a population that
+says which devices vary, with `only` or `without`
+([A query of the look's own](#a-query-of-the-looks-own)). A budget of the
+StrongARM's offset, whose `offset` test checks `3 * sigma(offsets.offset)` of 30
+samples:
+
+<!-- example: budget.look -->
+
+```python
+look(
+    queries = {
+        "full": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+            doc = """
+                The offset at the check's 30 samples, every device varying: the check's sessions.
+            """,
+        ),
+        "matched": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30, only = [])],
+            seeds = [1],
+            doc = """
+                The matched baseline: no device varies, so one sample stands for every seed, as the
+                bench reads nothing of the sample's number.
+            """,
+        ),
+        "input_pair": query(
+            simulate = [
+                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"]),
+            ],
+            doc = "The input pair alone varying.",
+        ),
+        "latch": query(
+            simulate = [
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    only = ["DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                ),
+            ],
+            doc = "The latch alone varying, its NMOS M3 and M4 and its PMOS M5 and M6.",
+        ),
+        "rest": query(
+            simulate = [
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    without = ["DUT/M1", "DUT/M2", "DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                ),
+            ],
+            doc = """
+                Every device but the input pair and the latch varying: the tail and the reset and
+                dummy switches. With the two groups above, it takes each device once.
+            """,
+        ),
+    },
+)
+```
+
+```starlark
+ledare_look(
+    name = "budget",
+    src = "budget.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+```
+
+- **Every query simulates the check's measure at the check's samples and
+  conditions**: the test's population, `samples = 30`, and its conditions, here
+  none, so the nominal one. So `full` plans the check's simulations, whose
+  transients merge into no other session, and its requests are the check's: a
+  cache that holds the check's sessions answers them
+  ([What a look builds](#what-a-look-builds)). `<name>_plan` says so of each.
+  The offset's type, `comparator_offset`, scans in one transient and doesn't
+  search, so the target needs no `simulation_stages`.
+
+- **The queries pair seed for seed.** A device's draw at a seed is a hash of the
+  seed and the device, and a mask decides only which devices draw, so each
+  device that varies in a query draws at seed *k* what the check's seed *k*
+  deals it. A script pairs the calls of the queries by their condition's index
+  and their seed, both columns of `calls.arrow`.
+
+- **The baseline, `only = []`**, deals no device on the mismatch models, so a
+  group's effect at seed *k* is `dy_g(k) = y_g(k) − y_0(k)`, of the same models
+  either side. Where the measure's fixture and measurement parameters read
+  nothing of `condition().sample`, the bench's and any that the look writes
+  alike, its samples are alike ([Seeds](#seeds)), and `seeds = [1]` keeps one
+  call at each condition, which the script reads at every seed; `offset` reads
+  none. Its session is still the PDK's chunk of seeds that holds seed 1. A
+  measure whose parameters read `condition().sample` gives each seed its own
+  baseline: leave `seeds` out, and the script subtracts it seed by seed.
+
+- **An isolated group, `only = [...]`, says what a group makes alone.** Groups
+  that share no device, with `without` of their union, the rest, take each
+  device that varies once: a **cover**. Over a cover, the residual
+  `r(k) = dy_full(k) − Σ_g dy_g(k)` is what superposition misses at seed *k*.
+
+- **A leave-one-out group, `without = [...]`, says what a group adds where every
+  other device varies.** A closed-loop or a nonlinear block wants it: where one
+  group's offset moves the operating point that another works at, `only` of the
+  second measures it at an operating point that the real part never sees.
+  `without = ["DUT/XC"]` of a comparator whose first stage `XA` drives a
+  cancelling charge pump `XC` keeps `XA`'s whole offset driving it. Its figures
+  are the spread without g, `sigma(y_without_g)`, and the marginal effect,
+  `d_g(k) = y_full(k) − y_without_g(k)`. Where a group's isolated spread and its
+  marginal one differ, the groups couple. A look may hold both kinds of query.
+
+The tables hold every figure of every call. A script reads the measure's field
+from them, pairs the calls and computes the budget:
+
+<!-- example: budget.py -->
+
+```python
+"""Reads the look `budget`'s tables: how much of the StrongARM's offset
+spread each group of devices makes, by isolated groups that cover every
+device once, against the matched baseline, paired seed by seed."""
+
+import sys
+
+import numpy as np
+import pyarrow.compute as pc
+
+from ledare.spec.look.tables import open_tables
+
+MEASURE, FIELD, FACTOR = "offsets", "offset", 3  # 3 * sigma(offsets.offset)
+FULL, BASELINE, GROUPS = "full", "matched", ["input_pair", "latch", "rest"]
+
+tables = open_tables(sys.argv[1])
+calls = tables.calls.filter(pc.equal(tables.calls["measure"], MEASURE))
+figures = tables.figures.filter(pc.equal(tables.figures["field"], FIELD))
+# A failed call has no figures: the left join keeps its row, its value null.
+rows = calls.join(figures, keys=["query", "call"], join_type="left outer")
+
+# Each sample's figure by query, then condition index and seed; None where
+# the call isn't measured or its field is absent or null.
+y: dict[str, dict[tuple[int, int], float | None]] = {}
+for row in rows.to_pylist():
+    measured = row["status"] == "measured" and row["value"] is not None
+    y.setdefault(row["query"], {})[row["index"], row["seed"]] = (
+        row["value"] if measured else None
+    )
+
+
+def baseline(index: int, seed: int) -> float | None:
+    """The matched figure at a seed, or the one sample that `seeds = [1]` kept."""
+    return y[BASELINE].get((index, seed), y[BASELINE].get((index, 1)))
+
+
+def share(numerator: float, denominator: float) -> str:
+    return f"{numerator / denominator:7.1%}" if denominator > 0 else "undefined"
+
+
+for index in sorted({index for index, _ in y[FULL]}):
+    seeds = sorted(seed for i, seed in y[FULL] if i == index)
+    missing = {
+        query: [s for s in seeds if y[query].get((index, s)) is None]
+        for query in [FULL, *GROUPS]
+    }
+    missing[BASELINE] = [s for s in seeds if baseline(index, s) is None]
+    for query, lost in missing.items():
+        if lost:
+            print(f"{query}: no figure at seeds {lost}")
+    # The seeds at which every query has a figure, so that every figure
+    # below pairs the same samples.
+    kept = [s for s in seeds if not any(s in lost for lost in missing.values())]
+    print(f"condition {index}: {len(kept)} paired samples of {len(seeds)}")
+    if len(kept) < 2:
+        print("  too few for a spread: the budget is undefined")
+        continue
+    y0 = np.array([baseline(index, s) for s in kept])
+    full = np.array([y[FULL][index, s] for s in kept])
+    dy = {g: np.array([y[g][index, s] for s in kept]) - y0 for g in GROUPS}
+    dy_full = full - y0
+    residual = dy_full - sum(dy.values())
+
+    variance = {g: np.var(dy[g], ddof=1) for g in GROUPS}
+    cover = sum(variance.values())
+    var_full = np.var(dy_full, ddof=1)
+    print(f"  full spread {FACTOR} sigma {FACTOR * np.std(full, ddof=1) * 1e3:.2f} mV")
+    print("  group        sigma    mean shift  isolated share  projection share")
+    for g in GROUPS:
+        projection = np.cov(dy[g], dy_full, ddof=1)[0, 1]
+        print(
+            f"  {g:<10} {np.sqrt(variance[g]) * 1e3:6.2f} mV {dy[g].mean() * 1e3:7.2f} mV"
+            f"      {share(variance[g], cover):>9}         {share(projection, var_full):>9}"
+        )
+    print(
+        f"  residual max {np.abs(residual).max() * 1e3:.2f} mV,"
+        f" rms {np.sqrt(np.mean(residual**2)) * 1e3:.2f} mV;"
+        f" sqrt of the groups' summed variances {np.sqrt(cover) * 1e3:.2f} mV"
+        f" against sigma(dy_full) {np.sqrt(var_full) * 1e3:.2f} mV"
+    )
+```
+
+```sh
+bazel run //scratch/looks/strongarm:budget_python -- budget.py
+```
+
+```text
+condition 0: 30 paired samples of 30
+  full spread 3 sigma 13.98 mV
+  group        sigma    mean shift  isolated share  projection share
+  input_pair   3.48 mV    0.07 mV          66.6%             62.5%
+  latch        2.47 mV   -0.68 mV          33.4%             32.4%
+  rest         0.00 mV    0.00 mV           0.0%              0.0%
+  residual max 2.03 mV, rms 1.05 mV; sqrt of the groups' summed variances 4.27 mV against sigma(dy_full) 4.66 mV
+```
+
+- **It starts from the calls, not the figures.** It takes the rows of
+  `calls.arrow` of the measure and joins the field's rows of `figures.arrow` to
+  them, left, by query and call, so that a failed call, which has no figures,
+  keeps its row. A sample has no figure where its call's `status` isn't
+  `measured` or its field is absent or null. The script names each query's seeds
+  without one and computes the budget over the seeds where every query has one,
+  never dropping a seed from one group alone, which would break the pairing.
+
+- **Every standard deviation, variance and covariance is of at least two paired
+  values and divides by N − 1.** A share whose denominator is 0 is undefined,
+  and the script prints it so; the spreads and the residual stay defined.
+
+- **The full spread**, `3 * sigma(y_full)`, is the check's estimate at the
+  check's samples and conditions: 13.98 mV, the figure that the check judged.
+
+- **Each group's isolated spread**, `sigma(dy_g)`, is its spread alone, and its
+  **mean shift**, `mean(dy_g)`, what it moves the mean by, a second-order effect
+  that a linear circuit wouldn't show.
+
+- **The isolated share**, `sigma(dy_g)² / Σ_j sigma(dy_j)²`, is of the sum of
+  the cover's variances, never of `var(dy_full)`: on tens of samples the groups'
+  draws correlate by chance, so the full variance holds cross terms that differ
+  from 0 even in a linear circuit, and shares of it wouldn't sum to 1.
+
+- **The projection share**, `cov(dy_g, dy_full) / var(dy_full)`, is how much of
+  the full spread, sample by sample, moves with the group. It can be negative or
+  above 100 %, and the cover's shares sum to
+  `1 − cov(r, dy_full) / var(dy_full)`: read them beside the residual.
+
+- **The residual**, `max |r(k)|`, `rms(r)`, and `sqrt(Σ_g sigma(dy_g)²)` against
+  `sigma(dy_full)`, separates the samples' cross terms, where the two spreads
+  differ and `r` is small, from nonlinearity, where `r` is large.
+
+Here the input pair makes two thirds of the offset's variance, and the latch a
+third. The rest, the tail and the switches, reads 0 at every seed, which is a
+result, not a failure: a look judges nothing, so a group that adds no spread is
+an answer, where a spec's qualification would refuse its samples. The
+`comparator_offset` type reads the offset to within its scan's step, 120 mV over
+59 steps, 2.03 mV, so a group whose effect stays within a step can read the
+baseline's figure, and the residual, here at most one step, is that rounding,
+not the circuit's coupling. A finer figure would need a finer scan.
+
+Built after the block's check, the first build of this look solved 13 sessions,
+four of each group's and the baseline's one, and read `full`'s four from the
+cache.
+
 ## What a look builds
 
 A query that simulates solves in a pool of the look's own. Each of its sessions
