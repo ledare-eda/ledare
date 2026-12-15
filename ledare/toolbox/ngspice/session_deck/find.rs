@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use buffa::Message;
 use index_rust_proto::ledare::sim::Compiled;
 use session_buffa_proto::ledare::sim::SessionResult;
 use session_buffa_proto::ledare::sim::failed_analysis::Fate;
@@ -224,7 +223,7 @@ fn results_of(directory: &Path, found: &mut Found) {
 pub fn outcome(session: &Path) -> String {
     let path = session.join("session.binpb");
     let result = match fs::read(&path) {
-        Ok(bytes) => match SessionResult::decode_from_slice(&bytes) {
+        Ok(bytes) => match build_decode::decode::<SessionResult>(&bytes) {
             Ok(result) => result,
             Err(error) => return format!("a result that doesn't read ({error})"),
         },
@@ -270,7 +269,7 @@ pub fn simulations(pool: &Path) -> (BTreeMap<String, Vec<String>>, Vec<String>) 
         };
         let compiled = match fs::read(&path)
             .map_err(|error| error.to_string())
-            .and_then(|bytes| Compiled::decode_from_slice(&bytes).map_err(|e| e.to_string()))
+            .and_then(|bytes| build_decode::decode::<Compiled>(&bytes).map_err(|e| e.to_string()))
         {
             Ok(compiled) => compiled,
             Err(error) => {
@@ -281,7 +280,7 @@ pub fn simulations(pool: &Path) -> (BTreeMap<String, Vec<String>>, Vec<String>) 
         let file = pool.join(format!("simulations_{stage}.binpb"));
         let given = fs::read(&file)
             .ok()
-            .and_then(|bytes| StageSimulations::decode_from_slice(&bytes).ok());
+            .and_then(|bytes| build_decode::decode::<StageSimulations>(&bytes).ok());
         if given.is_none() {
             problems.push(format!("{}: not on disk or doesn't read", file.display()));
         }

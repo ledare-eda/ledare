@@ -327,6 +327,7 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":matching_config_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare/circuit:match_properties_rust",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",

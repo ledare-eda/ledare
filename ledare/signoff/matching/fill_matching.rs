@@ -26,7 +26,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, EnumValue, Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use estimate_part_rust_proto::ledare::Basis;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use estimates_rust_proto::ledare::PdkEstimate;
@@ -340,7 +340,7 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
 /// carries a field that the message doesn't.
 fn decoded<M: Message + Default>(path: &Path, name: &str) -> Result<M, String> {
     let bytes = read_bytes(path)?;
-    DecodeOptions::new()
+    build_decode::options()
         .with_unknown_field_limit(0)
         .decode_from_slice::<M>(&bytes)
         .map_err(|e| format!("{}: failed to decode ledare.{name}: {e}", path.display()))

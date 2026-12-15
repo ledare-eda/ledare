@@ -34,7 +34,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use buffa::Message;
 use deck_words::{MODELS, OUTPUT as SESSION_DIRECTORY};
 use request_rust_proto::ledare::toolbox::ngspice::SessionRequest;
 use request_rust_proto::ledare::toolbox::ngspice::output::Kind;
@@ -533,7 +532,7 @@ fn deck(
 ) -> Result<String, Failure> {
     let bytes = fs::read(&request.path)
         .map_err(|error| failed(format!("{}: {error}", request.path.display())))?;
-    let read = SessionRequest::decode_from_slice(&bytes).map_err(|error| {
+    let read = build_decode::decode::<SessionRequest>(&bytes).map_err(|error| {
         failed(format!(
             "{} isn't the ngspice simulator's request: {error}",
             request.path.display()

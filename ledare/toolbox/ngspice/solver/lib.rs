@@ -2232,7 +2232,7 @@ pub fn execute(
     solver: &Solver,
     files: &Files,
 ) -> Result<(), Error> {
-    let request = SessionRequest::decode_from_slice(bytes)
+    let request = build_decode::decode::<SessionRequest>(bytes)
         .map_err(|error| Error::Usage(format!("the request doesn't read: {error}")))?;
     if let Some(why) = refused(&request) {
         return Err(Error::Usage(why));
