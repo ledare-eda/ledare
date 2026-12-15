@@ -5484,49 +5484,60 @@ paths or potentials runs past it, the proved feasibility stays checked and only
 the classes are rebuilt. And where the paths kept hold more entries than that
 bound, an edge added drops them, found again as asked, rather than growing them
 all. Queries that add no edge, as the sides' after the solve, keep every path
-that they ask. *Rejected:* the check and the classes' paths found again after
-every difference added (on the 8-bit `blocks/cdac`, the decide pass's completion
-took 25 to 37 s so, as the machine's load varied, and takes 3 to 7 s with the
-paths kept; its peak memory is 1.22 GB either way, commit 6064cf04d). The metric
-solve's comes from a deletion filter (drop rows, a chunk at a time, keeping each
-drop where the rest still can't hold), from the smallest group of rows sharing
-variables that can't hold, then the rows that CP-SAT's assumptions single out of
-it (a core: each row enforced by a literal that the solve assumes), all in one
-call of the native solver ("The metric solve runs CP-SAT, ..."), its solves in
-integers, which also catch a contradiction on the grid alone (a free centre
-between two points an odd number of grid steps apart). Every solve of the
-narrowing is so guarded, its own form, in which its first solve finds the core,
-so that each of its solves takes the same path. Only the first solve's rows can
-be in a conflict: the fixed rows of the solves after it (the wire length, the
-extent, the tie-breaks) are the solver's own, and an infeasible verdict there
-stays its fault. The origin is left out at 0, and an equality's two differences
-of one reason are one unit, kept or dropped together: a half kept alone and
-shown as the equality would state more than the conflict needs, and could make
-another row unneeded. The search shares the solve's budget and reports the rows
-narrowed so far where it runs out, and a conflict's sum is found and checked in
-exact integers, so that the report doesn't rest on the solver. Without binaries
-and without a sum, the rows hold over the rationals, as rows that can't hold in
-integers, each of them needed, and can't in rationals either, are an irreducible
-set of a linear system, whose rows add up to nothing in one way only, but for
-its scale, which `certificates::certificate` finds; but they may hold only
-beyond the box that every coordinate stands in, as x >= 2^31 + 1 grid units
-does. So an exact elimination of their variables one at a time, with the box's
-bounds (`certificates::in_the_box`, Fourier-Motzkin, each inequality counting
-the rows that it adds up), tells whether they could hold off the grid within the
-box, which the report then says, or adds the box's bounds that their sum needs
-to them, which the report lists as rows. Where eliminating a variable would
-build more than 4,096 inequalities, which it counts before it builds them, it
-gives up, and the report claims neither: five equalities near the box's top,
-which could hold off the grid within it, took half a minute and hundreds of MiB
-to tell so, outside the solve's budget. *Rejected:* taking a conflict without a
-sum for the grid's, as before (x >= 2^31 + 1 has none, and can't hold off the
-grid in the box either); an exact simplex (more code, for conflicts of a few
-rows); a linear program's IIS, the relaxation's (a grid contradiction has none,
-and it needn't be irreducible in integers), from HiGHS, or from the duals of an
-elastic relaxation, as before (each a linear solver beside CP-SAT, which has no
-duals); a deletion filter one row at a time over the whole solve (a solve per
-row, of thousands); the duals' floating multipliers as the sum (rounding could
-print a sum that doesn't hold); one line per order list
+that they ask. At construction (`Tied::build_from_indexed`), two-sided degree-1
+classes attached to a degree-≥2 core class (such as the decide pass's `$pad.*`
+and `$room.*` variables bounded on both sides against their via's `x` or `y`
+coordinate) are factored out of `IndexedGrowing` into a side table
+(`LeafState::Attached`) and promoted on demand if `Tied::grow` later links one
+elsewhere. Because the graph has no positive cycle, no longest path between
+non-leaf classes detours through a degree-1 leaf, and queries starting or ending
+at any leaf collapse onto its parent core class's cached paths. On the unpinned
+tapered charge pump's decide pass (18,559 classes, 15,628 `$pad`/`$room`
+leaves), factoring leaves cuts `orders_opened` from 15.0 s to 4.69 s and
+`near_pairs` from 20.3 s to 2.00 s (35.3 s to 6.69 s combined) with
+bit-identical results. *Rejected:* the check and the classes' paths found again
+after every difference added (on the 8-bit `blocks/cdac`, the decide pass's
+completion took 25 to 37 s so, as the machine's load varied, and takes 3 to 7 s
+with the paths kept; its peak memory is 1.22 GB either way, commit 6064cf04d).
+The metric solve's comes from a deletion filter (drop rows, a chunk at a time,
+keeping each drop where the rest still can't hold), from the smallest group of
+rows sharing variables that can't hold, then the rows that CP-SAT's assumptions
+single out of it (a core: each row enforced by a literal that the solve
+assumes), all in one call of the native solver ("The metric solve runs CP-SAT,
+..."), its solves in integers, which also catch a contradiction on the grid
+alone (a free centre between two points an odd number of grid steps apart).
+Every solve of the narrowing is so guarded, its own form, in which its first
+solve finds the core, so that each of its solves takes the same path. Only the
+first solve's rows can be in a conflict: the fixed rows of the solves after it
+(the wire length, the extent, the tie-breaks) are the solver's own, and an
+infeasible verdict there stays its fault. The origin is left out at 0, and an
+equality's two differences of one reason are one unit, kept or dropped together:
+a half kept alone and shown as the equality would state more than the conflict
+needs, and could make another row unneeded. The search shares the solve's budget
+and reports the rows narrowed so far where it runs out, and a conflict's sum is
+found and checked in exact integers, so that the report doesn't rest on the
+solver. Without binaries and without a sum, the rows hold over the rationals, as
+rows that can't hold in integers, each of them needed, and can't in rationals
+either, are an irreducible set of a linear system, whose rows add up to nothing
+in one way only, but for its scale, which `certificates::certificate` finds; but
+they may hold only beyond the box that every coordinate stands in, as x >= 2^31
+\+ 1 grid units does. So an exact elimination of their variables one at a time,
+with the box's bounds (`certificates::in_the_box`, Fourier-Motzkin, each
+inequality counting the rows that it adds up), tells whether they could hold off
+the grid within the box, which the report then says, or adds the box's bounds
+that their sum needs to them, which the report lists as rows. Where eliminating
+a variable would build more than 4,096 inequalities, which it counts before it
+builds them, it gives up, and the report claims neither: five equalities near
+the box's top, which could hold off the grid within it, took half a minute and
+hundreds of MiB to tell so, outside the solve's budget. *Rejected:* taking a
+conflict without a sum for the grid's, as before (x >= 2^31 + 1 has none, and
+can't hold off the grid in the box either); an exact simplex (more code, for
+conflicts of a few rows); a linear program's IIS, the relaxation's (a grid
+contradiction has none, and it needn't be irreducible in integers), from HiGHS,
+or from the duals of an elastic relaxation, as before (each a linear solver
+beside CP-SAT, which has no duals); a deletion filter one row at a time over the
+whole solve (a solve per row, of thousands); the duals' floating multipliers as
+the sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
 pair contradicts is the point); a period of up to 4 (above); up to 32, each
 tried in every pass (on the mirror bank, whose slow cycle a fast one overtakes
@@ -6159,26 +6170,28 @@ as the proof names the run's footprint, though a relation along the run names
 its last, so that the proof's lack of the run finds the pair. An `order` that
 pins a completed one is held by it in the draw pass too (`held_orders`), so that
 pinning it draws the same cell, and a pair's relation, chosen or not, is found
-by any of its relations' names (`holding_orders`). On gf180mcuD, the StrongARM's
-clkb feed from K runs under the clock's gate vias, and its first segment is left
-of them, which the solve took as it cost nothing and held nothing of the run;
-the run below them, which held its first segment's ends, clkb's gate via among
-them, below them too, grew the four tracks' cell to 322.0 µm², past the 321.25
-µm² that its use allows. With both rules it draws 316.3 µm², and of the 59 block
-layouts nine moved, five smaller and none larger. *Rejected:* an object for the
-run's union (no client names it, so `order` couldn't state it, and a layout's
-completed orders would name it); an order of the run that names its first
-segment whichever end faces the other object (it holds that segment alone, where
-the proof reads the run); every order keeping its items' own shapes alone, the
-ones that a client states too (an order that it states keeps every shape of its
-items apart, lowering.md, "Orders, withins and correspondences"); matching a
-choice to its image by its first relation's names (a mirror takes a run's end to
-the image run's other end, which the image's choice may not name, so that the
-two weren't held alike); holding a run's choice alike with the choice of a run
-that holds the image of any of its segments (where a correspondence maps a run
-only in part, its ends unmatched, the two may keep apart from their objects by
-different relations, and holding them alike could leave the solve none); a
-larger area for the four tracks (the limit is the use's).
+by any of its relations' names (`holding_orders`, indexing `opened.stated` by
+ordered item slice rather than scanning all stated orders for every candidate
+option). On gf180mcuD, the StrongARM's clkb feed from K runs under the clock's
+gate vias, and its first segment is left of them, which the solve took as it
+cost nothing and held nothing of the run; the run below them, which held its
+first segment's ends, clkb's gate via among them, below them too, grew the four
+tracks' cell to 322.0 µm², past the 321.25 µm² that its use allows. With both
+rules it draws 316.3 µm², and of the 59 block layouts nine moved, five smaller
+and none larger. *Rejected:* an object for the run's union (no client names it,
+so `order` couldn't state it, and a layout's completed orders would name it); an
+order of the run that names its first segment whichever end faces the other
+object (it holds that segment alone, where the proof reads the run); every order
+keeping its items' own shapes alone, the ones that a client states too (an order
+that it states keeps every shape of its items apart, lowering.md, "Orders,
+withins and correspondences"); matching a choice to its image by its first
+relation's names (a mirror takes a run's end to the image run's other end, which
+the image's choice may not name, so that the two weren't held alike); holding a
+run's choice alike with the choice of a run that holds the image of any of its
+segments (where a correspondence maps a run only in part, its ends unmatched,
+the two may keep apart from their objects by different relations, and holding
+them alike could leave the solve none); a larger area for the four tracks (the
+limit is the use's).
 
 **A native row's bound stands for the row's own layers.** An object's record
 that `lower` takes (`Object.layers`) gives some placed objects layers, and an

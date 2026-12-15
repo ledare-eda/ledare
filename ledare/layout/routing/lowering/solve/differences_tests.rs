@@ -1270,8 +1270,12 @@ fn path_map_promotes_narrow_to_wide_on_wide_values_and_growth() {
     let initial_ac = 2 * i128::from(half_below);
     assert_eq!(tied.distance("a", "c", false), Some(initial_ac));
     assert_eq!(tied.distance("a", "c", true), Some(initial_ac));
-    let a_id = tied.at["a"].0;
-    let c_id = tied.at["c"].0;
+    let NodeRef::Core(a_id) = tied.at["a"].0 else {
+        panic!("expected `a` to be a core class");
+    };
+    let NodeRef::Core(c_id) = tied.at["c"].0 else {
+        panic!("expected `c` to be a core class");
+    };
     assert!(matches!(
         tied.classes.from.get(a_id),
         Some(PathMap::Narrow { .. })
@@ -1301,8 +1305,12 @@ fn path_map_promotes_narrow_to_wide_on_wide_values_and_growth() {
     let two_min = 2 * i128::from(i64::MIN);
     assert_eq!(tied.distance("d", "f", false), Some(two_min));
     assert_eq!(tied.distance("d", "f", true), Some(two_min));
-    let d_id = tied.at["d"].0;
-    let f_id = tied.at["f"].0;
+    let NodeRef::Core(d_id) = tied.at["d"].0 else {
+        panic!("expected `d` to be a core class");
+    };
+    let NodeRef::Core(f_id) = tied.at["f"].0 else {
+        panic!("expected `f` to be a core class");
+    };
     assert!(matches!(
         tied.classes.from.get(d_id),
         Some(PathMap::Wide { .. })
@@ -2425,4 +2433,133 @@ fn distance_once_from_dead_end_sink_returns_unreachable_immediately() {
     );
     assert_eq!(warm.classes.edge_visits, 0);
     assert_eq!(warm.work, warm_work);
+}
+
+#[test]
+fn tied_factors_degree_one_leaves_and_promotes_on_cross_edge_grow() {
+    // Core chain `c0 -> c1 -> c2`, plus `$pad`-like two-sided degree-1 leaves:
+    // - `p0_lo` and `p0_hi` two-way bounded around `c0` (with `p0_eq` tied by
+    //   equality to `p0_lo`, giving non-zero offset within a leaf class);
+    // - `p1_in` one-way incoming (`c1 -> p1_in`) and `p1_out` one-way outgoing
+    //   (`p1_out -> c1`) stay core classes (not two-sided);
+    // - `p2_zero` with a zero-sum inter-class cycle (`c2 == c2_alias`,
+    //   `c2 -> p2_zero` +4, `p2_zero -> c2_alias` -4) so union-find keeps it in
+    //   a separate class from `c2` while leaf factoring still strips it;
+    // - a 2-class component `pair_a <-> pair_b` (+7, -10) stays core because
+    //   neither endpoint has degree >= 2.
+    let mut held: Vec<(String, String, i64)> = vec![
+        ("c0".into(), "c1".into(), 10),
+        ("c1".into(), "c2".into(), 20),
+        ("c2".into(), "c2_alias".into(), 0),
+        ("c2_alias".into(), "c2".into(), 0),
+        ("c0".into(), "p0_lo".into(), -5),
+        ("p0_lo".into(), "c0".into(), 2),
+        ("p0_lo".into(), "p0_eq".into(), 3),
+        ("p0_eq".into(), "p0_lo".into(), -3),
+        ("c0".into(), "p0_hi".into(), 6),
+        ("p0_hi".into(), "c0".into(), -9),
+        ("c1".into(), "p1_in".into(), 4),
+        ("p1_out".into(), "c1".into(), 5),
+        ("c2".into(), "p2_zero".into(), 4),
+        ("p2_zero".into(), "c2_alias".into(), -4),
+        ("c2".into(), "c2_tail".into(), 1),
+        ("pair_a".into(), "pair_b".into(), 7),
+        ("pair_b".into(), "pair_a".into(), -10),
+    ];
+    let vars = [
+        "c0", "c1", "c2", "c2_alias", "c2_tail", "p0_lo", "p0_eq", "p0_hi", "p1_in", "p1_out",
+        "p2_zero", "pair_a", "pair_b",
+    ];
+    let check_all = |tied: &mut Tied<String>, edges: &[(String, String, i64)]| {
+        let mut adj: Adjacency<String> = Ordered::new();
+        for (a, b, d) in edges {
+            let entry = adj.setdefault(a.clone(), Ordered::new);
+            let next = i128::from(*d);
+            if entry.get(b).is_none_or(|&old| next > old) {
+                entry.insert(b.clone(), next);
+            }
+        }
+        for &u in &vars {
+            let exact = longest(&u.to_string(), &adj);
+            for &v in &vars {
+                let want = exact.get(v).copied();
+                assert_eq!(tied.distance(u, v, false), want, "dist({u} -> {v}, false)");
+                assert_eq!(tied.distance(u, v, true), want, "dist({u} -> {v}, true)");
+                let want_once = match want {
+                    Some(d) => DistanceOnce::Found(d),
+                    None => DistanceOnce::Unreachable,
+                };
+                assert_eq!(
+                    tied.distance_once(u, v, false),
+                    want_once,
+                    "once({u} -> {v}, false)"
+                );
+                assert_eq!(
+                    tied.distance_once(u, v, true),
+                    want_once,
+                    "once({u} -> {v}, true)"
+                );
+            }
+        }
+    };
+
+    // Test both cold (`Tied::new`) and warm (`Tied::from_indexed` with witness potentials).
+    let names_owned: Vec<String> = vars.iter().map(|s| (*s).to_string()).collect();
+    let name_refs: Vec<&String> = names_owned.iter().collect();
+    let idx = |s: &str| vars.iter().position(|&v| v == s).unwrap();
+    let indexed: Vec<(usize, usize, i64)> =
+        held.iter().map(|(a, b, d)| (idx(a), idx(b), *d)).collect();
+    let pots = check_or_potentials(vars.len(), &indexed, 0).expect("feasible");
+    for mut tied in [
+        Tied::new(&held),
+        Tied::from_indexed(&name_refs, &indexed, &pots),
+    ] {
+        // Two-sided `$pad`-like leaves attached to degree->=2 parents are factored
+        // out; one-sided leaves and 2-class components stay in `classes`.
+        assert!(matches!(tied.at["p0_lo"].0, NodeRef::Leaf(_)));
+        assert!(matches!(tied.at["p0_eq"].0, NodeRef::Leaf(_)));
+        assert!(matches!(tied.at["p0_hi"].0, NodeRef::Leaf(_)));
+        assert!(matches!(tied.at["p2_zero"].0, NodeRef::Leaf(_)));
+        assert!(matches!(tied.at["p1_in"].0, NodeRef::Core(_)));
+        assert!(matches!(tied.at["p1_out"].0, NodeRef::Core(_)));
+        assert!(matches!(tied.at["pair_a"].0, NodeRef::Core(_)));
+        assert!(matches!(tied.at["pair_b"].0, NodeRef::Core(_)));
+        let attached = |t: &Tied<String>| {
+            t.leaves
+                .iter()
+                .filter(|l| matches!(l, LeafState::Attached { .. }))
+                .count()
+        };
+        assert_eq!(attached(&tied), 3);
+
+        let mut cur = held.clone();
+        check_all(&mut tied, &cur);
+
+        // Tighten a leaf <-> parent edge in place without promoting.
+        assert!(tied.grow("c0", "p0_lo", -4));
+        cur.push(("c0".into(), "p0_lo".into(), -4));
+        assert_eq!(attached(&tied), 3);
+        check_all(&mut tied, &cur);
+
+        // Tighten via non-zero-offset member `p0_eq` (`p0_eq == p0_lo + 3`).
+        assert!(tied.grow("p0_eq", "c0", 0)); // implies p0_lo -> c0 >= 3
+        cur.push(("p0_eq".into(), "c0".into(), 0));
+        assert_eq!(attached(&tied), 3);
+        check_all(&mut tied, &cur);
+
+        // Cross-edge from leaf `p0_hi` to leaf `p2_zero` promotes both leaves
+        // while `from`/`to` caches are already warm.
+        assert!(tied.grow("p0_hi", "p2_zero", 50));
+        cur.push(("p0_hi".into(), "p2_zero".into(), 50));
+        assert_eq!(attached(&tied), 1);
+        check_all(&mut tied, &cur);
+
+        // Cross-edge from remaining leaf `p0_eq` into another component promotes it
+        // and merges the two components cleanly.
+        assert!(tied.grow("p0_eq", "pair_b", 12));
+        cur.push(("p0_eq".into(), "pair_b".into(), 12));
+        assert_eq!(attached(&tied), 0);
+        check_all(&mut tied, &cur);
+    }
+    held.clear();
 }

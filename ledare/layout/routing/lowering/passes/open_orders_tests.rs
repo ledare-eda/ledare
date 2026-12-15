@@ -2558,3 +2558,90 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
     );
     assert_eq!(run_case(stub_other_frame, bound_f, &[], true), 1);
 }
+
+#[test]
+fn holding_orders_matches_stated_orders_by_items_and_same_order() {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT, TOP_TO_BOTTOM};
+
+    // Two candidate pairs:
+    // - Pair 1 has two item aliases for a run (`a`/`b` and `a_end`/`b`), with
+    //   `opened.stated` holding an exact match on `a_end`/`b` plus a decoy
+    //   order on the same items with a different direction and another on the
+    //   reversed item order.
+    // - Pair 2 has a stated order on the same item slice but on a different
+    //   layer (`m1` vs `m2`), so `same_order` must NOT match it.
+    let p1_match = spatial_order(LEFT_TO_RIGHT, ["a_end", "b"], &["m2"], true, "stated", "p1");
+    let p1_decoy_dir = spatial_order(TOP_TO_BOTTOM, ["a_end", "b"], &["m2"], true, "d1", "p1");
+    let p1_decoy_rev = spatial_order(LEFT_TO_RIGHT, ["b", "a_end"], &["m2"], true, "d2", "p1");
+    let p1_other_end = spatial_order(LEFT_TO_RIGHT, ["a", "b"], &["m2"], true, "other", "p1");
+
+    let p2_stated = spatial_order(BOTTOM_TO_TOP, ["c", "d"], &["m1"], true, "s2", "p2");
+    let p2_option = spatial_order(BOTTOM_TO_TOP, ["c", "d"], &["m2"], true, "o2", "p2");
+
+    let opened = Opened {
+        stated: vec![p1_decoy_dir, p1_decoy_rev, p1_match.clone(), p2_stated],
+        choices: Vec::new(),
+        choice_bounds: Vec::new(),
+        rows: Vec::new(),
+        held: Vec::new(),
+    };
+    let pairs = vec![
+        vec![p1_other_end.clone(), p1_match.clone()],
+        vec![p2_option.clone()],
+    ];
+
+    // Held order on `a_end`/`b` with matching side must match `p1_match` via
+    // the indexed `stated_by_items` lookup rather than becoming a late order;
+    // held order on `a`/`b` (`p1_other_end`) has a different side than
+    // `p1_match` (and its pair is populated via `stated.setdefault` from the
+    // indexed match); held order on `c`/`d` (`m2`) has no matching `same_order`
+    // (`p2_stated` is on `m1`) so it stays late.
+    let held_a_end_b = spatial_order(LEFT_TO_RIGHT, ["a_end", "b"], &["m2"], false, "h0", "");
+    let held_a_b = spatial_order(LEFT_TO_RIGHT, ["a", "b"], &["m2"], false, "h1", "");
+    let held_c_d = spatial_order(BOTTOM_TO_TOP, ["c", "d"], &["m2"], false, "h2", "");
+
+    let (rows, late, holding) = holding_orders(
+        &opened,
+        &[held_a_end_b, held_a_b.clone(), held_c_d.clone()],
+        &[],
+        &pairs,
+        true,
+    );
+    assert!(rows.is_empty());
+    assert_eq!(late.len(), 2);
+    assert!(same_order(&late[0], &held_a_b));
+    assert!(same_order(&late[1], &held_c_d));
+    assert_eq!(holding.len(), 3);
+    assert!(
+        holding[0]
+            .as_ref()
+            .is_some_and(|o| same_order(o, &p1_match))
+    );
+    assert!(
+        holding[1]
+            .as_ref()
+            .is_some_and(|o| same_order(o, &held_a_b))
+    );
+    assert!(
+        holding[2]
+            .as_ref()
+            .is_some_and(|o| same_order(o, &held_c_d))
+    );
+
+    // With `choose = false` (draw pass) and a held order on `a`/`b` whose side
+    // differs from `p1_match`, `stated` still records `p1_match` for `{"a","b"}`,
+    // whereas an unmatched `pairs` option leaves `holding` as `None`.
+    let p3_option = spatial_order(LEFT_TO_RIGHT, ["e", "f"], &["m2"], true, "o3", "p3");
+    let held_e_f = spatial_order(LEFT_TO_RIGHT, ["e", "f"], &["m2"], false, "h3", "");
+    let (rows_draw, late_draw, holding_draw) = holding_orders(
+        &opened,
+        &[held_a_b, held_e_f],
+        &[],
+        &[pairs[0].clone(), vec![p3_option]],
+        false,
+    );
+    assert!(rows_draw.is_empty());
+    assert_eq!(late_draw.len(), 1);
+    assert!(holding_draw[0].is_some());
+    assert!(holding_draw[1].is_none());
+}
