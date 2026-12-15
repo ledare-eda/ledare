@@ -1498,13 +1498,11 @@ ledare_look(
 
 - **The baseline, `only = []`**, deals no device on the mismatch models, so a
   group's effect at seed *k* is `dy_g(k) = y_g(k) − y_0(k)`, of the same models
-  either side. Where the measure's fixture and measurement parameters read
-  nothing of `condition().sample`, the bench's and any that the look writes
-  alike, its samples are alike ([Seeds](#seeds)), and `seeds = [1]` keeps one
-  call at each condition, which the script reads at every seed; `offset` reads
-  none. Its session is still the PDK's chunk of seeds that holds seed 1. A
-  measure whose parameters read `condition().sample` gives each seed its own
-  baseline: leave `seeds` out, and the script subtracts it seed by seed.
+  either side. `seeds = [1]` keeps one call at each condition, which the script
+  reads at every seed, where that one baseline serves every seed
+  ([Seeds](#seeds)), as `offset`'s parameters read nothing of the sample's
+  number. Where it doesn't, leave `seeds` out, and the script subtracts each
+  seed's baseline.
 
 - **An isolated group, `only = [...]`, says what a group makes alone.** Groups
   that share no device, with `without` of their union, the rest, take each
