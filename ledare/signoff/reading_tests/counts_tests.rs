@@ -7,6 +7,7 @@
 
 use std::ffi::OsString;
 
+use buffa::DecodeOptions;
 use diode_bias_report_rust_proto::ledare::DiodeFinding;
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
 use high_voltage_wells_report_rust_proto::ledare::WellFinding;

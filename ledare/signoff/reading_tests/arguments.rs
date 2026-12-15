@@ -267,14 +267,12 @@ fn given(args: &Arguments) -> Result<GivenArguments, Refused> {
     let path = Path::new(path);
     let bytes = std::fs::read(path)
         .map_err(|error| Refused::of(Raised::from(report_files::os_error(&error, path))))?;
-    buffa::DecodeOptions::new()
-        .decode_from_slice(&bytes)
-        .map_err(|_| {
-            Refused::of(Raised::new(
-                "google.protobuf.message.DecodeError",
-                "Error parsing message with type 'ledare.GivenArguments'",
-            ))
-        })
+    build_decode::decode(&bytes).map_err(|_| {
+        Refused::of(Raised::new(
+            "google.protobuf.message.DecodeError",
+            "Error parsing message with type 'ledare.GivenArguments'",
+        ))
+    })
 }
 
 /// What `args` say, as listing.rs reads each kind: the estimates, the

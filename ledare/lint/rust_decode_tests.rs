@@ -6,9 +6,10 @@
 //! arguments, each that reads as the build does is let through, and neither a
 //! comment, a string, a test's code nor a file of tests is read.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use super::{Refusal, is_test_file, refusals};
+use super::{Declared, Refusal, Source, crate_refusals, read, refusals};
 
 fn found_in(path: &str, source: &str) -> Vec<Refusal> {
     refusals(Path::new(path), source)
@@ -252,6 +253,10 @@ fn code_that_a_test_alone_compiles() {
         "#[cfg(test)]\nimpl X { fn t() { X::decode_from_slice(b); } }",
         "#[cfg(all(unix, test))]\nfn t() { X::decode_from_slice(b); }",
         "#[cfg(any(test, all(test, unix)))]\nfn t() { X::decode_from_slice(b); }",
+        "fn f(b: &[u8]) {\n    #[cfg(test)]\n    assert!(X::decode_from_slice(b).is_ok());\n}",
+        "fn f(b: &[u8]) -> S {\n    #[cfg(test)]\n    S { p: X::decode_from_slice(b) }\n}",
+        "fn f() { g(#[cfg(test)] vec![X::decode_from_slice(b)]); }",
+        "fn f() { let a = [#[cfg(test)] X::decode_from_slice(b)]; }",
     ] {
         assert_eq!(found(source), [], "{source}");
     }
@@ -274,29 +279,219 @@ fn code_that_other_configurations_compile() {
 }
 
 #[test]
-fn a_file_of_tests_or_what_only_tests_use() {
-    let source = "fn f() { X::decode_from_slice(b); }";
-    for name in [
-        "a_test.rs",
-        "a_tests.rs",
-        "tests.rs",
-        "testing.rs",
-        "a_testing.rs",
-        "testing/a.rs",
-        "reading_tests/files.rs",
+fn code_that_the_parser_refuses_is_still_read() {
+    assert_eq!(one("fn f() { let = ; X::decode_from_slice(b); }").line, 1);
+}
+
+#[test]
+fn code_beside_what_a_test_alone_compiles_is_read() {
+    for source in [
+        "struct S {\n    #[cfg(test)]\n    t: u8,\n    p: u8,\n}\nfn f() { X::decode_from_slice(b); }",
+        "fn f(#[cfg(test)] t: u8, b: &[u8]) { X::decode_from_slice(b); }",
+        "fn f() {\n    g(#[cfg(test)] 1, 2);\n    X::decode_from_slice(b);\n}",
+        "fn f() -> S {\n    S {\n        #[cfg(test)]\n        t: 1,\n        p: X::decode_from_slice(b),\n    }\n}",
+        "fn f() {\n    match a {\n        #[cfg(test)]\n        1 => {}\n        _ => X::decode_from_slice(b),\n    }\n}",
+        "enum E {\n    #[cfg(test)]\n    T,\n    P,\n}\nfn f() { X::decode_from_slice(b); }",
     ] {
-        let path = format!("ledare/x/{name}");
-        assert!(is_test_file(Path::new(&path)), "{name}");
-        assert_eq!(found_in(&path, source), [], "{name}");
-    }
-    for name in ["tested.rs", "contest.rs", "attests/a.rs", "testing_a.rs"] {
-        let path = format!("ledare/x/{name}");
-        assert!(!is_test_file(Path::new(&path)), "{name}");
-        assert_eq!(found_in(&path, source).len(), 1, "{name}");
+        assert_eq!(found(source).len(), 1, "{source}");
     }
 }
 
 #[test]
-fn code_that_the_parser_refuses_is_still_read() {
-    assert_eq!(one("fn f() { let = ; X::decode_from_slice(b); }").line, 1);
+fn self_in_a_macros_arguments() {
+    let refusal =
+        one("impl Foo { fn f(b: &[u8]) { assert!(Self::decode_from_slice(b).is_ok()); } }");
+    assert_eq!(refusal.form, "Self::decode_from_slice");
+}
+
+#[test]
+fn the_modules_that_a_file_declares_outside_tests() {
+    let source = concat!(
+        "mod a;\n",
+        "#[path = \"../other/b.rs\"]\n",
+        "pub(crate) mod b;\n",
+        "#[cfg(test)]\n",
+        "mod tests;\n",
+        "#[cfg(test)]\n",
+        "#[path = \"c_tests.rs\"]\n",
+        "mod c;\n",
+        "mod inline {\n",
+        "    mod d;\n",
+        "    #[cfg(test)]\n",
+        "    mod e;\n",
+        "}\n",
+        "#[cfg(test)]\n",
+        "mod testing {\n",
+        "    mod f;\n",
+        "}\n",
+        "mod g;\n",
+    );
+    let declared = |name: &str, path: Option<&str>, inline: &[&str], line: usize| Declared {
+        name: name.to_string(),
+        path: path.map(str::to_string),
+        inline: inline.iter().map(|it| it.to_string()).collect(),
+        line,
+    };
+    assert_eq!(
+        read(Path::new("ledare/x/lib.rs"), source).modules,
+        [
+            declared("a", None, &[], 1),
+            declared("b", Some("../other/b.rs"), &[], 2),
+            declared("d", None, &["inline"], 10),
+            declared("g", None, &[], 18),
+        ]
+    );
+}
+
+/// The refusals of the crate of `root` whose files are `files`, by file and
+/// line.
+fn crate_found(root: &str, files: &[(&str, &str)]) -> Result<Vec<(String, usize)>, String> {
+    let sources: BTreeMap<PathBuf, Source> = files
+        .iter()
+        .map(|(path, _)| (PathBuf::from(path), Source::Read))
+        .collect();
+    let text: BTreeMap<PathBuf, String> = files
+        .iter()
+        .map(|(path, text)| (PathBuf::from(path), text.to_string()))
+        .collect();
+    let mut found = crate_refusals(Path::new(root), &sources, |path| {
+        text.get(path)
+            .cloned()
+            .ok_or_else(|| format!("{} is read", path.display()))
+    })?
+    .into_iter()
+    .map(|(path, refusal)| (path.display().to_string(), refusal.line))
+    .collect::<Vec<_>>();
+    found.sort();
+    Ok(found)
+}
+
+const DECODES: &str = "fn f() { X::decode_from_slice(b); }";
+
+#[test]
+fn a_crates_files_from_its_root() {
+    let found = crate_found(
+        "ledare/x/lib.rs",
+        &[
+            (
+                "ledare/x/lib.rs",
+                "mod a;\nmod b;\n#[cfg(test)]\n#[path = \"lib_tests.rs\"]\nmod tests;\n",
+            ),
+            (
+                "ledare/x/a.rs",
+                "mod nested;\nfn f() { X::decode_from_slice(b); }",
+            ),
+            ("ledare/x/a/nested.rs", DECODES),
+            ("ledare/x/b/mod.rs", "mod c;"),
+            ("ledare/x/b/c.rs", DECODES),
+            (
+                "ledare/x/lib_tests.rs",
+                "mod helpers;\nfn t() { X::decode_from_slice(b); }",
+            ),
+            ("ledare/x/helpers.rs", DECODES),
+            ("ledare/x/unused.rs", DECODES),
+        ],
+    );
+    let expected = [
+        ("ledare/x/a.rs", 2),
+        ("ledare/x/a/nested.rs", 1),
+        ("ledare/x/b/c.rs", 1),
+    ];
+    let expected: Vec<(String, usize)> = expected
+        .iter()
+        .map(|(path, line)| (path.to_string(), *line))
+        .collect();
+    assert_eq!(found, Ok(expected));
+}
+
+#[test]
+fn a_file_is_not_judged_by_its_name() {
+    let found = crate_found(
+        "ledare/spec/dut/block_under_test.rs",
+        &[
+            (
+                "ledare/spec/dut/block_under_test.rs",
+                "mod testing;\nfn f() { X::decode_from_slice(b); }",
+            ),
+            ("ledare/spec/dut/testing.rs", DECODES),
+        ],
+    );
+    let expected = vec![
+        ("ledare/spec/dut/block_under_test.rs".to_string(), 2),
+        ("ledare/spec/dut/testing.rs".to_string(), 1),
+    ];
+    assert_eq!(found, Ok(expected));
+}
+
+#[test]
+fn modules_by_path_and_in_inline_modules() {
+    let found = crate_found(
+        "ledare/x/main.rs",
+        &[
+            (
+                "ledare/x/main.rs",
+                "#[path = \"../shared/p.rs\"]\nmod p;\nmod outer {\n    mod q;\n    #[path = \"r.rs\"]\n    mod r;\n}\n",
+            ),
+            ("ledare/shared/p.rs", "mod s;"),
+            ("ledare/shared/s.rs", DECODES),
+            ("ledare/x/outer/q.rs", DECODES),
+            ("ledare/x/outer/r.rs", DECODES),
+        ],
+    );
+    let expected = [
+        ("ledare/shared/s.rs", 1),
+        ("ledare/x/outer/q.rs", 1),
+        ("ledare/x/outer/r.rs", 1),
+    ];
+    let expected: Vec<(String, usize)> = expected
+        .iter()
+        .map(|(path, line)| (path.to_string(), *line))
+        .collect();
+    assert_eq!(found, Ok(expected));
+}
+
+#[test]
+fn a_module_in_a_non_root_file_is_in_its_directory() {
+    let found = crate_found(
+        "ledare/x/lib.rs",
+        &[
+            ("ledare/x/lib.rs", "mod a;"),
+            ("ledare/x/a.rs", "mod b;"),
+            ("ledare/x/a/b.rs", DECODES),
+            ("ledare/x/b.rs", ""),
+        ],
+    );
+    assert_eq!(found, Ok(vec![("ledare/x/a/b.rs".to_string(), 1)]));
+}
+
+#[test]
+fn a_generated_module_is_not_read() {
+    let mut sources = BTreeMap::new();
+    sources.insert(PathBuf::from("ledare/x/lib.rs"), Source::Read);
+    sources.insert(
+        PathBuf::from("bazel-out/bin/ledare/x/gen.rs"),
+        Source::Generated,
+    );
+    let found = crate_refusals(Path::new("ledare/x/lib.rs"), &sources, |path| {
+        assert_eq!(path, Path::new("ledare/x/lib.rs"));
+        Ok("#[path = \"../../bazel-out/bin/ledare/x/gen.rs\"]\nmod gen;".to_string())
+    });
+    assert_eq!(found, Ok(vec![]));
+}
+
+#[test]
+fn a_module_that_no_source_is_fails() {
+    let found = crate_found(
+        "ledare/x/lib.rs",
+        &[("ledare/x/lib.rs", "fn f() {}\nmod missing;")],
+    );
+    let error = found.unwrap_err();
+    assert!(
+        error.starts_with("ledare/x/lib.rs:2: the module `missing`"),
+        "{error}"
+    );
+    assert!(
+        error.contains("ledare/x/missing.rs or ledare/x/missing/mod.rs"),
+        "{error}"
+    );
 }

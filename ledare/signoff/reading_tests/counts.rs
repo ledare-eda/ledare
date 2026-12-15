@@ -47,7 +47,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
@@ -115,10 +115,7 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
     };
     let known = report_files::known_fields(DESCRIPTORS, &format!("ledare.{name}"), bytes)
         .map_err(|_| undecoded())?;
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&known)
-        .map_err(|_| undecoded())
+    build_decode::decode(&known).map_err(|_| undecoded())
 }
 
 /// The block's own figures for its devices' transients of the file

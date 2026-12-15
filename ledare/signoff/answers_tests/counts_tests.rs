@@ -5,6 +5,7 @@
 
 use std::ffi::OsString;
 
+use buffa::DecodeOptions;
 use report_rust_proto::ledare::SignoffFinding;
 
 use super::*;

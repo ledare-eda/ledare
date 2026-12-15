@@ -14,7 +14,7 @@ use std::path::Path;
 use answers_reading::{
     DRC, Items, Known, deck_name, describe_antenna, describe_drc_rule, drc_finding, drc_problems,
 };
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
 use judge_config_rust_proto::ledare::DrcJudgeConfig;
@@ -70,10 +70,7 @@ fn known(bytes: &[u8], name: &str) -> Result<Vec<u8>, Raised> {
 /// (`known`), as Python's protobuf reads it; the DecodeError where it
 /// refuses them.
 fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> {
-    DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&known(bytes, name)?)
-        .map_err(|_| undecoded(name))
+    build_decode::decode(&known(bytes, name)?).map_err(|_| undecoded(name))
 }
 
 /// A PDK's identity and what its descriptor says of the guidelines that
