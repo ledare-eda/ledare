@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: hierarchical matching checks and interference-scoped measurement
 
-Status: proposed on 2026-12-15 (based on `main` at `7be21b111`); nothing is
-built.
+Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
+after Astra's review of `dde81f21c` (round 1); nothing is built.
 
 A downstream 12-bit SAR ADC project filed a bug report against a layout probe of
 its converter top level (`//blocks/sar_adc/probe`, placing `cdac`, `dac_driver`,
@@ -26,18 +26,18 @@ complete `sar_adc` (which adds `comparator`, with ~25–30 matched groups sharin
 
 1. **The parent's matching task itself is partly nonsensical for verified tested
    children.** A parent with zero matched groups of its own still flattens the
-   entire layout, re-measures all 18 geometric rules of every descendant matched
-   group—including 8 rules that are rigid-transform invariant and mathematically
-   impossible for a parent to alter—and runs flat `equal_wiring` over global
+   entire layout, re-measures every requested applicable rule of every
+   descendant matched group—including 8 rules that are rigid-transform invariant
+   and impossible for a parent to alter—and runs flat `equal_wiring` over global
    power grids (`vss`, `avdd`) and internal signal nets (`top`), where
    `wiring.rs`'s pinless fallback (`node = others`) actively breaks semantics by
    shorting sibling devices *inside* the child to ground.
 2. **The implementation still does redundant full-chip work and quadratic
-   scans.** `matching_cell::read_with_modules` flattens the whole cell four
-   times, runs `tree_fingers` twice, eagerly reads every tested child cell up
-   front before measuring a single rule, and evaluates `contact_places`,
-   `covered`, `unrelated_conductors`, and passive `end_dummies` with unindexed
-   linear scans.
+   scans.** With all optional paths active, `matching_cell::read_with_modules`
+   performs five flat shape traversals (running `tree_fingers` twice), eagerly
+   reads every tested child cell up front before measuring a single rule, and
+   evaluates `contact_places`, `covered`, `unrelated_conductors`, and passive
+   `end_dummies` with unindexed linear scans.
 
 ## What
 
@@ -48,59 +48,66 @@ independently shippable steps:
 1. **Shared 2D `StaticBvh`, single-pass `tree_fingers`, and indexed `Measured`
    (zero semantic change).** Expose `StaticBvh` for reuse by
    `matching_measures`, index `Measured`'s `metal`, `under`, `diffusion`,
-   `contacts`, `fingers`, and passive `units` (sorting hits by original index
-   for bit-exact outputs), and pass `matching_cell`'s already-recognized fingers
-   into `inlets_holding_with_modules` instead of running `tree_fingers` twice.
-2. **Scope `equal_wiring` to own and untested/parent-owned groups, and fix the
+   `contacts`, `fingers`, and passive `units` (preserving exact
+   iteration/deduplication semantics for bit-exact outputs), and pass
+   `matching_cell`'s already-recognized fingers into
+   `inlets_holding_with_modules` instead of running `tree_fingers` twice.
+2. **Carry child matching baselines on `LedareChildBaselinesInfo` and record
+   multi-component `parts` and `cell_fingerprint` on `MatchingReport` (baseline
+   transport with differential parity).** Store each rule's multi-component
+   comparison values (`MatchingRule.parts`, covering the multi-part geometric
+   rules and closing `same_contact_positions`'s contact-count blind spot) and
+   top-cell fingerprint (`MatchingReport.cell_fingerprint`) in the report. Pass
+   laid-out direct children's `matching_report.binpb` files to the parent's
+   `_matching_report` action via `--child-report=<path>` (through same-package
+   `LedareChildBaselinesInfo`), eliminating eager `subtree()` re-reads while
+   keeping `--tested`-only direct callers semantically identical via a lazy
+   standalone fallback.
+3. **Scope `equal_wiring` to own and untested/parent-owned groups, and fix the
    pinless-port `others` bug.** Verified tested direct children inherit
-   `equal_wiring` from their own standalone measurement—matching
+   `equal_wiring` from their own baseline—matching
    [symmetry and drops](../internal/decisions/signoff.md#the-symmetry-test),
    which already check only the block's own groups. For untested / parent-owned
-   subcells and sweeps where `equal_wiring` still runs on placed groups, when a
+   subcells where `equal_wiring` still runs flat on placed groups, when a
    group's shared net is a **port** of its own module and has no top-level pin
    (`has_pins == false`), exclude sibling terminals inside that same placement
-   from `others`.
-3. **Carry child matching baselines on `LedareChildBaselinesInfo` and record
-   multi-component `parts` and `cell_fingerprint` on `MatchingReport`.** Store
-   each rule's multi-component comparison values (`MatchingRule.parts`,
-   populated only for the four multi-part geometric rules) and top-cell
-   fingerprint (`MatchingReport.cell_fingerprint`) in the child's report. Pass
-   laid-out direct children's `matching_report.binpb` files to the parent's
-   `_matching_report` action via `--child-report=<path>` (through
-   `LedareChildBaselinesInfo`), eliminating eager `subtree()` re-reads and
-   re-measurements while keeping `--tested`-only direct callers semantically
-   identical via a lazy standalone fallback.
+   (matched by `cell_tree::flat_name(path, "")`) from `others` (ground) while
+   keeping them in `entering` so contact-sharing and region contraction remain
+   intact.
 4. **Inherit intrinsic rules and run interference-scoped local-frame checks on
    verified tested direct children.** Compute bottom-up per-cell and per-layer
-   bounding boxes over `Tree` without flattening. For each verified tested
-   direct child placement `H`:
-   - Inherit all 8 strictly intrinsic rules (`unit_devices`, `gate_direction`,
+   bounding boxes over `Tree` without flattening, and index level-1 placement
+   boxes in a 2D `StaticBvh`. For each verified tested direct child placement
+   `H`:
+   - Inherit all 8 intrinsic rules (`unit_devices`, `gate_direction`,
      `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`,
      `common_centroid`, `equal_second_moments`) and `equal_wiring` directly from
      `H`'s baseline report.
    - For the 9 surroundings-sensitive geometric rules, test exact non-`H`
      geometric interference (parent shapes, sibling placements overlapping `H`'s
      trigger box or +20 µm n-well halo, and port aliasing). Inherit untouched
-     rules verbatim from `H`'s baseline; evaluate *only* triggered rules in
-     `H`'s local coordinate frame against `H` plus the interfering non-`H`
-     geometry, comparing failing rules against `H`'s baseline `parts` via
-     `adds()`—never flattening unrelated siblings such as digital logic.
+     rules verbatim from `H`'s baseline; evaluate triggered rules in the group's
+     canonical frame (deepest verified tested ancestor's local frame, with
+     conservative flat fallback on `active_overlap`, port-aliased MOSFET contact
+     checks, or checked-inverse `i64` overflow), comparing failing rules against
+     `H`'s baseline `parts` via `adds()`—never flattening unrelated siblings
+     such as digital logic.
 
 ## Why
 
-### 1. Re-measuring all 18 rules on verified tested children is both wasteful and wrong
+### 1. Re-measuring every rule on verified tested children is both wasteful and wrong
 
 When a direct child placement `H` matches the exact cell fingerprint of its
-block's own tested layout (`--tested`), `H`'s internal geometry is bit-for-bit
-identical to what `H`'s own `<child>_<pdk>_matching` test already checks.
-Looking across all 18 geometric rules in
-`ledare/signoff/matching/matching_measures.rs`, `passives.rs`, and `wiring.rs`:
+block's own tested layout (`--tested`), `H`'s internal geometry is identical to
+what `H`'s own `<child>_<pdk>_matching` test already checks. Looking across all
+18 geometric rules in `ledare/signoff/matching/matching_measures.rs`,
+`passives.rs`, and `wiring.rs`:
 
 | Category | Rules | Can a parent change it on a verified tested child `H`? |
 | -- | -- | -- |
-| **Intrinsic (8)** | `unit_devices`, `gate_direction`, `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`, `common_centroid`, `equal_second_moments` | **No.** Rigid-transform invariant (translation, mirror, 90° rotation; see [Design §1](#1-rule-classification-and-semantics-on-verified-tested-direct-children) for mixed-axis `current_direction` and `detail` wording). |
+| **Intrinsic (8)** | `unit_devices`, `gate_direction`, `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`, `common_centroid`, `equal_second_moments` | **No.** Intrinsic to the child's own drawing (see [Design §1](#1-rule-classification-and-semantics-on-verified-tested-direct-children) for 90°-rotated `detail` wording, mixed-axis `current_direction`, and rectangular-limit capacitor `non_minimum_size`). |
 | **Surroundings-sensitive (6)** | `equal_metal_coverage`, `no_unrelated_conductors`, `no_mim_above`, `equal_well_edges`, `compact_placement`, `same_well` | **Yes.** Parent routing over/under `H`, MIM above `H`, parent/sibling n-well within 20 µm or overlapping `H`, or another device inside `H`'s group bbox. |
-| **Active-overlap-only (3)** | `equal_diffusion_lengths`, `same_contact_positions`, `end_dummies` | **Only on overlap/abutment** (`diff`, `poly`, contacts, or passive shapes touching/overlapping `H`'s bbox; non-overlapping siblings outside `H`'s bbox cannot worsen `end_dummies`). |
+| **Active-overlap-only (3)** | `equal_diffusion_lengths`, `same_contact_positions`, `end_dummies` | **Only on overlap/abutment or port aliasing** (`diff`, `poly`, contacts, or passive shapes touching/overlapping `H`'s bbox, or port aliasing merging touching diffusion components; non-overlapping siblings outside `H`'s bbox cannot worsen `end_dummies`). |
 | **Wiring (1)** | `equal_wiring` | **Broken / ill-scoped flat across hierarchy** (details below). |
 
 Historically, [proposals/done/matching.md](done/matching.md) originally proposed
@@ -108,11 +115,11 @@ measuring placed blocks *only* by the rules their surroundings can change. That
 choice was rejected in
 [decisions/signoff.md](../internal/decisions/signoff.md#the-matching-test) for
 one specific reason: a cell placed at sizes that no test of its own checks (a
-parent-owned unit cell or a sweep variant) can fall short of any rule. Once
+parent-owned unit cell or an untested variant) can fall short of any rule. Once
 `--tested` and `untested` enforcement were added, `matching_report` already knew
 which level-1 cells are verified tested children (`own` in `report.rs:1172`) vs.
-untested cells. Keeping all-18-rule flat measurement on verified tested children
-was an accidental carryover from before `--tested` existed.
+untested cells. Keeping full flat re-measurement on verified tested children was
+a carryover from before `--tested` existed.
 
 ### 2. Four specific failures of flat `equal_wiring` on verified tested children
 
@@ -124,7 +131,9 @@ children causes four concrete failures:
 1. **Active semantic bug on internal parent nets (`has_pins == false`):** In
    `ledare/signoff/matching/wiring.rs:1419-1479`, `same_wiring` chooses
    `node = if has_pins { pins } else { others }`, where `others` is **every
-   non-member, non-body terminal on the flat net**.
+   non-member, non-body terminal on the flat net, plus members' own other live
+   terminals**
+   ([decisions/signoff.md](../internal/decisions/signoff.md#the-matching-test)).
 
    - In `cdac` alone, `top` is a port (`has_pins == true`), so `C2..C11` is
      measured to `cdac`'s `top` pin (11.6% spread, accepted in `cdac`'s
@@ -134,7 +143,7 @@ children causes four concrete failures:
    - Because `has_pins` is `false`, `wiring.rs` grounds `XDAC/CS` (the 1,024th
      filler capacitor standing *inside* the capacitor array), `XDAC/C0`,
      `XDAC/C1`, `XDAC/CD`, `XDRV`'s reset switch, and `XCMP`'s comparator input
-     gate all shorted together to 0 V! For `XDAC/C0+C1+CD`, `others` shorts all
+     gate all shorted together to 0 V. For `XDAC/C0+C1+CD`, `others` shorts all
      1,023 plates of `C2..C11` right above them to 0 V.
    - `blocks/dac_comparator` in this repository never hit this only because it
      re-exports `topp`/`topn` as top-level ports and its `cdac` has no `CS` or
@@ -156,17 +165,15 @@ children causes four concrete failures:
    - For a shared net internal to a child (not a port), the parent cannot attach
      to it at all; meshing it in the flat parent duplicates the child's work.
    - For a child port with a single compact pin (such as `cdac`'s single `top`
-     pin), external parent wire resistance $R\_{\\text{parent}}$ is common-mode
-     outside the port. Because `wiring.rs` solves each unit independently with
-     $R\_{\\text{parent}}$ in series and combines units via harmonic mean
-     (`per_unit`), adding common series resistance shrinks relative spread on
-     1:1 pairs and can *artificially create* a failure on ratioed groups: for
-     example, member A (1 unit at $5,\\Omega$) and member B (2 units at
-     $3,\\Omega$ and $15,\\Omega$, harmonic mean $5,\\Omega$) have **0%** spread
-     alone, but adding $R\_{\\text{parent}} = 10,\\Omega$ to every unit moves
-     B's harmonic mean to $17.11,\\Omega$ against A's $15,\\Omega$, creating a
-     **12.3%** failure (past the 10% limit) from a purely external common-mode
-     wire.
+     pin), external parent wire resistance `R_parent` is common-mode outside the
+     port. Because `wiring.rs` solves each unit independently with `R_parent` in
+     series and combines units via harmonic mean (`per_unit`), adding common
+     series resistance shrinks relative spread on 1:1 pairs and can
+     *artificially create* a failure on ratioed groups: for example, member A (1
+     unit at 5 Ω) and member B (2 units at 3 Ω and 15 Ω, harmonic mean 5 Ω) have
+     **0%** spread alone, but adding `R_parent = 10 Ω` to every unit moves B's
+     harmonic mean to 17.11 Ω against A's 15 Ω, creating a **12.3%** failure
+     (past the 10% limit) from a purely external common-mode wire.
 
 4. **Asymmetry with `symmetry` and `drops`:** Ledare's electrical matching
    checks (`equal_coupling_per_unit` and `wiring_drop_match`) already check only
@@ -190,18 +197,20 @@ scaling bottlenecks that `//ledare/signoff:mim_array_scaling_test` does not
 exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
 `PROXIMITY`, and `EQUAL_WIRING`):
 
-1. **Four full-cell flattens and duplicate `tree_fingers`:** In
-   `ledare/signoff/matching/cell.rs:315-500`, `read_with_modules` runs:
-   - `tree_fingers::of_tree_with_modules` (pass 1 over `tree`),
-   - `signoff_cells::passive_units_with_modules` (pass 2: flattens and clones
-     every shape into `paths` and `by_path`,
+1. **Five flat shape traversals and duplicate `tree_fingers`:** With all
+   optional paths active (`recognised`, `wired`, `measured`),
+   `ledare/signoff/matching/cell.rs:315-500` performs:
+   - `tree_fingers::of_tree_with_modules` (flat traversal 1 over `tree`),
+   - `signoff_cells::passive_units_with_modules` (flat traversal 2: flattens and
+     clones every shape into `paths` and `by_path`,
      `ledare/signoff/cells/matched.rs:1717-1737`),
-   - `signoff_electromigration::Flat::of_with_modules` (pass 3: flattens every
-     shape, path, local net, and `held` pair,
+   - `signoff_electromigration::Flat::of_with_modules` (flat traversal 3:
+     flattens every shape, path, local net, and `held` pair,
      `ledare/signoff/electromigration/check.rs:389-410`),
    - `inlets_holding_with_modules`, which runs
-     `tree_fingers::of_tree_with_modules` a **second time** (`check.rs:547`),
-   - a fourth `tree.flat(0)` pass (`cell.rs:463-499`) collecting all `metal`,
+     `tree_fingers::of_tree_with_modules` a **second time** (flat traversal 4,
+     `check.rs:547`),
+   - a fifth `tree.flat(0)` pass (`cell.rs:463-499`) collecting all `metal`,
      `under`, `diffusion`, and `contacts` shapes across the entire parent.
 2. **Eager co-resident child reads:** `report.rs:1255-1289` eagerly rebuilds
    `subtree(tree, at)` and runs `read_with_modules` on every unique tested child
@@ -214,14 +223,13 @@ exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
      **every** `measured.diffusion` and **every** `measured.contacts` rectangle
      in the entire flattened chip for every finger of every matched group. On
      `sar_adc` (`sar_logic` digital transistors + ~25–30 `comparator` matched
-     groups), that is $O(\\text{matched_fingers} \\times
-     \\text{chip_contacts})$.
+     groups), that is `O(matched_fingers × chip_contacts)`.
    - `overlapping`, `covered`, and `unrelated_conductors`
      (`matching_measures.rs:1594-1630`, `2076-2093`) linearly scan every metal
      and under-metal shape per group and per unit, and `unrelated_conductors`
      runs `covered` twice (once on all `foreign` shapes and again partitioned by
      `scope`).
-   - `passives::dummies` (`passives.rs:294-318`) runs $O(U^2)$ linear `facing`
+   - `passives::dummies` (`passives.rs:294-318`) runs `O(U²)` linear `facing`
      scans across all units of the same kind.
 
 ## Scope
@@ -233,34 +241,40 @@ exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
 - `ledare/signoff/matching/matching_report.rs` (add `--child-report=<path>`
   option, validate and index child report baselines).
 - `ledare/signoff/matching/report.rs` (hierarchical inheritance, bottom-up
-  `Tree` bbox/layer summary, exact non-`H` interference detection, scoped
-  local-frame evaluation, `--child-report` baseline reuse with semantically
-  identical `--tested` lazy fallback).
+  `Tree` bbox/layer summary with `StaticBvh` over level-1 placements, exact
+  non-`H` interference detection, canonical-frame local evaluation with safe
+  flat fallbacks, `--child-report` baseline reuse with semantically identical
+  `--tested` lazy fallback).
 - `ledare/signoff/matching/cell.rs` (single-pass `tree_fingers` sharing with
   `inlets_holding`, scoped local-frame reading of an interfered child + non-`H`
   shapes, avoiding redundant `tree.flat(0)` passes).
 - `ledare/signoff/matching/matching_measures.rs` and `passives.rs` (lazy
   `StaticBvh` indexing over `metal`, `under`, `diffusion`, `contacts`,
-  `fingers`, and passive `units` with index-sorted deterministic hit iteration).
-- `ledare/signoff/matching/wiring.rs` (exclude sibling terminals inside `path`
-  from `others` when `local` is a port of `group.module` and
-  `has_pins == false`).
+  `fingers`, and passive `units` with index-sorted / deduplicated deterministic
+  iteration; add contact-count spread to `same_contact_positions`'s `Parts`).
+- `ledare/signoff/matching/wiring.rs` (exclude sibling terminals inside `path`,
+  matched via `cell_tree::flat_name(path, "")`, from `others` when `local` is a
+  port of `group.module` and `has_pins == false`, while preserving `entering`).
 - `ledare/signoff/electromigration/check.rs` (overload accepting precomputed
-  fingers in `inlets_holding_with_modules` to avoid running `tree_fingers`
-  twice) and extracting/exposing `StaticBvh` from
+  fingers in `inlets_holding_with_modules` preserving flat shape indices and
+  `dummy` flags) and extracting/exposing `StaticBvh` from
   `ledare/signoff/electromigration/mesh/strip_bvh.rs` for reuse by
-  `matching_measures`.
-- `ledare/block_info.bzl` and `ledare/ledare.bzl` (add `matching_report` to
-  `LedareChildBaselinesInfo`, widen `_matching_report` visibility to
-  `reports_visibility`, wire `base_baselines` / `child_baselines` into
-  `_matching_check` -> `_matching_report`).
+  `matching_measures` and `matching_check`.
+- `ledare/block_info.bzl`, `ledare/block_info_test.bzl`, and `ledare/ledare.bzl`
+  (add `matching_report` to `LedareChildBaselinesInfo`, wire `base_baselines` /
+  `child_baselines` into `_matching_check` -> `_matching_report` without
+  widening `_matching_report`'s own visibility).
 - `ledare/signoff/matching/matching_program.py`,
   `ledare/signoff/matching/testdata/*.txtpb`, `ledare/signoff/matching/*tests*`,
   `ledare/signoff/mim_array_scaling_test.rs`,
-  `ledare/tests/stick_block_test/turned_checks_test.py`, and `_matching_report`
-  analysis tests.
+  `ledare/tests/stick_block_test/turned_checks_test.py`,
+  `ledare/tests/known_failure_test/BUILD.bazel`,
+  `ledare/tests/stick_block_test/BUILD.bazel`,
+  `ledare/tests/script_layout_test/BUILD.bazel`, and
+  `ledare/tests/other_repository_test/`.
 - Documentation updates in `docs/internal/decisions/signoff.md` and
-  `docs/layout.md`.
+  `docs/layout.md` (including lines `99–104` on `turned_checks` and the stale
+  sweep note at `signoff.md:5057-5064`).
 
 ### Out of scope
 
@@ -269,7 +283,7 @@ exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
   `inner_notes` contracts.
 - Extending `<name>_<pdk>_signoff_tree` to run matching tests (matching tests
   keep their own targets and trust model).
-- Hierarchical macromodeling of `em_network` for electromigration or sweeps.
+- Hierarchical macromodeling of `em_network` for electromigration.
 - Checking matching rules on groups of instances
   (`unchecked: "its members are instances, which have no rules yet"`).
 - Changes to `symmetry`, `drops`, `MatchingOrigins`, or sweep table columns.
@@ -295,37 +309,57 @@ On `main` at `7be21b111`:
   - `measured` (`report.rs:1255-1289`) reads the entire flat `tree`
     (`ReadKey::Top`) and eagerly reads `subtree(tree, at)` for every unique `at`
     in `own` up front.
-  - For every group, `measure` evaluates all rules on `ReadKey::Top`, and for
-    any failing rule in `own`, calls `measure` again on `ReadKey::Child(at)`
-    (caching `(at, rest, members, near)` in `alone_cache`) and sets
-    `inner = !alone_rule.passed && !adds(&parts[rule], alone_parts)`.
+  - For every group, `measure` evaluates all requested applicable rules on
+    `ReadKey::Top`, and for any failing rule in `own`, calls `measure` again on
+    `ReadKey::Child(at)` (caching `(at, rest, members, near)` in `alone_cache`)
+    and sets `inner = !alone_rule.passed && !adds(&parts[rule], alone_parts)`.
 - **`ledare/signoff/matching/cell.rs`:** `read_with_modules` calls
   `tree_fingers`, `passive_units_with_modules`, `Flat::of_with_modules`,
   `inlets_holding_with_modules` (which calls `tree_fingers` again at
-  `electromigration/check.rs:547`), and walks `tree.flat(0)` a fourth time to
-  populate `Measured`.
+  `electromigration/check.rs:547`), and walks `tree.flat(0)` a fifth time to
+  populate `Measured`. Note that device recognition in `fingers::recognised`
+  (`ledare/layout/devices/fingers.rs:1130-1201`) and `passive_units`
+  (`ledare/signoff/passive_units.rs:441-512`) selects channels, gate poly,
+  terminal diffusion, implants, and passive markers **by placement path using
+  local shape nets**; flattened geometry enters separately for diffusion runs,
+  n-wells, and coverage/contact rules.
 - **`ledare/signoff/matching/matching_measures.rs` & `passives.rs`:** `Measured`
   stores flat `Vec`s (`fingers`, `units`, `metal`, `under`, `diffusion`,
   `contacts`) with no spatial index; `contact_places`, `overlapping`, `covered`,
-  `unrelated_conductors`, and `passives::dummies` perform linear scans.
+  `unrelated_conductors`, and `passives::dummies` perform linear scans. Four
+  geometric rules (`equal_metal_coverage`, `no_mim_above`, `compact_placement`,
+  `no_unrelated_conductors`) plus `equal_wiring` return custom `Parts`;
+  `same_contact_positions` currently returns only `value` (distance spread) even
+  though its verdict also fails on unequal contact counts
+  (`matching_measures.rs:1274-1303`).
 - **`ledare/signoff/matching/wiring.rs`:** `same_wiring` meshes each shared net
   over the flat cell and sets `node = if has_pins { pins } else { others }`
-  where `others` includes every non-member, non-body inlet on that flat net.
+  where `others` includes every non-member, non-body inlet plus members' own
+  other live terminals on that flat net. Inlet device names use
+  `cell_tree::flat_name` (`XX1.XX3.M1`, `cell_tree.rs:629-645`).
 - **`ledare/block_info.bzl` & `ledare/ledare.bzl`:** Every block and variant
   already declares `<name>_<pdk>_child_baselines`
   (`visibility = cells_visibility`, returning `LedareChildBaselinesInfo`),
   merged for variants by `effective_child_baselines` and already passed into
-  `_layout_checks` (`ledare/ledare.bzl:9746`). `_matching_report` currently has
-  `visibility = private` and receives only `_tested_cells(info.children, pdk)`.
+  `_layout_checks` (`ledare/ledare.bzl:9746`). `_matching_report` has
+  `visibility = private` and receives `_tested_cells(info.children, pdk)`.
+- **Bazel sweeps (`ledare_sweep`):** Contrary to the outdated note in
+  `docs/internal/decisions/signoff.md:5057-5064` (written for the removed
+  in-process sweep), Bazel sweeps create actual `ledare_variant` targets for
+  modified children (`ledare/ledare.bzl:7885-7903`), install them as effective
+  children, run the ordinary `_matching_report` with `_tested_cells`, and
+  exclude `inner` rules in `ledare/signoff/reading_tests/counts.rs:189-199`.
+  Only direct `matching_program.report` callers that omit `tested` measure all
+  placed cells as untested.
 - **`ledare/signoff/matching/matching_reading.rs` &
   `ledare/signoff/table/matching.rs`:** Read `MatchingReport.groups`, `rules`,
   `inner`, `waivers`, `crossings`, `members`, `untested`, and `estimated`
   (`held`). They do not read `parts` or `cell_fingerprint`.
-- **In-tree blocks:** Zero blocks in `//blocks/...` or
+- **In-tree blocks and rotated-child docs:** Zero blocks in `//blocks/...` or
   `//ledare/tests/known_failure_test/...` list a parent-owned `equal_wiring`
-  shortfall on a placed child. One test
-  (`ledare/tests/stick_block_test/turned_checks_test.py:113-118`) explicitly
-  asserts that a 90°-rotated tested child's `gate_direction` detail changes from
+  shortfall on a placed child. Both `docs/layout.md:99-104` and
+  `ledare/tests/stick_block_test/turned_checks_test.py:113-118` explicitly state
+  that a 90°-rotated tested child's `gate_direction` detail changes from
   `"every gate along y"` in the child report to `"every gate along x"` in the
   parent report.
 
@@ -338,150 +372,229 @@ On `main` at `7be21b111`:
 A direct (level-1) instance `H` in `tree.cells()[0].instances` pointing to cell
 index `at` is a **verified tested direct child** if and only if:
 
-1. `H`'s cell fingerprint `prints[at]` is in `given.tested` (same fingerprint
-   identity as today; a child placed inside a parent-owned subcell such as
-   `UNIT/X1` is not level-1 and stays parent-owned as today).
-2. If a matching `--child-report` baseline is supplied for
+1. `H`'s cell fingerprint `prints[at]` is in `given.tested` (a child placed
+   inside a parent-owned subcell such as `UNIT/X1` is not level-1 and stays
+   parent-owned as today).
+2. When a `--child-report` baseline is supplied for
    `(tree.name(at), prints[at])`:
-   - `baseline.pdk == given.pdk.name`, `baseline.cell == tree.name(at)`, and
-     `baseline.cell_fingerprint == prints[at]`;
-   - `baseline.error.is_empty()` (if a child's own matching report errored, it
-     provides no valid baseline—see
-     [Error handling](#error-handling-and-precedence));
-   - `baseline.groups` matches the exact relative group set
-     `(rest_name, module, level, unchecked, expected_rules)` discovered under
-     `H` in `tree` (including `non_minimum_size` presence, `limit`, and
-     `estimate` matching `given.sizes` and `given.estimated`, and matching
-     `inapplicable` rules). Any mismatch indicates an incompatible baseline and
-     is refused loudly rather than silently accepted.
+   - **Validation order (error before schema):**
+     1. Reject judged reports (`!baseline.unknown.is_empty()` or any rule with
+        `!rule.known.is_empty()`) with `ValueError`—`--child-report` must be an
+        unjudged action output, never a judged report.
+     2. Check `baseline.pdk == given.pdk.name`,
+        `baseline.cell == tree.name(at)`, and
+        `baseline.cell_fingerprint == prints[at]` (otherwise refuse as an
+        incompatible baseline).
+     3. Check `!baseline.error.is_empty()` **before** validating complete group
+        lists (a child that hit a wiring/recognition error can carry a partial
+        `groups` list): surface `baseline.error` in deterministic
+        first-instance-name order so a broken child can never silently pass in a
+        parent.
+     4. Validate that `baseline.groups` matches the exact relative group set
+        `(rest_name, module, level, unchecked, expected_rules)` discovered under
+        `H` in `tree` (including `non_minimum_size` presence, `limit`, and
+        `estimate` agreeing with `given.sizes` and `given.estimated`, matching
+        `inapplicable` rules, and well-formed, non-duplicate `parts` on all
+        multi-part rules). Any mismatch is refused loudly rather than silently
+        accepted.
+   - **Provenance boundary:** `cell_fingerprint` canonicalizes shape/placement
+     order and strips shape sources and non-drawing records
+     (`ledare/layout/model/cell_library.rs:364-476`); it does not bind the
+     circuit, PDK descriptor, poly resistance, or which grandchildren were
+     tested. In Bazel, the build graph guarantees identical PDK/config targets
+     (`ledare/ledare.bzl:3693-3707`) and consistent transitive child baselines.
+     For direct CLI callers, `--child-report` vs. `--tested` parity is defined
+     for equivalent `(pdk, descriptor, config, tested)` inputs.
 3. If `prints[at]` is in `given.tested` but no `--child-report` was provided
-   (legacy/direct API callers such as
-   `matching_program.report(..., tested=[...])` or Rust unit tests), `report`
-   computes `H`'s standalone baseline lazily once per unique cell index `at` by
-   running `measured` on `subtree(tree, at)` with the same `given` (`sizes`,
-   `estimated`, `pdk`, `poly`, and `given.tested`, so any tested grandchildren
-   inside `H` follow the exact same rule as `H`'s own report action). Any rule
-   that fails in `H`'s standalone report (whether `H`'s own shortfall or `inner`
-   from a grandchild) is a failing baseline for the parent (`inner = true`
-   unless the parent worsens it, matching `test_one_level_down`). That
-   guarantees **identical semantics** whether a caller supplies `--child-report`
-   or only `--tested`.
+   (direct API callers such as `matching_program.report(..., tested=[...])` or
+   Rust unit tests), `report` computes `H`'s standalone baseline lazily once per
+   unique cell index `at` by running `measured` on `subtree(tree, at)` with the
+   same `given` (`sizes`, `estimated`, `pdk`, `poly`, and `given.tested`, so any
+   tested grandchildren inside `H` follow the same rule as `H`'s own report
+   action). Any rule that fails in `H`'s standalone report (whether `H`'s own
+   shortfall or `inner` from a grandchild) is a failing baseline for the parent
+   (`inner = true` unless the parent worsens it, matching
+   `test_one_level_down`). This guarantees identical semantics whether a caller
+   supplies `--child-report` or only `--tested` under equivalent inputs.
+
+#### Canonical evaluation frame across nested rotated hierarchies
+
+A verified tested child `H` can itself place a 90°-rotated tested grandchild `G`
+and inherit `G`'s rules in `G`'s frame. If a parent `P` later triggered a
+re-measurement of `H` in `H`'s frame, orientation-sensitive rules—specifically
+`compact_placement` on directionless capacitor plates, which substitutes
+`Axis::Y` and groups rows by `y` intervals
+(`matching_measures.rs:1875-1905, 1936-1948`), and `non_minimum_size` on
+capacitor classes with unequal `min_width_nm` and `min_length_nm`
+(`matching_measures.rs:322-340`)—could produce a different number purely from
+the frame change and manufacture a false parent regression (e.g., three 5 µm
+square plates at `(0,0)`, `(6,6)`, `(0,12)` µm have a 1 µm row gap unrotated and
+a 7 µm in-row gap after a 90° turn).
+
+To eliminate cross-level frame drift cleanly, every group in a verified tested
+direct child obeys one recursive invariant:
+
+- **Canonical frame:** Each group at path `p` inside `tree` has a unique
+  **canonical cell**: the deepest ancestor along `p` (including `p` itself)
+  whose cell fingerprint is in `given.tested`, or the top cell if none is.
+  - When a rule is evaluated at any ancestor above the canonical cell `D`
+    (whether inherited untouched or re-evaluated on interference), it is
+    evaluated in **`D`'s own local coordinate frame** via
+    `T_D.checked_inverse()`.
+  - Every ancestor `D`, `H`, `P`, ... therefore compares `here` and `alone` in
+    the exact same frame `D` for every group at any nesting depth and under any
+    combination of 90° rotations and mirrors.
+  - Because `D`'s own `matching_report` ran with `D` as the top cell (identity
+    transform), `D`'s baseline is already in `D`'s frame.
+  - For an untested subcell `U` placed rotated inside a tested child `H`, `D` is
+    `H`, so both `H` and `P` evaluate `U`'s groups in `H`'s frame.
+  - If `T_D.checked_inverse()` returns `None` or transforming a distant shape
+    (such as a far-away `nwell`) overflows `i64` (`geometry.rs:221-249`), `H`
+    falls back cleanly to top-frame evaluation (without panicking).
 
 #### Exact per-rule inheritance and trigger table
 
-For every verified tested direct child placement `H`, let $B_H$ be the exact
+For every verified tested direct child placement `H`, let `B_H` be the exact
 transformed bounding box of all shapes in `H`'s subtree (computed bottom-up per
 unique cell definition, without flattening; empty cells have no box). Define the
 following interference predicates over **non-`H` geometry** (the top cell's own
 shapes plus every other level-1 placement `H' != H` whose transformed box
-intersects the query box):
+intersects the query box, found via a 2D `StaticBvh` over level-1 placement
+bboxes):
 
 | Predicate | Exact non-`H` trigger condition | Rules gated by it |
 | -- | -- | -- |
-| *(always false)* | Intrinsic to `H` | `unit_devices`, `gate_direction`, `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`, `common_centroid`, `equal_second_moments` |
+| *(always false)* | Intrinsic to `H` (canonical frame) | `unit_devices`, `gate_direction`, `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`, `common_centroid`, `equal_second_moments` |
 | *(always false)* | Child-scoped wiring (Policy 1) | `equal_wiring` |
-| `metal_layers(H)` | Set of layers in `METALS` on which any non-`H` shape strictly overlaps $B_H$ | `equal_metal_coverage` (only if `metal_layers(H)` intersects the group's applicable `over` layers), `no_mim_above` (only if `"capm" ∈ metal_layers(H)`) |
-| `under_or_alias(H)` | Any non-`H` shape on `METALS ∪ UNDER_METALS` strictly overlaps $B_H$, **or** parent net connections alias two distinct ports of `H` to the same parent net while `H`'s baseline has non-zero `no_unrelated_conductors` (failing or non-empty `crossings`) | `no_unrelated_conductors` |
-| `nwell_halo(H)` | Any non-`H` `nwell` shape overlaps or touches $B_H$ expanded by `WELL_REACH_NM` (`20_000 nm`) | `equal_well_edges`, `same_well` |
-| `device_overlap(H)` | Any non-`H` cell or top-level geometry containing MOSFET channels or passive units has its device bounding box overlapping or touching $B_H$ | `compact_placement` |
-| `active_overlap(H)` | Any non-`H` shape on `diff`, `poly`, `nplus`, `pplus`, diffusion-contact cut layers, or PDK passive marker/body/head layers overlaps or touches $B_H$ | `equal_diffusion_lengths`, `same_contact_positions`, `end_dummies`, plus re-validation of `tree_fingers` / `passive_units` on `H` |
+| `metal_layers(H)` | Set of layers in `METALS` on which any non-`H` shape strictly overlaps `B_H` | `equal_metal_coverage` (only if `metal_layers(H)` intersects the group's applicable `over` layers), `no_mim_above` (only if `"capm" ∈ metal_layers(H)`) |
+| `under_or_alias(H)` | Any non-`H` shape on `METALS ∪ UNDER_METALS` strictly overlaps `B_H`, **or** parent net connections alias two distinct ports of `H` to the same parent net while `H`'s baseline has non-zero `no_unrelated_conductors` (failing or non-empty `crossings`) | `no_unrelated_conductors` |
+| `nwell_halo(H)` | Any non-`H` `nwell` shape overlaps or touches `B_H` expanded by `WELL_REACH_NM` (`20_000 nm`) | `equal_well_edges`, `same_well` |
+| `device_overlap(H)` | Any non-`H` cell or top-level geometry containing MOSFET channels or passive units has its device bounding box overlapping or touching `B_H` | `compact_placement` |
+| `active_fallback(H)` | Any non-`H` shape on `diff`, `poly`, diffusion-contact cut layers, or PDK passive unit body/plate layers (`resistors[].body`, `capacitors[].plate`, excluding capacitor bottom-plate routing metals) overlaps or touches `B_H`, **or** parent port aliasing touches a child with MOSFET groups requesting `same_contact_positions` | **Conservative full-flat fallback** for `equal_diffusion_lengths`, `same_contact_positions`, and `end_dummies` |
 
-#### Soundness proof of every trigger
+#### Soundness of every trigger and explicit semantic changes
 
-- **8 intrinsic rules:** Rigid-transform invariant.
-  - *Corner case — `current_direction` on mixed-axis gates:* Under a 90°
-    rotation, a group that *already fails* `gate_direction` (having both X and Y
-    gates) maps `Left -> Bottom` (stays "first") while mapping `Bottom -> Right`
-    (flips "first" to "second"). Treating `current_direction` as intrinsic to
-    `H`'s own frame is strictly cleaner: rotating a child cell by 90° does not
-    introduce a physical current-direction mismatch that wasn't already inside
-    the child.
-  - *Corner case — child-frame `detail` wording:* Inherited intrinsic rules keep
-    the child's own `detail` text (in the child's coordinate frame, consistent
-    with [inherited_shortfalls.md](done/inherited_shortfalls.md)). In
-    particular, a 90°-rotated child's `gate_direction` detail stays
-    `"every gate along y"` as in the child's own report rather than changing to
-    `"every gate along x"`.
-    `ledare/tests/stick_block_test/turned_checks_test.py:113-118` is updated
-    accordingly (keeping an explicit test on an untested turned cell to confirm
-    `tree_fingers` and `matching_measures` still read rotated gates across).
+- **8 intrinsic rules:** Invariant in the group's canonical frame.
+  - *Mixed-axis `current_direction` and rectangular-limit `non_minimum_size`:*
+    Evaluating in the canonical frame makes both invariant under parent
+    rotations rather than letting a 90° placement flip axis-dependent formulas.
+  - *`non_minimum_size` and Ledare's estimates:* Inherited `non_minimum_size`
+    rules preserve their raw `value`, `limit`, `estimate` name, `passed`, and
+    `inner = !passed`, and the parent recomputes `report.estimated[].held`
+    across all groups (own + inherited). At test/table time,
+    `matching_reading::as_taken` applies the parent's own estimate decline or
+    override exactly as today (tests cover stricter, looser, and declined parent
+    overrides).
+  - *Child-frame `detail` wording (intentional change):* Inherited intrinsic
+    rules keep the child's own `detail` text in the canonical frame (consistent
+    with [inherited_shortfalls.md](done/inherited_shortfalls.md)). A 90°-rotated
+    tested child's `gate_direction` detail stays `"every gate along y"` as in
+    the child's own report rather than rewriting to `"every gate along x"`. Both
+    `docs/layout.md:99-104` and
+    `ledare/tests/stick_block_test/turned_checks_test.py:113-118` are updated
+    accordingly, adding a companion test on an untested turned cell to verify
+    that `tree_fingers` and `matching_measures` still read rotated gates across.
   - *Floating-point stability:* Inheriting centroid and second-moment values
-    directly from `H`'s report avoids parent-translation floating-point drift
-    (the reason `ROUNDING = 1e-9` existed in `report.rs:50`).
-- **`equal_metal_coverage` and `no_mim_above`:** Both depend exclusively on
-  `union_area` of `METALS` shapes strictly overlapping unit rectangles (all of
-  which lie inside $B_H$). Moreover, for MIM capacitors `equal_metal_coverage`
-  only checks layers in `u.over` (e.g. `m5` on GF180MCU), so parent `m3`/`m4`
-  routing overlapping a MIM array does not even trigger `equal_metal_coverage`
-  or `no_mim_above` (only `no_unrelated_conductors`).
+    directly from the baseline avoids parent-translation floating-point drift.
+- **`equal_metal_coverage` and `no_mim_above`:** Depend exclusively on
+  `union_area` of `METALS` shapes strictly overlapping unit rectangles (all
+  inside `B_H`). For MIM capacitors, `equal_metal_coverage` only inspects layers
+  in `u.over` (e.g. `m5` on GF180MCU), so parent `m3`/`m4` routing over a MIM
+  array triggers only `no_unrelated_conductors`, not `equal_metal_coverage` or
+  `no_mim_above`.
 - **`no_unrelated_conductors`:** Depends on `METALS ∪ UNDER_METALS` shapes
-  strictly overlapping unit rectangles, and on each member's `own` net set.
-  Outside shapes cannot overlap a unit unless they strictly overlap $B_H$.
+  strictly overlapping unit rectangles and on each member's `own` net set.
+  Outside shapes cannot overlap a unit unless they strictly overlap `B_H`.
   Aliasing two ports of `H` to the same parent net can only grow `own` (possibly
-  turning a child's `no_unrelated_conductors` failure into a pass); including
-  the cheap $O(|\\text{ports}(H)|)$ port-aliasing check in `under_or_alias(H)`
-  when `H`'s baseline has non-zero unrelated coverage keeps verdicts exact. When
-  inherited untouched, each `MatchingCrossing.drawing` in `H`'s baseline is
-  prefixed with `H` via `matching_cell::drawing(H, &crossing.drawing)` (`""` ->
-  `"H"`, `"sub"` -> `"H/sub"`), and `MatchingGroup.waivers` is still gathered
-  from all enclosing cell headers
-  (`tree.geometry(holder).allow_unrelated_conductors`, metadata only, zero
-  flattening).
-- **`equal_well_edges` and `same_well`:**
-  - `equal_well_edges` integrates $(1,\\mu\\text{m}/d)^2$ over n-well outline
-    edges at distance $d < 20,\\mu\\text{m}$ from channels inside $B_H$. A
-    non-`H` n-well shape can add an edge within $20,\\mu\\text{m}$, or cancel an
-    existing edge of `H`'s n-well by touching/merging with it, only if it
-    overlaps or touches $B_H$ expanded by `20_000 nm`. When `nwell_halo(H)`
-    fires, we include *all* n-well shapes in `tree` (there are typically tens of
-    n-wells chip-wide, not hundreds of thousands of shapes) so merged outlines
-    and transitive well connectivity are 100% exact.
-  - `same_well` checks connected components of touching/overlapping n-wells. A
-    non-`H` n-well can overlap a unit of `H` or bridge two of `H`'s n-wells only
-    if at least one non-`H` n-well overlaps or touches `H`'s n-wells (which lie
-    inside $B_H \\subset B_H + 20,\\mu\\text{m}$).
+  turning a child shortfall into a pass); checking port aliasing in
+  `O(|ports(H)|)` when `H`'s baseline has non-zero unrelated coverage keeps
+  verdicts exact. When inherited untouched, `detail` keeps the child baseline's
+  text (consistent with canonical-frame inherited wording), each
+  `MatchingCrossing.drawing` in `H`'s baseline is prefixed with `H` via
+  `matching_cell::drawing(H, &crossing.drawing)` (`""` -> `"H"`, `"sub"` ->
+  `"H/sub"`), and `MatchingGroup.waivers` is still gathered from all enclosing
+  cell headers (`tree.geometry(holder).allow_unrelated_conductors`, metadata
+  only, zero flattening).
+- **`equal_well_edges` and `same_well`:** A non-`H` n-well shape can add an
+  outline edge within `20_000 nm` of a channel inside `B_H`, cancel an existing
+  edge of `H`'s n-well by merging with it, cover a unit of `H`, or transitively
+  bridge two of `H`'s n-wells only if at least one non-`H` n-well overlaps or
+  touches `B_H` expanded by `20_000 nm`. When `nwell_halo(H)` fires, we include
+  *all* `nwell` shapes in `tree` (typically tens of shapes chip-wide) so merged
+  outlines and transitive well connectivity are 100% exact.
 - **`compact_placement`:** Checks whether any non-dummy finger or passive unit
-  outside the group has its center inside the group's bounding box ($\\subseteq
-  B_H$). No device outside a cell whose device bbox overlaps or touches $B_H$
-  can have its center inside $B_H$.
+  outside the group has its center inside the group's bounding box (`⊆ B_H`). No
+  device outside a cell whose device bbox overlaps or touches `B_H` can place a
+  center inside `B_H`. Evaluated in the group's canonical frame so rotated
+  capacitor arrays never drift across levels.
 - **`equal_diffusion_lengths`, `same_contact_positions`, and `end_dummies`:**
-  - `equal_diffusion_lengths` (`SA`/`SB`), `same_contact_positions`, and MOSFET
-    `end_dummies` can change only if a non-`H` shape on `diff`, `poly`, or
-    diffusion contacts overlaps or touches $B_H$.
-  - Passive `end_dummies` (`passives.rs:294-357`): `reach` is determined solely
-    by `facing()` returning another unit of the same group (inside $B_H$). A
-    non-`H` passive unit strictly outside $B_H$ cannot intercept any neighbor
-    between two units of `H` and therefore can **never** worsen `end_dummies`
-    (at most it could heal an already-failing `inner` edge plate of `H`). Gating
-    `end_dummies` on `active_overlap(H)` is therefore sound: it catches every
-    possible parent regression without $O(U^2)$ cross-child scans.
-  - Including `poly`/`diff`/`nplus`/`pplus`/passive-marker layers in
-    `active_overlap(H)` guarantees that if a parent draws bogus active geometry
-    over a tested child (e.g. stray `poly` over a channel), `tree_fingers` /
-    `passive_units` runs on the combined local geometry and reports the exact
-    `FingerError` / `UnitError` in `report.error`.
-- **Untested / parent-owned cells and sweeps:** Any group in the top cell
-  (`path == ""`) or inside a level-1 cell that is *not* a verified tested direct
-  child is measured by all of its rules as today.
+  - `equal_diffusion_lengths` (`SA`/`SB`) and MOSFET `end_dummies` depend on
+    transitively joined diffusion runs (`fingers.rs:1197-1221, 1578-1624`), and
+    `same_contact_positions` expands a contactless channel-adjacent diffusion to
+    its full connected same-net diffusion component
+    (`matching_measures.rs:408-435, 1048-1085`), which port aliasing can also
+    merge across two touching diffusions of distinct ports. Rather than trying
+    to approximate transitive diffusion/contact closure inside a bounded box,
+    **`active_fallback(H)` falls back to full-tree flat measurement** for those
+    three rules (all three are D4-invariant) whenever any non-`H` active shape
+    overlaps/touches `B_H` or port aliasing occurs on a child with MOSFET
+    `same_contact_positions` groups. In real hierarchical layouts, parents do
+    not overlap child active layers, so this fallback costs nothing in practice
+    while remaining 100% exact when triggered.
+  - *Passive `end_dummies` non-healing (intentional semantic refinement):* For
+    passive `end_dummies` (`passives.rs:294-357`), a non-`H` passive unit
+    strictly outside `B_H` can never intercept a neighbor between two units of
+    `H` and therefore can **never** worsen `end_dummies`. It could only *heal*
+    an already-failing `inner` edge plate of `H` (which would omit the `inner`
+    note on the parent's sign-off table at `table/matching.rs:630-653`). Under
+    this proposal, a verified tested child's `end_dummies` is not healed by
+    non-overlapping external siblings; it stays `inner` as judged by the child's
+    own test, avoiding `O(U²)` cross-child passive scans.
+- **Whole-tree device-recognition validation (intentional scope boundary):**
+  Today, `tree_fingers` and `passive_units` recognize devices by placement path
+  using local shape nets (`fingers.rs:1130-1201`, `passive_units.rs:441-512`),
+  and `matching_report` runs them across the entire tree whenever *any* group is
+  checked (and skips them completely when `checked.is_empty()`). That meant an
+  unmatched distant sibling missing a schematic finger could fail a parent's
+  matching report even though its own matching report was empty. Under this
+  proposal, a parent's `matching_report` validates device recognition for cells
+  it actually reads (own cell, untested/parent-owned cells, and children
+  requiring local/fallback reads), while verified tested untouched siblings are
+  validated by their own block suites (golden/sign-off checks).
+- **Bazel sweeps and untested/parent-owned cells:**
+  - In Bazel `ledare_sweep`, each swept child variant is a real `ledare_variant`
+    target with its own `<child_variant>_<pdk>_child_baselines` and
+    `_matching_report`, and `counts.rs:189-199` already excludes `inner` rules.
+    Bazel sweeps therefore inherit baselines from their generated child variants
+    just like ordinary parent blocks.
+  - Any group in the top cell (`path == ""`), inside a parent-owned/untested
+    subcell, or in a direct `matching_program.report` call without `--tested` is
+    measured in full across all requested rules as today.
 
 #### Fixing `wiring.rs` for placed ports on pinless parent nets
 
-For untested/parent-owned subcells and sweeps where `equal_wiring` still runs on
-a placed group (`path != ""`), fix the pinless-port `others` bug in
-`ledare/signoff/matching/wiring.rs:1412-1479`:
+For untested/parent-owned subcells (and direct `--tested`-free callers) where
+`equal_wiring` still runs on a placed group (`path != ""`), fix the pinless-port
+`others` bug in `ledare/signoff/matching/wiring.rs:1412-1479`:
 
-- Pass whether `local` is a declared port of `group.module` (`is_port: bool`)
-  and the group's placement prefix `path` into `same_wiring`.
-- When `has_pins == false` and `!path.is_empty()` and `is_port`: an inlet
-  belongs to `others` only if its device lies **outside** `path` (i.e., its flat
-  device name does not start with `"{path}/"`).
-- When `path.is_empty()` (top-level group) or `!is_port` (net internal to
-  `group.module`, such as a differential pair's tail node), behavior is
-  unchanged (`others` includes sibling devices in `group.module`).
-
-This eliminates the bogus shorting of internal sibling capacitors (`CS`,
-`C0..CD`) even in sweeps or parent-owned unit cells, while keeping every
-existing top-level and internal-net test unchanged.
+- Pass `path` (specifically the exact flat device prefix
+  `let prefix = cell_tree::flat_name(path, "");`, e.g. `"XX1.XX3."`, matching
+  `cell_tree.rs:629-645` and `entering.rs:756, 889`) and `is_port: bool`
+  (whether `local` is a declared port of `group.module`) into `same_wiring`.
+- Keep every non-body inlet in `entering` regardless of placement so nearest-cut
+  `shares` allocation and `whole_regions` single-entry contraction
+  (`wiring.rs:1445-1478`) remain completely unchanged.
+- When `has_pins == false`, `!path.is_empty()`, and `is_port`: exclude an inlet
+  from `others` (the ground node set) if `inlet.device.starts_with(&prefix)`
+  (covering both sibling non-member devices inside `path` and members' own other
+  live terminals inside `path`).
+- When `path.is_empty()` (top-level group) or `!is_port` (internal net of
+  `group.module`, such as a differential pair's tail node), `others` is
+  unchanged.
+- When filtering leaves `others` empty (e.g., the child's port is unconnected
+  outside `path` in the parent), `node.is_empty()` triggers the existing `alone`
+  branch (`"nothing but the members on <net>"`, passing/unmeasured), matching an
+  unconnected port rather than shorting internal sibling devices.
 
 #### Error handling and precedence
 
@@ -490,13 +603,19 @@ existing top-level and internal-net test unchanged.
   any group is checked.
 - `untested` verification (`report.rs:357`) runs identically on `tree` and
   `given.tested` / `given.foreign`.
-- If a verified tested direct child's `--child-report` has
-  `!baseline.error.is_empty()`, it cannot serve as a passing baseline: `report`
-  surfaces the child's error in deterministic first-instance-name order
-  (matching `report.rs`'s existing deterministic error ordering across
-  children), so a broken child can never silently pass in a parent.
-- If a verified tested direct child has `active_overlap(H)` true, local-frame
-  `tree_fingers` / `passive_units` errors surface in `report.error` as today.
+- External-GDS cells (`tree.external(at).is_some()`): `Flat::of_with_modules`
+  (`electromigration/check.rs:344-361`) currently refuses a tree containing any
+  external-GDS cell whenever `wiring` is requested. When Step 3 omits `Flat` for
+  parents whose `equal_wiring` groups are all inherited from verified tested
+  children, we explicitly preserve (or scope) external-GDS checking: if any
+  unverified group requests `equal_wiring`, `Flat` still runs and refuses
+  external cells as today; if every group is inherited from verified tested
+  children, `placed()` (`report.rs:278`) already skips external cells and no
+  parent wiring network is built.
+- Child baseline errors (`!baseline.error.is_empty()`) are checked in
+  deterministic first-instance-name order before group-schema validation and
+  before rule measurement, matching `report.rs`'s deterministic child error
+  precedence.
 
 ### 2. Proto and CLI contract
 
@@ -516,7 +635,8 @@ message MatchingReport {
 
 // One named comparison component that `adds` checks when attributing a failing
 // rule on a placed child (`equal_metal_coverage` per layer, `no_mim_above` and
-// `no_unrelated_conductors` per member, `compact_placement` gap and count).
+// `no_unrelated_conductors` per member, `compact_placement` gap and count,
+// `same_contact_positions` distance and contact-count spread).
 message MatchingPart {
   string name = 1;
   oneof amount {
@@ -533,14 +653,22 @@ message MatchingRule {
 }
 ```
 
-- `parts` is populated only for the four multi-part geometric rules:
+- `parts` is populated for the five multi-part geometric rules:
   - `equal_metal_coverage`: one `float_value` per measured metal layer (≤ 7).
   - `no_mim_above`: one `float_value` per member.
   - `no_unrelated_conductors`: one `float_value` per member.
   - `compact_placement`: `("gap", float_value)` and `("others", int_value)`.
-- `parts` adds negligible bytes to `matching_report.binpb` (a few dozen bytes
-  per group) and is ignored by `matching_reading.rs`, `table/matching.rs`, and
-  `view/signoff/`.
+  - `same_contact_positions`: `("value", float_value)` (distance spread) and
+    `("count", int_value)` (contact-count spread `counted.0`, closing the
+    existing blind spot in `matching_measures.rs:1274-1303` where a parent could
+    worsen a contact-count mismatch without increasing `value`).
+  - During Step 2 (before Step 3 changes `equal_wiring` inheritance),
+    `equal_wiring` also records its per-net spreads in `parts` so Step 2
+    achieves bit-exact differential parity with `--tested`-only `alone` reads;
+    Step 3 can either keep recording them (1–3 floats per group, harmless) or
+    omit them once `equal_wiring` is no longer compared across tested children.
+- `parts` adds a few dozen bytes per group to `matching_report.binpb` and is
+  ignored by `matching_reading.rs`, `table/matching.rs`, and `view/signoff/`.
 - `cell_fingerprint` is populated unconditionally by `matching_check::report`
   from `fingerprints(tree)?[0]`.
 
@@ -559,11 +687,12 @@ matching_report report --pdk=<pdk> --descriptor=<path>
   (`Option_::appended("--child-report").path()`), preserving arbitrary non-UTF-8
   path bytes with no delimiter ambiguity.
 - `matching_report.rs` decodes each `--child-report` via `build_decode::decode`,
-  validates `report.pdk == given.pdk` (same `ValueError` style as `--tested`),
-  and keeps only baselines whose `(report.cell, report.cell_fingerprint)` match
-  a level-1 instance `at` in `tree` whose fingerprint is also in `tested`. If
-  two `--child-report` inputs carry the same `(cell, cell_fingerprint)`, they
-  must agree (otherwise `ValueError`).
+  validates `report.pdk == given.pdk` and rejects judged reports (`unknown` or
+  `known` non-empty), and keeps only baselines whose
+  `(report.cell, report.cell_fingerprint)` match a level-1 instance `at` in
+  `tree` whose fingerprint is also in `tested`. If two `--child-report` inputs
+  share the same `(cell, cell_fingerprint)`, they must agree (otherwise
+  `ValueError`).
 - `matching_check::Given` gains
   `pub child_reports: HashMap<(String, String), MatchingReport>` (keyed by
   `(cell_name, cell_fingerprint)`).
@@ -572,19 +701,24 @@ matching_report report --pdk=<pdk> --descriptor=<path>
 
 Reuse the existing `LedareChildBaselinesInfo` plumbing from
 [inherited_shortfalls.md](done/inherited_shortfalls.md) with no new user-facing
-target names:
+target names and no visibility widening of `_matching_report`:
 
 1. **`ledare/block_info.bzl`:** Add field `matching_report` to
    `LedareChildBaselinesInfo`: the `File` of `<name>_<pdk>_matching_report` when
-   `has_layout` is `True`, or `None` when `has_layout` is `False`.
+   `has_layout` is `True`, or `None` when `has_layout` is `False`. Preserve
+   `DefaultInfo` on `_child_baselines`, and update `ledare/block_info_test.bzl`
+   (`child_baselines_test`, `fake_child_baselines`) accordingly.
 2. **`ledare/ledare.bzl`:**
-   - In `_layout_checks` (`ledare/ledare.bzl:9746`), give `_matching_report`
-     `visibility = reports_visibility` (`cells_visibility`, matching
-     `signoff_reports`) and pass `base_baselines` and `child_baselines` into
-     `_matching_check` -> `_matching_report`.
+   - Keep `_matching_report` at `visibility = private`: only the same-package
+     `<name>_<pdk>_child_baselines` target (which already carries
+     `visibility = cells_visibility` and `<name>_library_<pdk>_child_baselines`
+     aliases for unfinished blocks) references `:<name>_<pdk>_matching_report`
+     and exposes its `File` via `LedareChildBaselinesInfo.matching_report`.
    - In `_signoff_baselines_and_tree` (`ledare/ledare.bzl:10164`), pass
      `matching_report = ":%s_matching_report" % prefix if draws else None` to
      `_child_baselines`.
+   - In `_layout_checks` (`ledare/ledare.bzl:9746`), pass `base_baselines` and
+     `child_baselines` into `_matching_check` -> `_matching_report`.
    - In `_matching_report_impl` (`ledare/ledare.bzl:9034`), resolve effective
      direct children via
      `effective_child_baselines(ctx.label, info, ctx.attr.base_baselines, ctx.attr.child_baselines, pdk)`.
@@ -610,44 +744,43 @@ target names:
    - Editing only a parent's layout (`sar_adc.stk.star`) reuses every child's
      cached `matching_report.binpb` from Bazel's cache.
 
-### 4. Bottom-up bounding boxes and scoped local-frame evaluation
+### 4. Bottom-up bounding boxes and interference-scoped evaluation
 
 #### Bottom-up `Tree` summary (no flattening)
 
-In `O(|cells| + |direct_shapes|)` time, compute a `CellSummary` per unique cell
-index `c` in `tree` (children before parents):
+In `O(|cells| + |direct_shapes| + |direct_placements|)` time, compute a
+`CellSummary` per unique cell index `c` in `tree` (children before parents):
 
 - `bbox: Option<Rect>` — union bounding box of all shapes in `c`'s subtree.
 - `layer_boxes: HashMap<String, Rect>` — per-layer bounding box across `c`'s
   subtree (covering `nwell`, `METALS`, `UNDER_METALS`, diffusion contacts, and
-  PDK passive layers).
+  PDK passive unit body/plate layers).
 - `has_devices: bool` and `device_bbox: Option<Rect>` — whether `c`'s module (or
   any descendant) contains MOSFETs or unit passives, and the bounding box of
-  shapes on device layers (`diff`, `poly`, passive body/marker layers).
+  shapes on device layers (`diff`, `poly`, `resistors[].body`, and
+  `capacitors[].plate`, excluding capacitor bottom-plate routing metals).
 - Checked 64-bit `Transform::checked_rect` arithmetic propagates `Overflow`
   identically to `tree.flat(0)`.
 
 #### Computing non-`H` interference per direct tested child `H`
 
-For each level-1 verified tested child placement `H` (instance index `i` in
-`tree.cells()[0].instances`, transform `T_H`, transformed box $B_H$):
+Build one 2D `StaticBvh` over the level-1 placement bounding boxes (`P` direct
+placements) and one 2D `StaticBvh` over the top cell's own direct shapes
+(`tree.geometry(0).shapes`), so finding all interfering parent shapes and
+sibling placements for every level-1 verified tested child `H` runs in
+`O(P log P + k)` instead of `O(P²)`:
 
-1. Check `tree.geometry(0).shapes` (the parent's own direct shapes) against
-   $B_H$ and $B_H + 20,\\mu\\text{m}$.
-2. For each other level-1 placement `j != i` (cell `c_j`, transform `T_j`):
-   - Check `T_j(summary[c_j].bbox)` against $B_H + 20,\\mu\\text{m}$. If
-     disjoint (not overlapping or touching), **prune the entire subtree `j` in
-     $O(1)$** (this immediately skips all of `XSAR`, `XDRV`, `XSH`, etc. when
-     checking `XDAC`!).
-   - Only if `T_j(summary[c_j].bbox)` intersects $B_H + 20,\\mu\\text{m}$, check
-     `layer_boxes` (descending into `c_j`'s subcells only where their
-     transformed `layer_boxes` intersect the query box) to populate
-     `metal_layers(H)`, `under_or_alias(H)`, `nwell_halo(H)`,
-     `device_overlap(H)`, and `active_overlap(H)`.
-3. Check port aliasing on `H` in $O(|\\text{ports}(H)|)$ by comparing the parent
-   nets connected to `H`'s ports on `tree.cells()[0]`'s module instance.
+1. Query the top-cell shape BVH with `B_H` and `B_H + 20 µm`.
+2. Query the level-1 placement BVH with `B_H + 20 µm` (filtering out `j == i`).
+   Every disjoint sibling (such as `XSAR`, `XDRV`, `XSH`) is pruned in
+   `O(log P)`. For each intersecting sibling `j`, inspect `layer_boxes`
+   (descending into `c_j`'s subcells only where their transformed `layer_boxes`
+   intersect the query box) to populate `metal_layers(H)`, `under_or_alias(H)`,
+   `nwell_halo(H)`, `device_overlap(H)`, and `active_fallback(H)`.
+3. Check port aliasing on `H` in `O(|ports(H)|)` by comparing the parent nets
+   connected to `H`'s ports on `tree.cells()[0]`'s module instance.
 
-#### Evaluating triggered rules in `H`'s local coordinate frame
+#### Evaluating triggered rules in the canonical local frame
 
 If a verified tested direct child `H` has **no** triggered rules on any of its
 groups:
@@ -659,31 +792,52 @@ groups:
 - **Zero flattening of `H`, zero `tree_fingers`, zero `passive_units`, zero
   `em_network`.**
 
-If `H` has one or more triggered rules:
+If `H` has `active_fallback(H)` true:
 
-- Extract `H`'s own local geometry (`subtree(tree, at)`) **once per unique cell
-  index `at`** (cached across placements of the same child cell).
-- Pull **only** the interfering non-`H` shapes (and non-`H` devices if
-  `device_overlap(H)` is true) into `H`'s local frame via `T_H.inverse()`:
+- Fall back conservatively to full-tree flat measurement for `H`'s triggered
+  active rules (`equal_diffusion_lengths`, `same_contact_positions`,
+  `end_dummies`), preserving exact transitive diffusion-run and same-net
+  diffusion-component semantics.
+
+If `H` has only non-active surroundings triggers (`metal_layers`,
+`under_or_alias`, `nwell_halo`, or `device_overlap`):
+
+- For each group in `H`, determine its canonical cell `D` (deepest ancestor
+  along the group's path whose fingerprint is in `given.tested`) and placement
+  transform `T_D`.
+- Extract `D`'s own local geometry (`subtree(tree, cell_D)`) **once per unique
+  cell index** (cached across repeated placements of the same child cell).
+- Compute `T_D.checked_inverse()`. If `checked_inverse()` returns `None`, or if
+  transforming any required non-`D` shape overflows `i64`, fall back cleanly to
+  top-frame measurement for `H` without panicking.
+- Otherwise pull **only** the interfering non-`D` shapes from `tree` (excluding
+  only `D`'s placement subtree, so enclosing `H \ D` geometry is included
+  alongside non-`H` parent/sibling geometry, and non-`D` devices if
+  `device_overlap(H)` is true) into `D`'s local frame via
+  `T_D.checked_inverse()`:
   - For area-coverage layers (`METALS`, `UNDER_METALS`, `capm`): clip each
-    overlapping non-`H` shape to $B_H$ before applying `T_H.inverse()` (exact
-    because `covered` clips to unit rects inside $B_H$, and guarantees no
-    coordinate overflow from chip-wide rails).
+    overlapping non-`D` shape to `B_D` before applying the inverse transform
+    (exact because `covered` clips to unit rects inside `B_D`, and prevents
+    overflow from chip-wide rails).
   - For `nwell` (when `nwell_halo(H)` is true): transform all `nwell` shapes of
     `tree` with checked 64-bit arithmetic so merged outlines and connected
     components are 100% exact.
-  - For `device_overlap(H)`: extract only fingers/passive units from non-`H`
-    subtrees whose `device_bbox` intersects $B_H$, and transform their channel /
-    body rects into `H`'s local frame.
-  - For `active_overlap(H)`: merge the interfering non-`H` active shapes into
-    `H`'s local-frame shape set before running `tree_fingers` / `passive_units`
-    so `SA`/`SB`, `contact_places`, `end_dummies`, and `FingerError` /
-    `UnitError` validation are 100% exact.
-  - Net names of all shapes (both `H`'s and non-`H`'s) are resolved through the
-    top cell's `Nets` so parent net names and port aliasing work identically.
-- Measure **only** the triggered rules on `H`'s groups whose own group bbox
-  intersects the interfering geometry (further skipping unaffected groups inside
-  a multi-group child like `XCMP`!).
+  - For `device_overlap(H)`: extract only fingers/passive units from non-`D`
+    subtrees whose `device_bbox` intersects `B_D`, and transform their channel /
+    body rects into `D`'s local frame.
+  - Net names of all shapes (both `D`'s and non-`D`'s) are resolved through the
+    top cell's `Nets` so parent net names and port aliasing work identically,
+    and every shape carries its exact top-level `scope`
+    (`matching_cell::drawing(&shape.path, &message.scope)`) so
+    `MatchingRule.crossings` matches flat drawing paths identically.
+- Measure **only** the triggered rules on `H`'s applicable groups:
+  - Per-group bbox pruning is applied **only** to the strictly local
+    area-overlap rules (`equal_metal_coverage`, `no_mim_above`, and non-aliased
+    `no_unrelated_conductors`).
+  - `equal_well_edges`, `same_well`, `compact_placement`, and port-aliased
+    `no_unrelated_conductors` run across all applicable groups of `H` without a
+    group-bbox pre-filter (avoiding false skips from nearby wells, well bridges,
+    or net aliases).
 - For each triggered rule that fails, compare `here`'s `Parts` against `H`'s
   baseline `MatchingRule.parts` (or `[("value", baseline.value)]` when `parts`
   is empty) using `adds()`, setting `inner = !baseline.passed && !adds(...)`.
@@ -703,40 +857,43 @@ do route over children all benefit):
 1. **Shared `StaticBvh`:** Move or re-export the generic 2D `StaticBvh` from
    `ledare/signoff/electromigration/mesh/strip_bvh.rs` into a small shared
    internal crate (e.g., `//ledare/signoff:bvh_rust` or
-   `//ledare/layout/model:bvh_rust`) so both `em_network` and
-   `matching_measures` use the exact same deterministic, $D_4$-symmetric BVH
-   implementation with no duplicate code.
-2. **Lazy BVH indexes on `Measured`:** Add lazy
-   `OnceLock<StaticBvh<Rect, usize>>` indexes (amortized above a small size
-   threshold, matching `em_network::measuring::Drawn`) for:
+   `//ledare/layout/model:bvh_rust`) so `em_network`, `matching_measures`, and
+   `matching_check` share the exact same deterministic, D4-symmetric BVH.
+2. **Lazy amortized BVH indexes on `Measured`:** Follow the `DrawnLayer` pattern
+   in `ledare/signoff/electromigration/measuring.rs:642-682` (amortized lazy
+   `OnceLock<StaticBvh<Rect, usize>>` above a small size/query threshold) for:
    - each layer in `Measured.metal` and `Measured.under`,
    - `Measured.diffusion` and `Measured.contacts`,
    - `Measured.fingers` (by `channel` rect) and `Measured.units` (by `body`
-     rect). To preserve **bit-for-bit identical** floating-point sums and
-     error/detail ordering, every BVH query sorts hit indices in ascending
-     original index order before reduction.
-3. **Indexed rule implementations:**
+     rect).
+3. **Bit-exact indexed rule implementations:**
    - `overlapping` / `covered` / `unrelated_conductors`: query the per-layer
-     metal/under BVH per unit rect `r` (instead of scanning all shapes in the
-     cell per group and re-scanning `foreign` per unit and per scope). In
-     `unrelated_conductors`, collect each unit's overlapping foreign shapes once
-     and group them by `scope` per unit rather than scanning all `foreign`
-     shapes again for every scope.
-   - `contact_places`: query the `diffusion` BVH on a 1-unit-expanded channel
-     box (catching touching sides) and query the `contacts` BVH on each matching
-     diffusion rect (instead of linearly scanning all chip diffusion and
-     contacts for every finger).
-   - `dummies` (MOSFETs): query the `fingers` BVH on the group's diffusion bbox.
-   - `passives::dummies`: query the `units` BVH (or per-axis sorted strips for
-     `facing`) instead of $O(U^2)$ scanning all units of the same kind.
-4. **Eliminate duplicate `tree_fingers` and redundant `tree.flat(0)` passes:**
-   - Add `inlets_holding_with_fingers` (or pass
-     `Option<&[em_network::entering::Finger]>` to `inlets_holding_with_modules`
-     in `ledare/signoff/electromigration/check.rs:515`) so
-     `matching_cell::read_with_modules` reuses the fingers it already extracted
-     at `cell.rs:316` instead of running `tree_fingers` twice.
-   - When `wiring` is not requested (which is now the common case for parents
-     with no own `equal_wiring` groups!), `Flat::of_with_modules` and
+     metal/under BVH per unit rect `r` (sorting hit indices in ascending
+     original order before `union_area`, accumulating exact `BigUint` per-member
+     areas before division). In `unrelated_conductors`, collect each unit's
+     overlapping foreign shapes once and partition by `scope` per unit rather
+     than re-scanning all `foreign` shapes for every scope.
+   - `contact_places`: query the `diffusion` BVH on a 1-nm-expanded channel box
+     (sorting hits by original index), query the `contacts` BVH for each
+     adjacent diffusion rect, **deduplicate contact hits by original index**
+     across adjacent diffusion rects (matching the single linear scan over
+     `measured.contacts` in `matching_measures.rs:1066-1072`), and preserve the
+     exact zero-direct-contact `connected_diffusion` fallback.
+   - `dummies` (MOSFETs): query the `fingers` BVH on the group's diffusion bbox,
+     sorting hits by original index.
+   - `passives::dummies`: query the `units` BVH (or per-axis sorted bands for
+     `facing`), preserving `facing`'s first-nearest tie-break by original index
+     and the exact `reach == 0` own-only fallback (`passives.rs:319-334`).
+4. **Eliminate duplicate `tree_fingers` and redundant flat passes:**
+   - Add an entry point (or `Option<&[em_network::entering::Finger]>` parameter)
+     on `inlets_holding_with_modules` in
+     `ledare/signoff/electromigration/check.rs:515` so
+     `matching_cell::read_with_modules` converts and reuses the `tree_fingers`
+     result it already computed at `cell.rs:316`—preserving `Found`'s original
+     flat shape indices and `dummy` flags (`tree_fingers.rs:211-214`,
+     `check.rs:545-564`)—instead of running `tree_fingers::of_tree_with_modules`
+     a second time.
+   - When `wiring` is not requested, `Flat::of_with_modules` and
      `inlets_holding_with_modules` do not run at all.
 
 ## Steps
@@ -748,89 +905,114 @@ green and records durable decisions in `docs/internal/decisions/`.
 1. **Step 1 — Shared `StaticBvh`, single-pass `tree_fingers`, and indexed
    `Measured` (zero semantic change).**
 
-   - Extract `StaticBvh` to a shared crate and wire both `em_network` and
+   - Extract `StaticBvh` to a shared crate and wire `em_network` and
      `matching_measures` to it.
-   - Add lazy amortized `StaticBvh` indexes on `Measured` (sorting hit indices
-     for bit-exact determinism) and index `overlapping`, `covered`,
-     `unrelated_conductors`, `contact_places`, MOSFET `dummies`, and passive
-     `dummies`.
+   - Add lazy amortized `StaticBvh` indexes on `Measured` and index
+     `overlapping`, `covered`, `unrelated_conductors`, `contact_places`, MOSFET
+     `dummies`, and passive `dummies` while preserving bit-exact outputs.
    - Reuse `matching_cell`'s `tree_fingers` result in
-     `inlets_holding_with_modules`.
+     `inlets_holding_with_modules` (preserving flat shape indices and `dummy`
+     flags).
    - *Verification:* Zero golden changes; differential parity tests holding
      indexed `Measured` bit-identical to linear reference scans across all rules
      and existing blocks; benchmark `matching_report` on a multi-group MOSFET +
      1,024-unit MIM fixture.
 
-2. **Step 2 — `equal_wiring` hierarchy semantics and pinless-port `others`
+2. **Step 2 — `MatchingRule.parts`, `MatchingReport.cell_fingerprint`, and
+   `--child-report` baseline transport (with differential parity).**
+
+   - Add `MatchingPart`, `MatchingRule.parts` (including
+     `same_contact_positions`'s `("count", int_value)` and, until Step 3,
+     `equal_wiring`'s per-net spreads), and `MatchingReport.cell_fingerprint` to
+     `matching_report.proto`; populate them in `report.rs`.
+   - Add `matching_report` to `LedareChildBaselinesInfo` (keeping
+     `_matching_report` visibility private), wire `--child-report=<path>`
+     through `_child_baselines` -> `_matching_report`, and update
+     `ledare/block_info_test.bzl`, `other_repository_test`, and
+     `_matching_report` analysis tests (`known_failure_test:2693`,
+     `stick_block_test:945`, `script_layout_test:818`).
+   - Validate and consume `--child-report` baselines in `matching_report.rs` and
+     `report.rs` (error check before group-schema validation, rejecting judged
+     reports and malformed/duplicate `parts`), replacing eager `subtree()`
+     `alone` reads while keeping `--tested`-only lazy fallback semantically
+     identical.
+   - Update the 6 golden `.txtpb` files in `ledare/signoff/matching/testdata/`.
+   - *Verification:* Differential parity tests asserting identical
+     `MatchingReport`s between `--child-report` and `--tested` fallback across
+     passing, inner, parent-worsened, multi-level (`test_one_level_down`),
+     errored-child (including partial group lists), unfinished-alias,
+     layoutless-child, variant-override, and cross-repository-alias cases; Bazel
+     analysis tests verifying `_matching_report` takes no child simulation or
+     sign-off pool inputs.
+
+3. **Step 3 — `equal_wiring` hierarchy semantics and pinless-port `others`
    fix.**
 
-   - In `report.rs`, inherit `equal_wiring` from standalone child measurement
-     for verified tested direct children (`own`), and omit `em_network` (`Flat`
-     - `inlets`) construction when no unverified group asks for `equal_wiring`.
+   - In `report.rs`, inherit `equal_wiring` from the verified tested direct
+     child baseline (`--child-report` or `--tested` lazy standalone baseline),
+     and omit `em_network` (`Flat` + `inlets`) construction whenever no
+     unverified group asks for `equal_wiring`.
    - In `wiring.rs`, when `has_pins == false`, `!path.is_empty()`, and `local`
-     is a port of `group.module`, exclude sibling devices inside `path` from
-     `others`.
-   - Record the updated decision in `docs/internal/decisions/signoff.md` and
+     is a port of `group.module`, exclude inlets whose device starts with
+     `cell_tree::flat_name(path, "")` from `others` (ground) while keeping them
+     in `entering`, returning `alone` if no external terminals remain.
+   - Record the updated decisions in `docs/internal/decisions/signoff.md`
+     (including correcting the stale sweep note at `5057-5064`) and
      `docs/layout.md`.
    - *Verification:* Regression tests for (a) a parent hiding a child's `top`
      port internally with a filler capacitor (`CS`) and second group
-     (`C0+C1+CD`) inside the child (both tested and untested/sweep cases), (b) a
-     parent placing a tested analog child sharing `vss`/`avdd` with a large
-     digital sibling verifying zero `em_network` builds, and (c) existing
+     (`C0+C1+CD`) inside the child (both tested and untested cases, plus an
+     unconnected port returning `alone`, plus verifying `shares` /
+     `whole_regions` preservation), (b) a parent placing a tested analog child
+     sharing `vss`/`avdd` with a large digital sibling verifying zero
+     `em_network` builds when `--child-report` is supplied, (c) Bazel sweep
+     variant inheritance consistency with `counts.rs`, and (d) existing
      `//blocks/...` and `//framework_tests/...` passing with zero exception
      changes.
 
-3. **Step 3 — `MatchingRule.parts`, `MatchingReport.cell_fingerprint`, and
-   `--child-report` baselines.**
-
-   - Add `MatchingPart`, `MatchingRule.parts`, and
-     `MatchingReport.cell_fingerprint` to `matching_report.proto`; populate them
-     in `report.rs`.
-   - Add `matching_report` to `LedareChildBaselinesInfo`, widen
-     `_matching_report` visibility to `reports_visibility`, and wire
-     `--child-report=<path>` through `_child_baselines` -> `_matching_report`.
-   - Validate and consume `--child-report` baselines in `matching_report.rs` and
-     `report.rs` (keeping `--tested`-only fallback semantically identical),
-     updating the 6 golden `.txtpb` files in `ledare/signoff/matching/testdata/`
-     and `_matching_report` analysis tests.
-   - *Verification:* Parity test asserting bit-identical `MatchingReport`s
-     between `--child-report` and `--tested` fallback across passing, inner,
-     parent-worsened, multi-level (`test_one_level_down`), and errored-child
-     cases; Bazel analysis tests verifying `_matching_report` takes no child
-     simulation or sign-off pool inputs.
-
-4. **Step 4 — Intrinsic-rule inheritance and interference-scoped local-frame
+4. **Step 4 — Intrinsic-rule inheritance and interference-scoped canonical-frame
    evaluation.**
 
-   - Implement bottom-up `CellSummary` bbox/layer summarization on `Tree` and
-     non-`H` interference detection (including port aliasing and
-     `active_overlap` validation).
+   - Implement bottom-up `CellSummary` bbox/layer summarization on `Tree`,
+     level-1 placement `StaticBvh`, and exact non-`H` interference detection
+     (including port aliasing and `active_fallback`).
    - Inherit all 8 intrinsic rules and all non-triggered surroundings rules from
      each verified tested direct child's baseline; evaluate triggered rules in
-     `H`'s local frame with interfering non-`H` shapes/devices pulled via
-     `T_H.inverse()`.
-   - Update `ledare/tests/stick_block_test/turned_checks_test.py` and
-     `docs/internal/decisions/signoff.md` / `docs/layout.md`.
+     each group's canonical frame (deepest verified tested ancestor's local
+     frame, falling back safely to flat evaluation on `active_fallback`,
+     port-aliased MOSFET contact checks, or `checked_inverse` / `i64` overflow).
+   - Update `ledare/tests/stick_block_test/turned_checks_test.py`,
+     `docs/layout.md:99-104`, and `docs/internal/decisions/signoff.md`.
    - Add a hierarchical parent scaling test to
      `ledare/signoff/mim_array_scaling_test.rs`: a parent with zero own groups
-     placing the 1,024-unit MIM array (tested), a 2,000-transistor digital
-     sibling, and a matched-MOSFET analog sibling sharing `vss`—tested both
-     untouched and with a parent `m4` wire crossing the MIM array—verifying
-     parent shortfall detection, `< 1 s` wall time, and `< 256 MiB` peak RSS.
+     placing the 1,024-unit MIM array (adding `NO_UNRELATED_CONDUCTORS` to its
+     group, tested via `--child-report`), a 2,000-transistor digital sibling,
+     and a matched-MOSFET analog sibling sharing `vss`—tested both untouched and
+     with a parent `m2` wire crossing the MIM array (distinct from GF180MCU's
+     `m4` bottom plate)—verifying parent shortfall detection, `< 1 s` wall time,
+     and `< 256 MiB` peak RSS.
 
 ## Verification
 
 - **Unit & differential tests:**
   - `bazel test //ledare/signoff/matching/... //ledare/signoff/table/... //ledare/signoff/reading_tests/...`
-  - Explicit regression tests for every trigger bit (`metal_layers`,
+  - Explicit regression tests for every trigger predicate (`metal_layers`,
     `under_or_alias` including port aliasing, `nwell_halo` including well merge
-    and 20 µm boundary, `device_overlap`, `active_overlap` including stray
-    parent `poly` producing `FingerError`, and `equal_wiring` pinless-port
-    `others` exclusion).
-  - Exact parity between full-cell and interference-scoped local-frame
-    evaluation for all 9 surroundings-sensitive rules under all 8 $D_4$
-    placement transforms.
-  - Exact parity between `--child-report` and `--tested`-only fallback.
+    and 20 µm boundary, `device_overlap`, `active_fallback` including transitive
+    diffusion continuation and port-aliased diffusion components,
+    `same_contact_positions` contact-count worsening, and `equal_wiring`
+    pinless-port `others` exclusion via `flat_name`).
+  - Rotated three-level hierarchy (`G` rotated 90° inside `H` inside `P`)
+    covering staggered capacitor `compact_placement` and rectangular-limit
+    `non_minimum_size`, plus `checked_inverse` / distant-well `i64` overflow
+    fallback.
+  - Parent estimate tests (`as_taken`) with stricter, looser, and declined
+    `estimated_matched_sizes` overrides on inherited `non_minimum_size` rules.
+  - Exact parity between full-cell and interference-scoped evaluation under all
+    8 D4 placement transforms for all 9 surroundings-sensitive rules (within the
+    explicit non-healing `end_dummies` and canonical-frame contracts).
+  - Exact parity between `--child-report` and `--tested`-only fallback under
+    equivalent inputs.
 - **Scaling gate:** `bazel test //ledare/signoff:mim_array_scaling_test`
   (covering both the flat 1,024-unit array and the new hierarchical parent
   case).
@@ -841,30 +1023,37 @@ green and records durable decisions in `docs/internal/decisions/`.
 
 Updates three entries in
 [docs/internal/decisions/signoff.md](../internal/decisions/signoff.md) (and the
-matching overview in [docs/layout.md](../layout.md#checks)):
+matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
 
 - ***"A placed block's groups are measured in the parent, and a shortfall is the
   block's only where the block's own test checks the cell placed"***:
   - Revises the rule for **verified tested direct children** (whose cell
-    fingerprint matches `--tested`): the 8 strictly intrinsic rules and
-    `equal_wiring` are inherited directly from the child's own measurement (via
+    fingerprint matches `--tested`): the 8 intrinsic rules and `equal_wiring`
+    are inherited directly from the child's own measurement (via
     `--child-report` on `LedareChildBaselinesInfo`, with a lazy standalone
     fallback when only `--tested` is passed); only surroundings-sensitive rules
     whose exact non-child geometric trigger fires are re-measured, in the
-    child's local frame, and compared against the child's recorded `parts`.
-  - Retains full flat measurement of all rules for the block's own groups,
-    untested/parent-owned subcells, and sweeps.
-  - Updates the *Rejected* note to explain why the earlier rejection of
-    surroundings-only checking applied only to untested cells.
+    group's canonical frame (falling back to flat measurement on active
+    interference or coordinate overflow), and compared against the child's
+    recorded `parts`.
+  - Records the intentional scope boundaries: child-frame `detail` wording on
+    rotated tested children, non-healing of `end_dummies` by non-overlapping
+    siblings outside `B_H`, and per-cell recognition validation (untouched
+    siblings are validated by their own suites).
+  - Retains full flat measurement of all rules for the block's own groups and
+    untested/parent-owned subcells, and updates the stale sweep description to
+    match Bazel `ledare_sweep`'s child-variant behavior.
 - ***"A matched group from moderate up asks for the same wiring, ..."***:
   - Documents that `equal_wiring` is checked on the block's own groups and
     untested/parent-owned subcells' groups (matching `symmetry` and `drops`),
     and that for a placed group on a pinless parent net whose shared net is a
-    port of its module, `others` excludes sibling devices inside that placement.
+    port of its module, `others` excludes inlets under
+    `cell_tree::flat_name(path, "")` while keeping them in `entering`.
 - ***"A layout's matched groups are measured by a check per block and PDK, from
   the drawn cell"***:
-  - Records `MatchingReport.cell_fingerprint`, `MatchingRule.parts`, lazy
-    `StaticBvh` indexing on `Measured`, and single-pass `tree_fingers` reuse.
+  - Records `MatchingReport.cell_fingerprint`, `MatchingRule.parts` (including
+    `same_contact_positions`'s contact-count spread), lazy `StaticBvh` indexing
+    on `Measured`, and single-pass `tree_fingers` reuse.
 
 ## Not chosen and deferred
 
@@ -889,14 +1078,20 @@ matching overview in [docs/layout.md](../layout.md#checks)):
   children.** Rejected: a parent can also place a MIM cap over a child's
   transistors (`no_mim_above`), place an n-well within 20 µm of a child's
   matched pair (`equal_well_edges` / `same_well`), place a device inside a
-  hollow child array (`compact_placement`), or accidentally overlap active
-  layers (`active_overlap`). Bbox-pruned interference checks keep all of these
-  checked at zero cost when no non-child shape approaches the child.
+  hollow child array (`compact_placement`), or overlap active layers
+  (`active_fallback`). Bbox-pruned interference checks keep all of these checked
+  at zero cost when no non-child shape approaches the child.
+- **Bounded-box approximation for transitive diffusion/contact overlap.**
+  Rejected: `SA`/`SB`, MOSFET `end_dummies`, and contactless
+  `same_contact_positions` depend on transitively joined diffusion runs and
+  same-net components that can extend outside `B_H`. Falling back conservatively
+  to full flat measurement on `active_fallback(H)` is simple, exact, and never
+  triggered by ordinary hierarchical routing.
 - **Healing a tested child's `end_dummies` via non-overlapping sibling passives
-  outside $B_H$.** Rejected: a sibling strictly outside $B_H$ can never cause a
+  outside `B_H`.** Rejected: a sibling strictly outside `B_H` can never cause a
   parent-owned `end_dummies` failure; leaving `end_dummies` inherited as `inner`
-  avoids cross-child passive scans without changing any parent pass/fail
-  verdict.
+  keeps the parent's table consistent with the child's own test and avoids
+  cross-child passive scans.
 - **Macromodeling `em_network` for hierarchical `equal_wiring`.** Deferred (and
   unnecessary for `matching_report` once verified tested children inherit
   `equal_wiring`; hierarchical macromodeling remains tracked in
@@ -910,10 +1105,16 @@ matching overview in [docs/layout.md](../layout.md#checks)):
    to their own matching tests—accepting that asymmetric tapping of a child's
    long distributed pin bar is caught by post-layout simulation / EM rather than
    by parent `matching`—is the right contract, matching `symmetry` and `drops`.
-2. **Child-frame `detail` wording for rotated tested children:** Confirm
-   updating `turned_checks_test.py:113-118` so an inherited intrinsic rule keeps
-   the child's own `detail` (`"every gate along y"` in the child's frame rather
-   than rewriting axis words for 90°-rotated placements).
-3. **`MatchingRule.parts` placement:** Storing `parts` directly on
-   `MatchingRule` (only for the 4 multi-part rules) is compact and keeps the
-   schema flat; confirm this is preferred over a separate baseline sidecar file.
+2. **Child-frame `detail` wording and canonical-frame evaluation for rotated
+   tested children:** Confirm updating `docs/layout.md:99-104` and
+   `turned_checks_test.py:113-118` so inherited intrinsic rules keep the
+   canonical frame's `detail` (`"every gate along y"`) and rotated capacitor
+   `compact_placement` / `non_minimum_size` never drift across levels.
+3. **Whole-tree device-recognition validation on untouched siblings:** Confirm
+   that skipping `tree_fingers` / `passive_units` on untouched unmatched
+   verified siblings (relying on each child's own block suite) is acceptable,
+   given that `matching_report` already skips recognition whenever
+   `checked.is_empty()`.
+4. **Bazel sweep child variants:** Confirm that Bazel `ledare_sweep` variants
+   should inherit baselines from their generated child variants (consistent with
+   `counts.rs` already excluding `inner` rules).
