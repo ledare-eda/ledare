@@ -3,9 +3,9 @@
 
 """The checks of a block's and a variant's attributes that `ledare_block`
 and `ledare_variant` make when their BUILD file loads, beyond the types that
-Bazel checks of a symbolic macro's attributes: the attributes that name
-processes, from which they take the target's processes, and `layout_golden`
-/ `golden_spdx`; and how a label is written in the messages. Each returns its
+Bazel checks of a symbolic macro's attributes: its name, which doesn't end
+in `_library`; the attributes that name processes, from which they take the
+target's processes; and `layout_golden` / `golden_spdx`; and how a label is written in the messages. Each returns its
 problem, and the macro fails with it (ledare/ledare.bzl), so that
 block_attributes_bzl_test.bzl can call it, as a BUILD file that fails to
 load can't be a test's target. Each gives the first problem that it finds.
@@ -39,6 +39,27 @@ def written(label, here, file = True):
 def in_package(label, here):
     """Whether `label` is of the package of `here`, a Label of the calling package."""
     return label.repo_name == here.repo_name and label.package == here.package
+
+def library_name_problem(name):
+    """Why `name` can't name a block or a variant, or None.
+
+    An unfinished block or variant, or one without a spec, is
+    `<name>_library`, and its checks, pools and layout are declared under
+    `<name>` (`_library` in ledare/ledare.bzl). A look of a target whose
+    name ends in `_library` finds them under the name without the suffix
+    (`block_name` in ledare/block_targets.bzl). A block or variant named so
+    would have its own declared under its whole name, and a look of it
+    would read another target's, so no name ends in `_library`.
+
+    Args:
+      name: The name of a block, a variant or a sweep's variant.
+
+    Returns:
+      The problem, which names the target, or None.
+    """
+    if name.endswith("_library"):
+        return "%s: a block's or a variant's name doesn't end in `_library`, which names the library of an unfinished target, whose checks are under its name without the suffix, `%s`: name it otherwise" % (name, name.removesuffix("_library"))
+    return None
 
 def processes_of(name, attributes, pdks = None, variant = False):
     """The processes of a block or a variant, from its attributes.

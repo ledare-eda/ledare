@@ -2020,7 +2020,10 @@ keeps `bazel test //...` green, and the block's other checks running, but
 `:<block>` and `:<block>_<pdk>_gds` on that PDK fail to build, naming the
 exceptions file, so that no other block and no chip uses it until it is fixed;
 the library is then `:<block>_library`, which only the block's package can use.
-Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a
+Its checks keep their names, `:<block>_<pdk>_...`, and a look of
+`:<block>_library` reads them ([The target](looks.md#the-target)), so no block's
+or variant's own name ends in `_library`, which its BUILD file fails to load
+with. Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a
 framework limitation, or the geometry that the block chose. A listed shortfall
 of another check is a trade-off that a finished block accepts, with why.
 

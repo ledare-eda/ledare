@@ -1132,7 +1132,7 @@ The file says what to read; the target says of what. Every target is `testonly`.
 | Attribute | Says |
 | -- | -- |
 | `src` | The look's file. |
-| `block` | A block, a variant or a sweep's variant. |
+| `block` | A block, a variant or a sweep's variant. Of an unfinished one, its library, `:<name>_library`, which its own package can name ([BUILD](writing_a_block.md#build)): the look reads the pools declared under `<name>`. A block without a spec has no spec pool, and the look fails to build. |
 | `pdk` | One of the block's PDKs. |
 | `reads` | The block's pools that the queries read: `"spec"` for tests, `"electromigration"` for activities. A look whose queries all simulate reads none. |
 | `plans` | `True` declares a pool of the look's own, of its queries that simulate, `<name>_simulations`, `manual`. |

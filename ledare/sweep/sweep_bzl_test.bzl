@@ -107,9 +107,11 @@ def _sweep_impl(ctx):
     targets would have one, on its process: the sweep's own, `all`, `table`;
     another variant's values, `values_x` beside `x`, whose spec check before
     layout, `s_values_x_gf180mcuD`, is `x`'s values; another variant's
-    target, `x_facts` beside `x`; and a file that another variant's target
-    names as its output, `x_gf180mcuD_parameters.binpb` beside `x`. Not `values` alone, nor `values_x_custom`
-    beside `x`, which name none of the others' targets.
+    target, `x_facts` beside `x`; a file that another variant's target
+    names as its output, `x_gf180mcuD_parameters.binpb` beside `x`; and a
+    name whose target, `<sweep>_<variant>`, ends in `_library`, which names
+    an unfinished target's library. Not `values` alone, nor `values_x_custom`
+    beside `x`, which name none of the others' targets, nor `libraries`.
     """
     env = unittest.begin(ctx)
     asserts.equals(env, None, sweep_problem("s", {"base": "{}", "wide": json.encode({"wn": {"um": 1.5}})}, "gf180mcuD"))
@@ -125,6 +127,7 @@ def _sweep_impl(ctx):
         # `resistor_currents`, drawn or of a circuit alone.
         {"x": "{}", "x_source": "{}"},
         {"x": "{}", "x_preferred": "{}"},
+        {"libraries": "{}", "library_x": "{}"},
     ]:
         asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD"))
         asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", layout = False))
@@ -156,6 +159,14 @@ def _sweep_impl(ctx):
         (
             {"x": "{}", "x_facts": "{}"},
             "s: the variant `x` and the variant `x_facts` would both declare `s_x_facts`: name the variant otherwise",
+        ),
+        (
+            {"library": "{}"},
+            "s: its variant \"library\" would be `s_library`, and no variant's name ends in `_library`, which names the library of an unfinished target: name the variant otherwise",
+        ),
+        (
+            {"wide_library": "{}"},
+            "s: its variant \"wide_library\" would be `s_wide_library`, and no variant's name ends in `_library`, which names the library of an unfinished target: name the variant otherwise",
         ),
         (
             {"x": "{}", "x_gf180mcuD_parameters.binpb": "{}"},

@@ -511,8 +511,11 @@ be of the same name in another package. A variant's name may not give one of the
 sweep's targets, or one of the files that they name as outputs, the name of
 another, as `x_facts` beside `x` would, whose `<name>_x_facts` it declares, or
 `x_gf180mcuD_parameters.binpb` beside `x`, whose parameters' file
-`<name>_x_gf180mcuD_parameters.binpb` is, which the sweep refuses when its BUILD
-file loads.
+`<name>_x_gf180mcuD_parameters.binpb` is, or give its target,
+`<name>_<variant>`, a name that ends in `_library`, as `library` or
+`wide_library` would, as no variant's name does
+([BUILD](writing_a_block.md#build)), which the sweep refuses when its BUILD file
+loads.
 
 Nothing of a sweep's that a wildcard of rules reaches, `//...` or `:all`, draws
 a layout or simulates. Its tests are tagged `manual`, all but one, and so are

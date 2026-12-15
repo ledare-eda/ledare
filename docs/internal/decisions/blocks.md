@@ -147,11 +147,12 @@ ledare/look.bzl, which other packages load through //ledare/spec/look:look.bzl,
 as a sweep's macro through //ledare/sweep:sweep.bzl (proposals/done/looks.md,
 step 3): a look's `<name>_check` names its block's pools, private to the block's
 package, by labels that it derives from the block's and the PDK's names, by the
-functions of ledare/block_targets.bzl that ledare.bzl declares them by, which
-Bazel checks from //ledare, and a look's pool of its own names so what it takes
-of the block, its circuit from its schematic, its
-`<name>_block_under_test_files` and after layout its layout, its extraction and
-its LVS report (step 8); the block's own label, which the look's BUILD file
+functions of ledare/block_targets.bzl that ledare.bzl declares them by, of an
+unfinished block's `<name>_library` from `<name>` ("A target whose name ends in
+`_library` is ...", below), which Bazel checks from //ledare, and a look's pool
+of its own names so what it takes of the block, its circuit from its schematic,
+its `<name>_block_under_test_files` and after layout its layout, its extraction
+and its LVS report (step 8); the block's own label, which the look's BUILD file
 passes, it checks from that file's package, which the block's visibility grants
 (ledare/tests/look_test, whose analysis test holds that its look reaches a pool
 that a target of its own can't). Its `<name>_python` (step 5) is a `py_binary`
@@ -720,6 +721,36 @@ alike); the library under an attribute of another name (ty would no longer check
 a block's code through what depends on it); the code's PyInfo and runfiles as
 fields of the provider, for a variant to forward (it would drop the other
 providers, and the aspects would no longer reach the code).
+
+**A target whose name ends in `_library` is the library of an unfinished block
+or variant, whose other targets are declared under the name without the suffix,
+so no block's or variant's own name ends in `_library`.** An unfinished block or
+variant, or one without a spec, is `<name>_library`, and `<name>` fails to build
+(`_library` in ledare.bzl), while its checks, pools, layout, extraction and LVS
+report, which a look reads, keep their names, `<name>_...`. `ledare_look`
+derives the labels of a block's pools, circuit, layout, extraction, LVS report
+and `<name>_block_under_test_files` from the block's name ("`ledare_block` and
+`ledare_variant` are Bazel symbolic macros, ...", above), and strips the suffix
+first (`block_name`, ledare/block_targets.bzl), so that a look of
+`:<name>_library` reads what the target's checks build, as a budget of an
+unfinished block needs (proposals/mismatch_budget.md, "The look's part"). The
+rule is unambiguous because `ledare_block` and `ledare_variant`, a sweep's
+variants among them, refuse a name that ends in `_library` when their BUILD file
+loads (`library_name_problem`, ledare/block_attributes.bzl), and `ledare_sweep`
+refuses a variant whose target, `<sweep>_<variant>`, would end in it, naming the
+variant (`sweep_problem`); no block or variant was named so. A look of a block
+without a spec still fails to build, as it has no test or activity to read.
+*Rejected:* aliases under `<name>_library`, as an unfinished target declares
+`<name>_library_facts`, `<name>_library_block_under_test_files` and
+`<name>_library_<pdk>_child_baselines` for a variant or sweep of it (seven more
+on each process, each declared only where its actual is, which depends on the
+layout and on the PDK's checks, and one more for every target that a look comes
+to read); a provider field or an attribute naming the target that the checks are
+under (a macro chooses its labels when the BUILD file loads, before any provider
+exists, and an attribute that the user states would repeat the block's label and
+could disagree with it); declaring an unfinished target's checks under
+`<name>_library` (every report, table and command that names a block's checks
+would change with the target's status).
 
 **A block's layout code is apart from its other code: a block has none, as its
 layout is a file, its diagram or its script, that only the framework's drawing
