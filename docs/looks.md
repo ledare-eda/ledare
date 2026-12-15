@@ -1633,11 +1633,17 @@ condition 0: 30 paired samples of 30
   and the script prints it so; the spreads and the residual stay defined.
 
 - **The full spread**, `3 * sigma(y_full)`, is the check's estimate at the
-  check's samples and conditions: 13.98 mV, the figure that the check judged.
+  check's samples and conditions, 13.98 mV here. The check judges not the
+  estimate but its one-sided bound at 95 %
+  ([simulations.md](simulations.md#populations)), 17.89 mV here against the 30
+  mV limit. A budget splits the estimate; it doesn't qualify the block.
 
 - **Each group's isolated spread**, `sigma(dy_g)`, is its spread alone, and its
-  **mean shift**, `mean(dy_g)`, what it moves the mean by, a second-order effect
-  that a linear circuit wouldn't show.
+  **mean shift**, `mean(dy_g)`, what it moves the mean by. Over tens of samples
+  the shift differs from 0 even in a linear circuit, as the draws' own mean
+  does, so read it against its standard error, `sigma(dy_g) / sqrt(N)`: a shift
+  of many standard errors can show a rectifying, second-order effect. The
+  latch's −0.68 mV here is 1.5 of its 0.45 mV, which shows none.
 
 - **The isolated share**, `sigma(dy_g)² / Σ_j sigma(dy_j)²`, is of the sum of
   the cover's variances, never of `var(dy_full)`: on tens of samples the groups'
@@ -1653,14 +1659,18 @@ condition 0: 30 paired samples of 30
   `sigma(dy_full)`, separates the samples' cross terms, where the two spreads
   differ and `r` is small, from nonlinearity, where `r` is large.
 
-Here the input pair makes two thirds of the offset's variance, and the latch a
-third. The rest, the tail and the switches, reads 0 at every seed, which is a
-result, not a failure: a look judges nothing, so a group that adds no spread is
-an answer, where a spec's qualification would refuse its samples. The
-`comparator_offset` type reads the offset to within its scan's step, 120 mV over
-59 steps, 2.03 mV, so a group whose effect stays within a step can read the
-baseline's figure, and the residual, here at most one step, is that rounding,
-not the circuit's coupling. A finer figure would need a finer scan.
+Here the input pair makes two thirds of the groups' summed isolated variances,
+and the latch a third. That sum is 84 % of the full variance, 4.27 mV against
+4.66 mV, and the projection shares, 62.5 % and 32.4 %, tell the same. The rest,
+the tail and the switches, reads 0 at every seed, which is a result, not a
+failure: a look judges nothing, so a group that adds no spread is an answer,
+where a spec's qualification would refuse its samples. The `comparator_offset`
+type reads the offset to within its scan's step, 120 mV over 59 steps, 2.03 mV,
+so a group whose effect stays within a step can read the baseline's figure. The
+residual is one step at 8 seeds of the 30 and 0 at the others. That is what the
+scan's resolution gives where a sample's figure lands in another step in one
+query than in another, but it doesn't rule out the circuit's coupling, which an
+effect smaller than a step can show too. A finer scan would tell the two apart.
 
 Built after the block's check, the first build of this look solved 13 sessions,
 four of each group's and the baseline's one, and read `full`'s four from the
