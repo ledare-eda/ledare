@@ -2866,7 +2866,7 @@ spec(
 }
 
 /// A look's population that says which devices draw mismatch
-/// (proposals/mismatch_budget.md, "The look's part"), as `spec_lowered`
+/// (proposals/done/mismatch_budget.md, "The look's part"), as `spec_lowered`
 /// lowers it, its mask on the measure's population: each sample's condition
 /// carries the mask to the compiler, `only = []` as `none`, a sample of
 /// `at = pvt(...)` among them, and a population without one none, so that a

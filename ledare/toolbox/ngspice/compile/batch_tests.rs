@@ -7053,7 +7053,7 @@ fn sessions_of(stage: &StageOutput) -> Vec<(String, String, Vec<u8>)> {
         .collect()
 }
 
-/// A budget's transient queries, whose sessions merge nothing (proposals/
+/// A budget's transient queries, whose sessions merge nothing (proposals/done/
 /// mismatch_budget.md, "Sessions and cache reuse"), on both PDKs: the query
 /// without a mask writes the check's requests, to the byte, whatever other
 /// queries' masks are beside it, and an edit of one group's paths changes
@@ -7126,7 +7126,7 @@ fn a_transient_cohorts_unmasked_requests_are_the_checks_and_one_groups_edit_is_i
 }
 
 /// A budget's operating points and AC analyses, whose sessions merge a
-/// stage's members of one shared deck (proposals/mismatch_budget.md,
+/// stage's members of one shared deck (proposals/done/mismatch_budget.md,
 /// "Sessions and cache reuse"), on both PDKs, of a pair of devices that
 /// vary: members of one mask at two drives merge; masks that deal
 /// differently never merge, as each binds its own draws in the shared

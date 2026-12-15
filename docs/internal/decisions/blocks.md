@@ -733,8 +733,8 @@ and `<name>_block_under_test_files` from the block's name ("`ledare_block` and
 `ledare_variant` are Bazel symbolic macros, ...", above), and strips the suffix
 first (`block_name`, ledare/block_targets.bzl), so that a look of
 `:<name>_library` reads what the target's checks build, as a budget of an
-unfinished block needs (proposals/mismatch_budget.md, "The look's part"). The
-rule is unambiguous because `ledare_block` and `ledare_variant`, a sweep's
+unfinished block needs (proposals/done/mismatch_budget.md, "The look's part").
+The rule is unambiguous because `ledare_block` and `ledare_variant`, a sweep's
 variants among them, refuse a name that ends in `_library` when their BUILD file
 loads (`library_name_problem`, ledare/block_attributes.bzl), and `ledare_sweep`
 refuses a variant whose target, `<sweep>_<variant>`, would end in it, naming the

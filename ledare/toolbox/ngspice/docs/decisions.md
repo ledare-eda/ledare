@@ -1294,14 +1294,14 @@ which `preparation_merge` never merges; a mask that selects every device writes
 the deck of no mask; and no mask writes what it wrote before, request, digest
 and index (deck_tests.rs, batch_tests.rs and cards_monte_carlo_e2e_test.rs on
 both PDKs, and the pool gate's listing at step 1 of
-proposals/mismatch_budget.md). *Rejected:* each left-out device's draws dealt
-and set to 0 at each seed (every masked deck as long as the unmasked one's,
-setting each left-out draw again at each seed, and `none` no longer the deck of
-no draw); `mm_<param>=0` written on a left-out device (the copy's default, in
-more text); the ordinary models for `none` (their small differences from the
-mismatch models would enter a budget's residual, which the matched baseline is
-subtracted from); a left-out passive's `par` dropped (its card would differ from
-the unmasked one's beyond its draw).
+proposals/done/mismatch_budget.md). *Rejected:* each left-out device's draws
+dealt and set to 0 at each seed (every masked deck as long as the unmasked
+one's, setting each left-out draw again at each seed, and `none` no longer the
+deck of no draw); `mm_<param>=0` written on a left-out device (the copy's
+default, in more text); the ordinary models for `none` (their small differences
+from the mismatch models would enter a budget's residual, which the matched
+baseline is subtracted from); a left-out passive's `par` dropped (its card would
+differ from the unmasked one's beyond its draw).
 
 **Every deck selects the KLU solver, and each analysis its tolerance, which an
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with

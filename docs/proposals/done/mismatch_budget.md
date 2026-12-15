@@ -5,11 +5,25 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: mismatch budgets by device group
 
-Status: proposed on 2026-12-08, amended on 2026-12-11 to build on looks
-([Why a look](#why-a-look)), and on 2026-12-14 to take each extracted block's
-passive pools and the references' syntax that main has since built
-([Where the code stands](#where-the-code-stands)), with its [steps](#steps);
-nothing is built.
+Status: implemented (proposed on 2026-12-08, amended on 2026-12-11 to build on
+looks ([Why a look](#why-a-look)), and on 2026-12-14 to take each extracted
+block's passive pools and the references' syntax that main has since built
+([Where the code stands](#where-the-code-stands)), with its [steps](#steps)).
+The text below is the proposal as approved; the decisions that each step
+recorded in `docs/internal/decisions/` and the ngspice decisions state what was
+built. Built across these pull requests:
+
+- **#481:** the amendment of 2026-12-14, onto main's passive pools and
+  references.
+- **#482 (step 2's `_library` target):** a look of an unfinished block's
+  `:<name>_library`, which reads the pools declared under `<name>`.
+- **#483 (step 1):** `MismatchMask` on a `Condition`, and the compiler's
+  boundary contract.
+- **#484 (step 2):** `only` and `without` on a look's `monte_carlo(...)`,
+  refused in a spec.
+- **#485 (step 3):** a budget in the guide
+  ([looks.md](../../looks.md#a-mismatch-budget)), with the StrongARM's offset as
+  its checked example and the script that reads it.
 
 A downstream SAR ADC project asked for a way to attribute Monte Carlo mismatch
 spread to groups of devices or placed children: on its charge pump
@@ -24,14 +38,14 @@ first stage (`XA`). It answered both by unpacking Bazel's binary
 `SessionRequest` files, zeroing `alterparam ledare_mm_<n>` lines by hand, and
 running ngspice outside the build. Each ngspice PDK's `ngspice_session_deck` now
 writes and runs a session's deck
-([simulations.md](../simulations.md#running-a-sessions-deck-by-hand)), which
+([simulations.md](../../simulations.md#running-a-sessions-deck-by-hand)), which
 shortens that route, but what it gives is no build output, and nothing repeats
 it after a sizing change.
 
 The request proposed an argument on a spec's `monte_carlo(...)`:
 `monte_carlo(bench().aligned, samples = 40, only = ["MFP", "MFN"])`, or its
 complement. This proposal puts that argument on a look's `monte_carlo(...)`
-instead ([looks.md](../looks.md#a-query-of-the-looks-own)), in two pieces:
+instead ([looks.md](../../looks.md#a-query-of-the-looks-own)), in two pieces:
 
 1. **Selective mismatch in the simulation compiler**
    (`ledare.sim.Condition.mismatch_mask`), which deals mismatch only to the
@@ -47,8 +61,8 @@ instead ([looks.md](../looks.md#a-query-of-the-looks-own)), in two pieces:
 ## Why a look
 
 A block's `.spec` states what its use requires of the real part
-([concepts.md](../concepts.md#blocks)). Restricting `monte_carlo(...)` inside a
-spec runs into four problems:
+([concepts.md](../../concepts.md#blocks)). Restricting `monte_carlo(...)` inside
+a spec runs into four problems:
 
 1. **Whole-test filtering breaks multi-expectation tests.** On the downstream
    comparator, a single `mismatch` test measures
@@ -60,7 +74,7 @@ spec runs into four problems:
    µV.
 2. **Qualification refuses insufficient spread.** Qualification rejects samples
    that do not spread
-   ([decisions/specs.md](../internal/decisions/specs.md#monte-carlo-statistics)).
+   ([decisions/specs.md](../../internal/decisions/specs.md#monte-carlo-statistics)).
    In a mismatch budget, a group whose contribution is `0` is a valid result.
 3. **Solver cost in `bazel test //...` and sweeps.** Every group repeats the
    full population across the test's conditions, before and after layout. Paying
@@ -71,13 +85,13 @@ spec runs into four problems:
    target.
 
 A look has none of these problems. No spec, bench or measurement type reads a
-look, so it changes no verdict ([looks.md](../looks.md#looks)). It judges
+look, so it changes no verdict ([looks.md](../../looks.md#looks)). It judges
 nothing: its query's type extracts every field of a call, `raw_offset` and
 `loop_gain` among them, and a script reads `offset` alone, so a field that a
 mask leaves without spread, or that the type leaves unset, fails nothing. It
 records no statistic, so a group that adds no spread is a result. Its pool is
 `manual` and builds on demand, from a file in the block's package or a scratch
-package ([looks.md](../looks.md#keeping-a-look)).
+package ([looks.md](../../looks.md#keeping-a-look)).
 
 A look also has what a budget target of its own would have to build:
 
@@ -92,7 +106,7 @@ check's conditions. A session is the check's only where its whole request is: a
 transient's is, while an OP or AC session of the check may merge members that
 the look doesn't plan ([Sessions and cache reuse](#sessions-and-cache-reuse)).
 Where a session is the check's, the build maps paths and a cache holds it, the
-cache answers it ([looks.md](../looks.md#what-a-look-builds)).
+cache answers it ([looks.md](../../looks.md#what-a-look-builds)).
 
 ## The model
 
@@ -113,7 +127,7 @@ for each group. Each query's `monte_carlo(...)` states which devices vary:
 what leaving the keyword out says.
 
 Each unit's draw is a hash of the seed and its identity
-([ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 "Mismatch is dealt by device"). A mask decides only which devices draw, so seed
 k of every query deals each device that varies in it the values that the check's
 seed k deals it. The queries pair seed for seed.
@@ -146,13 +160,15 @@ Two kinds of group answer different questions:
     at the full mismatched operating point.
 
 Where a group's isolated spread `sigma(dy_g)` and its marginal `sigma(d_g)`
-diverge, the circuit couples the groups nonlinearly or through its operating
-point.
+diverge, the circuit may couple the groups nonlinearly or through its operating
+point, or the measure may resolve its figure too coarsely for the two to agree,
+as the StrongARM's offset scan does in steps of 2 mV
+([looks.md](../../looks.md#a-mismatch-budget)).
 
 ### Paths
 
 A mask's paths are testbench paths, as a look's terms write a net inside the
-block, `DUT/tail` ([looks.md](../looks.md#a-net-that-the-type-doesnt-probe)),
+block, `DUT/tail` ([looks.md](../../looks.md#a-net-that-the-type-doesnt-probe)),
 and as a draw's identity begins (`DUT/X1/M1#3:vth0`):
 
 - `DUT/MFP` is a device of the block under test.
@@ -165,7 +181,7 @@ devices only where it names them, and `without` of the block's groups' union
 takes the fixture's devices with the rest.
 
 A path is a reference
-([names_and_terminals.md](done/names_and_terminals.md#references), the crate
+([names_and_terminals.md](names_and_terminals.md#references), the crate
 `circuit_references`): instances' names, outermost first, each followed by `/`,
 then a device's or an instance's name. A pin's form (`DUT/M1.d`) names a
 terminal, not a device, and a group's (`DUT/M1+M2`) members are written as paths
@@ -191,7 +207,7 @@ in path order rather than by their places
 ### Seeds and the baseline
 
 A query's `seeds` choose the samples that its pool plans
-([looks.md](../looks.md#seeds)). Every query of one budget but its baseline
+([looks.md](../../looks.md#seeds)). Every query of one budget but its baseline
 keeps the same samples, so that each seed has each group's call.
 
 The baseline deals nothing. Where the bench reads nothing of a sample's number,
@@ -215,9 +231,9 @@ differences between the ordinary and mismatch model sets therefore can't enter
 A look's `calls.arrow` gives each call's query, call id, measure, condition
 index, `seed` and `status`. `figures.arrow` gives each measured call's fields,
 each with its value and unit, by query and call id, with no seed
-([looks.md](../looks.md#the-tables)). The queries of one budget state the same
-conditions, so a condition has one index in all of them. A script that
-`<name>_python` runs ([looks.md](../looks.md#name_python)):
+([looks.md](../../looks.md#the-tables)). The queries of one budget state the
+same conditions, so a condition has one index in all of them. A script that
+`<name>_python` runs ([looks.md](../../looks.md#name_python)):
 
 1. starts from the rows of `calls.arrow` of the budget's measure, `runs`, and
    left-joins, on query and call, the rows of `figures.arrow` of the fields that
@@ -255,9 +271,9 @@ from one group alone, which would break the pairing.
 ### Two cell sets: pool cells and varying cells
 
 Extraction and mismatch dealing use two related but distinct cell sets
-([block_under_test.rs](../../ledare/spec/dut/block_under_test.rs),
-[places.rs](../../ledare/spec/dut/places/places.rs),
-[netlister.rs](../../ledare/toolbox/ngspice/compile/netlister.rs)):
+([block_under_test.rs](../../../ledare/spec/dut/block_under_test.rs),
+[places.rs](../../../ledare/spec/dut/places/places.rs),
+[netlister.rs](../../../ledare/toolbox/ngspice/compile/netlister.rs)):
 
 - **Pool cells:** `facts.mismatch_cells` with every loaded mismatch estimate's
   cell, declined estimates included. `places::units` builds `Unit` assignments
@@ -275,7 +291,7 @@ passive and diode, whatever its cell
 ### Proto: `ledare.sim.MismatchMask`
 
 Add an optional mask field to `Condition` in
-[compile.proto](../../ledare/sim/compile/compile.proto):
+[compile.proto](../../../ledare/sim/compile/compile.proto):
 
 ```protobuf
 message Condition {
@@ -347,8 +363,8 @@ Step 1 holds every compiler caller, not only a look's pool, to one contract in
    places that `Pool.placed` gives a terminal's reading, so a mask that took
    some of a pool's devices and left others would vary cards that aren't theirs.
    Every Ledare extracted block's `Annotated` carries `pools`
-   ([compile.proto](../../ledare/sim/compile/compile.proto)'s `Pool`, built by
-   `places::pools`): each key's schematic devices by their paths in the block
+   ([compile.proto](../../../ledare/sim/compile/compile.proto)'s `Pool`, built
+   by `places::pools`): each key's schematic devices by their paths in the block
    and its cards, of every PDK resistor, capacitor and diode, whatever its cell.
    - Wherever `mismatch_mask` is `only` or `without` on an extracted module
      (`Body::Cards`), the compiler takes each pool of several devices under each
@@ -370,8 +386,8 @@ Step 1 holds every compiler caller, not only a look's pool, to one contract in
 
 ### Netlister, `par`, provenance, and stress read-back
 
-In [netlister.rs](../../ledare/toolbox/ngspice/compile/netlister.rs), `Mismatch`
-carries `mask: Option<MismatchMask>` with
+In [netlister.rs](../../../ledare/toolbox/ngspice/compile/netlister.rs),
+`Mismatch` carries `mask: Option<MismatchMask>` with
 `is_selected(&self, full_device: &str) -> bool`. It is an exact match, or a
 prefix followed by `'/'`, for `only` and `without`; `false` for `none`; `true`
 with no mask.
@@ -385,7 +401,7 @@ Where `!self.is_selected(full_device)`:
    triggers the `"which the PDK doesn't list as varying"` refusal.
 2. **`par` unit counts stay.** For a masked-out passive, `Mismatch::params`
    skips `Dealer::deal` and omits `mm_<param>`, which
-   [mismatch_models.py](../../ledare/toolbox/ngspice/models/mismatch_models.py)
+   [mismatch_models.py](../../../ledare/toolbox/ngspice/models/mismatch_models.py)
    defaults to `0`, and still emits `par=<n>`. The subcircuit card then matches
    an unmasked run's in everything but the zeroed draw.
 3. **Placement-aware provenance.** `Dealer::estimates` and `Dealer::added`
@@ -413,13 +429,13 @@ Where `!self.is_selected(full_device)`:
 Bazel's solver cache hits only where a session's final `SessionRequest` bytes
 are identical under the same solver action inputs: the model set, the solver
 binary and its inputs
-([decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)).
+([decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)).
 A sample's session is its PDK's chunk of seeds that holds it, whichever samples
-a query keeps ([looks.md](../looks.md#a-query-of-the-looks-own)), and the solver
-runs every seed of the chunk. The mask is an input of the compile action. It
-reaches a session's final request only through the deck that it compiles, as the
-final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`). A
-look's meters, saves and readings change a request too, though not its draws
+a query keeps ([looks.md](../../looks.md#a-query-of-the-looks-own)), and the
+solver runs every seed of the chunk. The mask is an input of the compile action.
+It reaches a session's final request only through the deck that it compiles, as
+the final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`).
+A look's meters, saves and readings change a request too, though not its draws
 ([Netlister](#netlister-par-provenance-and-stress-read-back), item 5), so what
 follows of the check's requests holds of a query that has none of them, as a
 budget's queries, which read the type's fields, have none.
@@ -443,22 +459,22 @@ budget's queries, which read the type's fields, have none.
   therefore changes another query's session only where B comes to deal as that
   query does, or stops doing so. The unmasked query shares the check's session
   only where its merged members are the check's, which `<name>_plan` reports
-  ([looks.md](../looks.md#a-query-of-the-looks-own)).
+  ([looks.md](../../looks.md#a-query-of-the-looks-own)).
 
 ## The look's part
 
 - **The reader and printer.** `look_read.rs` binds a query's `monte_carlo(...)`
   with `only` and `without` beside `samples`, each a list of string literals.
   The format's `MonteCarlo` message
-  ([format.proto](../../ledare/spec/format/format.proto)) gains the mask, and
+  ([format.proto](../../../ledare/spec/format/format.proto)) gains the mask, and
   the printer writes it after `samples`, its paths sorted.
 - **A spec refuses it.** The spec's reader binds `monte_carlo(...)` with
   `samples` alone. It refuses `only` and `without` in words that point to a
   look, as it refuses a look's other words.
 - **Lowering and planning.** `spec_lowered`
-  ([lowered.rs](../../ledare/spec/runner/lowered.rs)) carries the population's
-  mask to the lowered test's measure. The planner
-  ([plan.rs](../../ledare/spec/runner/plan.rs)) sets it on each sample's
+  ([lowered.rs](../../../ledare/spec/runner/lowered.rs)) carries the
+  population's mask to the lowered test's measure. The planner
+  ([plan.rs](../../../ledare/spec/runner/plan.rs)) sets it on each sample's
   condition. The runner's `conditions::Condition` gains it, and
   `Condition::proto` writes `mismatch_mask`. A check's populations carry none,
   so its plans and requests are unchanged byte for byte.
@@ -609,10 +625,11 @@ excursion. The type extracts every field of each call; the script reads the
 
 Read at commit `7be21b111`.
 
-- **Compiler input ([compile.proto](../../ledare/sim/compile/compile.proto)).**
-  `Condition` holds `sample` (6), `mismatch` (7), `process` (8) and
-  `session_seeds` (12), and has no device filter; field 13 is free. `Annotated`
-  carries `units` (3), `schematic` (5), `pools` (7) and `pins` (8).
+- **Compiler input
+  ([compile.proto](../../../ledare/sim/compile/compile.proto)).** `Condition`
+  holds `sample` (6), `mismatch` (7), `process` (8) and `session_seeds` (12),
+  and has no device filter; field 13 is free. `Annotated` carries `units` (3),
+  `schematic` (5), `pools` (7) and `pins` (8).
 - **Mismatch dealing (`ledare/toolbox/ngspice/compile/`).** `Mismatch`
   (`netlister.rs`) implements `Sample` for schematic devices (`spice_writer.rs`,
   passing `identity = "{prefix}{device}"`) and for extracted cards
@@ -622,22 +639,22 @@ Read at commit `7be21b111`.
   and `Draw::value` combines a device's units' normals, rounded to 12
   significant digits. `mismatch_models.py` defaults an omitted `mm_<param>` to
   `0`. The stress read-back's sign passes are `words/lines.rs`'s `SIGNS`.
-  `Simulation.meters` and `Simulation.readings` ([looks.md](done/looks.md) and
-  [names_and_terminals.md](done/names_and_terminals.md)) copy modules or add
-  saves, and keep instances' and devices' names.
+  `Simulation.meters` and `Simulation.readings` ([looks.md](looks.md) and
+  [names_and_terminals.md](names_and_terminals.md)) copy modules or add saves,
+  and keep instances' and devices' names.
 - **Sessions (`ledare/toolbox/ngspice/`).** `deck::shares` merges sessions for
   `Op` and `Ac` analyses alone; `preparation_merge::key` (`merge/lib.rs`) hashes
   the shared deck prefix, seams and `.spiceinit`; `batch.rs` merges a stage's
   fresh members of one key. `adapt.rs`'s `pdk_session_seeds` gives a sample the
   PDK's chunk of seeds that holds it.
-- **Passive pools ([places.rs](../../ledare/spec/dut/places/places.rs)).**
+- **Passive pools ([places.rs](../../../ledare/spec/dut/places/places.rs)).**
   `places::units` builds passive pools over `facts.mismatch_cells` and every
   loaded estimate's cell, and deals a pool's cards to its devices in path order.
   `places::pools` keys every PDK resistor, capacitor and diode of an extracted
   block's schematic, of every cell, with the cards of its key, and
   `block_under_test.rs` gives them to the compiler as `Annotated.pools`, each
   pool's devices by their paths in the block.
-- **References ([references.rs](../../ledare/circuit/references.rs)).** The
+- **References ([references.rs](../../../ledare/circuit/references.rs)).** The
   crate `circuit_references` (`//ledare/circuit:references_rust`) parses a
   reference's parts and its leaf's form, an identifier, a pin's or a group's,
   and refuses a text of no form in words that show the forms.
@@ -656,7 +673,7 @@ Read at commit `7be21b111`.
   `<name>_plan`.
 - **By hand.** Each ngspice PDK's `ngspice_session_deck` lists a pool's
   sessions, writes one's deck and runs it with the bundled ngspice
-  ([simulations.md](../simulations.md#running-a-sessions-deck-by-hand)).
+  ([simulations.md](../../simulations.md#running-a-sessions-deck-by-hand)).
 
 ## Steps
 
@@ -725,24 +742,24 @@ gone.
 
    Record the look's part in the decisions (below).
 
-3. **A budget in the guide.** Document a budget in [looks.md](../looks.md), in a
-   section of its own with a checked example of the StrongARM's offset: the
+3. **A budget in the guide.** Document a budget in [looks.md](../../looks.md),
+   in a section of its own with a checked example of the StrongARM's offset: the
    input pair (`DUT/M1`, `DUT/M2`), the latch (`DUT/M3` to `DUT/M6`), and the
    rest, by `without` of their union, beside the full query and the baseline.
    The example is held by its `_check` and the guide's `guide_test`, with a
    `manual` script that reads its tables. Point to it from
-   [simulations.md](../simulations.md#populations), and mark this proposal
+   [simulations.md](../../simulations.md#populations), and mark this proposal
    implemented.
 
 ## What it changes of the decisions
 
-- **[decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator)
+- **[decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#the-simulator)
   and
-  [ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator)
+  [ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator)
   (step 1):** extend *"Mismatch is dealt by device"* with `MismatchMask`
   (`only`, `without`, `none`) on `Condition`, keeping each seed's draws, `par`,
   stress read-back and whole extracted passive pools.
-- **[decisions/specs.md](../internal/decisions/specs.md#monte-carlo-statistics)
+- **[decisions/specs.md](../../internal/decisions/specs.md#monte-carlo-statistics)
   (step 2):** a look's `monte_carlo(...)` may say which devices vary, and a
   spec's may not, for the reasons in [Why a look](#why-a-look). The look entries
   on a query that simulates gain the mask, and so do the entry on a look's file

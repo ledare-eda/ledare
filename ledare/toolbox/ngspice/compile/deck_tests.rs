@@ -4244,7 +4244,7 @@ fn masked_sample(pdk: &Process, mask: Option<crate::mask::MismatchMask>) -> Simu
 /// still sets the sign and reads the stress back in both of its passes where
 /// the PDK reads it; and a mask's deck sets each draw that it deals at each
 /// seed of the session to the value that the deck of no mask sets it to
-/// (proposals/mismatch_budget.md, step 1).
+/// (proposals/done/mismatch_budget.md, step 1).
 #[test]
 fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_selects() {
     use crate::mask::MismatchMask;

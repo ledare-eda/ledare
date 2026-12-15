@@ -210,7 +210,7 @@ py_test(
 )
 
 # A look of populations that say which devices draw mismatch
-# (proposals/mismatch_budget.md, step 2), of a fixture block of exactly two
+# (proposals/done/mismatch_budget.md, step 2), of a fixture block of exactly two
 # devices that vary, R1 and R2: the check's population of the divider's delay
 # in which every device varies, the matched baseline at seed 1 and at every
 # seed (`only = []`), each resistor alone (`only`), and every device but each

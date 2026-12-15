@@ -30,13 +30,13 @@
 //!    whose sum is the current that the supply gives, on both PDKs; and the
 //!    compile action refuses a meter of a device whose drain and source share
 //!    a net, and of a passive.
-//! 5. A mismatch mask after layout (proposals/mismatch_budget.md, step 1): of
-//!    two copies of an extracted inverter with a pool of two capacitors and a
-//!    diode that doesn't vary, `only` of one copy deals it the unmasked
-//!    sample's draws and the other none, `none` and `without` of every device
-//!    are one request, and the stress reads back in both passes on
-//!    `gf180mcuD`; and the compile action refuses a mask that splits the pool,
-//!    names nothing or is of a pin's form, on both PDKs.
+//! 5. A mismatch mask after layout (proposals/done/mismatch_budget.md, step
+//!    1): of two copies of an extracted inverter with a pool of two
+//!    capacitors and a diode that doesn't vary, `only` of one copy deals it
+//!    the unmasked sample's draws and the other none, `none` and `without` of
+//!    every device are one request, and the stress reads back in both passes
+//!    on `gf180mcuD`; and the compile action refuses a mask that splits the
+//!    pool, names nothing or is of a pin's form, on both PDKs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -2426,8 +2426,8 @@ fn masked_stage(fixture: Fixture, masks: Vec<Option<MismatchMask>>) -> StageSimu
     }
 }
 
-/// A mismatch mask after layout on both PDKs (proposals/mismatch_budget.md,
-/// step 1), of two copies of an extracted inverter whose MOSFETs are
+/// A mismatch mask after layout on both PDKs
+/// (proposals/done/mismatch_budget.md, step 1), of two copies of an extracted inverter whose MOSFETs are
 /// stressed on gf180mcuD, through the simulator's two programs: `only` of
 /// one copy deals that copy alone, the draws that the sample without a mask
 /// deals it, so that its output is the unmasked sample's and the other's
@@ -2575,7 +2575,7 @@ fn a_mask_deals_one_extracted_copy_its_unmasked_draws_and_reads_back_both_copies
 /// extracted block, naming the pool's devices and its key, a path of a
 /// pin's form, and one that names nothing; before layout the same block's
 /// capacitors are devices of their own, and a group of a device that varies
-/// and a diode that doesn't is accepted as after layout (proposals/
+/// and a diode that doesn't is accepted as after layout (proposals/done/
 /// mismatch_budget.md, "Compiler boundary contract").
 #[test]
 fn the_compile_action_refuses_a_mask_that_splits_a_pool_or_names_nothing_both_pdks() {

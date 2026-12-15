@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "full": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+            doc = """
+                The offset at the check's 30 samples, every device varying: the check's sessions.
+            """,
+        ),
+        "matched": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30, only = [])],
+            seeds = [1],
+            doc = """
+                The matched baseline: no device varies, so one sample stands for every seed, as the
+                bench reads nothing of the sample's number.
+            """,
+        ),
+        "input_pair": query(
+            simulate = [
+                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"]),
+            ],
+            doc = "The input pair alone varying.",
+        ),
+        "latch": query(
+            simulate = [
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    only = ["DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                ),
+            ],
+            doc = "The latch alone varying, its NMOS M3 and M4 and its PMOS M5 and M6.",
+        ),
+        "rest": query(
+            simulate = [
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    without = ["DUT/M1", "DUT/M2", "DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                ),
+            ],
+            doc = """
+                Every device but the input pair and the latch varying: the tail and the reset and
+                dummy switches. With the two groups above, it takes each device once.
+            """,
+        ),
+    },
+)

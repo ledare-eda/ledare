@@ -81,7 +81,7 @@ pub struct Condition {
 }
 
 /// Which devices of a Monte Carlo sample draw mismatch, by their paths from
-/// the testbench (`compile::MismatchMask`; proposals/mismatch_budget.md):
+/// the testbench (`compile::MismatchMask`; proposals/done/mismatch_budget.md):
 /// those at or under `Only`'s paths, every device but those at or under
 /// `Without`'s, or none, each list sorted, as the look's reader reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]

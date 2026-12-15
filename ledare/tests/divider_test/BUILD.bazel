@@ -21,9 +21,9 @@ ledare_verification(
 )
 
 # Two poly resistors in series on gf180mcuD, the block of a look's populations
-# that say which devices draw mismatch (proposals/mismatch_budget.md, step 2;
-# //ledare/tests/look_test:masked): exactly two devices vary, R1 and R2, so
-# that `only` of one deals what `without` of the other does. Its spec's one
+# that say which devices draw mismatch (proposals/done/mismatch_budget.md,
+# step 2; //ledare/tests/look_test:masked): exactly two devices vary, R1 and
+# R2, so that `only` of one deals what `without` of the other does. Its spec's one
 # test is a transient's Monte Carlo population of 8 at two temperatures, a
 # session of gf180mcuD's chunk of seeds at each, which merge nothing, so that
 # a look's query in which every device varies plans the check's sessions.

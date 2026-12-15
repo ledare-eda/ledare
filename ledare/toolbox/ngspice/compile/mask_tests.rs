@@ -4,7 +4,7 @@
 //! Unit tests for `mask.rs`: a mismatch mask's paths' syntax and order, which
 //! devices it selects, a condition that may carry one, each path's existence
 //! in a fixture before and after layout, and an extracted block's pools taken
-//! whole (proposals/mismatch_budget.md, "Compiler boundary contract").
+//! whole (proposals/done/mismatch_budget.md, "Compiler boundary contract").
 
 use buffa::MessageField;
 use compile_rust_proto::ledare::sim as compile;

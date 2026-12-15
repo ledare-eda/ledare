@@ -494,7 +494,7 @@ alone, ..."). *Why:* a mismatch budget attributes a check's spread to groups of
 devices by simulating its samples with a group's devices alone varying, or every
 device but the group's, seed for seed, which a downstream project did by editing
 the `alterparam` lines of the build's binary requests by hand, outside the build
-([mismatch_budget.md](../../proposals/mismatch_budget.md), step 1; a look's
+([mismatch_budget.md](../../proposals/done/mismatch_budget.md), step 1; a look's
 `monte_carlo(...)` states it in step 2). *Rejected:* paths from the block under
 test (a fixture's devices, a `driver(dut())` copy's among them, would be implied
 rather than named); cells, classes or parameters rather than devices (a budget's

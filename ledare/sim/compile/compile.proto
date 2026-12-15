@@ -378,7 +378,7 @@ message Condition {
   // (`Simulation.monte_carlo_session` in pdk.proto) that holds the sample.
   repeated uint32 session_seeds = 12;
   // For a Monte Carlo sample, which devices draw mismatch
-  // (proposals/mismatch_budget.md, "Proto: `ledare.sim.MismatchMask`"):
+  // (proposals/done/mismatch_budget.md, "Proto: `ledare.sim.MismatchMask`"):
   // unset, every device of a cell that varies, as every check's sample has
   // it, which changes no request. Refused unless `mismatch` is set and
   // `sample` is above 0. A device that the mask leaves out keeps everything

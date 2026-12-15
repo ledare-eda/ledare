@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Which devices of a Monte Carlo sample draw mismatch
-//! (`ledare.sim.MismatchMask`; proposals/mismatch_budget.md, "Compiler
+//! (`ledare.sim.MismatchMask`; proposals/done/mismatch_budget.md, "Compiler
 //! boundary contract"), held to the same contract for every caller of the
 //! deck compiler: a mask's paths' syntax and order wherever one is made
 //! ([`MismatchMask::from_proto`], [`MismatchMask::only`] and

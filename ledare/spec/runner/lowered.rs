@@ -14,11 +14,11 @@
 //! `bench().decisions` a measure of the instance, and `monte_carlo(...,
 //! samples = 30)` a population of it, with the devices that it says draw
 //! mismatch, `only` or `without`, which the planner gives each sample's
-//! condition (proposals/mismatch_budget.md, "The look's part"). So a call of a query of the look's
-//! own is `<query>/<index>/<measure>/<sample>`, as a test's is
-//! `<test>/<index>/<measure>/<sample>`, its index its condition's place in
-//! the query's conditions as the runner resolves them, and the look's
-//! tables key it by the query and that id.
+//! condition (proposals/done/mismatch_budget.md, "The look's part"). So a
+//! call of a query of the look's own is `<query>/<index>/<measure>/<sample>`,
+//! as a test's is `<test>/<index>/<measure>/<sample>`, its index its
+//! condition's place in the query's conditions as the runner resolves them,
+//! and the look's tables key it by the query and that id.
 //!
 //! A query's `seeds` choose the samples of each Monte Carlo population that
 //! the pool plans, each planned whole, every stage of its search, and each
