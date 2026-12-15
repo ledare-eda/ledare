@@ -21,7 +21,7 @@ built. Built across these pull requests:
   boundary contract.
 - **#484 (step 2):** `only` and `without` on a look's `monte_carlo(...)`,
   refused in a spec.
-- **This pull request (step 3):** a budget in the guide
+- **#485 (step 3):** a budget in the guide
   ([looks.md](../../looks.md#a-mismatch-budget)), with the StrongARM's offset as
   its checked example and the script that reads it.
 
