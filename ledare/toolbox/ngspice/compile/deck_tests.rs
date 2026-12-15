@@ -239,6 +239,7 @@ fn default_sim() -> SimulatorConfig {
         mismatch: false,
         estimated: vec![],
         mismatch_models: false,
+        mismatch_mask: None,
     }
 }
 
@@ -1943,6 +1944,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         gradient: None,
         estimated: vec![],
         session_seeds: vec![],
+        mismatch_mask: None,
     };
     let sim_plan = Simulation {
         analyses: vec![Analysis::Op],
@@ -2261,6 +2263,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         estimated: Vec::new(),
         values: Vec::new(),
         session_seeds: Vec::new(),
+        mismatch_mask: None,
     };
     let sim = Simulation {
         analyses: vec![Analysis::Op],
@@ -2443,6 +2446,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         gradient: None,
         estimated: Vec::new(),
         session_seeds: given.clone(),
+        mismatch_mask: None,
     };
     let tran = [Analysis::Tran {
         step_s: 1e-9,
@@ -2566,6 +2570,7 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
                 gradient: None,
                 estimated: Vec::new(),
                 session_seeds: vec![1, 2],
+                mismatch_mask: None,
             }
             .simulator_config(&gf)
             .unwrap(),
@@ -2693,6 +2698,7 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
         gradient: None,
         estimated: Vec::new(),
         session_seeds: vec![1, 2],
+        mismatch_mask: None,
     }
     .simulator_config(&gf)
     .unwrap();
@@ -3805,6 +3811,7 @@ fn a_meters_refusal_is_reported_before_a_readings() {
         gradient: None,
         estimated: Vec::new(),
         session_seeds: Vec::new(),
+        mismatch_mask: None,
     };
     let refused = compile_simulation(
         &fixture,
@@ -3857,6 +3864,7 @@ fn a_meter_under_a_threshold_gradient_is_refused() {
         ),
         estimated: Vec::new(),
         session_seeds: Vec::new(),
+        mismatch_mask: None,
     };
     let refused = compile_simulation(
         &fixture,
@@ -3914,6 +3922,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
         gradient: None,
         estimated: Vec::new(),
         session_seeds: Vec::new(),
+        mismatch_mask: None,
     };
     let sampled = Condition {
         sample: 1,
@@ -4135,6 +4144,7 @@ fn a_metered_sample_deals_the_checks_draws() {
             gradient: None,
             estimated: Vec::new(),
             session_seeds: Vec::new(),
+            mismatch_mask: None,
         };
         let sim = condition
             .simulator_config(&pdk)
@@ -4204,4 +4214,284 @@ fn a_metered_sample_deals_the_checks_draws() {
         );
         assert_eq!(metered_draws, plain_draws, "{pdk_name}");
     }
+}
+
+/// A sample of `monte_carlo_block` at seed 3 of its PDK's session, under
+/// `mask`.
+fn masked_sample(pdk: &Process, mask: Option<crate::mask::MismatchMask>) -> SimulatorConfig {
+    Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 3,
+        mismatch: true,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+        mismatch_mask: mask,
+    }
+    .simulator_config(pdk)
+    .expect("a sample's session")
+}
+
+/// On each PDK, of a block whose M1 and two children's M3 vary: a mask that
+/// selects every device writes the deck of no mask, to the byte; `none` and
+/// `without` of every device that varies write one deck, of no draw, which
+/// still sets the sign and reads the stress back in both of its passes where
+/// the PDK reads it; and a mask's deck sets each draw that it deals at each
+/// seed of the session to the value that the deck of no mask sets it to
+/// (proposals/mismatch_budget.md, step 1).
+#[test]
+fn a_masked_samples_deck_deals_the_unmasked_decks_values_to_the_devices_that_it_selects() {
+    use crate::mask::MismatchMask;
+    for (pdk_name, env) in [("sky130A", "SKY130A_PDK"), ("gf180mcuD", "GF180MCUD_PDK")] {
+        let pdk = load_pdk(env);
+        let fixture = monte_carlo_block(pdk_name);
+        let mut cache = SpiceCache::new();
+        let mut deck = |mask: Option<MismatchMask>| {
+            let sim = masked_sample(&pdk, mask);
+            let lowered = lowered(
+                &fixture,
+                &sim,
+                &[Analysis::Op],
+                &[],
+                &[],
+                None,
+                false,
+                Some(&pdk),
+                Some(readback::Source::Shown),
+                None,
+                &mut cache,
+            );
+            let emitted = crate::deck::emit_deck(
+                &fixture,
+                &sim,
+                &[Analysis::Op],
+                &[],
+                &[],
+                None,
+                false,
+                OUTPUT_PLACEHOLDER,
+                MODELS_PLACEHOLDER,
+                Some(&pdk),
+                Some(readback::Source::Shown),
+                None,
+                &mut Vec::new(),
+                &mut SpiceCache::new(),
+            );
+            (lowered, emitted, sim.seeds().expect("seeds"))
+        };
+        let (full, full_deck, seeds) = deck(None);
+        let full = full.expect("no mask");
+        let full_deck = full_deck.expect("no mask");
+        let full_dealer = full_deck.dealer.as_ref().expect("a dealer");
+        assert_eq!(full_dealer.draws.len() % 3, 0, "{pdk_name}");
+
+        // Every device selected: the deck of no mask, byte for byte.
+        for mask in [
+            MismatchMask::without(["VDD"]).unwrap(),
+            MismatchMask::only(["DUT"]).unwrap(),
+            MismatchMask::only(["DUT/M1", "DUT/X1", "DUT/X2"]).unwrap(),
+        ] {
+            let (found, _, _) = deck(Some(mask.clone()));
+            let found = found.expect("a mask of every device");
+            assert_eq!(found.request, full.request, "{pdk_name} {mask:?}");
+            assert_eq!(
+                request_digest(&found.request),
+                request_digest(&full.request)
+            );
+        }
+
+        // No device: none, and without of every device that varies.
+        let (none, none_deck, _) = deck(Some(MismatchMask::none()));
+        let none = none.expect("none");
+        let none_deck = none_deck.expect("none");
+        assert!(
+            none_deck
+                .dealer
+                .as_ref()
+                .expect("a dealer")
+                .draws
+                .is_empty()
+        );
+        for mask in [
+            MismatchMask::without(["DUT"]).unwrap(),
+            MismatchMask::without(["DUT/M1", "DUT/X1/M3", "DUT/X2"]).unwrap(),
+        ] {
+            let (found, _, _) = deck(Some(mask.clone()));
+            assert_eq!(
+                found.expect("without every device").request,
+                none.request,
+                "{pdk_name} {mask:?}"
+            );
+        }
+        assert!(!none.request.deck.contains("ledare_mm_"), "{pdk_name}");
+        let sign = deck_words::alterparam_sign(false);
+        let negated = deck_words::alterparam_sign(true);
+        assert!(none.request.deck.contains(".param ledare_sign=1\n"));
+        assert_eq!(
+            none.request.deck.matches(&sign).count(),
+            full.request.deck.matches(&sign).count(),
+            "{pdk_name}"
+        );
+        // The read-back of the stress, in both of its passes, where the PDK
+        // reads it back.
+        assert_eq!(
+            none.request.deck.matches(&negated).count(),
+            full.request.deck.matches(&negated).count(),
+            "{pdk_name}"
+        );
+        assert_eq!(none.read_back, full.read_back);
+        if pdk_name == "gf180mcuD" {
+            assert_eq!(none.request.deck.matches(&negated).count(), seeds.len());
+        }
+        assert_eq!(none.request.outputs, full.request.outputs, "{pdk_name}");
+
+        // One child: its draws, each at each seed the value that the deck
+        // of no mask sets.
+        let (one, one_deck, _) = deck(Some(MismatchMask::only(["DUT/X1"]).unwrap()));
+        let one = one.expect("one child");
+        let one_dealer = one_deck.expect("one child").dealer.expect("a dealer");
+        assert_eq!(one_dealer.draws.len(), full_dealer.draws.len() / 3);
+        for draw in &one_dealer.draws {
+            assert!(draw.units[0].starts_with("DUT/X1/M3#"), "{:?}", draw.units);
+            let twin = full_dealer
+                .draws
+                .iter()
+                .find(|found| found.units == draw.units)
+                .expect("the unmasked draw");
+            for &seed in &seeds {
+                assert_eq!(draw.value(seed).to_bits(), twin.value(seed).to_bits());
+                let line = deck_words::alterparam(&draw.parameter, draw.value(seed));
+                let unmasked = deck_words::alterparam(&twin.parameter, twin.value(seed));
+                assert!(one.request.deck.contains(&format!("{line}\n")), "{line}");
+                assert!(full.request.deck.contains(&format!("{unmasked}\n")));
+                assert_eq!(
+                    line.split_once('=').map(|(_, value)| value),
+                    unmasked.split_once('=').map(|(_, value)| value)
+                );
+            }
+        }
+        assert_ne!(one.request, full.request);
+        assert_ne!(one.request, none.request);
+    }
+}
+
+/// Every caller of the deck compiler is held to the mask's contract: a
+/// mask of a simulation that is no sample of mismatch and `only` of no
+/// device that varies are refused where the deck is written; a path that
+/// names nothing of the caller's fixture is refused where a simulation is
+/// compiled, on the fixture before a meter or a break edits it, so that a
+/// source that a meter adds to the testbench is no path of a mask's.
+#[test]
+fn a_deck_refuses_a_mask_outside_its_contract() {
+    use crate::mask::MismatchMask;
+    let pdk = load_pdk("SKY130A_PDK");
+    let fixture = monte_carlo_block("sky130A");
+    let mut cache = SpiceCache::new();
+    let mut refused = |sim: &SimulatorConfig| {
+        lowered(
+            &fixture,
+            sim,
+            &[Analysis::Op],
+            &[],
+            &[],
+            None,
+            false,
+            Some(&pdk),
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+    };
+    let only = |paths: &[&str]| MismatchMask::only(paths.iter().copied()).expect("a mask");
+    let without = |paths: &[&str]| MismatchMask::without(paths.iter().copied()).expect("a mask");
+    let nominal = SimulatorConfig {
+        mismatch_mask: Some(MismatchMask::none()),
+        ..default_sim()
+    };
+    assert_eq!(
+        refused(&nominal),
+        "a mismatch mask is a Monte Carlo sample's, of mismatch on a PDK, and the simulation is \
+         no such sample"
+    );
+    assert_eq!(
+        refused(&SimulatorConfig {
+            mismatch: false,
+            ..masked_sample(&pdk, Some(MismatchMask::none()))
+        }),
+        refused(&nominal)
+    );
+    assert_eq!(
+        refused(&masked_sample(&pdk, Some(only(&["DUT/R1"])))),
+        "a mismatch mask's only, DUT/R1, selects no device of a cell that varies: a sample in \
+         which no device draws is none"
+    );
+
+    // Compiled: each path is the caller's fixture's.
+    let condition = |mask: MismatchMask| Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 3,
+        mismatch: true,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+        mismatch_mask: Some(mask),
+    };
+    let simulation = |meters: &[&str]| Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: meters.iter().map(|m| (*m).to_string()).collect(),
+        readings: Vec::new(),
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let compiled = |mask: MismatchMask, meters: &[&str]| {
+        compile_simulation(
+            &fixture,
+            &condition(mask),
+            &simulation(meters),
+            &pdk,
+            None,
+            None,
+            &mut SpiceCache::new(),
+        )
+    };
+    assert_eq!(
+        compiled(only(&["DUT/X3/M3"]), &[]).unwrap_err(),
+        "a mismatch mask's path 'DUT/X3/M3' names no instance or device of the testbench: DUT \
+         has none named X3"
+    );
+    // A device that doesn't vary is accepted beside one that does.
+    compiled(only(&["DUT/M1", "DUT/R1", "VDD"]), &[]).expect("one that varies, two that don't");
+    // A meter's source is the compiler's, metered or not.
+    let terminals = ["DUT/M1.d".to_string()];
+    let (_, meters) = crate::meters::metered(&fixture, &terminals).expect("metered");
+    let source = (*meters.sources().first().expect("a meter's source")).to_string();
+    assert!(source.starts_with("meter_"), "{source}");
+    let named = format!(
+        "a mismatch mask's path '{source}' names no instance or device of the testbench: the \
+         testbench has none named {source}"
+    );
+    for meters in [&[][..], &["DUT/M1.d"]] {
+        assert_eq!(
+            compiled(without(&[source.as_str()]), meters).unwrap_err(),
+            named,
+            "{meters:?}"
+        );
+    }
+    compiled(without(&["DUT/M1"]), &["DUT/M1.d"]).expect("a metered sample's mask");
 }

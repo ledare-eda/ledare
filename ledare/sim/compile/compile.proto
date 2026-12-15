@@ -377,6 +377,46 @@ message Condition {
   // Empty, as a spec's calls leave it, for the session of the PDK's size
   // (`Simulation.monte_carlo_session` in pdk.proto) that holds the sample.
   repeated uint32 session_seeds = 12;
+  // For a Monte Carlo sample, which devices draw mismatch
+  // (proposals/mismatch_budget.md, "Proto: `ledare.sim.MismatchMask`"):
+  // unset, every device of a cell that varies, as every check's sample has
+  // it, which changes no request. Refused unless `mismatch` is set and
+  // `sample` is above 0. A device that the mask leaves out keeps everything
+  // of the sample's but its draws: the mismatch models, its `par`, the
+  // copies of the modules placed more than once and the read-back of the
+  // stress; a device that it keeps draws, at each seed, the values that the
+  // sample without a mask deals it.
+  MismatchMask mismatch_mask = 13;
+}
+
+// Which devices of a Monte Carlo sample draw mismatch, by their paths in the
+// testbench. A path names a device or an instance, and an instance every
+// device under it. Every path names an instance or a device of the
+// testbench, after layout of an extracted block's source schematic; and a
+// mask splits no pool of an extracted block's passives or diodes of several
+// devices (`Annotated.pools`), whose cards dealing gives its devices in path
+// order, not by their places.
+message MismatchMask {
+  oneof kind {
+    // Only the devices at or under these paths draw; refused where none of
+    // them is of a cell that varies.
+    PathList only = 1;
+    // Every device draws but those at or under these paths; where that
+    // leaves none, the sample deals none, as `none` does.
+    PathList without = 2;
+    // No device draws, on the mismatch models: a sample whose devices are
+    // at their nominal values, with everything else of a masked sample's.
+    // True where set.
+    bool none = 3;
+  }
+}
+
+// A mask's paths: references from the testbench (circuit_references), each
+// part an instance's name and the leaf a device's or an instance's, `DUT/XC`,
+// `DUT/MFP`, `DUT/XC/MFP`; not a pin's form or a group's. At least one,
+// strictly sorted, none under another.
+message PathList {
+  repeated string paths = 1;
 }
 
 // As `ledare.sim.gradient.Gradient`: the parameter is the size's field.

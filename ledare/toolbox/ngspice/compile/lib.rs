@@ -10,6 +10,7 @@
 
 pub mod adapt;
 pub mod deck;
+pub mod mask;
 pub mod meters;
 pub mod mismatch;
 pub mod netlister;
@@ -30,6 +31,8 @@ mod adapt_tests;
 mod deck_tests;
 #[cfg(test)]
 mod leaves_tests;
+#[cfg(test)]
+mod mask_tests;
 #[cfg(test)]
 mod mismatch_tests;
 #[cfg(test)]

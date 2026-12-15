@@ -1283,6 +1283,16 @@ pub fn emit_metered_deck(
     } else {
         None
     };
+    // A mask is a dealt sample's, whoever compiles it; its paths are held to
+    // the fixture as its caller gave it, before a drive, a break or a meter
+    // edited it (`compile_simulation` and batch.rs, mask.rs's `check`).
+    if sim.mismatch_mask.is_some() && !mismatch_models {
+        return Err(
+            "a mismatch mask is a Monte Carlo sample's, of mismatch on a PDK, and the \
+             simulation is no such sample"
+                .to_string(),
+        );
+    }
     if reading.is_some()
         && dealer.is_none()
         && let Some(pdk) = pdk
@@ -1331,6 +1341,7 @@ pub fn emit_metered_deck(
                 None
             },
             estimated: &sim.estimated,
+            mask: sim.mismatch_mask.as_ref(),
             stress_scales: Some(&fixture.stress_scales),
             stressed: Some(stressed),
             counted: Some(&mut counted),
@@ -1617,6 +1628,11 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// at a terminal, running each analysis twice ([`runs`]), the second run's
 /// plot after the first's among its outputs; each analysis saving `probes`
 /// and then a look's saves, `look_saves` ([`saved`]).
+///
+/// It doesn't hold a mismatch mask in `sim` to `fixture`: a caller holds it
+/// first (`mask::check`), against the fixture before a drive, a break or a
+/// meter edits it, as [`compile_simulation`] and batch.rs do. Nor do
+/// [`lowered_metered`], [`emit_deck`] or [`emit_metered_deck`].
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
@@ -1797,6 +1813,11 @@ pub fn compile_simulation(
         return Err("a simulation needs at least one analysis".to_string());
     }
     let sim_cfg = condition.simulator_config(pdk)?;
+    // A mask's paths name what the caller's fixture has, before a drive, a
+    // break or a meter edits it: a source that one adds is the compiler's.
+    if let Some(mask) = &sim_cfg.mismatch_mask {
+        crate::mask::check(mask, fixture)?;
+    }
     let driven_fixture = driven(fixture, &simulation.drives)?;
     let (driven_fixture, probe) = match &simulation.broken {
         Some(terminal) => {

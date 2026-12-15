@@ -24,6 +24,7 @@ use ledare_literals::quoted;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::gradient::{Gradient, Place};
+use crate::mask::{self, MismatchMask};
 use crate::mismatch::{Estimated, Unit};
 use crate::spice_writer;
 
@@ -60,6 +61,10 @@ pub struct Condition {
     /// whoever plans resolves them (`Condition.session_seeds`); empty for
     /// the session of the PDK's size that holds the sample.
     pub session_seeds: Vec<u32>,
+    /// Which devices of a Monte Carlo sample draw mismatch
+    /// (`Condition.mismatch_mask`); none where every device of a cell that
+    /// varies draws.
+    pub mismatch_mask: Option<MismatchMask>,
 }
 
 /// Simulator parameters derived from a [`Condition`] and PDK descriptor:
@@ -77,6 +82,10 @@ pub struct SimulatorConfig {
     pub mismatch: bool,
     pub estimated: Vec<Estimated>,
     pub mismatch_models: bool,
+    /// Which devices a Monte Carlo sample's netlist deals mismatch to
+    /// (`Condition.mismatch_mask`); none where it deals every device of a
+    /// cell that varies.
+    pub mismatch_mask: Option<MismatchMask>,
 }
 
 impl SimulatorConfig {
@@ -103,8 +112,18 @@ impl Condition {
     /// `supply_scale` in `"1"`, `gradient.threshold` in `"V/m"`,
     /// `gradient.current_factor` in `"1/m"`), validates gradient polarity and
     /// size presence, preserves `swept`, and preserves `Estimate.scale`
-    /// presence (`None` declined vs `Some(0.0)` active zero scale).
+    /// presence (`None` declined vs `Some(0.0)` active zero scale). Refuses
+    /// a mismatch mask of a condition that is no Monte Carlo sample of
+    /// mismatch, and one whose paths are of no form or out of order
+    /// ([`MismatchMask::from_proto`]).
     pub fn from_proto(message: &compile::Condition) -> Result<Self, String> {
+        let mismatch_mask = match message.mismatch_mask.as_option() {
+            Some(_) if !message.mismatch || message.sample == 0 => {
+                return Err(mask::NO_SAMPLE.to_string());
+            }
+            Some(found) => Some(MismatchMask::from_proto(found)?),
+            None => None,
+        };
         let gradient = match message.gradient.as_option() {
             Some(found) => Some(Gradient::from_proto(found)?),
             None => None,
@@ -140,6 +159,7 @@ impl Condition {
             gradient,
             estimated,
             session_seeds: message.session_seeds.clone(),
+            mismatch_mask,
         })
     }
 
@@ -170,7 +190,14 @@ impl Condition {
     /// session is its `session_seeds` where the condition gives them, as
     /// the symmetry calibration's planner gives its own (symmetry_plan.rs's
     /// `session_seeds`), and otherwise the PDK's chunk that holds the sample.
+    /// It refuses a mismatch mask of a condition that is no Monte Carlo
+    /// sample of mismatch, as [`Condition::from_proto`] does.
     pub fn simulator_config(&self, pdk: &Process) -> Result<SimulatorConfig, String> {
+        // A condition that its caller made, not read, is held to the mask's
+        // precondition here.
+        if self.mismatch_mask.is_some() && (!self.mismatch || self.sample == 0) {
+            return Err(mask::NO_SAMPLE.to_string());
+        }
         let simulation = &pdk.simulation;
         let mut params = Vec::new();
         if self.mismatch {
@@ -207,6 +234,7 @@ impl Condition {
                 mismatch: false,
                 estimated: Vec::new(),
                 mismatch_models: false,
+                mismatch_mask: None,
             });
         }
         let session_seeds = if self.session_seeds.is_empty() {
@@ -225,6 +253,7 @@ impl Condition {
             mismatch: self.mismatch,
             estimated: self.estimated.clone(),
             mismatch_models: self.mismatch && self.sample > 0,
+            mismatch_mask: self.mismatch_mask.clone(),
         })
     }
 

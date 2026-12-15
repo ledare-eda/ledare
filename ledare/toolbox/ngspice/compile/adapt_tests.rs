@@ -32,7 +32,7 @@ use crate::process::Process;
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
 /// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
 /// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
-fn load_pdk(env_var: &str) -> Process {
+pub(crate) fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
     let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
     Process::new(
@@ -339,6 +339,7 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
                 scale: Some(1.0),
             }],
             session_seeds: vec![],
+            mismatch_mask: None,
         };
         assert_eq!(nom.monte_carlo_session(&pdk).unwrap(), (0, 0));
         let cfg = nom.simulator_config(&pdk).unwrap();

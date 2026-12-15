@@ -14,6 +14,7 @@ use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
 use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::mask::MismatchMask;
 use crate::mismatch::{Dealer, Estimated, Unit};
 use crate::netlister::{self, CircuitContext, load_cell_devices};
 use crate::process::Process;
@@ -2491,5 +2492,428 @@ fn a_pdks_cells_differ_in_ascii_case_alone() {
     assert_eq!(
         netlister::flattened(&package, &written, &load_cell_devices(&message)).unwrap(),
         ["m.xu1.m0", "m.xu2.m1"]
+    );
+}
+
+/// `package` netlisted as a Monte Carlo sample on `pdk` under `mask`, with
+/// the extracted modules' `units` and the block's `estimated` mismatches: its
+/// text, or why not, and its dealer.
+fn masked(
+    package: &Package,
+    pdk: &Process,
+    mask: Option<&MismatchMask>,
+    units: Option<&HashMap<String, Vec<Unit>>>,
+    estimated: &[Estimated],
+) -> (Result<String, String>, Dealer) {
+    let mut dealer = Dealer::default();
+    let text = netlister::circuit(
+        package,
+        Some(pdk),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            units,
+            estimated,
+            mask,
+            ..Default::default()
+        },
+    );
+    (text, dealer)
+}
+
+/// `text` with each deck parameter of a draw unnumbered, `ledare_mm_#`: a
+/// mask that leaves a device out numbers the draws after it otherwise.
+fn unnumbered(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("ledare_mm_") {
+        out.push_str(&rest[..at]);
+        out.push_str("ledare_mm_#");
+        rest = rest[at + "ledare_mm_".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    out.push_str(rest);
+    out
+}
+
+fn only(paths: &[&str]) -> MismatchMask {
+    MismatchMask::only(paths.iter().copied()).expect("a mask's paths")
+}
+
+fn without(paths: &[&str]) -> MismatchMask {
+    MismatchMask::without(paths.iter().copied()).expect("a mask's paths")
+}
+
+/// Each device that a mask selects draws what the sample without a mask
+/// deals it, unit for unit and so bit for bit at every seed; one that it
+/// leaves out draws nothing, and every module placed more than once keeps
+/// its copy (proposals/mismatch_budget.md, "Netlister, `par`, provenance, and
+/// stress read-back").
+#[test]
+fn a_mask_deals_its_devices_the_draws_of_the_sample_without_one() {
+    let sky = load_pdk("SKY130A_PDK");
+    let mut pkg = buffer_of_two_inverters();
+    if let Some(module::Body::Netlist(inv)) = &mut pkg.modules[0].body
+        && let Some(device::Kind::Mosfet(mn)) = &mut inv.devices[0].kind
+    {
+        mn.fingers = 2;
+    }
+    let (full, full_dealer) = masked(&pkg, &sky, None, None, &[]);
+    let full = full.expect("no mask");
+    assert_eq!(full_dealer.draws.len(), 16);
+    let units_of = |dealer: &Dealer| -> Vec<Vec<String>> {
+        dealer.draws.iter().map(|draw| draw.units.clone()).collect()
+    };
+    let full_units = units_of(&full_dealer);
+    for (mask, devices) in [
+        (only(&["dut/X1"]), vec!["dut/X1/MN", "dut/X1/MP"]),
+        (only(&["dut/X2/MP"]), vec!["dut/X2/MP"]),
+        (
+            without(&["dut/X1/MN"]),
+            vec!["dut/X1/MP", "dut/X2/MN", "dut/X2/MP"],
+        ),
+        (
+            without(&["VDD"]),
+            vec!["dut/X1/MN", "dut/X1/MP", "dut/X2/MN", "dut/X2/MP"],
+        ),
+    ] {
+        let (text, dealer) = masked(&pkg, &sky, Some(&mask), None, &[]);
+        let text = text.unwrap_or_else(|e| panic!("{mask:?}: {e}"));
+        // The draws of the devices that it selects, in the order of the
+        // unmasked sample's, each its units.
+        let expected: Vec<Vec<String>> = full_units
+            .iter()
+            .filter(|units| {
+                devices
+                    .iter()
+                    .any(|device| units[0].starts_with(&format!("{device}#")))
+            })
+            .cloned()
+            .collect();
+        assert_eq!(units_of(&dealer), expected, "{mask:?}");
+        for (draw, units) in dealer.draws.iter().zip(&expected) {
+            let twin = full_dealer
+                .draws
+                .iter()
+                .find(|found| found.units == *units)
+                .expect("the unmasked draw");
+            for seed in [1, 2, 17, 4096] {
+                assert_eq!(
+                    draw.value(seed).to_bits(),
+                    twin.value(seed).to_bits(),
+                    "{mask:?} seed {seed}"
+                );
+            }
+        }
+        // Every copy stays, whether or not it draws.
+        assert!(text.contains(".subckt inverter__dut_X1 a y vdd vss\n"));
+        assert!(text.contains(".subckt inverter__dut_X2 a y vdd vss\n"));
+        assert_eq!(text.matches(" mm_vth0=").count(), devices.len(), "{mask:?}");
+    }
+    // A copy that the mask leaves out is the nominal inverter's lines.
+    let (x2, _) = masked(&pkg, &sky, Some(&only(&["dut/X2"])), None, &[]);
+    let x2 = x2.unwrap();
+    let copy = |text: &str, name: &str| -> String {
+        let start = text.find(&format!(".subckt {name} ")).expect("the copy");
+        let end = start + text[start..].find(".ends").expect("its end");
+        text[start..end].to_string()
+    };
+    assert!(!copy(&x2, "inverter__dut_X1").contains("mm_"));
+    assert_eq!(
+        unnumbered(&copy(&x2, "inverter__dut_X2")),
+        unnumbered(&copy(&full, "inverter__dut_X2"))
+    );
+
+    // Masks that deal alike write one text: none and without every device,
+    // and only of one inverter and without the other.
+    let (none, none_dealer) = masked(&pkg, &sky, Some(&MismatchMask::none()), None, &[]);
+    let none = none.expect("none");
+    assert!(none_dealer.draws.is_empty());
+    assert!(!none.contains("mm_"));
+    assert_eq!(
+        masked(&pkg, &sky, Some(&without(&["dut"])), None, &[]).0,
+        Ok(none.clone())
+    );
+    assert_eq!(
+        masked(&pkg, &sky, Some(&without(&["dut/X1", "dut/X2"])), None, &[]).0,
+        Ok(none)
+    );
+    assert_eq!(
+        masked(&pkg, &sky, Some(&only(&["dut/X2"])), None, &[]).0,
+        masked(&pkg, &sky, Some(&without(&["dut/X1"])), None, &[]).0
+    );
+
+    // `only` of no device of a cell that varies is refused: it would deal
+    // nothing, as none does.
+    assert_eq!(
+        masked(&pkg, &sky, Some(&only(&["VDD", "VIN"])), None, &[]).0,
+        Err(
+            "a mismatch mask's only, VDD, VIN, selects no device of a cell that varies: a sample \
+             in which no device draws is none"
+                .to_string()
+        )
+    );
+}
+
+/// A passive that the mask leaves out keeps its `par` and draws nothing, and
+/// the estimates and added mismatches that the sample rests on are those of
+/// the devices that it selects, declined ones by the paths of their devices.
+#[test]
+fn a_masked_passive_keeps_its_par_and_its_cells_provenance_is_the_selected_devices() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let mut pkg = inverter_package();
+    if let Some(module::Body::Netlist(inv)) = &mut pkg.modules[0].body {
+        inv.devices = vec![
+            Device {
+                name: "C".into(),
+                kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                    a: "y".into(),
+                    b: "vss".into(),
+                    cell: gf.capacitor_classes[0].cell.clone(),
+                    width_nm: 5000,
+                    length_nm: 5000,
+                    multiplier: 4,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Device {
+                name: "R".into(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "y".into(),
+                    b: "vss".into(),
+                    body: "vss".into(),
+                    cell: "ppolyf_u_1k".into(),
+                    width_nm: 1000,
+                    length_nm: 10000,
+                    multiplier: 3,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ];
+    }
+    let estimated = Estimated {
+        name: "estimated_resistor_mismatch".into(),
+        cell: "ppolyf_u_1k".into(),
+        parameter: "r_rsh0".into(),
+        parallel: "par".into(),
+        scale: Some(3.47e-8),
+    };
+    let estimate = BTreeSet::from(["estimated_resistor_mismatch".to_string()]);
+    let added = BTreeSet::from(["cap_mim_2f0fF".to_string()]);
+    let (full, full_dealer) = masked(&pkg, &gf, None, None, std::slice::from_ref(&estimated));
+    let full = full.unwrap();
+    assert!(full.contains(" m=4 mm_c_c0={ledare_sign*ledare_mm_0} par=4\n"));
+    assert!(full.contains(" m=3 mm_r_rsh0={ledare_sign*3.47e-08*ledare_mm_1} par=3\n"));
+    assert_eq!(
+        (&full_dealer.estimates, &full_dealer.added),
+        (&estimate, &added)
+    );
+
+    let (left, dealer) = masked(
+        &pkg,
+        &gf,
+        Some(&without(&["dut/C"])),
+        None,
+        std::slice::from_ref(&estimated),
+    );
+    let left = left.unwrap();
+    assert!(left.contains(" m=4 par=4\n"), "{left}");
+    assert!(left.contains(" m=3 mm_r_rsh0={ledare_sign*3.47e-08*ledare_mm_0} par=3\n"));
+    assert_eq!(dealer.draws[0].units, full_dealer.draws[1].units);
+    assert_eq!(
+        (&dealer.estimates, &dealer.added),
+        (&estimate, &BTreeSet::new())
+    );
+    // The masked text differs from the full only where the capacitor drew.
+    assert_eq!(
+        left,
+        full.replace(" m=4 mm_c_c0={ledare_sign*ledare_mm_0} par=4", " m=4 par=4")
+            .replace("ledare_mm_1}", "ledare_mm_0}")
+    );
+
+    let (none, dealer) = masked(
+        &pkg,
+        &gf,
+        Some(&MismatchMask::none()),
+        None,
+        std::slice::from_ref(&estimated),
+    );
+    let none = none.unwrap();
+    assert!(none.contains(" m=4 par=4\n") && none.contains(" m=3 par=3\n"));
+    assert!(dealer.estimates.is_empty() && dealer.added.is_empty());
+
+    // A declined estimate is the sample's where a device that the mask
+    // selects is of its cell, at its path; the capacitor varies, so that
+    // `only` of the resistor alone would deal nothing.
+    let declined = Estimated {
+        scale: None,
+        ..estimated.clone()
+    };
+    for (mask, noted) in [
+        (None, estimate.clone()),
+        (Some(only(&["dut/C"])), BTreeSet::new()),
+        (Some(only(&["dut/C", "dut/R"])), estimate.clone()),
+        (Some(without(&["dut/R"])), BTreeSet::new()),
+        (Some(without(&["VDD"])), estimate.clone()),
+        (Some(MismatchMask::none()), BTreeSet::new()),
+    ] {
+        let (text, dealer) = masked(
+            &pkg,
+            &gf,
+            mask.as_ref(),
+            None,
+            std::slice::from_ref(&declined),
+        );
+        let text = text.unwrap();
+        assert_eq!(dealer.estimates, noted, "{mask:?}");
+        assert!(
+            text.contains(" m=3\n"),
+            "{mask:?}: a declined estimate deals nothing"
+        );
+    }
+}
+
+/// After layout a mask selects a card by its unit's device's path under its
+/// module's placement: of a module of cards placed twice, it deals one copy
+/// and not the other, keeping both copies, and a unit that it leaves out
+/// keeps every check of its card.
+#[test]
+fn a_mask_selects_an_extracted_modules_units_by_their_devices_paths() {
+    let sky = load_pdk("SKY130A_PDK");
+    let gf = load_pdk("GF180MCUD_PDK");
+    let mut pkg = inverter_package();
+    if let Some(module::Body::Netlist(tb)) = &mut pkg.modules[1].body {
+        let dut = tb.instances[0].clone();
+        tb.instances.push(Instance {
+            name: "twin".into(),
+            ..dut
+        });
+    }
+    set_external_inverter(
+        &mut pkg,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
+            "X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            ".ends inverter\n",
+        ),
+    );
+    let units: HashMap<String, Vec<Unit>> = HashMap::from([(
+        "inverter".into(),
+        vec![
+            Unit {
+                instance: "X0".into(),
+                device: "MN".into(),
+                index: 0,
+                cell: "sky130_fd_pr__nfet_01v8".into(),
+            },
+            Unit {
+                instance: "X1".into(),
+                device: "MP".into(),
+                index: 0,
+                cell: "sky130_fd_pr__pfet_01v8".into(),
+            },
+        ],
+    )]);
+    let (full, full_dealer) = masked(&pkg, &sky, None, Some(&units), &[]);
+    let full = full.unwrap();
+    let (twin, dealer) = masked(&pkg, &sky, Some(&only(&["twin/MP"])), Some(&units), &[]);
+    let twin = twin.unwrap();
+    assert!(twin.contains(".subckt ledare_cards__inverter__dut a y vdd vss\n"));
+    assert!(twin.contains(".subckt ledare_cards__inverter__twin a y vdd vss\n"));
+    assert_eq!(twin.matches("mm_vth0=").count(), 1);
+    assert_eq!(
+        dealer
+            .draws
+            .iter()
+            .map(|d| d.units.clone())
+            .collect::<Vec<_>>(),
+        ["nfactor", "toxe", "voff", "vth0"]
+            .map(|p| vec![format!("twin/MP#0:{p}")])
+            .to_vec()
+    );
+    for draw in &dealer.draws {
+        let found = full_dealer
+            .draws
+            .iter()
+            .find(|f| f.units == draw.units)
+            .expect("the unmasked draw");
+        assert_eq!(draw.value(5).to_bits(), found.value(5).to_bits());
+    }
+    assert_eq!(full.matches("mm_vth0=").count(), 4);
+    // Every check of a card holds of one that the mask leaves out.
+    let mut wrong = units.clone();
+    wrong.get_mut("inverter").unwrap()[0].cell = "sky130_fd_pr__pfet_01v8".into();
+    assert_eq!(
+        masked(&pkg, &sky, Some(&only(&["twin/MP"])), Some(&wrong), &[]).0,
+        Err(
+            "ledare_cards__inverter__dut: X0 is sky130_fd_pr__nfet_01v8, but its unit is of MN, \
+             sky130_fd_pr__pfet_01v8"
+                .to_string()
+        )
+    );
+
+    // A unit of a cell that the PDK doesn't vary is refused whether or not
+    // the mask selects it; one that varies and that it leaves out isn't.
+    set_external_inverter(
+        &mut pkg,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=5e-06\n",
+            "X1 a vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=6e-06\n",
+            ".ends inverter\n",
+        ),
+    );
+    let cap_units = HashMap::from([(
+        "inverter".into(),
+        vec![
+            Unit {
+                instance: "X0".into(),
+                device: "C1".into(),
+                index: 0,
+                cell: "cap_mim_2f0fF".into(),
+            },
+            Unit {
+                instance: "X1".into(),
+                device: "C2".into(),
+                index: 0,
+                cell: "cap_mim_2f0fF".into(),
+            },
+        ],
+    )]);
+    let (left, _) = masked(
+        &pkg,
+        &gf,
+        Some(&without(&["dut/C1", "twin/C1"])),
+        Some(&cap_units),
+        &[],
+    );
+    let left = left.unwrap();
+    assert_eq!(
+        left.matches("c_length=5e-06 par=1\n").count(),
+        2,
+        "a capacitor left out keeps its par: {left}"
+    );
+    assert_eq!(left.matches("c_length=6e-06 mm_c_c0=").count(), 2, "{left}");
+    let mut quiet = gf.clone();
+    quiet
+        .simulation
+        .mismatch_cells
+        .retain(|c| !matches!(c.form, Some(mismatch_cell::Form::Added(_))));
+    assert_eq!(
+        masked(
+            &pkg,
+            &quiet,
+            Some(&only(&["dut/C2"])),
+            Some(&cap_units),
+            &[]
+        )
+        .0,
+        Err(
+            "ledare_cards__inverter__dut: X0, a unit of C1, is of cap_mim_2f0fF, which the PDK \
+             doesn't list as varying"
+                .to_string()
+        )
     );
 }

@@ -456,9 +456,10 @@ its CPUs with its workers.
 
 **Results are reproducible, including mismatch and extraction.** A sample's
 random values depend on the sample and device identity; unchanged devices keep
-their draws across a layout change. Extraction writes the same netlist in every
-run, tools run in UTC, and no golden hash depends on the order of drawing or on
-`PYTHONHASHSEED`.
+their draws across a layout change, and a sample whose condition masks which
+devices draw (`Condition.mismatch_mask`) deals each that draws the same values.
+Extraction writes the same netlist in every run, tools run in UTC, and no golden
+hash depends on the order of drawing or on `PYTHONHASHSEED`.
 [Simulation](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 [extraction](decisions/signoff.md#extraction),
 [tools](decisions/pdks_and_tools.md#tools) and

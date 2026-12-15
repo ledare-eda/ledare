@@ -22,6 +22,7 @@ use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
 use crate::body::{self, Body};
 use crate::gradient::{Gradient, Place};
+use crate::mask::MismatchMask;
 use crate::mismatch::{self, Dealer, Estimated, Unit};
 use crate::process::Process;
 use crate::spice_writer::{self, ModuleLinesContext, Sample, SpiceCache};
@@ -29,9 +30,9 @@ use crate::stress::{Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample deals: the random parameters of each
 /// cell that varies, by cell, those of Ledare's estimates with their
-/// coefficients, and the units of the extracted modules, by module; and the
+/// coefficients, and the units of the extracted modules, by module; the
 /// cells of the estimates that the block declines, which it deals nothing
-/// of.
+/// of; and which devices draw (`mask`), every device where there is no mask.
 pub struct Mismatch<'a> {
     dealer: &'a mut Dealer,
     parameters: HashMap<String, Vec<String>>,
@@ -43,6 +44,7 @@ pub struct Mismatch<'a> {
     origins: HashMap<String, String>,
     extracted: HashMap<String, String>,
     pdk_subcircuits: HashSet<String>,
+    mask: Option<&'a MismatchMask>,
 }
 
 impl<'a> Mismatch<'a> {
@@ -130,7 +132,32 @@ impl<'a> Mismatch<'a> {
             origins: HashMap::new(),
             extracted,
             pdk_subcircuits,
+            mask: None,
         })
+    }
+
+    /// Deals mismatch only to the devices that `mask` selects
+    /// ([`MismatchMask::selects`]), every device where it is none. A device
+    /// that it leaves out keeps every check of its cell and unit, its `par`
+    /// and its module's copies; only its draws and its `mm_<param>` go.
+    pub fn masked(mut self, mask: Option<&'a MismatchMask>) -> Self {
+        self.mask = mask;
+        self
+    }
+
+    /// Whether the device at `device`, its path from the testbench, draws.
+    pub fn selects(&self, device: &str) -> bool {
+        self.mask.is_none_or(|mask| mask.selects(device))
+    }
+
+    /// Whether a device of `cell` deals instance parameters where it draws:
+    /// a cell that varies, or one whose units the netlist counts (`par`).
+    fn deals(&self, cell: &str) -> bool {
+        let cell = cell.to_ascii_lowercase();
+        self.parameters
+            .get(&cell)
+            .is_some_and(|found| !found.is_empty())
+            || self.parallel.get(&cell).is_some_and(|par| !par.is_empty())
     }
 
     /// Whether `name` matches any PDK subcircuit cell name (case-insensitively,
@@ -155,10 +182,15 @@ impl<'a> Mismatch<'a> {
     }
 
     /// Keeps in the dealer each estimate that the block declines whose cell a
-    /// schematic module that the top places has a device of (`note_declined`).
+    /// schematic module that the top places has a device of (`note_declined`);
+    /// under a mask, one that a device that the mask selects is of, by the
+    /// devices' paths ([`Mismatch::note_declined_placed`]).
     pub fn note_declined(&mut self, package: &Package) -> Result<(), String> {
         if self.declined.is_empty() {
             return Ok(());
+        }
+        if self.mask.is_some() {
+            return self.note_declined_placed(package);
         }
         let modules: HashMap<&str, &Module> = package
             .modules
@@ -193,6 +225,55 @@ impl<'a> Mismatch<'a> {
         Ok(())
     }
 
+    /// As [`Mismatch::note_declined`] under a mask: each device of a
+    /// schematic module at each of its paths from the testbench, of which
+    /// the dealer keeps the estimates that the block declines of the devices
+    /// that the mask selects.
+    fn note_declined_placed(&mut self, package: &Package) -> Result<(), String> {
+        let modules: HashMap<&str, &Module> = package
+            .modules
+            .iter()
+            .map(|m| (m.name.as_str(), m))
+            .collect();
+        let top = modules
+            .get(package.top.as_str())
+            .ok_or_else(|| format!("package has no top module {}", quoted(&package.top)))?;
+        self.note_declined_under(top, "", &modules, &mut Vec::new())
+    }
+
+    /// [`Mismatch::note_declined_placed`] of `module` at the path `prefix`
+    /// (`DUT/X1/`), below the modules `above`.
+    fn note_declined_under<'m>(
+        &mut self,
+        module: &'m Module,
+        prefix: &str,
+        modules: &HashMap<&str, &'m Module>,
+        above: &mut Vec<&'m str>,
+    ) -> Result<(), String> {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            return Ok(());
+        };
+        if above.contains(&module.name.as_str()) {
+            return Err(format!("{} places itself", quoted(&module.name)));
+        }
+        for device in &netlist.devices {
+            if let Some((cell, _)) = spice_writer::device_units(device)?
+                && self.selects(&format!("{prefix}{}", device.name))
+            {
+                self.declined_unit(&cell);
+            }
+        }
+        above.push(module.name.as_str());
+        for inst in &netlist.instances {
+            let child = modules
+                .get(inst.module.as_str())
+                .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
+            self.note_declined_under(child, &format!("{prefix}{}/", inst.name), modules, above)?;
+        }
+        above.pop();
+        Ok(())
+    }
+
     /// Whether `cell` is of an estimate that the block declines, which the
     /// dealer then keeps that the circuit has a unit of (`declined_unit`).
     pub fn declined_unit(&mut self, cell: &str) -> bool {
@@ -206,12 +287,16 @@ impl<'a> Mismatch<'a> {
 }
 
 impl Sample for Mismatch<'_> {
+    /// A device that the mask leaves out takes no draw, and writes no
+    /// `mm_<param>`, which the mismatch models take as 0, and still its
+    /// `par`; its cell's estimate and added mismatch aren't the sample's.
     fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String> {
         let cell_lower = cell.to_ascii_lowercase();
         let estimate = self.estimated.get(&cell_lower);
         let scale = estimate.and_then(|e| e.scale);
         let mut dealt = String::new();
-        if let Some(params) = self.parameters.get(&cell_lower) {
+        let selected = self.selects(device);
+        if selected && let Some(params) = self.parameters.get(&cell_lower) {
             for parameter in params {
                 let unit_ids: Vec<String> = indices
                     .iter()
@@ -221,10 +306,10 @@ impl Sample for Mismatch<'_> {
                 dealt.push_str(&format!(" mm_{parameter}={expr}"));
             }
         }
-        if let Some(est) = estimate {
+        if selected && let Some(est) = estimate {
             self.dealer.estimates.insert(est.name.clone());
         }
-        if let Some(orig_cell) = self.added.get(&cell_lower) {
+        if selected && let Some(orig_cell) = self.added.get(&cell_lower) {
             self.dealer.added.insert(orig_cell.clone());
         }
         if let Some(par) = self.parallel.get(&cell_lower)
@@ -293,11 +378,20 @@ impl Sample for Mismatch<'_> {
             }
             let full_device = format!("{prefix}{}", unit.device);
             let params = self.params(&unit.cell, &full_device, &[unit.index])?;
-            if params.is_empty() && !self.declined_unit(&unit.cell) {
-                return Err(format!(
-                    "{module}: {card_name}, a unit of {}, is of {}, which the PDK doesn't list as varying",
-                    unit.device, unit.cell,
-                ));
+            // Whatever the mask selects: a unit of a cell that deals nothing
+            // is of an estimate that the block declines, which the dealer
+            // keeps of a device that the mask selects.
+            if !self.deals(&unit.cell) {
+                let declined = self.declined.contains_key(&unit.cell.to_ascii_lowercase());
+                if !declined {
+                    return Err(format!(
+                        "{module}: {card_name}, a unit of {}, is of {}, which the PDK doesn't list as varying",
+                        unit.device, unit.cell,
+                    ));
+                }
+                if self.selects(&full_device) {
+                    self.declined_unit(&unit.cell);
+                }
             }
             cards[index].extend(params.split_whitespace().map(str::to_string));
         }
@@ -868,6 +962,9 @@ pub struct CircuitContext<'a> {
     pub dealer: Option<&'a mut Dealer>,
     pub units: Option<&'a HashMap<String, Vec<Unit>>>,
     pub estimated: &'a [Estimated],
+    /// Which devices a Monte Carlo sample deals mismatch to, every device
+    /// of a cell that varies where it is none.
+    pub mask: Option<&'a MismatchMask>,
     pub stress_scales: Option<&'a HashMap<String, f64>>,
     pub stressed: Option<&'a mut Vec<Stressed>>,
     pub counted: Option<&'a mut Vec<Mosfets>>,
@@ -914,7 +1011,8 @@ pub fn circuit(
             pdk,
             ctx.units.unwrap_or(&empty_units),
             ctx.estimated,
-        )?;
+        )?
+        .masked(ctx.mask);
         mm.note_declined(&package)?;
         let inst = per_instance(&package, &mm)?;
         package = inst.package;
@@ -1049,6 +1147,20 @@ pub fn circuit(
         &mut top_ctx,
     )?;
     lines.extend(own.iter().cloned());
+
+    // `only` that selects no device of a cell that varies would deal nothing,
+    // as `none` does.
+    if let Some(mm) = &mismatch_state
+        && let Some(mask) = mm.mask
+        && mask.is_only()
+        && mm.dealer.draws.is_empty()
+    {
+        return Err(format!(
+            "a mismatch mask's only, {}, selects no device of a cell that varies: a sample in \
+             which no device draws is none",
+            mask.paths().join(", ")
+        ));
+    }
 
     if let Some(out_devices) = ctx.devices.as_deref_mut() {
         written.insert(

@@ -30,6 +30,13 @@
 //!    whose sum is the current that the supply gives, on both PDKs; and the
 //!    compile action refuses a meter of a device whose drain and source share
 //!    a net, and of a passive.
+//! 5. A mismatch mask after layout (proposals/mismatch_budget.md, step 1): of
+//!    two copies of an extracted inverter with a pool of two capacitors and a
+//!    diode that doesn't vary, `only` of one copy deals it the unmasked
+//!    sample's draws and the other none, `none` and `without` of every device
+//!    are one request, and the stress reads back in both passes on
+//!    `gf180mcuD`; and the compile action refuses a mask that splits the pool,
+//!    names nothing or is of a pin's form, on both PDKs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,11 +46,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use buffa::{EnumValue, Inline, Message, MessageField};
 use circuit_rust_proto::ledare::{
-    Cards, Connection, Device, Instance, Module, Mosfet, Netlist, Package, Polarity, Port,
-    SourceValue, VoltageSource, cards, device, module, port,
+    Cards, Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkDiode,
+    Polarity, Port, SourceValue, VoltageSource, cards, device, module, port,
 };
 use compile_rust_proto::ledare::sim::{
-    Analysis, Annotated, Condition, Fixture, Place, Places, Simulation, Unit, Units, analysis,
+    Analysis, Annotated, Condition, Fixture, MismatchMask, PathList, Place, Places, Pool,
+    Simulation, Unit, Units, analysis, mismatch_mask,
 };
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
@@ -1666,6 +1674,20 @@ fn an_extracted_mosfets_swapped_fingers_are_metered_in_the_right_sign() {
 /// The compile program's refusal of `stage_sims`, its error stream, which
 /// it exits 1 of.
 fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> String {
+    let out = compile_only(pdk, stage_sims, root);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}: {:?}",
+        pdk.name(),
+        out.status
+    );
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// What the compile program does of `stage_sims` on `pdk`, its outputs in
+/// `root`, which it doesn't solve.
+fn compile_only(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> std::process::Output {
     let simulations_path = root.join("simulations_0.binpb");
     fs::write(&simulations_path, stage_sims.encode_to_vec()).expect("write simulations");
     let mut cmd = Command::new(rlocation("NGSPICE_COMPILE_BIN"));
@@ -1702,15 +1724,7 @@ fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> 
             root.join("mismatch_requests_0").display()
         ))
         .arg(format!("--plots={}", root.join("plots_0").display()));
-    let out = cmd.output().expect("spawn ngspice_compile");
-    assert_eq!(
-        out.status.code(),
-        Some(1),
-        "{}: {:?}",
-        pdk.name(),
-        out.status
-    );
-    String::from_utf8_lossy(&out.stderr).into_owned()
+    cmd.output().expect("spawn ngspice_compile")
 }
 
 /// After layout the compile action fails of a meter that it can't
@@ -2215,5 +2229,460 @@ fn a_metered_source_that_was_on_the_ground_reads_its_fingers_meter_nodes() {
             pdk.name()
         );
         let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+/// The PDK's MIM capacitor's cell as a schematic and an extraction name it,
+/// and its size's parameters on a card, 5 by 5 um.
+fn mim(pdk: RealPdk) -> (&'static str, &'static str, Vec<cards::Parameter>) {
+    match pdk {
+        RealPdk::Sky130A => (
+            "sky130_fd_pr__cap_mim_m3_1",
+            "sky130_fd_pr__cap_mim_m3_1",
+            vec![param("w", "5"), param("l", "5")],
+        ),
+        RealPdk::Gf180McuD => (
+            "cap_mim_2f0fF",
+            "cap_mim_2f0_m4m5_noshield",
+            vec![param("c_width", "5u"), param("c_length", "5u")],
+        ),
+    }
+}
+
+/// A diode cell of the PDK's, which draws no mismatch.
+fn diode_cell(pdk: RealPdk) -> &'static str {
+    match pdk {
+        RealPdk::Sky130A => "sky130_fd_pr__diode_pw2nd_05v5",
+        RealPdk::Gf180McuD => "diode_nd2ps_03v3",
+    }
+}
+
+/// [`extracted_inverter`] with two MIM capacitors of one key, `C1` and `C2`
+/// from `y` to `vss`, the extraction's `X2` and `X3`, whose cards it doesn't
+/// tell apart: a pool of two (`Annotated.pools`), each a unit; and a diode
+/// `D1` of its schematic's from `vss` to `y`, of a cell that draws no
+/// mismatch, a pool of one without a card.
+fn pooled_inverter(pdk: RealPdk, name: &str, stress_scale: Option<f64>) -> (Module, Annotated) {
+    let (mut module, mut annotated) = extracted_inverter(pdk, name, stress_scale);
+    let (cell, extracted, size) = mim(pdk);
+    let Some(module::Body::Cards(found)) = &mut module.body else {
+        unreachable!("a module of cards");
+    };
+    for card in ["X2", "X3"] {
+        found.cards.push(cards::Card {
+            name: card.to_string(),
+            element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                cell: extracted.to_string(),
+                nets: vec!["y".to_string(), "vss".to_string()],
+                parameters: size.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let schematic = annotated.schematic.as_option_mut().expect("its schematic");
+    let Some(module::Body::Netlist(netlist)) = &mut schematic.modules[0].body else {
+        unreachable!("a netlist");
+    };
+    for device in ["C1", "C2"] {
+        netlist.devices.push(Device {
+            name: device.to_string(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "y".to_string(),
+                b: "vss".to_string(),
+                device_class: "mim".to_string(),
+                cell: cell.to_string(),
+                width_nm: 5000,
+                length_nm: 5000,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.devices.push(Device {
+        name: "D1".to_string(),
+        kind: Some(device::Kind::PdkDiode(Box::new(PdkDiode {
+            a: "vss".to_string(),
+            c: "y".to_string(),
+            device_class: "diode".to_string(),
+            cell: diode_cell(pdk).to_string(),
+            width_nm: 1000,
+            length_nm: 1000,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let units = annotated.units.as_option_mut().expect("its units");
+    for (card, device) in [("X2", "C1"), ("X3", "C2")] {
+        units.units.push(Unit {
+            instance: card.to_string(),
+            device: device.to_string(),
+            index: 0,
+            cell: cell.to_string(),
+            ..Default::default()
+        });
+    }
+    annotated.pools = vec![
+        Pool {
+            devices: vec!["C1".to_string(), "C2".to_string()],
+            cards: vec!["X2".to_string(), "X3".to_string()],
+            key: format!("{cell} on y vss, 5 by 5 um"),
+            ..Default::default()
+        },
+        Pool {
+            devices: vec!["D1".to_string()],
+            key: format!("{} on vss y, 1 by 1 um", diode_cell(pdk)),
+            ..Default::default()
+        },
+    ];
+    (module, annotated)
+}
+
+/// A testbench of two copies of `block`, `X1` and `X2`, from one input at
+/// mid-rail to `y1` and `y2`.
+fn twin_bench(pdk: RealPdk, block: &str) -> Module {
+    let copy = |name: &str, out: &str| Instance {
+        name: name.to_string(),
+        module: block.to_string(),
+        connections: vec![
+            conn("a", "in"),
+            conn("y", out),
+            conn("vdd", "vdd"),
+            conn("vss", "gnd"),
+        ],
+        ..Default::default()
+    };
+    Module {
+        name: "twin_tb".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["gnd", "in", "vdd", "y1", "y2"].map(String::from).to_vec(),
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                vsource("VIN", "in", "gnd", pdk.vdd() / 2.0),
+            ],
+            instances: vec![copy("X1", "y1"), copy("X2", "y2")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn mask_of(kind: mismatch_mask::Kind) -> MismatchMask {
+    MismatchMask {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+fn mask_only(paths: &[&str]) -> MismatchMask {
+    mask_of(mismatch_mask::Kind::Only(Box::new(PathList {
+        paths: paths.iter().map(|path| (*path).to_string()).collect(),
+        ..Default::default()
+    })))
+}
+
+fn mask_without(paths: &[&str]) -> MismatchMask {
+    mask_of(mismatch_mask::Kind::Without(Box::new(PathList {
+        paths: paths.iter().map(|path| (*path).to_string()).collect(),
+        ..Default::default()
+    })))
+}
+
+/// Seed 1 in a session of its own, under `mask`.
+fn masked_condition(mask: Option<MismatchMask>) -> Condition {
+    Condition {
+        mismatch_mask: mask.map_or_else(MessageField::none, MessageField::some),
+        ..mc_condition(1, vec![1])
+    }
+}
+
+/// An operating point of `fixture` at each of `masks`, a simulation each.
+fn masked_stage(fixture: Fixture, masks: Vec<Option<MismatchMask>>) -> StageSimulations {
+    let op = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    StageSimulations {
+        fixtures: vec![fixture],
+        simulations: masks
+            .into_iter()
+            .enumerate()
+            .map(|(position, mask)| StageSimulation {
+                invocation: format!("mask/{position}/op/0"),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(masked_condition(mask)),
+                simulation: MessageField::some(op.clone()),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A mismatch mask after layout on both PDKs (proposals/mismatch_budget.md,
+/// step 1), of two copies of an extracted inverter whose MOSFETs are
+/// stressed on gf180mcuD, through the simulator's two programs: `only` of
+/// one copy deals that copy alone, the draws that the sample without a mask
+/// deals it, so that its output is the unmasked sample's and the other's
+/// the output of the sample in which no device draws; `none` and `without`
+/// of every device that varies are one request; a group of devices that vary
+/// and of a diode that doesn't, a pool's capacitors whole, is accepted; and
+/// the read-back of the stress holds of the copy that draws and of the one
+/// that doesn't, in both of its passes. A seed a session, as a sample's
+/// session's other seeds are the same deck's.
+#[test]
+fn a_mask_deals_one_extracted_copy_its_unmasked_draws_and_reads_back_both_copies_both_pdks() {
+    for pdk in RealPdk::BOTH {
+        let (inv_mod, inv_ann) = pooled_inverter(pdk, "inv_pooled", Some(1.0));
+        let tb = twin_bench(pdk, &inv_mod.name);
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![inv_mod, tb],
+                ..Default::default()
+            }),
+            annotated: vec![inv_ann],
+            ..Default::default()
+        };
+        let stage_sims = masked_stage(
+            fixture,
+            vec![
+                None,
+                Some(mask_only(&["X1"])),
+                Some(mask_of(mismatch_mask::Kind::None(true))),
+                Some(mask_without(&["X1", "X2"])),
+                Some(mask_only(&["X1/C1", "X1/C2", "X1/D1", "X1/MN"])),
+            ],
+        );
+        let tmp = fresh_temp_dir(&format!("masked_copies_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let deck = |position: u32| -> String {
+            let simulated = stages.simulated(0, position).expect("simulated");
+            assert_eq!(simulated.member.set, "mismatch");
+            solved.requests["mismatch"][&simulated.member.session]
+                .deck
+                .clone()
+        };
+        let label = pdk.name();
+        let x1 = "ledare_cards__inv_pooled__X1";
+        let x2 = "ledare_cards__inv_pooled__X2";
+        // Both copies stay; the unmasked sample deals both, `only` of X1 X1.
+        let full = deck(0);
+        let dealt = subckt_mm_params(&full, x1).len();
+        assert!(dealt > 2 * pdk.mosfet_mismatch_params(), "{label}: {dealt}");
+        assert_eq!(subckt_mm_params(&full, x2).len(), dealt, "{label}");
+        let one = deck(1);
+        assert_eq!(subckt_mm_params(&one, x1).len(), dealt, "{label}");
+        assert!(subckt_mm_params(&one, x2).is_empty(), "{label}");
+        // `none` and `without` of every device: one member of no draw.
+        assert_eq!(
+            stages.simulated(0, 2).expect("none").member.key,
+            stages.simulated(0, 3).expect("without").member.key,
+            "{label}"
+        );
+        let none = deck(2);
+        assert!(!none.contains("ledare_mm_"), "{label}");
+        assert!(
+            none.contains(&format!(".subckt {x1} ")) && none.contains(&format!(".subckt {x2} "))
+        );
+        // A group of devices that vary and a diode that doesn't, its pool's
+        // capacitors whole.
+        let group = deck(4);
+        assert_eq!(
+            subckt_mm_params(&group, x1).len(),
+            dealt - pdk.mosfet_mismatch_params(),
+            "{label}"
+        );
+        assert!(subckt_mm_params(&group, x2).is_empty(), "{label}");
+
+        // What ngspice simulated: X1 of `only` is the unmasked sample's X1,
+        // and X2 the X2 of the sample that deals nothing.
+        let (full_op, one_op, none_op, group_op) = (
+            decode_op(&stages, 0),
+            decode_op(&stages, 1),
+            decode_op(&stages, 2),
+            decode_op(&stages, 4),
+        );
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(
+            near(one_op.voltages["y1"], full_op.voltages["y1"]),
+            "{label}: y1 {} against the unmasked {}",
+            one_op.voltages["y1"],
+            full_op.voltages["y1"]
+        );
+        assert!(
+            near(one_op.voltages["y2"], none_op.voltages["y2"]),
+            "{label}: y2 {} against none's {}",
+            one_op.voltages["y2"],
+            none_op.voltages["y2"]
+        );
+        assert!(
+            near(none_op.voltages["y1"], none_op.voltages["y2"]),
+            "{label}: none's copies {} and {}",
+            none_op.voltages["y1"],
+            none_op.voltages["y2"]
+        );
+        assert!(
+            (one_op.voltages["y1"] - none_op.voltages["y1"]).abs() > 1e-4,
+            "{label}: X1 draws nothing: {} against {}",
+            one_op.voltages["y1"],
+            none_op.voltages["y1"]
+        );
+        assert!(
+            (full_op.voltages["y2"] - none_op.voltages["y2"]).abs() > 1e-4,
+            "{label}: the unmasked X2 draws nothing"
+        );
+        assert!(
+            near(group_op.voltages["y2"], none_op.voltages["y2"]),
+            "{label}"
+        );
+        assert!(
+            (group_op.voltages["y1"] - none_op.voltages["y1"]).abs() > 1e-5,
+            "{label}: the group's MN draws nothing"
+        );
+
+        // The stress read back of both copies, in both passes of each seed.
+        for position in [0, 1, 2, 4] {
+            let simulated = stages.simulated(0, position).expect("simulated");
+            let session = stages.session(simulated.member, false).expect("session");
+            assert_eq!(
+                read_backs(simulated.member, &session).expect("read_backs"),
+                Vec::<String>::new(),
+                "{label}: {position}"
+            );
+            if pdk.has_stress_readback() {
+                let found = session
+                    .record("read_back_1")
+                    .unwrap_or_else(|| panic!("{position}: missing read_back_1"));
+                assert!(found.unread.is_empty(), "{position}");
+                assert!(found.problems.is_empty(), "{position}");
+                assert_eq!(count_of(found, "instances"), 4);
+                assert_eq!(scales_of(found), vec![1.0]);
+            }
+        }
+    }
+}
+
+/// The compile action refuses a mask after layout that splits a pool of an
+/// extracted block, naming the pool's devices and its key, a path of a
+/// pin's form, and one that names nothing; before layout the same block's
+/// capacitors are devices of their own, and a group of a device that varies
+/// and a diode that doesn't is accepted as after layout (proposals/
+/// mismatch_budget.md, "Compiler boundary contract").
+#[test]
+fn the_compile_action_refuses_a_mask_that_splits_a_pool_or_names_nothing_both_pdks() {
+    for pdk in RealPdk::BOTH {
+        let label = pdk.name();
+        let (inv_mod, inv_ann) = pooled_inverter(pdk, "inv_pooled", Some(1.0));
+        let schematic = inv_ann
+            .schematic
+            .as_option()
+            .expect("its schematic")
+            .clone();
+        let tb = twin_bench(pdk, &inv_mod.name);
+        let extracted = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![inv_mod, tb],
+                ..Default::default()
+            }),
+            annotated: vec![inv_ann],
+            ..Default::default()
+        };
+        let (cell, _, _) = mim(pdk);
+        for (mask, words) in [
+            (
+                mask_only(&["X1/C1"]),
+                format!(
+                    "a mismatch mask's only splits X1's pool of C1, C2 ({cell} on y vss, 5 by 5 \
+                     um): it selects X1/C1 and not X1/C2"
+                ),
+            ),
+            (
+                mask_without(&["X2", "X2/C2"]),
+                "a mismatch mask's without lists 'X2' and 'X2/C2', which is under it".to_string(),
+            ),
+            (
+                mask_without(&["X2/C2"]),
+                format!(
+                    "a mismatch mask's without splits X2's pool of C1, C2 ({cell} on y vss, 5 \
+                     by 5 um): it selects X2/C1 and not X2/C2"
+                ),
+            ),
+            (
+                mask_only(&["X1/MX"]),
+                "a mismatch mask's path 'X1/MX' names no instance or device of the testbench: \
+                 X1 has none named MX"
+                    .to_string(),
+            ),
+            (
+                mask_only(&["X1/MN.d"]),
+                "'X1/MN.d' is a pin's form, MN.d, which names a terminal".to_string(),
+            ),
+            (
+                mask_only(&["X1/D1"]),
+                "a mismatch mask's only, X1/D1, selects no device of a cell that varies"
+                    .to_string(),
+            ),
+        ] {
+            let tmp = fresh_temp_dir(&format!("refused_mask_{label}"));
+            let stderr = compile_refused(
+                pdk,
+                &masked_stage(extracted.clone(), vec![Some(mask.clone())]),
+                &tmp,
+            );
+            assert!(stderr.contains(&words), "{label}: {mask:?}: {stderr}");
+        }
+
+        // Before layout: the block's schematic placed twice.
+        let block = schematic.modules[0].clone();
+        let tb = twin_bench(pdk, &block.name);
+        let before = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![block, tb],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("schematic_mask_{label}"));
+        let compiled = compile_only(
+            pdk,
+            &masked_stage(
+                before.clone(),
+                vec![
+                    Some(mask_only(&["X1/D1", "X1/MN"])),
+                    Some(mask_only(&["X1/C1"])),
+                ],
+            ),
+            &tmp,
+        );
+        assert_eq!(
+            compiled.status.code(),
+            Some(0),
+            "{label}: {}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let tmp = fresh_temp_dir(&format!("schematic_typo_{label}"));
+        let stderr = compile_refused(
+            pdk,
+            &masked_stage(before, vec![Some(mask_only(&["X1/D2"]))]),
+            &tmp,
+        );
+        assert!(
+            stderr.contains(
+                "a mismatch mask's path 'X1/D2' names no instance or device of the testbench: \
+                 X1 has none named D2"
+            ),
+            "{label}: {stderr}"
+        );
     }
 }
