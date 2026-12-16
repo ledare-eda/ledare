@@ -56,16 +56,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of `device`'s units; None of a device that is no PDK
-    /// resistor or capacitor.
-    fn of(device: &Device) -> Option<Kind> {
-        match &device.kind {
-            Some(device::Kind::PdkResistor(_)) => Some(Kind::Resistor),
-            Some(device::Kind::PdkCapacitor(_)) => Some(Kind::Capacitor),
-            _ => None,
-        }
-    }
-
     /// Its unit in words.
     fn unit(self) -> &'static str {
         match self {
@@ -141,7 +131,7 @@ impl<'a> Record<'a> {
     pub fn of(passives: &'a [(Rect, String)], devices: &'a [Device]) -> (Record<'a>, Vec<String>) {
         let kinds: HashMap<&str, Option<Kind>> = devices
             .iter()
-            .map(|d| (d.name.as_str(), Kind::of(d)))
+            .map(|d| (d.name.as_str(), passive(d).map(|(kind, _)| kind)))
             .collect();
         let mut entries = HashMap::with_capacity(passives.len());
         let mut problems = Vec::new();
@@ -323,6 +313,28 @@ fn capacitor(c: &PdkCapacitor) -> Passive<'_> {
         cell: &c.cell,
         size: (i128::from(c.width_nm), i128::from(c.length_nm)),
         multiplier: c.multiplier,
+    }
+}
+
+/// `device` as its units are matched to it, with their kind, of a PDK
+/// resistor or capacitor; None of any other device, which draws no unit.
+fn passive(device: &Device) -> Option<(Kind, Passive<'_>)> {
+    match &device.kind {
+        Some(device::Kind::PdkResistor(r)) => Some((Kind::Resistor, resistor(r))),
+        Some(device::Kind::PdkCapacitor(c)) => Some((Kind::Capacitor, capacitor(c))),
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => None,
     }
 }
 
@@ -831,26 +843,14 @@ pub fn units_of_with_modules(
         let mut ordered: Vec<(&str, i32)> = Vec::new();
         let mut ordered_capacitors: Vec<(&str, i32)> = Vec::new();
         for d in devices {
-            match &d.kind {
-                Some(device::Kind::PdkResistor(r)) => {
-                    resistors.insert(&d.name, resistor(r));
+            match passive(d) {
+                Some((Kind::Resistor, r)) => {
+                    resistors.insert(&d.name, r);
                 }
-                Some(device::Kind::PdkCapacitor(c)) => {
-                    capacitors.insert(&d.name, capacitor(c));
+                Some((Kind::Capacitor, c)) => {
+                    capacitors.insert(&d.name, c);
                 }
-                Some(
-                    device::Kind::Mosfet(_)
-                    | device::Kind::PdkDiode(_)
-                    | device::Kind::IdealResistor(_)
-                    | device::Kind::IdealCapacitor(_)
-                    | device::Kind::IdealInductor(_)
-                    | device::Kind::VoltageSource(_)
-                    | device::Kind::CurrentSource(_)
-                    | device::Kind::Vcvs(_)
-                    | device::Kind::Vccs(_)
-                    | device::Kind::Switch(_),
-                )
-                | None => {}
+                None => {}
             }
         }
         for (name, r) in &resistors {

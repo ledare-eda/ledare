@@ -904,7 +904,18 @@ class CapacitorsTest(unittest.TestCase):
                 group = _group(block, cell, self.pdk)
                 self.assertEqual(group.name, "C6+C7_0+C7_2")
                 self.assertEqual(group.unchecked, "")
-                rule = next(r for r in group.rules if r.rule == "compact_placement")
+                rules = {r.rule: r for r in group.rules}
+                # Each member's own plates' centres: C7_0's at x = 5 um,
+                # C7_2's at 17, 29 and 41 um and C6's at 5, 17, 29 and 41
+                # um, 29 and 23 um on average, 24 um apart at most; along y
+                # 5, 13 and 11 um, 8 um apart. Moving C7_0's plate to one of
+                # C7_2's places would move both centroids.
+                centred = rules["common_centroid"]
+                self.assertEqual(
+                    (centred.passed, centred.value, centred.detail),
+                    (False, 24.0, "centroids 24 um apart along x"),
+                )
+                rule = rules["compact_placement"]
                 # Plates 10 um square 12 um apart: 2 um between them in a
                 # row and between the rows.
                 self.assertEqual(
