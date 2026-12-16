@@ -4675,37 +4675,30 @@ sign-off checks at the same time (left for later by the user's decision of
 2026-12-05 in `proposals/done/parallel_passives.md`).
 
 **The symmetry check reads the cells that its extraction was extracted from, and
-joins an extracted passive's point to the drawn unit that holds it by the lookup
-that the block under test's annotation shares.** A joined card `A+B` says which
-devices are parallel, not whose card is whose; the cells' record of each strip
-and top plate does (layout_library.md, "A cell records each strip and each top
-plate that it draws, ..."). A block's symmetry pool's rounds, its readings and
-its report take the cells that its layout action drew (`LedareLayoutInfo.cells`,
-`--cells`), of the layout whose extraction `extraction_result` holds them to; a
-fixture's extraction, of no cells, takes none, and none is found beside a file
-by its name. Each program reads them once with the extraction into the
-comparison's input (allocation.rs's `Evidence`): the passives' sizes, as before;
-every point that the extraction gives of a card's name, in its order, a name
-given twice keeping both (`Extraction.passives`); and the cells' units, walked
-once through their composed placements (model/placed_passives.rs's `Drawn`),
-each with its placement and its place in its cell's record, and each placement
-with whether its cell records any unit, which tells a cell drawn before the
-record, or of no passive row, from a record that lacks a unit. Cells of another
-top cell or PDK, cells that don't read, a unit placed past 64 bits and cells
-without an extraction are refused, a ValueError naming the layout's cells, as
-the matching check refuses its library. A point's unit is the one of the whole
-drawing that holds it, as a rectangle holds its own lower left corner, of a
-device that the caller allows (`Drawn::holding`); a point of no unit, of two
-whatever their devices, or of one of a device that the caller doesn't allow is
-kept apart from a missing point, with the units that it names, so that a reader
-can say why. A grid of the units' median size indexes them, so that a lookup
-reads the units of its own cell and those too wide to index, not every unit. The
-block under test fills `Pool.placed` with it and collapses every failure to
-`""`, as before (netlists_and_simulation.md, "Code that reads an extracted
-netlist reads its typed result, ..."); the symmetry check links neither the
-annotation nor Python. No comparison reads the units yet: the comparison of the
-matched groups takes the input in place of the sizes alone and reports what it
-reported, a group whose members are in parallel unchecked among it.
+binds its pool to them; its comparison still reads the passives' sizes alone.**
+A joined card `A+B` says which devices are parallel, not whose card is whose;
+the cells' record of each strip and top plate does (layout_library.md, "A cell
+records each strip and each top plate that it draws, ..."). A block's symmetry
+pool's rounds, its readings and its report take the cells that its layout action
+drew (`LedareLayoutInfo.cells`, `--cells`), of the layout whose extraction
+`extraction_result` holds them to; a fixture's extraction, of no cells, takes
+none, and none is found beside a file by its name. Each program reads them once
+with the extraction into the comparison's input (allocation.rs's `Evidence`):
+the passives' sizes, as before; every point that the extraction gives of a
+card's name, in its order, a name given twice keeping both
+(`Extraction.passives`); and the cells' units, walked once through their
+composed placements (model/placed_passives.rs's `Drawn`), each with its
+placement and its place in its cell's record, and each placement with whether
+its cell records any unit, which tells a cell drawn before the record, or of no
+passive row, from a record that lacks a unit. Cells of another top cell or PDK,
+cells that don't read, a unit placed past 64 bits and cells without an
+extraction are refused, a ValueError naming the layout's cells, as the matching
+check refuses its library. The comparison of the matched groups takes the input
+in place of the sizes alone and reads its sizes alone, as before: it looks up no
+point and reports what it reported, a group whose members are in parallel
+unchecked among it. The units are those in which the block under test's
+annotation looks a card's point up (`Drawn::holding`; layout_library.md, the
+same entry); the symmetry check links neither the annotation nor Python.
 
 The cells' SHA-256 binds a block's symmetry pool (`PoolIdentity.cells_sha256`)
 and its calibration's plan, as the last of `identity_digest`'s components, so
@@ -4725,13 +4718,11 @@ another unit's corner, which no lookup can tell.
 *Rejected:* the cells' bytes whole in the pool's identity (its digest encodes
 the message again, the library with it); a selector of the units that the
 comparison reads, to keep an unrelated edit of the cells from rerunning the pool
-(a second selector beside the comparison); a lookup of the symmetry check's own
-beside the annotation's, or a scan of every unit for each card (two joins of one
-record, and one of the size of the array squared); the annotation's `""` as the
-symmetry check's input (a reader of sign-off must say whether a point was
-missing, held by no unit, by several or by another pool's); a path of the
-drawing found by rewriting a card's or a flat name (the record names each unit's
-device by its instance path, `X1/R1`, written by the references' crate).
+(a second selector beside the comparison); a walk of the cells of the symmetry
+check's own beside the annotation's (two readers of one record that could
+drift); the annotation's `Pool.placed` as the symmetry check's input (it
+collapses a missing point, one of no unit, of several and of another pool's to
+`""`, where a reader of sign-off must say which).
 
 **The symmetry calibration is planned by the group comparison itself, the
 check's own, which its planner links and asks in one pass, and reduced only from

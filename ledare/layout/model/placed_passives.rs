@@ -16,20 +16,20 @@
 //! "X1/X3/C2", written by the references' crate, as a finger's device is named.
 //!
 //! [`Drawn`] is that walk, each unit with its placement, whether the
-//! placement's cell records any unit, and its place in the record, and an
-//! index of the units by where they stand, which gives each point the unit
-//! that holds it ([`Drawn::holding`]): the join of an extracted passive's
-//! point to its drawn unit that the block under test's annotation
-//! (spec/dut/places/places.rs's `place_cards`) and the symmetry check
-//! (signoff/symmetry/allocation.rs's `Evidence`) share
-//! (decisions/layout_library.md, "A cell records each strip and each top
-//! plate that it draws, ...").
+//! placement's cell records any unit, and its place in the record, with the
+//! lookup of the unit that holds a point ([`Drawn::holding`]) by the index of
+//! rectangles that finger recognition reads (rect_index.rs): the join of an
+//! extracted passive's point to its drawn unit, which the block under test's
+//! annotation reads (spec/dut/places/places.rs's `place_cards`), of the walk
+//! that the symmetry check's input holds (signoff/symmetry/allocation.rs's
+//! `Evidence`; decisions/layout_library.md, "A cell records each strip and
+//! each top plate that it draws, ...").
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use cell_tree::{Overflow, Tree};
 use geometry::Rect;
+use rect_index::{Query, RectIndex};
 
 #[cfg(test)]
 #[path = "placed_passives_tests.rs"]
@@ -81,13 +81,13 @@ pub enum Holding {
 }
 
 /// Every strip and plate that a layout's cells record where it stands in the
-/// top cell, each with its placement, and an index of them by where they
-/// stand.
+/// top cell, each with its placement, and an index of their rectangles
+/// (`rect_index::RectIndex`), which the units, read-only, keep in step with.
 #[derive(Clone, Debug)]
 pub struct Drawn {
-    pub units: Vec<Unit>,
-    pub placements: Vec<Placement>,
-    index: Index,
+    units: Vec<Unit>,
+    placements: Vec<Placement>,
+    index: RectIndex,
 }
 
 impl Drawn {
@@ -131,7 +131,8 @@ impl Drawn {
                 });
             }
         }
-        let index = Index::of(units.iter().map(|unit| unit.placed.rect).collect());
+        // As many queries as any: a reader looks up every card's point.
+        let index = RectIndex::build(units.iter().map(|unit| unit.placed.rect), usize::MAX);
         Ok(Drawn {
             units,
             placements,
@@ -139,24 +140,48 @@ impl Drawn {
         })
     }
 
+    /// The units, in the walk's order, which [`Holding`] names by their
+    /// places.
+    #[must_use]
+    pub fn units(&self) -> &[Unit] {
+        &self.units
+    }
+
+    /// The placements that the walk entered, in its order, which each
+    /// unit names by its place.
+    #[must_use]
+    pub fn placements(&self) -> &[Placement] {
+        &self.placements
+    }
+
     /// The unit that holds each point of `points`, in their order: each
     /// unit whose rectangle holds it as a rectangle holds its own lower left
-    /// corner, `x0 <= x < x1` and `y0 <= y < y1`, among every unit of the
-    /// drawing, and of those the one alone, of a device that `allowed`
-    /// allows ([`Holding`]). A point that two units hold is held by
-    /// neither, of one device or of two, allowed or not.
+    /// corner, `x0 <= x < x1` and `y0 <= y < y1` (`Query::Holds`), among
+    /// every unit of the drawing, and of those the one alone, of a device
+    /// that `allowed` allows ([`Holding`]). A point that two units hold is
+    /// held by neither, of one device or of two, allowed or not.
     pub fn holding(
         &self,
         points: impl IntoIterator<Item = Option<(i64, i64)>>,
         allowed: impl Fn(&str) -> bool,
     ) -> Vec<Holding> {
+        let mut found = Vec::new();
         points
             .into_iter()
             .map(|point| {
                 let Some((x, y)) = point else {
                     return Holding::Missing;
                 };
-                match self.index.holding(x, y).as_slice() {
+                #[cfg_attr(not(test), allow(unused_variables))]
+                let visits = self.index.candidates(
+                    Query::Holds,
+                    |at| self.units[at].placed.rect,
+                    &Rect::new(x, y, x, y),
+                    &mut found,
+                );
+                #[cfg(test)]
+                tests::VISITS.with(|v| v.set(v.get() + visits));
+                match found.as_slice() {
                     [] => Holding::Outside,
                     &[one] if allowed(&self.units[one].placed.device) => Holding::Held(one),
                     &[one] => Holding::Elsewhere(one),
@@ -164,88 +189,5 @@ impl Drawn {
                 }
             })
             .collect()
-    }
-}
-
-/// The units' rectangles, in their order, by the cells of a grid that they
-/// overlap, so that a point's lookup reads the few in its own cell: a cell
-/// the median width and height of the rectangles, each rectangle in every
-/// cell that it overlaps, and a rectangle that overlaps more than `SPREAD`
-/// cells in `wide`, which every lookup reads.
-#[derive(Clone, Debug, Default)]
-struct Index {
-    rects: Vec<Rect>,
-    width: i64,
-    height: i64,
-    cells: HashMap<(i64, i64), Vec<usize>>,
-    wide: Vec<usize>,
-}
-
-/// The most cells of the grid that a rectangle is indexed in; one that
-/// overlaps more is read by every lookup.
-const SPREAD: i128 = 64;
-
-/// The median of `sides`, at least 1.
-fn median(mut sides: Vec<i64>) -> i64 {
-    sides.sort_unstable();
-    sides.get(sides.len() / 2).copied().unwrap_or(1).max(1)
-}
-
-/// How far `a` is from `b`, as far as an i64 holds.
-fn span(a: i64, b: i64) -> i64 {
-    i64::try_from(b.abs_diff(a)).unwrap_or(i64::MAX)
-}
-
-impl Index {
-    fn of(rects: Vec<Rect>) -> Index {
-        let held = || rects.iter().filter(|r| r.x0 < r.x1 && r.y0 < r.y1);
-        let mut index = Index {
-            width: median(held().map(|r| span(r.x0, r.x1)).collect()),
-            height: median(held().map(|r| span(r.y0, r.y1)).collect()),
-            ..Default::default()
-        };
-        for (at, r) in rects.iter().enumerate() {
-            // An empty rectangle holds no point.
-            if r.x0 >= r.x1 || r.y0 >= r.y1 {
-                continue;
-            }
-            let (cx0, cy0) = index.cell(r.x0, r.y0);
-            let (cx1, cy1) = index.cell(r.x1 - 1, r.y1 - 1);
-            let spread =
-                (i128::from(cx1) - i128::from(cx0) + 1) * (i128::from(cy1) - i128::from(cy0) + 1);
-            if spread > SPREAD {
-                index.wide.push(at);
-                continue;
-            }
-            for cx in cx0..=cx1 {
-                for cy in cy0..=cy1 {
-                    index.cells.entry((cx, cy)).or_default().push(at);
-                }
-            }
-        }
-        index.rects = rects;
-        index
-    }
-
-    /// The grid's cell of the point `(x, y)`.
-    fn cell(&self, x: i64, y: i64) -> (i64, i64) {
-        (x.div_euclid(self.width), y.div_euclid(self.height))
-    }
-
-    /// The places of the rectangles that hold `(x, y)`, ascending.
-    fn holding(&self, x: i64, y: i64) -> Vec<usize> {
-        let near = self
-            .cells
-            .get(&self.cell(x, y))
-            .map_or(&[][..], Vec::as_slice);
-        let mut found: Vec<usize> = (near.iter().chain(&self.wide))
-            .copied()
-            .filter(|&at| {
-                let r = &self.rects[at];
-                r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1
-            })
-            .collect();
-        found.sort_unstable();
-        found
     }
 }

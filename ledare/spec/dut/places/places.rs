@@ -1359,7 +1359,7 @@ pub fn place_cards(pools: &mut [Pool], drawn: &Drawn, points: &BTreeMap<String, 
         );
         pool.placed = (found.into_iter())
             .map(|held| match held {
-                Holding::Held(unit) => drawn.units[unit].placed.device.clone(),
+                Holding::Held(unit) => drawn.units()[unit].placed.device.clone(),
                 Holding::Missing
                 | Holding::Outside
                 | Holding::Several(_)

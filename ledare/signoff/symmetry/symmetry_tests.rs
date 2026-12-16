@@ -215,11 +215,11 @@ fn the_evidence_of_cells_walks_their_units_and_records() {
     );
     let found = Evidence::of(Some(&extracted()), Some(&cells), &top_package(), &gf180()).unwrap();
     let drawn = found.drawn().expect("the cells' units");
-    let units: Vec<(&str, i64)> = (drawn.units.iter())
+    let units: Vec<(&str, i64)> = (drawn.units().iter())
         .map(|unit| (unit.placed.device.as_str(), unit.placed.rect.x0))
         .collect();
     assert_eq!(units, vec![("C1", 0), ("X1/C2", 6000), ("X1/C2", 12000)]);
-    let recorded: Vec<(&str, bool)> = (drawn.placements.iter())
+    let recorded: Vec<(&str, bool)> = (drawn.placements().iter())
         .map(|placement| (&*placement.path, placement.recorded))
         .collect();
     assert_eq!(recorded, vec![("", true), ("X1", true), ("X2", false)]);

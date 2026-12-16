@@ -302,18 +302,17 @@ readers read it:
   key's only one, and of a passive's pool of several the cards that their places
   give the device (`Pool.placed`: the device whose strip or top plate of the
   drawn cells, `Geometry.passives`, holds the card's point,
-  `Extraction.passives`; places.rs's `place_cards`, of the lookup that the
-  symmetry check shares, model/placed_passives.rs's `Drawn::holding`), and the
-  placed blocks' pins' points, as the extraction records them
-  (`Annotated.pins`), each of an extracted block that has any, so that the
-  annotations of a block of neither are as they were. The pools refuse nothing
-  that the extraction decides, where `units` refuses a pool of a varying cell
-  whose cards aren't its devices' units: a reading refuses a device of a pool of
-  several of which a card has no device by its place, naming the card, a diode's
-  pool of several, which has no places, or a device whose cards so taken aren't
-  its units, and nothing else fails. Monte Carlo's dealing (`units`) and the
-  matching test read no place (proposals/done/names_and_terminals.md, Decided
-  15).
+  `Extraction.passives`; places.rs's `place_cards`, of the model's lookup,
+  model/placed_passives.rs's `Drawn::holding`), and the placed blocks' pins'
+  points, as the extraction records them (`Annotated.pins`), each of an
+  extracted block that has any, so that the annotations of a block of neither
+  are as they were. The pools refuse nothing that the extraction decides, where
+  `units` refuses a pool of a varying cell whose cards aren't its devices'
+  units: a reading refuses a device of a pool of several of which a card has no
+  device by its place, naming the card, a diode's pool of several, which has no
+  places, or a device whose cards so taken aren't its units, and nothing else
+  fails. Monte Carlo's dealing (`units`) and the matching test read no place
+  (proposals/done/names_and_terminals.md, Decided 15).
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and

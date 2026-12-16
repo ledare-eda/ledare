@@ -160,12 +160,41 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
+# A static index of rectangles, a bounding volume hierarchy (rect_index.rs),
+# which finger recognition reads of a cell's polys, diffusion regions and
+# implants and the drawn passive units' lookup of a layout's strips and
+# plates: one index of rectangles for both, beside `geometry`.
+rust_library(
+    name = "rect_index_rust",
+    srcs = [
+        "rect_index.rs",
+        "rect_index_tests.rs",
+    ],
+    crate_name = "rect_index",
+    crate_root = "rect_index.rs",
+    edition = RUST_EDITION,
+    # Overflow checks, as the layout crates use and Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [":geometry_rust"],
+)
+
+# Small: well under a second (2026-12-16).
+rust_test(
+    name = "rect_index_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":rect_index_rust",
+    edition = RUST_EDITION,
+)
+
 # Each strip and top plate that a layout's cells record (cell.proto's
 # `Geometry.passives`), the top's and its placed blocks' at any depth, where
 # each stands in the top cell, with its device by its path
 # (placed_passives.rs), and the lookup of the one that holds a point, by which
-# the block under test's annotation and the symmetry check give an extracted
-# passive's card its device. A crate of its own beside `cell_tree`, as
+# the block under test's annotation gives an extracted passive's card its
+# device, and which the symmetry check reads and binds. A crate of its own beside `cell_tree`, as
 # `cell_box` is, so editing it rebuilds its readers, not drawing.
 rust_library(
     name = "placed_passives_rust",
@@ -181,6 +210,7 @@ rust_library(
     deps = [
         ":cell_tree_rust",
         ":geometry_rust",
+        ":rect_index_rust",
         "//ledare/circuit:references_rust",
     ],
 )

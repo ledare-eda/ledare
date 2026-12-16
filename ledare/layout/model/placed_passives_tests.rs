@@ -16,6 +16,12 @@ use geometry::Rect;
 
 use super::{Drawn, Holding, Placed, Placement as Walked};
 
+thread_local! {
+    /// How many rectangles or nodes the index has visited of the lookups
+    /// on this thread (`Drawn::holding`).
+    pub(super) static VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn unit(device: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> PassiveUnit {
     PassiveUnit {
         device: device.to_string(),
@@ -65,10 +71,8 @@ fn tree_of(top: &str, cells: Vec<CellMessage>) -> Tree {
 
 /// Where `tree`'s units stand, of their devices, in the walk's order.
 fn passives(tree: &Tree) -> Result<Vec<Placed>, Overflow> {
-    Ok(Drawn::of(tree)?
-        .units
-        .into_iter()
-        .map(|unit| unit.placed)
+    Ok((Drawn::of(tree)?.units().iter())
+        .map(|unit| unit.placed.clone())
         .collect())
 }
 
@@ -205,7 +209,7 @@ fn scanned(drawn: &Drawn, points: &[Option<(i64, i64)>], allowed: &[&str]) -> Ve
             let Some((x, y)) = *point else {
                 return Holding::Missing;
             };
-            let hits: Vec<usize> = (drawn.units.iter().enumerate())
+            let hits: Vec<usize> = (drawn.units().iter().enumerate())
                 .filter(|(_, unit)| {
                     let r = unit.placed.rect;
                     r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1
@@ -214,7 +218,7 @@ fn scanned(drawn: &Drawn, points: &[Option<(i64, i64)>], allowed: &[&str]) -> Ve
                 .collect();
             match hits.as_slice() {
                 [] => Holding::Outside,
-                &[one] if allowed.contains(&drawn.units[one].placed.device.as_str()) => {
+                &[one] if allowed.contains(&drawn.units()[one].placed.device.as_str()) => {
                     Holding::Held(one)
                 }
                 &[one] => Holding::Elsewhere(one),
@@ -330,7 +334,7 @@ fn placed_units_are_held_where_their_placements_put_them() {
         ],
     );
     let drawn = Drawn::of(&tree).unwrap();
-    let devices: Vec<(&str, Rect)> = (drawn.units.iter())
+    let devices: Vec<(&str, Rect)> = (drawn.units().iter())
         .map(|unit| (unit.placed.device.as_str(), unit.placed.rect))
         .collect();
     assert_eq!(
@@ -405,7 +409,7 @@ fn each_placement_says_whether_its_cell_records_its_units() {
         ],
     );
     let drawn = Drawn::of(&tree).unwrap();
-    let placements: Vec<(&str, bool)> = (drawn.placements.iter())
+    let placements: Vec<(&str, bool)> = (drawn.placements().iter())
         .map(|Walked { path, recorded, .. }| (&**path, *recorded))
         .collect();
     assert_eq!(
@@ -418,7 +422,7 @@ fn each_placement_says_whether_its_cell_records_its_units() {
             ("X3/X5", false),
         ]
     );
-    let origins: Vec<(&str, usize, usize)> = (drawn.units.iter())
+    let origins: Vec<(&str, usize, usize)> = (drawn.units().iter())
         .map(|unit| (unit.placed.device.as_str(), unit.placement, unit.record))
         .collect();
     assert_eq!(
@@ -430,7 +434,7 @@ fn each_placement_says_whether_its_cell_records_its_units() {
             ("X3/R2", 3, 1),
         ]
     );
-    assert_eq!(drawn.placements[1].cell, drawn.placements[3].cell);
+    assert_eq!(drawn.placements()[1].cell, drawn.placements()[3].cell);
 }
 
 #[test]
@@ -517,12 +521,12 @@ fn a_large_array_is_looked_up_as_a_scan_finds_it() {
         ],
     );
     let drawn = Drawn::of(&tree).unwrap();
-    assert_eq!(drawn.units.len(), 7201);
-    let mut points: Vec<Option<(i64, i64)>> = (drawn.units.iter())
+    assert_eq!(drawn.units().len(), 7201);
+    let mut points: Vec<Option<(i64, i64)>> = (drawn.units().iter())
         .map(|unit| Some((unit.placed.rect.x0, unit.placed.rect.y0)))
         .collect();
     points.extend((0..600).map(|at| Some((at * 10 + 5, at * 10 + 3))));
-    let allowed: Vec<&str> = (drawn.units.iter())
+    let allowed: Vec<&str> = (drawn.units().iter())
         .step_by(2)
         .map(|unit| unit.placed.device.as_str())
         .collect();
@@ -535,4 +539,47 @@ fn a_large_array_is_looked_up_as_a_scan_finds_it() {
     );
     assert!(found.iter().any(|held| matches!(held, Holding::Several(_))));
     assert!(found.iter().any(|held| matches!(held, Holding::Outside)));
+}
+
+#[test]
+fn a_mixed_array_is_looked_up_in_few_visits() {
+    // GF180MCU's 1 by 5 um poly strips beside 20 by 20 um MIM plates, 8,192
+    // of the one and 4,096 of the other in one cell: each point visits a
+    // few of the index's nodes, never every wide plate, and is held by the
+    // unit that a scan finds.
+    let strips = (0..8192).map(|at| {
+        let (i, j) = (at % 128, at / 128);
+        unit("R1", i * 2000, j * 7000, i * 2000 + 1000, j * 7000 + 5000)
+    });
+    let plates = (0..4096).map(|at| {
+        let (i, j) = (at % 64, at / 64);
+        let (x, y) = (300_000 + i * 22_000, j * 22_000);
+        unit("C1", x, y, x + 20_000, y + 20_000)
+    });
+    let tree = tree_of(
+        "top",
+        vec![drawn("top", strips.chain(plates).collect(), Vec::new())],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let points: Vec<Option<(i64, i64)>> = (drawn.units().iter())
+        .map(|unit| Some((unit.placed.rect.x0, unit.placed.rect.y0)))
+        .chain((0..4096).map(|at| Some((at * 397 % 1_700_000, at * 211 % 1_400_000))))
+        .collect();
+    VISITS.with(|v| v.set(0));
+    let found = drawn.holding(points.iter().copied(), |_| true);
+    let visits = VISITS.with(std::cell::Cell::get);
+    assert!(
+        visits <= points.len() * 64,
+        "{visits} visits of {} points",
+        points.len()
+    );
+    assert!(
+        found[..12288]
+            .iter()
+            .all(|held| matches!(held, Holding::Held(_)))
+    );
+    // Every 61st point, as a scan of every unit finds it.
+    let sample: Vec<Option<(i64, i64)>> = points.iter().copied().step_by(61).collect();
+    let sampled: Vec<Holding> = found.iter().step_by(61).cloned().collect();
+    assert_eq!(sampled, scanned(&drawn, &sample, &["R1", "C1"]));
 }

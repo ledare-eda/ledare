@@ -2241,7 +2241,7 @@ fn scanned_places(
                     let Some(&(x, y)) = points.get(card) else {
                         return String::new();
                     };
-                    let holding: Vec<&placed_passives::Placed> = (drawn.units.iter())
+                    let holding: Vec<&placed_passives::Placed> = (drawn.units().iter())
                         .map(|unit| &unit.placed)
                         .filter(|unit| {
                             let r = unit.rect;

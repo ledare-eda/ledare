@@ -22,6 +22,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
 use geometry::{Rect, Within, within};
+use rect_index::{Query, RectIndex};
 use spacing::Shape;
 
 /// Which way a gate runs across its channel: along y, with its source and
@@ -522,248 +523,19 @@ fn dict_of<'a, T>(pairs: impl IntoIterator<Item = (&'a str, T)>) -> Vec<(&'a str
     found
 }
 
-/// The most rectangles kept in one leaf of a [`RectIndex`].
-const LEAF: usize = 8;
-
-/// Below this many rectangles, or below this many queries, a [`RectIndex`]
-/// scans in place without building a tree.
-const SMALL_SHAPES: usize = 16;
-const SMALL_QUERIES: usize = 8;
-
-enum NodeKind {
-    Leaf { start: usize, end: usize },
-    Branch { left: usize, right: usize },
-}
-
-struct Node {
-    bbox: Rect,
-    kind: NodeKind,
-}
-
-/// Spatial predicate answered by [`RectIndex::candidates`].
-///
-/// - [`Query::Overlap`] matches strict area overlap (`Rect::overlaps`), used
-///   for polys and implants so shapes that only touch a channel's boundary are
-///   pruned at subtree bounds.
-/// - [`Query::Touch`] matches area overlap or a positive-length shared edge
-///   (`Rect::touches`), used for diffusion regions beside a channel so
-///   corner-only touches are pruned at subtree bounds.
-#[derive(Clone, Copy)]
-enum Query {
-    Overlap,
-    Touch,
-}
-
-impl Query {
-    fn matches(self, a: &Rect, b: &Rect) -> bool {
-        match self {
-            Query::Overlap => a.overlaps(b),
-            Query::Touch => a.touches(b),
-        }
-    }
-}
-
-/// A static spatial index over a cell's rectangles (its polys, diffusion
-/// regions or implants): answers [`Query::Overlap`] (`Rect::overlaps`) or
-/// [`Query::Touch`] (`Rect::touches`) queries, returning matching indices in
-/// strictly ascending order (the cell's order).
-///
-/// Built as an iterative, balanced centroid-bounds BVH when both the shapes
-/// and the queries pass their small thresholds; otherwise scans in place
-/// with no heap allocation. Leaves are stored in ascending cell order, and
-/// identical stacked rectangles collapse into one leaf so degenerate copies
-/// don't build empty depth or require re-sorting. Inverted rectangles
-/// (`x0 > x1 || y0 > y1`), which only a caller that doesn't check its
-/// rectangles gives, are kept apart and included in every query; an inverted
-/// query rectangle returns every index in order.
-///
-/// Worst case: when `k` distinct shapes genuinely overlap or touch a query
-/// (for instance `n` concentric or coincident shapes overlapping `n`
-/// channels), the query visits all `k` candidates (`O(k)` when one leaf or
-/// already ordered, `O(k log k)` when candidates from several leaves are
-/// sorted back into cell order). Edge-only polys and implants, and
-/// corner-only diffusion touches, are rejected at subtree bounds where
-/// those bounds miss the query: a stack of identical ones at the root.
-/// Edge-only shapes spread along both of a query's edges can leave mixed
-/// leaves whose bounds overlap it, so that the query visits leaves in
-/// proportion to their number while returning none.
-enum RectIndex {
-    Small(usize),
-    Tree {
-        len: usize,
-        entries: Vec<(Rect, usize)>,
-        nodes: Vec<Node>,
-        inverted: Vec<usize>,
-    },
-}
-
-impl RectIndex {
-    fn build(rects: impl ExactSizeIterator<Item = Rect>, queries: usize) -> RectIndex {
-        let len = rects.len();
-        if len <= SMALL_SHAPES || queries < SMALL_QUERIES {
-            return RectIndex::Small(len);
-        }
-        let mut entries: Vec<(Rect, usize)> = Vec::with_capacity(len);
-        let mut inverted: Vec<usize> = Vec::new();
-        for (idx, r) in rects.enumerate() {
-            if r.x0 > r.x1 || r.y0 > r.y1 {
-                inverted.push(idx);
-            } else {
-                entries.push((r, idx));
-            }
-        }
-        if entries.is_empty() {
-            return RectIndex::Tree {
-                len,
-                entries,
-                nodes: Vec::new(),
-                inverted,
-            };
-        }
-        let mut nodes: Vec<Node> = Vec::with_capacity(2 * (entries.len() / LEAF + 1));
-        nodes.push(Node {
-            bbox: Rect::new(0, 0, 0, 0),
-            kind: NodeKind::Leaf { start: 0, end: 0 },
-        });
-        let mut work: Vec<(usize, usize, usize)> = vec![(0, 0, entries.len())];
-        while let Some((node_idx, start, end)) = work.pop() {
-            let mut bbox = entries[start].0;
-            let mut min_cx = i128::from(bbox.x0) + i128::from(bbox.x1);
-            let mut max_cx = min_cx;
-            let mut min_cy = i128::from(bbox.y0) + i128::from(bbox.y1);
-            let mut max_cy = min_cy;
-            let mut all_same = true;
-            for &(r, _) in &entries[start + 1..end] {
-                if r != bbox {
-                    all_same = false;
-                }
-                bbox = bbox.union(&r);
-                let cx = i128::from(r.x0) + i128::from(r.x1);
-                let cy = i128::from(r.y0) + i128::from(r.y1);
-                min_cx = min_cx.min(cx);
-                max_cx = max_cx.max(cx);
-                min_cy = min_cy.min(cy);
-                max_cy = max_cy.max(cy);
-            }
-            if end - start <= LEAF || all_same {
-                entries[start..end].sort_unstable_by_key(|&(_, idx)| idx);
-                nodes[node_idx] = Node {
-                    bbox,
-                    kind: NodeKind::Leaf { start, end },
-                };
-                continue;
-            }
-            let mid = start + (end - start) / 2;
-            let split_x = (max_cx - min_cx) >= (max_cy - min_cy);
-            entries[start..end].select_nth_unstable_by_key(mid - start, |&(r, _)| {
-                if split_x {
-                    i128::from(r.x0) + i128::from(r.x1)
-                } else {
-                    i128::from(r.y0) + i128::from(r.y1)
-                }
-            });
-            let left = nodes.len();
-            nodes.push(Node {
-                bbox: Rect::new(0, 0, 0, 0),
-                kind: NodeKind::Leaf { start: 0, end: 0 },
-            });
-            let right = nodes.len();
-            nodes.push(Node {
-                bbox: Rect::new(0, 0, 0, 0),
-                kind: NodeKind::Leaf { start: 0, end: 0 },
-            });
-            nodes[node_idx] = Node {
-                bbox,
-                kind: NodeKind::Branch { left, right },
-            };
-            work.push((right, mid, end));
-            work.push((left, start, mid));
-        }
-        RectIndex::Tree {
-            len,
-            entries,
-            nodes,
-            inverted,
-        }
-    }
-
-    /// Writes into `out` every index whose rectangle satisfies `kind` against
-    /// `query`, in strictly ascending order (the cell's order), clearing `out`
-    /// first.
-    fn candidates(
-        &self,
-        kind: Query,
-        rect_at: impl Fn(usize) -> Rect,
-        query: &Rect,
-        out: &mut Vec<usize>,
-    ) {
-        out.clear();
-        match self {
-            RectIndex::Small(len) => {
-                let inverted_query = query.x0 > query.x1 || query.y0 > query.y1;
-                for idx in 0..*len {
-                    #[cfg(test)]
-                    tests::INDEX_VISITS.with(|v| v.set(v.get() + 1));
-                    if inverted_query {
-                        out.push(idx);
-                    } else {
-                        let r = rect_at(idx);
-                        if r.x0 > r.x1 || r.y0 > r.y1 || kind.matches(&r, query) {
-                            out.push(idx);
-                        }
-                    }
-                }
-            }
-            RectIndex::Tree {
-                len,
-                entries,
-                nodes,
-                inverted,
-            } => {
-                if query.x0 > query.x1 || query.y0 > query.y1 {
-                    out.extend(0..*len);
-                    return;
-                }
-                if !nodes.is_empty() && kind.matches(&nodes[0].bbox, query) {
-                    // Depth is at most ceil(log2(len / LEAF)) <= 55 for any
-                    // addressable slice of `(Rect, usize)`, so 64 slots
-                    // suffice without heap allocation.
-                    let mut stack = [0usize; 64];
-                    let mut top = 1usize;
-                    stack[0] = 0;
-                    while top > 0 {
-                        top -= 1;
-                        let node = &nodes[stack[top]];
-                        #[cfg(test)]
-                        tests::INDEX_VISITS.with(|v| v.set(v.get() + 1));
-                        match node.kind {
-                            NodeKind::Leaf { start, end } => {
-                                for &(r, idx) in &entries[start..end] {
-                                    if kind.matches(&r, query) {
-                                        out.push(idx);
-                                    }
-                                }
-                            }
-                            NodeKind::Branch { left, right } => {
-                                if kind.matches(&nodes[right].bbox, query) {
-                                    stack[top] = right;
-                                    top += 1;
-                                }
-                                if kind.matches(&nodes[left].bbox, query) {
-                                    stack[top] = left;
-                                    top += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-                out.extend_from_slice(inverted);
-                if out.windows(2).any(|w| w[0] > w[1]) {
-                    out.sort_unstable();
-                }
-            }
-        }
-    }
+/// `index`'s candidates of `query` (`RectIndex::candidates`), its visits
+/// counted in a test.
+fn candidates(
+    index: &RectIndex,
+    kind: Query,
+    rect_at: impl Fn(usize) -> Rect,
+    query: &Rect,
+    out: &mut Vec<usize>,
+) {
+    #[cfg_attr(not(test), allow(unused_variables))]
+    let visits = index.candidates(kind, rect_at, query, out);
+    #[cfg(test)]
+    tests::INDEX_VISITS.with(|v| v.set(v.get() + visits));
 }
 
 /// Unordered pair of source and drain nets, canonically ordered so that
@@ -849,7 +621,7 @@ impl ImplantIndex {
 
     fn polarity(&self, channel: &Rect, buf: &mut Vec<usize>) -> Option<Polarity> {
         let lies = |rects: &[Rect], index: &RectIndex, buf: &mut Vec<usize>| {
-            index.candidates(Query::Overlap, |i| rects[i], channel, buf);
+            candidates(index, Query::Overlap, |i| rects[i], channel, buf);
             let near: Vec<Rect> = buf.iter().map(|&i| rects[i]).collect();
             within(channel, &near)
         };
@@ -916,7 +688,8 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
         &mut self,
         channel: &Rect,
     ) -> Result<(&'m str, Direction, Option<Side>, usize, usize), String> {
-        self.poly_index.candidates(
+        candidates(
+            &self.poly_index,
             Query::Overlap,
             |i| self.polys[i].rect,
             channel,
@@ -962,7 +735,8 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
                 " ({gate}): the poly over it doesn't cross it one way"
             ));
         }
-        self.region_index.candidates(
+        candidates(
+            &self.region_index,
             Query::Touch,
             |i| self.regions[i].rect,
             channel,

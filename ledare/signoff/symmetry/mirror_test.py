@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 from unittest import mock
 
 from google.protobuf import text_format
@@ -1794,9 +1794,21 @@ class PassiveGroupsTest(unittest.TestCase):
         cells = _array_cells(block, self.pdk)
         alone: list[bytes] = []
         drawn: list[bytes] = []
-        self.assertEqual(report(cells, drawn), report(None, alone))
+        run = symmetry_program._run
+        given: list[bytes | Path | None] = []
+
+        def recorded(*args: Any, **kwargs: Any) -> object:
+            given.append(kwargs.get("cells", args[5] if len(args) > 5 else None))
+            return run(*args, **kwargs)
+
+        with mock.patch.object(symmetry_program, "_run", side_effect=recorded):
+            found = report(cells, drawn)
+        self.assertEqual(found, report(None, alone))
         self.assertEqual(drawn, alone)
         self.assertTrue(alone)
+        # Each run of the program, the first and every one after an answer,
+        # is given the cells.
+        self.assertEqual(given, [cells] * (len(drawn) + 1))
 
         def spread(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
             return _spread(0.01, 50e-15)
@@ -1818,6 +1830,15 @@ class PassiveGroupsTest(unittest.TestCase):
             "^the layout's cells: Error parsing message with type 'ledare.Library'$",
         ):
             report(b"\xff\xff", [])
+        # The groups' lines are of the cells too, refused there alone.
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "^group_lines.rs: ValueError: the layout's cells: Error parsing "
+            "message with type 'ledare.Library'$",
+        ):
+            group_comparisons.comparison_alone(
+                self.pdk, extraction, block.package, b"\xff\xff"
+            )
 
     def test_the_report_and_its_summary(self) -> None:
         """The report keeps the units' spread and what it rests on, and its
