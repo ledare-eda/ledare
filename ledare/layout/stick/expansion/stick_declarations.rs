@@ -68,12 +68,16 @@
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --output=<declarations.binpb> --statements=<statements.binpb>
 //!     [--subcell-depth=<levels>] [--subcells=<directory> --source=<directory>]
+//!     [--allow-unpinned-ports]
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
 //! `stick_check` reads them. `--subcell-depth` is the block's
 //! `subcell_depth`, the levels of subcells that its build draws, 1 where it
-//! is left out, where no subcell calls another.
+//! is left out, where no subcell calls another. `--allow-unpinned-ports`,
+//! which no build line gives, skips the block-level check that every
+//! schematic port is pinned, for test harnesses that place rows alone
+//! (`draw --placed`) or expand partial-layout fixtures.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -102,11 +106,17 @@ struct Args {
     statements: String,
     subcells: Option<PathBuf>,
     source: Option<PathBuf>,
+    allow_unpinned_ports: bool,
 }
 
 fn args() -> Result<Args, String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut allow_unpinned_ports = false;
     for arg in std::env::args().skip(1) {
+        if arg == "--allow-unpinned-ports" {
+            allow_unpinned_ports = true;
+            continue;
+        }
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
@@ -153,6 +163,7 @@ fn args() -> Result<Args, String> {
         statements: take("--statements")?,
         subcells,
         source,
+        allow_unpinned_ports,
     })
 }
 
@@ -244,8 +255,11 @@ fn run() -> Result<bool, String> {
         .map_err(|e| format!("{parameters}: {e}"))?;
     let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
         .map_err(|e| format!("{descriptor}: {e}"))?;
-    let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
+    let mut facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
         .map_err(|e| format!("{circuit}: {e}"))?;
+    if args.allow_unpinned_ports {
+        facts = facts.without_port_pin_check();
+    }
     let label = format!("{variant} on {pdk}");
     let given = Given {
         schema: &schema,

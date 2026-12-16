@@ -130,6 +130,7 @@ pub fn run_stick_declarations(
         variant_flag.to_string(),
         format!("--output={}", decl_out.display()),
         format!("--statements={}", stmt_out.display()),
+        "--allow-unpinned-ports".to_string(),
     ]);
     if let Some(sub) = subcells_dir {
         cmd.arg(format!("--subcells={}", sub.display()));
@@ -173,6 +174,7 @@ pub fn run_stick_expand(
             variant_flag.to_string(),
             format!("--rows={}", rows_path.display()),
             format!("--output={}", expanded_out.display()),
+            "--allow-unpinned-ports".to_string(),
         ])
         .output()
         .expect("stick_expand runs");

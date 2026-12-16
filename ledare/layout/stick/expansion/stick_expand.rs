@@ -27,7 +27,12 @@
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
 //!     --rows=<rows.binpb> --output=<expanded.binpb>
 //!     [--part=<part.binpb> [--callee=<part.binpb> ...] | --subcells=<directory>]
+//!     [--allow-unpinned-ports]
 //! ```
+//!
+//! `--allow-unpinned-ports`, which no build line gives and which is refused
+//! with `--part`, skips the block-level check that every schematic port is
+//! pinned, for test harnesses that expand partial-layout fixtures.
 //!
 //! The variant's files are what its block's targets write, as
 //! `stick_check` and `stick_declarations` read them. With `--text=<path>`,
@@ -111,6 +116,8 @@ struct Args {
     /// The parts of the subcells that the subcell of `part` calls, a
     /// `--callee` each.
     callees: Vec<PathBuf>,
+    /// Skip the block-level check that every schematic port is pinned.
+    allow_unpinned_ports: bool,
 }
 
 fn utf8_data(flag: &str, value: &OsStr) -> Result<String, String> {
@@ -163,7 +170,12 @@ fn args() -> Result<Args, String> {
     let mut pdks_text: Option<String> = None;
     let mut variant: Option<VariantArgs> = None;
     let mut free = stick_expansion::Free::Nothing;
+    let mut allow_unpinned_ports = false;
     for arg in std::env::args_os().skip(1) {
+        if arg.as_bytes() == b"--allow-unpinned-ports" {
+            allow_unpinned_ports = true;
+            continue;
+        }
         let bytes = arg.as_bytes();
         let Some(equals) = bytes.iter().position(|&b| b == b'=') else {
             return Err(format!("{}: not --flag=value", arg.to_string_lossy()));
@@ -199,6 +211,12 @@ fn args() -> Result<Args, String> {
                 .to_string(),
         );
     }
+    if allow_unpinned_ports && part.is_some() {
+        return Err(
+            "--allow-unpinned-ports and --part: a subcell's cut ports are always checked"
+                .to_string(),
+        );
+    }
     let variant = variant.ok_or_else(|| "--variant is required".to_string())?;
     let text = flags.remove("--text").map(PathBuf::from);
     let mut take_os = |flag: &str| {
@@ -228,6 +246,7 @@ fn args() -> Result<Args, String> {
         variant,
         rows,
         output,
+        allow_unpinned_ports,
     };
     if let Some(flag) = flags.keys().next() {
         return Err(format!("{flag}: no flag that it takes"));
@@ -319,8 +338,11 @@ fn run() -> Result<bool, String> {
         .map_err(|e| format!("{}: {e}", parameters.display()))?;
     let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
         .map_err(|e| format!("{}: {e}", descriptor.display()))?;
-    let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
+    let mut facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
         .map_err(|e| format!("{}: {e}", circuit.display()))?;
+    if args.allow_unpinned_ports {
+        facts = facts.without_port_pin_check();
+    }
     let rows = build_decode::decode::<Rows>(&read_file(&args.rows)?)
         .map_err(|e| format!("{}: {e}", args.rows.display()))?;
     let label = format!("{variant} on {pdk}");

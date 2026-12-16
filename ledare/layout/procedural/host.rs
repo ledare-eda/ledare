@@ -47,6 +47,7 @@ pub struct Inputs {
     part: Option<Part>,
     subcells: Vec<Subcell>,
     depth: usize,
+    check_ports_pinned: bool,
 }
 
 impl Inputs {
@@ -82,6 +83,7 @@ impl Inputs {
             part: None,
             subcells: Vec::new(),
             depth: 1,
+            check_ports_pinned: true,
         })
     }
 
@@ -123,6 +125,16 @@ impl Inputs {
     /// them to: 1 where it is left out, where no subcell places another.
     pub fn with_depth(self, depth: usize) -> Inputs {
         Inputs { depth, ..self }
+    }
+
+    /// These inputs without the block-level check that every port of the
+    /// module is exported: for partial-layout unit fixtures checked against
+    /// a shared circuit.
+    pub fn without_port_pin_check(self) -> Inputs {
+        Inputs {
+            check_ports_pinned: false,
+            ..self
+        }
     }
 
     /// The path that the script's places and errors give.
@@ -195,6 +207,11 @@ impl Inputs {
     /// The block's `subcell_depth`.
     pub(crate) fn depth(&self) -> usize {
         self.depth
+    }
+
+    /// Whether the block's own layout must export every port of its module.
+    pub(crate) fn check_ports_pinned(&self) -> bool {
+        self.check_ports_pinned
     }
 
     /// What a run calls: the block's own layout's program, `layout()`
@@ -482,6 +499,9 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     // front end holds the call tree's after each diagram's own checks.
     if let Some(planned) = &planned {
         failures.extend(crate::plan::check_ran(planned, &recorder));
+    }
+    if failures.is_empty() {
+        failures.extend(checks::ports_pinned(inputs, &recorder));
     }
     if !failures.is_empty() {
         return Err(failures);

@@ -106,7 +106,14 @@ def _place_and_finish(
         variant = diagram.variant_files(block, pdk, parameters, work, block.name)
         declared_path = work / "declarations.binpb"
         statements_path = work / "statements.binpb"
-        diagram.declarations(programs, stick, variant, declared_path, statements_path)
+        diagram.declarations(
+            programs,
+            stick,
+            variant,
+            declared_path,
+            statements_path,
+            allow_unpinned_ports=True,
+        )
         parameters_text = diagram_drawer.parameters_text(
             variant, parameters, work / "parameters.txtpb"
         )
@@ -137,7 +144,14 @@ def _place_and_finish(
             )
         rows = placed_pb2.Rows.FromString(rows_path.read_bytes())
         expanded_path = work / "expanded.binpb"
-        diagram.expand(programs, stick, variant, rows_path, expanded_path)
+        diagram.expand(
+            programs,
+            stick,
+            variant,
+            rows_path,
+            expanded_path,
+            allow_unpinned_ports=True,
+        )
         drawn_dir = work / "drawn"
         drawn_dir.mkdir()
         variant_words = diagram_drawer.drawing_variant(

@@ -13,4 +13,7 @@ layout(
             ],
         ),
     ],
+    statements = [
+        pass_through(children),
+    ],
 )

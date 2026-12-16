@@ -398,6 +398,13 @@ pub struct Facts {
     /// multiplier and to one turn where it isn't square (the crate `cuts`'
     /// `Tree::capacitors`).
     pub capacitors: BTreeMap<String, cuts::Capacitor>,
+    /// Whether the block's own layout must pin or pass through every port of
+    /// `ports`: true for every block's build and check (`Facts::new`,
+    /// `Facts::decode`), and false only for partial-layout unit fixtures
+    /// checked against a shared circuit ([`Facts::without_port_pin_check`]).
+    /// Ignored for a subcell (`cut`), whose cut ports are checked by the
+    /// call tree (`parts::check_tree`).
+    pub check_ports_pinned: bool,
 }
 
 /// One unit of a MOSFET or a PDK capacitor: its cell, and a finger's width
@@ -595,6 +602,7 @@ impl Facts {
             units,
             unit_sizes,
             capacitors,
+            check_ports_pinned: true,
         })
     }
 
@@ -625,6 +633,16 @@ impl Facts {
         Facts {
             ports,
             cut: true,
+            ..self.clone()
+        }
+    }
+
+    /// These facts without the block-level check that every port of `ports`
+    /// has a pin: for partial-layout unit fixtures checked against a shared
+    /// circuit.
+    pub fn without_port_pin_check(&self) -> Facts {
+        Facts {
+            check_ports_pinned: false,
             ..self.clone()
         }
     }

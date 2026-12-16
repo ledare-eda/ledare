@@ -480,6 +480,7 @@ fn records_populate_nested_rings_on_gf180mcud() {
             format!("--output={}", declarations.display()),
             format!("--statements={}", statements.display()),
             "--subcell-depth=1".to_string(),
+            "--allow-unpinned-ports".to_string(),
         ],
         "stick_declarations",
     );

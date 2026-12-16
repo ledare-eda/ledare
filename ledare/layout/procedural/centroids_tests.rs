@@ -30,8 +30,9 @@ fn centred() -> circuit_rust_proto::ledare::Package {
 
 /// The errors of `text`, on the circuit [`centred`].
 fn refusals(text: &str) -> Vec<String> {
-    let inputs =
-        Inputs::new(NAME, text.to_string(), parameters(), centred(), pdk()).expect("inputs");
+    let inputs = Inputs::new(NAME, text.to_string(), parameters(), centred(), pdk())
+        .expect("inputs")
+        .without_port_pin_check();
     match run(&inputs) {
         Ok(_) => Vec::new(),
         Err(errors) => errors.iter().map(|e| e.render(NAME, text)).collect(),

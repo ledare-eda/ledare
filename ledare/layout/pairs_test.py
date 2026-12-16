@@ -107,6 +107,7 @@ def _placed(block: Block, pdk: pdk_lib.Pdk, picture: str) -> None:
             descriptors=descriptors,
             text=placed_rows_testing.picture(picture, sd="up"),
             name="pairs.stk",
+            allow_unpinned_ports=True,
         )
 
 

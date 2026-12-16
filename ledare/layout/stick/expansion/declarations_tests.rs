@@ -158,6 +158,7 @@ fn facts() -> Facts {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     }
 }
 
@@ -982,6 +983,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
 
     let diagram = |statement: &str| {

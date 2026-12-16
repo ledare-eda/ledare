@@ -1553,14 +1553,15 @@ checks its arguments as the IR's own checks would; the rows' own problems stand
 at their row's word; after the run, the host checks that the rows were placed,
 that `place_rows` took every row and every frame, that something meets every
 terminal, that no order or statement of a choice names a cell's pin that nothing
-meets, and the statements' images, and of a subcell's run its exports and its
-statements against its cut ([Subcells](#subcells)). A conflict of the lowering's
-names each of the script's things with its place, each of the placed rows'
-objects, a row's bound, its rail, its metal or a pin's support, and each row's
-offset, `$row.<row>`, at the call of its row's word, and each frame's,
-`$frame.<frame>`, at its `frame`'s, as the `Expanded`'s provenance traces every
-object of the placed rows with its row, as Stick's expansion traces a diagram's,
-and shows each place's line with its callers:
+meets, that the block's own layout exports every port of its module, and the
+statements' images, and of a subcell's run its exports and its statements
+against its cut ([Subcells](#subcells)). A conflict of the lowering's names each
+of the script's things with its place, each of the placed rows' objects, a row's
+bound, its rail, its metal or a pin's support, and each row's offset,
+`$row.<row>`, at the call of its row's word, and each frame's, `$frame.<frame>`,
+at its `frame`'s, as the `Expanded`'s provenance traces every object of the
+placed rows with its row, as Stick's expansion traces a diagram's, and shows
+each place's line with its callers:
 
 ```text
 contradictory geometry constraints: these 2 can't all hold, ...:

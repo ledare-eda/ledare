@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""pinning_test's stage without y's export, so no pin of y is drawn by the
-lowering and the test draws y's pin onto the lowered cell by hand."""
+"""pinning_test's stage: the test strips y's exported pin from the lowered cell
+and draws y's pin onto it by hand so `finish` checks a hand-drawn pin."""
 
 def layout():
-    """Place vdd/MP/MN/vss rows and draw the stage without exporting y."""
+    """Place vdd/MP/MN/vss rows and draw the stage."""
     place_rows([
         rail("vdd", "vdd"),
         row("pmos", "MP", sd = "up"),
@@ -71,3 +71,4 @@ def layout():
     export("vdd", wv_t, run = True)
     export("vss", ww_t, run = True)
     export("a", wa_b)
+    export("y", wy_t)

@@ -1495,7 +1495,9 @@ fn facts_of(package: &Package, images: &NetImages, pdk: &Pdk) -> Facts {
         // case here draws one.
         diode_bodies: Default::default(),
     };
-    Facts::new(package, images, layers).expect("the facts")
+    Facts::new(package, images, layers)
+        .expect("the facts")
+        .without_port_pin_check()
 }
 
 /// Holds `case`, a script's path and a diagram's, `<script>:<diagram>`, of
@@ -1706,7 +1708,8 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
         pdk.clone(),
     )
     .expect("the host's inputs")
-    .with_cells(children.clone());
+    .with_cells(children.clone())
+    .without_port_pin_check();
     let found = run(&inputs);
     let document =
         stick_frontend::read(&diagram, &schema).unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));

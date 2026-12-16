@@ -68,7 +68,9 @@ fn expanded_on_rows(
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
     let circuit = runfile("FIXTURE_CIRCUIT");
-    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
     let document = read(text, &schema).map_err(messages)?;
@@ -2215,7 +2217,9 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_fill_exclusions() {
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
     let circuit = runfile("FIXTURE_CIRCUIT");
-    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
     let document = read(text, &schema).unwrap();
@@ -2287,7 +2291,9 @@ fn an_unexpected_row_kind_in_exclude_fill_fails_expansion() {
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
     let circuit = runfile("FIXTURE_CIRCUIT");
-    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
     let document = read(text, &schema).unwrap();
@@ -2341,7 +2347,9 @@ fn expanded_placed_then(
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
     let circuit = runfile("FIXTURE_CIRCUIT");
-    let mut decoded = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let mut decoded = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
     facts(&mut decoded);
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
@@ -2715,7 +2723,9 @@ pub(super) fn expanded_on_edited_facts(
     let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
     let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
     let circuit = runfile("FIXTURE_CIRCUIT");
-    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
     let document = read(text, &schema).map_err(messages)?;
@@ -4228,7 +4238,9 @@ fn mirror_y_stacked_pins_with_unknown_vertical_centre_are_listed_unpaired_never_
         let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
         let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
         let circuit = runfile("FIXTURE_CIRCUIT");
-        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
         let pdk = Pdk::new("gf180mcuD");
         let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
         let document = read(diagram, &schema).unwrap();
@@ -4405,7 +4417,9 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
         let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
         let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
         let circuit = runfile("FIXTURE_CIRCUIT");
-        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
         let pdk = Pdk::new("gf180mcuD");
         let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
         let document = read(&diagram, &schema).unwrap();
@@ -5854,7 +5868,9 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
         let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
         let circuit = runfile("FIXTURE_CIRCUIT");
-        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
         let pdk = Pdk::new("gf180mcuD");
         let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk))?;
         let document = read(text, &schema)?;

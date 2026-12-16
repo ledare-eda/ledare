@@ -163,7 +163,8 @@ fn outcome(
 ) -> String {
     let inputs = Inputs::new(name, text.to_string(), parameters, package, pdk)
         .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"))
-        .with_cells(cells);
+        .with_cells(cells)
+        .without_port_pin_check();
     match run(&inputs) {
         Ok(outputs) => describe(&snapshot(outputs), name, text),
         Err(diagnostics) => diagnostics

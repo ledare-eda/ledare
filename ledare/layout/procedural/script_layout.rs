@@ -53,8 +53,14 @@
 //!     | --declarations=<out> --rows-statements=<out> --rows=<out>
 //!       --expanded=<out> --text=<out>
 //!       [--part=<part.binpb> [--callee=<part.binpb>|<cells.binpb> ...]
-//!        | --subcells=<directory> --subcell-cells=<directory>] )
+//!        | --subcells=<directory> --subcell-cells=<directory>]
+//!       [--allow-unpinned-ports] )
 //! ```
+//!
+//! `--allow-unpinned-ports`, which no build line gives and which is refused
+//! with `--plan` or `--part`, skips the block-level check that every port of
+//! the module is exported, for test harnesses that place rows alone
+//! (`draw --placed`).
 //!
 //! `--name`, `blocks/x/x.stk.star`, is the path that the script's places
 //! and errors give. `--descriptors` is the descriptor set of the block's
@@ -126,13 +132,19 @@ struct Flags {
     given: BTreeMap<&'static str, String>,
     cells: Vec<String>,
     callees: Vec<(String, String)>,
+    allow_unpinned_ports: bool,
 }
 
 fn flags() -> Result<Flags, String> {
     let mut given = BTreeMap::new();
     let mut cells = Vec::new();
     let mut callees = Vec::new();
+    let mut allow_unpinned_ports = false;
     for arg in std::env::args().skip(1) {
+        if arg == "--allow-unpinned-ports" {
+            allow_unpinned_ports = true;
+            continue;
+        }
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
@@ -206,10 +218,17 @@ fn flags() -> Result<Flags, String> {
                 .to_string(),
         );
     }
+    if allow_unpinned_ports && (has("--plan") || has("--part")) {
+        return Err(
+            "--allow-unpinned-ports with --plan or --part: a subcell's cut ports are always checked"
+                .to_string(),
+        );
+    }
     Ok(Flags {
         given,
         cells,
         callees,
+        allow_unpinned_ports,
     })
 }
 
@@ -324,6 +343,7 @@ fn main_run() -> Result<bool, String> {
         given,
         cells,
         callees,
+        allow_unpinned_ports,
     } = flags()?;
     let flag = |name: &str| given.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
@@ -362,6 +382,9 @@ fn main_run() -> Result<bool, String> {
     let mut inputs = Inputs::new(name, text, parameters, package, pdk)?
         .with_cells(cells)
         .with_depth(depth);
+    if allow_unpinned_ports {
+        inputs = inputs.without_port_pin_check();
+    }
     if let Some(part) = given.get("--part") {
         let part: Part = decoded(part)?;
         let mut placed = Vec::new();

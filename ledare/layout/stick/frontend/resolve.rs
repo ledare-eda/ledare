@@ -125,6 +125,9 @@ pub fn resolve(
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
     }
+    if diagnostics.is_empty() {
+        diagnostics.extend(checks::ports_pinned(&variant, facts, document.layout.range));
+    }
     variant.subcells = subcells;
     if diagnostics.is_empty() {
         return Ok(variant);
@@ -380,6 +383,9 @@ pub fn resolve_derived(
                 &variant,
                 &parts::placed(&variant, &called),
             ));
+            if diagnostics.is_empty() {
+                diagnostics.extend(checks::ports_pinned(&variant, facts, document.layout.range));
+            }
             (variant, diagnostics)
         }
         Scope::Subcell(part, callees) => {

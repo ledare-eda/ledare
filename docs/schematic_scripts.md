@@ -305,7 +305,10 @@ and an intent call it.
   (`no_connect("spare")`). None isn't a pin: it is what a missed `dict.get`
   gives.
 - **A port that nothing in the module connects** says so:
-  `ground("vss", no_connect = True)`.
+  `ground("vss", no_connect = True)`. That waives only the schematic check that
+  a port connects to a device pin; every declared port still requires a pin in
+  the layout (for a net that a cell genuinely passes through to a parent, see
+  [stick_format.md, Columns](stick_format.md#columns)).
 - **No two nets, and no two parts, differ only in case,** as `en` and `eN` do:
   SPICE reads them as one. The error stands at the later spelling, a port's word
   or the first pin on the net, and names the earlier one.

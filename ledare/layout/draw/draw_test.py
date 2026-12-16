@@ -4566,7 +4566,14 @@ class SubcellDrawingTest(_Expected):
             + text_format.MessageToString(parameters)
         )
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
-        diagram.declarations(drawer.programs, drawer.diagram, variant, declared, stated)
+        diagram.declarations(
+            drawer.programs,
+            drawer.diagram,
+            variant,
+            declared,
+            stated,
+            allow_unpinned_ports=True,
+        )
         part = part_pb2.Part(name="half", devices=["M1"], ports=list(ports))
         part_path = work / "half.part"
         part_path.write_bytes(part.SerializeToString())
@@ -4653,10 +4660,10 @@ class SubcellDrawingTest(_Expected):
     ) -> None:
         # The lowering takes a subcell's exports against its part's ports,
         # the nets that cross its cut, not the block's: fixtures/cut.stk pins
-        # mid, a net inside the block, which the block's own drawing refuses
-        # to export, and the subcell that owns M1 draws.
+        # mid (and omits the block's port d), which the block's own drawing
+        # refuses at the front end, and the subcell that owns M1 draws.
         pdk = pdk_testing.load("gf180mcuD")
-        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+        with self.assertRaisesRegex(LayoutError, r'the port "d" has no pin'):
             _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
         argv, _ = self.part_line(
             "cut", cut, layout_test_pb2.Stated(), ("g", "mid", "s")

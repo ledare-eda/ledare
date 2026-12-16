@@ -394,7 +394,8 @@ fn build_fixture_on(
             .arg(&variant_flag)
             .arg(format!("--output={}", declarations.display()))
             .arg(format!("--statements={}", statements.display()))
-            .arg("--subcell-depth=1"),
+            .arg("--subcell-depth=1")
+            .arg("--allow-unpinned-ports"),
         "stick_declarations",
     );
     run_ok(

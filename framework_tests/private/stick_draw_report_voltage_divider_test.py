@@ -474,7 +474,7 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertEqual(found.outcome.message, f"ConstraintError: {raised.exception}")
 
     def test_a_refusal_of_finish_keeps_what_its_lowering_drew(self) -> None:
-        # The voltage divider's circuit given a port that nothing pins, which
+        # The voltage divider's circuit given a device that nothing draws, which
         # the lowering leaves and `finish` refuses: the program's record at
         # FINISH, of no class; the harness at `finish`, in the words of the
         # Python's LayoutError, with what the lowering drew and chose, which
@@ -489,11 +489,10 @@ class VoltageDividerTest(unittest.TestCase):
             Path(_located(own_path(f"{name}"))).read_bytes()
         )
         top = next(m for m in package.modules if m.name == package.top)
-        top.netlist.nets.append("extra")
-        port = top.ports.add()
-        port.CopyFrom(top.ports[0])
-        port.name = "extra"
-        edited = Path(os.environ["TEST_TMPDIR"]) / "unpinned" / "circuit.binpb"
+        extra = top.netlist.devices.add()
+        extra.CopyFrom(top.netlist.devices[0])
+        extra.name = "R_extra"
+        edited = Path(os.environ["TEST_TMPDIR"]) / "undrawn" / "circuit.binpb"
         edited.parent.mkdir(parents=True, exist_ok=True)
         edited.write_bytes(package.SerializeToString())
         found, outcome = _kept(
@@ -512,7 +511,10 @@ class VoltageDividerTest(unittest.TestCase):
         )
         self.assertEqual(outcome.stage, "finish")
         self.assertTrue(outcome.failure.startswith("LayoutError: "), outcome.failure)
-        self.assertIn("port extra has no pin", outcome.failure)
+        self.assertIn(
+            "R_extra has 1 devices in the schematic but 0 in the layout",
+            outcome.failure,
+        )
         assert outcome.lowered is not None
         # The decide pass's point, which `points_unlike` skips a drawing
         # without, so that an empty result holds it (Sol's re-check of

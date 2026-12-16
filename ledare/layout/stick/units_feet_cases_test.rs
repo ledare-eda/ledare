@@ -82,7 +82,9 @@ fn facts_of(package: &Package, images: &NetImages, pdk: &Pdk) -> Facts {
         matched: Default::default(),
         diode_bodies: Default::default(),
     };
-    Facts::new(package, images, layers).expect("the facts")
+    Facts::new(package, images, layers)
+        .expect("the facts")
+        .without_port_pin_check()
 }
 
 /// A block's inputs that a flag names.

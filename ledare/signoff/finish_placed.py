@@ -378,6 +378,7 @@ def rows(
                 f"--output={declared_path}",
                 f"--statements={statements_path}",
                 "--subcell-depth=1",
+                "--allow-unpinned-ports",
             ],
             f"stick_declarations on {name}",
         )

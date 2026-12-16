@@ -257,6 +257,7 @@ def prepare_stick(
     parameters: Message | None = None,
     children: Sequence[Cell] = (),
     pdks: Sequence[str] = PDKS,
+    allow_unpinned_ports: bool = False,
 ) -> PreparedStick:
     """Writes variant inputs into `work` and runs `stick_declarations`
     (`--subcell-depth=1`) and `place_rows` for `block` on `pdk` using the
@@ -312,6 +313,7 @@ def prepare_stick(
             f"--output={declared_path}",
             f"--statements={statements_path}",
             "--subcell-depth=1",
+            *(("--allow-unpinned-ports",) if allow_unpinned_ports else ()),
         ],
         f"stick_declarations on {name}",
     )
@@ -386,6 +388,7 @@ def run_stick_placed(
         parameters=parameters,
         children=children,
         pdks=pdks,
+        allow_unpinned_ports=True,
     )
     placed_path = work / "placed.binpb"
     run(

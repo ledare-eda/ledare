@@ -150,7 +150,8 @@ fn main() -> ExitCode {
         .unwrap_or_else(|| PDK.to_string());
     let block = Block {
         facts: Facts::decode(&bytes("--circuit"), &bytes("--images"), layers)
-            .expect("the fixtures' block"),
+            .expect("the fixtures' block")
+            .without_port_pin_check(),
         circuit: Package::decode_from_slice(&bytes("--circuit")).expect("the fixtures' circuit"),
         cells: Library::decode_from_slice(&bytes("--cells")).expect("the child's cell"),
         pdk: PdkDescriptor::decode_from_slice(&bytes("--pdk")).expect("the PDK's descriptor"),

@@ -402,6 +402,7 @@ layout(
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     for (pdk, side) in [
         ("gf180mcuD", variant::Edge::Left),
@@ -484,6 +485,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -590,6 +592,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -704,6 +707,7 @@ fn pair_facts() -> Facts {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     }
 }
 
@@ -1401,6 +1405,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     // Its PDK's metals, whatever else a PDK's layers hold.
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -1635,6 +1640,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;
@@ -1804,6 +1810,7 @@ fn cells_facts() -> Facts {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;
@@ -3734,6 +3741,7 @@ fn tiled_facts(square: bool) -> Facts {
                 (c.to_string(), capacitor)
             })
             .into(),
+        check_ports_pinned: false,
     }
 }
 
@@ -6393,6 +6401,7 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -6543,6 +6552,7 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -6624,6 +6634,7 @@ fn foreign_column_respects_authored_vertical_separation() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let build = |extra_stmts: &str, foreign_inside: bool, label_vias: (bool, bool, bool)| {
         let cols = if foreign_inside {
@@ -6842,6 +6853,7 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let build = |stmt: &str, label_nb_t: bool, label_far: bool| {
         let nb_t_j = if label_nb_t {
@@ -7002,6 +7014,7 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let build = |sh_l_decl: &str,
                  between_col: &str,
@@ -7202,6 +7215,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let run = |src: &str| {
         let document = read(src, &schema()).unwrap();
@@ -7378,6 +7392,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let src = "layout(
     frames = [
@@ -7453,6 +7468,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     const N: usize = 1000;
 
@@ -7759,6 +7775,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        check_ports_pinned: false,
     };
     let build = |col_extra: &str, extra_stmts: &str| {
         format!(
@@ -8143,5 +8160,134 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("right")),
         "unbound foreign M3 via of mixed M4 column must not receive shield credit while bound \
          foreign-only M3 right shield passes, got {unbound_via_err:?}"
+    );
+}
+
+#[test]
+fn block_ports_without_pins_are_refused_in_the_front_end() {
+    use circuit_rust_proto::ledare::Port as ProtoPort;
+
+    let mut facts = pair_facts();
+    facts.check_ports_pinned = true;
+    // Give the module declared ports in explicit order (including a no-device
+    // port "extra" to mirror a schematic `no_connect = True` port).
+    facts.module.ports = ["inp", "inn", "outn", "outp", "vss", "extra"]
+        .into_iter()
+        .map(|name| ProtoPort {
+            name: name.to_string(),
+            ..Default::default()
+        })
+        .collect();
+    facts.ports = ["inp", "inn", "outn", "outp", "vss", "extra"]
+        .into_iter()
+        .map(|name| {
+            (
+                name.to_string(),
+                Port {
+                    role: Role::Signal,
+                    edge: None,
+                },
+            )
+        })
+        .collect();
+    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut facts.module.body
+    else {
+        panic!("netlist");
+    };
+    netlist.nets.push("extra".to_string());
+
+    // 1. Multiple missing ports are reported in schematic port order.
+    let missing_many = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, bottom),
+                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
+                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                right_end(pair, bottom),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                t_in := track(
+                    wire(\"inp\", inp_col, gate(left(pair), \"inp\")),
+                    wire(\"inn\", gate(right(pair), \"inn\"), inn_col),
+                ),
+                bottom := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    assert_eq!(
+        resolved_with(missing_many, &facts).unwrap_err(),
+        vec![
+            "the ports \"outn\", \"outp\", \"vss\", \"extra\" have no pin: pin a wire, rail, \
+             column or strap on each (`pin = ...`), or pass it through from a row of cells \
+             (`pass_through`)"
+        ]
+    );
+
+    // 2. A single missing port (including one with no device terminal on it)
+    //    is refused with singular wording.
+    let missing_one = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, bottom),
+                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
+                outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
+                outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
+                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                right_end(pair, bottom),
+            ],
+            rows = [
+                t_out := track(
+                    wire(\"outn\", [contacts(pair, \"outn\"), outn_col]),
+                    wire(\"outp\", [contacts(pair, \"outp\"), outp_col]),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                t_in := track(
+                    wire(\"inp\", inp_col, gate(left(pair), \"inp\")),
+                    wire(\"inn\", gate(right(pair), \"inn\"), inn_col),
+                ),
+                bottom := rail(\"vss\", pin = True),
+            ],
+        ),
+    ],
+)
+";
+    assert_eq!(
+        resolved_with(missing_one, &facts).unwrap_err(),
+        vec![
+            "the port \"extra\" has no pin: pin a wire, rail, column or strap on it (`pin = ...`), \
+             or pass it through from a row of cells (`pass_through`)"
+        ]
+    );
+
+    // 3. Pinning the remaining port satisfies the check.
+    let pinned_all = missing_one.replace(
+        "inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),",
+        "inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),\n                \
+         extra_col := column(\"extra\", to = [\"top\", \"bottom\"], pin = True),",
+    );
+    assert!(resolved_with(&pinned_all, &facts).is_ok());
+
+    // 4. `resolve_derived` on `Scope::Block` enforces the same check.
+    let pdk = Pdk::new("gf180mcuD");
+    let params = unset();
+    let doc = read_derived(missing_one, &schema()).unwrap();
+    let values = evaluate(&doc, &params, pdk.clone()).unwrap();
+    let sw = switches(&doc, &params, pdk);
+    let derived_err = resolve_derived(&doc, &sw, &values, &facts, Scope::Block(&[]))
+        .unwrap_err()
+        .into_iter()
+        .map(|d| d.message)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        derived_err,
+        vec![
+            "the port \"extra\" has no pin: pin a wire, rail, column or strap on it (`pin = ...`), \
+             or pass it through from a row of cells (`pass_through`)"
+        ]
     );
 }

@@ -43,5 +43,6 @@ layout(
     ],
     statements = [
         least_gap(f, rest, 0),
+        pass_through(f, rest),
     ],
 )

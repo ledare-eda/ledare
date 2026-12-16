@@ -144,6 +144,7 @@ def build(pdk: Pdk) -> Case:
                 f"--rows={rows_path}",
                 f"--expanded={expanded_path}",
                 f"--text={work / 'text.txt'}",
+                "--allow-unpinned-ports",
             ],
             "script_layout on plate_end_pad.stk.star",
         )

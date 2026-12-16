@@ -412,6 +412,7 @@ def declarations(
     subcell_depth: int = 1,
     subcells: Subcells | None = None,
     deadline: float | None = None,
+    allow_unpinned_ports: bool = False,
 ) -> None:
     """Step 1: the rows' declarations of `diagram` in `variant`, a binary
     `ledare.rows.Declarations`, written to `output`, and the statements
@@ -445,6 +446,8 @@ def declarations(
     ]
     if subcells is not None:
         flags += [f"--subcells={subcells.directory}", f"--source={subcells.source}"]
+    if allow_unpinned_ports:
+        flags.append("--allow-unpinned-ports")
     ran = _run(
         programs.declarations, diagram, programs, variant, *flags, deadline=deadline
     )
@@ -546,6 +549,7 @@ def expand(
     subcells: Path | None = None,
     callees: Sequence[Path] = (),
     deadline: float | None = None,
+    allow_unpinned_ports: bool = False,
 ) -> None:
     """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
@@ -571,6 +575,7 @@ def expand(
         *([f"--part={part}"] if part is not None else []),
         *([f"--subcells={subcells}"] if subcells is not None else []),
         *(f"--callee={callee}" for callee in callees),
+        *(("--allow-unpinned-ports",) if allow_unpinned_ports else ()),
         deadline=deadline,
     )
     if ran.returncode:

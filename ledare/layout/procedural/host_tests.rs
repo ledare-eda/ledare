@@ -89,3 +89,61 @@ fn a_word_stops_the_run_at_its_call() {
         "test.stk.star:1:1: `pdk` takes no `x`: it takes no keywords"
     );
 }
+
+#[test]
+fn block_ports_without_exports_are_refused_in_the_host() {
+    // Multiple unexported ports are reported in schematic port order.
+    let missing_many = program(&format!(
+        "place_rows({ROWS})\n\
+         export(\"inp\", gate(\"pair\", \"inp\")[0])\n\
+         export(\"inn\", gate(\"pair\", \"inn\")[0])\n"
+    ));
+    let full =
+        Inputs::new(NAME, missing_many.clone(), parameters(), package(), pdk()).expect("inputs");
+    let failures = run(&full).expect_err("missing ports are refused");
+    assert_eq!(
+        failures
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "the ports \"outp\", \"outn\", \"bias\", \"vdd\", \"vss\" have no pin: export a \
+             segment, terminal or cell's pin of each (`export`)"
+        ]
+    );
+    assert_eq!(
+        failures[0].range,
+        Some(missing_many.len()..missing_many.len())
+    );
+
+    // One missing port gets singular wording; exporting it passes.
+    let missing_one = program(&format!(
+        "place_rows({ROWS})\n\
+         export(\"inp\", gate(\"pair\", \"inp\")[0])\n\
+         export(\"inn\", gate(\"pair\", \"inn\")[0])\n\
+         export(\"outp\", contacts(\"loads\", \"outp\")[0])\n\
+         export(\"outn\", contacts(\"loads\", \"outn\")[0])\n\
+         export(\"bias\", gate(\"tail\", \"bias\")[0])\n\
+         export(\"vdd\", terminal(\"top_pin\", source = \"top.rail\"))\n"
+    ));
+    let one_inputs =
+        Inputs::new(NAME, missing_one.clone(), parameters(), package(), pdk()).expect("inputs");
+    let one_failures = run(&one_inputs).expect_err("vss is unexported");
+    assert_eq!(
+        one_failures
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "the port \"vss\" has no pin: export a segment, terminal or cell's pin of it \
+             (`export`)"
+        ]
+    );
+
+    let all_exported = format!(
+        "{missing_one}    export(\"vss\", terminal(\"ground_pin\", source = \"ground.rail\"))\n"
+    );
+    let ok_inputs =
+        Inputs::new(NAME, all_exported, parameters(), package(), pdk()).expect("inputs");
+    assert!(run(&ok_inputs).is_ok());
+}
