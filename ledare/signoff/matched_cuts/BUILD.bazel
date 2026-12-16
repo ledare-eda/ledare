@@ -159,12 +159,14 @@ rust_test(
     data = [":fixtures"],
     edition = RUST_EDITION,
     deps = [
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/cells:cells_rust",
+        "@crates//:buffa",
     ],
 )
 

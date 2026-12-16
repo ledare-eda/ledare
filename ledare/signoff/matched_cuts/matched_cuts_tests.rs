@@ -462,6 +462,124 @@ fn strips_filter_by_size_and_distinguishing_markers() {
     assert_eq!(found[5], Strips::default());
 }
 
+fn strip_layers(markers: &[&str]) -> StripLayers {
+    StripLayers {
+        cell: 0,
+        body: t("resistor"),
+        head: t("poly"),
+        markers: markers.iter().map(|&m| t(m)).collect(),
+    }
+}
+
+/// `drawn_strips` lists every strip of a cell's layers that `strips` would
+/// find, of any nets and size, in the order of their bodies: its ends' nets
+/// in the order of its sides, left or bottom first, its size across and
+/// along, its heads, whether it overlaps another body, even one that is no
+/// strip, and the asked markers that cover its body together; and no body
+/// whose heads aren't on two opposite ends, one net each.
+#[test]
+fn drawn_strips_lists_each_strip_with_what_it_is() {
+    let drawn = vec![
+        // 0..3: a horizontal (X) strip, 1000 wide x 4000 long, from d to c.
+        (t("resistor"), rect(5000, 0, 9000, 1000), String::new()),
+        (t("poly"), rect(9000, 0, 9500, 1000), t("c")),
+        (t("poly"), rect(4500, 0, 5000, 1000), t("d")),
+        // 3..6: a vertical (Y) strip, 1000 x 4000, from a to b, hres covering
+        // it in two abutting pieces.
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+        (t("hres"), rect(-400, -900, 1400, 2000), String::new()),
+        (t("hres"), rect(-400, 2000, 1400, 4900), String::new()),
+        // 8..10: a body with a head on one end alone, no strip.
+        (t("resistor"), rect(20000, 0, 21000, 4000), String::new()),
+        (t("poly"), rect(20000, -500, 21000, 0), t("g")),
+        // 10..14: a strip from a to b that a stub of no heads overlaps, and
+        // pplus over half of it.
+        (t("resistor"), rect(30000, 0, 31000, 4000), String::new()),
+        (t("poly"), rect(30000, -500, 31000, 0), t("a")),
+        (t("poly"), rect(30000, 4000, 31000, 4500), t("b")),
+        (t("resistor"), rect(30500, 1000, 31500, 2000), String::new()),
+        (t("pplus"), rect(29600, -900, 31400, 2000), String::new()),
+    ];
+    let found = drawn_strips(&[drawn], &[strip_layers(&["hres", "pplus"])]);
+    let strip =
+        |body, nets: [&str; 2], size, overlapping, heads: Vec<usize>, markers: &[&str]| Strip {
+            body,
+            nets: nets.map(t),
+            size,
+            overlapping,
+            heads,
+            markers: markers.iter().map(|&m| t(m)).collect(),
+        };
+    assert_eq!(
+        found,
+        [vec![
+            strip(
+                rect(5000, 0, 9000, 1000),
+                ["d", "c"],
+                (1000, 4000),
+                false,
+                vec![1, 2],
+                &[]
+            ),
+            strip(
+                rect(0, 0, 1000, 4000),
+                ["a", "b"],
+                (1000, 4000),
+                false,
+                vec![4, 5],
+                &["hres"]
+            ),
+            strip(
+                rect(30000, 0, 31000, 4000),
+                ["a", "b"],
+                (1000, 4000),
+                true,
+                vec![11, 12],
+                &[]
+            ),
+        ]]
+    );
+}
+
+/// A thousand strips in one cell, each of its own resistor: the cell's
+/// strips are found once, where holding each resistor's record to every
+/// body would cost millions.
+#[test]
+fn each_drawn_strip_is_found_once() {
+    let n: i64 = 1000;
+    let mut drawn = Vec::new();
+    for i in 0..n {
+        let x = i * 3000;
+        drawn.push((t("rpoly"), rect(x, 0, x + 1000, 4000), String::new()));
+        drawn.push((t("poly"), rect(x, -500, x + 1000, 0), t("a")));
+        drawn.push((t("poly"), rect(x, 4000, x + 1000, 4500), t("b")));
+    }
+    let layers = StripLayers {
+        cell: 0,
+        body: t("rpoly"),
+        head: t("poly"),
+        markers: Vec::new(),
+    };
+    COUNT.with(|c| c.set(0));
+    let found = drawn_strips(&[drawn], &[layers]);
+    let read = COUNT.with(std::cell::Cell::get);
+    let bodies: Vec<Rect> = found[0].iter().map(|s| s.body).collect();
+    let expected: Vec<Rect> = (0..n)
+        .map(|i| rect(i * 3000, 0, i * 3000 + 1000, 4000))
+        .collect();
+    assert_eq!(bodies, expected);
+    assert!(
+        found[0]
+            .iter()
+            .enumerate()
+            .all(|(i, s)| s.heads == [3 * i + 1, 3 * i + 2] && !s.overlapping)
+    );
+    assert!(read >= 2 * n as usize, "read {read}");
+    assert!(read <= 60 * n as usize, "read {read}");
+}
+
 /// Overlapping unlabeled body rectangles on the same layer — whether
 /// identical duplicates, 5 nm sideways-shifted overlapping copies, or a
 /// non-strip body fragment overlapping a valid strip — are reported via

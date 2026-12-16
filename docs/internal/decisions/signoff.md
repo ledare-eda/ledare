@@ -5964,36 +5964,38 @@ is a cut of its block's circuit, ...", its bullet "A capacitor drawn in part");
 of two sizes or cells it gives no advice, as one device can't stand for them,
 and two back to back are two devices, recognised. With each unit its own
 device's, compactness finds another device's strips and plates by its own name,
-a group whose members are in parallel is measured, and a finding of the routing
-over resistors is the device's whose strip it is. The checks that share a
-current over units keep their pools, decided by the user (2026-12-16): the same
-wiring rule's inlets and the electromigration and poly current checks' shares
-spread a passive's current over the strips or plates of the passives of one cell
-and size on the same local nets, a capacitor's top and bottom plates the same
-way round, equally a unit, and the symmetry test's drops a sub-pool's, of one
-cell and size on the flat netlist's same nets, a capacitor's plates in order,
-over its cards ("The symmetry test's drops attribute each extracted card ...",
-above), as units in parallel of one size carry equal shares of the current
-between their nets; the record tells their places apart, not their currents. The
-post-layout spec's dealing of a pool's cards to its devices (simulations.md,
-"Populations") is as it was. *Rejected:* intents of their own for passives
-(block-facing API, for properties that the existing ones name); the drawing
-code's account of what it drew (the check would trust the code that it checks);
-recognisers of their own in matching and in the electromigration check (two
-readings of one drawing, which disagreed on a strip's heads); the layers in the
-check's code (a bottom plate is `m4` on gf180mcuD and `m3` on sky130A, which the
-descriptor states); recognising passives in a circuit that has none (nothing to
-count, and a stray shape would fail it); leaving a rule that doesn't apply out
-of the report, or reporting it unmeasured (a reader couldn't tell it from one
-that the group doesn't ask for, or from a missing figure, and a listing of it
-would get the wrong error); applicability by the device's kind alone (a
-diffusion resistor would pass the diffusion's rules); MP.13 as one body net in
-the circuit's validation (a guideline as a refusal that reads the schematic, not
-the drawn cell, which a strip across a well's edge would pass); each strip's
-current one way in every member (it refuses GF180MCU's own sample); a reach of
-the dummies from a figure (no source gives one); pooling passives in parallel in
-the recognition and listing a group with such a member as not checked (every
-other reader of a passive would take the pool's units for its first device's);
+a group whose members are in parallel is measured, a finding of the routing over
+resistors is the device's whose strip it is, and the matched cuts take a matched
+resistor's strips from the same record ("The matched cuts hold each matched
+device's contacts, ..."). The checks that share a current over units keep their
+pools, decided by the user (2026-12-16): the same wiring rule's inlets and the
+electromigration and poly current checks' shares spread a passive's current over
+the strips or plates of the passives of one cell and size on the same local
+nets, a capacitor's top and bottom plates the same way round, equally a unit,
+and the symmetry test's drops a sub-pool's, of one cell and size on the flat
+netlist's same nets, a capacitor's plates in order, over its cards ("The
+symmetry test's drops attribute each extracted card ...", above), as units in
+parallel of one size carry equal shares of the current between their nets; the
+record tells their places apart, not their currents. The post-layout spec's
+dealing of a pool's cards to its devices (simulations.md, "Populations") is as
+it was. *Rejected:* intents of their own for passives (block-facing API, for
+properties that the existing ones name); the drawing code's account of what it
+drew (the check would trust the code that it checks); recognisers of their own
+in matching and in the electromigration check (two readings of one drawing,
+which disagreed on a strip's heads); the layers in the check's code (a bottom
+plate is `m4` on gf180mcuD and `m3` on sky130A, which the descriptor states);
+recognising passives in a circuit that has none (nothing to count, and a stray
+shape would fail it); leaving a rule that doesn't apply out of the report, or
+reporting it unmeasured (a reader couldn't tell it from one that the group
+doesn't ask for, or from a missing figure, and a listing of it would get the
+wrong error); applicability by the device's kind alone (a diffusion resistor
+would pass the diffusion's rules); MP.13 as one body net in the circuit's
+validation (a guideline as a refusal that reads the schematic, not the drawn
+cell, which a strip across a well's edge would pass); each strip's current one
+way in every member (it refuses GF180MCU's own sample); a reach of the dummies
+from a figure (no source gives one); pooling passives in parallel in the
+recognition and listing a group with such a member as not checked (every other
+reader of a passive would take the pool's units for its first device's);
 refusing a matched group of passives in parallel where the circuit is validated
 (it reaches blocks without a layout, in two validators, and two capacitors in
 parallel beside a symmetric pair of the two state something); a unit's device by
@@ -11188,17 +11190,36 @@ flat:
   (`fingers.fingers`), and a PDK resistor by its strips within its cell, each a
   body of a class that the PDK's layout draws with heads touching from outside
   along positive-length stretches of exactly two opposite ends (one net per end)
-  matching the device's local nets, `(width_nm, length_nm)`, and distinguishing
-  `BODY`/`STRIP` marker coverage whenever multiple resistor classes in the
-  module share `(body, head)`, with the matched strip count equal to the
-  device's multiplier; a placed block's by its own module's groups, as the
-  matching test reads them. A device that isn't found, whose matching strips
-  have overlapping body rectangles on the same layer, whose strip count differs
-  from its multiplier, or that shares its cell's layers, local nets, size and
-  body/strip markers with an indistinguishable parallel resistor (matched or
-  unmatched) in the same module is an error of the check's (`StripError`), as
-  the fingers' are: a matched resistor of such a class with no such strip, as
-  strips in series or a head on another net would leave it;
+  (`matched_cuts::strips` and `drawn_strips`, which find them alike); a placed
+  block's by its own module's groups, as the matching test reads them. A placed
+  cell that records each strip that it draws with its device (layout_library.md,
+  "A cell records each strip and each top plate that it draws, ...") gives each
+  strip the resistor that the entry at its exact body names, as the passives'
+  units take it (signoff/passive_units.rs's `Record`, "A group of resistors or
+  of capacitors is measured by the same rules, ..."), decided by the user
+  (2026-12-16). The record names the resistor alone: the strip must still be on
+  its resistor's local nets either way round, of its `(width_nm, length_nm)`
+  exactly, on its class's body and head layers, under the distinguishing
+  `BODY`/`STRIP` markers of its class whenever several resistor classes in the
+  module share `(body, head)`, and overlapping no other unlabelled body on its
+  layer; every entry must name a PDK resistor or capacitor of the module, unique
+  by its kind and rectangle, every strip of the module's resistors' layers must
+  be named, every resistor entry taken, and every resistor of a class that the
+  PDK's layout draws, unmatched and dummies too, must have its own multiplier of
+  strips. A capacitor's entry is read for its name and kind, its plate not
+  looked for. A record that falls short in any of these is an error of the
+  check's (`StripError`), each problem by the cell's place, the strip's body and
+  what contradicts the record, and the cell is to be drawn again: no strip falls
+  back to its nets. A placed cell that records none finds a matched resistor's
+  strips by its local nets, `(width_nm, length_nm)` and those distinguishing
+  markers, with the matched strip count equal to the device's multiplier. A
+  device that isn't found, whose matching strips have overlapping body
+  rectangles on the same layer, whose strip count differs from its multiplier,
+  or that shares its cell's layers, local nets, size and body/strip markers with
+  an indistinguishable parallel resistor (matched or unmatched) in the same
+  module is an error of the check's (`StripError`), as the fingers' are: a
+  matched resistor of such a class with no such strip, as strips in series or a
+  head on another net would leave it;
 - its cuts are the contacts that land on its sources' and drains' diffusion (the
   `diff` shapes with a net that touch its channels; when a channel-adjacent
   non-empty-net `"diff"` rectangle directly overlaps zero same-net cuts on any
@@ -11326,6 +11347,17 @@ cut waived where the first of its devices declines (another group's shortfall at
 a cut that it shares, a rail's via, disappeared, as commit 7ae90cf95 found); the
 records summed by their reason (a stale statement beside a live one with the
 same reason, or a child's beside another's, passed).
+
+*Rejected:* a recorded resistor's strips taken from the passives' units
+(signoff/passive_units.rs's `Unit`, which gives neither a strip's head shapes,
+which the cuts land on, nor their rectangles, and lets a unit of a size that its
+nets' devices share stand, for the matching test to measure the miss, where the
+cuts hold a resistor to its exact size; joining them would hold the cuts to the
+units' wells and plates too); a recorded strip searched for by its resistor's
+nets, as a cell that records none is (a large bucket of parallel strips read
+once for each resistor, and a record's error made up for by the nets); refusing
+a recorded resistor's indistinguishable parallel peers as before (the record
+tells them apart).
 
 *Rejected:* every cut of every device, drawn so by the descriptor's enclosures
 (the user's decision 15: 8 of 25 layouts needed a picture edit, for what is

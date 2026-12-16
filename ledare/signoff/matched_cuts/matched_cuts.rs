@@ -11,13 +11,17 @@
 //! The caller gives the cell's shapes, flat, by layer (`Layers`), each net as
 //! the cells' tree's `Nets` name it, read of the cells' message, and, in their
 //! order, the channels of the matched fingers and the heads of the matched
-//! resistors' strips, which `strips` finds. A finger's lands, the diffusion
+//! resistors' strips: of a cell that records no strips, those that `strips`
+//! finds by each resistor's nets, size and markers; of a cell that records
+//! which resistor each strip is of, those of the strips that `drawn_strips`
+//! lists and the caller holds to the record. A finger's lands, the diffusion
 //! and the poly of its gates, are found by the crate `meeting`'s sweep, and
 //! the cuts and conductors on a shape by an index of each layer's shapes of a
 //! net (the crate `cut_connections`' `Index`, the Python's `_Near`), so that a
 //! cell of many devices and shapes costs their counts, not their product
 //! (`each_finger_reads_the_shapes_beside_it`,
-//! `each_strip_reads_its_own_heads`, `each_cut_reads_the_metal_near_it`).
+//! `each_strip_reads_its_own_heads`, `each_drawn_strip_is_found_once`,
+//! `each_cut_reads_the_metal_near_it`).
 //!
 //! Names are UTF-8 text.
 
@@ -571,6 +575,35 @@ pub struct Strips {
     pub heads: Vec<usize>,
 }
 
+/// The strips of one placed cell on one pair of layers that `drawn_strips`
+/// lists: the cell's index in `drawn`, its body and head layers, and the
+/// marker layers whose cover of each strip's body it reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripLayers {
+    pub cell: usize,
+    pub body: String,
+    pub head: String,
+    pub markers: Vec<String>,
+}
+
+/// A strip as `drawn_strips` lists it, an unlabeled body whose heads touch
+/// it on exactly two opposite ends, each end's of one net: its body's
+/// rectangle; its ends' local nets, its left or bottom end's first; its
+/// `(width_nm, length_nm)` across and along the way from one end to the
+/// other; whether its body has positive-area overlap with another unlabeled
+/// body on its layer; its heads, by their places among the cell's shapes,
+/// sorted, each once; and the asked marker layers whose unlabeled shapes
+/// cover its body together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Strip {
+    pub body: Rect,
+    pub nets: [String; 2],
+    pub size: (i128, i128),
+    pub overlapping: bool,
+    pub heads: Vec<usize>,
+    pub markers: BTreeSet<String>,
+}
+
 /// Which way a strip's current runs: along x, from a head on its left to one
 /// on its right, or along y, from below to above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -630,17 +663,17 @@ fn single_net<'a>(heads: &[usize], shapes: &'a [Land]) -> Option<&'a str> {
 type StripKey = ((String, String), (i128, i128));
 
 /// One valid opposite-end strip indexed in `CellStrips`: its body's index in
-/// `CellStrips::body_rects`, its sorted, deduplicated head shape indices in
-/// `drawn[cell]`, and whether its body has positive-area overlap with
-/// another unlabeled body rectangle on the same layer.
+/// `CellStrips::body_rects`, its ends' local nets, its left or bottom end's
+/// first, its `(width_nm, length_nm)`, its sorted, deduplicated head shape
+/// indices in `drawn[cell]`, and whether its body has positive-area overlap
+/// with another unlabeled body rectangle on the same layer.
 struct StripEntry {
     body: usize,
+    nets: [String; 2],
+    size: (i128, i128),
     heads: Vec<usize>,
     overlapping: bool,
 }
-
-/// Valid strips grouped by `(either_way(a, b), (width_nm, length_nm))`.
-type StripsByKey = HashMap<StripKey, Vec<StripEntry>>;
 
 /// A node of `CoverageTree`: how many active clipped rectangles fully cover
 /// this node's Y range, and the total covered Y length within that range.
@@ -768,14 +801,17 @@ fn rect_covered_by(body: &Rect, covering: &[Rect]) -> bool {
     events.last().is_some_and(|e| e.0 >= body.x1)
 }
 
-/// Indexed opposite-end strips for one `(cell, body, head)` layer pair.
+/// Indexed opposite-end strips for one `(cell, body, head)` layer pair, which
+/// both `strips`, by their nets and size, and `drawn_strips`, each, read.
 struct CellStrips {
     /// All unlabeled body rectangles in cell shape order, indexed by `b` in
     /// `0..body_rects.len()`.
     body_rects: Vec<Rect>,
-    /// Valid opposite-end strips grouped by `(either_way(a, b), (width, length))`
-    /// in body-index order.
-    by_nets_and_size: StripsByKey,
+    /// Valid opposite-end strips in body-index order.
+    strips: Vec<StripEntry>,
+    /// `strips` by `(either_way(a, b), (width, length))`, by their places in
+    /// `strips`, in body-index order.
+    by_nets_and_size: HashMap<StripKey, Vec<usize>>,
     /// Lazily computed per-marker-layer coverage flags aligned with `body_rects`:
     /// `markers[marker_layer][b]` is true iff unlabeled shapes on `marker_layer`
     /// cover `body_rects[b]`.
@@ -783,6 +819,25 @@ struct CellStrips {
 }
 
 impl CellStrips {
+    /// The strips of `shapes` on `body` and `head`, with their bodies'
+    /// coverage by each of `markers`, indexed once of each placed cell
+    /// `cell` and pair of layers in `by_cell`, each marker layer's coverage
+    /// where it is first asked for.
+    fn indexed<'c, 'm>(
+        by_cell: &'c mut HashMap<(usize, String, String), CellStrips>,
+        shapes: &[Land],
+        (cell, body, head): (usize, &str, &str),
+        markers: impl IntoIterator<Item = &'m str>,
+    ) -> &'c CellStrips {
+        let cell_strips = by_cell
+            .entry((cell, body.to_owned(), head.to_owned()))
+            .or_insert_with(|| CellStrips::build(shapes, body, head));
+        for layer in markers {
+            cell_strips.ensure_marker(layer, shapes);
+        }
+        cell_strips
+    }
+
     fn build(shapes: &[Land], body: &str, head: &str) -> CellStrips {
         let bodies: Vec<usize> = (0..shapes.len())
             .filter(|&k| shapes[k].0 == body && shapes[k].2.is_empty())
@@ -812,7 +867,8 @@ impl CellStrips {
                 }
             }
         }));
-        let mut by_nets_and_size: StripsByKey = HashMap::new();
+        let mut strips: Vec<StripEntry> = Vec::new();
+        let mut by_nets_and_size: HashMap<StripKey, Vec<usize>> = HashMap::new();
         for (b, sides) in by_side.into_iter().enumerate() {
             let non_empty = sides.iter().filter(|s| !s.is_empty()).count();
             let has_x =
@@ -846,14 +902,18 @@ impl CellStrips {
             by_nets_and_size
                 .entry(((n0.to_owned(), n1.to_owned()), size))
                 .or_default()
-                .push(StripEntry {
-                    body: b,
-                    heads: on,
-                    overlapping: overlapping[b],
-                });
+                .push(strips.len());
+            strips.push(StripEntry {
+                body: b,
+                nets: [a.to_owned(), b_net.to_owned()],
+                size,
+                heads: on,
+                overlapping: overlapping[b],
+            });
         }
         CellStrips {
             body_rects,
+            strips,
             by_nets_and_size,
             markers: HashMap::new(),
         }
@@ -920,14 +980,12 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
     let mut by_cell: HashMap<(usize, String, String), CellStrips> = HashMap::new();
     let mut out = Vec::with_capacity(queries.len());
     for query in queries {
-        let shapes = &drawn[query.cell];
-        let key = (query.cell, query.body.clone(), query.head.clone());
-        let cell_strips = by_cell
-            .entry(key)
-            .or_insert_with(|| CellStrips::build(shapes, &query.body, &query.head));
-        for (layer, _) in &query.markers {
-            cell_strips.ensure_marker(layer, shapes);
-        }
+        let cell_strips = CellStrips::indexed(
+            &mut by_cell,
+            &drawn[query.cell],
+            (query.cell, &query.body, &query.head),
+            query.markers.iter().map(|(layer, _)| layer.as_str()),
+        );
         let (n0, n1) = either_way(&query.nets[0], &query.nets[1]);
         let lookup = ((n0.to_owned(), n1.to_owned()), query.size);
         looked();
@@ -939,7 +997,7 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
         let mut overlapping = 0usize;
         let mut heads = Vec::new();
         let mut seen_heads: HashSet<usize> = HashSet::new();
-        for strip in candidates {
+        for strip in candidates.iter().map(|&k| &cell_strips.strips[k]) {
             let ok = query
                 .markers
                 .iter()
@@ -971,6 +1029,42 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
         });
     }
     out
+}
+
+/// Of each of `asked`, a placed cell that records which resistor each of
+/// its strips is of and a pair of its layers, every strip among that cell's
+/// `drawn` shapes, in the order of their bodies there, as `strips` finds
+/// them, of any nets and size, with the asked markers over each, for the
+/// caller to hold each to the resistor that the record names at its body.
+/// Each cell's strips on each pair of layers are found once, as `strips`
+/// finds them, so that the cell costs its shapes, not its strips times its
+/// resistors (`each_drawn_strip_is_found_once`).
+pub fn drawn_strips(drawn: &[Vec<Land>], asked: &[StripLayers]) -> Vec<Vec<Strip>> {
+    let mut by_cell: HashMap<(usize, String, String), CellStrips> = HashMap::new();
+    asked
+        .iter()
+        .map(|layers| {
+            let cell_strips = CellStrips::indexed(
+                &mut by_cell,
+                &drawn[layers.cell],
+                (layers.cell, &layers.body, &layers.head),
+                layers.markers.iter().map(String::as_str),
+            );
+            (cell_strips.strips.iter())
+                .map(|strip| Strip {
+                    body: cell_strips.body_rects[strip.body],
+                    nets: strip.nets.clone(),
+                    size: strip.size,
+                    overlapping: strip.overlapping,
+                    heads: strip.heads.clone(),
+                    markers: (layers.markers.iter())
+                        .filter(|layer| cell_strips.markers[layer.as_str()][strip.body])
+                        .cloned()
+                        .collect(),
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// How far `shapes`, one conductor's of the cut's net, enclose `cut` on

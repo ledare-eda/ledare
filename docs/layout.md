@@ -2770,6 +2770,18 @@ The rows and the resistors draw the figure around a matched device's contacts,
 and the lowering around every via whose `m1` the routing joins to a matched
 strap, head or terminal, so a block's layout has none short.
 
+A matched resistor's heads are those of the strips that the cell's rows recorded
+drawing as its, so resistors in parallel on the same nets each hold their own.
+Each strip must still be a body between heads on two opposite ends, on its
+resistor's nets, of its size and layers, under its class's markers where those
+tell the module's classes apart, and overlapping no other body; and the record
+must name each strip once, and each resistor of the cell, unmatched too, its
+multiplier of strips. A record that misses, repeats or contradicts a strip fails
+the check until the cell is drawn again. A cell that records no strips, drawn
+before the record or built by hand, is read by its strips' nets, size and
+markers, which refuse a matched resistor that a resistor in parallel can't be
+told apart from.
+
 A block declines the guideline where its spec or its layout forbids what the
 figure costs, with a statement and why, which its parameters give for a variant
 on a PDK in a repeated `ledare.NoMatchedEnclosures` field, as they give its

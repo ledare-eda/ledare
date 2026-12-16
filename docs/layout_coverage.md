@@ -136,19 +136,21 @@ Checks used below:
   each their own; the unit must still be on its device's nets and layers, and of
   its size and class markers where those tell the devices on its nets apart, and
   a record that misses, repeats or contradicts a unit fails the whole check
-  until the cell is drawn again. A cell that records no units, drawn before the
-  record or built by hand, is read by its units' nets, which fails the whole
-  check on any module with two capacitors on the same plates' nets the same way
-  round (whatever their sizes or cells) or two resistors on the same two end
-  nets (whatever their sizes, cells or body nets), in a group or not; two
-  capacitors back to back are recognised, and tied-end dummies (both ends on one
-  net) are told apart by size and pooled where of one size. Where no intent
-  needs two alike passives apart, write two capacitors of one cell and size on
-  the same plates' nets the same way round, or two resistors of one cell, size
-  and body net on the same two nets, as one device with a multiplier. The
-  refusal of two such capacitors says so, and a layout may draw such a
-  capacitor's units in several subcells and fill exclusions. Instance groups are
-  listed as unchecked; the CDAC has its own **geom** placement test too.
+  until the cell is drawn again. The sign-off's matched cuts take a matched
+  resistor's strips from the same record, held to its nets, size, layers and
+  markers. A cell that records no units, drawn before the record or built by
+  hand, is read by its units' nets, which fails the whole check on any module
+  with two capacitors on the same plates' nets the same way round (whatever
+  their sizes or cells) or two resistors on the same two end nets (whatever
+  their sizes, cells or body nets), in a group or not; two capacitors back to
+  back are recognised, and tied-end dummies (both ends on one net) are told
+  apart by size and pooled where of one size. Where no intent needs two alike
+  passives apart, write two capacitors of one cell and size on the same plates'
+  nets the same way round, or two resistors of one cell, size and body net on
+  the same two nets, as one device with a multiplier. The refusal of two such
+  capacitors says so, and a layout may draw such a capacitor's units in several
+  subcells and fill exclusions. Instance groups are listed as unchecked; the
+  CDAC has its own **geom** placement test too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
   junction geometry, limited to what the spec measures. The block's post-layout
   spec check, when it builds the shared fixture for its tests, maps each

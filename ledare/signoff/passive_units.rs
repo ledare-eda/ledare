@@ -17,7 +17,9 @@
 //! held to that device; every entry must name a resistor or a capacitor of
 //! the cell's module, once a rectangle, and be taken; and every device, a
 //! dummy too, must have its own multiplier of units. A record that falls
-//! short is an error, never made up for by the nets.
+//! short is an error, never made up for by the nets. The matched cuts hold a
+//! cell's strips to the same record, in the same words ([`Record`], [`place`]
+//! and [`miscounted`]; signoff/cells/matched.rs's `recorded_heads`).
 //!
 //! A placed cell that records none, drawn before the record or built by
 //! hand, gives a strip's device by its nets: the resistor of the cell's
@@ -74,7 +76,7 @@ impl Kind {
     }
 
     /// The nets of a unit's or a device's ends `a` and `b` in words.
-    fn span(self, a: &str, b: &str) -> String {
+    pub fn span(self, a: &str, b: &str) -> String {
         match self {
             Kind::Resistor => format!("between {a} and {b}"),
             Kind::Capacitor => format!("from {a} to {b}"),
@@ -210,15 +212,22 @@ impl<'a> Record<'a> {
         })
     }
 
-    /// The entries that no unit took, each by its kind, its rectangle and
-    /// its device, in that order.
-    pub fn untaken(&self) -> Vec<(Kind, Rect, &'a str)> {
-        let mut left: Vec<(Kind, Rect, &str)> = (self.entries.iter())
-            .filter(|(_, owner)| !owner.taken)
-            .map(|(&(kind, rect), owner)| (kind, rect, owner.device))
+    /// The entries of `kind` that no unit took, each in words to follow the
+    /// cell's place, by their rectangles and then their devices.
+    pub fn untaken(&self, kind: Kind) -> Vec<String> {
+        let mut left: Vec<(Rect, &str)> = (self.entries.iter())
+            .filter(|&(&(of, _), owner)| of == kind && !owner.taken)
+            .map(|(&(_, rect), owner)| (rect, owner.device))
             .collect();
         left.sort_unstable();
-        left
+        let unit = kind.unit();
+        (left.into_iter())
+            .map(|(rect, device)| {
+                format!(
+                    ": the cell records a {unit} of {device} at {rect}, where it draws no {unit}"
+                )
+            })
+            .collect()
     }
 }
 
@@ -270,6 +279,16 @@ impl UnitError {
             self.cell,
             self.problems.join("\n  ")
         )
+    }
+}
+
+/// The place of the cell `name` placed at `path` in a problem's words: the
+/// top's name, or the path and the name.
+pub fn place(path: &str, name: &str) -> String {
+    if path.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{path} ({name})")
     }
 }
 
@@ -658,7 +677,7 @@ fn held(
 }
 
 /// `layers` in words: joined by "and", or "none".
-fn in_words(layers: &BTreeSet<&str>) -> String {
+pub fn in_words(layers: &BTreeSet<&str>) -> String {
     if layers.is_empty() {
         return "none".to_owned();
     }
@@ -818,11 +837,7 @@ pub fn units_of_with_modules(
     let mut found: Vec<Unit> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
     for at in placed {
-        let where_: String = if at.path.is_empty() {
-            at.name.clone()
-        } else {
-            format!("{} ({})", at.path, at.name)
-        };
+        let where_ = place(&at.path, &at.name);
         let Some(module) = modules.get(at.name.as_str()).copied() else {
             problems.push(problem(
                 &where_,
@@ -1104,23 +1119,24 @@ pub fn units_of_with_modules(
                     ));
                 }
             }
-            for (kind, rect, device) in record.untaken() {
-                problems.push(problem(
-                    &where_,
-                    format!(
-                        ": the cell records a {} of {device} at {rect}, where it draws no {}",
-                        kind.unit(),
-                        kind.unit()
-                    ),
-                ));
+            for kind in [Kind::Resistor, Kind::Capacitor] {
+                problems.extend(
+                    record
+                        .untaken(kind)
+                        .into_iter()
+                        .map(|said| problem(&where_, said)),
+                );
             }
         }
-        problems.extend(miscounted(
-            &where_,
-            &own,
-            ordered.iter().chain(&ordered_capacitors),
-            &pools,
-        ));
+        let mut counts: HashMap<&str, i64> = HashMap::new();
+        for unit in &own {
+            *counts.entry(unit.device.as_str()).or_default() += 1;
+        }
+        problems.extend(
+            miscounted(&counts, ordered.iter().chain(&ordered_capacitors), &pools)
+                .into_iter()
+                .map(|said| problem(&where_, said)),
+        );
         found.extend(own);
     }
     if !problems.is_empty() {
@@ -1133,18 +1149,15 @@ pub fn units_of_with_modules(
     Ok(found)
 }
 
-/// The devices of a cell, each pool of dummies as one, whose units in
-/// `own` are other than their multipliers, each in words.
-fn miscounted<'a>(
-    where_: &str,
-    own: &[Unit],
+/// Of `devices`, a cell's by their names and multipliers, each pool of
+/// dummies of `pools` as one, those whose units in the cell, `counts` by
+/// device, are other than their multipliers, each in words to follow the
+/// cell's place, in their names' order.
+pub fn miscounted<'a>(
+    counts: &HashMap<&str, i64>,
     devices: impl Iterator<Item = &'a (&'a str, i32)>,
     pools: &HashMap<&str, &str>,
 ) -> Vec<String> {
-    let mut counts: HashMap<&str, i64> = HashMap::new();
-    for unit in own {
-        *counts.entry(unit.device.as_str()).or_default() += 1;
-    }
     let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
     let mut members: HashMap<&str, Vec<&str>> = HashMap::new();
     for &(name, multiplier) in devices {
@@ -1160,12 +1173,9 @@ fn miscounted<'a>(
             let mut who = members[name].clone();
             who.sort_unstable();
             let has = if who.len() > 1 { "have" } else { "has" };
-            problems.push(problem(
-                where_,
-                format!(
-                    ": {} {has} {multiplier} {what} in the schematic but {count} in the cell",
-                    who.join(" and ")
-                ),
+            problems.push(format!(
+                ": {} {has} {multiplier} {what} in the schematic but {count} in the cell",
+                who.join(" and ")
             ));
         }
     }

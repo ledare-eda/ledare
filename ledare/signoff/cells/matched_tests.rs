@@ -261,6 +261,26 @@ fn build_cells(
     no_matched_enclosures: Vec<parameters_rust_proto::ledare::NoMatchedEnclosures>,
     pdk: &pdk_rust_proto::ledare::Pdk,
 ) -> Cells {
+    build_recorded_cells(
+        (shapes, Vec::new()),
+        devices,
+        intents,
+        no_matched_enclosures,
+        pdk,
+    )
+}
+
+/// As `build_cells`, the cell recording the strips and plates `passives`.
+fn build_recorded_cells(
+    (shapes, passives): (
+        Vec<cell_rust_proto::ledare::Shape>,
+        Vec<cell_rust_proto::ledare::PassiveUnit>,
+    ),
+    devices: Vec<circuit_rust_proto::ledare::Device>,
+    intents: Vec<circuit_rust_proto::ledare::Intent>,
+    no_matched_enclosures: Vec<parameters_rust_proto::ledare::NoMatchedEnclosures>,
+    pdk: &pdk_rust_proto::ledare::Pdk,
+) -> Cells {
     use buffa::Message;
     let library = cell_rust_proto::ledare::Library {
         top: "top".to_string(),
@@ -269,6 +289,7 @@ fn build_cells(
             body: Some(cell_rust_proto::ledare::cell::Body::Geometry(Box::new(
                 cell_rust_proto::ledare::Geometry {
                     shapes,
+                    passives,
                     no_matched_enclosures,
                     ..Default::default()
                 },
@@ -647,6 +668,771 @@ fn multi_unit_matched_resistor_checks_strip_count_against_multiplier() {
              where the device has 2"
         ]
     );
+}
+
+/// A cell's record entry of `device`'s strip or plate at `r`.
+fn unit(device: &str, r: Rect) -> cell_rust_proto::ledare::PassiveUnit {
+    cell_rust_proto::ledare::PassiveUnit {
+        device: device.to_string(),
+        rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The body of `draw_strip`'s strip at `x0`, 1000 x 5000 nm.
+fn body_at(x0: i64) -> Rect {
+    rect(x0, 0, x0 + 1000, 5000)
+}
+
+/// The cuts that the check holds, each by its device, its place and the
+/// devices that it serves.
+fn held_cuts(cells: &Cells) -> Vec<(String, Rect, Vec<String>)> {
+    (cells.matched_cuts().expect("the matched cuts").iter())
+        .map(|c| (c.device.clone(), c.rect, c.owners.clone()))
+        .collect()
+}
+
+/// A cut held by `device` alone.
+fn own_cut(device: &str, cut: Rect) -> (String, Rect, Vec<String>) {
+    (device.to_string(), cut, vec![device.to_string()])
+}
+
+/// A deck guideline of CO.6's contact and m1, for `matched_judgements`.
+fn co6_guidelines() -> Vec<(String, String, String)> {
+    vec![("contact".to_string(), "m1".to_string(), "CO.6".to_string())]
+}
+
+/// A statement that `devices`' cuts keep their least enclosures, all the
+/// module's matched devices where none.
+fn declining(devices: &[&str]) -> Vec<parameters_rust_proto::ledare::NoMatchedEnclosures> {
+    vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+        devices: devices.iter().map(|d| d.to_string()).collect(),
+        why: Some("a test's".to_string()),
+        ..Default::default()
+    }]
+}
+
+/// R1 and R2, matched, in parallel on a and b, R2's ends reversed and its
+/// body on a net of its own, beside R3, unmatched, of their nets and size:
+/// with each strip recorded, in any order, each matched resistor holds its
+/// own strip's contacts alone, R3's narrow contacts leak into none, and only
+/// R2's narrow contacts fall short, are judged short, and are waived by a
+/// statement of R2. Without the record, R1 and R2 are refused as before.
+#[test]
+fn recorded_parallel_resistors_hold_their_own_strips() {
+    let pdk = gf180();
+    let (mut shapes, r1_cuts) = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk"], true);
+    let (r2, r2_cuts) = draw_strip(3000, 1000, 5000, "b", "a", 40, &["res_mk"], true);
+    let (r3, _) = draw_strip(6000, 1000, 5000, "a", "b", 40, &["res_mk"], true);
+    shapes.extend(r2);
+    shapes.extend(r3);
+    let mut r2_device = resistor_device("R2", "ppolyf_u_1k", "b", "a", 1000, 5000, 1);
+    if let Some(device::Kind::PdkResistor(r)) = &mut r2_device.kind {
+        r.body = "nb".to_string();
+    }
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        r2_device,
+        resistor_device("R3", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+    ];
+    let record = vec![
+        unit("R3", body_at(6000)),
+        unit("R2", body_at(3000)),
+        unit("R1", body_at(0)),
+    ];
+    let matched = || vec![match_intent(&["R1", "R2"])];
+    let read = build_recorded_cells(
+        (shapes.clone(), record.clone()),
+        devices.clone(),
+        matched(),
+        vec![],
+        &pdk,
+    );
+    assert_eq!(
+        held_cuts(&read),
+        [
+            own_cut("R1", r1_cuts[0]),
+            own_cut("R1", r1_cuts[1]),
+            own_cut("R2", r2_cuts[0]),
+            own_cut("R2", r2_cuts[1]),
+        ]
+    );
+    let findings = read.matched_findings(&co6_hazard()).expect("findings");
+    let short: Vec<(&str, bool)> = (findings.iter())
+        .map(|f| (f.item.as_str(), f.ratio > 1.0))
+        .collect();
+    assert_eq!(short, [("R2: contact", true)]);
+    let judgements =
+        (read.matched_judgements(&co6_hazard(), &co6_guidelines())).expect("judgements");
+    let judged: Vec<(&str, Rect, i64)> = (judgements.iter())
+        .map(|j| {
+            let cut = cell_tree::rect(j.cut.as_option());
+            (j.device.as_str(), cut, j.enclosure_nm)
+        })
+        .collect();
+    assert_eq!(
+        judged,
+        [
+            ("R1", r1_cuts[0], 140),
+            ("R1", r1_cuts[1], 140),
+            ("R2", r2_cuts[0], 40),
+            ("R2", r2_cuts[1], 40),
+        ]
+    );
+    let stated = build_recorded_cells(
+        (shapes.clone(), record),
+        devices.clone(),
+        matched(),
+        declining(&["R2"]),
+        &pdk,
+    )
+    .matched_stated(&co6_hazard())
+    .expect("stated");
+    let counts: Vec<(Vec<String>, i32)> = (stated.iter())
+        .map(|s| (s.devices.clone(), s.cuts))
+        .collect();
+    assert_eq!(counts, [(vec!["R2".to_string()], 2)]);
+
+    let recordless = build_cells(shapes, devices, matched(), vec![], &pdk);
+    let Err(Failure::Strips(err)) = recordless.matched_cuts() else {
+        panic!("parallel resistors without a record are refused");
+    };
+    assert_eq!(
+        err.problems,
+        [
+            "R1: cannot tell resistor strips of ppolyf_u_1k (1000 x 5000 nm) on a and b apart \
+             from parallel resistors R2 and R3",
+            "R2: cannot tell resistor strips of ppolyf_u_1k (1000 x 5000 nm) on b and a apart \
+             from parallel resistors R1 and R3",
+        ]
+    );
+}
+
+/// The record tells apart parallel resistors that nothing drawn does: R1
+/// of two strips and R2 of one, interleaved, and R1 beside R2 of another
+/// class drawn on R1's layers with R1's markers (`ppolyf_u_1k_alias`).
+#[test]
+fn recorded_strips_tell_apart_unequal_multipliers_and_alias_classes() {
+    let pdk = gf180();
+    let (strips, cuts): (Vec<_>, Vec<_>) = [0, 3000, 6000]
+        .into_iter()
+        .map(|x| draw_strip(x, 1000, 5000, "a", "b", 140, &["res_mk"], true))
+        .unzip();
+    let read = build_recorded_cells(
+        (
+            strips.concat(),
+            vec![
+                unit("R1", body_at(6000)),
+                unit("R2", body_at(3000)),
+                unit("R1", body_at(0)),
+            ],
+        ),
+        vec![
+            resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 2),
+            resistor_device("R2", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        ],
+        vec![match_intent(&["R1", "R2"])],
+        vec![],
+        &pdk,
+    );
+    assert_eq!(
+        held_cuts(&read),
+        [
+            own_cut("R1", cuts[0][0]),
+            own_cut("R1", cuts[0][1]),
+            own_cut("R1", cuts[2][0]),
+            own_cut("R1", cuts[2][1]),
+            own_cut("R2", cuts[1][0]),
+            own_cut("R2", cuts[1][1]),
+        ]
+    );
+
+    let mut alias_pdk = pdk;
+    let mut alias = (alias_pdk.layout.resistors.iter())
+        .find(|r| r.cell == "ppolyf_u_1k")
+        .expect("ppolyf_u_1k")
+        .clone();
+    alias.cell = "ppolyf_u_1k_alias".to_string();
+    alias_pdk
+        .layout
+        .get_or_insert_default()
+        .resistors
+        .push(alias);
+    let read = build_recorded_cells(
+        (
+            strips[..2].concat(),
+            vec![unit("R2", body_at(3000)), unit("R1", body_at(0))],
+        ),
+        vec![
+            resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+            resistor_device("R2", "ppolyf_u_1k_alias", "a", "b", 1000, 5000, 1),
+        ],
+        vec![match_intent(&["R1"])],
+        vec![],
+        &alias_pdk,
+    );
+    assert_eq!(
+        held_cuts(&read),
+        [own_cut("R1", cuts[0][0]), own_cut("R1", cuts[0][1])]
+    );
+}
+
+/// The problems of the matched cuts of a cell of `shapes` recording
+/// `passives`, of `devices`, R1 and R2 matched.
+fn refused(
+    shapes: Vec<cell_rust_proto::ledare::Shape>,
+    passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+    devices: Vec<circuit_rust_proto::ledare::Device>,
+    pdk: &pdk_rust_proto::ledare::Pdk,
+) -> Vec<String> {
+    let read = build_recorded_cells(
+        (shapes, passives),
+        devices,
+        vec![match_intent(&["R1", "R2"])],
+        vec![],
+        pdk,
+    );
+    match read.matched_cuts() {
+        Err(Failure::Strips(err)) => {
+            assert_eq!(err.cell, "top");
+            err.problems
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A record that falls short of the drawing is refused, never made up for
+/// by the nets: each entry that names no resistor or capacitor of the
+/// module, or a rectangle twice; each strip that it doesn't name, names as
+/// a capacitor's, or names as the strip of a resistor of other nets, size,
+/// layers or markers, or one whose body another overlaps; each strip that
+/// it names where none is drawn; and each resistor, an unmatched one too,
+/// with other than its multiplier of strips. A cell that records its
+/// capacitors' plates alone records its strips' none.
+#[test]
+fn a_record_that_falls_short_is_refused() {
+    let pdk = gf180();
+    let (mut pair, _) = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk", "hres"], true);
+    pair.extend(draw_strip(3000, 1000, 5000, "b", "a", 140, &["res_mk", "hres"], true).0);
+    let resistor = |name: &str, (a, b): (&str, &str), cell: &str, length: i64, m: i32| {
+        resistor_device(name, cell, a, b, 1000, length, m)
+    };
+    let r1 = || resistor("R1", ("a", "b"), "ppolyf_u_1k", 5000, 1);
+    let r2 = || resistor("R2", ("b", "a"), "ppolyf_u_1k", 5000, 1);
+    let c1 = circuit_rust_proto::ledare::Device {
+        name: "C1".to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(
+            circuit_rust_proto::ledare::PdkCapacitor {
+                a: "a".to_string(),
+                b: "b".to_string(),
+                cell: "cap_mim_2f0_m4m5_noshield".to_string(),
+                width_nm: 5000,
+                length_nm: 5000,
+                multiplier: 1,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let both = || vec![unit("R1", body_at(0)), unit("R2", body_at(3000))];
+    let on_r2 = |said: &str| format!("top: resistor body at (3, 0)-(4, 5) um{said}");
+    let r2_short = "top: R2 has 1 unit in the schematic but 0 in the cell";
+    let unrecorded = on_r2(" is no strip that the cell records");
+
+    // The record is whole: no problem.
+    let read = build_recorded_cells(
+        (pair.clone(), both()),
+        vec![r1(), r2()],
+        vec![match_intent(&["R1", "R2"])],
+        vec![],
+        &pdk,
+    );
+    assert_eq!(read.matched_cuts().expect("the strips").len(), 4);
+
+    let cases: Vec<(&str, Vec<_>, Vec<_>, Vec<String>)> = vec![
+        (
+            "R2's strip unrecorded",
+            vec![unit("R1", body_at(0))],
+            vec![r1(), r2()],
+            vec![unrecorded.clone(), r2_short.to_string()],
+        ),
+        (
+            "an entry of no device of the module",
+            vec![unit("R1", body_at(0)), unit("R9", body_at(3000))],
+            vec![r1(), r2()],
+            vec![
+                "top: the cell records a unit at (3, 0)-(4, 5) um of R9, which its module \
+                 hasn't"
+                    .to_string(),
+                unrecorded.clone(),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "an entry of a placed block's device",
+            vec![unit("R1", body_at(0)), unit("X1/R2", body_at(3000))],
+            vec![r1(), r2()],
+            vec![
+                "top: the cell records a unit at (3, 0)-(4, 5) um of X1/R2, a placed block's \
+                 device, not its module's"
+                    .to_string(),
+                unrecorded.clone(),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "a capacitor's entry at a strip",
+            vec![unit("R1", body_at(0)), unit("C1", body_at(3000))],
+            vec![r1(), r2(), c1.clone()],
+            vec![
+                on_r2(" is no strip that the cell records, which records a plate of C1 there"),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "a strip recorded twice",
+            vec![
+                unit("R1", body_at(0)),
+                unit("R1", body_at(0)),
+                unit("R2", body_at(3000)),
+            ],
+            vec![r1(), r2()],
+            vec![
+                "top: the cell records the strip at (0, 0)-(1, 5) um twice, of R1 and of R1"
+                    .to_string(),
+            ],
+        ),
+        (
+            "an entry where no strip is drawn",
+            vec![
+                unit("R1", body_at(0)),
+                unit("R2", body_at(3000)),
+                unit("R2", body_at(9000)),
+            ],
+            vec![r1(), resistor("R2", ("b", "a"), "ppolyf_u_1k", 5000, 2)],
+            vec![
+                "top: the cell records a strip of R2 at (9, 0)-(10, 5) um, where it draws no \
+                 strip"
+                    .to_string(),
+                "top: R2 has 2 units in the schematic but 1 in the cell".to_string(),
+            ],
+        ),
+        (
+            "a strip of other nets",
+            both(),
+            vec![r1(), resistor("R2", ("a", "c"), "ppolyf_u_1k", 5000, 1)],
+            vec![
+                on_r2(" (between b and a) is recorded as R2's, which is between a and c"),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "a strip of another size",
+            both(),
+            vec![r1(), resistor("R2", ("b", "a"), "ppolyf_u_1k", 3000, 1)],
+            vec![
+                on_r2(" is 1000 x 5000 nm, recorded as R2's, of 1000 x 3000 nm"),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "a strip of another class's markers",
+            both(),
+            vec![r1(), resistor("R2", ("b", "a"), "ppolyf_u", 5000, 1)],
+            vec![
+                on_r2(
+                    " is recorded as R2's, of ppolyf_u, whose markers of hres and pplus would \
+                     be pplus, not hres",
+                ),
+                r2_short.to_string(),
+            ],
+        ),
+        (
+            "R1 with more strips than one",
+            both(),
+            vec![resistor("R1", ("a", "b"), "ppolyf_u_1k", 5000, 2), r2()],
+            vec!["top: R1 has 2 units in the schematic but 1 in the cell".to_string()],
+        ),
+        (
+            "a record of capacitors' plates alone",
+            vec![unit("C1", rect(20000, 0, 25000, 5000))],
+            vec![r1(), r2(), c1.clone()],
+            vec![
+                "top: resistor body at (0, 0)-(1, 5) um is no strip that the cell records"
+                    .to_string(),
+                unrecorded.clone(),
+                "top: R1 has 1 unit in the schematic but 0 in the cell".to_string(),
+                r2_short.to_string(),
+            ],
+        ),
+    ];
+    for (case, passives, devices, expected) in cases {
+        assert_eq!(
+            refused(pair.clone(), passives, devices, &pdk),
+            expected,
+            "{case}"
+        );
+    }
+
+    // An unmatched resistor's strip is held to the record too.
+    let mut three = pair.clone();
+    three.extend(draw_strip(6000, 1000, 5000, "a", "b", 140, &["res_mk", "hres"], true).0);
+    assert_eq!(
+        refused(
+            three,
+            both(),
+            vec![
+                r1(),
+                r2(),
+                resistor("R3", ("a", "b"), "ppolyf_u_1k", 5000, 1)
+            ],
+            &pdk
+        ),
+        [
+            "top: resistor body at (6, 0)-(7, 5) um is no strip that the cell records",
+            "top: R3 has 1 unit in the schematic but 0 in the cell",
+        ]
+    );
+
+    // A body of no heads overlapping R2's strip.
+    let mut stub = pair.clone();
+    stub.push(shape_msg("resistor", rect(3500, 1000, 4500, 2000), ""));
+    assert_eq!(
+        refused(stub, both(), vec![r1(), r2()], &pdk),
+        [
+            on_r2(
+                " is recorded as R2's but overlaps another resistor body, so it can't be counted"
+            ),
+            r2_short.to_string(),
+        ]
+    );
+
+    // A third head on R2's side: its body is no strip.
+    let mut third_head = pair.clone();
+    third_head.push(shape_msg("poly", rect(2500, 2000, 3000, 3000), "a"));
+    assert_eq!(
+        refused(third_head, both(), vec![r1(), r2()], &pdk),
+        [
+            "top: the cell records a strip of R2 at (3, 0)-(4, 5) um, where it draws no strip"
+                .to_string(),
+            r2_short.to_string(),
+        ]
+    );
+
+    // R2 of ppolyf_u, whose body pplus covers in two abutting pieces; with
+    // one piece alone, its markers are neither class's.
+    let mut classes = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk", "hres"], true).0;
+    classes.extend(draw_strip(3000, 1000, 5000, "b", "a", 140, &["res_mk"], false).0);
+    let low = shape_msg("pplus", rect(2700, -1100, 4300, 2500), "");
+    let high = shape_msg("pplus", rect(2700, 2500, 4300, 6100), "");
+    let two_classes = || vec![r1(), resistor("R2", ("b", "a"), "ppolyf_u", 5000, 1)];
+    let mut whole = classes.clone();
+    whole.extend([low.clone(), high]);
+    let read = build_recorded_cells(
+        (whole, both()),
+        two_classes(),
+        vec![match_intent(&["R1", "R2"])],
+        vec![],
+        &pdk,
+    );
+    assert_eq!(read.matched_cuts().expect("R2's markers whole").len(), 4);
+    classes.push(low);
+    assert_eq!(
+        refused(classes, both(), two_classes(), &pdk),
+        [
+            on_r2(
+                " is recorded as R2's, of ppolyf_u, whose markers of hres and pplus would be \
+                 pplus, not none"
+            ),
+            r2_short.to_string(),
+        ]
+    );
+
+    // R2 of a class that the PDK draws on other layers.
+    let mut other_layers = pdk.clone();
+    let mut moved = (other_layers.layout.resistors.iter())
+        .find(|r| r.cell == "ppolyf_u_1k")
+        .expect("ppolyf_u_1k")
+        .clone();
+    moved.cell = "ppolyf_u_1k_moved".to_string();
+    moved.head = "m2".to_string();
+    other_layers
+        .layout
+        .get_or_insert_default()
+        .resistors
+        .push(moved);
+    assert_eq!(
+        refused(
+            pair,
+            both(),
+            vec![
+                r1(),
+                resistor("R2", ("b", "a"), "ppolyf_u_1k_moved", 5000, 1)
+            ],
+            &other_layers
+        ),
+        [
+            on_r2(
+                " is recorded as R2's, of ppolyf_u_1k_moved, which the PDK draws on resistor and m2"
+            ),
+            r2_short.to_string(),
+        ]
+    );
+}
+
+/// R1 and R2, matched, in parallel, each strip recorded, share one bottom
+/// head, whose contact, short, both hold, R1 first; each has its own top
+/// head and contact. Declined by R1 alone, the shared contact is still held,
+/// by R2, and R1's statement waives none; declined by a statement of every
+/// matched device, it is waived once.
+#[test]
+fn a_head_that_two_recorded_strips_share_is_held_by_both() {
+    let pdk = gf180();
+    let enclosed = |c: Rect, by: i64| rect(c.x0 - by, c.y0 - by, c.x1 + by, c.y1 + by);
+    let shared = rect(1890, -540, 2110, -320);
+    let tops = [rect(390, 5320, 610, 5540), rect(3390, 5320, 3610, 5540)];
+    let mut shapes = vec![
+        shape_msg("resistor", body_at(0), ""),
+        shape_msg("resistor", body_at(3000), ""),
+        shape_msg("poly", rect(0, -800, 4000, 0), "a"),
+        shape_msg("poly", rect(0, 5000, 1000, 5800), "b"),
+        shape_msg("poly", rect(3000, 5000, 4000, 5800), "b"),
+        shape_msg("contact", shared, "a"),
+        shape_msg("m1", enclosed(shared, 40), "a"),
+    ];
+    for top in tops {
+        shapes.push(shape_msg("contact", top, "b"));
+        shapes.push(shape_msg("m1", enclosed(top, 140), "b"));
+    }
+    let read = |statements| {
+        build_recorded_cells(
+            (
+                shapes.clone(),
+                vec![unit("R1", body_at(0)), unit("R2", body_at(3000))],
+            ),
+            vec![
+                resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+                resistor_device("R2", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+            ],
+            vec![match_intent(&["R1", "R2"])],
+            statements,
+            &pdk,
+        )
+    };
+    let short = |cells: &Cells| -> Vec<(String, bool)> {
+        (cells
+            .matched_findings(&co6_hazard())
+            .expect("findings")
+            .iter())
+        .map(|f| (f.item.clone(), f.ratio > 1.0))
+        .collect()
+    };
+    let stated = |cells: &Cells| -> Vec<(Vec<String>, i32)> {
+        (cells
+            .matched_stated(&co6_hazard())
+            .expect("statements")
+            .iter())
+        .map(|s| (s.devices.clone(), s.cuts))
+        .collect()
+    };
+    let names = |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+
+    let undeclined = read(vec![]);
+    assert_eq!(
+        held_cuts(&undeclined),
+        [
+            ("R1".to_string(), shared, names(&["R1", "R2"])),
+            own_cut("R1", tops[0]),
+            own_cut("R2", tops[1]),
+        ]
+    );
+    assert_eq!(short(&undeclined), [("R1: contact".to_string(), true)]);
+
+    let r1_declined = read(declining(&["R1"]));
+    assert_eq!(short(&r1_declined), [("R2: contact".to_string(), true)]);
+    assert_eq!(stated(&r1_declined), [(names(&["R1"]), 0)]);
+
+    let all_declined = read(declining(&[]));
+    assert_eq!(short(&all_declined), []);
+    assert_eq!(stated(&all_declined), [(names(&["R1", "R2"]), 1)]);
+}
+
+/// A child whose cell records its parallel strips reads alike wherever it
+/// is placed: under every rotation and mirror, beside a second placement of
+/// itself and a child of the same drawing that records none, whose
+/// resistors their nets tell apart. Each placement's findings are those of
+/// its child alone, in the child's frame, held by its instance.
+#[test]
+fn recorded_children_read_alike_wherever_they_are_placed() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Instance, Netlist};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let (mut shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 40, &["res_mk"], true);
+    let (r2_ab, _) = draw_strip(3000, 1000, 5000, "b", "a", 140, &["res_mk"], true);
+    let (r2_cd, _) = draw_strip(3000, 1000, 5000, "c", "d", 140, &["res_mk"], true);
+    let mut plain_shapes = shapes.clone();
+    shapes.extend(r2_ab);
+    plain_shapes.extend(r2_cd);
+    let child = |name: &str, shapes: Vec<_>, passives: Vec<_>| CellMessage {
+        name: name.to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes,
+            passives,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let module = |name: &str, r2: (&str, &str)| Module {
+        name: name.to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![
+                resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+                resistor_device("R2", "ppolyf_u_1k", r2.0, r2.1, 1000, 5000, 1),
+            ],
+            intents: vec![match_intent(&["R1", "R2"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let recorded = child(
+        "recorded",
+        shapes,
+        vec![unit("R2", body_at(3000)), unit("R1", body_at(0))],
+    );
+    let plain = child("plain", plain_shapes, Vec::new());
+    let modules = [module("recorded", ("b", "a")), module("plain", ("c", "d"))];
+    let parts = |found: &[SignoffFinding]| -> Vec<(String, Vec<FindingPart>)> {
+        (found.iter())
+            .map(|f| {
+                let parts = (f.parts.iter())
+                    .map(|p| {
+                        let mut copy = p.clone();
+                        copy.instance.clear();
+                        copy.transform = MessageField::none();
+                        copy
+                    })
+                    .collect();
+                (f.item.clone(), parts)
+            })
+            .collect()
+    };
+    let alone = |cell: &CellMessage, module: &Module| {
+        let library = Library {
+            top: cell.name.clone(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![cell.clone()],
+            ..Default::default()
+        };
+        let package = Package {
+            top: module.name.clone(),
+            modules: vec![module.clone()],
+            ..Default::default()
+        };
+        let read = Cells::read(library.encode_to_vec(), package.encode_to_vec(), &pdk_bytes)
+            .expect("the child reads");
+        parts(
+            &read
+                .matched_findings(&matched_hazard())
+                .expect("the child's findings"),
+        )
+    };
+    let recorded_alone = alone(&recorded, &modules[0]);
+    let plain_alone = alone(&plain, &modules[1]);
+    assert_eq!(
+        recorded_alone
+            .iter()
+            .map(|(item, _)| item.as_str())
+            .collect::<Vec<_>>(),
+        ["R1: contact"]
+    );
+
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let at = |name: &str, cell: &str, x: i64, turned: bool| Placement {
+                name: name.to_string(),
+                cell: cell.to_string(),
+                x,
+                y: -3200,
+                rotation: if turned { rotation } else { 0 },
+                mirror: turned && mirror,
+                ..Default::default()
+            };
+            let top = CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![
+                        at("X1", "recorded", 7500, true),
+                        at("X2", "recorded", 30000, false),
+                        at("X3", "plain", 50000, true),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let instance = |name: &str, module: &str| Instance {
+                name: name.to_string(),
+                module: module.to_string(),
+                ..Default::default()
+            };
+            let mut package_modules = vec![Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        instance("X1", "recorded"),
+                        instance("X2", "recorded"),
+                        instance("X3", "plain"),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }];
+            package_modules.extend(modules.iter().cloned());
+            let library = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![top, recorded.clone(), plain.clone()],
+                ..Default::default()
+            };
+            let package = Package {
+                top: "top".to_string(),
+                modules: package_modules,
+                ..Default::default()
+            };
+            let read = Cells::read(library.encode_to_vec(), package.encode_to_vec(), &pdk_bytes)
+                .expect("the top reads");
+            let found = read.matched_findings(&matched_hazard()).expect("findings");
+            for f in &found {
+                assert!(
+                    f.parts
+                        .iter()
+                        .all(|p| f.item.starts_with(&format!("{}/", p.instance))),
+                    "rot={rotation} mirror={mirror}: {f:?}"
+                );
+            }
+            let mut expected = Vec::new();
+            for (instance, alone) in [
+                ("X1", &recorded_alone),
+                ("X2", &recorded_alone),
+                ("X3", &plain_alone),
+            ] {
+                expected.extend(
+                    alone
+                        .iter()
+                        .map(|(item, parts)| (format!("{instance}/{item}"), parts.clone())),
+                );
+            }
+            assert_eq!(parts(&found), expected, "rot={rotation} mirror={mirror}");
+        }
+    }
 }
 
 fn matched_hazard() -> MatchedCuts {

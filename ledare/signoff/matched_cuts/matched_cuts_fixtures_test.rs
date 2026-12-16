@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use geometry::Rect;
 use pdk_rust_proto::ledare::MatchedCuts;
 use report_rust_proto::ledare::{SignoffFinding, StatedMatchedCuts, finding_part};
-use signoff_fixtures::{cells, flat, geometry, report, signoff};
+use signoff_fixtures::{bytes, cells, flat, geometry, library, report, signoff};
 
 const PACKAGE: &str = "ledare/signoff/matched_cuts";
 const HAZARD: &str = "matched_cuts";
@@ -576,7 +576,9 @@ fn a_matched_resistors_heads_first_via1_is_held() {
 /// head on a moved to another net, as a resistor drawn as strips in series
 /// would have a head on their joint, is an error, a ValueError's words as
 /// the Python's StripError was one, which the program's report holds as
-/// the check's error, rather than a resistor left out.
+/// the check's error, rather than a resistor left out. The rows record the
+/// strip as R1's, so the error says what the drawing contradicts of the
+/// record; with no record, it says that no strip of R1's nets is found.
 #[test]
 fn a_matched_resistor_whose_strip_isnt_found_is_an_error() {
     let fixture = "chain_strip_gf180mcuD";
@@ -586,14 +588,28 @@ fn a_matched_resistor_whose_strip_isnt_found_is_an_error() {
     let signoff_cells::Failure::Strips(error) = &failure else {
         panic!("{failure:?}")
     };
-    assert_eq!(error.problems.len(), 1, "{:?}", error.problems);
-    let problem = &error.problems[0];
-    assert!(
-        problem.starts_with("R1: no ") && problem.ends_with(" whose heads are on a and m"),
-        "{problem}"
+    let top = library(PACKAGE, fixture).top;
+    assert_eq!(
+        error.problems,
+        [
+            format!(
+                "{top}: resistor body at (-1.2, 0)-(-0.2, 5) um (between m and q) is recorded \
+                 as R1's, which is between a and m"
+            ),
+            format!("{top}: R1 has 1 unit in the schematic but 0 in the cell"),
+        ]
     );
-    assert!(problem.contains(" strip of "), "{problem}");
     assert_eq!(failure.python().0, "ValueError");
+    let failure = recordless(fixture)
+        .matched_findings(&answer("gf180mcuD"))
+        .expect_err("R1's strip isn't found");
+    let signoff_cells::Failure::Strips(error) = &failure else {
+        panic!("{failure:?}")
+    };
+    assert_eq!(
+        error.problems,
+        ["R1: no resistor strip of ppolyf_u_1k whose heads are on a and m"]
+    );
     let report = report(PACKAGE, fixture);
     let errors: Vec<&str> = report
         .errors
@@ -602,8 +618,96 @@ fn a_matched_resistor_whose_strip_isnt_found_is_an_error() {
         .map(|e| e.reason.as_str())
         .collect();
     assert_eq!(errors.len(), 1);
-    assert!(errors[0].contains("R1: no"), "{}", errors[0]);
+    assert!(errors[0].contains(" is recorded as R1's"), "{}", errors[0]);
     assert!(!report.checked.iter().any(|h| h == HAZARD));
+}
+
+/// The cells of `fixture` with every cell's record of its strips and
+/// plates cleared, as a cell drawn before the record is read.
+fn recordless(fixture: &str) -> signoff_cells::Cells {
+    use buffa::Message;
+    let mut cleared = library(PACKAGE, fixture);
+    let mut recorded = false;
+    for cell in &mut cleared.cells {
+        if let Some(cell_rust_proto::ledare::cell::Body::Geometry(drawn)) = &mut cell.body {
+            recorded |= !drawn.passives.is_empty();
+            drawn.passives.clear();
+        }
+    }
+    assert!(recorded, "{fixture} records no strips");
+    signoff_cells::Cells::read(
+        cleared.encode_to_vec(),
+        bytes(PACKAGE, &format!("{fixture}.circuit.binpb")),
+        &bytes(PACKAGE, &format!("{fixture}.descriptor.binpb")),
+    )
+    .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"))
+}
+
+/// The rows record each strip that they draw with its resistor, so the
+/// check takes each matched resistor's strips from the record. Where its
+/// nets, size and markers already tell the resistors apart, the record
+/// changes nothing: each fixture's held cuts, their owners and order,
+/// findings, judgements and statements are those of its cells with the
+/// record cleared.
+#[test]
+fn recorded_strips_hold_what_the_nets_found() {
+    for fixture in [
+        "chain_gf180mcuD",
+        "chain_sky130A",
+        "chain_critical_gf180mcuD",
+        "chain_critical_sky130A",
+        "chain_unheld_gf180mcuD",
+        "chain_unheld_sky130A",
+        "chain_via_gf180mcuD",
+    ] {
+        let hazard = answer(pdk_of(fixture));
+        // A guideline of the deck for each cut and conductor that the answer
+        // holds.
+        let guidelines: Vec<(String, String, String)> = match &hazard.answer {
+            Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(limits)) => {
+                (limits.enclosures.iter())
+                    .map(|e| {
+                        (
+                            e.cut.clone(),
+                            e.layer.clone(),
+                            format!("{}.{}", e.cut, e.layer),
+                        )
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let (recorded, cleared) = (cells(PACKAGE, fixture), recordless(fixture));
+        let cuts = recorded.matched_cuts().expect("the recorded strips");
+        assert!(
+            cuts.iter().any(|c| c.device.starts_with('R')),
+            "{fixture}: {cuts:?}"
+        );
+        assert_eq!(
+            cuts,
+            cleared.matched_cuts().expect("the strips by their nets"),
+            "{fixture}"
+        );
+        assert_eq!(
+            recorded.matched_findings(&hazard).expect("findings"),
+            cleared.matched_findings(&hazard).expect("findings"),
+            "{fixture}"
+        );
+        assert_eq!(
+            recorded
+                .matched_judgements(&hazard, &guidelines)
+                .expect("judgements"),
+            cleared
+                .matched_judgements(&hazard, &guidelines)
+                .expect("judgements"),
+            "{fixture}"
+        );
+        assert_eq!(
+            recorded.matched_stated(&hazard).expect("statements"),
+            cleared.matched_stated(&hazard).expect("statements"),
+            "{fixture}"
+        );
+    }
 }
 
 /// M3's drain, d3, stated resistance-critical: the rows draw its cuts by

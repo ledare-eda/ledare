@@ -316,7 +316,7 @@ reports {
     pdk: "gf180mcuD"
     errors {
       hazard: "matched_cuts"
-      reason: "chain_0451bb636ed3: its matched resistors\' strips aren\'t found:\n  R1: no resistor strip of ppolyf_u_1k whose heads are on a and m"
+      reason: "chain_0451bb636ed3: its matched resistors\' strips aren\'t found:\n  chain_0451bb636ed3: resistor body at (-1.2, 0)-(-0.2, 5) um (between m and q) is recorded as R1\'s, which is between a and m\n  chain_0451bb636ed3: R1 has 1 unit in the schematic but 0 in the cell"
     }
   }
 }

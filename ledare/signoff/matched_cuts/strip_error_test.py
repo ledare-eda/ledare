@@ -3,9 +3,10 @@
 
 """Tests the sign-off program's refusal of a matched resistor whose strip the
 matched cuts don't find, at the program's boundary: the fixture `chain_strip`
-(matched_cuts_fixtures.py), R1's head on a moved to another net, measured by
-a catalogue whose matched cuts hold no figure, so that the check that reads
-them fails the program rather than writing the report's error. The program
+(matched_cuts_fixtures.py), R1's head on a moved to another net, which
+contradicts the rows' record of R1's strip, measured by a catalogue whose
+matched cuts hold no figure, so that the check that reads them fails the
+program rather than writing the report's error. The program
 writes the error's class and words, which `programs.run` raises again for
 its Python callers (measuring.py): a ValueError, as the Python's StripError
 was one, in the words that the fixture's report holds."""
