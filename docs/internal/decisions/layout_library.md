@@ -2118,10 +2118,9 @@ each placed cell's record moved into the top's frame by its placement, as its
 turned plates are, and hold the record to the drawing; a cell that records none
 is read by its units' nets (signoff.md, "A group of resistors or of capacitors
 is measured by the same rules, ..."). The matched cuts
-(signoff/cells/matched.rs) give each strip of a placed cell that records its
-strips the matched resistor that the same record names at its body, and hold the
-strip to the resistor by their own reading of its heads (signoff.md, "The
-matched cuts hold each matched device's contacts, ...").
+(signoff/cells/matched.rs) read the same record, in the placements and of the
+strips that their own rule names (signoff.md, "The matched cuts hold each
+matched device's contacts, ...").
 
 *Rejected:* finding a unit's device at `finish` from the terminal pads that the
 rows name by device, as the turned record finds a capacitor unit's (a resistor's

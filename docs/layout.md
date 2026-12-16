@@ -2770,18 +2770,21 @@ The rows and the resistors draw the figure around a matched device's contacts,
 and the lowering around every via whose `m1` the routing joins to a matched
 strap, head or terminal, so a block's layout has none short.
 
-A matched resistor's heads are those of the strips that the cell's rows recorded
-drawing as its, so resistors in parallel on the same nets each hold their own.
-Each strip must still be a body between heads on two opposite ends, on its
-resistor's nets, of its size and layers, under its class's markers where those
-tell the module's classes apart, and overlapping no other body; and the record
-must name each strip once, and each resistor of the cell, unmatched too, its
-multiplier of strips. A record that misses, repeats or contradicts a strip fails
-the check until the cell is drawn again. The check reads a cell's strips from
-its record whenever the record has any entry, a capacitor plate's alone too, so
-a record of plates alone in a cell that draws strips names none of them and
-fails. Only a cell whose record is empty, drawn before the record or built by
-hand, is read by its strips' nets, size and markers, which refuse a matched
+The check reads the resistors of each placed cell that has a matched or
+resistance-critical resistor of a class that the PDK draws, and of no other
+cell. In such a cell, whenever the cell's record of the strips and plates that
+its rows drew has any entry, a capacitor plate's alone too, each strip takes its
+resistor from the record, and every resistor of the cell that the PDK draws,
+unmatched too, is held to it: each strip must still be a body between heads on
+two opposite ends, on its resistor's nets, of its size and layers, under its
+class's markers where those tell the module's classes apart, and overlapping no
+other body; and the record must name each strip once, and each resistor its
+multiplier of strips. Only the matched and resistance-critical resistors' strips
+give the heads whose cuts the check holds, so resistors in parallel on the same
+nets each hold their own. A record that misses, repeats or contradicts a strip,
+as one of plates alone in such a cell does, fails the check until the cell is
+drawn again. Such a cell whose record is empty, drawn before the record or built
+by hand, is read by its strips' nets, size and markers, which refuse a matched
 resistor that a resistor in parallel can't be told apart from.
 
 A block declines the guideline where its spec or its layout forbids what the
