@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
-use buffa::{EnumValue, Message, MessageField};
+use buffa::{EnumValue, MessageField};
 use constructions_rust_proto::ledare::routing::construction::Intent;
 use constructions_rust_proto::ledare::routing::construction_envelope::Axis;
 use constructions_rust_proto::ledare::routing::{
@@ -63,7 +63,7 @@ pub const TRANSFORMS: [Transform; 3] = [
 pub fn catalogue() -> Result<&'static ConstructionCatalogue, String> {
     static READ: OnceLock<Result<ConstructionCatalogue, String>> = OnceLock::new();
     READ.get_or_init(|| {
-        let catalogue = ConstructionCatalogue::decode_from_slice(BYTES)
+        let catalogue = build_decode::decode::<ConstructionCatalogue>(BYTES)
             .map_err(|e| format!("the construction catalogue doesn't read: {e}"))?;
         validate_catalogue(&catalogue)?;
         Ok(catalogue)

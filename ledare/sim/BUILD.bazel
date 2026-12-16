@@ -139,6 +139,7 @@ rust_library(
     crate_name = "sim_driver",
     edition = RUST_EDITION,
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/sim/compile:session_buffa_proto",
         "@crates//:buffa",
         "@crates//:libc",

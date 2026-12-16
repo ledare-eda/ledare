@@ -458,3 +458,26 @@ fn the_untaken_nets_are_those_whose_pads_no_pin_names_under_the_area() {
     let graph = pins(&["nmos.x.sd.1", "nmos.y.sd.2", "nmos.w.sd.4"], &[]);
     assert_eq!(small_untaken(&tech, &placed, &graph).unwrap(), vec![]);
 }
+
+/// Rows placed of more elements than buffa's default decoder reads: 32 MiB
+/// of them, which a layout of some 200,000 shapes makes, is its limit.
+fn placed_past_buffas_limit() -> Placed {
+    Placed {
+        fingers: vec![count("m", 1); 1_000_000],
+        ..Default::default()
+    }
+}
+
+/// `untaken` reads the rows that the build placed as every input is read,
+/// so a capacitor array's, whose rows placed pass buffa's default limit,
+/// draws (a block of 4,096 MIM units once failed here with "the rows placed:
+/// element memory limit exceeded").
+#[test]
+fn the_rows_placed_are_read_past_buffas_default_limit() {
+    let placed = placed_past_buffas_limit();
+    let bytes = placed.encode_to_vec();
+    let refused = Placed::decode_from_slice(&bytes)
+        .expect_err("the rows are past buffa's default limit, or the test proves nothing");
+    assert_eq!(refused.to_string(), "element memory limit exceeded");
+    assert_eq!(read_placed(&bytes).expect("reads"), placed);
+}

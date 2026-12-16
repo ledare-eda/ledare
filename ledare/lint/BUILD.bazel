@@ -7,7 +7,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_names.bzl", "BLOCK_CODE", "PDK_NAMES_SKIP", "pdk_names_runtime")
@@ -186,6 +186,42 @@ py_test(
         "//ledare/quantity:quantity_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# Ledare's Rust decodes every protobuf input through
+# `//ledare:build_decode_rust`: the check that the `rust_decode` aspect
+# (rust_decode.bzl) runs on each Rust target's sources in the lint
+# configuration (decisions/pdks_and_tools.md, "Ledare's Rust decodes every
+# protobuf input ..."). It reads each file as rust-analyzer's parser does
+# (@lint_crates, MODULE.bazel).
+rust_library(
+    name = "rust_decode",
+    srcs = [
+        "rust_decode.rs",
+        "rust_decode_tests.rs",
+    ],
+    edition = RUST_EDITION,
+    deps = ["@lint_crates//:ra_ap_syntax"],
+)
+
+rust_test(
+    name = "rust_decode_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":rust_decode",
+    edition = RUST_EDITION,
+)
+
+rust_binary(
+    name = "rust_decode_tool",
+    srcs = ["rust_decode_main.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":rust_decode",
+        "@crates//:lexopt",
     ],
 )
 

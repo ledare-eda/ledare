@@ -3729,24 +3729,40 @@ build had run for minutes
 whole and each length-delimited field in it to 2 GiB less a byte, as protobuf
 does. A decoder takes the cell tree's depth (layout_library.md, step 2). The
 exceptions: `ledare/pdk/estimates.rs`, `ledare/pdk/planned_estimates.rs`,
-`ledare/pdk/answers.rs`, and the toolbox's `fill_electromigration.rs`,
-`fill_matching.rs`, and `fill_resistor_currents.rs` decode inputs (or a PDK
-estimate a second time) with `options().with_unknown_field_limit(0)`, to refuse
-fields that their message doesn't carry;
-`buffa::UnknownFields::decode_from_slice`, a reader of raw wire fields that
-takes no options; the code generator in //tools/buffa, an Apache-2.0 package
-that may not depend on `//ledare`, which bounds its own descriptor sets; the
-crate `quantity`, which depends on no other package of Ledare's (specs.md,
+`ledare/pdk/answers.rs`, and the sign-off fills `fill_hot_carriers.rs`,
+`fill_matching.rs`, `fill_poly_currents.rs` and `fill_resistor_currents.rs`
+decode inputs (or a PDK estimate a second time) with
+`options().with_unknown_field_limit(0)`, to refuse fields that their message
+doesn't carry; `buffa::UnknownFields::decode_from_slice`, a reader of raw wire
+fields that takes no options; the code generator in //tools/buffa, an Apache-2.0
+package that may not depend on `//ledare`, which bounds its own descriptor sets;
+the crate `quantity`, which depends on no other package of Ledare's (specs.md,
 "Quantities' units are one library in Rust, ...") and reads only its registry,
 embedded and of a fixed size, with buffa's defaults; and the prost users, the
-solver kernel and the merge tool. *Rejected:* a raised finite limit, such as 1
-GiB, which moves the failure to a larger layout after an equally long build; a
-check of a message's size up front, which refuses a layout that the build can
-read; options written at each reader, where one that was missed fails alone; and
-classing each input as the build's or from outside it, which a first version
-did, with buffa's defaults kept on a PDK's descriptor: it capped round trips of
-Python's objects that were uncapped before, and files that were uncapped before,
-and each new reader needed a judgment of which it was.
+solver kernel and the merge tool. The lint configuration enforces the rule: the
+`rust_decode` aspect (ledare/lint/rust_decode.bzl) refuses, in each Rust library
+and binary that isn't `testonly`, the crates of PyO3 extensions and of
+`native_binary` included, which it reaches through the targets that wrap them, a
+message type's own `decode_from_slice`, `DecodeOptions::new()` and
+`DecodeOptions::default()`, and a `DescriptorPool` or `DynamicMessage` decoded
+without options, in code and in a macro's tokens; a first pass of the rule
+missed readers that no review saw until a block failed on them. It reads a
+crate's files as rustc finds them from its root, by each out-of-line module
+declared outside tests, and skips what `#[test]` or a `cfg` that holds only in
+tests marks, as the PDK check does ("Ledare's non-test code names no PDK or PDK
+package, ..."); a file's name says nothing: a judge's crate in `reading_tests/`
+runs on users' blocks, and a first version that skipped files by name hid five
+of its readers. The check reads each file as a syntax tree of rust-analyzer's
+parser (`ra_ap_syntax`, in `@lint_crates`), not with a scanner of its own, which
+had to tell comments, strings, raw strings, characters and lifetimes apart and
+find an item's end by counting braces. *Rejected:* a raised finite limit, such
+as 1 GiB, which moves the failure to a larger layout after an equally long
+build; a check of a message's size up front, which refuses a layout that the
+build can read; options written at each reader, where one that was missed fails
+alone; and classing each input as the build's or from outside it, which a first
+version did, with buffa's defaults kept on a PDK's descriptor: it capped round
+trips of Python's objects that were uncapped before, and files that were
+uncapped before, and each new reader needed a judgment of which it was.
 
 **Ledare's Rust reaches Python through PyO3 extensions, which rules_rust_pyo3
 builds optimized for the hermetic Python, with the stubs that its stubgen writes

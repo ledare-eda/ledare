@@ -11,7 +11,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use listing::{Failure, Read, Unread};
 use report_files::os_error;
 
@@ -112,10 +112,7 @@ pub fn read_report<M: Message + Default>(
     // another wire type than its own is unknown, not a refusal.
     let known = report_files::known_fields(descriptors, &format!("ledare.{name}"), &bytes)
         .map_err(|_| refused())?;
-    let report: M = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&known)
-        .map_err(|_| refused())?;
+    let report: M = build_decode::decode(&known).map_err(|_| refused())?;
     if cell(&report).is_empty() {
         return Err(Raised::new(
             "ValueError",

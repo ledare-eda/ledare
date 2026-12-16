@@ -127,6 +127,7 @@ rust_library(
     deps = [
         ":constructions_rust_proto",
         ":graph_rust_proto",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "@crates//:buffa",
     ],

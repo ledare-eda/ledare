@@ -39,6 +39,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",

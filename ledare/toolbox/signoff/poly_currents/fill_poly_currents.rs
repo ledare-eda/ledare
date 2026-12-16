@@ -24,7 +24,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, EnumValue, Inline, Message, MessageField};
+use buffa::{EnumValue, Inline, Message, MessageField};
 use estimate_part_rust_proto::ledare::Basis;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use estimates_rust_proto::ledare::PdkEstimate;
@@ -480,13 +480,13 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
 
 fn parse_estimate(path: &Path) -> Result<PdkEstimate, String> {
     let bytes = read_bytes(path)?;
-    let found = PdkEstimate::decode_from_slice(&bytes).map_err(|e| {
+    let found = build_decode::decode::<PdkEstimate>(&bytes).map_err(|e| {
         format!(
             "{}: failed to decode ledare.PdkEstimate: {e}",
             path.display()
         )
     })?;
-    DecodeOptions::new()
+    build_decode::options()
         .with_unknown_field_limit(0)
         .decode_from_slice::<PdkEstimate>(&bytes)
         .map_err(|_| {
@@ -529,19 +529,20 @@ fn run(argv: &[OsString]) -> Result<(), String> {
         .collect();
 
     let own_bytes = read_bytes(&poly_path)?;
-    let own = PolyCurrents::decode_from_slice(&own_bytes).map_err(|e| {
+    let own = build_decode::decode::<PolyCurrents>(&own_bytes).map_err(|e| {
         format!(
             "{}: failed to decode ledare.PolyCurrents: {e}",
             poly_path.display()
         )
     })?;
     let resistance_bytes = read_bytes(&resistance_path)?;
-    let poly_resistance = LayerResistance::decode_from_slice(&resistance_bytes).map_err(|e| {
-        format!(
-            "{}: failed to decode ledare.LayerResistance: {e}",
-            resistance_path.display()
-        )
-    })?;
+    let poly_resistance =
+        build_decode::decode::<LayerResistance>(&resistance_bytes).map_err(|e| {
+            format!(
+                "{}: failed to decode ledare.LayerResistance: {e}",
+                resistance_path.display()
+            )
+        })?;
     let mut parts: Vec<PdkEstimate> = Vec::with_capacity(estimate_paths.len());
     for path in &estimate_paths {
         parts.push(parse_estimate(path)?);

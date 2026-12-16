@@ -66,7 +66,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use buffa::Message;
 use session_buffa_proto::ledare::sim::SessionResult;
 use session_buffa_proto::ledare::sim::failed_analysis::Fate;
 
@@ -691,7 +690,7 @@ pub fn solve(solving: &Solving, stop: Stop<'_>) -> Result<(), Error> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(Error::io(error, &session)),
     };
-    match SessionResult::decode_from_slice(&bytes)
+    match build_decode::decode::<SessionResult>(&bytes)
         .ok()
         .as_ref()
         .and_then(recorded)

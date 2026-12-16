@@ -326,6 +326,7 @@ use_repo(rust_prost, "rrprd")
 #   @arborium_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arborium_crates bazel query @arborium_crates//:all
 #   @sim_crates:      CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sim_crates bazel query @sim_crates//:all
 #   @arrow_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arrow_crates bazel query @arrow_crates//:all
+#   @lint_crates:     CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=lint_crates bazel query @lint_crates//:all
 # Isolated so `@crates` never collides with another module's default `crates`
 # crate_universe usage (such as `protobuf@37.0`'s or a consuming project's).
 crate = use_extension(
@@ -774,6 +775,34 @@ arrow_crate.from_specs(
     ],
 )
 use_repo(arrow_crate, "arrow_crates")
+
+# rust-analyzer's parser, for the lint configuration's `rust_decode` check
+# (ledare/lint/rust_decode.rs), which reads Ledare's Rust as a syntax tree, in
+# a crate repository of its own, so that its crates' features change nothing
+# that @crates' users link. Pinned exactly: its crates are pre-1.0 and
+# versioned with rust-analyzer, which changes its tree's API between weekly
+# releases, and 0.0.349 is the last that the registered compiler builds
+# (later ones declare Rust 1.98).
+lint_crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
+lint_crate.spec(
+    package = "ra_ap_syntax",
+    version = "=0.0.349",
+)
+lint_crate.from_specs(
+    name = "lint_crates",
+    cargo_lockfile = "//third_party/rust/lint:Cargo.lock",
+    lockfile = "//third_party/rust/lint:Cargo.Bazel.lock",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(lint_crate, "lint_crates")
 
 # ---------------------------------------------------------------------------
 # OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools

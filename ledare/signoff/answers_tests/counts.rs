@@ -22,7 +22,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-use buffa::{DecodeOptions, Message};
+use buffa::Message;
 use report_rust_proto::ledare::SignoffReport;
 use shortfalls_rust_proto::ledare::Shortfalls;
 use tests_program::command::{Arguments, Option_, Program};
@@ -90,10 +90,7 @@ pub fn counts(args: &Arguments, _out: &mut dyn Write) -> Result<bool, Raised> {
     };
     let known = report_files::known_fields(DESCRIPTORS, "ledare.SignoffReport", &bytes)
         .map_err(|_| undecoded())?;
-    let report: SignoffReport = DecodeOptions::new()
-        .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&known)
-        .map_err(|_| undecoded())?;
+    let report: SignoffReport = build_decode::decode(&known).map_err(|_| undecoded())?;
     let written = Shortfalls {
         keys: keys(&report),
         ..Default::default()

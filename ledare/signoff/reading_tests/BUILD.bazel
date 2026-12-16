@@ -101,6 +101,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        "//ledare:build_decode_rust",
         "//ledare:listing_rust",
         "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:report_files_rust",
@@ -164,6 +165,7 @@ rust_library(
         ":listing_arguments_rust_proto",
         ":shortfalls_rust_proto",
         ":tests_program_rust",
+        "//ledare:build_decode_rust",
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
         "//ledare:literals_rust",

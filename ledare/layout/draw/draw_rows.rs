@@ -243,14 +243,21 @@ pub fn untaken(
     let Some(bytes) = native.placed.as_ref() else {
         return Ok(drawing);
     };
-    let placed = Placed::decode_from_slice(bytes)
-        .map_err(|e| Failure::Unread(format!("the rows placed: {e}")))?;
+    let placed = read_placed(bytes)?;
     let found = small_untaken(&inputs.tech, &placed, graph)
         .map_err(|e| Failure::Unread(format!("the rows' rules: {e}")))?;
     if found.is_empty() {
         return Ok(drawing);
     }
     placed_as(block, None, inputs, &found, drawing.again)
+}
+
+/// The rows placed that `bytes` hold, read as every input of the build is
+/// (`build_decode`, with no bound of buffa's on the elements that they make,
+/// which grow with the layout's shapes).
+fn read_placed(bytes: &[u8]) -> Result<Placed, Failure> {
+    build_decode::decode::<Placed>(bytes)
+        .map_err(|e| Failure::Unread(format!("the rows placed: {e}")))
 }
 
 /// The nets, by row, whose sources' and drains' contacts in `placed`'s rows
