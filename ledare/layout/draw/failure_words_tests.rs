@@ -907,8 +907,8 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
     };
     let text = concat!(
         "layout(\n",
-        "    statements = [\n",
-        "        exact_gap(a, b, 100), exact_gap(b, c, 200),\n",
+        "    statements = [exact_gap(a, b, 100), exact_gap(b, c, 200, why = \"match a\")],\n",
+        "    extra = [\n",
         "        abut(\"left\"), exact_gap(c, d, 300),\n",
         "        exact_gap(d, e, 400), exact_gap(d, e, 450),\n",
         "    ],\n",
@@ -927,12 +927,12 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
             gaps: vec![
                 StatedGap {
                     gap: Some(stated_gap::Gap::Nm(100)),
-                    source: "layout.stk:3".into(),
+                    source: "layout.stk:2".into(),
                     ..Default::default()
                 },
                 StatedGap {
                     gap: Some(stated_gap::Gap::Nm(200)),
-                    source: "layout.stk:3".into(),
+                    source: "layout.stk:2".into(),
                     ..Default::default()
                 },
                 StatedGap {
@@ -982,7 +982,32 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
         })
     };
 
-    // Second exact_gap on line 3 cites exact_gap(b, c, 200) at column 31, never exact_gap(a, b, 100).
+    // Inline `statements = [exact_gap(a, b, 100), exact_gap(b, c, 200, why = "match a")]`:
+    // `(a, b)` cites `exact_gap(a, b, 100)` at column 19 (ignoring `statements = [` and `why = "match a"`).
+    let ab = located_with(
+        &fail_for("a", "b", 100),
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(
+        ab.contains("pinned by exact_gap(a, b, 100) (layout.stk:2:19):"),
+        "{ab}"
+    );
+    assert!(
+        ab.contains("layout.stk:2:19: exact_gap(a, b, 100): the pinned gap between `a` and `b`"),
+        "{ab}"
+    );
+    assert!(
+        !ab.contains("exact_gap(b, c, 200, why = \"match a\"):"),
+        "{ab}"
+    );
+
+    // Second exact_gap on line 2 cites exact_gap(b, c, 200, why = "match a") at column 41.
     let bc = located_with(
         &fail_for("b", "c", 200),
         &Expanded::default(),
@@ -994,11 +1019,14 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
     )
     .expect("located");
     assert!(
-        bc.contains("pinned by exact_gap(b, c, 200) (layout.stk:3:31):"),
+        bc.contains("pinned by exact_gap(b, c, 200, why = \"match a\") (layout.stk:2:41):"),
         "{bc}"
     );
     assert!(
-        bc.contains("layout.stk:3:31: exact_gap(b, c, 200): the pinned gap between `b` and `c`"),
+        bc.contains(
+            "layout.stk:2:41: exact_gap(b, c, 200, why = \"match a\"): the pinned gap between \
+             `b` and `c`"
+        ),
         "{bc}"
     );
     assert!(!bc.contains("exact_gap(a, b, 100):"), "{bc}");
@@ -1033,7 +1061,7 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
     assert!(de.contains("pinned at layout.stk:5:"), "{de}");
     assert!(!de.contains("Where the diagram writes them:"), "{de}");
 
-    // `room_words` also disambiguates line 3 to exact_gap(b, c, 200) at col 31.
+    // `room_words` also disambiguates line 2 to exact_gap(b, c, 200, why = "match a") at col 41.
     let room = Room {
         gaps: Some(vec![
             results::RowGap {
@@ -1069,7 +1097,10 @@ fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
     .expect("room_words")
     .expect("pinned widening");
     assert!(
-        words.contains("layout.stk:3:31: exact_gap(b, c, 200): 500 nm at the least (placed 200)"),
+        words.contains(
+            "layout.stk:2:41: exact_gap(b, c, 200, why = \"match a\"): 500 nm at the least \
+             (placed 200)"
+        ),
         "{words}"
     );
 }

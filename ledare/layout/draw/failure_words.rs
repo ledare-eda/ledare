@@ -2366,27 +2366,6 @@ fn is_ident_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// Whether `haystack` contains `needle` as an identifier-bounded token (not
-/// embedded inside a longer identifier such as `ab` matching `a`).
-fn contains_token(haystack: &[u8], needle: &str) -> bool {
-    let token = needle.as_bytes();
-    if token.is_empty() || token.len() > haystack.len() {
-        return false;
-    }
-    for start in 0..=haystack.len() - token.len() {
-        if &haystack[start..start + token.len()] != token {
-            continue;
-        }
-        let before_ok = start == 0 || !is_ident_byte(haystack[start - 1]);
-        let after = start + token.len();
-        let after_ok = after == haystack.len() || !is_ident_byte(haystack[after]);
-        if before_ok && after_ok {
-            return true;
-        }
-    }
-    false
-}
-
 /// Whether `call` starts with `exact_gap(` or `least_gap(` (allowing optional
 /// ASCII whitespace before `(`).
 fn is_gap_call(call: &[u8]) -> bool {
@@ -2404,14 +2383,85 @@ fn is_gap_call(call: &[u8]) -> bool {
     false
 }
 
+/// If `call` is an `exact_gap(...)` or `least_gap(...)` call, extracts the
+/// unquoted names of its first two positional arguments so callers can match
+/// a gap's row/frame pair without scanning later arguments such as `why = ...`.
+fn gap_pair_args(call: &[u8]) -> Option<(&[u8], &[u8])> {
+    if !is_gap_call(call) || !call.ends_with(b")") {
+        return None;
+    }
+    let open = call.iter().position(|&b| b == b'(')?;
+    let args = &call[open + 1..call.len() - 1];
+    let mut found: Vec<&[u8]> = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    let mut depth: usize = 0;
+    while i < args.len() && found.len() < 2 {
+        let b = args[i];
+        if let Some(quote) = [b"\"\"\"".as_slice(), b"'''", b"\"", b"'"]
+            .into_iter()
+            .find(|q| args[i..].starts_with(q))
+        {
+            i += quote.len();
+            while i < args.len() {
+                if args[i] == b'\\' {
+                    i = (i + 2).min(args.len());
+                } else if args[i..].starts_with(quote) {
+                    i += quote.len();
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if matches!(b, b'(' | b'[' | b'{') {
+            depth += 1;
+        } else if matches!(b, b')' | b']' | b'}') {
+            depth = depth.saturating_sub(1);
+        } else if b == b',' && depth == 0 {
+            found.push(&args[start..i]);
+            start = i + 1;
+        }
+        i += 1;
+    }
+    if found.len() < 2 && start <= args.len() {
+        found.push(&args[start..]);
+    }
+    fn clean(slice: &[u8]) -> Option<&[u8]> {
+        let s = slice
+            .iter()
+            .position(|b| !ascii_space(b))
+            .map_or(&[][..], |p| &slice[p..]);
+        let e = s.len() - s.iter().rev().take_while(|b| ascii_space(b)).count();
+        let s = &s[..e];
+        if s.is_empty() {
+            return None;
+        }
+        if s.len() >= 2
+            && ((s[0] == b'"' && s[s.len() - 1] == b'"')
+                || (s[0] == b'\'' && s[s.len() - 1] == b'\''))
+        {
+            Some(&s[1..s.len() - 1])
+        } else {
+            Some(s)
+        }
+    }
+    let [first, second] = found.as_slice() else {
+        return None;
+    };
+    Some((clean(first)?, clean(second)?))
+}
+
 /// The place of the statement that starts on the line that `gap_source` names,
 /// `file:line`, of the text that `source` holds, the file `name`: when the
-/// line holds a single call, from its first character to the parenthesis that
-/// closes its call, strings and their brackets skipped (or to the line's end,
-/// a separating comma left out, where no call closes); when multiple
-/// comma/semicolon-separated items share the line, only the unique call
-/// matching `pair` (the two row or frame names), or `None` when ambiguous so
-/// callers fall back to `gap_source` rather than blaming the wrong call.
+/// line holds a single call, from its callee (or first character) to the
+/// parenthesis that closes its call, strings and their brackets skipped (or to
+/// the line's end, a separating comma left out, where no call closes); when
+/// multiple comma/semicolon-separated items share the line, only the unique
+/// `exact_gap`/`least_gap` call whose first two arguments match `pair`, or
+/// `None` when ambiguous so callers fall back to `gap_source` rather than
+/// blaming the wrong call.
 fn statement_for(
     gap_source: &str,
     name: &str,
@@ -2457,21 +2507,43 @@ fn statement_for(
             break;
         };
         let opened = pos + rel_open;
-        if let Some(sep) = source.text[pos..opened]
-            .iter()
-            .position(|&b| matches!(b, b',' | b';'))
-        {
+        let prefix = &source.text[pos..opened];
+        if prefix.iter().any(|&b| matches!(b, b'#' | b'"' | b'\'')) {
+            if !items.is_empty() {
+                items.push((pos, end, false));
+            }
+            break;
+        }
+        if let Some(sep) = prefix.iter().position(|&b| matches!(b, b',' | b';')) {
             items.push((pos, pos + sep, false));
             pos += sep + 1;
             continue;
         }
-        let Some(item_end) = call_end(source, pos, end) else {
+        // If a wrapper prefix such as `statements = [` precedes the callee,
+        // anchor the call at its callee identifier rather than the prefix.
+        let mut callee_end = opened;
+        while callee_end > pos && ascii_space(&source.text[callee_end - 1]) {
+            callee_end -= 1;
+        }
+        let mut callee_start = callee_end;
+        while callee_start > pos
+            && (is_ident_byte(source.text[callee_start - 1])
+                || source.text[callee_start - 1] == b'.')
+        {
+            callee_start -= 1;
+        }
+        let call_start = if callee_start < callee_end {
+            callee_start
+        } else {
+            pos
+        };
+        let Some(item_end) = call_end(source, call_start, end) else {
             if !items.is_empty() {
                 items.push((pos, end, false));
             }
             break;
         };
-        items.push((pos, item_end, true));
+        items.push((call_start, item_end, true));
         if item_end >= end {
             break;
         }
@@ -2500,25 +2572,18 @@ fn statement_for(
             if a.is_empty() || b.is_empty() {
                 return None;
             }
-            let mut matched: Vec<(usize, usize)> = items
+            let (ab, bb) = (a.as_bytes(), b.as_bytes());
+            let matched: Vec<(usize, usize)> = items
                 .iter()
                 .filter(|&&(s, e, is_call)| {
                     is_call
-                        && contains_token(&source.text[s..e], a)
-                        && contains_token(&source.text[s..e], b)
+                        && matches!(
+                            gap_pair_args(&source.text[s..e]),
+                            Some((x, y)) if (x == ab && y == bb) || (x == bb && y == ab)
+                        )
                 })
                 .map(|&(s, e, _)| (s, e))
                 .collect();
-            if matched.len() > 1 {
-                let gap_only: Vec<(usize, usize)> = matched
-                    .iter()
-                    .copied()
-                    .filter(|&(s, e)| is_gap_call(&source.text[s..e]))
-                    .collect();
-                if !gap_only.is_empty() {
-                    matched = gap_only;
-                }
-            }
             match matched.as_slice() {
                 [(s, e)] => Some(make_place(*s, *e)),
                 _ => None,
