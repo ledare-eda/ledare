@@ -2091,55 +2091,63 @@ mirror, so that a block's cell holds its own drawing's and its subcells'
 (finishing_records.rs's `passives_moved`; subcells.py). A block that a cell
 places keeps its own record, as it keeps its fingers. Every reader carries the
 records, and the turned plates (`Geometry.turned`), into the top cell's frame by
-one walk of the placed cells, the model's (model/placed_passives.rs's `Walk`):
-the cells that `Tree::walk` enters, but those drawn elsewhere, each with its
-path, its serial in that walk and whether its cell records any unit. The walk
-composes every placement once, at a reader's first lookup of where a placement
-stands, and the overflow of any placement refuses that lookup and every later
-one; a reader that looks none up composes none. A lookup gives where the
-placement itself stands (`Walk::transform`) or, for a reader that keys
-placements by their paths as passive_units.py's `_placements` did, where its
-path's last placement stands (`Walk::at_path`); which a reader looks up, and for
-which placements, is its own rule, stated with it below. The record is no shape:
-the GDS and every check's geometry are as they were; the canonical cell sorts it
-by its bytes, and a golden's hash of what a drawing records holds it. Python's
-`Drawing` carries none, so a cell that Python builds by hand from the devices'
-drawings (sign-off's fixtures) records no unit, as a cell drawn before the
-record records none. A post-layout reader gives an extracted passive's card its
-device by the unit that holds the card's point, and a card that no unit holds no
-device by its place (spec/dut/places/places.rs's `place_cards`, compile.proto's
-`Pool.placed`; proposals/done/names_and_terminals.md, "Whose card a passive's
-is"). The units and the lookup are the model's (model/placed_passives.rs's
-`Drawn`): the walk's units, each moved by its own placement, looked up for every
-placement, one whose cell records nothing too, each device by its block's path,
-`X1/R1`, written by the references' crate; and a point's unit is the one of the
-whole drawing that holds it, as a rectangle holds its own lower left corner, of
-a device that the caller allows, and a point of no unit, of two whatever their
-devices, or of one of a device that the caller doesn't allow is kept apart from
-a missing point, with the units that it names (`Drawn::holding`), which the
-annotation collapses to no device. The lookup reads the index of rectangles that
-finger recognition reads (model/rect_index.rs), so that it visits a few of its
-nodes, not every unit. The symmetry check reads and binds the same walk's units
-(signoff.md, "The symmetry check reads the cells that its extraction was
-extracted from, ..."). The sign-off's units of a cell's passives
-(signoff/passive_units.rs), which the matching test and the routing over
-resistors read, give each strip and plate recognised in a placed cell the device
-that the cell records at its rectangle, each placed cell's record and turned
-plates moved to where its path's last placement stands, looked up for every
-placement, each device by its name in the cell's module, and hold the record to
-the drawing; a cell that records none is read by its units' nets (signoff.md, "A
-group of resistors or of capacitors is measured by the same rules, ..."). The
-matched cuts (signoff/cells/matched.rs) read the same record, in the placements
-and of the strips that their own rule names (signoff.md, "The matched cuts hold
-each matched device's contacts, ..."), moved as the units' are, looked up only
-for a placement whose record they read. The electromigration check's turned
-plates and quarter-turned cells (signoff/electromigration/check.rs's `Flat`),
-which the matching test's same wiring reads too, are those of the units' rule:
-each placement's path's last, looked up for every placement.
+one walk of the placed cells, the model's (model/placed_passives.rs's `Walk`).
+The walk is one traversal of the tree (model/cell_tree.rs's `Tree::standing`,
+which `Tree::placed` also reads, stopping at its first overflow): each cell that
+`Tree::walk` enters, in its order, with where it stands in the top, its
+placement composed with the one above it as the traversal enters it, and the
+traversal goes on past a composition that passes 64 bits. The walk keeps, for as
+long as its reader holds it, the placements, those drawn elsewhere left out,
+each with its path, its serial in the traversal and whether its cell records any
+unit, and where each entered cell stands, by its serial and by its path, the
+last of a path's, those drawn elsewhere among them. Where any placement passed
+64 bits, every lookup of where one stands is refused the overflow, and a reader
+that looks none up is refused nothing. A lookup gives where the placement itself
+stands (`Walk::transform`) or, for a reader that keys placements by their paths
+as passive_units.py's `_placements` did, where its path's last placement stands
+(`Walk::at_path`); which a reader looks up, and for which placements, is its own
+rule, stated with it below. The record is no shape: the GDS and every check's
+geometry are as they were; the canonical cell sorts it by its bytes, and a
+golden's hash of what a drawing records holds it. Python's `Drawing` carries
+none, so a cell that Python builds by hand from the devices' drawings
+(sign-off's fixtures) records no unit, as a cell drawn before the record records
+none. A post-layout reader gives an extracted passive's card its device by the
+unit that holds the card's point, and a card that no unit holds no device by its
+place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
+proposals/done/names_and_terminals.md, "Whose card a passive's is"). The units
+and the lookup are the model's (model/placed_passives.rs's `Drawn`): the walk's
+units, each moved by its own placement, looked up for every placement, one whose
+cell records nothing too, each device by its block's path, `X1/R1`, written by
+the references' crate; and a point's unit is the one of the whole drawing that
+holds it, as a rectangle holds its own lower left corner, of a device that the
+caller allows, and a point of no unit, of two whatever their devices, or of one
+of a device that the caller doesn't allow is kept apart from a missing point,
+with the units that it names (`Drawn::holding`), which the annotation collapses
+to no device. The lookup reads the index of rectangles that finger recognition
+reads (model/rect_index.rs), so that it visits a few of its nodes, not every
+unit. The symmetry check reads and binds the same walk's units (signoff.md, "The
+symmetry check reads the cells that its extraction was extracted from, ...").
+The sign-off's units of a cell's passives (signoff/passive_units.rs), which the
+matching test and the routing over resistors read, give each strip and plate
+recognised in a placed cell the device that the cell records at its rectangle,
+each placed cell's record and turned plates moved to where its path's last
+placement stands, looked up for every placement, each device by its name in the
+cell's module, and hold the record to the drawing; a cell that records none is
+read by its units' nets (signoff.md, "A group of resistors or of capacitors is
+measured by the same rules, ..."). The matched cuts (signoff/cells/matched.rs)
+read the same record, in the placements and of the strips that their own rule
+names (signoff.md, "The matched cuts hold each matched device's contacts, ..."),
+moved as the units' are, looked up only for a placement whose record they read.
+The electromigration check's turned plates and quarter-turned cells
+(signoff/electromigration/check.rs's `Flat`), which the matching test's same
+wiring reads too, are those of the units' rule: each placement's path's last,
+looked up for every placement.
 
 *Rejected:* a walk of each reader's own (the drawn units, the sign-off's units,
 the matched cuts and the electromigration check each had one, which composed the
-placements each its own way and at its own time, and moved the records apart);
+placements each its own way and at its own time, and moved the records apart); a
+walk that composes in a second traversal of the tree at its first lookup (two
+walks of one hierarchy, and a second notion of where a placed cell stands);
 finding a unit's device at `finish` from the terminal pads that the rows name by
 device, as the turned record finds a capacitor unit's (a resistor's pad spans
 all of its device's strips' heads, and matched heads widen it, so that what the
