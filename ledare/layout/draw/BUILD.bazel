@@ -1679,14 +1679,11 @@ pyo3_module(
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:messages_rust",
-        "//ledare/layout/rows:placement_rust_proto",
-        "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],
 )
 
-# The crate against the Python, on seeded failures of every class, plain
-# and in a made diagram's names.
+# The crate against Python's plain failure texts and room descriptions.
 py_test(
     name = "failure_words_test",
     size = "small",
@@ -1698,9 +1695,6 @@ py_test(
         "//ledare/layout:errors",
         "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
     ],
 )
 

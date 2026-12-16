@@ -779,14 +779,20 @@ fn stated_gaps<S: Solver + Clone>(
         };
         constraints.add(&names[v], &names[u], floor, &why, &[], "")?;
         if !loose {
-            constraints.add(
-                &names[u],
-                &names[v],
-                -apart,
-                &format!("{between} as placed, pinned"),
-                &[],
-                "",
-            )?;
+            let gap = i128::from(rows[u].envelope.y0) - i128::from(rows[v].envelope.y1);
+            let why = match placed.stated.get(k) {
+                Some(Gap::Pinned(stated)) if i128::from(*stated) != gap => {
+                    format!("{between} as placed ({gap} nm, stated {stated} nm), pinned")
+                }
+                _ => format!("{between} as placed ({gap} nm), pinned"),
+            };
+            let frame = if placed.frames.is_empty() {
+                ""
+            } else {
+                rows[u].frame.as_str()
+            };
+            let source = conflicts::row_gap_source(frame, &rows[u].name, &rows[v].name);
+            constraints.add(&names[u], &names[v], -apart, &why, &[], &source)?;
         }
     }
     Ok(())
@@ -1071,29 +1077,34 @@ fn frames_apart<S: Solver + Clone>(
     for (&k, &distance) in pinned.iter() {
         let a = format!("$frame.{}", frames[k - 1].name);
         let b = format!("$frame.{}", frames[k].name);
+        let stated = match placed.frame_gaps.get(k - 1) {
+            Some(Gap::Pinned(nm)) => format!(" ({nm} nm)"),
+            _ => String::new(),
+        };
         let why = format!(
-            "frame {} as stated from frame {}, or as the rules between their shapes ask",
+            "frame {} as stated{stated} from frame {}, or as the rules between their shapes ask",
             frames[k].name,
             frames[k - 1].name
         );
+        let source = conflicts::frame_gap_source(&frames[k - 1].name, &frames[k].name);
         let mut options = vec![vec![Wide {
             before: b.clone(),
             after: a.clone(),
             distance: -distance,
             reason: why.clone(),
-            names: Vec::new(),
+            names: vec![source.clone()],
         }]];
         options.extend(widest.get(&k).cloned().unwrap_or_default());
         if options.len() == 1 {
             let d = &options[0][0];
-            constraints.add(&d.before, &d.after, d.distance, &d.reason, &[], "")?;
+            constraints.add(&d.before, &d.after, d.distance, &d.reason, &[], &source)?;
         } else {
             constraints.one_of(
                 &format!("frames.pinned.{k}"),
                 Chooses::FrameSide,
                 &options,
                 &why,
-                &[],
+                std::slice::from_ref(&source),
                 big,
                 None,
             )?;

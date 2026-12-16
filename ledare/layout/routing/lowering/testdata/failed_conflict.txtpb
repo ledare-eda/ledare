@@ -29,7 +29,8 @@ conflict {
       terms { variable: "$row.lower" coefficient: 1 }
       terms { variable: "$row.upper" coefficient: -1 }
       lower: -536
-      reason: "upper above lower as placed, pinned"
+      reason: "upper above lower as placed (240 nm, stated 0 nm), pinned"
+      source: "$gap.row:/upper/lower"
       axes: AXIS_NONE
       axes: AXIS_NONE
       edges: EDGE_NONE

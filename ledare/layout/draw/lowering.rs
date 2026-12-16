@@ -1910,7 +1910,15 @@ fn failed(
         }
         let held = source.borrow();
         let text = held.as_deref().expect("the text, just read");
-        match failure_words::located_with(failure, expanded, text, said.name, said.writer(), room) {
+        match failure_words::located_with(
+            failure,
+            expanded,
+            text,
+            said.name,
+            said.writer(),
+            asked.declared,
+            room,
+        ) {
             Ok(words) => refused(words, failure, kept.take(), asked.limits),
             Err(error) => raised(said.path.as_bytes(), error.class, error.words).into(),
         }
@@ -1935,8 +1943,7 @@ fn failed(
     if !(asked.first.widen && any_free(asked.first)) {
         // Found when the error's message first asks for it.
         let find = Box::new(|| keep(found_room(&request, asked.flags)));
-        let declared = asked.declared;
-        return words(&asking, Some(Asked { find, declared }), &kept);
+        return words(&asking, Some(Asked { find }), &kept);
     }
     // Where the gaps may widen, found at once, and the conflict led by
     // what can't hold whatever the gaps, where the room says that no gaps
@@ -1967,8 +1974,7 @@ fn failed(
         }
         found => {
             let find = Box::new(|| keep(found));
-            let declared = asked.declared;
-            words(&asking, Some(Asked { find, declared }), &kept)
+            words(&asking, Some(Asked { find }), &kept)
         }
     }
 }

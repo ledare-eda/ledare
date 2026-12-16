@@ -36,7 +36,6 @@ may take the program (7c-2b of proposals/done/layout_in_rust.md);
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import errno
 import subprocess
 import sys
@@ -51,7 +50,6 @@ from python.runfiles import runfiles
 from ledare import block as block_lib
 from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.model.part_pb2 import Part
-from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.failures import (
     Limit,
     OpenChoices,
@@ -139,34 +137,11 @@ def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
         return fixture, Expanded.FromString(output.read_bytes())
 
 
-class DrawTest(unittest.TestCase):
-    """A call's end in the words that a conflict quotes (`_call_end`). A
-    subcell's own drawing and its request, draw/'s draw_test holds of the
-    drawing program (`SubcellDrawingTest`); and, of a drawing that fails,
-    what the program hands the lowering and that it writes no file,
-    draw_test's `LoweringTest`."""
-
-    def test_a_call_ends_past_an_escaped_quote(self) -> None:
-        """A wrapped call whose argument holds a string with an escaped
-        quote before a bracket ends at its own closing parenthesis: the
-        escaped quote doesn't close the string, so the bracket in it isn't
-        counted, in a plain string and in a triple-quoted one."""
-        call = b'exact_gap(\n    ground,\n    m1,\n    {"gf180mcuD": 0, "\\"(": 0}[pdk()],\n)'
-        self.assertEqual(diagram._call_end(call + b",\n", 0), len(call))
-        noted = (
-            b'least_gap(\n    a,\n    b,\n    0,\n    why = """a \\""" ( note""",\n)'
-        )
-        self.assertEqual(diagram._call_end(noted + b",\n", 0), len(noted))
-
-
-class LocatedTest(unittest.TestCase):
-    """The lowering's failures other than a conflict located at the
-    diagram's places (`located`), each made of the conflict fixture's
-    things, as no diagram's draw is known to give them: each name of the
-    graph's, each rows' object and each of the lowering's own variables that
-    the expansion records followed by its place, and each place's line
-    shown after; the failure of its class, with its records, which the
-    lowering's message refuses as a client's (`messages.failure_of`)."""
+class PlacedTest(unittest.TestCase):
+    """The lowering's failures' places (`placed`), each made of the conflict
+    fixture's things: each name of the graph's, each rows' object and each
+    of the lowering's own variables that the expansion records, at its line
+    and column, in the order first named."""
 
     fixture: diagram.Diagram
     expanded: Expanded
@@ -175,61 +150,23 @@ class LocatedTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.fixture, cls.expanded = _expanded("conflict")
 
-    def _where(self, said: str, *named: tuple[str, str]) -> None:
-        """That `said` lists each of `named`, a name and its place, after
-        "Where the diagram writes them:", in that order, each with its
-        line."""
-        lead = "Where the diagram writes them:\n"
-        self.assertIn(lead, said)
-        listed = said.split(lead, 1)[1]
-        at = [listed.index(f"{place}: {name}: ") for name, place in named]
-        self.assertEqual(at, sorted(at), listed)
-
     def test_unanchored_coordinates_are_placed_by_their_points(self) -> None:
         names = ["t_d.d/m1.d.sd.1.via.y", "$row.m1", "native.ground.rail.x"]
         error = Unanchored(names)
-        found = diagram.located(error, self.fixture, self.expanded)
-        self.assertIs(type(found), Unanchored)
-        assert isinstance(found, Unanchored)
-        self.assertEqual((found.names, found.points), (error.names, error.points))
-        said = str(found)
-        self.assertTrue(
-            said.startswith(
-                "no lower anchor for [$row.m1 (conflict.stk:17:17), "
-                "native.ground.rail.x (conflict.stk:15:17), "
-                "t_d.d/m1.d.sd.1.via.y (conflict.stk:16:40)]; add a spatial relation"
-            ),
-            said,
+        self.assertEqual(
+            [
+                (p.name, p.line, p.column)
+                for p in diagram.placed(error, self.fixture, self.expanded)
+            ],
+            [
+                ("$row.m1", 17, 17),
+                ("native.ground.rail", 15, 17),
+                ("t_d.d/m1.d.sd.1.via", 16, 40),
+            ],
         )
-        self._where(
-            said,
-            ("$row.m1", "conflict.stk:17:17"),
-            ("native.ground.rail", "conflict.stk:15:17"),
-            ("t_d.d/m1.d.sd.1.via", "conflict.stk:16:40"),
-        )
-        self.assertIn("the offset of the row `m1`, as the rows place it", said)
-        with self.assertRaisesRegex(TypeError, "a client's"):
-            messages.failure_of(found)
-        messages.failure_of(error)
 
     def test_values_that_the_box_decides_are_placed_by_their_points(self) -> None:
         error = BoxDependent(["t_d.d/m1.d.sd.1.via.x", "row.m1"])
-        found = diagram.located(error, self.fixture, self.expanded)
-        self.assertIs(type(found), BoxDependent)
-        said = str(found)
-        self.assertTrue(
-            said.startswith(
-                "the values that the metric solve found for "
-                "[t_d.d/m1.d.sd.1.via.x (conflict.stk:16:40), "
-                "row.m1 (conflict.stk:17:17)] hold only"
-            ),
-            said,
-        )
-        self._where(
-            said,
-            ("t_d.d/m1.d.sd.1.via", "conflict.stk:16:40"),
-            ("row.m1", "conflict.stk:17:17"),
-        )
         self.assertEqual(
             [
                 (p.name, p.line, p.column)
@@ -246,37 +183,20 @@ class LocatedTest(unittest.TestCase):
             Lack(piece, "m2", "row.m1", "m2"),
         )
         error = Unproven(lacking, lacks, others=1)
-        found = diagram.located(error, self.fixture, self.expanded)
-        self.assertIs(type(found), Unproven)
-        assert isinstance(found, Unproven)
-        self.assertEqual(found.lacking, lacking)
-        said = str(found)
-        self.assertTrue(
-            said.startswith(
-                f"{via} (conflict.stk:16:40) (via1, d) and native.ground.rail "
-                "(conflict.stk:15:17) (m1, s) lack a proven separation"
-            ),
-            said,
-        )
-        self.assertIn(
-            "The pairs of shapes that the proof lacks a separation between:\n"
-            f"  {via} (conflict.stk:16:40) (via1) and native.ground.rail "
-            "(conflict.stk:15:17) (m1)\n"
-            f"  {piece} (conflict.stk:16:30) (m2) and row.m1 (conflict.stk:17:17) (m2)\n",
-            said,
-        )
-        self._where(
-            said,
-            (via, "conflict.stk:16:40"),
-            ("native.ground.rail", "conflict.stk:15:17"),
-            (piece, "conflict.stk:16:30"),
-            ("row.m1", "conflict.stk:17:17"),
+        self.assertEqual(
+            [
+                (p.name, p.line, p.column)
+                for p in diagram.placed(error, self.fixture, self.expanded)
+            ],
+            [
+                (via, 16, 40),
+                ("native.ground.rail", 15, 17),
+                (piece, 16, 30),
+                ("row.m1", 17, 17),
+            ],
         )
 
-    def test_a_work_limit_lists_its_open_pairs_by_tracks_and_columns(self) -> None:
-        """What its pass left open, after its words, which count it: each
-        pair by the tracks and columns that hold its items, the most pairs
-        first, and each room by its group's first via."""
+    def test_a_work_limit_places_its_open_pairs_and_rooms(self) -> None:
         frame = self.expanded.frames[0]
         (wire,) = next(t for t in frame.tracks if t.label == "t_d").wires
         column = next(c for c in frame.columns if c.label == "d_col")
@@ -293,76 +213,21 @@ class LocatedTest(unittest.TestCase):
             pairs=pairs,
         )
         error = WorkLimit("decide", "the wire length", Limit("work", 0.05), (), open_)
-        found = diagram.located(error, self.fixture, self.expanded)
-        self.assertIs(type(found), WorkLimit)
-        assert isinstance(found, WorkLimit)
-        self.assertEqual((found.open_, found.limit), (open_, error.limit))
-        said = str(found)
-        self.assertTrue(said.startswith(str(error) + "\n"), said)
-        # Where what a drawing chose is comes first, before the long lists,
-        # of a room open and no gap.
-        self.assertIn(
-            "\nWhat a version of the diagram that drew chose is in `bazel build "
-            ":<block>_<pdk>_choices`, with the statement that states each as "
-            'chosen where it has one: a via\'s cuts as `cuts = "two_y"` on its join.\n'
-            "The pairs whose order it left open",
-            said,
-        )
-        self.assertIn(
-            "The pairs whose order it left open, by the tracks and the columns of the "
-            "diagram that hold their items, the most pairs first:\n"
-            "  between the track `t_d` and what no track or column holds, 2 pairs:\n"
-            f"    {via} (conflict.stk:16:40) and native.ground.rail "
-            "(conflict.stk:15:17)\n"
-            f"    {via} (conflict.stk:16:40) and row.m1 (conflict.stk:17:17)\n"
-            "  between the track `t_d` and the column `d_col`, 1 pair:\n"
-            f"    {via} (conflict.stk:16:40) and {top} (conflict.stk:9:17)\n"
-            "The choices of vias' cuts that it left open, each named by the first via "
-            "of its group, which stands for the vias that choose their cuts with it: "
-            f"{via} (conflict.stk:16:40).\n",
-            said,
-        )
-        self._where(
-            said,
-            (via, "conflict.stk:16:40"),
-            ("native.ground.rail", "conflict.stk:15:17"),
-            ("row.m1", "conflict.stk:17:17"),
-            (top, "conflict.stk:9:17"),
-        )
-        with self.assertRaisesRegex(TypeError, "a client's"):
-            messages.failure_of(found)
-
-    def test_a_work_limit_that_names_nothing_placed_still_says_where_the_choices_are(
-        self,
-    ) -> None:
-        """A pass that left only gaps open names no item to place, and says
-        where what a drawing chose is all the same: its words and that note,
-        which a gap's statement qualifies, as it needs its bands or frames
-        labelled. A script's drawings write no such record, so that its
-        failure is as it is, as is the single-cut pass's, whose solve no
-        statement of a gap shrinks."""
-        open_ = OpenChoices(row_gaps=2)
-        error = WorkLimit("decide", "the wire length", Limit("work", 0.05), (), open_)
-        found = diagram.located(error, self.fixture, self.expanded)
-        self.assertIs(type(found), WorkLimit)
         self.assertEqual(
-            str(found),
-            str(error)
-            + "\nWhat a version of the diagram that drew chose is in `bazel build "
-            ":<block>_<pdk>_choices`, with the statement that states each as "
-            "chosen where it has one: a gap as `exact_gap(ground, m1, 515)` where "
-            "its bands or frames are labelled.",
+            [
+                (p.name, p.line, p.column)
+                for p in diagram.placed(error, self.fixture, self.expanded)
+            ],
+            [
+                (via, 16, 40),
+                ("native.ground.rail", 15, 17),
+                ("row.m1", 17, 17),
+                (top, 9, 17),
+            ],
         )
-        script = dataclasses.replace(self.fixture, script=True)
-        self.assertIs(diagram.located(error, script, self.expanded), error)
-        single = WorkLimit(
-            "single_cut", "the wire length", Limit("work", 0.05), (), open_
-        )
-        self.assertIs(diagram.located(single, self.fixture, self.expanded), single)
 
-    def test_a_failure_that_names_nothing_placed_is_as_it_is(self) -> None:
+    def test_a_failure_that_names_nothing_placed_is_empty(self) -> None:
         error = Unanchored(["nowhere.x"])
-        self.assertIs(diagram.located(error, self.fixture, self.expanded), error)
         self.assertEqual(diagram.placed(error, self.fixture, self.expanded), ())
 
 

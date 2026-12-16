@@ -306,7 +306,7 @@ _BARE_CONFLICT_REFUSAL = (
     "  above(tail, t_tail): row.tail above "
     "t_tail.tail/tail.tail.sd.3-tail.tail.sd.4: $row.tail >= "
     "t_tail.tail/tail.tail.sd.3.via.y + 2.145 um\n"
-    "  tail above taps as placed, pinned: $row.tail <= 2.75 um\n"
+    "  tail above taps as placed (160 nm, stated 0 nm), pinned: $row.tail <= 2.75 um\n"
     "More room between the rows would let them all hold, at the least upper to "
     "tail 320 nm (placed 240) and tail to taps 370 nm (placed 160): "
     "rows' gaps=[320, 370] nm, top to bottom."

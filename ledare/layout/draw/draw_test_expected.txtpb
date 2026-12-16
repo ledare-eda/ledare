@@ -12641,48 +12641,48 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "025cbb4556a782d58b1cee8bb60c0a9e1374b60486084fd981b283897011d280"
-    size: 2109
-    last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
+    sha256: "c27da1109ff558e5235e72efb6a1f34cf2907f7ed6f27f935be3f983e16d0945"
+    size: 2133
+    last_line: "The room between the rows that they need couldn\'t be found: LayoutError: an order: unknown or empty object m1"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "c135accec3b7efdae240abf55bb8e7018cc55d66992e061a9d02be70211bbbe8"
+  requests: "c21b1c63a063ada08c80046537f13e1aafe2127f0a588f79e839d5954d4b2cd5"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflict_is_said_with_its_room#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "025cbb4556a782d58b1cee8bb60c0a9e1374b60486084fd981b283897011d280"
-    size: 2109
+    sha256: "56e0c9d016f01991d8b1898739ce94ba6e74a00eae22b01da3daded1abea34cb"
+    size: 2332
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "025cbb4556a782d58b1cee8bb60c0a9e1374b60486084fd981b283897011d280"
-    size: 2109
+    sha256: "56e0c9d016f01991d8b1898739ce94ba6e74a00eae22b01da3daded1abea34cb"
+    size: 2332
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "a3f4973a8410fd3891de2fe0fcf071843f757cc8a9ec4e977750a31f5694abcb"
-    size: 1800
-    last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+    sha256: "b6ab6c3c394e1c5b164e7dbae4ecd56b7f491fd0c8a3a283d89983c5f752247e"
+    size: 2023
+    last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#2"
@@ -12694,7 +12694,7 @@ cases {
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#3"
@@ -12706,259 +12706,259 @@ cases {
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#4"
   status: 1
   stdout {}
   stderr {
-    sha256: "219be8705ac7ba1530b1f75cc341fa286d52585df9a728ef08d03d66268dac43"
-    size: 1896
+    sha256: "659dfb4163f557edd19b16fe95d4cddec40382dc63f9535372daa2af9d8b7c65"
+    size: 2119
     last_line: "The room between the rows that they need couldn\'t be found: IndexError: list index out of range"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#5"
   status: 1
   stdout {}
   stderr {
-    sha256: "b2f1351c729b8bd2dfb212cb07ceb0119d047bdccc0f3f6eb57431e38ffbfb3e"
-    size: 1883
+    sha256: "85b7bc45e34cd0e1b825e9abdd76f0ba6c5a1e5bbed8ffd67d6db80b8b70cf05"
+    size: 2106
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#6"
   status: 1
   stdout {}
   stderr {
-    sha256: "aa878fb499d87f43e6b49c9e6251237c91b81625308497b53817414e7d7fff08"
-    size: 1956
+    sha256: "e0090a275bc74d5cc8f694eb50a3718c597ea986f654431ad2283ede741d254f"
+    size: 2179
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#7"
   status: 1
   stdout {}
   stderr {
-    sha256: "b76485d51017b465e53f3fd2d20eba69ee880082fcbb37fe876296327f5926a8"
-    size: 2024
+    sha256: "fe9ae51419a8e8082488b3425ab422ed5a1955164371bf635e4006dd3752d5e6"
+    size: 2247
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#8"
   status: 1
   stdout {}
   stderr {
-    sha256: "6637c284e7be2ee756a0dee25b78542b691384c9207d5ecaa4ec2cb8369dd8e3"
-    size: 2197
+    sha256: "85ffe4d192041a2d335d6641e974fda4deaa37df705ff03b6934a35ace755fdf"
+    size: 2420
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#9"
   status: 1
   stdout {}
   stderr {
-    sha256: "30690fb274bb7b9f0a306648def3b22148ab85e1479dfc9e19a85b5ef010abbb"
-    size: 1883
+    sha256: "9a78f727a048fbe3ed962ac55bb2151cb184f2e3b95530ec88be57842f1092e4"
+    size: 2106
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#10"
   status: 1
   stdout {}
   stderr {
-    sha256: "8a6ad214ca3210b771b8cf4f08be2499b889e33710480f66efc485236939c2d1"
-    size: 1869
+    sha256: "90abb0c10306364f6d2bf2c0da895107a06c576d20934ef24c58ada0c0855354"
+    size: 2092
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#11"
   status: 1
   stdout {}
   stderr {
-    sha256: "de9dc4143709f79303f16fe81ff47c812c9089b6eb7c1886ea9c1ca86f4ad0f2"
-    size: 1873
+    sha256: "07e1b9d058513b1566ea1d8fe9ebc647c5fa1788b57ecd3c92f3ea81561e4eb2"
+    size: 2096
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#12"
   status: 1
   stdout {}
   stderr {
-    sha256: "34293a1bd395e474716b9a4ff4790caf4e2df729aa618fa6c655aa56578bb796"
-    size: 1873
+    sha256: "14524bca5ef6fe250a11718e4ba63f8e2501fc25cf84c2a6a73a19662f51b815"
+    size: 2096
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#13"
   status: 1
   stdout {}
   stderr {
-    sha256: "ab851c63117009c510add440d3ab913f1ad4b99a4bf9f00e7bd621b74113c8cf"
-    size: 2502
-    last_line: "  ground above m1 as placed, pinned: $row.ground <= 0.95 um"
+    sha256: "611e74ac8064335cb60b8c8c17cad5ce7494e446cacac7af3633c0ee173afa12"
+    size: 2747
+    last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#14"
   status: 1
   stdout {}
   stderr {
-    sha256: "fb53279e2a4a7239314be1669bd9197f70f86bb79c0d727f4b6f1b5b55a84ea4"
-    size: 1909
+    sha256: "f3c465daee8db39625891111c04e297b9295910c8bd0156233f37a53cd15c17e"
+    size: 2132
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#15"
   status: 1
   stdout {}
   stderr {
-    sha256: "62475ee75f0a2cfd4bbac6600dd8e8385b3defea35261db12446544bfd58aecd"
-    size: 2640
+    sha256: "9924e9dbcbedf2f41c2ebe29bffb52d7797f9bf6de835035ea92d74687d9a864"
+    size: 2885
     last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:16:30) above row.m1 (conflict.stk:17:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#16"
   status: 1
   stdout {}
   stderr {
-    sha256: "0e6d0e813de1cb5473fe63695476cd602105c78f6774b126915f4337645400df"
-    size: 2689
+    sha256: "92ef6dcadc7cd5c41db731be15bde9e926011a10a6b547372f854d6ebfff5379"
+    size: 2934
     last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:16:30) above row.m1 (conflict.stk:17:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#17"
   status: 1
   stdout {}
   stderr {
-    sha256: "3eef9f88da987e8bb69b1da0788868c1c02a90a4fa525bcd50547e3a32ee1d0e"
-    size: 1950
+    sha256: "bcf108a59a865384b21ba9a25bcad887093bcc1c8aae09308e4d9b41cb8d59a2"
+    size: 2173
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#18"
   status: 1
   stdout {}
   stderr {
-    sha256: "89c8ae475f23e611dfad539d51f4609b99e3511d97001f803abfa09f17cee096"
-    size: 1993
+    sha256: "d48739a0d2a0c73476af237642abdd7276b6170e5f24d34b155b0f5c4b186a85"
+    size: 2216
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#19"
   status: 1
   stdout {}
   stderr {
-    sha256: "3c203304678a17560f3dfe985c9500cf0eaace6540d5eb4a0acbad89f15a7518"
-    size: 1897
+    sha256: "46a1a4b3b96e8d5dc4b7788b7741a2787c38ab1af9dfa2ab654588f2b9ba59ec"
+    size: 2120
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#20"
   status: 1
   stdout {}
   stderr {
-    sha256: "a0f8a86228a6028c71ffd27b6d7366b0928196cd14ec72936e9997fb59a918bb"
-    size: 1891
+    sha256: "39d730bcdd93dc211df80ec2afe644a11f84f5874537a45b87a1b1af8dd10a50"
+    size: 2114
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#21"
   status: 1
   stdout {}
   stderr {
-    sha256: "fb879acf5bd711735482bc5c5bc7167613e79408316bb2802e0050da17ce0c7e"
-    size: 1884
+    sha256: "6fda347831020e92ba7f33911391e154e5e8bdde3d5679e5543e7b7fd13de464"
+    size: 2107
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#22"
   status: 1
   stdout {}
   stderr {
-    sha256: "3c337484de86b218ef708f74bf4caed5362cbca04d8e0f15dc77f20082e31113"
-    size: 2006
+    sha256: "b33e752c54c7e9b64e926ce6fcb24f25d9a56f35748b2c17096b2b420ffbd611"
+    size: 2229
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#23"
   status: 1
   stdout {}
   stderr {
-    sha256: "68f875d319884e5abab17308951e412d5295b774559404fabc0e4e4db3c7a2a6"
-    size: 1923
+    sha256: "dd134b831a853840037117756431816a135fc1b1e28b9b83380ead4a787828b5"
+    size: 1945
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#24"
   status: 1
   stdout {}
   stderr {
-    sha256: "b780a3ef1ee82753bcb06334c27829f4ed859e5f5f4a462194336ebb6449eb25"
-    size: 1788
+    sha256: "688e1c1c260350b54a148aae75333bea386993174200826e23d9ae51f7dfbd14"
+    size: 1810
     last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#25"
@@ -12970,7 +12970,7 @@ cases {
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#26"
@@ -12982,7 +12982,7 @@ cases {
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#27"
@@ -12995,223 +12995,223 @@ cases {
   failed_input: "<tmp>/tmp*/widened.stk"
   said: "list index out of range"
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#28"
   status: 1
   stdout {}
   stderr {
-    sha256: "d27ebb851f6aca58e0a090d31bad2838a13290123cef8d442b00f6d4784f7bee"
-    size: 1871
+    sha256: "1a407bb0414fc66acad669e862b28a089212a85f6f5540688d75aef7ff3544b2"
+    size: 1893
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#29"
   status: 1
   stdout {}
   stderr {
-    sha256: "2edeab3c4b471aece763c59086939a9b1bb2613c65c823fc88c9db8f1f98e637"
-    size: 1944
+    sha256: "1e93ceb36e4bb92cfbb7d40dc39d7334be6e479cbf2182f2746c035e9bc0655c"
+    size: 1966
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#30"
   status: 1
   stdout {}
   stderr {
-    sha256: "9c47c67b2241ab981c2f4bcc316847e2eeed29fee097bf524f91a6540243c601"
-    size: 2012
+    sha256: "5a0c5a5e21a649bcc51351d5ef8707f3b2fdaa99a2d52b093a2d6ec26c244044"
+    size: 2034
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#31"
   status: 1
   stdout {}
   stderr {
-    sha256: "2bf41556b419f8d005d99536847bae74c8fb44f3da984435d56b66aa374a1aff"
-    size: 2185
+    sha256: "5120bbc3243aa2b192bc25e7cf7954945051d591b370ae6b15e1ae457842fa75"
+    size: 2207
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#32"
   status: 1
   stdout {}
   stderr {
-    sha256: "38ba551a96643457c70da2f2286e1bf1a6064efed3f48a2ecbb6503f36ee43a9"
-    size: 1871
+    sha256: "5d435f4ac726b0d9a3fa29830e4495763d5aa0c8e6db7f13641debf65758e4cb"
+    size: 1893
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#33"
   status: 1
   stdout {}
   stderr {
-    sha256: "bbe6b3b1949e98595f7b92d98e1a152bff805cc48b34745250c0bf6c8b3f6039"
-    size: 1857
+    sha256: "2614762b1fb3f9e052328a6b6d5e694ceacbed56fd40ac7313e1be1f0530d317"
+    size: 1879
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#34"
   status: 1
   stdout {}
   stderr {
-    sha256: "1b6f2220cb16725bfde27bed378cea7cf8d636a255d07a2827a15ba49ab048f2"
-    size: 1861
+    sha256: "7b2c45b8cb2c4ef69229ceaf0255275f176121f142e65c88ecdf317241b996b7"
+    size: 1883
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#35"
   status: 1
   stdout {}
   stderr {
-    sha256: "a90e56f4f7f9dece57e3f218293b1d2dda0b1109766bd247e33b2939a9d5076d"
-    size: 1861
+    sha256: "6cdaeed325531014426f3954ce553251e4774c0e108c010f6577936db05a35f1"
+    size: 1883
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#36"
   status: 1
   stdout {}
   stderr {
-    sha256: "2ef3e146834f65edbbb30f1f526d27c2f821b94fe3af9a1b6565c156727c1f1e"
-    size: 2490
-    last_line: "  ground above m1 as placed, pinned: $row.ground <= 0.95 um"
+    sha256: "3381b0e6b82664670f9c7c5170d4be828cb4f0f6273981366b554dba30dc1bde"
+    size: 2534
+    last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#37"
   status: 1
   stdout {}
   stderr {
-    sha256: "16d8dc11812cc23a980169e6c235fdd127f9035ee6ac098b15d3f75a35cc7194"
-    size: 1897
+    sha256: "192d6696d247cecd1eca96454ab802dde60f0b4472e918a8a1b5d9e652635664"
+    size: 1919
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#38"
   status: 1
   stdout {}
   stderr {
-    sha256: "7c7ba2784745e6bb829dd62afbe436bfc126d8ce252d387939c5dadbdc9d959b"
-    size: 1854
+    sha256: "ef344759f1ed549b38b71d2533a353ee813b1cee41226d97ed91564cb0a05ee7"
+    size: 1876
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#39"
   status: 1
   stdout {}
   stderr {
-    sha256: "086dd83ef2b0df7f9e5e77d89811e079fa698236c4d536222612859a0367f02c"
-    size: 1886
+    sha256: "475f963973dafce7c0b21355d8613ffb03ab5ee1e9fc024211aaff6227629673"
+    size: 1908
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#40"
   status: 1
   stdout {}
   stderr {
-    sha256: "d471e6878ea1ca5c1b952d45442ad3bc8acd22f8c4a0395abfccee1d40415c10"
-    size: 1938
+    sha256: "808fb46e76c06345f66c3f4d4321441e274234532a9b4114c26197c9a0975416"
+    size: 1960
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#41"
   status: 1
   stdout {}
   stderr {
-    sha256: "6fa0e68d5a1a47c4e4ed6e6d73939f4f96c339f517af1a5a9fe64026d3cfe668"
-    size: 1981
+    sha256: "3d81f560821f536f6590068f7c5646cf63a442ee7b6a3229b3b7f95474854282"
+    size: 2003
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#42"
   status: 1
   stdout {}
   stderr {
-    sha256: "0e9cb277a5578a9f1465d46fb9516278d797b3144b0388aa69d01ece76077776"
-    size: 1885
+    sha256: "10161eea737d57de828d43ee723080ab00d2f525e3c4502e418449f245746d39"
+    size: 1907
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#43"
   status: 1
   stdout {}
   stderr {
-    sha256: "28452c3017340ebee80ba33f6e35810a72d8dc9612d9615037cb3b8f9d2d218b"
-    size: 1879
+    sha256: "7a61808828dccac23d77c9f6bccd11e0f3d164510f6851726d75b80e4ce63783"
+    size: 1901
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#44"
   status: 1
   stdout {}
   stderr {
-    sha256: "4ef654bfbfada4580486edfe8083ed4716284e25e09dbf16ae6fc8fd68d32622"
-    size: 1872
+    sha256: "cde599b2fe60b026486e79e023f7bf7240fc5f1c872f31ebf9e44eebc8d4e89d"
+    size: 1894
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#45"
   status: 1
   stdout {}
   stderr {
-    sha256: "cbcef7b7924ab694ad0e4f14f2552081cdc1811984112bddea9f5f9c4c7cbd6e"
-    size: 1994
+    sha256: "68aa9e9fe8f3b2fae613c849f0431f214d1ec31030ae1be8a8e0120aa789ce1f"
+    size: 2016
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#0"
@@ -13575,13 +13575,13 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "68f875d319884e5abab17308951e412d5295b774559404fabc0e4e4db3c7a2a6"
-    size: 1923
+    sha256: "dd134b831a853840037117756431816a135fc1b1e28b9b83380ead4a787828b5"
+    size: 1945
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
   requests: "18606d23d495e67ce20b356b7271e534c434b783d4e181b8eac509867cfc26eb"
   requests: "8c4f9dedd64ae671995dcb4b2a747201ee3ca8a6c75b4f845f89d6b17cf32d04"
-  requests: "39d11d81fc75f62ef9608df280db96de2626258d15ae9f20a7a13334970065ef"
+  requests: "8922da7242be40d94b5f60b436dbdb56b0ed33dbe07a9d88acf9bd2e83999754"
 }
 cases {
   name: "__main__.LoweringTest.test_a_file_that_cant_be_written_ends_both_alike#0"
@@ -14578,12 +14578,12 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "720f7aaaac6abf9f1725db437eebf3f1a63c92e351cebde5cf52d951b38aaac5"
-    size: 2147
+    sha256: "fd37180cc60e0392757ac1631250d99933b148bcc706c4d7f1487b6529f0a534"
+    size: 2436
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_cells_that_no_build_draws_are_refused_alike#0"
@@ -16491,24 +16491,24 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "025cbb4556a782d58b1cee8bb60c0a9e1374b60486084fd981b283897011d280"
-    size: 2109
+    sha256: "56e0c9d016f01991d8b1898739ce94ba6e74a00eae22b01da3daded1abea34cb"
+    size: 2332
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_the_lowerings_limits_reach_each_request_the_rooms_too#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "025cbb4556a782d58b1cee8bb60c0a9e1374b60486084fd981b283897011d280"
-    size: 2109
+    sha256: "56e0c9d016f01991d8b1898739ce94ba6e74a00eae22b01da3daded1abea34cb"
+    size: 2332
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "1b24261939204b553166edc7cfa6f2534d7df0f071ae7ebc3d369befe2bab351"
-  requests: "25b593eada4e318c34a9597ef2c8e845576bc477d76148ac5c864127326cb086"
+  requests: "2602f609c480362d9080a352658eb16d34bac34d61538a3c19ca28d1a176dc1a"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#0"

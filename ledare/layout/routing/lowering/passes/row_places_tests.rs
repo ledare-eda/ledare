@@ -470,7 +470,7 @@ fn each_gaps_least_as_placed_holds_a_pinned_gap_and_every_sum_of_gaps() {
         .check_differences()
         .expect_err("the pin conflicts with the least");
     assert!(
-        format!("{conflict:?}").contains("upper above cc as placed, pinned"),
+        format!("{conflict:?}").contains("upper above cc as placed (50 nm, stated 0 nm), pinned"),
         "{conflict:?}"
     );
 }
@@ -760,7 +760,7 @@ own []
 -- stack pinned
 pinned $row.cc=-40
 edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []
-edge $row.upper -> $zero -120 'upper above cc as placed, pinned' []
+edge $row.upper -> $zero -120 'upper above cc as placed (50 nm, stated 500 nm), pinned' []
 sum $zero*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202792, None] 'at 15 um' []
 sum $zero*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203792, None] 'at 20 um' []
 sum $row.upper*1 $zero*-1 $choice.limit.upper.1*-200000 [-199808, None] 'from the well' []
@@ -850,15 +850,15 @@ edge $zero -> $ceiling 900 'the frames\' span' []
 edge $floor -> $zero -100 'the frames\' span' []
 edge $row.cc -> $ceiling 90 'the frames\' span' []
 edge $floor -> $row.cc 1960 'the frames\' span' []
-sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.0*-200000 [-201260, None] 'frame right as stated from frame left, or as the rules between their shapes ask' []
+sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.0*-200000 [-201260, None] 'frame right as stated (300 nm) from frame left, or as the rules between their shapes ask' [$gap.frame:left/right]
 sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.1*-200000 [-201480, None] 'frames left and right: their shapes apart by the rules between them' []
 sum $zero*1 $row.cc*-1 $choice.frames.pinned.1.1*-200000 [-200821, None] 'frames left and right: their shapes apart by the rules between them' []
-sum $choice.frames.pinned.1.0*1 $choice.frames.pinned.1.1*1 [1, None] 'frame right as stated from frame left, or as the rules between their shapes ask' []
+sum $choice.frames.pinned.1.0*1 $choice.frames.pinned.1.1*1 [1, None] 'frame right as stated (300 nm) from frame left, or as the rules between their shapes ask' [$gap.frame:left/right]
 sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
 sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
 sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
 sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
-choice $choice.frames.pinned.1.0: $frame.right -> $zero -1260 'frame right as stated from frame left, or as the rules between their shapes ask'
+choice $choice.frames.pinned.1.0: $frame.right -> $zero -1260 'frame right as stated (300 nm) from frame left, or as the rules between their shapes ask'
 choice $choice.frames.pinned.1.1: $frame.right -> $zero -1480 'frames left and right: their shapes apart by the rules between them'; $row.cc -> $zero -821 'frames left and right: their shapes apart by the rules between them'
 choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
 choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'

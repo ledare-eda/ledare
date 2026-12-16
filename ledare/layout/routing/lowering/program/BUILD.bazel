@@ -324,6 +324,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:shapes_rust",
         "//ledare/layout/routing/lowering/values:sites_rust",
         "//ledare/layout/routing/lowering/values:work_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -344,7 +345,6 @@ rust_test(
         "//ledare:parameters_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:cpsat_rust",
-        "//ledare/layout/statements:statements_rust",
         "@crates//:num-bigint",
     ],
 )

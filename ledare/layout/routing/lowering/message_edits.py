@@ -241,23 +241,9 @@ def room_refused() -> list[tuple[ConflictEdit, str]]:
             lambda m: m.conflict.rows[1].edges.__setitem__(1, _number(1)),
             "room.conflict.rows[1].edges: ['', ''], but its terms give ['', 'top']",
         ),
-        # Where a text describes its conflict, what keeps the text from
-        # being written: with no gaps, or determined with none that widens,
-        # of the frames too where they stand side by side.
+        # Where a text describes its conflict (only when `gaps` is absent),
+        # what keeps the text from being written.
         (lambda m: (_unnumbered(m), m.ClearField("gaps")), _UNNUMBERED_REFUSED),
-        (
-            lambda m: (_unnumbered(m), _unwidened(m), m.ClearField("undetermined")),
-            _UNNUMBERED_REFUSED,
-        ),
-        (
-            lambda m: (
-                _unnumbered(m),
-                _unwidened(m, frames=False),
-                m.ClearField("undetermined"),
-                setattr(m, "framed", False),
-            ),
-            _UNNUMBERED_REFUSED,
-        ),
         (
             lambda m: (_past_float(m.conflict), m.ClearField("gaps")),
             "room.conflict.factors: they add up to an excess past a float's "
@@ -342,6 +328,19 @@ def room_taken() -> list[tuple[str, ConflictEdit]]:
                 _unnumbered(m),
                 _unwidened(m, frames=False),
                 m.ClearField("undetermined"),
+            ),
+        ),
+        (
+            "determined, no gap that widens, a choice's binary unnumbered",
+            lambda m: (_unnumbered(m), _unwidened(m), m.ClearField("undetermined")),
+        ),
+        (
+            "determined, unframed, no gap that widens, a choice's binary unnumbered",
+            lambda m: (
+                _unnumbered(m),
+                _unwidened(m, frames=False),
+                m.ClearField("undetermined"),
+                setattr(m, "framed", False),
             ),
         ),
         (

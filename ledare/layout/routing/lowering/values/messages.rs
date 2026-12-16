@@ -1801,14 +1801,7 @@ fn check_own_text(conflict: &Conflict, field: &str) -> Result<(), String> {
 /// determined and no gap widens, of the frames too where they stand side by
 /// side.
 fn described(room: &Room) -> bool {
-    let Some(gaps) = &room.gaps else {
-        return true;
-    };
-    if room.undetermined.is_some() {
-        return false;
-    }
-    let frames: &[FrameGap] = if room.framed { &room.frames } else { &[] };
-    !gaps.iter().any(|g| g.least > g.placed) && !frames.iter().any(|g| g.least > g.placed)
+    room.gaps.is_none()
 }
 
 /// An Unanchored (`_unanchored_of`): refused where a point's axis is

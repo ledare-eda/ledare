@@ -4019,7 +4019,7 @@ mod open_sites {
                     request: req.clone(),
                     conflict: found.conflict.expect("a conflict"),
                     orders: found.orders,
-                    crossings: found.crossings.unwrap_or_default(),
+                    crossings: found.crossings.expect("site conflict carries crossings"),
                 },
                 other => panic!("a constraint failure: {other:?}"),
             },
@@ -4265,6 +4265,73 @@ mod open_sites {
                     Ok(Lowered::NoRoom)
                 ),
                 "{pdk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_base_difference_conflict_in_a_sited_request_carries_crossings_and_finds_room() {
+        // When a base track contradicts a pinned row gap after discovery
+        // (`row_places::later` inside `site_decide::made`), `site_decide::made`
+        // stamps `crossings: Some(...)` so `draw`'s room lookup runs `site_room_of`.
+        for pdk in PDKS {
+            let mut m = two_widths(pdk);
+            // Put back a base m3 track that doesn't fit between the pinned rows.
+            let g = the_graph(&mut m);
+            g.segments.push(request_testing::segment(
+                "wide",
+                "m3",
+                "wide0",
+                "wide1",
+                Direction::RIGHT,
+                1000,
+                false,
+            ));
+            g.orders.push(order(&["row.upper", "wide", "row.lower"]));
+            let joint = failed(&request_testing::request(&m));
+            let widened = least(room_of(&joint, Limits::DEFAULT, &mut Untraced));
+            assert!(
+                widened[0] > 400,
+                "{pdk}: expected room to widen past placed 400 nm, got {widened:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unconditional_base_difference_conflict_in_a_sited_request_carries_crossings() {
+        // When D_uncond itself contradicts before site alternatives are built
+        // (`site_decide::made`'s early `check_differences()`), the failure
+        // carries `crossings: Some(empty)` and no site variables.
+        for pdk in PDKS {
+            let mut m = two_widths(pdk);
+            // `wide0` is pinned left of `wide1`, so a LEFT segment between them
+            // creates an unconditional difference cycle in D_uncond.
+            the_graph(&mut m).segments.push(request_testing::segment(
+                "backwards",
+                "m3",
+                "wide0",
+                "wide1",
+                Direction::LEFT,
+                0,
+                false,
+            ));
+            let req = request_testing::request(&m);
+            let Err(Stopped::Failed(failure)) = first(&req, Limits::DEFAULT, &mut Untraced) else {
+                panic!("{pdk}: expected D_uncond constraint failure");
+            };
+            let Failure::Constraint(found) = *failure else {
+                panic!("{pdk}: expected Constraint failure, got {failure:?}");
+            };
+            assert_eq!(found.crossings, Some(BTreeSet::new()), "{pdk}");
+            assert!(found.orders.is_empty(), "{pdk}: {:?}", found.orders);
+            let conflict = found.conflict.expect("conflict");
+            assert!(
+                conflict
+                    .rows
+                    .iter()
+                    .all(|r| r.terms.iter().all(|(v, _)| !v.starts_with("$site."))),
+                "{pdk}: D_uncond conflict should precede site variables: {:?}",
+                conflict.rows
             );
         }
     }

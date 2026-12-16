@@ -443,13 +443,18 @@ class Room:
             for g in self.gaps or ()
             if g.least > g.placed
         ]
-        if self.gaps is None or not wider:
+        if self.gaps is None:
             if self.conflict is None:
                 return f"{head} wouldn't let them all hold."
             return self.conflict.describe(
                 locate,
                 f"{head} wouldn't let them all hold: whatever the gaps, every "
                 "row's order and x kept",
+            )
+        if not wider:
+            return (
+                f"{head} may still help, but the room's solve already holds "
+                "at the gaps as placed, so no least widening was found."
             )
         more = ", ".join(wider[:-1]) + (" and " if len(wider) > 1 else "") + wider[-1]
         stated = ", ".join(str(g.least) for g in self.gaps)
@@ -480,7 +485,7 @@ class Room:
             + (", pinned)" if pinned and not g.free else ")")
             for g in frames
         ]
-        if self.gaps is None or not wider:
+        if self.gaps is None:
             if self.conflict is None:
                 return f"{head} wouldn't let them all hold."
             return self.conflict.describe(
@@ -488,6 +493,12 @@ class Room:
                 f"{head} wouldn't let them all hold: whatever the gaps between the "
                 "rows and the frames, every row's order and x within its frame "
                 "kept",
+            )
+        if not wider:
+            head = self.of or "More room between the rows and the frames"
+            return (
+                f"{head} may still help, but the room's solve already holds "
+                "at the gaps as placed, so no least widening was found."
             )
         more = ", ".join(wider[:-1]) + (" and " if len(wider) > 1 else "") + wider[-1]
         between = ", ".join(str(g.least) for g in self.frames)

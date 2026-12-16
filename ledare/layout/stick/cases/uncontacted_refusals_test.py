@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -279,6 +280,68 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # wire's via stands over a PMOS strap, as with the contact, so that
         # `a`'s and `b`'s wires take no lane more.
         self.assertEqual(gap, _rows_gap(drawn.cell))
+        if PDK == "gf180mcuD":
+            # Pinning the gap between pmos and nmos too small on a site-bearing
+            # diagram (with a wide gate track on t_ab) carries crossings from
+            # site_decide into draw's room lookup (site_room_of), citing
+            # exact_gap on the conflict line, under Where the diagram writes
+            # them, and in room_words.
+            wide = _edited(
+                nand,
+                "nand_wide.stk",
+                (
+                    '        abut("left", "right"),\n',
+                    '        abut("left", "right"),\n'
+                    '        width(["a", "b"], 3000, layers = ["m2"]),\n',
+                ),
+            )
+            wide_drawn = wide.drawn(PDK)
+            (wide_gap,) = [
+                g.nm
+                for g in wide_drawn.lowered.choices.gaps
+                if (g.upper, g.lower) == ("pmos", "nmos")
+            ]
+            pinned = _edited(
+                nand,
+                "nand_pinned.stk",
+                (
+                    '        abut("left", "right"),\n',
+                    '        abut("left", "right"),\n'
+                    '        width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    "        exact_gap(pmos, nmos, 0),\n",
+                ),
+            )
+            with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+                pinned.drawn(PDK)
+            said = str(refused.exception)
+            self.assertIn("pinned by exact_gap(pmos, nmos, 0)", said)
+            self.assertIn("the pinned gap between `pmos` and `nmos`", said)
+            self.assertIn(
+                "which the diagram pins nearer: raise each, or remove it to "
+                "let the lowering derive the gap:",
+                said,
+            )
+            matched = re.search(
+                r"exact_gap\(pmos, nmos, 0\): (\d+) nm at the least \(placed (\d+)\)",
+                said,
+            )
+            self.assertIsNotNone(matched, said)
+            assert matched is not None
+            at_least, placed = int(matched.group(1)), int(matched.group(2))
+            self.assertGreater(at_least, placed)
+            self.assertLessEqual(at_least, wide_gap)
+            # Raising exact_gap to the recommended minimum lets the diagram draw.
+            raised = _edited(
+                nand,
+                "nand_raised.stk",
+                (
+                    '        abut("left", "right"),\n',
+                    '        abut("left", "right"),\n'
+                    '        width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    f"        exact_gap(pmos, nmos, {at_least}),\n",
+                ),
+            )
+            raised.drawn(PDK)
 
     def test_a_parent_s_wire_on_a_subcell_s_node(self) -> None:
         cut = fixture_goldens.Fixture(

@@ -73,9 +73,8 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -90,7 +89,6 @@ from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.failures import (
     OpenChoices,
     OpenPair,
-    Pass,
 )
 from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
@@ -99,7 +97,6 @@ from ledare.layout.routing.lowering.metric import (
     ROW,
     BoxDependent,
     ConstraintError,
-    Room,
     Unanchored,
     WorkLimit,
     point_of,
@@ -107,19 +104,18 @@ from ledare.layout.routing.lowering.metric import (
 from ledare.layout.routing.lowering.results import Drawn as LoweringDrawn
 from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows import placement_pb2
-from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
-from ledare.layout.stick import choices_pb2, diagram_choices
+from ledare.layout.stick import choices_pb2
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 
 # The stages at which a diagram fails with a DiagramError, in order: the
-# lowering after them fails with its own errors, each that names the
-# graph's things located at the diagram's places (`located`).
+# lowering after them fails with its own errors, which the drawing program
+# locates at the diagram's places (draw/failure_words.rs).
 STAGES = ("declarations", "placement", "expansion")
 
 # The lowering's failures whose records name the graph's things, which
-# `located` places: a conflict, an unproven separation, unanchored
+# `placed` places: a conflict, an unproven separation, unanchored
 # coordinates, values that the box decides, and a work limit or a budget
 # met, with what its pass left open.
 LOCATED = (ConstraintError, Unproven, Unanchored, BoxDependent, WorkLimit)
@@ -656,45 +652,12 @@ def _position(text: bytes, offset: int) -> tuple[int, int, int, int]:
     return line, len(text[start:offset].decode()) + 1, start, end
 
 
-def render(path: str, text: bytes, place: Place, message: str) -> str:
-    """`message` at `place` in `text`, the file `path`, as the front end
-    renders a diagnostic (stick_frontend's `Diagnostic::render`):
-    `path:line:column: message`, the line, and carets under the place's
-    part of it."""
-    start = min(place.start, len(text))
-    end = max(start, min(place.end, len(text)))
-    line, column, line_start, line_end = _position(text, start)
-    width = max(len(text[start : min(end, line_end)].decode()), 1)
-    return (
-        f"{path}:{line}:{column}: {message}\n"
-        f"{text[line_start:line_end].decode()}\n"
-        f"{' ' * (column - 1)}{'^' * width}\n"
-    )
-
-
-def shown(path: str, text: bytes, place: Place, message: str) -> str:
-    """`message` at `place` in `text`, as `render` renders it, then each of
-    the place's callers, `called here`, as the procedural layouts' host
-    renders its own errors (procedural_host's `Diagnostic::render`); a
-    diagram's place, without callers, as `render` renders it."""
-    return render(path, text, place, message) + "".join(
-        render(path, text, Place(start, end, ""), "called here")
-        for start, end in place.callers
-    )
-
-
-def _at(path: str, text: bytes, place: Place) -> str:
-    """`path:line:column` of `place` in `text`."""
-    line, column, _, _ = _position(text, min(place.start, len(text)))
-    return f"{path}:{line}:{column}"
-
-
 @dataclass(frozen=True)
 class Placed:
     """A name of a lowering's failure's at its place in the diagram, as a
     report holds it (the draw report's `Outcome.places`): the name, its
     place, and where its range starts, its line and its column, from 1, the
-    column in characters, as `render` gives them."""
+    column in characters."""
 
     name: str
     place: Place
@@ -823,459 +786,14 @@ def _pairs(
     return found
 
 
-def _counted(n: int, one: str, more: str) -> str:
-    """`n` of what `one` calls one, and `more` more or none."""
-    return f"{n} {one if n == 1 else more}"
-
-
-def _choices_note(pass_: Pass, open_: OpenChoices, writer: str) -> str | None:
-    """Where the statements that shrink a diagram's solve are found, which
-    only a diagram has: what a drawing chose, `<block>_<pdk>_choices`, with
-    the statement that states a via's cuts or a gap as chosen where it has
-    one: a gap's needs its bands or frames labelled. None where the pass
-    left no room or gap open, for the single-cut pass, whose solve they
-    don't shrink (`failures.shrinks`), or for a script, whose drawings write
-    no such record."""
-    if writer != "diagram" or pass_ == "single_cut":
-        return None
-    states: list[str] = []
-    if open_.rooms:
-        states.append('a via\'s cuts as `cuts = "two_y"` on its join')
-    if open_.row_gaps or open_.frame_gaps:
-        states.append(
-            "a gap as `exact_gap(ground, m1, 515)` where its bands or frames "
-            "are labelled"
-        )
-    if not states:
-        return None
-    return (
-        "What a version of the diagram that drew chose is in `bazel build "
-        ":<block>_<pdk>_choices`, with the statement that states each as "
-        "chosen where it has one: " + " and ".join(states) + "."
-    )
-
-
-def _only_choices(error: ValueError, diagram: Diagram) -> ValueError:
-    """The work limit ``error`` that names nothing placed, with the note of
-    where what a drawing chose is (`_choices_note`), which needs no name,
-    where its pass, not the single-cut pass, left a via's cuts or a gap
-    open; any other failure as it is."""
-    if isinstance(error, WorkLimit) and error.open_ is not None:
-        note = _choices_note(error.pass_, error.open_, diagram.writer)
-        if note is not None:
-            return error.noted(note)
-    return error
-
-
-def _left_open(
-    pass_: Pass,
-    open_: OpenChoices,
-    expanded: expansion_pb2.Expanded,
-    locate: Callable[[str], str],
-    writer: str,
-) -> list[str]:
-    """What a work limit's pass left open, in the diagram's names, each
-    named by `locate`, as notes after its words, which count them: where to
-    find what a drawing chose (`_choices_note`, where the pass, not the
-    single-cut pass, left a via's cuts or a gap open), then each pair whose order
-    it left open, grouped by the diagram's tracks and columns that hold its
-    items (`_pairs`), the most pairs first; and each choice of vias' cuts by
-    its group's first via, which is all that the record holds of it
-    (`OpenChoices.rooms`), said to stand for the vias that choose their cuts
-    with it."""
-    note = _choices_note(pass_, open_, writer)
-    notes: list[str] = [] if note is None else [note]
-    grouped = _pairs(open_, expanded)
-    if grouped:
-        lines = [
-            "The pairs whose order it left open, by the tracks and the columns of "
-            "the diagram that hold their items, the most pairs first:"
-        ]
-        for words, pairs in grouped:
-            lines.append(f"  {words}, {_counted(len(pairs), 'pair', 'pairs')}:")
-            lines += [
-                "    " + " and ".join(locate(item) for item in pair.items)
-                for pair in pairs
-            ]
-        notes.append("\n".join(lines))
-    if open_.rooms:
-        rooms = [locate(room) for room in open_.rooms]
-        listed = ", ".join(rooms[:-1]) + (" and " if len(rooms) > 1 else "") + rooms[-1]
-        notes.append(
-            "The choices of vias' cuts that it left open, each named by the first "
-            "via of its group, which stands for the vias that choose their cuts "
-            f"with it: {listed}."
-        )
-    return notes
-
-
-def _lacks(error: Unproven, locate: Callable[[str], str]) -> list[str]:
-    """Of an unproven separation of more than one pair, each pair that the
-    proof lacks a separation between, in the graph's order, each owner
-    named by `locate` with its layer, and a fill's by the object whose
-    shapes it joins and the fill's owner (`Lack`); none for one pair, which
-    its words say."""
-    if len(error.lacks) < 2:
-        return []
-    lines = ["The pairs of shapes that the proof lacks a separation between:"]
-    for lack in error.lacks:
-        shapes = []
-        for owner, layer, fill in (
-            (lack.first, lack.first_layer, lack.first_fill),
-            (lack.second, lack.second_layer, lack.second_fill),
-        ):
-            by = f", the fill {locate(fill)}" if fill else ""
-            shapes.append(f"{locate(owner)} ({layer}{by})")
-        lines.append("  " + " and ".join(shapes))
-    return ["\n".join(lines)]
-
-
-def located(
-    error: ValueError,
-    diagram: Diagram,
-    expanded: expansion_pb2.Expanded,
-    declared: Declarations | None = None,
-) -> ValueError:
-    """`error`, a failure of the lowering's on the graph of `expanded`, with
-    each name of the diagram's in its records named by its place,
-    `name (mirror_bank.stk:12:9)`, and after it each of those places, in the
-    order first named (`_named`), with its line and what it is in the
-    diagram's words, as the front end renders a diagnostic, after its
-    notes; of the same class, with the same records and limits, so that
-    what reads its records reads them alike. Of a conflict, its rows'
-    routing objects; of an unproven separation, its pair's two owners, each
-    lack's, listed after its words where it lacks more than one, and a
-    ruled-out pair's rows; of unanchored coordinates and of values that the
-    box decides, each variable by its point; and of a work limit or a
-    budget met in a pass's solve or its proof, its words kept, which count
-    what the pass left open, and after them, of a diagram, where what a
-    drawing chose is (`_choices_note`, which needs no name placed, where
-    the pass, not the single-cut pass, left a via's cuts or a gap open), then each
-    pair whose order it left open, grouped by the diagram's tracks and columns that hold its items,
-    the most pairs first, and each choice of vias' cuts by its group's
-    first via (`_left_open`). A name is looked up whole, never split by its
-    spelling: a graph's name and a rows' object by the provenance
-    (`places`), the lowering's own variables by what the expansion records
-    of them (`variables`). A name in a statement that a reason quotes keeps
-    its words, as does a name that nothing places, as of another failure,
-    and a failure that names nothing placed is given as it is, but that a
-    work limit that qualifies gains the note of where what a drawing chose
-    is (`_only_choices`). The room
-    that a conflict needs is said by the diagram's gap statements that
-    `declared`, the rows' declarations, place, where given
-    (`_room_words`); and where finding that room, as its message asks for
-    it, meets a work limit, the message gives the limit's words located, as
-    a limit met at once is located itself.
-
-    A subcell's own drawing names its derived source (`Diagram.name`), as
-    its steps' errors do, and a script's places show their callers. The
-    diagram's text is read here, once, on the failure's path, while the
-    drawing still has its source, and that limit's locating reads those
-    bytes when it comes, as the source may be gone by then: a sweep says
-    the error after `DiagramLayout.drawn` (drawers/diagram_drawer.py) has
-    removed it."""
-    if not isinstance(error, LOCATED):
-        return error
-    found = {**variables(expanded), **places(expanded)}
-    if not _named(error, expanded, found) and not isinstance(error, ConstraintError):
-        return _only_choices(error, diagram)
-    return _located(
-        error, diagram, expanded, declared, diagram.path.read_bytes(), found
-    )
-
-
-def _located(
-    error: ValueError,
-    diagram: Diagram,
-    expanded: expansion_pb2.Expanded,
-    declared: Declarations | None,
-    text: bytes,
-    found: Mapping[str, Place],
-) -> ValueError:
-    """`located` of `error`, of the diagram's text `text` and the places of
-    its names `found`, as read where the failure was located."""
-    named = _named(error, expanded, found)
-    # A work limit met finding a conflict's room when its message asks for
-    # it, which the message says, located as one met finding it at once is,
-    # of the same text, whether or not the conflict names anything placed.
-    limit = partial(
-        _located,
-        diagram=diagram,
-        expanded=expanded,
-        declared=declared,
-        text=text,
-        found=found,
-    )
-    if not named:
-        if isinstance(error, ConstraintError):
-            return error.limited(limit)
-        return _only_choices(error, diagram)
-
-    def locate(name: str) -> str:
-        place = found.get(name)
-        if place is None:
-            return name
-        return f"{name} ({_at(diagram.name, text, place)})"
-
-    written = "".join(
-        shown(diagram.name, text, found[name], f"{name}: {found[name].what}")
-        for name in named
-    )
-    where = f"Where the {diagram.writer} writes them:\n{written.rstrip()}"
-    if isinstance(error, ConstraintError):
-        # Located, its notes, which `located` drops, kept before the places,
-        # and its room said by the diagram's gap statements.
-        said = error.located(
-            locate,
-            None
-            if declared is None
-            else partial(_room_words, declared=declared, diagram=diagram, text=text),
-            limit,
-        )
-        for note in error.notes:
-            said = said.noted(note)
-        return said.noted(where)
-    if isinstance(error, Unproven):
-        return error.located(
-            locate,
-            (*error.notes, *_lacks(error, locate), where),
-        )
-    if isinstance(error, (Unanchored, BoxDependent)):
-        points = (
-            dict(zip(error.names, (p for p, _ in error.points), strict=True))
-            if isinstance(error, Unanchored)
-            else {n: point_of(n)[0] for n in error.names}
-        )
-
-        def variable(name: str) -> str:
-            place = found.get(points[name])
-            if place is None:
-                return name
-            return f"{name} ({_at(diagram.name, text, place)})"
-
-        return error.located(variable, (*error.notes, where))
-    assert isinstance(error, WorkLimit) and error.open_ is not None
-    said = error
-    for note in (
-        *_left_open(error.pass_, error.open_, expanded, locate, diagram.writer),
-        where,
-    ):
-        said = said.noted(note)
-    return said
-
-
-def _row_name(row: DeclaredRow) -> str:
-    """The name of the declared row `row`, "" for an item that is no row
-    or names none."""
-    kind = row.WhichOneof("row")
-    if kind == "transistors":
-        return row.transistors.name
-    if kind == "taps":
-        return row.taps.name
-    value = {
-        "resistors": row.resistors.name,
-        "capacitors": row.capacitors.name,
-        "capacitor_units": row.capacitor_units.name,
-        "instances": row.instances.name,
-    }.get(kind or "")
-    return value.str if value is not None and value.WhichOneof("value") == "str" else ""
-
-
-def _stated_gaps(
-    declared: Declarations,
-) -> tuple[dict[tuple[str, str, str], StatedGap], dict[tuple[str, str], StatedGap]]:
-    """The gaps of `declared` that a statement states (`StatedGap.source`):
-    each frame's between its rows, by the frame's name and the names of the
-    rows above and below it, as the room names them (`RowGap.frame`,
-    `upper`, `lower`); and those between the frames, by the names of the
-    frames left and right of it (`FrameGap.left`, `right`)."""
-    rows: dict[tuple[str, str, str], StatedGap] = {}
-    for frame in declared.frames:
-        names = [_row_name(r) for r in frame.rows]
-        for k, gap in enumerate(frame.gaps):
-            if gap.source and k + 1 < len(names):
-                rows[(frame.name, names[k], names[k + 1])] = gap
-    frames = [f.name for f in declared.frames]
-    between: dict[tuple[str, str], StatedGap] = {}
-    for k, gap in enumerate(declared.gaps):
-        if gap.source and k + 1 < len(frames):
-            between[(frames[k], frames[k + 1])] = gap
-    return rows, between
-
-
-def _statement(source: str, diagram: Diagram, text: bytes) -> Place | None:
-    """The place of the statement that starts on the line that `source`
-    names, `file:line`, of `diagram`'s text `text`: from its first character
-    to the parenthesis that closes its call, over as many lines as the
-    formatter wraps it on, strings and their brackets skipped; to its line's
-    end, a separating comma left out, where no call closes; None where
-    `source` names another file or no line of it."""
-    name, _, number = source.rpartition(":")
-    if name != diagram.name or not number.isdigit():
-        return None
-    lines = text.split(b"\n")
-    line = int(number)
-    if not 1 <= line <= len(lines):
-        return None
-    start = sum(len(t) + 1 for t in lines[: line - 1])
-    body = lines[line - 1].rstrip()
-    first = start + len(body) - len(body.lstrip())
-    closed = _call_end(text, first)
-    if closed is not None:
-        return Place(first, closed, "")
-    end = len(body) - 1 if body.endswith(b",") else len(body)
-    return Place(first, start + end, "")
-
-
-def _call_end(text: bytes, start: int) -> int | None:
-    """The offset just past the parenthesis that closes the call that
-    starts at `start` in `text`, its first `(` and every bracket after it
-    counted, strings skipped, a triple-quoted one whole; None where it
-    opens none, or no bracket closes it."""
-    opened = text.find(b"(", start)
-    if opened < 0 or b"\n" in text[start:opened]:
-        return None
-    depth = 0
-    at = opened
-    while at < len(text):
-        if text.startswith((b'"""', b"'''"), at):
-            ends = _string_end(text, at + 3, text[at : at + 3])
-            if ends is None:
-                return None
-            at = ends
-            continue
-        char = text[at : at + 1]
-        if char in (b'"', b"'"):
-            ends = _string_end(text, at + 1, char)
-            if ends is None:
-                return None
-            at = ends
-            continue
-        if char in b"([{":
-            depth += 1
-        elif char in b")]}":
-            depth -= 1
-            if depth == 0:
-                return at + 1
-        at += 1
-    return None
-
-
-def _string_end(text: bytes, at: int, quote: bytes) -> int | None:
-    """The offset just past the `quote` that closes the string whose text
-    starts at `at` in `text`, each character after a backslash skipped, so
-    that an escaped quote doesn't close it; None where nothing closes it."""
-    while at < len(text):
-        if text[at : at + 1] == b"\\":
-            at += 2
-            continue
-        if text.startswith(quote, at):
-            return at + len(quote)
-        at += 1
-    return None
-
-
-def _room_words(
-    room: Room, *, declared: Declarations, diagram: Diagram, text: bytes
-) -> str | None:
-    """The room between the rows or the frames that a conflict needs
-    (`Room`) said by the diagram's gap statements, in place of
-    `rows'` and `frames'` gaps: each gap that must widen
-    that a statement pins, an `exact_gap`, at that statement's place, which
-    the rows' declarations hold (`StatedGap.source`), quoted whole, with the
-    least at which the conflict's rows hold and where it stands placed, to
-    raise it or remove it, as only those keep the lowering from widening
-    them; then, by their rows' or frames' names, those that the lowering
-    widens itself, a `least_gap`'s at least, which binds nothing that the
-    room asks, with its statement's place, and those that no statement
-    states. None where the room gives no gaps, where it widens none, and
-    where no statement pins one that it widens, which the room's own words
-    say (`Room.describe`)."""
-    if room.undetermined is not None or room.gaps is None:
-        return None
-    rows, between = _stated_gaps(declared)
-    pinned: list[tuple[StatedGap, int, int]] = []
-    others: list[str] = []
-
-    def other(
-        named: str, least: int, placed_at: int, free: bool, gap: StatedGap | None
-    ) -> str:
-        said = f"{named} {least} nm (placed {placed_at}{'' if free else ', pinned'})"
-        return said if gap is None else f"{said}, stated at least at {gap.source}"
-
-    wider_rows = [g for g in room.gaps if g.least > g.placed]
-    wider_frames = [g for g in room.frames if g.least > g.placed]
-    for row_gap in wider_rows:
-        gap = rows.get((row_gap.frame, row_gap.upper, row_gap.lower))
-        if gap is not None and not row_gap.free:
-            pinned.append((gap, row_gap.least, row_gap.placed))
-        else:
-            others.append(
-                other(
-                    f"{row_gap.upper} to {row_gap.lower}",
-                    row_gap.least,
-                    row_gap.placed,
-                    row_gap.free,
-                    gap,
-                )
-            )
-    for frame_gap in wider_frames:
-        gap = between.get((frame_gap.left, frame_gap.right))
-        if gap is not None and not frame_gap.free:
-            pinned.append((gap, frame_gap.least, frame_gap.placed))
-        else:
-            others.append(
-                other(
-                    f"frames {frame_gap.left} to {frame_gap.right}",
-                    frame_gap.least,
-                    frame_gap.placed,
-                    frame_gap.free,
-                    gap,
-                )
-            )
-    if not pinned:
-        return None
-    if room.framed:
-        where = (
-            "the rows and the frames"
-            if wider_rows and wider_frames
-            else ("the frames" if wider_frames else "the rows")
-        )
-    else:
-        where = "the rows"
-    head = room.of or f"More room between {where}"
-    lines = [
-        f"{head} would let them all hold, at the least these, which the "
-        f"{diagram.writer} pins nearer: raise each, or remove it to let the "
-        "lowering derive the gap:"
-    ]
-    for gap, least, placed_at in pinned:
-        words = f"{least} nm at the least (placed {placed_at})"
-        place = _statement(gap.source, diagram, text)
-        if place is None:
-            lines.append(f"{gap.source}: {words}")
-            continue
-        statement = diagram_choices.one_line(text[place.start : place.end].decode())
-        lines.append(
-            render(diagram.name, text, place, f"{statement}: {words}").rstrip("\n")
-        )
-    if others:
-        listed = ", ".join(others[:-1]) + (" and " if len(others) > 1 else "")
-        lines.append(
-            "The lowering widens the others itself, at the least: "
-            f"{listed}{others[-1]}."
-        )
-    return "\n".join(lines)
-
-
 def placed(
     error: ValueError, diagram: Diagram, expanded: expansion_pb2.Expanded
 ) -> tuple[Placed, ...]:
-    """The names of `error`'s records that `located` places, each with its
-    place and its line and column, in the order first named, as a report
-    holds them for a reader that points at the text (the draw report's
-    `Outcome.places`): none of a failure that names nothing placed, or of
-    another kind (`LOCATED`)."""
+    """The names of `error`'s records that the drawing program places, each
+    with its place and its line and column, in the order first named, as a
+    report holds them for a reader that points at the text (the draw
+    report's `Outcome.places`): none of a failure that names nothing placed,
+    or of another kind (`LOCATED`)."""
     if not isinstance(error, LOCATED):
         return ()
     found = {**variables(expanded), **places(expanded)}

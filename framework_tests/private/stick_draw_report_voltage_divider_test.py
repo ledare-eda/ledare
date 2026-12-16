@@ -434,8 +434,8 @@ class VoltageDividerTest(unittest.TestCase):
                     )
 
     def test_a_rooms_work_limit_is_the_conflicts_at_its_places(self) -> None:
-        # The preamplifier pinned so, at a conflict limit of 1, which the
-        # room's request meets as the conflict's words ask for it: the
+        # The preamplifier pinned so, at a tiny deterministic work limit, which
+        # the room's request meets as the conflict's words ask for it: the
         # program's record holds the conflict as its failure and the limit
         # apart (`room_limit`), as the Python's ConstraintError held them;
         # and the report a CONFLICT, at the conflict's places, of no limit
@@ -443,7 +443,7 @@ class VoltageDividerTest(unittest.TestCase):
         # the conflict's place, all as the Python's harness gave them (Sol's
         # Commit 40db0c9a9 and its re-check).
         path = _pinned_preamp("room_limit")
-        limits = Limits(10.0, 1, 110.0)
+        limits = Limits(0.005, 100_000, 110.0)
         found = report.draw(
             "preamp",
             "preamp",
@@ -460,7 +460,10 @@ class VoltageDividerTest(unittest.TestCase):
             ),
             found.outcome.message,
         )
-        self.assertIn("reached its conflict limit, 1 conflicts", found.outcome.message)
+        self.assertIn(
+            "reached its work limit, 0.005 of CP-SAT's deterministic units",
+            found.outcome.message,
+        )
         places = [(p.name, p.line, p.column) for p in found.outcome.places]
         self.assertIn(("native.vss.rail", 86, 17), places)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:

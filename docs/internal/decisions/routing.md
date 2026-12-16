@@ -5375,13 +5375,19 @@ or a row of source `conflicts::SITE_GEOMETRY`, which `site_decide` gives the
 binary row of an alternative that its own geometry ruled out
 (`DeadKind::Geometry`). That way a conflict of the sites' binaries alone still
 asks for room, and a statement's or the graph's exclusion asks for none.
-*Rejected:* the plain room's build, every via at one cut and the sites'
-tie-break winner fixed (it misses a smaller construction, and a two-cut
-alternative's real size); freeing the gaps after the build (`Constraints::freed`
-replays only what `added` holds, so every row of a site's own would be lost, and
-derived exclusions made with a row pinned would stay); one room per alternative,
-compared after (a solve per combination of sites); `across_rows` alone (a
-conflict of binaries and offsets names no coordinate's axis).
+`site_decide::made` stamps `crossings` (and forced `orders` after discovery) on
+`Constraint` failures from both `D_uncond`'s `check_differences` and
+post-discovery steps (matching `assembly::lower`) so `draw`'s room lookup
+(`draw/lowering.rs::room`) reaches `site_room_of`; `site_room_of` only tries
+holding pinned gaps first when `!request.widen`, matching
+`least_gaps::reported`. *Rejected:* the plain room's build, every via at one cut
+and the sites' tie-break winner fixed (it misses a smaller construction, and a
+two-cut alternative's real size); freeing the gaps after the build
+(`Constraints::freed` replays only what `added` holds, so every row of a site's
+own would be lost, and derived exclusions made with a row pinned would stay);
+one room per alternative, compared after (a solve per combination of sites);
+`across_rows` alone (a conflict of binaries and offsets names no coordinate's
+axis).
 
 **A conflict of a graph of sites says why each alternative of the one site that
 it implicates fails, and otherwise names the sites that it implicates.**
@@ -5672,15 +5678,19 @@ row (`NativeRows.aligned`: its top or bottom row, or the row that `align`
 names), which stays where it is, so that the alignment holds, and each frame but
 the first across, each gap between frames at least as placed, as placement made
 it the least that the rules allow, or that the layout stated; a conflict across
-x then gives a room too. Where the layout lets some gaps widen, the room holds
-those that it pins, between frames as between rows. Its least gaps are the
-frames' span the least, then their width, then each row as near its aligned row
-as it can be, then each frame as far left; it reports the gaps between frames
-beside each frame's rows', as `place_frames` and the frames take them, saying of
-each pinned one that needs room that it is pinned. The one solve ties the
-aligned rows to the first frame's bottom row, as placing the frames again does
-("Frames side by side are placed in the one solve, ..."); the room, a
-diagnostic, keeps them where they stand, the choice of
+x then gives a room too. Where the layout lets some gaps widen and the failed
+lowering did not already allow widening (`!request.widen`), the room holds those
+that it pins, between frames as between rows, and falls back to freeing every
+gap if holding pinned gaps doesn't fit; when `request.widen` is true, the failed
+pass already tried widening every free gap, so `least_gaps::reported` (and
+`site_room_of`) frees pinned gaps directly rather than widening only unrelated
+free gaps. Its least gaps are the frames' span the least, then their width, then
+each row as near its aligned row as it can be, then each frame as far left; it
+reports the gaps between frames beside each frame's rows', as `place_frames` and
+the frames take them, saying of each pinned one that needs room that it is
+pinned. The one solve ties the aligned rows to the first frame's bottom row, as
+placing the frames again does ("Frames side by side are placed in the one solve,
+..."); the room, a diagnostic, keeps them where they stand, the choice of
 proposals/done/composition.md's steps 5 and 6: the gaps are the same wherever
 the rows stand across them, and across x the room and placement both keep the
 first frame at x = 0, so the room differs only where something stands fixed at y
@@ -5699,42 +5709,54 @@ hold, the rows' span is the least, then each row from the bottom up. An access's
 bound by native metal in its lane holds unless the relations prove the landing
 clear with the rows free, as a proof that holds where the rows are placed may
 not hold further apart. The room is the least for the relations that this
-lowering states before its choices, with every via at one cut's room, as the
-single-cut pass states them; where frames stand side by side, with the orders
-that the failed lowering stated, those that the client leaves one relation,
-which the discovery problem finds whatever the gaps and whatever their
-statements, so that wider rows need them as much. It holds none of the solve's
-choices, a via's second cut, an order's side or a pad's: the layout may need
-more than the room, and its error drawn there then says what more. The room is a
-request of its own, the failed one with the orders that it stated and the
-crossings that its discovery found, run only when the error's message or room is
-asked for: it builds those relations again without a solve, as the single-cut
-pass makes them before its solve, on frames side by side with those orders on
-the rows as placed, and solves them; a failure in finding it, a fault or a
-refusal of the request, is said after the conflict, which it doesn't hide ("A
-room's search and its builds go on only past a conflict of the constraints,
-..."), and a work limit met finding it takes the conflict's place, the message's
-words the limit's, located as the same limit raised where the room is found at
-once is. Where no gaps would do, the error gives some of the constraints that
-can't hold whatever the gaps, the same freed; on rows whose gaps may widen, it
-leads with those, as the conflict where the rows stand, at the rules' least, is
-moot. The gaps that the layout lets widen, between native rows, between frames
-and between a frame's rows, are variables of the one solve ("A gap between
-native rows is pinned, ...", "Frames side by side are placed in the one solve,
-..."), so on frames, as on rows, the room says what pinned gaps need room.
-*Rejected:* the conflict's own sum (other constraints may need more: the
-preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the first
-turned orders' room by line (it counts orders that a later pass turned, which
-hold so: 100 to 370 nm too much on the StrongARM); trying gaps by trial (a
-lowering a try, and no least); variables for the offsets of rows whose gaps are
-pinned (they would add variables and change no layout); room for a lacking proof
-(an order comes first, and its conflict then says the room); the failed
-lowering's constraints on its error, as before (`made`: a mutable object, of a
-pass that went on to solve them, where its build stopped before the solve makes
-the same, as a comparison over the tests that raise the error showed); a solve
-of its own for rows where no frames stand, kept beside the frames' so that one
-frame's rooms stayed as they were (a fix in one missed the other; as one frame,
-aligned at its bottom row, they take the same least gaps).
+lowering states before its open choices, with unstated vias at one cut's room
+and explicitly stated two-cut vias (`TwoCuts`) at their stated 1-option cut room
+(`passes::stated_two_cut_choices`, built statically via
+`site_decide::fallback_targets` with zero extra MILP branching), and with the
+forced completed `orders` that the failed lowering carried (`room.orders`) for
+both single-frame and framed graphs—since `open_orders` proved them with every
+gap free, they hold whatever the gaps, and building them with `free_gaps: true`
+avoids premature conflicts on pinned gaps while reusing the base graph's
+`room_holding` so completed `own` orders replace their `Stated::Ordered`
+originals; when the carried-orders model proves no gap fits (`gaps: None`,
+`conflict`), `room_of` checks whether the base graph alone is already infeasible
+whatever the gaps and prefers that conflict so derived `completed:` orders never
+mask the authored statement (e.g. `most_gap`) that forced them. It still holds
+none of the solve's open choices, an unstated via's second cut, an open order's
+side or a pad's: the layout may need more than the room, and its error drawn
+there then says what more. Where a room's relaxed model already holds at the
+placed gaps (`room.gaps.is_some()` and no gap widens), `Room.describe` /
+`failure_words::room_describe` says that the room's solve already holds as
+placed and no least widening was found, reserving `"wouldn't let them all hold"`
+strictly for `room.gaps.is_none()`. The room is a request of its own, the failed
+one with the orders that it stated and the crossings that its discovery found,
+run only when the error's message or room is asked for: it builds those
+relations again without a solve, as the single-cut pass makes them before its
+solve (with stated two-cut choices and carried orders), and solves them; a
+failure in finding it, a fault or a refusal of the request, is said after the
+conflict, which it doesn't hide ("A room's search and its builds go on only past
+a conflict of the constraints, ..."), and a work limit met finding it takes the
+conflict's place, the message's words the limit's, located as the same limit
+raised where the room is found at once is. Where no gaps would do, the error
+gives some of the constraints that can't hold whatever the gaps, the same freed;
+on rows whose gaps may widen, it leads with those, as the conflict where the
+rows stand, at the rules' least, is moot. The gaps that the layout lets widen,
+between native rows, between frames and between a frame's rows, are variables of
+the one solve ("A gap between native rows is pinned, ...", "Frames side by side
+are placed in the one solve, ..."), so on frames, as on rows, the room says what
+pinned gaps need room. *Rejected:* the conflict's own sum (other constraints may
+need more: the preamplifier's quad, 0.055 um short by its conflict, needed 0.105
+um); the first turned orders' room by line (it counts orders that a later pass
+turned, which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by
+trial (a lowering a try, and no least); variables for the offsets of rows whose
+gaps are pinned (they would add variables and change no layout); room for a
+lacking proof (an order comes first, and its conflict then says the room); the
+failed lowering's constraints on its error, as before (`made`: a mutable object,
+of a pass that went on to solve them, where its build stopped before the solve
+makes the same, as a comparison over the tests that raise the error showed); a
+solve of its own for rows where no frames stand, kept beside the frames' so that
+one frame's rooms stayed as they were (a fix in one missed the other; as one
+frame, aligned at its bottom row, they take the same least gaps).
 
 The room holds the orders that the layout states (`order`) as the passes hold
 them: out of its discovery, as the single-cut pass holds them, which reads none
@@ -13042,32 +13064,34 @@ statement's line with carets under it, which the rows' declarations carry
 with the least that the room finds and where it stands placed, to raise it or
 remove it; then, by their rows' or frames' names, those that the lowering widens
 itself: a `least_gap`'s, with its statement's place, and those that no statement
-states. `located` reads the declarations that its caller gives it, the build's
-drawing step, a tool's process, the harness and the cases (`draw`'s `declared`),
-and gives the room's words to the conflict (`ConstraintError.located`'s
-`room_words`), so the lowering's records are as they were; a work limit's notes
-of a diagram (not a script), where its pass, not the single-cut pass, left a
-via's cuts or a gap open, begin with where what a drawing chose is
-(`<block>_<pdk>_choices`, with the statement that states a via's cuts as chosen
-where a room is open and a gap's where a gap between rows or frames is), before
-its lists of pairs and rooms, so that the advice precedes them
-(`_choices_note`); a room that gives no gaps, widens none, or widens none that a
-statement pins, as of rows that a test declares, keeps its own words,
-`Room.describe`'s. *Rejected:* the conflict rewritten in the diagram's words
-alone (a place can't tell a set's members apart); a work limit's pairs listed by
-the IR's kinds alone, as its words count them (a designer states an order of the
-diagram's things, which its tracks and columns hold); each room listed with the
-vias of its group (the lowering's record would change, which step 6 doesn't);
-the located failure a class of the client's, or its text set without its records
-(a reader of the kind or the limit would read the client's class, or a record
-whose text isn't its own); a name inside a quoted statement placed too (the
-statement's words would no longer read as written); the room's gaps read back
-from the placed rows (they hold no statement's place, and a gap's place in them
-would rerun the expansion where a line moves); each gap statement rewritten from
-its two bands and its length (a formula's length, or `when`, would read
-otherwise than written); a `least_gap` named to raise or remove, as an
-`exact_gap` is (the lowering widens past its at least already, so changing it
-cures nothing).
+states. In addition, pinned row and frame gap rows in the conflict itself
+(`row_places::stated_gaps`, `frames_apart`, `least_gaps::gaps_held`) include the
+band-to-band gap in nm (and the stated nm when different) in their reason and
+carry a line-number-independent provenance key
+(`$gap.row:{frame}/{upper}/{lower}` or `$gap.frame:{left}/{right}` in
+`conflicts.rs`), keeping source file and line numbers out of `placed.proto` and
+`lowering.proto`. Rust's `failure_words::located_with` (the sole
+implementation—the duplicate Python `diagram.located` / `_room_words` was
+removed) takes `Declarations` unconditionally and resolves `$gap.*` keys against
+`StatedGap.source`, citing the `exact_gap(...)` statement directly on the
+conflict line and quoting it under `Where the diagram writes them:` even when
+`room_of` finds no widening or no room; a room that gives no gaps, widens none,
+or widens none that a statement pins, as of rows that a test declares, keeps its
+own words, `Room.describe`'s (`failure_words::room_describe`). *Rejected:* the
+conflict rewritten in the diagram's words alone (a place can't tell a set's
+members apart); a work limit's pairs listed by the IR's kinds alone, as its
+words count them (a designer states an order of the diagram's things, which its
+tracks and columns hold); each room listed with the vias of its group (the
+lowering's record would change, which step 6 doesn't); the located failure a
+class of the client's, or its text set without its records (a reader of the kind
+or the limit would read the client's class, or a record whose text isn't its
+own); a name inside a quoted statement placed too (the statement's words would
+no longer read as written); the room's gaps read back from the placed rows (they
+hold no statement's place, and a gap's place in them would rerun the expansion
+where a line moves); each gap statement rewritten from its two bands and its
+length (a formula's length, or `when`, would read otherwise than written); a
+`least_gap` named to raise or remove, as an `exact_gap` is (the lowering widens
+past its at least already, so changing it cures nothing).
 
 **A net that the schematic hasn't is refused in one wording,
 `<module> has no net '<net>'`, `statements::net_problem`'s, at whichever step

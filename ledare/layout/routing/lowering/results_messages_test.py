@@ -1179,7 +1179,7 @@ class FailureMessagesTest(unittest.TestCase):
             ),
         ]
         texts = [(write, words) for write, words in refusals if "error's text" in words]
-        self.assertGreaterEqual(len(texts), 17)
+        self.assertGreaterEqual(len(texts), 15)
         with mock.patch.object(metric, "_option", _written_before):
             for write, words in texts:
                 with self.subTest(refused=words[:120]):

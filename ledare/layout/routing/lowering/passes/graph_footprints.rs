@@ -3514,15 +3514,9 @@ fn withins<S: Solver + Clone>(
                 &read.widened_by,
                 tech.grid(),
             )?
-        } else if dry {
-            graph_rows::within_point_differences(
-                within,
-                &[format!("{item}.x")],
-                object,
-                &label,
-                true,
-            )
-        } else if let Some((choice, _)) = pad_sets.chosen_of.get(item) {
+        } else if let Some((choice, _)) = pad_sets.chosen_of.get(item)
+            && (!dry || choice.options.len() == 1)
+        {
             let options = pad_sets
                 .option_pads
                 .get(item)
@@ -3540,6 +3534,14 @@ fn withins<S: Solver + Clone>(
                 }
                 bounds
             }
+        } else if dry {
+            graph_rows::within_point_differences(
+                within,
+                &[format!("{item}.x")],
+                object,
+                &label,
+                true,
+            )
         } else {
             exact(pad_sets.own.get(item).expect("a via's own pads"))?
         };
