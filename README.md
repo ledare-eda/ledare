@@ -28,11 +28,16 @@ checks the circuit against your requirements before and after layout. You can
 review changes as diffs and inspect the circuit, layout, and simulation results
 in interactive HTML viewers.
 
-You can ask a coding agent to explore alternatives. For example, “Find a more
-compact floorplan for this amplifier while meeting all its electrical
-requirements.” The agent can rearrange the stages, reroute the connections, and
-verify each candidate. You can then compare the layouts and decide how much
-performance margin you're willing to trade for area.
+You can ask a coding agent to explore alternative designs or investigate
+problems. For example:
+
+- “Would a folded-cascode amplifier meet these requirements at lower power?
+  Implement one and compare it with the existing design.”
+- “This amplifier meets its settling-time requirement before layout but fails
+  after layout. Find out why and propose a fix.”
+
+The agent can work across schematics, layouts and simulations, while you review
+the design decisions and their consequences.
 
 ## Getting started
 
