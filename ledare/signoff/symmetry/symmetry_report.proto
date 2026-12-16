@@ -149,8 +149,9 @@ message ParasiticRule {
   // which the target's `unchecked` then names, or with the members off at
   // it, which its `known_violations` lists; empty if it was.
   string not_checked = 2;
-  // How many comparisons of two members on a net it made. Only the values
-  // of the worst and of the shortfalls are kept.
+  // How many comparisons of two members on a net it made, or of two
+  // electrical elements of resistors or capacitors (`MemberComparison`).
+  // Only the values of the worst and of the shortfalls are kept.
   int64 compared = 3;
   // How many it left to the pairs, which compare those members as each
   // other's mirror image (the coupling only).
@@ -181,14 +182,20 @@ message ParasiticRule {
   double unit_spread = 10;
   string resting = 11;
   // Whether the group's members are resistors or capacitors, whose
-  // coupling is of each one's end that the members don't share.
+  // coupling is of each electrical element's end that the members don't
+  // share.
   bool passive = 12;
 }
 
 // Two members of a matched group compared on a net that they share, or,
-// of resistors and capacitors, by the drops across each.
+// of resistors and capacitors, by the drops across each; or, by the
+// coupling of resistors and capacitors, two electrical elements, each the
+// members on the same two nets, one net that the members share.
 message MemberComparison {
   string net = 1;
+  // Each side, a member by its name, "C6", or an element of several members
+  // by theirs joined as a group's name joins them, in braces, "{C7_0+C7_2}":
+  // a label for people, which no device's name, group or listing is.
   string member = 2;
   double value = 3;
   string other = 4;
@@ -197,10 +204,18 @@ message MemberComparison {
   double limit = 6;
   // "V" for the drops (each member's mean potential on the net), "fF" for
   // the coupling (each member's drain's capacitance to the net, per unit
-  // finger, or a resistor's or a capacitor's other end's, per unit); empty
+  // finger, or the capacitance between a resistor's or a capacitor's
+  // element's other end and the net, per unit of all its members); empty
   // for a resistor's or a capacitor's drops, each the share of the voltage
   // across it that its wiring takes, of which `net` is empty too.
   string unit = 7;
+  // Each side's members by their names in the top module, in the order of
+  // `member`'s and `other`'s labels, where either side is an element of
+  // several, so that the sign-off table places the comparison on them,
+  // which nobody reads out of a label; both empty where each side is one
+  // member, `member` and `other` its name.
+  repeated string member_devices = 8;
+  repeated string other_devices = 9;
 }
 
 // A parasitic that differs from its mirror image's by more than the

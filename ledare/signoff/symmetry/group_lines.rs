@@ -39,8 +39,10 @@
 //! line per group, an `R <rule> <why not checked> <covered> ~<finger
 //! current> ~<unit sigma> ~<unit spread> <resting> <passive>` line per rule,
 //! and an `MC <net> <member> <other> <unit> ~<value> ~<other value>
-//! ~<limit>` line per member comparison, in their order, or `ERR <class>
-//! <words>`; a `~` marks a figure's bits.
+//! ~<limit> <n> <member device>... <m> <other device>...` line per member
+//! comparison, each side's devices counted, none where each side is one
+//! member, in their order, or `ERR <class> <words>`; a `~` marks a figure's
+//! bits.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -62,6 +64,13 @@ fn hex(text: &str) -> String {
         return "-".into();
     }
     text.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `names`' count and each one in hex, so that a line splits on spaces.
+fn counted(names: &[String]) -> String {
+    let mut words = vec![names.len().to_string()];
+    words.extend(names.iter().map(|name| hex(name)));
+    words.join(" ")
 }
 
 /// A message of `path`'s bytes.
@@ -170,14 +179,16 @@ fn answered(files: &Files<'_>) -> Result<Vec<String>, String> {
                     ));
                     for c in &rule.comparisons {
                         lines.push(format!(
-                            "MC {} {} {} {} {} {} {}",
+                            "MC {} {} {} {} {} {} {} {} {}",
                             hex(&c.net),
                             hex(&c.member),
                             hex(&c.other),
                             hex(c.unit),
                             bits(c.value),
                             bits(c.other_value),
-                            bits(c.limit)
+                            bits(c.limit),
+                            counted(&c.member_devices),
+                            counted(&c.other_devices)
                         ));
                     }
                 }

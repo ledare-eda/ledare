@@ -837,8 +837,8 @@ message Item {
   //   comparison" (a parasitic compared with its mirror image's),
   //   "mismatch" (a parasitic that differs from its mirror image's, which no
   //   comparison holds), "group" (a matched group's own item), "rule" (one
-  //   of its parasitic rules) and "comparison" (two of its members compared
-  //   by that rule);
+  //   of its parasitic rules) and "comparison" (two of its members, or of
+  //   a passive group's electrical elements, compared by that rule);
   // - the Electromigration line (`electromigration_line`): "worst" (a
   //   layer's worst wire or cut, `LayerCurrent.worst`, over where its layer
   //   is, as the check judges it) and "over" (each other wire or cut over
@@ -879,7 +879,9 @@ message Item {
 message Place {
   // Devices, by their names in the circuit: a voltage finding's `device`, a
   // hot carrier device, a resistor's or a diode's item, a symmetry
-  // comparison's members, a matched-cut statement's devices, a matched
+  // comparison's members, both its elements' where it compares two
+  // (`MemberComparison.member_devices`), a matched-cut statement's
+  // devices, a matched
   // group's members (`MatchingGroup.members`), of each of its rules and
   // crossings, a symmetry group's (`GroupParasitics.members`), of its own
   // item and its rules', the devices of a mirrored resistance's terminals

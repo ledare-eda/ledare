@@ -223,6 +223,8 @@ fn member(comparison: &MemberComparison) -> Member {
         other_value: comparison.other_value,
         limit: comparison.limit,
         unit: comparison.unit.to_string(),
+        member_devices: comparison.member_devices.clone(),
+        other_devices: comparison.other_devices.clone(),
         ..Default::default()
     }
 }

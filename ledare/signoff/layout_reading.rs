@@ -656,6 +656,20 @@ pub fn describe(c: &Comparison, passive: bool) -> String {
     )
 }
 
+/// Why `rule`, measured, compared nothing and left nothing to the pairs:
+/// no net that the members share has two that it compares; of a passive
+/// group's, its coupling, as its drops compare every two members, none
+/// has two electrical elements, the members on the same two nets being
+/// one (groups.rs's `Element`).
+pub fn nothing_compared(rule: &Rule) -> &'static str {
+    if rule.passive {
+        "no net that the members share has two elements, the members on the same two nets \
+         being one"
+    } else {
+        "no net that the members share has two that it compares"
+    }
+}
+
 fn describe_rule(rule: &Rule, no_drops: &str) -> String {
     let known = if rule.known.is_empty() {
         String::new()
@@ -677,8 +691,9 @@ fn describe_rule(rule: &Rule, no_drops: &str) -> String {
     }
     if rule.compared == 0 {
         return format!(
-            "{}: nothing to compare, no net that the members share has two that it compares",
-            rule.rule
+            "{}: nothing to compare, {}",
+            rule.rule,
+            nothing_compared(rule)
         );
     }
     let mut text = format!("{}: ", rule.rule);

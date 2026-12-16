@@ -2014,12 +2014,17 @@ fn matching_symmetry_and_drops() {
         )),
         &["list the group, M1+M2, under drops"],
     );
+    // An electrical element's label, which the report gives a comparison
+    // of a split bit, names no group, nor one with it.
     for item in [
         "M1",
         "M1+",
         "coupling between M1.d and vss",
         "M1+M2 equal_coupling_per_unit",
         "M1/M2: equal_coupling_per_unit",
+        "{C7_0+C7_2}: equal_coupling_per_unit",
+        "C6+{C7_0+C7_2}: equal_coupling_per_unit",
+        "{C7_0+C7_2}",
     ] {
         assert_one(
             &problems(&entry_text(

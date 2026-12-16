@@ -336,6 +336,142 @@ fn a_group_s_listing_and_its_rules_are_apart() {
     assert_eq!(rule_problems(&found, &[], &mut Vec::new()).len(), 1);
 }
 
+/// A DAC's split bit, C6 on b6 and C7_0 and C7_2 in parallel on b7, whose
+/// coupling compares C6 with their element, `{C7_0+C7_2}`, as the report
+/// names it; with `outside`, the coupling unchecked for a capacitor beside
+/// the element; and C7_0 and C7_2 alone, one element, which compares
+/// nothing.
+fn split_bit(outside: bool) -> Report {
+    let short = Comparison {
+        net: "top".into(),
+        member: "{C7_0+C7_2}".into(),
+        value: 0.15,
+        other: "C6".into(),
+        other_value: 0.1,
+        limit: 0.0306,
+        unit: "fF".into(),
+        member_devices: vec!["C7_0".into(), "C7_2".into()],
+        other_devices: vec!["C6".into()],
+        ..Default::default()
+    };
+    let coupling = if outside {
+        Rule {
+            rule: COUPLING.into(),
+            not_checked: "C9 is on top and b7 too, outside the group: the capacitance between \
+                          those nets is of its units as well as C7_0 and C7_2's, so it gives no \
+                          coupling per unit of the group's"
+                .into(),
+            ..Default::default()
+        }
+    } else {
+        Rule {
+            rule: COUPLING.into(),
+            compared: 1,
+            worst: Some(short.clone()).into(),
+            shortfalls: vec![short],
+            unit_spread: 0.01,
+            passive: true,
+            ..Default::default()
+        }
+    };
+    Report {
+        cell: "dac".into(),
+        pdk: "gf180mcuD".into(),
+        groups: vec![
+            Group {
+                group: "C6+C7_0+C7_2".into(),
+                level: "precise".into(),
+                rules: vec![coupling],
+                ..Default::default()
+            },
+            Group {
+                group: "C7_0+C7_2".into(),
+                level: "precise".into(),
+                rules: vec![Rule {
+                    rule: COUPLING.into(),
+                    passive: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+/// A split bit's coupling is the whole group's rule: its shortfall, or its
+/// rule unchecked for a capacitor beside an element, is listed by the
+/// group's members in any order and the rule, never by an element; a
+/// listing of the group alone, as when the check didn't compare it, is
+/// stale; and the summary names each element by its label, and says that
+/// a group of one element has nothing to compare.
+#[test]
+fn a_split_bit_s_coupling_is_its_whole_group_s_rule() {
+    let rule = |group: &str| vec![((group.to_string(), COUPLING.to_string()), "w".to_string())];
+    for outside in [false, true] {
+        let mut marks = Vec::new();
+        assert_eq!(
+            rule_problems(&split_bit(outside), &rule("C7_2+C6+C7_0"), &mut marks),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            marks,
+            [Mark::Rule {
+                group: 0,
+                rule: 0,
+                why: "w".to_string()
+            }]
+        );
+    }
+    assert_eq!(
+        rule_problems(&split_bit(false), &[], &mut Vec::new()),
+        [
+            "C6+C7_0+C7_2: equal_coupling_per_unit falls short, which known_violations doesn't \
+          list for symmetry on gf180mcuD"
+        ]
+    );
+    assert_eq!(
+        rule_problems(&split_bit(true), &[], &mut Vec::new()),
+        [
+            "C6+C7_0+C7_2: equal_coupling_per_unit isn't checked, which known_violations doesn't \
+          list for symmetry on gf180mcuD: C9 is on top and b7 too, outside the group: the \
+          capacitance between those nets is of its units as well as C7_0 and C7_2's, so it gives \
+          no coupling per unit of the group's"
+        ]
+    );
+    // The group one element has nothing to compare, which no listing names.
+    assert_eq!(
+        rule_problems(&split_bit(false), &rule("C7_0+C7_2"), &mut Vec::new()),
+        [
+            "known_violations lists C7_0+C7_2: equal_coupling_per_unit for symmetry, which \
+             C7_0+C7_2 meets: remove it from the list",
+            "C6+C7_0+C7_2: equal_coupling_per_unit falls short, which known_violations doesn't \
+             list for symmetry on gf180mcuD",
+        ]
+    );
+    assert_eq!(
+        group_problems(
+            &split_bit(false),
+            &pairs(&[("C7_2+C6+C7_0", "split")]),
+            &mut Vec::new()
+        ),
+        [
+            "known_violations lists C6+C7_0+C7_2 for symmetry, which the check compares: remove it \
+          from the list"
+        ]
+    );
+    let text = summary(&split_bit(false)).unwrap();
+    for line in [
+        "    equal_coupling_per_unit: falls short in 1 of 1 comparisons; the worst, \
+         {C7_0+C7_2}'s other end 0.15 fF and C6's 0.1 fF per unit to top, 0.05 fF apart (limit \
+         0.0306 fF); two units at least 1 % apart at one sigma (95 %)",
+        "    equal_coupling_per_unit: nothing to compare, no net that the members share has two \
+         elements, the members on the same two nets being one",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+}
+
 #[test]
 fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();

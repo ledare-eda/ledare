@@ -1331,6 +1331,140 @@ fn every_item_is_the_reports() {
 
 /// A rule that isn't measured keeps why on its own item, and a group's
 /// level its own, as the report gives them.
+/// A DAC's split bit: C6 on b6 and C7_0 and C7_2 in parallel on b7, a
+/// group whose coupling compares C6 with the element `{C7_0+C7_2}`, a
+/// label that is no device's; and C7_0 and C7_2 alone, one element, which
+/// has nothing to compare.
+fn split_bit() -> SymmetryReport {
+    let short = MemberComparison {
+        net: "top".into(),
+        member: "{C7_0+C7_2}".into(),
+        value: 0.15,
+        other: "C6".into(),
+        other_value: 0.1,
+        limit: 0.0306,
+        unit: "fF".into(),
+        member_devices: names(&["C7_0", "C7_2"]),
+        other_devices: names(&["C6"]),
+        ..MemberComparison::default()
+    };
+    SymmetryReport {
+        cell: "dac".into(),
+        pdk: "gf180mcuD".into(),
+        groups: vec![
+            GroupParasitics {
+                group: "C6+C7_0+C7_2".into(),
+                members: names(&["C6", "C7_0", "C7_2"]),
+                level: "precise".into(),
+                rules: vec![ParasiticRule {
+                    compared: 1,
+                    worst: MessageField::some(short.clone()),
+                    shortfalls: vec![short],
+                    unit_spread: 0.01,
+                    passive: true,
+                    ..rule("equal_coupling_per_unit")
+                }],
+                ..GroupParasitics::default()
+            },
+            GroupParasitics {
+                group: "C7_0+C7_2".into(),
+                members: names(&["C7_0", "C7_2"]),
+                level: "precise".into(),
+                rules: vec![ParasiticRule {
+                    passive: true,
+                    ..rule("equal_coupling_per_unit")
+                }],
+                ..GroupParasitics::default()
+            },
+        ],
+        ..SymmetryReport::default()
+    }
+}
+
+/// A comparison of two elements is placed on both's members, the
+/// element's first, with the net that they share; it is the group's rule's
+/// item, which the block accepts by its members in any order, as no
+/// listing names an element; and a rule that has nothing to compare says
+/// so, in the reading's words, rather than "0 compared".
+#[test]
+fn a_split_bit_s_comparison_is_placed_on_both_elements() {
+    let accepted = listed(
+        &["symmetry|C7_2+C6+C7_0: equal_coupling_per_unit||the split bit's tiles differ"],
+        &[],
+    );
+    let (symmetry, _) = lines_of(&split_bit(), &accepted);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    assert_eq!(symmetry.rating, Rating::NOT_OK);
+    let comparison = &symmetry.items[2];
+    assert_eq!(
+        (
+            comparison.role.as_str(),
+            comparison.item.as_str(),
+            comparison.accepted.as_str(),
+            comparison.accepted_as.as_str()
+        ),
+        (
+            COMPARISON,
+            "C6+C7_0+C7_2: equal_coupling_per_unit",
+            "the split bit's tiles differ",
+            "C7_2+C6+C7_0: equal_coupling_per_unit"
+        )
+    );
+    assert_eq!(
+        comparison.places,
+        [Place {
+            devices: names(&["C7_0", "C7_2", "C6"]),
+            nets: names(&["top"]),
+            ..Place::default()
+        }]
+    );
+    assert_eq!(
+        comparison.detail,
+        "{C7_0+C7_2}'s other end 0.15 fF and C6's 0.1 fF per unit to top, 0.05 fF apart \
+         (limit 0.0306 fF)"
+    );
+    let nothing = &symmetry.items[4];
+    assert_eq!(
+        (
+            nothing.role.as_str(),
+            nothing.item.as_str(),
+            nothing.detail.as_str()
+        ),
+        (
+            RULE,
+            "C7_0+C7_2: equal_coupling_per_unit",
+            "nothing to compare, no net that the members share has two elements, the members on \
+             the same two nets being one"
+        )
+    );
+    // The coupling left unchecked for a capacitor beside an element, which
+    // the block accepts by the same rule: nothing measured falls short, so
+    // the line is Unsupported.
+    let mut outside = split_bit();
+    outside.groups.truncate(1);
+    outside.groups[0].rules[0] = ParasiticRule {
+        not_checked: "C9 is on top and b7 too, outside the group: the capacitance between those \
+                      nets is of its units as well as C7_0 and C7_2's, so it gives no coupling \
+                      per unit of the group's"
+            .into(),
+        ..rule("equal_coupling_per_unit")
+    };
+    let (unchecked, _) = lines_of(&outside, &accepted);
+    assert_eq!(problems_of_line(&unchecked), Vec::<String>::new());
+    assert_eq!(unchecked.rating, Rating::UNSUPPORTED);
+    assert_eq!(unchecked.items[1].accepted, "the split bit's tiles differ");
+    // A comparison placed on one member twice, or on a nameless one, is
+    // refused.
+    for devices in [["C7_0", "C7_0", "C6"], ["C7_0", "", "C6"]] {
+        let mut line = symmetry.clone();
+        line.items[2].places[0].devices = names(&devices);
+        refuses(
+            problems_of_line(&line),
+            "hasn't the members that it compares as its one place",
+        );
+    }
+}
+
 #[test]
 fn a_rule_not_measured_keeps_why() {
     let mut report = toy();
@@ -1512,7 +1646,7 @@ fn a_role_misstated_is_refused() {
 fn a_comparison_without_its_members_is_refused() {
     refuses(
         reviewed_mutated(true, |l| l.items[2].places.clear()),
-        "hasn't its two members as its one place",
+        "hasn't the members that it compares as its one place",
     );
     refuses(
         reviewed_mutated(true, |l| l.items[1].places = l.items[2].places.clone()),

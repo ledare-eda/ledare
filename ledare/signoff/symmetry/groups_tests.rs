@@ -8,8 +8,8 @@
 
 use buffa::{Message as _, MessageField};
 use circuit_rust_proto::ledare::{
-    Connection, Instance, Intent, Module, Netlist as Circuit, PdkCapacitor, PdkDiode, PdkResistor,
-    Polarity, Port, SymmetryPair, intent, match_group,
+    Connection, Instance, Intent, MirroredPair, Module, Netlist as Circuit, PdkCapacitor, PdkDiode,
+    PdkResistor, Polarity, Port, SymmetryPair, intent, match_group,
 };
 use pdk_rust_proto::ledare::{
     CapacitorClass, DeviceClass, DiodeClass, DiodeSpice, MosfetCell, ResistorClass, SpiceGeometry,
@@ -601,6 +601,8 @@ fn apart(apart: f64, limit: f64) -> MemberComparison {
         other_value: 0.0,
         limit,
         unit: "V",
+        member_devices: Vec::new(),
+        other_devices: Vec::new(),
     }
 }
 
@@ -717,84 +719,653 @@ fn capacitor_device(name: &str, a: &str, b: &str) -> Device {
     }
 }
 
-/// The group of `members`, of the capacitors `devices` in the top module,
-/// which asks for the same coupling, compared against `lines`, the extracted
-/// netlist, without an operating point.
-fn capacitor_group(devices: Vec<Device>, members: &[&str], lines: &[&str]) -> GroupComparison {
-    let package = Package {
+/// `device`, a resistor or a capacitor, of `units` units.
+fn of_units(mut device: Device, units: i32) -> Device {
+    match &mut device.kind {
+        Some(device::Kind::PdkResistor(r)) => r.multiplier = units,
+        Some(device::Kind::PdkCapacitor(c)) => c.multiplier = units,
+        _ => unreachable!("a resistor or a capacitor"),
+    }
+    device
+}
+
+/// A top module of nets `top`, `b6`, `b7` and `b8` with the passives
+/// `devices` and the matched groups `groups`, each its members and the
+/// electrical intents that it asks for.
+fn passives_package(
+    devices: Vec<Device>,
+    groups: &[(&[&str], &[match_group::Electrical])],
+) -> Package {
+    let intents = groups
+        .iter()
+        .map(|(members, electrical)| {
+            intent(intent::Kind::Match(Box::new(MatchGroup {
+                members: members.iter().map(|m| m.to_string()).collect(),
+                electrical: electrical.iter().map(|e| (*e).into()).collect(),
+                ..Default::default()
+            })))
+        })
+        .collect();
+    Package {
         top: "top".into(),
         modules: vec![Module {
             name: "top".into(),
             body: Some(Body::Netlist(Box::new(Circuit {
                 nets: ["top", "b6", "b7", "b8"].map(String::from).to_vec(),
                 devices,
-                intents: vec![intent(intent::Kind::Match(Box::new(MatchGroup {
-                    members: members.iter().map(|m| m.to_string()).collect(),
-                    electrical: vec![match_group::Electrical::EQUAL_COUPLING_PER_UNIT.into()],
-                    ..Default::default()
-                })))],
+                intents,
                 ..Default::default()
             }))),
             ..Default::default()
         }],
         ..Default::default()
+    }
+}
+
+/// The top module's netlist of a package of `passives_package`.
+fn top_netlist(package: &mut Package) -> &mut Circuit {
+    match &mut package.modules[0].body {
+        Some(Body::Netlist(netlist)) => netlist,
+        _ => unreachable!("a netlist"),
+    }
+}
+
+const COUPLING_ALONE: &[match_group::Electrical] =
+    &[match_group::Electrical::EQUAL_COUPLING_PER_UNIT];
+
+/// A calibration without an operating point whose units of the synthetic
+/// passives, `rcell`'s and `ccell`'s, spread by 1 %, each of 50 fF.
+fn units_calibrated() -> Calibrated {
+    let unit = PassiveUnit {
+        spread: 0.01,
+        value: 50e-15,
+        resting: String::new(),
     };
+    let units = [
+        capacitor_device("unit", "", ""),
+        resistor_device("unit", "", "", ""),
+    ]
+    .iter()
+    .map(|device| (unit_of(device).encode_to_vec(), unit.clone()))
+    .collect();
+    Calibrated {
+        units: Some(Units::new(units)),
+        without: NO_SPEC.to_string(),
+        ..Default::default()
+    }
+}
+
+/// `package`'s groups compared against `lines`, the extracted netlist, at
+/// `calibrated`.
+fn compared_at(package: &Package, lines: &[&str], calibrated: &Calibrated) -> Vec<GroupComparison> {
     let read = netlist_of(lines);
+    compare_groups(
+        &cards(&read),
+        package,
+        &Pdk::default(),
+        &Evidence::from(synthetic_sizes(&read)),
+        calibrated,
+    )
+    .unwrap()
+}
+
+/// `package`'s one group's coupling against `lines` at `units_calibrated`.
+fn coupling_of(package: &Package, lines: &[&str]) -> RuleComparison {
+    let mut found = compared_at(package, lines, &units_calibrated());
+    assert_eq!(found.len(), 1);
+    let group = found.remove(0);
+    assert_eq!(group.not_checked, "");
+    let mut rules: Vec<RuleComparison> = group
+        .rules
+        .into_iter()
+        .filter(|rule| rule.rule == COUPLING)
+        .collect();
+    assert_eq!(rules.len(), 1);
+    rules.remove(0)
+}
+
+/// A DAC's bits on one top plate: C6, of 2 units, on b6, and the next
+/// bit's `bit`, each of its units on b7 or on b6 and top the other way
+/// round, as `capacitor_device` gives its ends; and the extracted
+/// netlist's cards of each unit, and the wiring `coupling` fF between b7
+/// and top and between b6 and top.
+fn dac(bit: &[(&str, i32, (&str, &str))], coupling: (f64, f64)) -> (Vec<Device>, Vec<String>) {
+    let mut devices = vec![of_units(capacitor_device("C6", "top", "b6"), 2)];
+    devices.extend(
+        bit.iter()
+            .map(|(name, units, (a, b))| of_units(capacitor_device(name, a, b), *units)),
+    );
+    let mut lines: Vec<String> = Vec::new();
+    for device in &devices {
+        let ((a, b), units) = passive(device);
+        for k in 0..units {
+            lines.push(format!("X{}_{k} {a} {b} ccell", device.name));
+        }
+    }
+    lines.push(format!("C1 b7 top {}f", coupling.0));
+    lines.push(format!("C2 b6 top {}f", coupling.1));
+    (devices, lines)
+}
+
+fn strs(lines: &[String]) -> Vec<&str> {
+    lines.iter().map(String::as_str).collect()
+}
+
+/// A bit of 4 units split into C7_0 of 1 and C7_2 of 3, in parallel on
+/// top and b7, is one electrical element of their 4 units, which the
+/// coupling compares with C6's 2 per unit, never C7_0 with C7_2: b7's
+/// 0.40 fF over 4 and b6's 0.20 fF over 2, 0.10 fF each, within a tenth
+/// of 1 % of 50 fF times sqrt((1 / 4 + 1 / 2) / 2), bit for bit as of the
+/// bit unsplit; of 0.60 fF, short as it is; whatever the members' order
+/// in the group, their names' order and the plates' way round.
+#[test]
+fn a_bit_split_in_parallel_is_one_element_of_the_coupling() {
+    let coupled = |bit: &[(&str, i32, (&str, &str))], members: &[&str], b7: f64| {
+        let (devices, lines) = dac(bit, (b7, 0.2));
+        coupling_of(
+            &passives_package(devices, &[(members, COUPLING_ALONE)]),
+            &strs(&lines),
+        )
+    };
+    let split = [("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("top", "b7"))];
+    let found = coupled(&split, &["C7_2", "C6", "C7_0"], 0.4);
+    assert_eq!((found.covered, found.not_checked.as_str()), (0, ""));
+    assert_eq!(found.unit_spread, 0.01);
+    let [comparison] = found.comparisons.as_slice() else {
+        panic!("{:?}", found.comparisons)
+    };
+    let limit = 0.1 * 0.01 * 50e-15 / 1e-15 * ((0.25f64 + 0.5) / 2.0).sqrt();
+    assert_eq!(
+        (
+            comparison.net.as_str(),
+            comparison.member.as_str(),
+            comparison.other.as_str(),
+            comparison.unit,
+            comparison.limit
+        ),
+        ("top", "{C7_0+C7_2}", "C6", "fF", limit)
+    );
+    assert!((comparison.value - 0.1).abs() < 1e-12);
+    assert!((comparison.other_value - 0.1).abs() < 1e-12);
+    assert_eq!(
+        (&comparison.member_devices, &comparison.other_devices),
+        (&names_of(&["C7_0", "C7_2"]), &names_of(&["C6"]))
+    );
+    // The bit unsplit: the same figures, of its name alone.
+    let whole = coupled(&[("C7", 4, ("top", "b7"))], &["C7", "C6"], 0.4);
+    let unsplit = &whole.comparisons[0];
+    assert_eq!(
+        (
+            unsplit.value,
+            unsplit.other_value,
+            unsplit.limit,
+            whole.covered
+        ),
+        (
+            comparison.value,
+            comparison.other_value,
+            comparison.limit,
+            0
+        )
+    );
+    assert_eq!(
+        (unsplit.member.as_str(), unsplit.member_devices.len()),
+        ("C7", 0)
+    );
+    // 0.60 fF over 4: 0.05 fF a unit more than b6's, over the limit, as
+    // of the bit unsplit.
+    let short = coupled(&split, &["C7_2", "C6", "C7_0"], 0.6);
+    let short_whole = coupled(&[("C7", 4, ("top", "b7"))], &["C7", "C6"], 0.6);
+    assert_eq!(short.shortfalls().len(), 1);
+    assert_eq!(
+        (short.comparisons[0].value, short.comparisons[0].limit),
+        (
+            short_whole.comparisons[0].value,
+            short_whole.comparisons[0].limit
+        )
+    );
+    // Another order of the group's members, or C7_2's plates the other way
+    // round, on the same two nets: the same element, the same comparison.
+    let reordered = coupled(&split, &["C7_0", "C6", "C7_2"], 0.4);
+    assert_eq!(reordered.comparisons, found.comparisons);
+    let turned = coupled(
+        &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("b7", "top"))],
+        &["C7_2", "C6", "C7_0"],
+        0.4,
+    );
+    assert_eq!(turned.comparisons, found.comparisons);
+    // C6 first in the group: its element first.
+    let first = coupled(&split, &["C6", "C7_2", "C7_0"], 0.4);
+    let c = &first.comparisons[0];
+    assert_eq!(
+        (c.member.as_str(), c.other.as_str(), &c.member_devices),
+        ("C6", "{C7_0+C7_2}", &names_of(&["C6"]))
+    );
+    assert_eq!(
+        (c.value, c.other_value),
+        (comparison.other_value, comparison.value)
+    );
+}
+
+fn names_of(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+/// Elements on three nets are compared two by two, in the order first met;
+/// both sides of a comparison can be split, and a resistor's element is
+/// held to the capacitances' tolerance, whatever its members' bodies or
+/// ways round.
+#[test]
+fn every_two_elements_are_compared_split_on_either_side() {
+    let (mut devices, mut lines) = dac(
+        &[
+            ("C7_0", 1, ("top", "b7")),
+            ("C7_2", 3, ("top", "b7")),
+            ("C8_0", 4, ("top", "b8")),
+            ("C8_1", 4, ("b8", "top")),
+        ],
+        (0.4, 0.2),
+    );
+    devices[0] = of_units(capacitor_device("C6_0", "top", "b6"), 1);
+    devices.push(of_units(capacitor_device("C6_1", "top", "b6"), 1));
+    lines[0] = "XC6_0 top b6 ccell".into();
+    lines[1] = "XC6_1 top b6 ccell".into();
+    lines.push("C3 b8 top 0.8f".into());
+    let found = coupling_of(
+        &passives_package(
+            devices,
+            &[(
+                &["C6_0", "C6_1", "C7_0", "C7_2", "C8_0", "C8_1"],
+                COUPLING_ALONE,
+            )],
+        ),
+        &strs(&lines),
+    );
+    let pairs: Vec<(&str, &str)> = (found.comparisons.iter())
+        .map(|c| (c.member.as_str(), c.other.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("{C6_0+C6_1}", "{C7_0+C7_2}"),
+            ("{C6_0+C6_1}", "{C8_0+C8_1}"),
+            ("{C7_0+C7_2}", "{C8_0+C8_1}"),
+        ]
+    );
+    // 0.2 fF over 2, 0.4 over 4 and 0.8 over 8: alike.
+    assert!(found.shortfalls().is_empty());
+    let last = &found.comparisons[2];
+    let limit = 0.1 * 0.01 * 50e-15 / 1e-15 * ((0.25f64 + 0.125) / 2.0).sqrt();
+    assert_eq!(last.limit, limit);
+
+    let resistors = vec![
+        resistor_device("R1", "top", "b6", "b8"),
+        resistor_device("R2_0", "top", "b7", "b8"),
+        resistor_device("R2_1", "b7", "top", "b6"),
+    ];
+    let lines = [
+        "XR1 top b6 b8 rcell",
+        "XR2_0 top b7 b8 rcell",
+        "XR2_1 b7 top b6 rcell",
+        "C1 b6 top 1f",
+        "C2 b7 top 3f",
+    ];
+    let found = coupling_of(
+        &passives_package(resistors, &[(&["R1", "R2_0", "R2_1"], COUPLING_ALONE)]),
+        &lines,
+    );
+    let [shortfall] = found.shortfalls()[..] else {
+        panic!("{:?}", found.comparisons)
+    };
+    // 1 fF against 3 fF over 2 units, held to 0.01 fF plus 1 % of 1.5 fF,
+    // and no units' spread.
+    assert_eq!(
+        (shortfall.member.as_str(), shortfall.other.as_str()),
+        ("R1", "{R2_0+R2_1}")
+    );
+    assert_eq!(shortfall.limit, 0.01 + 0.01 * 1.5);
+    assert_eq!(found.unit_spread, 0.0);
+}
+
+/// A device of the members' kind outside the group, on two nets of an
+/// element that the coupling compares, leaves the coupling unchecked: the
+/// capacitance between the nets is of its units too. Whatever its cell,
+/// size or way round, or a placed block's, it is; another kind of device
+/// on the nets, a capacitor on one of them alone or a tied-end dummy isn't,
+/// and none matters to a group of one element, which compares nothing. The
+/// units' spread isn't asked for, and the group's drops are still
+/// compared.
+#[test]
+fn a_device_outside_the_group_on_an_element_s_nets_leaves_the_coupling_unchecked() {
+    let (devices, lines) = dac(
+        &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("top", "b7"))],
+        (0.4, 0.2),
+    );
+    let mut outside = devices.clone();
+    let mut other = capacitor_device("C9", "b7", "top");
+    if let Some(device::Kind::PdkCapacitor(c)) = &mut other.kind {
+        c.cell = "ccell2".into();
+        c.width_nm = 2 * SYNTHETIC_NM;
+    }
+    outside.push(other);
+    let mut package = passives_package(outside, &[(&["C6", "C7_0", "C7_2"], COUPLING_ALONE)]);
+    // A placed block's capacitor on the same two nets.
+    let leaf = Module {
+        name: "leaf".into(),
+        ports: ["p", "q"]
+            .map(|name| Port {
+                name: name.into(),
+                ..Default::default()
+            })
+            .to_vec(),
+        body: Some(Body::Netlist(Box::new(Circuit {
+            nets: ["p", "q"].map(String::from).to_vec(),
+            devices: vec![capacitor_device("C1", "p", "q")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    top_netlist(&mut package).instances.push(Instance {
+        name: "X1".into(),
+        module: "leaf".into(),
+        connections: [("p", "top"), ("q", "b7")]
+            .map(|(port, net)| Connection {
+                port: port.into(),
+                net: net.into(),
+                ..Default::default()
+            })
+            .to_vec(),
+        ..Default::default()
+    });
+    package.modules.push(leaf);
+    let mut cards = strs(&lines);
+    cards.extend(["XC9 b7 top ccell2", "XX1.C1 top b7 ccell"]);
     let uncalibrated = Calibrated {
         without: NO_SPEC.to_string(),
         ..Default::default()
     };
-    let mut found = compare_groups(
-        &cards(&read),
-        &package,
-        &Pdk::default(),
-        &Evidence::from(synthetic_sizes(&read)),
-        &uncalibrated,
-    )
-    .unwrap();
-    assert_eq!(found.len(), 1);
-    found.remove(0)
-}
-
-/// A group of capacitors whose extracted cards can't be told apart is left
-/// uncompared, with why and no rule, which the symmetry test then requires
-/// the block to list alone: a bit split into two members in parallel on its
-/// nets, C7_0 and C7_2 beside C6; and a pair one of whose members is in
-/// parallel with a capacitor outside the group, C1 with C3.
-#[test]
-fn capacitors_in_parallel_leave_their_group_uncompared() {
-    let split = capacitor_group(
-        vec![
-            capacitor_device("C6", "top", "b6"),
-            capacitor_device("C7_0", "top", "b7"),
-            capacitor_device("C7_2", "top", "b7"),
-        ],
-        &["C7_2", "C6", "C7_0"],
-        &["XC6 top b6 ccell", "XC7a top b7 ccell", "XC7b top b7 ccell"],
-    );
+    let found = compared_at(&package, &cards, &uncalibrated);
+    let coupling = &found[0].rules[0];
     assert_eq!(
         (
-            split.group.as_str(),
-            split.members.clone(),
-            split.not_checked.as_str()
+            found[0].not_checked.as_str(),
+            coupling.not_checked.as_str(),
+            coupling.comparisons.len(),
+            coupling.passive
+        ),
+        (
+            "",
+            "C9 and X1/C1 are on top and b7 too, outside the group: the capacitance between \
+             those nets is of their units as well as C7_0 and C7_2's, so it gives no coupling \
+             per unit of the group's",
+            0,
+            false
+        )
+    );
+
+    // Other loads: a resistor across the plates, a capacitor on top alone
+    // and a tied-end dummy on b7.
+    let mut loaded = devices.clone();
+    loaded.extend([
+        resistor_device("R1", "top", "b7", "b8"),
+        capacitor_device("C10", "top", "b8"),
+        capacitor_device("C11", "b7", "b7"),
+    ]);
+    let mut cards = strs(&lines);
+    cards.extend([
+        "XR1 top b7 b8 rcell",
+        "XC10 top b8 ccell",
+        "XC11 b7 b7 ccell",
+    ]);
+    let found = coupling_of(
+        &passives_package(loaded, &[(&["C6", "C7_0", "C7_2"], COUPLING_ALONE)]),
+        &cards,
+    );
+    assert_eq!(
+        (found.not_checked.as_str(), found.comparisons.len()),
+        ("", 1)
+    );
+
+    // A group of one element compares nothing, whatever is beside it.
+    let mut alone = devices.clone();
+    alone.push(capacitor_device("C9", "top", "b7"));
+    let mut cards = strs(&lines);
+    cards.push("XC9 top b7 ccell");
+    let found = coupling_of(
+        &passives_package(alone, &[(&["C7_0", "C7_2"], COUPLING_ALONE)]),
+        &cards,
+    );
+    assert_eq!(
+        (found.not_checked.as_str(), found.comparisons.len()),
+        ("", 0)
+    );
+
+    // Asking for the drops too, of members that no card joins: the drops
+    // are what they are, the coupling unchecked as above.
+    let (devices, lines) = dac(&[("C7", 4, ("top", "b7"))], (0.4, 0.2));
+    let mut both = devices;
+    let mut other = capacitor_device("C9", "b7", "top");
+    if let Some(device::Kind::PdkCapacitor(c)) = &mut other.kind {
+        c.cell = "ccell2".into();
+    }
+    both.push(other);
+    let mut cards = strs(&lines);
+    cards.push("XC9 b7 top ccell2");
+    let found = compared_at(
+        &passives_package(
+            both,
+            &[(
+                &["C6", "C7"],
+                &[
+                    match_group::Electrical::WIRING_DROP_MATCH,
+                    match_group::Electrical::EQUAL_COUPLING_PER_UNIT,
+                ],
+            )],
+        ),
+        &cards,
+        &uncalibrated,
+    );
+    let rules: Vec<(&str, &str)> = (found[0].rules.iter())
+        .map(|rule| (rule.rule, rule.not_checked.as_str()))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            (DROPS, NO_SPEC),
+            (
+                COUPLING,
+                "C9 is on top and b7 too, outside the group: the capacitance between those \
+                 nets is of its units as well as C7's, so it gives no coupling per unit of the \
+                 group's"
+            ),
+        ]
+    );
+}
+
+/// A group whose members are one element on each net that they share has
+/// nothing to compare: its coupling compares nothing, with no reason, and
+/// asks for no units' spread.
+#[test]
+fn a_group_of_one_element_has_nothing_to_compare() {
+    let (devices, lines) = dac(
+        &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("b7", "top"))],
+        (0.4, 0.2),
+    );
+    let package = passives_package(devices, &[(&["C7_0", "C7_2"], COUPLING_ALONE)]);
+    let uncalibrated = Calibrated {
+        without: NO_SPEC.to_string(),
+        ..Default::default()
+    };
+    let found = compared_at(&package, &strs(&lines), &uncalibrated);
+    assert_eq!(found[0].not_checked, "");
+    assert_eq!(
+        found[0].rules,
+        [RuleComparison {
+            passive: true,
+            ..RuleComparison::of(COUPLING)
+        }]
+    );
+}
+
+/// An element is left to the pairs where the mirror images of its members
+/// are the other element's, one each, as a member's is the other member;
+/// not where only some of them are, C7_2 of 3 units no image of C6_1's 1.
+#[test]
+fn an_element_is_left_to_the_pairs_where_its_members_mirror_the_other_s() {
+    let bits = |pairs: &[(&str, &str)]| {
+        let units = if pairs.len() == 2 { 1 } else { 3 };
+        let devices = vec![
+            capacitor_device("C6_0", "top", "b6"),
+            capacitor_device("C6_1", "top", "b6"),
+            capacitor_device("C7_0", "top", "b7"),
+            of_units(capacitor_device("C7_2", "top", "b7"), units),
+        ];
+        let mut package = passives_package(
+            devices,
+            &[(&["C6_0", "C6_1", "C7_0", "C7_2"], COUPLING_ALONE)],
+        );
+        // Every member mirrored is a symmetry of the circuit, its pairs
+        // symmetric; one alone, a mirrored pair.
+        let intents = &mut top_netlist(&mut package).intents;
+        intents.extend(pairs.iter().map(|(a, b)| {
+            let (a, b) = (a.to_string(), b.to_string());
+            intent(if pairs.len() == 2 {
+                intent::Kind::Symmetry(Box::new(SymmetryPair {
+                    a,
+                    b,
+                    ..Default::default()
+                }))
+            } else {
+                intent::Kind::Mirrored(Box::new(MirroredPair {
+                    a,
+                    b,
+                    ..Default::default()
+                }))
+            })
+        }));
+        intents.push(intent(intent::Kind::MirrorParasitics(Box::new(
+            circuit_rust_proto::ledare::MirrorParasitics {
+                capacitance: true,
+                ..Default::default()
+            },
+        ))));
+        coupling_of(
+            &package,
+            &[
+                "XC6_0 top b6 ccell",
+                "XC6_1 top b6 ccell",
+                "XC7_0 top b7 ccell",
+                "XC7_2a top b7 ccell",
+                "C1 b6 top 0.4f",
+                "C2 b7 top 0.4f",
+            ],
+        )
+    };
+    let whole = bits(&[("C6_0", "C7_0"), ("C6_1", "C7_2")]);
+    assert_eq!((whole.covered, whole.comparisons.len()), (1, 0));
+    let part = bits(&[("C6_0", "C7_0")]);
+    assert_eq!((part.covered, part.comparisons.len()), (0, 1));
+}
+
+/// The planner asks for a split bit's one unit, once, as its comparison
+/// does; and for none where a capacitor outside the group leaves the
+/// coupling unchecked, or where the group is one element, which compares
+/// nothing.
+#[test]
+fn the_planner_asks_for_the_units_that_the_elements_compare() {
+    let planned = |devices: Vec<Device>, members: &[&str], lines: &[String]| {
+        let read = netlist_of(&strs(lines));
+        let readings = SymmetryReadings {
+            netlist: MessageField::some(read.clone()),
+            ..Default::default()
+        };
+        crate::report::plan_calibrations(
+            &passives_package(devices, &[(members, COUPLING_ALONE)]),
+            &Pdk::default(),
+            &Evidence::from(synthetic_sizes(&read)),
+            &readings,
+        )
+        .unwrap()
+    };
+    let (devices, lines) = dac(
+        &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("top", "b7"))],
+        (0.4, 0.2),
+    );
+    let unit = unit_of(&capacitor_device("C", "", "")).encode_to_vec();
+    assert_eq!(
+        planned(devices.clone(), &["C6", "C7_0", "C7_2"], &lines),
+        [calibration::Request::Unit { device: unit }]
+    );
+    assert_eq!(planned(devices.clone(), &["C7_0", "C7_2"], &lines), []);
+    let mut outside = devices;
+    outside.push(capacitor_device("C9", "top", "b6"));
+    let mut cards = lines;
+    cards.push("XC9 top b6 ccell".into());
+    assert_eq!(planned(outside, &["C6", "C7_0", "C7_2"], &cards), []);
+}
+
+/// Members in parallel with another device, on the same nets, which the
+/// extracted netlist can't tell apart, leave a group of passives that asks
+/// for the drops not compared, with why and no rule, which the symmetry
+/// test then requires the block to list alone: a bit split into two
+/// members in parallel on its nets, C7_0 and C7_2 beside C6; and a pair one
+/// of whose members is in parallel with a capacitor outside the group, C1
+/// with C3. Asking for the coupling alone, they are compared.
+#[test]
+fn members_in_parallel_leave_a_group_asking_for_the_drops_uncompared() {
+    let both = [
+        match_group::Electrical::WIRING_DROP_MATCH,
+        match_group::Electrical::EQUAL_COUPLING_PER_UNIT,
+    ];
+    let uncalibrated = Calibrated {
+        without: NO_SPEC.to_string(),
+        ..Default::default()
+    };
+    let split = |electrical: &[match_group::Electrical]| {
+        compared_at(
+            &passives_package(
+                vec![
+                    capacitor_device("C6", "top", "b6"),
+                    capacitor_device("C7_0", "top", "b7"),
+                    capacitor_device("C7_2", "top", "b7"),
+                ],
+                &[(&["C7_2", "C6", "C7_0"], electrical)],
+            ),
+            &["XC6 top b6 ccell", "XC7a top b7 ccell", "XC7b top b7 ccell"],
+            &uncalibrated,
+        )
+        .remove(0)
+    };
+    let found = split(&both);
+    assert_eq!(
+        (
+            found.group.as_str(),
+            found.members.clone(),
+            found.not_checked.as_str()
         ),
         (
             "C6+C7_0+C7_2",
-            vec!["C6".to_string(), "C7_0".into(), "C7_2".into()],
+            names_of(&["C6", "C7_0", "C7_2"]),
             "C7_0 and C7_2 are in parallel, on the same nets, which the extracted netlist can't \
              tell apart"
         )
     );
-    assert!(split.rules.is_empty());
-    let outside = capacitor_group(
-        vec![
-            capacitor_device("C1", "top", "b6"),
-            capacitor_device("C2", "top", "b7"),
-            capacitor_device("C3", "top", "b6"),
-        ],
-        &["C1", "C2"],
+    assert!(found.rules.is_empty());
+    let coupled = split(COUPLING_ALONE);
+    assert_eq!((coupled.not_checked.as_str(), coupled.rules.len()), ("", 1));
+    let outside = compared_at(
+        &passives_package(
+            vec![
+                capacitor_device("C1", "top", "b6"),
+                capacitor_device("C2", "top", "b7"),
+                capacitor_device("C3", "top", "b6"),
+            ],
+            &[(&["C1", "C2"], &both)],
+        ),
         &["XC1 top b6 ccell", "XC2 top b7 ccell", "XC3 top b6 ccell"],
-    );
+        &uncalibrated,
+    )
+    .remove(0);
     assert_eq!(
         (outside.group.as_str(), outside.not_checked.as_str()),
         (

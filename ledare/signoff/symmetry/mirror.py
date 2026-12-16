@@ -113,19 +113,30 @@ models don't draw:
   resistor whose wiring carries other devices' currents too, as a load on
   a supply's strap, by as much. A member whose ends are less than 1 mV
   apart is off: the share is of nothing.
-* The same coupling: the capacitance per unit of each member's end that
-  isn't on a net that the members share to the net, which is in parallel
-  with a capacitor: two capacitors may differ by a tenth of the random
-  spread of two units, in farads (the unit's capacitance times it), so
-  that a DAC's bits' weights are off by a tenth of their random error;
-  two resistors by the capacitances' tolerance, as a resistor's mismatch
-  is of its resistance. Two members that are each other's mirror image
-  are left to the pairs only where the pairs' tolerance, of their whole
-  capacitances, holds them as close per unit: a capacitor's limit may be
-  stricter. A group whose members share no net, as capacitors in series,
-  has nothing to compare, and asks for no units' spread.
+* The same coupling: the capacitance per unit of each electrical element's
+  end that isn't on a net that the members share to the net, which is in
+  parallel with a capacitor: an element is the members on the same two
+  nets, whatever their way round or body, as the capacitance between the
+  nets is of all their units at once, its units their multipliers summed
+  ("{C7_0+C7_2}" in the report, a label, never a listing's key), so that a
+  bit split into two members compares as the bit unsplit; a member alone
+  is its own element. Two capacitors' elements may differ by a tenth of
+  the random spread of two units, in farads (the unit's capacitance times
+  it), so that a DAC's bits' weights are off by a tenth of their random
+  error; two resistors' by the capacitances' tolerance, as a resistor's
+  mismatch is of its resistance. Two elements whose members are each
+  other's mirror images, one each, are left to the pairs only where the
+  pairs' tolerance, of their whole capacitances, holds them as close per
+  unit: a capacitor's limit may be stricter. A group whose members share no
+  net, as capacitors in series, or that is one element, has nothing to
+  compare, and asks for no units' spread. A resistor or a capacitor
+  outside the group on an element's two nets, of any cell, size or way
+  round, or a placed block's, leaves the coupling unchecked, with why, as
+  the capacitance is of its units too, before the units' spread is asked
+  for.
 
-Groups of instances aren't compared yet, nor groups whose members are in
+Groups of instances aren't compared yet, nor groups of MOSFETs, or of
+resistors or capacitors that ask for the drops, whose members are in
 parallel, which the extracted netlist can't tell apart: the report says why
 (`GroupParasitics.not_checked`), and the symmetry test fails each such group
 unless the target's exceptions file lists the group alone under `symmetry`,
