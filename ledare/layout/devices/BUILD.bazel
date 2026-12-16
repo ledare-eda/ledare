@@ -141,7 +141,8 @@ rust_test(
 # among a cell's shapes, of passive_shapes.py, which the fill's exclusion,
 # the electromigration check and the matching test read
 # (proposals/done/layout_in_rust.md, step 3): functions of the shapes and the
-# layout rules' layers.
+# layout rules' layers; and the markers that tell classes drawn on the same
+# layers apart.
 rust_library(
     name = "passive_shapes_rust",
     srcs = [
@@ -151,7 +152,10 @@ rust_library(
     crate_name = "passive_shapes",
     crate_root = "passive_shapes.rs",
     edition = RUST_EDITION,
-    deps = ["//ledare/layout/model:geometry_rust"],
+    deps = [
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
 )
 
 # Each strip and plate, and each refusal in its words, of passive_shapes.py's

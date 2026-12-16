@@ -6,10 +6,11 @@
 each tile's part counts the units that it draws of each bit that it draws in
 part and names those that it draws whole; each tile's cell records the top
 plates that its `finish` counted, as many as its part counts; the block's
-cell records none, and has four fill exclusions, each under DE.3's area and
-20 um from the next; and the matching report measures the whole group across
-the tiles at the precise level, its compactness short by the gaps between
-them.
+cell counts none, records each of its 256 top plates with its bit's
+capacitor, as its tiles' flattens moved them, and has four fill exclusions,
+each under DE.3's area and 20 um from the next; and the matching report
+measures the whole group across the tiles at the precise level, its
+compactness short by the gaps between them.
 
     tiled_test --cells=<rlocation> --matching=<rlocation> <rlocation> ...
 
@@ -93,10 +94,23 @@ class TiledTest(unittest.TestCase):
                 expected[(tail,)] = 1
                 self.assertEqual(recorded, expected)
 
-    def test_the_blocks_cell_records_no_plates_and_four_exclusions(self) -> None:
+    def test_the_blocks_cell_counts_no_plates_and_four_exclusions(self) -> None:
         library = cell_pb2.Library.FromString(_Files.cells.read_bytes())
         top = _top(library)
         self.assertEqual(list(top.units), [])
+        recorded: dict[str, int] = {}
+        for unit in top.passives:
+            recorded[unit.device] = recorded.get(unit.device, 0) + 1
+        self.assertEqual(recorded, {f"C{k}": 1 << k for k in range(8)} | {"CD": 1})
+        plates = sorted(
+            (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1)
+            for s in top.shapes
+            if s.layer == "capm"
+        )
+        self.assertEqual(
+            sorted((u.rect.x0, u.rect.y0, u.rect.x1, u.rect.y1) for u in top.passives),
+            plates,
+        )
         exclusions = sorted(
             (s.rect for s in top.shapes if s.layer == "pmndmy"),
             key=lambda r: r.y0,
@@ -117,9 +131,21 @@ class TiledTest(unittest.TestCase):
         self.assertEqual(group.level, "precise")
         self.assertEqual(group.unchecked, "")
         compactness = next(r for r in group.rules if r.rule == "compact_placement")
-        self.assertFalse(compactness.passed)
-        self.assertGreaterEqual(compactness.value, 20.0)
-        self.assertEqual(compactness.limit, 5.0)
+        self.assertEqual(
+            (
+                compactness.passed,
+                compactness.value,
+                compactness.limit,
+                compactness.detail,
+            ),
+            (
+                False,
+                29.885,
+                5.0,
+                "nothing else in the group's array; its widest gaps 2.4 um in a row "
+                "and 29.9 um between rows",
+            ),
+        )
 
 
 def _directory(paths: list[str], suffix: str) -> Path:

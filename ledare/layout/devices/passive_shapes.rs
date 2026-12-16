@@ -11,9 +11,14 @@
 //! plate and bottom layers, in their names' order, as Python's `sorted`
 //! orders strs, each layer's shapes by their indices, a strip's sides left,
 //! right, bottom and top, and the nets of a refusal in their names' order.
+//!
+//! It also gives the markers that tell apart PDK classes drawn on the same
+//! layers, which the electromigration inlets and the passives' units read
+//! over a strip or a plate (`distinguishing_markers`).
 
 use geometry::Rect;
-use std::collections::{BTreeMap, BTreeSet};
+use pdk_rust_proto::ledare::{CapacitorLayout, ResistorLayout, marker};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A shape as these read it: its layer, rectangle and net, "" for none.
 #[derive(Clone, Copy, Debug)]
@@ -222,6 +227,84 @@ pub fn plates(
         }
     }
     (found, problems)
+}
+
+/// Marker layers that cover a resistor layout's body rectangle (BODY and STRIP
+/// markers; HEADS markers stop at the body's ends).
+pub fn resistor_body_markers(layout: &ResistorLayout) -> BTreeSet<&str> {
+    layout
+        .markers
+        .iter()
+        .filter(|m| {
+            matches!(
+                m.part.as_known(),
+                Some(marker::Part::BODY | marker::Part::STRIP)
+            )
+        })
+        .map(|m| m.layer.as_str())
+        .collect()
+}
+
+/// Marker layers declared on a capacitor layout.
+pub fn capacitor_markers(layout: &CapacitorLayout) -> BTreeSet<&str> {
+    layout.markers.iter().map(|m| m.layer.as_str()).collect()
+}
+
+/// Whether `rects` on one marker layer completely cover `rect`.
+pub fn layer_covers(rects: &[Rect], rect: &Rect) -> bool {
+    let mut overlapping = Vec::new();
+    for &r in rects {
+        if r.contains(rect) {
+            return true;
+        }
+        if r.overlaps(rect) {
+            overlapping.push(r);
+        }
+    }
+    if overlapping.is_empty() {
+        return false;
+    }
+    geometry::covered::<()>(rect, overlapping.into_iter().map(Ok)).unwrap_or(false)
+}
+
+/// Marker layers that differ across `competing` entries (present in some,
+/// absent in others).
+pub fn distinguishing_markers<'a, T>(competing: &[(T, BTreeSet<&'a str>)]) -> BTreeSet<&'a str> {
+    let mut all: BTreeSet<&str> = BTreeSet::new();
+    for (_, markers) in competing {
+        all.extend(markers.iter().copied());
+    }
+    all.into_iter()
+        .filter(|layer| !competing.iter().all(|(_, m)| m.contains(layer)))
+        .collect()
+}
+
+/// Marker layers in `diff` that completely cover `rect`, of `by_layer`, the
+/// unlabelled shapes' rectangles by their layer.
+pub fn present_markers<'a>(
+    diff: &BTreeSet<&'a str>,
+    by_layer: &HashMap<&str, Vec<Rect>>,
+    rect: &Rect,
+) -> BTreeSet<&'a str> {
+    diff.iter()
+        .copied()
+        .filter(|layer| {
+            by_layer
+                .get(layer)
+                .is_some_and(|rects| layer_covers(rects, rect))
+        })
+        .collect()
+}
+
+/// Whether `markers` agrees with `present` on every distinguishing layer in
+/// `diff`.
+pub fn markers_match(
+    markers: &BTreeSet<&str>,
+    diff: &BTreeSet<&str>,
+    present: &BTreeSet<&str>,
+) -> bool {
+    diff.iter()
+        .all(|layer| markers.contains(layer) == present.contains(layer))
 }
 
 /// Whether `head` touches `body` on `side`: reaches its edge there from

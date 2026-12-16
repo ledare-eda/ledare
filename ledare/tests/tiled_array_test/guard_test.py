@@ -10,6 +10,11 @@ guard.stk.star's cases on gf180mcuD:
   that the lowering derives, refused, naming the group and the gap; and
   drawn whole with the gap pinned, the block's waiver of the group's
   keep-off recorded in its cell;
+- two rows of tiles across a pinned gap, all of C7_0's units in one and all
+  of C7_2's in the other, C7_0 and C7_2 in parallel, with C6's in both:
+  each plate the device that the block's cell records of it, by its tile,
+  where the nets alone refuse them, and the group measured by the matching
+  test;
 - a gap that the lowering derives inside a tile, refused at the tile, and a
   tile's two frames, refused at the tile for its frames;
 - a subcell that places two tiles of all of CA's units, beside a tile of
@@ -40,12 +45,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout.cell import from_library
+from ledare.layout.cell_pb2 import Library
 from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
+from ledare.signoff import passive_units
+from ledare.signoff.matching import matching_program
 from ledare.tests.tiled_array_test.tiled_pb2 import TiledParameters
 
 _BLOCK = "//ledare/tests/tiled_array_test:tiled"
@@ -78,6 +87,20 @@ def paired(p: TiledParameters, pdk: Pdk) -> str:
     capacitor("CA", "mim", a = "top", b = "ba", multiplier = 4, **unit)
     capacitor("CB", "mim", a = "top", b = "bb", multiplier = 4, **unit)
     intents([precise_match(["CA", "CB"])])
+    """
+
+
+@schematic_script(parameters=TiledParameters)
+def split(p: TiledParameters, pdk: Pdk) -> str:
+    """C6, four units, and C7_0 and C7_2, two each, in parallel from top to
+    b7, one precise group, as a DAC's bit split into two capacitors."""
+    return """
+    ports([inout("top"), inout("b6"), inout("b7"), ground("vss", no_connect = True)])
+    unit = dict(l = p().unit_length, w = p().unit_width)
+    capacitor("C6", "mim", a = "top", b = "b6", multiplier = 4, **unit)
+    capacitor("C7_0", "mim", a = "top", b = "b7", multiplier = 2, **unit)
+    capacitor("C7_2", "mim", a = "top", b = "b7", multiplier = 2, **unit)
+    intents([precise_match(["C6", "C7_0", "C7_2"])])
     """
 
 
@@ -118,7 +141,9 @@ def _drawn(case: str, depth: int = 1) -> diagram_drawer.DrawnLayout:
     script = Path(tempfile.mkdtemp()) / "guard.stk.star"
     script.write_text(text)
     layout = script_drawer.ScriptLayout(
-        {"whole": whole, "half": pair, "halves": pair}.get(case, paired),
+        {"whole": whole, "half": pair, "halves": pair, "split": split}.get(
+            case, paired
+        ),
         diagram.Diagram(
             script, _Files.descriptors, ("gf180mcuD",), _BLOCK, script=True
         ),
@@ -152,6 +177,48 @@ class GuardTest(unittest.TestCase):
             [(list(w.members), w.why) for w in top.allow_unrelated_conductors],
             [(["CA", "CB"], "the tiles' columns")],
         )
+
+    def test_capacitors_in_parallel_in_tiles_are_each_their_own(self) -> None:
+        """C7_0's units in the upper tile and C7_2's in the lower, beside
+        C6's in both, on the same columns: the recognition gives each plate
+        the device that the block's cell records of it, as its tile drew
+        it, and the matching test measures the group of the three, which
+        the nets alone refuse."""
+        drawn = _drawn("split")
+        pdk = pdk_testing.load("gf180mcuD")
+        package = drawn.schematic.package
+        found = passive_units.units(drawn.cell, package, pdk.descriptor.layout)
+        rows: dict[int, list[passive_units.Unit]] = {}
+        for unit in found:
+            rows.setdefault(unit.body.y0, []).append(unit)
+        self.assertEqual(
+            [
+                [u.device for u in sorted(rows[y], key=lambda u: u.body.x0)]
+                for y in sorted(rows, reverse=True)
+            ],
+            [["C7_0", "C6", "C6", "C7_0"], ["C7_2", "C6", "C6", "C7_2"]],
+        )
+        report = matching_program.report(
+            drawn.cell, package, pdk, filled=matching_program.answers(pdk)
+        )
+        self.assertEqual(report.error, "")
+        (group,) = report.groups
+        self.assertEqual((group.name, group.unchecked), ("C6+C7_0+C7_2", ""))
+        rules = {r.rule: r for r in group.rules}
+        self.assertEqual(
+            (rules["unit_devices"].passed, rules["unit_devices"].detail),
+            (True, "every plate 5 x 5 um"),
+        )
+        bare = Library()
+        bare.CopyFrom(drawn.library)
+        for cell in bare.cells:
+            if cell.WhichOneof("body") == "geometry":
+                del cell.geometry.passives[:]
+        with self.assertRaisesRegex(
+            passive_units.UnitError,
+            "is C7_0 or C7_2, which are on the same nets",
+        ):
+            passive_units.units(from_library(bare), package, pdk.descriptor.layout)
 
     def test_a_derived_gap_inside_a_tile_is_refused_at_the_tile(self) -> None:
         self._refused(
