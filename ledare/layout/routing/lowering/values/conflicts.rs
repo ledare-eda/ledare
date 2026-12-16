@@ -37,6 +37,43 @@ pub const SITE: &str = "$site.";
 /// their cuts open, ..."). No graph object's name starts with `$`.
 pub const SITE_GEOMETRY: &str = "$site geometry";
 
+/// Prefix of a conflict row's source or name identifying a pinned gap between
+/// native rows or frames, matched against `Declarations` (`StatedGap.source`)
+/// in `failure_words` without carrying line numbers through the lowering's
+/// messages.
+pub const GAP_PREFIX: &str = "$gap.";
+
+/// Whether `name` is a pinned-gap provenance key (`row_gap_source` or
+/// `frame_gap_source`).
+pub fn is_gap_source(name: &str) -> bool {
+    name.starts_with(GAP_PREFIX)
+}
+
+/// The provenance key of a pinned gap between adjacent rows `upper` and
+/// `lower` in `frame` (`""` when no frames stand side by side).
+pub fn row_gap_source(frame: &str, upper: &str, lower: &str) -> String {
+    format!("{GAP_PREFIX}row:{frame}/{upper}/{lower}")
+}
+
+/// The provenance key of a pinned gap between adjacent frames `left` and
+/// `right`.
+pub fn frame_gap_source(left: &str, right: &str) -> String {
+    format!("{GAP_PREFIX}frame:{left}/{right}")
+}
+
+/// The pinned-gap provenance key carried by `row`, if any: its `source`
+/// first, else any entry of its `names`.
+pub fn row_gap_key(row: &Row) -> Option<&str> {
+    if is_gap_source(&row.source) {
+        Some(&row.source)
+    } else {
+        row.names
+            .iter()
+            .map(String::as_str)
+            .find(|n| is_gap_source(n))
+    }
+}
+
 /// The site whose alternative's binary `variable` is (`site_of`):
 /// `$site.<site>.<k>`, `k` an alternative's place in ASCII digits; None for
 /// any other variable, the binaries of the sites' own (`$site.$...`)

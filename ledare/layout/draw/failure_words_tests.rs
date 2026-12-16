@@ -687,3 +687,344 @@ fn a_conflict_of_sites_together_names_them() {
             .ends_with("\nThey rule out the alternatives of site a together."),
     );
 }
+
+#[test]
+fn located_cites_pinned_row_and_frame_gap_statements_and_quotes_them() {
+    use placement_rust_proto::ledare::rows::{
+        DeclaredFrame, Diodes, Transistors, Value, declared_row, stated_gap, value,
+    };
+
+    let text = concat!(
+        "layout(\n",
+        "    rows = [\n",
+        "        pp_n := row(\"M1\"),\n",
+        "        kp_n := diode(\"D1\"),\n",
+        "    ],\n",
+        "    statements = [\n",
+        "        exact_gap(pp_n, kp_n, 5000),\n",
+        "        exact_gap(left, right, 1000),\n",
+        "    ],\n",
+        ")\n",
+    );
+    let declared = Declarations {
+        frames: vec![DeclaredFrame {
+            name: String::new(),
+            rows: vec![
+                DeclaredRow {
+                    row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                        name: "pp_n".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                DeclaredRow {
+                    row: Some(declared_row::Row::Diodes(Box::new(Diodes {
+                        name: Some(Value {
+                            value: Some(value::Value::Str("kp_n".into())),
+                            ..Default::default()
+                        })
+                        .into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            gaps: vec![StatedGap {
+                gap: Some(stated_gap::Gap::Nm(5000)),
+                source: "layout.stk:7".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Conflict containing ONLY a pinned row gap (no expanded provenance names):
+    // still cites exact_gap(...) on the conflict line and under Where the
+    // diagram writes them, even with no room found.
+    let mut row = Row::new(
+        &[("$row.kp_n", 1), ("$row.pp_n", -1)],
+        -1329,
+        None,
+        "pp_n above kp_n as placed (5000 nm), pinned",
+    );
+    row.source = conflicts::row_gap_source("", "pp_n", "kp_n");
+    let conflict = Conflict {
+        rows: vec![row],
+        grid: 5,
+        factors: None,
+        of: 1,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+        parts: Vec::new(),
+        sites: None,
+    };
+    let failure = Failure::Constraint(ConstraintFailure {
+        held: None,
+        conflict: Some(conflict),
+        reason: String::new(),
+        lead: Lead::Conflict,
+        notes: Vec::new(),
+        orders: Vec::new(),
+        crossings: None,
+    });
+    let said = located_with(
+        &failure,
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(
+        said.contains(
+            "  pp_n above kp_n as placed (5000 nm), pinned by exact_gap(pp_n, kp_n, 5000) \
+             (layout.stk:7:9): $row.kp_n >= $row.pp_n - 6.645 um"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains(concat!(
+            "Where the diagram writes them:\n",
+            "layout.stk:7:9: exact_gap(pp_n, kp_n, 5000): the pinned gap between `pp_n` and `kp_n`\n",
+            "        exact_gap(pp_n, kp_n, 5000),\n",
+            "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        )),
+        "{said}"
+    );
+
+    // Cross-file gap statement: cited on the conflict line via `at other.stk:7`,
+    // without an empty `Where the diagram writes them:` section.
+    let mut cross_file = declared.clone();
+    cross_file.frames[0].gaps[0].source = "other.stk:7".into();
+    let said = located_with(
+        &failure,
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&cross_file),
+        None,
+    )
+    .expect("located");
+    assert!(
+        said.contains(
+            "  pp_n above kp_n as placed (5000 nm), pinned at other.stk:7: \
+             $row.kp_n >= $row.pp_n - 6.645 um"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("Where the diagram writes them:"), "{said}");
+
+    // Pinned frame gap carrying `$gap.frame:...` in `row.names` and a reason not
+    // ending in `, pinned`: appends `, pinned by ...` and quotes the statement.
+    let framed = Declarations {
+        frames: vec![
+            DeclaredFrame {
+                name: "left".into(),
+                ..Default::default()
+            },
+            DeclaredFrame {
+                name: "right".into(),
+                ..Default::default()
+            },
+        ],
+        gaps: vec![StatedGap {
+            gap: Some(stated_gap::Gap::Nm(1000)),
+            source: "layout.stk:8".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut frow = Row::new(
+        &[("$frame.left", 1), ("$frame.right", -1)],
+        -200,
+        None,
+        "frame right as stated (1000 nm) from frame left, or as the rules between their shapes ask",
+    );
+    frow.names
+        .push(conflicts::frame_gap_source("left", "right"));
+    let frame_failure = Failure::Constraint(ConstraintFailure {
+        held: None,
+        conflict: Some(Conflict {
+            rows: vec![frow],
+            grid: 5,
+            factors: None,
+            of: 1,
+            stopped: String::new(),
+            off_grid: false,
+            chooses: false,
+            parts: Vec::new(),
+            sites: None,
+        }),
+        reason: String::new(),
+        lead: Lead::Conflict,
+        notes: Vec::new(),
+        orders: Vec::new(),
+        crossings: None,
+    });
+    let said = located_with(
+        &frame_failure,
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&framed),
+        None,
+    )
+    .expect("located");
+    assert!(
+        said.contains(
+            "frame right as stated (1000 nm) from frame left, or as the rules between their \
+             shapes ask, pinned by exact_gap(left, right, 1000) (layout.stk:8:9):"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "layout.stk:8:9: exact_gap(left, right, 1000): the pinned gap between frames `left` \
+             and `right`"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn room_describe_distinguishes_infeasible_from_already_holding() {
+    let holding = Room {
+        gaps: Some(vec![results::RowGap {
+            upper: "a".into(),
+            lower: "b".into(),
+            placed: 5000,
+            least: 5000,
+            free: false,
+            frame: String::new(),
+        }]),
+        of: String::new(),
+        conflict: None,
+        frames: Vec::new(),
+        framed: false,
+        undetermined: None,
+    };
+    assert_eq!(
+        room_describe(&holding, None),
+        "More room between the rows may still help, but the room's solve already holds at the \
+         gaps as placed, so no least widening was found."
+    );
+    let framed_holding = Room {
+        framed: true,
+        frames: vec![results::FrameGap {
+            left: "l".into(),
+            right: "r".into(),
+            placed: 1000,
+            least: 1000,
+            free: false,
+        }],
+        ..holding
+    };
+    assert_eq!(
+        room_describe(&framed_holding, None),
+        "More room between the rows and the frames may still help, but the room's solve already \
+         holds at the gaps as placed, so no least widening was found."
+    );
+    let infeasible = Room {
+        gaps: None,
+        of: String::new(),
+        conflict: None,
+        frames: Vec::new(),
+        framed: false,
+        undetermined: None,
+    };
+    assert_eq!(
+        room_describe(&infeasible, None),
+        "More room between the rows wouldn't let them all hold."
+    );
+}
+
+#[test]
+fn located_formats_unanchored_box_dependent_unproven_and_work_limit() {
+    let text = "wire(\"x\", a, b)\n";
+    let expanded = Expanded {
+        provenance: vec![
+            Origin {
+                name: "a".into(),
+                start: 10,
+                end: 11,
+                what: "the first node".into(),
+                ..Default::default()
+            },
+            Origin {
+                name: "b".into(),
+                start: 13,
+                end: 14,
+                what: "the second node".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let unanchored = located(
+        &Failure::Unanchored(vec!["a.x".into()]),
+        &expanded,
+        text.as_bytes(),
+        "f.stk",
+        "diagram",
+    )
+    .expect("unanchored");
+    assert!(unanchored.contains("[a.x (f.stk:1:11)]"), "{unanchored}");
+    assert!(
+        unanchored.contains("f.stk:1:11: a: the first node"),
+        "{unanchored}"
+    );
+
+    let boxed = located(
+        &Failure::BoxDependent(vec!["b.y".into()]),
+        &expanded,
+        text.as_bytes(),
+        "f.stk",
+        "diagram",
+    )
+    .expect("box dependent");
+    assert!(boxed.contains("[b.y (f.stk:1:14)]"), "{boxed}");
+    assert!(boxed.contains("f.stk:1:14: b: the second node"), "{boxed}");
+
+    let limited = located(
+        &Failure::WorkLimit {
+            pass: Pass::Decide,
+            limited: Limited {
+                what: "the wire length".into(),
+                limit: Limit::Work(10.0),
+                spent: Vec::new(),
+            },
+            open: Some(OpenChoices {
+                pairs: vec![OpenPair {
+                    items: vec!["a".into(), "b".into()],
+                    relations: 1,
+                }],
+                rooms: vec!["a".into()],
+                row_gaps: 1,
+                ..Default::default()
+            }),
+        },
+        &expanded,
+        text.as_bytes(),
+        "f.stk",
+        "diagram",
+    )
+    .expect("work limit");
+    assert!(
+        limited.contains("a (f.stk:1:11) and b (f.stk:1:14)"),
+        "{limited}"
+    );
+    assert!(
+        limited.contains("bazel build :<block>_<pdk>_choices"),
+        "{limited}"
+    );
+    assert!(
+        limited.contains("Where the diagram writes them:"),
+        "{limited}"
+    );
+}

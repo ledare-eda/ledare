@@ -53,6 +53,11 @@ use drawing_parts::{DrawingParts, Frame, Item, Kind as PartKind};
 /// itself where none does.
 pub type Locate<'a> = Option<&'a dyn Fn(&str) -> String>;
 
+/// What cites the diagram's statement of a pinned gap provenance key
+/// (`conflicts::row_gap_key`), e.g. `by exact_gap(a, b, 5000) (f.stk:10:5)`
+/// or `at other.stk:10`, where a client has the rows' declarations.
+type CiteGap<'a> = Option<&'a dyn Fn(&str) -> Option<String>>;
+
 fn located_name(locate: Locate<'_>, name: &str) -> String {
     locate.map_or_else(|| name.to_string(), |locate| locate(name))
 }
@@ -507,7 +512,7 @@ fn located_reason(reason: &str, names: &[String], locate: Locate<'_>) -> String 
 /// The conflict as an error says it, after `lead` (metric.py's
 /// `Conflict.describe`).
 pub fn describe(conflict: &Conflict, locate: Locate<'_>, lead: &str) -> String {
-    describe_kept(conflict, locate, lead, None)
+    describe_kept(conflict, locate, lead, None, None)
 }
 
 /// `describe`, of a conflict whose narrowing stopped, with `kept`, the
@@ -519,6 +524,7 @@ fn describe_kept(
     locate: Locate<'_>,
     lead: &str,
     kept: Option<&[String]>,
+    cite_gap: CiteGap<'_>,
 ) -> String {
     let n = conflict.rows.len();
     let one = n == 1;
@@ -568,7 +574,7 @@ fn describe_kept(
     let sites = conflict
         .sites
         .as_ref()
-        .map(|sites| site_lines(sites, locate))
+        .map(|sites| site_lines(sites, locate, cite_gap))
         .unwrap_or_default();
     if let Some(kept) = kept
         && n > shown
@@ -589,7 +595,17 @@ fn describe_kept(
         } else {
             String::new()
         };
-        let reason = located_reason(&row.reason, &row.names, locate);
+        let mut reason = located_reason(&row.reason, &row.names, locate);
+        if let Some(cite_gap) = cite_gap
+            && let Some(key) = conflicts::row_gap_key(row)
+            && let Some(cited) = cite_gap(key)
+        {
+            if reason.ends_with(", pinned") {
+                reason = format!("{reason} {cited}");
+            } else {
+                reason = format!("{reason}, pinned {cited}");
+            }
+        }
         lines.push(format!(
             "  {times}{reason}: {}",
             relation(&side_of(row), factor, conflict.grid)
@@ -610,7 +626,7 @@ fn describe_kept(
 /// fails, ruled out before the solve or by its own conflict's rows, said
 /// as a conflict is; else the sites whose alternatives its rows rule out
 /// together.
-fn site_lines(sites: &SiteConflict, locate: Locate<'_>) -> Vec<String> {
+fn site_lines(sites: &SiteConflict, locate: Locate<'_>, cite_gap: CiteGap<'_>) -> Vec<String> {
     if sites.alternatives.is_empty() {
         let which = if sites.sites.len() == 1 {
             "site"
@@ -635,7 +651,8 @@ fn site_lines(sites: &SiteConflict, locate: Locate<'_>) -> Vec<String> {
             Some(conflict) => lines.push(format!(
                 "  {}: {}",
                 a.alternative,
-                describe(conflict, locate, "its constraints").replace('\n', "\n  ")
+                describe_kept(conflict, locate, "its constraints", None, cite_gap)
+                    .replace('\n', "\n  ")
             )),
         }
     }
@@ -962,7 +979,7 @@ fn order_relation(order: &SpatialOrder, locate: Locate<'_>) -> String {
 }
 
 /// What an Unproven error says (failures.py's `unproven`).
-fn unproven(error: &Unproven, locate: Locate<'_>) -> String {
+fn unproven(error: &Unproven, locate: Locate<'_>, cite_gap: CiteGap<'_>) -> String {
     let more = if error.others != 0 {
         format!(
             " ({} more {} one too)",
@@ -1019,10 +1036,12 @@ fn unproven(error: &Unproven, locate: Locate<'_>) -> String {
         said(&error.lacking, &first, &second)
     )];
     for ruled in &ruled_out.relations {
-        let described = describe(
+        let described = describe_kept(
             &ruled.conflict,
             locate,
             &order_relation(&ruled.order, locate),
+            None,
+            cite_gap,
         );
         lines.extend(
             splitlines(&described)
@@ -1282,10 +1301,13 @@ fn constraint(
     locate: Locate<'_>,
     notes: &[String],
     kept: Option<&[String]>,
+    cite_gap: CiteGap<'_>,
 ) -> String {
     let said = match (&error.held, &error.conflict) {
         (Some(held), _) => held_text(*held, &error.reason),
-        (None, Some(conflict)) => describe_kept(conflict, locate, lead_words(error.lead), kept),
+        (None, Some(conflict)) => {
+            describe_kept(conflict, locate, lead_words(error.lead), kept, cite_gap)
+        }
         (None, None) => String::new(),
     };
     std::iter::once(said)
@@ -1341,10 +1363,10 @@ fn box_dependent(listed: &[String], locate: Locate<'_>) -> String {
 /// plain failure's text, its ConstraintError with no room.
 pub fn text(failure: &Failure) -> String {
     match failure {
-        Failure::Constraint(error) => constraint(error, None, &error.notes, None),
+        Failure::Constraint(error) => constraint(error, None, &error.notes, None, None),
         Failure::Unanchored(listed) => unanchored(listed, None),
         Failure::BoxDependent(listed) => box_dependent(listed, None),
-        Failure::Unproven(error) => unproven(error, None),
+        Failure::Unproven(error) => unproven(error, None, None),
         Failure::WorkLimit {
             pass,
             limited,
@@ -1452,7 +1474,7 @@ pub fn room_describe(room: &Room, locate: Locate<'_>) -> String {
             )
         })
         .collect();
-    if room.gaps.is_none() || widened.is_empty() {
+    if room.gaps.is_none() {
         return match &room.conflict {
             None => format!("{head} wouldn't let them all hold."),
             Some(conflict) => describe(
@@ -1464,6 +1486,12 @@ pub fn room_describe(room: &Room, locate: Locate<'_>) -> String {
                 ),
             ),
         };
+    }
+    if widened.is_empty() {
+        return format!(
+            "{head} may still help, but the room's solve already holds at the gaps as placed, so \
+             no least widening was found."
+        );
     }
     let stated: Vec<String> = gaps.iter().map(|g| g.least.to_string()).collect();
     format!(
@@ -1511,7 +1539,7 @@ fn framed(room: &Room, locate: Locate<'_>) -> String {
             )
         }))
         .collect();
-    if room.gaps.is_none() || widened.is_empty() {
+    if room.gaps.is_none() {
         return match &room.conflict {
             None => format!("{head} wouldn't let them all hold."),
             Some(conflict) => describe(
@@ -1523,6 +1551,17 @@ fn framed(room: &Room, locate: Locate<'_>) -> String {
                 ),
             ),
         };
+    }
+    if widened.is_empty() {
+        let head = if room.of.is_empty() {
+            "More room between the rows and the frames"
+        } else {
+            room.of.as_str()
+        };
+        return format!(
+            "{head} may still help, but the room's solve already holds at the gaps as placed, so \
+             no least widening was found."
+        );
     }
     let between: Vec<String> = room.frames.iter().map(|g| g.least.to_string()).collect();
     // Each frame's gaps, in the order in which its first gap comes, as a
@@ -2013,12 +2052,13 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
     vec![lines.join("\n")]
 }
 
-/// The names of the failure's records that `found` places, each once, in
-/// the order first named (`_named`).
+/// The names of the failure's records that `found` or `gap_decls` places,
+/// each once, in the order first named (`_named`).
 fn named(
     failure: &Failure,
     expanded: &Expanded,
     found: &HashMap<String, Place>,
+    gap_decls: &HashMap<String, GapDecl<'_>>,
 ) -> Result<Vec<String>, Raised> {
     let labelled: HashSet<&str> = expanded
         .graph
@@ -2032,17 +2072,23 @@ fn named(
                 .collect()
         })
         .unwrap_or_default();
+    fn conflict_names(conflict: &Conflict, out: &mut Vec<String>) {
+        for row in &conflict.rows {
+            out.extend(row.names.iter().cloned());
+            out.push(row.source.clone());
+        }
+        if let Some(sites) = &conflict.sites {
+            for alt in &sites.alternatives {
+                if let Some(sub) = &alt.conflict {
+                    conflict_names(sub, out);
+                }
+            }
+        }
+    }
     let rows_names = |conflict: &Conflict| -> Vec<String> {
-        conflict
-            .rows
-            .iter()
-            .flat_map(|row| {
-                row.names
-                    .iter()
-                    .cloned()
-                    .chain(std::iter::once(row.source.clone()))
-            })
-            .collect()
+        let mut out = Vec::new();
+        conflict_names(conflict, &mut out);
+        out
     };
     let names: Vec<String> = match failure {
         Failure::Constraint(error) => error.conflict.as_ref().map(rows_names).unwrap_or_default(),
@@ -2090,7 +2136,7 @@ fn named(
     let mut found_names: Vec<String> = Vec::new();
     let mut kept: HashSet<Kept> = HashSet::new();
     for name in names {
-        if found.contains_key(&name)
+        if (found.contains_key(&name) || gap_decls.contains_key(&name))
             && !labelled.contains(name.as_str())
             && kept.insert(Kept(name.clone()))
         {
@@ -2143,12 +2189,61 @@ fn row_name(row: &DeclaredRow) -> &str {
         Some(R::Capacitors(row)) => &row.name,
         Some(R::CapacitorUnits(row)) => &row.name,
         Some(R::Instances(row)) => &row.name,
+        Some(R::Diodes(row)) => &row.name,
         _ => return "",
     };
     match value.as_option().and_then(|value| value.value.as_ref()) {
         Some(V::Str(name)) => name,
         _ => "",
     }
+}
+
+/// A declared gap statement indexed by its conflict-row provenance key
+/// (`conflicts::row_gap_source` / `conflicts::frame_gap_source`), without
+/// reading source text until a failure actually names it.
+struct GapDecl<'d> {
+    gap: &'d StatedGap,
+    what: String,
+}
+
+fn gap_declarations(declared: &Declarations) -> HashMap<String, GapDecl<'_>> {
+    let mut out = HashMap::new();
+    for frame in &declared.frames {
+        let names: Vec<&str> = frame.rows.iter().map(row_name).collect();
+        for (k, gap) in frame.gaps.iter().enumerate() {
+            if !gap.source.is_empty() && k + 1 < names.len() {
+                let key = conflicts::row_gap_source(&frame.name, names[k], names[k + 1]);
+                let what = if frame.name.is_empty() {
+                    format!(
+                        "the pinned gap between `{}` and `{}`",
+                        names[k],
+                        names[k + 1]
+                    )
+                } else {
+                    format!(
+                        "the pinned gap between `{}` and `{}` of frame `{}`",
+                        names[k],
+                        names[k + 1],
+                        frame.name
+                    )
+                };
+                out.insert(key, GapDecl { gap, what });
+            }
+        }
+    }
+    let frames: Vec<&str> = declared.frames.iter().map(|f| f.name.as_str()).collect();
+    for (k, gap) in declared.gaps.iter().enumerate() {
+        if !gap.source.is_empty() && k + 1 < frames.len() {
+            let key = conflicts::frame_gap_source(frames[k], frames[k + 1]);
+            let what = format!(
+                "the pinned gap between frames `{}` and `{}`",
+                frames[k],
+                frames[k + 1]
+            );
+            out.insert(key, GapDecl { gap, what });
+        }
+    }
+    out
 }
 
 /// Each frame's gaps between its rows that a statement states, by the
@@ -2464,12 +2559,9 @@ fn with_room(
 
 /// A conflict's room, which its message asks for (`Asked`): what finds it,
 /// called once, when the rest of the failure's text is written, as the
-/// Python's error asked for it when its message was said; and the rows'
-/// declarations whose gap statements say it, a stick diagram's (None of a
-/// script's, whose drawing gives none).
+/// Python's error asked for it when its message was said.
 pub struct Asked<'a> {
     pub find: Box<dyn FnOnce() -> RoomFound + 'a>,
-    pub declared: Option<&'a Declarations>,
 }
 
 /// The failure, a lowering's on the graph of `expanded`, as a drawing of
@@ -2487,30 +2579,34 @@ pub fn located(
     name: &str,
     writer: &str,
 ) -> Result<String, Raised> {
-    located_with(failure, expanded, text, name, writer, None)
+    located_with(failure, expanded, text, name, writer, None, None)
 }
 
-/// `located`, of a conflict whose room its message asks for, `asked`,
-/// where given: said after its text and its places, as the Python's
-/// ConstraintError says it (`with_room`), by the diagram's gap statements
-/// where they pin a gap that it widens (`room_words`), its routing objects
-/// in the diagram's names; or after a text that names nothing placed, as it
-/// says itself. The room is asked for once the rest is written, so that
-/// a refusal in locating that comes first asks for none, as the Python's
-/// error raised before its message was said; a work limit met finding it
-/// is located as `located` locates the failure.
+/// `located`, with the rows' declarations `declared` (for citing pinned gap
+/// statements on conflict rows, under `Where the diagram writes them:`, and
+/// in `room_words`) and a conflict's room `asked`, where given: said after
+/// its text and its places, as the Python's ConstraintError says it
+/// (`with_room`), by the diagram's gap statements where they pin a gap that
+/// it widens (`room_words`), its routing objects in the diagram's names; or
+/// after a text that names nothing placed, as it says itself. The room is
+/// asked for once the rest is written, so that a refusal in locating that
+/// comes first asks for none, as the Python's error raised before its
+/// message was said; a work limit met finding it is located as `located`
+/// locates the failure.
 pub fn located_with(
     failure: &Failure,
     expanded: &Expanded,
     text: &[u8],
     name: &str,
     writer: &str,
+    declared: Option<&Declarations>,
     asked: Option<Asked<'_>>,
 ) -> Result<String, Raised> {
     let asked = asked.filter(|_| matches!(failure, Failure::Constraint(_)));
     let limit = |met: &Failure| located(met, expanded, text, name, writer);
     let mut found = variables(expanded);
     found.extend(places(expanded));
+    let gap_decls = declared.map(gap_declarations).unwrap_or_default();
     // A conflict whose narrowing stopped with more rows than its words show,
     // of the drawing's parts: its rows by them (`Tally`), and of the places,
     // those of the items that its words name, each by the first of its
@@ -2539,7 +2635,7 @@ pub fn located_with(
             }
             names
         }
-        None => named(failure, expanded, &found)?,
+        None => named(failure, expanded, &found, &gap_decls)?,
     };
     // An item in words, at its place where `at` gives one, and of which
     // frame; and a frame by its name.
@@ -2558,16 +2654,20 @@ pub fn located_with(
     };
     let frame_words = |frame: &Frame| format!("`{}`", frame.name);
     if names.is_empty() {
+        let words = |room: &Room| match declared {
+            Some(declared) => room_words(room, declared, &Source::new(text), name, writer),
+            None => Ok(None),
+        };
         // A stopped conflict of the drawing's parts says its rows by them
         // though none of its items has a place, each entry as its parts
         // name it.
         if let (Failure::Constraint(error), Some(tally)) = (failure, &tally) {
             let unplaced = |item: &Item| item_words(item, &|_, _| None);
             let kept = kept_words(tally, &drawing, writer, &frame_words, &unplaced);
-            let said = constraint(error, None, &error.notes, Some(&kept));
+            let said = constraint(error, None, &error.notes, Some(&kept), None);
             return match asked {
                 None => Ok(said),
-                Some(asked) => with_room(said, (asked.find)(), None, &|_| Ok(None), &limit),
+                Some(asked) => with_room(said, (asked.find)(), None, &words, &limit),
             };
         }
         let mut said = self::text(failure);
@@ -2584,7 +2684,7 @@ pub fn located_with(
         }
         return match asked {
             None => Ok(said),
-            Some(asked) => with_room(said, (asked.find)(), None, &|_| Ok(None), &limit),
+            Some(asked) => with_room(said, (asked.find)(), None, &words, &limit),
         };
     }
     let source = Source::new(text);
@@ -2605,19 +2705,39 @@ pub fn located_with(
         at_of(named).map_or_else(|| named.to_string(), |at| format!("{named} ({at})"))
     };
     let mut written = String::new();
+    let mut gap_cited: HashMap<String, String> = HashMap::new();
     for named in &names {
-        let place = &found[named];
-        written.push_str(&shown(
-            name,
-            &source,
-            place,
-            &format!("{named}: {}", place.what),
-        )?);
+        if let Some(decl) = gap_decls.get(named) {
+            if let Some(place) = statement(&decl.gap.source, name, &source) {
+                let quoted = draw_choices::one_line(decoded(&source.text[place.start..place.end])?);
+                let loc = at(name, &source, &place)?;
+                written.push_str(&shown(
+                    name,
+                    &source,
+                    &place,
+                    &format!("{quoted}: {}", decl.what),
+                )?);
+                gap_cited.insert(named.clone(), format!("by {quoted} ({loc})"));
+            } else {
+                gap_cited.insert(named.clone(), format!("at {}", decl.gap.source));
+            }
+        } else {
+            let place = &found[named];
+            written.push_str(&shown(
+                name,
+                &source,
+                place,
+                &format!("{named}: {}", place.what),
+            )?);
+        }
     }
-    let where_ = format!(
-        "Where the {writer} writes them:\n{}",
-        written.trim_end_matches(is_space)
-    );
+    let cite_gap = |key: &str| gap_cited.get(key).cloned();
+    let where_ = (!written.is_empty()).then(|| {
+        format!(
+            "Where the {writer} writes them:\n{}",
+            written.trim_end_matches(is_space)
+        )
+    });
     let joined = |parts: Vec<String>| parts.join("\n");
     let said = match failure {
         Failure::Constraint(error) => {
@@ -2643,9 +2763,15 @@ pub fn located_with(
                 .as_ref()
                 .map(|tally| kept_words(tally, &drawing, writer, &frame_words, &item));
             // Located, its notes kept before the places.
-            let mut parts = vec![constraint(error, Some(&locate), &[], kept.as_deref())];
+            let mut parts = vec![constraint(
+                error,
+                Some(&locate),
+                &[],
+                kept.as_deref(),
+                Some(&cite_gap),
+            )];
             parts.extend(error.notes.iter().cloned());
-            parts.push(where_);
+            parts.extend(where_);
             joined(parts)
         }
         Failure::Unproven(error) => {
@@ -2653,9 +2779,9 @@ pub fn located_with(
             // error that they follow, so that a place's refusal is the
             // first that it met.
             let lacks = lacks_notes(error, &locate);
-            let mut parts = vec![unproven(error, Some(&locate))];
+            let mut parts = vec![unproven(error, Some(&locate), Some(&cite_gap))];
             parts.extend(lacks);
-            parts.push(where_);
+            parts.extend(where_);
             joined(parts)
         }
         Failure::Unanchored(listed) | Failure::BoxDependent(listed) => {
@@ -2668,7 +2794,9 @@ pub fn located_with(
             } else {
                 box_dependent(listed, Some(&variable))
             };
-            joined(vec![said, where_])
+            let mut parts = vec![said];
+            parts.extend(where_);
+            joined(parts)
         }
         Failure::WorkLimit {
             pass,
@@ -2677,7 +2805,7 @@ pub fn located_with(
         } => {
             let mut parts = vec![work_limit(*pass, limited, Some(open))];
             parts.extend(left_open_notes(*pass, open, expanded, &locate, writer));
-            parts.push(where_);
+            parts.extend(where_);
             joined(parts)
         }
         _ => self::text(failure),
@@ -2688,7 +2816,7 @@ pub fn located_with(
     let Some(asked) = asked else {
         return Ok(said);
     };
-    let words = |room: &Room| match asked.declared {
+    let words = |room: &Room| match declared {
         Some(declared) => room_words(room, declared, &source, name, writer),
         None => Ok(None),
     };

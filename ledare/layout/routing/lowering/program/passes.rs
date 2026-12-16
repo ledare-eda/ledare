@@ -613,7 +613,7 @@ fn site_room_of(
     if built.pinned.is_empty() {
         return Ok(Lowered::NoRoom);
     }
-    if native.any_free() {
+    if !request.widen && native.any_free() {
         let held = least_gaps::least_room(built.duplicate(), native, true, &alike, None)
             .map_err(room_stopped)?;
         if let Some(held) = held
@@ -1579,7 +1579,7 @@ pub fn room_of(
     let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;
     let (stated, _) = open_orders::stated_orders(request, &request.graph, &objects);
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
-    let Some(found) = room_made(
+    let Some(built) = room_made(
         request,
         &stated,
         &request.pins,
@@ -1593,24 +1593,114 @@ pub fn room_of(
     else {
         return Ok(Lowered::NoRoom);
     };
-    room_given(least_gaps::reported(
-        &found.made(&tech),
+    let primary = built.ordered.as_ref().unwrap_or(&built.base);
+    let reported = least_gaps::reported(
+        &primary.made(&tech),
         native,
         &room.conflict,
         &alike,
-    ))
+        !request.widen,
+    );
+    // When carried completed orders were included and no gap lets them hold,
+    // check whether the authored base graph alone is already infeasible so
+    // derived `completed:` orders never mask the authored statement (such as
+    // `most_gap`) that forced them during discovery.
+    if let Ok(Some(ref r)) = reported
+        && built.ordered.is_some()
+        && r.gaps.is_none()
+        && r.conflict.is_some()
+        && r.undetermined.is_none()
+    {
+        match least_gaps::reported(
+            &built.base.made(&tech),
+            native,
+            &room.conflict,
+            &alike,
+            !request.widen,
+        ) {
+            Ok(Some(base_room)) if base_room.gaps.is_none() && base_room.conflict.is_some() => {
+                return room_given(Ok(Some(base_room)));
+            }
+            Err(error) => return room_given(Err(error)),
+            _ => {}
+        }
+    }
+    room_given(reported)
+}
+
+/// The 1-option cut choices of vias whose `two_cuts` statement pins two cuts
+/// along one axis (`stated_two_cut_choices`), computed statically without a
+/// solve (`assembly::site_decide::fallback_targets`) so plain-graph room
+/// builds honor explicitly stated two-cut pads while adding zero MILP
+/// branching.
+fn stated_two_cut_choices(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    tech: &Tech,
+) -> Result<Vec<CutChoice>, Stopped> {
+    if statements::stated_two_cut_vias(&request.stated).is_empty() {
+        return Ok(Vec::new());
+    }
+    let (targets, stated) = assembly::site_decide::fallback_targets(request, graph, tech, None)
+        .map_err(|e| failed(e, Pass::Room))?;
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for n in &graph.nodes {
+        nodes.insert(proofs::name(n).to_string(), n.clone());
+    }
+    let all_names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
+    let free = via_choices::coupled_groups(
+        graph,
+        &nodes,
+        &via_choices::mirror_groups(graph, &all_names),
+    );
+    let mut kept: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for (v, cuts) in targets.iter() {
+        if !stated.contains(v) {
+            kept.insert(v.clone(), cuts.clone());
+        }
+    }
+    let kept_names: Vec<String> = kept.iter().map(|(v, _)| v.clone()).collect();
+    let groups = via_choices::coupled_groups(
+        graph,
+        &nodes,
+        &via_choices::mirror_groups(graph, &kept_names),
+    );
+    let mut choices =
+        via_choices::choices_of_cuts(request, graph, &nodes, &kept, &groups, pins, tech)
+            .map_err(|e| failed(chose(e), Pass::Room))?;
+    choices.retain(|c| c.options.len() == 1);
+    for c in &mut choices {
+        let via = &c.members[0].0;
+        c.free = free
+            .get(via.as_str())
+            .unwrap_or_else(|| panic!("via {via} has no free cut group"))
+            .clone();
+    }
+    Ok(choices)
+}
+
+/// What `room_made` builds: the base single-cut room constraints (`base`),
+/// and, where the failed lowering carried completed `orders` whose build did
+/// not conflict, those same constraints with `orders` added (`ordered`).
+struct RoomBuilt<'e> {
+    base: Built<Recorder<'e>>,
+    ordered: Option<Built<Recorder<'e>>>,
 }
 
 /// The constraints that the room of a failed lowering of `graph` reads,
 /// built again without a solve: the single-cut pass's on the rows as given,
-/// every via one cut and every gap free, as that pass makes them before its
-/// solve (`single_room`), with `crossings`; and where frames stand side by
-/// side and the failed lowering stated `orders`, those that lowering
-/// `graph` with them would state on the rows as placed (`built`), or the
-/// single-cut pass's where a conflict stopped those. None where a conflict
-/// stopped the single-cut pass's, or they pin no row. Any other failure of
-/// a build, a refusal of the request among them, is the entry's
-/// (`room_failed`).
+/// honoring explicitly stated two-cut vias (`stated_two_cut_choices`) and
+/// with every gap free, as that pass makes them before its solve
+/// (`single_room`), with `crossings`; and where the failed lowering carried
+/// completed `orders` (which hold whatever the gaps), those same single-room
+/// constraints with `orders` added to the graph (both single-frame and
+/// framed), reusing the stated-order holdings discovered on `graph` so
+/// completed `own` orders replace their `Stated::Ordered` originals cleanly,
+/// falling back to the base single-room build where a conflict stopped them.
+/// None where a conflict stopped the base build, or it pins no row. Any
+/// other failure of a build, a refusal of the request among them, is the
+/// entry's (`room_failed`).
 #[allow(clippy::too_many_arguments)]
 fn room_made<'e>(
     request: &Request,
@@ -1622,9 +1712,13 @@ fn room_made<'e>(
     alike: &[Vec<usize>],
     tech: &Tech,
     recorder: &Recorder<'e>,
-) -> Result<Option<Built<Recorder<'e>>>, Stopped> {
-    let Some(found) = single_room(
-        request, graph, pins, objects, alike, crossings, tech, recorder,
+) -> Result<Option<RoomBuilt<'e>>, Stopped> {
+    let choices = stated_two_cut_choices(request, graph, pins, tech)?;
+    let (holding, fell_back) = room_holding(
+        request, graph, pins, objects, &choices, alike, crossings, tech, recorder,
+    )?;
+    let Some(found) = single_room_with(
+        request, graph, pins, objects, &choices, &holding, alike, crossings, tech, recorder,
     )?
     else {
         return Ok(None);
@@ -1632,63 +1726,70 @@ fn room_made<'e>(
     if found.constraints.pinned.is_empty() {
         return Ok(None);
     }
-    let framed = request
-        .placed
-        .native_rows
-        .as_ref()
-        .is_some_and(|native| !native.frames.is_empty());
-    if framed && !orders.is_empty() {
-        // Frames side by side: the room counts the orders that the failed
-        // lowering stated, which hold whatever the gaps.
+    let mut ordered = None;
+    if !orders.is_empty() {
+        // Carried completed orders from the failed lowering hold whatever the
+        // gaps (open_orders ran with every gap free before row_places::later).
         let mut stated = graph.clone();
         stated.orders.extend(orders.iter().cloned());
-        if let Some(built) = built(
+        let stated_holding: Vec<_> = if fell_back {
+            let replaced = open_orders::held_orders(request, &stated, false);
+            holding
+                .iter()
+                .filter(|o| !replaced.contains(o))
+                .cloned()
+                .collect()
+        } else {
+            holding
+        };
+        ordered = single_room_with(
             request,
             &stated,
             pins,
             objects,
+            &choices,
+            &stated_holding,
             alike,
-            Some(crossings),
+            crossings,
             tech,
             recorder,
-        )? {
-            return Ok(Some(built));
-        }
+        )?;
     }
-    Ok(Some(found))
+    Ok(Some(RoomBuilt {
+        base: found,
+        ordered,
+    }))
 }
 
-/// The single-cut pass's constraints, which the room that a failed lowering
-/// reports reads, built again, with `crossings`, the shapes that the failed
-/// lowering's discovery found to cross a matched band: first through its
-/// completion, to find the orders by which its solve holds those that the
-/// layout states (`Opened.held`), each as the draw pass holds it
-/// (`held_as_drawn`), or each stated order on its own where a conflict
-/// stops the completion itself (`held_orders`); then with those stated
-/// before its completion, which it doesn't reach. None where a conflict
-/// stopped them; any other failure is the entry's (`room_failed`).
+/// The orders by which a single-cut room build holds the layout's stated
+/// orders (`room_holding`): runs the completion discovery once (`finding`)
+/// to get `held_as_drawn(&found.held)`, or falls back to
+/// `open_orders::held_orders(request, graph, true)` where a conflict stops
+/// the completion itself (returning `true` as the second element).
 #[allow(clippy::too_many_arguments)]
-fn single_room<'e>(
+fn room_holding<'e>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
     objects: Option<&Ordered<String, Object>>,
+    choices: &[CutChoice],
     alike: &[Vec<usize>],
     crossings: &BTreeSet<Crossing>,
     tech: &Tech,
     recorder: &Recorder<'e>,
-) -> Result<Option<Built<Recorder<'e>>>, Stopped> {
-    let mut how = How {
+) -> Result<(Vec<graph_rust_proto::ledare::routing::SpatialOrder>, bool), Stopped> {
+    let how = How {
         build_only: true,
         dry: true,
+        choices,
         crossings: Some(crossings),
         free_gaps: true,
         alike,
         completing: true,
         ..How::default()
     };
-    let holding = match lowered(request, graph, pins, objects, &how, tech, recorder) {
-        Ok(assembly::Lowered::Built(found)) => held_as_drawn(&found.held),
+    match lowered(request, graph, pins, objects, &how, tech, recorder) {
+        Ok(assembly::Lowered::Built(found)) => Ok((held_as_drawn(&found.held), false)),
         Ok(
             assembly::Lowered::Dried(_)
             | assembly::Lowered::Decided(_)
@@ -1699,10 +1800,38 @@ fn single_room<'e>(
         }
         Err(error) => {
             room_failed(error)?;
-            open_orders::held_orders(request, graph, true)
+            Ok((open_orders::held_orders(request, graph, true), true))
         }
+    }
+}
+
+/// Builds the single-cut room constraints with `holding` stated before
+/// completion (which it does not reach). None where a conflict stopped
+/// them; any other failure is the entry's (`room_failed`).
+#[allow(clippy::too_many_arguments)]
+fn single_room_with<'e>(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: Option<&Ordered<String, Object>>,
+    choices: &[CutChoice],
+    holding: &[graph_rust_proto::ledare::routing::SpatialOrder],
+    alike: &[Vec<usize>],
+    crossings: &BTreeSet<Crossing>,
+    tech: &Tech,
+    recorder: &Recorder<'e>,
+) -> Result<Option<Built<Recorder<'e>>>, Stopped> {
+    let how = How {
+        build_only: true,
+        dry: true,
+        choices,
+        crossings: Some(crossings),
+        free_gaps: true,
+        alike,
+        completing: true,
+        holding: Some(holding),
+        ..How::default()
     };
-    how.holding = Some(&holding);
     match lowered(request, graph, pins, objects, &how, tech, recorder) {
         Ok(assembly::Lowered::Built(built)) => Ok(Some(*built)),
         Ok(
@@ -1715,6 +1844,31 @@ fn single_room<'e>(
         }
         Err(error) => room_failed(error).map(|()| None),
     }
+}
+
+/// The single-cut pass's constraints, which the room that a failed lowering
+/// reports reads, built again, with `choices` (explicitly stated two-cut
+/// vias) and `crossings`, the shapes that the failed lowering's discovery
+/// found to cross a matched band.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn single_room<'e>(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: Option<&Ordered<String, Object>>,
+    choices: &[CutChoice],
+    alike: &[Vec<usize>],
+    crossings: &BTreeSet<Crossing>,
+    tech: &Tech,
+    recorder: &Recorder<'e>,
+) -> Result<Option<Built<Recorder<'e>>>, Stopped> {
+    let (holding, _) = room_holding(
+        request, graph, pins, objects, choices, alike, crossings, tech, recorder,
+    )?;
+    single_room_with(
+        request, graph, pins, objects, choices, &holding, alike, crossings, tech, recorder,
+    )
 }
 
 /// The least gaps between the native rows of `request` at which the
@@ -2049,14 +2203,16 @@ fn discovery_crossings<'e>(
 }
 
 /// What `assembly::lower`'s `build_only` makes on `request`, on the rows
-/// as placed, every via one cut, with `crossings`; None where a conflict
-/// stopped it; any other failure is the entry's (`room_failed`).
+/// as placed, honoring `choices` (explicitly stated two-cut vias), with
+/// `crossings`; None where a conflict stopped it; any other failure is the
+/// entry's (`room_failed`).
 #[allow(clippy::too_many_arguments)]
 fn build<'e>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
     objects: Option<&Ordered<String, Object>>,
+    choices: &[CutChoice],
     alike: &[Vec<usize>],
     crossings: &BTreeSet<Crossing>,
     tech: &Tech,
@@ -2064,6 +2220,7 @@ fn build<'e>(
 ) -> Result<Option<Built<Recorder<'e>>>, Stopped> {
     let how = How {
         build_only: true,
+        choices,
         crossings: Some(crossings),
         alike,
         ..How::default()
@@ -2083,10 +2240,10 @@ fn build<'e>(
 }
 
 /// The constraints that lowering `graph` on `request` would state on the
-/// rows as placed, every via one cut, for the room that they need, the
-/// crossings as a failed lowering found them (`crossings`), else as the
-/// decide pass's discovery finds them, each set of `alike` held equal; None
-/// where a conflict stopped them.
+/// rows as placed, honoring explicitly stated two-cut vias, for the room
+/// that they need, the crossings as a failed lowering found them
+/// (`crossings`), else as the decide pass's discovery finds them, each set
+/// of `alike` held equal; None where a conflict stopped them.
 #[allow(clippy::too_many_arguments)]
 fn built<'e>(
     request: &Request,
@@ -2109,8 +2266,9 @@ fn built<'e>(
             None => return Ok(None),
         },
     };
+    let choices = stated_two_cut_choices(request, graph, pins, tech)?;
     build(
-        request, graph, pins, objects, alike, crossings, tech, recorder,
+        request, graph, pins, objects, &choices, alike, crossings, tech, recorder,
     )
 }
 

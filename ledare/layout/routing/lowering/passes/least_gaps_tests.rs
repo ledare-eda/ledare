@@ -631,7 +631,7 @@ mod rooms {
                 "p.y", "$top", "$bottom", "p.x", "$left", "$right", "$row.y", "$row.x", "$frame.y",
             ] {
                 let found = with_made(&c, |made| {
-                    reported(made, &native, &conflict(&[(name, 1)]), &[])
+                    reported(made, &native, &conflict(&[(name, 1)]), &[], true)
                 })
                 .expect("diagnostic");
                 // Vertical coordinates/edges can change in a stack;
@@ -674,12 +674,21 @@ mod rooms {
         assert!(held.widens());
         assert_eq!(gaps(&free), [1240, 160]);
         assert!(!free.widens());
-        let reported = with_made(&c, |made| {
-            reported(made, &native, &conflict(&[("p.y", 1)]), &[])
+        let reported_held = with_made(&c, |made| {
+            reported(made, &native, &conflict(&[("p.y", 1)]), &[], true)
         })
         .expect("reported room")
         .expect("room");
-        assert_eq!(reported, held);
+        assert_eq!(reported_held, held);
+        // When the failed lowering already had free gaps free (hold_pinned = false,
+        // i.e. request.widen == true), reported skips holding pinned gaps and
+        // frees them directly instead of widening only unrelated free gaps.
+        let reported_free = with_made(&c, |made| {
+            reported(made, &native, &conflict(&[("p.y", 1)]), &[], false)
+        })
+        .expect("reported room")
+        .expect("room");
+        assert_eq!(reported_free, free);
     }
 
     #[test]
@@ -1114,7 +1123,7 @@ mod rooms {
             reasons,
             BTreeSet::from([
                 "two tracks need 340 nm",
-                "upper above middle as placed, pinned",
+                "upper above middle as placed (240 nm), pinned",
                 equality
             ])
         );
@@ -1132,7 +1141,7 @@ mod rooms {
         // U=900,M=480. Remove the whole equality: U=800,M=480.
         for (removed, u, m) in [
             ("two tracks need 340 nm", 700, 380),
-            ("upper above middle as placed, pinned", 900, 480),
+            ("upper above middle as placed (240 nm), pinned", 900, 480),
             (equality, 800, 480),
         ] {
             for row in &found.rows {

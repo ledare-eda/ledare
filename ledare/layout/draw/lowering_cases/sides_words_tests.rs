@@ -19,7 +19,7 @@ const WORDS: &str = "contradictory geometry constraints: these 5 can't all hold,
                      vp: its m2 by its cuts: vp.y = $pad.vp.m2.y0 + 0.13 um\n  \
                      vp at p: p.y = vp.y\n  \
                      p: native m1 pin window upper y: $row.upper >= p.y - 0.16 um\n  \
-                     upper above lower as placed, pinned: $row.upper <= 1 um";
+                     upper above lower as placed (0 nm), pinned: $row.upper <= 1 um";
 
 #[test]
 fn a_rooms_refusal_names_the_stated_side_in_its_words() {

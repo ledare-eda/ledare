@@ -4382,24 +4382,6 @@ fn the_room_refuses_a_conflict_whose_text_cant_be_written_where_a_text_describes
         ),
         (
             Box::new(|m| {
-                unnumbered_room(m);
-                unwidened(m, true);
-                drop(m.undetermined.take());
-            }),
-            unnumbered,
-        ),
-        (
-            // Unframed, a frame's gap isn't the room's.
-            Box::new(|m| {
-                unnumbered_room(m);
-                unwidened(m, false);
-                drop(m.undetermined.take());
-                m.framed = false;
-            }),
-            unnumbered,
-        ),
-        (
-            Box::new(|m| {
                 past_float(m.conflict.get_or_insert_default(), &past_float_nm());
                 drop(m.gaps.take());
             }),
@@ -4423,6 +4405,23 @@ fn the_room_refuses_a_conflict_whose_text_cant_be_written_where_a_text_describes
                 unnumbered_room(m);
                 unwidened(m, false);
                 drop(m.undetermined.take());
+            }),
+        ),
+        (
+            "no gap that widens",
+            Box::new(|m| {
+                unnumbered_room(m);
+                unwidened(m, true);
+                drop(m.undetermined.take());
+            }),
+        ),
+        (
+            "unframed, no gap that widens",
+            Box::new(|m| {
+                unnumbered_room(m);
+                unwidened(m, false);
+                drop(m.undetermined.take());
+                m.framed = false;
             }),
         ),
         (

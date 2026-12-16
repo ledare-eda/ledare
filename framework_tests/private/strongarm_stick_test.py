@@ -270,8 +270,8 @@ class StrongArmGapsTest(unittest.TestCase):
 
 # The least gaps at which the rows pinned at the least hold, by PDK.
 _ROOM: dict[str, tuple[int, ...]] = {
-    "gf180mcuD": (100, 1470, 1240, 160, 710, 160),
-    "sky130A": (65, 170, 525, 65, 300, 65),
+    "gf180mcuD": (100, 1840, 1570, 160, 895, 160),
+    "sky130A": (65, 260, 635, 65, 300, 65),
 }
 
 

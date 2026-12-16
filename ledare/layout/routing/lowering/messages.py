@@ -1510,16 +1510,11 @@ def _check_own_text(conflict: Conflict, field: str) -> None:
 
 
 def _described(room: Room) -> bool:
-    """Whether a text describes ``room``'s conflict: an error led by it,
-    where the room has no gaps (`ConstraintError.whatever_the_gaps`), or the
-    room's own, where it is determined and no gap widens (`Room.describe`:
-    of the frames too, where they stand side by side)."""
-    if room.gaps is None:
-        return True
-    if room.undetermined is not None:
-        return False
-    gaps = (*room.gaps, *(room.frames if room.framed else ()))
-    return not any(g.least > g.placed for g in gaps)
+    """Whether a text describes ``room``'s conflict: only where the room has
+    no gaps (`ConstraintError.whatever_the_gaps` and `Room.describe`); when
+    ``room.gaps`` is present with none that widens, `Room.describe` says the
+    room's solve already holds as placed and does not describe any conflict."""
+    return room.gaps is None
 
 
 def _unanchored_of(message: lowering_pb2.Unanchored, field: str) -> Unanchored:

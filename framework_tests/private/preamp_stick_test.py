@@ -219,7 +219,7 @@ class PreampGapsTest(unittest.TestCase):
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 self.assertEqual(
-                    tuple(g.least for g in room.gaps), (100, 1020, 1105, 885, 1020)
+                    tuple(g.least for g in room.gaps), (100, 1245, 1510, 1180, 1205)
                 )
                 # Every thing of the diagram's in the conflict at its place,
                 # the ground tap's rail among them, which only the order
@@ -261,7 +261,7 @@ class PreampGapsTest(unittest.TestCase):
                     )
                 self.assertEqual(
                     [g.least for g in room.gaps if g.least > g.placed],
-                    [1020, 1105, 885, 1020],
+                    [1245, 1510, 1180, 1205],
                 )
 
     def test_a_least_gap_is_widened_by_the_lowering_not_named_to_change(

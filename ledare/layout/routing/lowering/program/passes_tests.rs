@@ -1868,7 +1868,7 @@ pub(super) mod rooms {
             let mut events = Vec::new();
             {
                 let recorder = Recorder::new(metric::Native, &mut events);
-                let mut made = room_made(
+                let built = room_made(
                     req,
                     &stated,
                     &req.pins,
@@ -1881,6 +1881,7 @@ pub(super) mod rooms {
                 )
                 .expect("reconstruction")
                 .expect("constraints");
+                let mut made = built.ordered.unwrap_or(built.base);
                 assert!(made.added > 0);
                 assert!(!made.constraints.sums().is_empty());
                 made.constraints
@@ -2482,26 +2483,23 @@ pub(super) mod rooms {
                 }])
             );
             // c covers both 1000 x 200 nm gates alike; a must stay off.
-            // The plain room's cap/band equation gives 1500 nm.
             // Rediscovering on pinned rows would classify a as crossing
             // too, although moving the rows invalidates that crossing.
-            if frames {
-                // In frames the room also holds the forced completed order
-                // c above a. c's highest permitted centre is U+450, so its
-                // bottom is at most U+300. Above a's cap at 1900 with 300
-                // nm of m3 space requires U>=1900: the gap is 1800 nm.
-                assert_eq!(room.orders.len(), 1);
-                let held = &room.orders[0];
-                assert_eq!(held.items, ["a", "c"]);
-                assert_eq!(
-                    held.direction.as_known(),
-                    Some(graph::spatial_order::Direction::BOTTOM_TO_TOP)
-                );
-                assert_eq!(held.layers, ["m3"]);
-                assert!(held.own);
-            }
+            // Both single-frame and framed rooms hold the forced completed
+            // order c above a. c's highest permitted centre is U+450, so its
+            // bottom is at most U+300. Above a's cap at 1900 with 300 nm of
+            // m3 space requires U>=1900: the gap is 1800 nm.
+            assert_eq!(room.orders.len(), 1);
+            let held = &room.orders[0];
+            assert_eq!(held.items, ["a", "c"]);
+            assert_eq!(
+                held.direction.as_known(),
+                Some(graph::spatial_order::Direction::BOTTOM_TO_TOP)
+            );
+            assert_eq!(held.layers, ["m3"]);
+            assert!(held.own);
             let found = room_of_request(&room);
-            assert_eq!(least(&found), [if frames { 1800 } else { 1500 }]);
+            assert_eq!(least(&found), [1800]);
             assert_eq!(found.framed, frames);
             if frames {
                 assert_eq!(found.frames[0].least, 5000);
@@ -2568,6 +2566,7 @@ pub(super) mod rooms {
             &failed.request.pins,
             failed.request.objects.as_ref(),
             &[],
+            &[],
             &failed.crossings,
             &tech,
             &Recorder::new(metric::Native, &mut untraced),
@@ -2592,6 +2591,141 @@ pub(super) mod rooms {
             panic!("native room");
         };
         assert_eq!(least(&needed), [expected]);
+    }
+
+    #[test]
+    fn room_of_honors_stated_two_cuts_on_a_pinned_gap_even_with_widen() {
+        // Two rows (`upper` and `lower`) on m2 separated by a pinned gap that
+        // fits a 1-cut via `v` (m2-m3), plus a third row (`lowest`) below with
+        // a free gap. Stating `two_cuts(v, Y)` makes `v`'s m2 pad taller so
+        // the pinned gap is too small. Plain-graph `room_of` must honor the
+        // stated two-cut pad and report the exact wider gap needed between
+        // `upper` and `lower` (and under `widen = true` must not short-circuit
+        // on holding the pinned gap while widening the unrelated free gap).
+        let mut native = placed::Rows::default();
+        for (name, y) in [("upper", 1700), ("lower", 500), ("lowest", 0)] {
+            let envelope = rect(-2000, y, 2000, y + 100);
+            native.rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                ..Default::default()
+            });
+            native.objects.push(placed::Object {
+                name: format!("row.{name}"),
+                row: name.into(),
+                rect: buffa::MessageField::some(envelope),
+                layers: vec!["m2".into()],
+                role: buffa::EnumValue::from(placed::object::Role::BOUND),
+                ..Default::default()
+            });
+        }
+        native.least = vec![200, 200];
+        native.stated = vec![gap(1100, false), gap(0, true)];
+        let mut m = frames_request(native.clone());
+        m.rules = buffa::MessageField::some(request_testing::descriptor("gf180mcuD"));
+        m.widen = true;
+        m.objects.get_or_insert_default().objects = native.objects;
+        m.circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body = Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["x".into()],
+            ..Default::default()
+        })));
+        for (name, layer, x) in [("p", "m2", -1200), ("q", "m3", 1200)] {
+            m.pins.push(request_pin(
+                name,
+                shape(layer, "x", rect(x, -2000, x + 400, 4000)),
+            ));
+        }
+        let g = m.graph.get_or_insert_default();
+        g.nodes.extend([
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            via("v", "m2", "m3", None, None),
+        ]);
+        g.segments.extend([
+            segment("s2", "m2", "p", "v", RIGHT, 0, false),
+            segment("s3", "m3", "v", "q", RIGHT, 0, false),
+        ]);
+        g.orders
+            .push(order(&["row.upper", "v", "row.lower"], false));
+
+        // Without two_cuts(Y), 1 cut (or two_x) fits cleanly at the pinned 1100 nm gap.
+        assert!(
+            matches!(
+                first(&request(&m), Limits::DEFAULT, &mut traces::Untraced),
+                Ok(Lowered::Drawn(_))
+            ),
+            "1-cut / two_x fits at 1100 nm"
+        );
+
+        // Stating two_cuts(v, Y) makes the pinned 1100 nm gap too small.
+        m.stated.push(statements_rust_proto::ledare::Statement {
+            kind: Some(statements_rust_proto::ledare::statement::Kind::TwoCuts(
+                Box::new(statements_rust_proto::ledare::TwoCuts {
+                    at: vec!["v".into()],
+                    along: statements_rust_proto::ledare::two_cuts::Axis::Y.into(),
+                    ..Default::default()
+                }),
+            )),
+            ..Default::default()
+        });
+        let failed = failed_request(&m);
+        assert!(
+            failed.conflict.rows.iter().any(|r| {
+                r.source == conflicts::row_gap_source("", "upper", "lower")
+                    && r.reason == "upper above lower as placed (1100 nm), pinned"
+            }),
+            "{:?}",
+            failed.conflict.rows
+        );
+        let found = room_of_request(&failed);
+        let gaps = found.gaps.as_ref().expect("determined gaps");
+        assert_eq!(gaps.len(), 2);
+        assert!(
+            gaps[0].least > 1100 && !gaps[0].free,
+            "upper-to-lower pinned gap must widen for two_y cuts: {gaps:?}"
+        );
+        assert_eq!(
+            gaps[1].least, gaps[1].placed,
+            "unrelated free gap stays unchanged: {gaps:?}"
+        );
+        let needed_gap = gaps[0].least;
+        // Moving `upper` to the exact recommended gap lets `first` draw; 5 nm
+        // nearer still conflicts.
+        let mut exact = m.clone();
+        move_upper(&mut exact, needed_gap - 1100);
+        exact
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .stated[0] = gap(needed_gap, false);
+        assert!(
+            matches!(
+                first(&request(&exact), Limits::DEFAULT, &mut traces::Untraced),
+                Ok(Lowered::Drawn(_))
+            ),
+            "exact recommended gap {needed_gap} nm must draw"
+        );
+        let mut nearer = m.clone();
+        move_upper(&mut nearer, needed_gap - 5 - 1100);
+        nearer
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .stated[0] = gap(needed_gap - 5, false);
+        assert!(
+            matches!(
+                first(&request(&nearer), Limits::DEFAULT, &mut traces::Untraced),
+                Err(Stopped::Failed(f)) if matches!(*f, Failure::Constraint(_))
+            ),
+            "5 nm nearer than {needed_gap} nm must still conflict"
+        );
     }
 }
 
@@ -6116,11 +6250,17 @@ mod program_boundaries {
                 }),
                 "{found:?}"
             );
-            // The room rebuilds single-cut constraints, without the later
-            // native-pad option filter. Empty or absent rows have no room.
+            // The room honors the stated TwoCuts(X) without replaying the
+            // native-pad option filter refusal: on a stack it reports an
+            // unsatisfiable room (no gap makes the 580-nm pad fit p's 400-nm
+            // pin window); empty or absent rows have no room.
             if state == "stack" {
-                row_gap(room_entry(&m), 800);
-                row_gap(needed(&m), 800);
+                for found in [room_entry(&m), needed(&m)] {
+                    let Ok(Lowered::Room(r)) = found else {
+                        panic!("an unsatisfiable room, not a build failure: {found:?}");
+                    };
+                    assert!(r.gaps.is_none() && r.conflict.is_some(), "{r:?}");
+                }
             } else {
                 no_room(room_entry(&m));
                 no_room(needed(&m));

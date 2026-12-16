@@ -26,7 +26,7 @@ use constraints::Constraints;
 use graph_rows::Lanes;
 use lowered_rows::Rows;
 use metric::{Error, Solver};
-use placed::Align;
+use placed::{Align, Gap};
 use results::{FrameGap, Room, RowGap, Undetermined};
 use statements::Stated;
 
@@ -151,16 +151,18 @@ pub struct Made<'a, S: Solver + Clone> {
 }
 
 /// The room that an error reports (`reported`): with the gaps that the
-/// layout pins held, where it lets some widen and that fits; else with
-/// every gap free, which says what pinned gap to free; each set of `alike`
-/// held equal either way.
+/// layout pins held, where `hold_pinned` holds (a lowering that was not
+/// allowed to widen free gaps) and the layout lets some widen and that fits;
+/// else with every gap free, which says what pinned gap to free; each set of
+/// `alike` held equal either way.
 pub fn reported<S: Solver + Clone>(
     found: &Made<'_, S>,
     placed: &Rows,
     conflict: &Conflict,
     alike: &[Vec<usize>],
+    hold_pinned: bool,
 ) -> Result<Option<Room>, Failed> {
-    if placed.any_free() {
+    if hold_pinned && placed.any_free() {
         let held = room(found, placed, conflict, true, alike)?;
         if let Some(held) = held
             && held.widens()
@@ -588,14 +590,20 @@ fn gaps_held<S: Solver + Clone>(
         };
         freed.add(&names[v], &names[u], floor, &why, &[], "")?;
         if hold && !loose {
-            freed.add(
-                &names[u],
-                &names[v],
-                -apart,
-                &format!("{between} as placed, pinned"),
-                &[],
-                "",
-            )?;
+            let gap = i128::from(upper.envelope.y0) - i128::from(lower.envelope.y1);
+            let why = match placed.stated.get(k) {
+                Some(Gap::Pinned(stated)) if i128::from(*stated) != gap => {
+                    format!("{between} as placed ({gap} nm, stated {stated} nm), pinned")
+                }
+                _ => format!("{between} as placed ({gap} nm), pinned"),
+            };
+            let frame = if placed.frames.is_empty() {
+                ""
+            } else {
+                upper.frame.as_str()
+            };
+            let source = conflicts::row_gap_source(frame, &upper.name, &lower.name);
+            freed.add(&names[u], &names[v], -apart, &why, &[], &source)?;
         }
     }
     // Rows where no frames stand may carry frame gaps that nothing reads, as
@@ -611,7 +619,7 @@ fn gaps_held<S: Solver + Clone>(
         frames_free.len(),
         "a gap of each two frames"
     );
-    for (pair, &loose) in placed.frames.windows(2).zip(&frames_free) {
+    for (k, (pair, &loose)) in placed.frames.windows(2).zip(&frames_free).enumerate() {
         let (a, b) = (&pair[0], &pair[1]);
         let apart = i128::from(b.offset) - i128::from(a.offset);
         let between = format!("frame {} right of frame {}", b.name, a.name);
@@ -627,14 +635,15 @@ fn gaps_held<S: Solver + Clone>(
             "",
         )?;
         if hold && !loose {
-            freed.add(
-                &fb,
-                &fa,
-                -apart,
-                &format!("{between}, pinned"),
-                std::slice::from_ref(&fb),
-                "",
-            )?;
+            let gap = i128::from(b.envelope.x0) - i128::from(a.envelope.x1);
+            let why = match placed.frame_gaps.get(k) {
+                Some(Gap::Pinned(stated)) if i128::from(*stated) != gap => {
+                    format!("{between} ({gap} nm, stated {stated} nm), pinned")
+                }
+                _ => format!("{between} ({gap} nm), pinned"),
+            };
+            let source = conflicts::frame_gap_source(&a.name, &b.name);
+            freed.add(&fb, &fa, -apart, &why, std::slice::from_ref(&fb), &source)?;
         }
     }
     for reach in &placed.reaches {

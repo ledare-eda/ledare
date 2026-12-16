@@ -275,7 +275,7 @@ fn what_the_messages_take_is_drawn() {
         "contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 3.33 \
         um:\n  orders[0]: w above row.lower, w 4 um wide by width wide: v.y >= $row.lower + 3.005 \
         um\n  orders[0]: row.upper above w, w 4 um wide by width wide: $row.upper >= v.y + 3.005 \
-        um\n  upper above lower as placed, pinned: $row.lower >= $row.upper - 2.68 um",
+        um\n  upper above lower as placed (240 nm), pinned: $row.lower >= $row.upper - 2.68 um",
         "{unstated}"
     );
 }
