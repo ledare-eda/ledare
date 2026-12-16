@@ -26,6 +26,7 @@
 //! each top plate that it draws, ...").
 
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use cell_tree::{Overflow, Tree};
 use geometry::Rect;
@@ -82,12 +83,14 @@ pub enum Holding {
 
 /// Every strip and plate that a layout's cells record where it stands in the
 /// top cell, each with its placement, and an index of their rectangles
-/// (`rect_index::RectIndex`), which the units, read-only, keep in step with.
+/// (`rect_index::RectIndex`), built at the first lookup, so that a reader
+/// that looks no point up builds none, of the units, read-only, which it
+/// keeps in step with.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     units: Vec<Unit>,
     placements: Vec<Placement>,
-    index: RectIndex,
+    index: OnceLock<RectIndex>,
 }
 
 impl Drawn {
@@ -131,12 +134,10 @@ impl Drawn {
                 });
             }
         }
-        // As many queries as any: a reader looks up every card's point.
-        let index = RectIndex::build(units.iter().map(|unit| unit.placed.rect), usize::MAX);
         Ok(Drawn {
             units,
             placements,
-            index,
+            index: OnceLock::new(),
         })
     }
 
@@ -165,6 +166,10 @@ impl Drawn {
         points: impl IntoIterator<Item = Option<(i64, i64)>>,
         allowed: impl Fn(&str) -> bool,
     ) -> Vec<Holding> {
+        // As many queries as any: a reader looks up every card's point.
+        let index = self.index.get_or_init(|| {
+            RectIndex::build(self.units.iter().map(|unit| unit.placed.rect), usize::MAX)
+        });
         let mut found = Vec::new();
         points
             .into_iter()
@@ -173,7 +178,7 @@ impl Drawn {
                     return Holding::Missing;
                 };
                 #[cfg_attr(not(test), allow(unused_variables))]
-                let visits = self.index.candidates(
+                let visits = index.candidates(
                     Query::Holds,
                     |at| self.units[at].placed.rect,
                     &Rect::new(x, y, x, y),

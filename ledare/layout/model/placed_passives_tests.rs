@@ -271,6 +271,27 @@ fn a_point_is_held_as_a_rectangle_holds_its_lower_left_corner() {
 }
 
 #[test]
+fn the_index_is_built_at_the_first_lookup() {
+    // A reader that looks no point up, as the symmetry check's comparison
+    // of sizes alone, builds no index; the first lookup builds the one that
+    // every later lookup reads.
+    let tree = tree_of(
+        "top",
+        vec![drawn("top", vec![unit("R1", 0, 0, 10, 20)], Vec::new())],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    assert!(drawn.index.get().is_none());
+    assert_eq!(
+        looked_up(&drawn, &[Some((0, 0))], &["R1"]),
+        vec![Holding::Held(0)]
+    );
+    let built = drawn.index.get().map(std::ptr::from_ref);
+    assert!(built.is_some());
+    looked_up(&drawn, &[Some((5, 5))], &["R1"]);
+    assert_eq!(drawn.index.get().map(std::ptr::from_ref), built);
+}
+
+#[test]
 fn a_point_that_two_units_hold_is_neither_s() {
     // Two units of one device over each other, and a unit of another
     // device over a third: held by none, whichever the caller allows.

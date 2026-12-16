@@ -175,7 +175,10 @@ fn incomplete_stale_and_misassigned_samples_fail() {
         )
         .err()
         .map(|fault| words(&fault).1.to_string()),
-        Some("calibration plan belongs to another circuit or PDK".to_string())
+        Some(
+            "calibration plan belongs to another PDK, circuit, extraction or layout's cells"
+                .to_string()
+        )
     );
     // MOSFET units without an operating point.
     let unmeasured = CalibrationPlan {

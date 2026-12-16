@@ -107,7 +107,7 @@ pub fn reduce(
 ) -> Result<Reduced, Fault> {
     if plan.identity_digest != identity_digest(pdk, package, extraction, cells_sha256) {
         return Err(value_error(
-            "calibration plan belongs to another circuit or PDK",
+            "calibration plan belongs to another PDK, circuit, extraction or layout's cells",
         ));
     }
     if plan.samples < 2 || batches.first().is_none_or(|first| first.batch_count < 1) {

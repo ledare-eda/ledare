@@ -608,7 +608,7 @@ fn a_new_owner_at_the_same_place_is_another_pool() {
             words(&reduced(of, read).unwrap_err()),
             (
                 "ValueError",
-                "calibration plan belongs to another circuit or PDK"
+                "calibration plan belongs to another PDK, circuit, extraction or layout's cells"
             )
         );
     }
