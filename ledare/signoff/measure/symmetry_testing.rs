@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
+use cell_rust_proto::ledare::{Cell, Library, PassiveUnit, Rect, cell};
 use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
 use circuit_rust_proto::ledare::{
     Device, Instance, Intent, MatchGroup, Module, Mosfet, Netlist, Package, PdkCapacitor,
@@ -396,6 +397,41 @@ pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u
         estimates,
         ..Default::default()
     }
+}
+
+/// The bytes of cells of `package`'s top module on `pdk`, its top cell
+/// recording a unit of each of `owners`, a device and its rectangle's
+/// corners, as the extraction of `package` was extracted from.
+pub fn cells(package: &Package, pdk: &Pdk, owners: &[(&str, [i64; 4])]) -> Vec<u8> {
+    let passives = (owners.iter())
+        .map(|&(device, [x0, y0, x1, y1])| PassiveUnit {
+            device: device.to_string(),
+            rect: MessageField::some(Rect {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    Library {
+        top: package.top.clone(),
+        pdk: pdk.name.clone(),
+        cells: vec![Cell {
+            name: package.top.clone(),
+            body: Some(cell::Body::Geometry(Box::new(
+                cell_rust_proto::ledare::Geometry {
+                    passives,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec()
 }
 
 /// A spec's hooks given by hand: what it declares, and the testbench of

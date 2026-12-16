@@ -8,13 +8,18 @@
 //!
 //!     group_lines <readings> <circuit> [--extraction=<path>]
 //!         [<extracted cell>=<cell> ...] [--descriptor=<path>]
-//!         [--calibration=<path>]
+//!         [--cells=<path>] [--calibration=<path>]
 //!
 //! With `--extraction`, the block's extraction's typed result, the extracted
 //! passives' sizes are its (extraction.proto's `Device.size`); without it,
 //! as of readings of a netlist of text, they have none, and parallel
 //! passives that their sizes tell apart are refused, as the report's
-//! program refuses them.
+//! program refuses them. With `--cells`, the layout's cells that the
+//! extraction was extracted from, the comparison reads their units as the
+//! report's program reads them (`signoff_symmetry::Evidence`), of the PDK of
+//! `--descriptor`, which they are held to: the positional
+//! `<extracted cell>=<cell>` aliases, which stand for a descriptor's
+//! capacitor classes, are no PDK that cells are drawn on.
 //!
 //! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
 //! readings built in process, the calibration is its answers, as the
@@ -46,7 +51,7 @@ use circuit_rust_proto::ledare::Package;
 use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::{CapacitorClass, Pdk};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
-use signoff_symmetry::{Sizes, calibration, cards, compare, groups, sizes};
+use signoff_symmetry::{Evidence, calibration, cards, compare, groups};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 
 /// `text`'s bytes in hex, "-" where it is empty, so that a line splits on
@@ -90,34 +95,42 @@ fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
         .collect()
 }
 
-/// The lines of `compare_groups` for the readings at
-/// `readings` and the circuit at `circuit`, with the PDK at `descriptor`
-/// (or fallback `<extracted cell>=<cell>` arguments) and the passives' sizes
-/// of the extraction's typed result at `extraction`, where it is given, at
-/// the readings' calibration, or at the answers at `asked`.
-fn answered(
-    readings: &str,
-    circuit: &str,
-    cells: &[String],
-    descriptor: Option<&str>,
-    extraction: Option<&str>,
-    asked: Option<&str>,
-) -> Result<Vec<String>, String> {
-    let readings: SymmetryReadings = decoded(readings)?;
-    let package: Package = decoded(circuit)?;
-    let pdk: Pdk = match descriptor {
+/// The files and the aliases of a comparison of the groups: the readings,
+/// the circuit, the `<extracted cell>=<cell>` aliases that stand for a
+/// descriptor, the descriptor, the extraction's typed result, the layout's
+/// cells and the calibration's answers.
+#[derive(Debug, PartialEq)]
+struct Files<'a> {
+    readings: &'a str,
+    circuit: &'a str,
+    aliases: Vec<String>,
+    descriptor: Option<&'a str>,
+    extraction: Option<&'a str>,
+    cells: Option<&'a str>,
+    asked: Option<&'a str>,
+}
+
+/// The lines of `compare_groups` for `files`' readings and circuit, with
+/// the PDK of their descriptor (or of their aliases) and the evidence of
+/// their extraction and cells, where they are given, at the readings'
+/// calibration, or at their answers.
+fn answered(files: &Files<'_>) -> Result<Vec<String>, String> {
+    let readings: SymmetryReadings = decoded(files.readings)?;
+    let package: Package = decoded(files.circuit)?;
+    let pdk: Pdk = match files.descriptor {
         Some(path) => decoded(path)?,
-        None => pdk_of_cells(cells)?,
+        None => pdk_of_aliases(&files.aliases)?,
     };
-    let sizes: Sizes = match extraction {
-        Some(path) => sizes(&decoded::<Extraction>(path)?),
-        None => Sizes::new(),
-    };
+    let extraction: Option<Extraction> = files.extraction.map(decoded).transpose()?;
+    let cells = (files.cells)
+        .map(|path| std::fs::read(path).map_err(|error| format!("{path}: {error}")))
+        .transpose()?;
+    let evidence = Evidence::of(extraction.as_ref(), cells.as_deref(), &package, &pdk);
     let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
     let mut lines = Vec::new();
-    let calibrated = match asked {
+    let calibrated = match files.asked {
         Some(path) => {
             let asked: CalibrationAsked = decoded(path)?;
             let given = InProcess {
@@ -128,8 +141,11 @@ fn answered(
         }
         None => calibration::calibrated(&readings),
     };
-    let found = calibrated
-        .and_then(|calibrated| groups::compare_groups(&read, &package, &pdk, &sizes, &calibrated));
+    let found = evidence.and_then(|evidence| {
+        calibrated.and_then(|calibrated| {
+            groups::compare_groups(&read, &package, &pdk, &evidence, &calibrated)
+        })
+    });
     match found {
         Ok(found) => {
             for group in &found {
@@ -173,17 +189,18 @@ fn answered(
 
 /// Fallback PDK carrying only `<extracted cell>=<cell>` mappings when
 /// `--descriptor` is omitted.
-fn pdk_of_cells(cells: &[String]) -> Result<Pdk, String> {
-    let capacitor_classes = cells
+fn pdk_of_aliases(aliases: &[String]) -> Result<Pdk, String> {
+    let capacitor_classes = aliases
         .iter()
-        .map(|cell| {
-            cell.split_once('=')
+        .map(|alias| {
+            alias
+                .split_once('=')
                 .map(|(extracted_cell, cell)| CapacitorClass {
                     extracted_cell: extracted_cell.to_string(),
                     cell: cell.to_string(),
                     ..Default::default()
                 })
-                .ok_or_else(|| format!("{cell} isn't <extracted cell>=<cell>"))
+                .ok_or_else(|| format!("{alias} isn't <extracted cell>=<cell>"))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Pdk {
@@ -218,26 +235,20 @@ fn mirrored(circuit: &str) -> Result<Vec<String>, String> {
 }
 
 const USAGE: &str = "usage: group_lines <readings> <circuit> [--extraction=<path>] \
-                     [<extracted cell>=<cell> ...] [--descriptor=<path>] \
+                     [<extracted cell>=<cell> ...] [--descriptor=<path>] [--cells=<path>] \
                      [--calibration=<path>], or group_lines --flat-mirror <circuit>";
 
 #[derive(Debug, PartialEq)]
 enum Command<'a> {
     FlatMirror(&'a str),
-    Groups {
-        readings: &'a str,
-        circuit: &'a str,
-        cells: Vec<String>,
-        descriptor: Option<&'a str>,
-        extraction: Option<&'a str>,
-        asked: Option<&'a str>,
-    },
+    Groups(Files<'a>),
 }
 
 /// Parses `group_lines`'s command line: each option once, an empty
-/// `--extraction` or one without its `=` refused, and `--simulation`, which
-/// gave the netlists' unit of length until the extraction's typed result
-/// gave the passives' sizes, refused as any option that it doesn't take.
+/// `--extraction` or one without its `=` refused, `--cells` without
+/// `--descriptor` refused, and `--simulation`, which gave the netlists'
+/// unit of length until the extraction's typed result gave the passives'
+/// sizes, refused as any option that it doesn't take.
 fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
     if let [mode, circuit] = args
         && mode == "--flat-mirror"
@@ -247,6 +258,7 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
     let mut asked: Option<&str> = None;
     let mut descriptor: Option<&str> = None;
     let mut extraction: Option<&str> = None;
+    let mut cells: Option<&str> = None;
     let mut positional: Vec<&str> = Vec::new();
     for arg in args {
         if arg == "--extraction" {
@@ -263,6 +275,7 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
         }
         if arg.starts_with("--")
             && !arg.starts_with("--descriptor=")
+            && !arg.starts_with("--cells=")
             && !arg.starts_with("--calibration=")
         {
             return Err(format!("unexpected option {arg:?}"));
@@ -270,6 +283,12 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
         if let Some(value) = arg.strip_prefix("--descriptor=") {
             if descriptor.replace(value).is_some() {
                 return Err("--descriptor given twice".to_string());
+            }
+            continue;
+        }
+        if let Some(value) = arg.strip_prefix("--cells=") {
+            if cells.replace(value).is_some() {
+                return Err("--cells given twice".to_string());
             }
             continue;
         }
@@ -281,17 +300,21 @@ fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
         }
         positional.push(arg);
     }
-    let [readings, circuit, cells @ ..] = positional.as_slice() else {
+    let [readings, circuit, aliases @ ..] = positional.as_slice() else {
         return Err("expected <readings> <circuit>".to_string());
     };
-    Ok(Command::Groups {
+    if cells.is_some() && descriptor.is_none() {
+        return Err("--cells needs --descriptor, the PDK that they are drawn on".to_string());
+    }
+    Ok(Command::Groups(Files {
         readings,
         circuit,
-        cells: cells.iter().map(|c| (*c).to_string()).collect(),
+        aliases: aliases.iter().map(|c| (*c).to_string()).collect(),
         descriptor,
         extraction,
+        cells,
         asked,
-    })
+    }))
 }
 
 fn main() -> ExitCode {
@@ -305,14 +328,7 @@ fn main() -> ExitCode {
     };
     let found = match command {
         Command::FlatMirror(circuit) => mirrored(circuit),
-        Command::Groups {
-            readings,
-            circuit,
-            cells,
-            descriptor,
-            extraction,
-            asked,
-        } => answered(readings, circuit, &cells, descriptor, extraction, asked),
+        Command::Groups(files) => answered(&files),
     };
     printed(found)
 }
@@ -355,32 +371,58 @@ mod tests {
             "ext=cell",
             "--descriptor=desc.binpb",
             "--extraction=extraction.binpb",
+            "--cells=cells.binpb",
             "--calibration=cal.binpb",
         ]);
         assert_eq!(
             parse_args(&full).unwrap(),
-            Command::Groups {
+            Command::Groups(Files {
                 readings: "readings.binpb",
                 circuit: "circuit.binpb",
-                cells: vec!["ext=cell".to_string()],
+                aliases: vec!["ext=cell".to_string()],
                 descriptor: Some("desc.binpb"),
                 extraction: Some("extraction.binpb"),
+                cells: Some("cells.binpb"),
                 asked: Some("cal.binpb"),
-            }
+            })
         );
-        // Readings of a netlist of text have no typed result.
+        // Readings of a netlist of text have no typed result, nor cells.
         let text = words(&["readings.binpb", "circuit.binpb"]);
         assert_eq!(
             parse_args(&text).unwrap(),
-            Command::Groups {
+            Command::Groups(Files {
                 readings: "readings.binpb",
                 circuit: "circuit.binpb",
-                cells: Vec::new(),
+                aliases: Vec::new(),
                 descriptor: None,
                 extraction: None,
+                cells: None,
                 asked: None,
-            }
+            })
         );
+    }
+
+    #[test]
+    fn the_cells_are_given_once_with_their_descriptor() {
+        let aliased = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "ext=cell",
+            "--extraction=extraction.binpb",
+            "--cells=cells.binpb",
+        ]);
+        assert_eq!(
+            parse_args(&aliased).unwrap_err(),
+            "--cells needs --descriptor, the PDK that they are drawn on"
+        );
+        let twice = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "--descriptor=desc.binpb",
+            "--cells=a.binpb",
+            "--cells=b.binpb",
+        ]);
+        assert_eq!(parse_args(&twice).unwrap_err(), "--cells given twice");
     }
 
     #[test]

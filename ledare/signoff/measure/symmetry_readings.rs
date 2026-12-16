@@ -90,7 +90,9 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
 /// The calibration of `plan` and its `batches`, each sample's difference,
 /// of the circuit `package` laid out on the PDK of `pdk`, its descriptor with
 /// what Ledare's planning reads of its simulator, and extracted as the
-/// extraction whose bytes are `extraction`, reduced (calibration.py's `reduce`): held first to be of them,
+/// extraction whose bytes are `extraction`, of the cells whose SHA-256 is
+/// `cells_sha256`, where they are given, reduced (calibration.py's
+/// `reduce`): held first to be of them (`identity_digest`),
 /// every sample of every unit there once, in the batch that owns its
 /// session, then each unit's population reduced in sample order, a
 /// MOSFET's to the lower bound of its gate voltages' difference's spread, a
@@ -101,8 +103,9 @@ pub fn reduce(
     pdk: &signoff_prepared::Process,
     package: &Package,
     extraction: &[u8],
+    cells_sha256: Option<&[u8]>,
 ) -> Result<Reduced, Fault> {
-    if plan.identity_digest != identity_digest(pdk, package, extraction) {
+    if plan.identity_digest != identity_digest(pdk, package, extraction, cells_sha256) {
         return Err(value_error(
             "calibration plan belongs to another circuit or PDK",
         ));
@@ -287,6 +290,7 @@ pub fn written(
                     &calibration.pdk,
                     &calibration.package,
                     &calibration.extraction,
+                    calibration.cells_sha256.as_deref(),
                 )?;
                 calibration_part(&reduced, &mut readings);
             }

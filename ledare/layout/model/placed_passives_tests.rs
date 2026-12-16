@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of `placed_passives::passives`: a cell's own strips and plates, a
+//! Tests of `placed_passives::Drawn`: a cell's own strips and plates, a
 //! placed block's through a turned and a mirrored placement, at two levels,
-//! a block placed twice, a cell drawn elsewhere, and the overflow.
+//! a block placed twice, a cell drawn elsewhere, and the overflow; and its
+//! lookup of the unit that holds a point, against a scan of every unit.
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{
@@ -13,7 +14,7 @@ use cell_rust_proto::ledare::{
 use cell_tree::{Overflow, Tree};
 use geometry::Rect;
 
-use super::{Placed, passives};
+use super::{Drawn, Holding, Placed, Placement as Walked};
 
 fn unit(device: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> PassiveUnit {
     PassiveUnit {
@@ -60,6 +61,15 @@ fn tree_of(top: &str, cells: Vec<CellMessage>) -> Tree {
         ..Default::default()
     };
     Tree::read(library.encode_to_vec()).expect("valid library")
+}
+
+/// Where `tree`'s units stand, of their devices, in the walk's order.
+fn passives(tree: &Tree) -> Result<Vec<Placed>, Overflow> {
+    Ok(Drawn::of(tree)?
+        .units
+        .into_iter()
+        .map(|unit| unit.placed)
+        .collect())
 }
 
 fn placed(device: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> Placed {
@@ -184,4 +194,345 @@ fn a_unit_moved_past_64_bits_is_the_overflow() {
         ],
     );
     assert_eq!(passives(&tree), Err(Overflow));
+}
+
+/// The unit of `drawn` that holds each of `points`, by a scan of every unit,
+/// as the lookup must find it.
+fn scanned(drawn: &Drawn, points: &[Option<(i64, i64)>], allowed: &[&str]) -> Vec<Holding> {
+    points
+        .iter()
+        .map(|point| {
+            let Some((x, y)) = *point else {
+                return Holding::Missing;
+            };
+            let hits: Vec<usize> = (drawn.units.iter().enumerate())
+                .filter(|(_, unit)| {
+                    let r = unit.placed.rect;
+                    r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1
+                })
+                .map(|(at, _)| at)
+                .collect();
+            match hits.as_slice() {
+                [] => Holding::Outside,
+                &[one] if allowed.contains(&drawn.units[one].placed.device.as_str()) => {
+                    Holding::Held(one)
+                }
+                &[one] => Holding::Elsewhere(one),
+                several => Holding::Several(several.to_vec()),
+            }
+        })
+        .collect()
+}
+
+/// The lookup of `points` in `drawn`, allowing `allowed`, held to the scan.
+fn looked_up(drawn: &Drawn, points: &[Option<(i64, i64)>], allowed: &[&str]) -> Vec<Holding> {
+    let found = drawn.holding(points.iter().copied(), |device| allowed.contains(&device));
+    assert_eq!(found, scanned(drawn, points, allowed));
+    found
+}
+
+#[test]
+fn a_point_is_held_as_a_rectangle_holds_its_lower_left_corner() {
+    let tree = tree_of(
+        "top",
+        vec![drawn(
+            "top",
+            vec![unit("R1", 0, 0, 10, 20), unit("R2", 10, 0, 20, 20)],
+            Vec::new(),
+        )],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let points = [
+        Some((0, 0)),
+        Some((9, 19)),
+        // The shared edge is R2's, its left edge, not R1's right.
+        Some((10, 0)),
+        Some((20, 0)),
+        Some((0, 20)),
+        Some((-1, 0)),
+        None,
+    ];
+    assert_eq!(
+        looked_up(&drawn, &points, &["R1", "R2"]),
+        vec![
+            Holding::Held(0),
+            Holding::Held(0),
+            Holding::Held(1),
+            Holding::Outside,
+            Holding::Outside,
+            Holding::Outside,
+            Holding::Missing,
+        ]
+    );
+}
+
+#[test]
+fn a_point_that_two_units_hold_is_neither_s() {
+    // Two units of one device over each other, and a unit of another
+    // device over a third: held by none, whichever the caller allows.
+    let tree = tree_of(
+        "top",
+        vec![drawn(
+            "top",
+            vec![
+                unit("R1", 0, 0, 10, 20),
+                unit("R1", 0, 0, 10, 20),
+                unit("R2", 100, 0, 110, 20),
+                unit("R9", 105, 0, 115, 20),
+            ],
+            Vec::new(),
+        )],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let points = [Some((5, 5)), Some((106, 5)), Some((101, 5)), Some((112, 5))];
+    assert_eq!(
+        looked_up(&drawn, &points, &["R1", "R2"]),
+        vec![
+            Holding::Several(vec![0, 1]),
+            Holding::Several(vec![2, 3]),
+            Holding::Held(2),
+            Holding::Elsewhere(3),
+        ]
+    );
+    // Every query is answered in its order, a point given twice each time.
+    assert_eq!(
+        looked_up(&drawn, &[Some((101, 5)), Some((101, 5))], &["R2"]),
+        vec![Holding::Held(2), Holding::Held(2)]
+    );
+    assert_eq!(
+        looked_up(&drawn, &[Some((101, 5))], &[]),
+        vec![Holding::Elsewhere(2)]
+    );
+}
+
+#[test]
+fn placed_units_are_held_where_their_placements_put_them() {
+    // X1 moved, X2 mirrored, X3 turned a quarter, and in X1 a block X4 placed
+    // in turn: each unit is held at its corner in the top cell's frame.
+    let tree = tree_of(
+        "top",
+        vec![
+            drawn(
+                "top",
+                vec![unit("C1", -50, -50, -40, -40)],
+                vec![
+                    placement("X1", "child", 1000, 0, 0, false),
+                    placement("X2", "child", 0, 1000, 0, true),
+                    placement("X3", "leaf", 0, 0, 90, false),
+                ],
+            ),
+            drawn(
+                "child",
+                vec![unit("R1", 0, 0, 10, 20)],
+                vec![placement("X4", "leaf", 100, 0, 0, false)],
+            ),
+            drawn("leaf", vec![unit("R2", 0, 0, 10, 20)], Vec::new()),
+        ],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let devices: Vec<(&str, Rect)> = (drawn.units.iter())
+        .map(|unit| (unit.placed.device.as_str(), unit.placed.rect))
+        .collect();
+    assert_eq!(
+        devices,
+        vec![
+            ("C1", Rect::new(-50, -50, -40, -40)),
+            ("X1/R1", Rect::new(1000, 0, 1010, 20)),
+            ("X1/X4/R2", Rect::new(1100, 0, 1110, 20)),
+            ("X2/R1", Rect::new(0, 980, 10, 1000)),
+            ("X2/X4/R2", Rect::new(100, 980, 110, 1000)),
+            ("X3/R2", Rect::new(-20, 0, 0, 10)),
+        ]
+    );
+    let points = [
+        Some((-50, -50)),
+        Some((1000, 0)),
+        Some((1100, 0)),
+        Some((0, 980)),
+        Some((100, 980)),
+        Some((-20, 0)),
+        Some((0, 0)),
+    ];
+    let all = ["C1", "X1/R1", "X1/X4/R2", "X2/R1", "X2/X4/R2", "X3/R2"];
+    assert_eq!(
+        looked_up(&drawn, &points, &all),
+        vec![
+            Holding::Held(0),
+            Holding::Held(1),
+            Holding::Held(2),
+            Holding::Held(3),
+            Holding::Held(4),
+            Holding::Held(5),
+            Holding::Outside,
+        ]
+    );
+    // A unit of one placement of a block is not another's.
+    assert_eq!(
+        looked_up(&drawn, &[Some((0, 980))], &["X1/R1"]),
+        vec![Holding::Elsewhere(3)]
+    );
+}
+
+#[test]
+fn each_placement_says_whether_its_cell_records_its_units() {
+    let external = CellMessage {
+        name: "ext".to_string(),
+        body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+            cell: "ext".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tree = tree_of(
+        "top",
+        vec![
+            drawn(
+                "top",
+                Vec::new(),
+                vec![
+                    placement("X1", "child", 0, 0, 0, false),
+                    placement("X2", "ext", 0, 0, 0, false),
+                    placement("X3", "child", 500, 0, 0, false),
+                ],
+            ),
+            drawn(
+                "child",
+                vec![unit("R1", 0, 0, 10, 20), unit("R2", 20, 0, 30, 20)],
+                vec![placement("X5", "bare", 0, 0, 0, false)],
+            ),
+            drawn("bare", Vec::new(), Vec::new()),
+            external,
+        ],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let placements: Vec<(&str, bool)> = (drawn.placements.iter())
+        .map(|Walked { path, recorded, .. }| (&**path, *recorded))
+        .collect();
+    assert_eq!(
+        placements,
+        vec![
+            ("", false),
+            ("X1", true),
+            ("X1/X5", false),
+            ("X3", true),
+            ("X3/X5", false),
+        ]
+    );
+    let origins: Vec<(&str, usize, usize)> = (drawn.units.iter())
+        .map(|unit| (unit.placed.device.as_str(), unit.placement, unit.record))
+        .collect();
+    assert_eq!(
+        origins,
+        vec![
+            ("X1/R1", 1, 0),
+            ("X1/R2", 1, 1),
+            ("X3/R1", 3, 0),
+            ("X3/R2", 3, 1),
+        ]
+    );
+    assert_eq!(drawn.placements[1].cell, drawn.placements[3].cell);
+}
+
+#[test]
+fn the_walk_s_overflow_is_refused() {
+    let tree = tree_of(
+        "top",
+        vec![
+            drawn(
+                "top",
+                Vec::new(),
+                vec![placement("X1", "child", i64::MAX - 5, 0, 0, false)],
+            ),
+            drawn("child", vec![unit("R1", 0, 0, 10, 20)], Vec::new()),
+        ],
+    );
+    assert_eq!(Drawn::of(&tree).err(), Some(Overflow));
+}
+
+#[test]
+fn units_at_the_ends_of_64_bits_are_held() {
+    let tree = tree_of(
+        "top",
+        vec![drawn(
+            "top",
+            vec![
+                unit("R1", i64::MIN, i64::MIN, i64::MIN + 10, i64::MIN + 10),
+                unit("R2", i64::MAX - 10, i64::MAX - 10, i64::MAX, i64::MAX),
+                // A unit that spans the whole range, over both.
+                unit("C1", i64::MIN, 0, i64::MAX, 1),
+            ],
+            Vec::new(),
+        )],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    let points = [
+        Some((i64::MIN, i64::MIN)),
+        Some((i64::MAX - 1, i64::MAX - 1)),
+        Some((i64::MAX, i64::MAX)),
+        Some((0, 0)),
+        Some((i64::MIN, 0)),
+    ];
+    assert_eq!(
+        looked_up(&drawn, &points, &["R1", "R2", "C1"]),
+        vec![
+            Holding::Held(0),
+            Holding::Held(1),
+            Holding::Outside,
+            Holding::Held(2),
+            Holding::Held(2),
+        ]
+    );
+}
+
+#[test]
+fn a_large_array_is_looked_up_as_a_scan_finds_it() {
+    // A 60 by 60 array of a block of two strips, placed in four ways, with
+    // a wide plate over a row of it, and every unit's corner and a point
+    // between units looked up: what a scan of every unit finds, each.
+    let tree = tree_of(
+        "top",
+        vec![
+            drawn(
+                "top",
+                vec![unit("C9", 0, 600, 6000, 610)],
+                (0..3600)
+                    .map(|at| {
+                        let (i, j) = (at % 60, at / 60);
+                        placement(
+                            &format!("X{at}"),
+                            "pair",
+                            i * 100,
+                            j * 100,
+                            [0, 90, 180, 270][usize::try_from(at % 4).unwrap()],
+                            at % 3 == 0,
+                        )
+                    })
+                    .collect(),
+            ),
+            drawn(
+                "pair",
+                vec![unit("R1", 0, 0, 10, 40), unit("R2", 20, 0, 30, 40)],
+                Vec::new(),
+            ),
+        ],
+    );
+    let drawn = Drawn::of(&tree).unwrap();
+    assert_eq!(drawn.units.len(), 7201);
+    let mut points: Vec<Option<(i64, i64)>> = (drawn.units.iter())
+        .map(|unit| Some((unit.placed.rect.x0, unit.placed.rect.y0)))
+        .collect();
+    points.extend((0..600).map(|at| Some((at * 10 + 5, at * 10 + 3))));
+    let allowed: Vec<&str> = (drawn.units.iter())
+        .step_by(2)
+        .map(|unit| unit.placed.device.as_str())
+        .collect();
+    let found = looked_up(&drawn, &points, &allowed);
+    assert!(found.iter().any(|held| matches!(held, Holding::Held(_))));
+    assert!(
+        found
+            .iter()
+            .any(|held| matches!(held, Holding::Elsewhere(_)))
+    );
+    assert!(found.iter().any(|held| matches!(held, Holding::Several(_))));
+    assert!(found.iter().any(|held| matches!(held, Holding::Outside)));
 }

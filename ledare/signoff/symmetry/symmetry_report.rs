@@ -6,8 +6,8 @@
 //! check.py's `symmetry-report` was (proposals/done/layout_in_rust.md, step 16h):
 //!
 //!     symmetry_report report --circuit=<path> --pdk=gf180mcuD
-//!         --descriptor=<path> [--extraction=<path>] --readings=<path>
-//!         --report=<path>
+//!         --descriptor=<path> [--extraction=<path> [--cells=<path>]]
+//!         --readings=<path> --report=<path>
 //!
 //! It reads the PDK's descriptor, which its action gives, so that the
 //! program, which every block's action of every PDK runs, carries none;
@@ -15,7 +15,11 @@
 //! sizes in whole nanometres the drops attribute currents by
 //! (extraction.proto's `Device.size`), so that it reads no setting of the
 //! simulator's, where it is given (a fixture's netlist of text has none,
-//! and parallel passives without their sizes are refused); the circuit
+//! and parallel passives without their sizes are refused); the cells that
+//! the extraction was extracted from (`--cells`), a block's layout's, whose
+//! strips and plates hold its passives' points, where they are given, as
+//! the matched groups' comparison reads them (`signoff_symmetry::Evidence`;
+//! a fixture's extraction has none); the circuit
 //! that the block's layout action drew; and the check's
 //! readings (symmetry_readings.proto), the extracted netlist's cards among
 //! them, so that it carries no SPICE parser; and writes the report that
@@ -50,7 +54,8 @@ use calibration_asked_rust_proto::ledare::calibration_asked::{Request, request};
 use circuit_rust_proto::ledare::Package;
 use extraction_rust_proto::ledare::Extraction;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
-use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
+use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, read, write};
+use signoff_symmetry::Evidence;
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
@@ -79,6 +84,7 @@ fn options(_: &str) -> Vec<Option_> {
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
         path("--extraction", false),
+        path("--cells", false),
         path("--readings", true),
         path("--report", true),
         path("--calibration", false).together("calibration"),
@@ -95,6 +101,7 @@ struct Given {
     pdk: String,
     descriptor: PathBuf,
     extraction: Option<PathBuf>,
+    cells: Option<PathBuf>,
     readings: PathBuf,
     report: PathBuf,
     calibration: Option<PathBuf>,
@@ -111,6 +118,7 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor").unwrap_or_default(),
         extraction: path("--extraction"),
+        cells: path("--cells"),
         readings: path("--readings").unwrap_or_default(),
         report: path("--report").unwrap_or_default(),
         calibration: path("--calibration"),
@@ -200,14 +208,17 @@ fn report(given: &Given) -> Result<Ended, String> {
         ..Default::default()
     };
     let pdk = descriptor(&named).map_err(|raised| failed(&raised))?;
-    let sizes = match &given.extraction {
-        Some(path) => {
-            let extraction: Extraction = message(path).map_err(|raised| failed(&raised))?;
-            signoff_symmetry::sizes(&extraction)
-        }
-        None => signoff_symmetry::Sizes::new(),
-    };
+    let extraction: Option<Extraction> = (given.extraction.as_deref())
+        .map(message)
+        .transpose()
+        .map_err(|raised| failed(&raised))?;
+    let cells = (given.cells.as_deref())
+        .map(read)
+        .transpose()
+        .map_err(|raised| failed(&raised))?;
     let package: Package = message(&given.circuit).map_err(|raised| failed(&raised))?;
+    let evidence = Evidence::of(extraction.as_ref(), cells.as_deref(), &package, &pdk)
+        .map_err(|raised| failure(&raised.class, &raised.words))?;
     let readings: SymmetryReadings = message(&given.readings).map_err(|raised| failed(&raised))?;
     let in_process = match (&given.calibration, &given.asked) {
         (Some(calibration), Some(asked)) => {
@@ -226,7 +237,7 @@ fn report(given: &Given) -> Result<Ended, String> {
     let found = signoff_symmetry::report::report(
         &package,
         &pdk,
-        &sizes,
+        &evidence,
         &readings,
         in_process.as_ref().map(|(given, _)| given),
     );
@@ -278,8 +289,9 @@ mod tests {
     }
 
     const USAGE: &str = "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
-                         --descriptor=DESCRIPTOR [--extraction=EXTRACTION] --readings=READINGS \
-                         --report=REPORT [--calibration=CALIBRATION --asked=ASKED]\n";
+                         --descriptor=DESCRIPTOR [--extraction=EXTRACTION] [--cells=CELLS] \
+                         --readings=READINGS --report=REPORT \
+                         [--calibration=CALIBRATION --asked=ASKED]\n";
 
     /// The two lines of a refused command line, its usage and why.
     fn why(argv: &[OsString]) -> String {
@@ -310,6 +322,7 @@ mod tests {
                 pdk: "p".to_string(),
                 descriptor: PathBuf::from("d"),
                 extraction: Some(PathBuf::from("x")),
+                cells: None,
                 readings: PathBuf::from("r"),
                 report: PathBuf::from("o"),
                 calibration: None,
@@ -340,6 +353,14 @@ mod tests {
         // A fixture's netlist of text has no typed result.
         let without = [&FILES[..4], &FILES[5..]].concat();
         assert_eq!(arguments(&argv(&without)).unwrap().extraction, None);
+        // A block's layout's cells, beside its extraction.
+        let drawn = arguments(&argv(&[&FILES[..], &["--cells=l"]].concat())).unwrap();
+        assert_eq!(drawn.cells, Some(PathBuf::from("l")));
+        assert_eq!(arguments(&argv(&FILES)).unwrap().cells, None);
+        assert_eq!(
+            why(&argv(&[&FILES[..], &["--cells=l", "--cells=m"]].concat())),
+            error("--cells given twice")
+        );
         // `--simulation`, which gave the netlists' unit of length until the
         // extraction's typed result gave the passives' sizes, is refused.
         assert_eq!(

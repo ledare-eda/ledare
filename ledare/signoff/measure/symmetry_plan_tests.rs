@@ -34,8 +34,8 @@ use super::{
 };
 use crate::symmetry_readings::{calibration_part, reduce};
 use crate::symmetry_testing::{
-    Fixed, Hooks, a_sample_a_session, array, bank, bank_currents, chain, fed, given, lower, mirror,
-    mirror_bank, operating_point, pdk, poly, runfile, terminals, unit_of_member, words,
+    Fixed, Hooks, a_sample_a_session, array, bank, bank_currents, cells, chain, fed, given, lower,
+    mirror, mirror_bank, operating_point, pdk, poly, runfile, terminals, unit_of_member, words,
 };
 use signoff_prepared::Process;
 use signoff_prepared::{
@@ -167,6 +167,7 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
             &pdk,
             &bank,
             &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+            None,
         ),
         samples: 19,
         has_operating_point: true,
@@ -209,6 +210,7 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
         &pdk,
         &bank,
         &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+        None,
     )
     .unwrap();
     let samples: Vec<Quantity> = volts
@@ -228,7 +230,7 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
     };
     calibration_part(&reduced, &mut readings);
     let report =
-        signoff_symmetry::report::report(&bank, &pdk, &found.sizes, &readings, None).unwrap();
+        signoff_symmetry::report::report(&bank, &pdk, &found.evidence, &readings, None).unwrap();
     let held: Vec<(String, f64, f64)> = report
         .groups
         .iter()
@@ -512,6 +514,7 @@ fn sky130_samples_are_three_complete_sessions() {
         &pdk,
         &bank,
         &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+        None,
     )
     .unwrap();
     let unit = plan.calibrations[0].unit.as_option().unwrap();
@@ -519,6 +522,96 @@ fn sky130_samples_are_three_complete_sessions() {
         reduced.sigmas,
         vec![((unit.encode_to_vec(), 5e-6), lower(&volts, "V"))]
     );
+}
+
+/// The cells that the extraction was extracted from bind the pool and its
+/// plan, as their bytes: of the same circuit and extraction, a unit given
+/// another owner at the same place is another pool's and another plan's,
+/// whose batches the readings refuse, and the same cells again the same;
+/// the plan of no cells is bound as before the cells were read, and every
+/// plan asks for what it asks, reduced alike.
+#[test]
+fn a_new_owner_at_the_same_place_is_another_pool() {
+    let pdk = a_sample_a_session(&pdk("gf180mcuD"));
+    let (bank, spice) = bank(&pdk);
+    let extraction = crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice);
+    let of = |drawn: Option<Vec<u8>>| {
+        let mut found = given(&pdk, &bank, &spice, vec![]);
+        found.cells = drawn;
+        Calibration::of(
+            &found,
+            pdk.clone(),
+            bank.clone(),
+            Some(Box::new(Hooks::typical("biased", bank.clone()))),
+            19,
+        )
+        .unwrap()
+    };
+    let place = [0, 0, 350, 5000];
+    let none = of(None);
+    let owned = of(Some(cells(&bank, &pdk, &[("R1", place)])));
+    let again = of(Some(cells(&bank, &pdk, &[("R1", place)])));
+    let other = of(Some(cells(&bank, &pdk, &[("R2", place)])));
+    let currents = terminals(&bank_currents(5e-6));
+    let voltages = terminals(&BTreeMap::new());
+    let plan = |found: &Calibration| found.plan(Some((&currents, &voltages))).unwrap();
+    assert_eq!(owned.identity, again.identity);
+    assert_eq!(plan(&owned), plan(&again));
+    assert_ne!(owned.identity, none.identity);
+    assert_ne!(other.identity, owned.identity);
+    assert_ne!(other.identity, none.identity);
+    assert_eq!(
+        plan(&none).identity_digest,
+        identity_digest(&pdk, &bank, &extraction, None)
+    );
+    let digests = [&none, &owned, &other].map(|found| plan(found).identity_digest);
+    assert_ne!(digests[0], digests[1]);
+    assert_ne!(digests[1], digests[2]);
+    assert_ne!(digests[0], digests[2]);
+    // Apart from what binds it, each plan is the plan of no cells.
+    let unbound = |mut found: CalibrationPlan| {
+        found.identity_digest.clear();
+        found
+    };
+    assert_eq!(unbound(plan(&owned)), unbound(plan(&none)));
+    assert_eq!(unbound(plan(&other)), unbound(plan(&none)));
+    let batch = |of: &CalibrationPlan| CalibrationBatch {
+        plan_digest: plan_digest(of),
+        batch_count: 1,
+        differences: (1..=19u32)
+            .map(|k| Difference {
+                calibration_index: 0,
+                sample: k,
+                volts: f64::from(k) * 1e-5,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let reduced = |of: &Calibration, cells_of: &Calibration| {
+        let planned = plan(of);
+        reduce(
+            &planned,
+            &[batch(&planned)],
+            &pdk,
+            &bank,
+            &extraction,
+            cells_of.cells_sha256.as_deref(),
+        )
+    };
+    assert_eq!(
+        reduced(&owned, &owned).unwrap().sigmas,
+        reduced(&none, &none).unwrap().sigmas
+    );
+    for (of, read) in [(&owned, &other), (&none, &owned), (&owned, &none)] {
+        assert_eq!(
+            words(&reduced(of, read).unwrap_err()),
+            (
+                "ValueError",
+                "calibration plan belongs to another circuit or PDK"
+            )
+        );
+    }
 }
 
 /// Replaces calibration_test.py's
@@ -546,7 +639,8 @@ fn no_operating_point_and_off_groups_need_no_samples() {
                 identity_digest: identity_digest(
                     &pdk,
                     &bank,
-                    &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice)
+                    &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+                    None
                 ),
                 samples: 19,
                 ..Default::default()
@@ -569,6 +663,7 @@ fn no_operating_point_and_off_groups_need_no_samples() {
             &pdk,
             &bank,
             &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+            None,
         ),
         samples: 19,
         has_operating_point: true,
@@ -603,6 +698,7 @@ fn no_operating_point_and_off_groups_need_no_samples() {
         &pdk,
         &bank,
         &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+        None,
     )
     .unwrap();
     assert!(reduced.has_operating_point);
@@ -635,6 +731,7 @@ fn capacitors_units_without_an_operating_point() {
             &pdk,
             &array,
             &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice),
+            None,
         ),
         samples: 19,
         calibrations: vec![Requested {
@@ -1146,7 +1243,7 @@ fn planner_report(
             .push(((item.unit.encode_to_vec(), item.amperes), 5e-3));
     }
     calibration_part(&reduced, &mut readings);
-    signoff_symmetry::report::report(bank, &pdk, &found.sizes, &readings, None)
+    signoff_symmetry::report::report(bank, &pdk, &found.evidence, &readings, None)
         .map_err(crate::of_symmetry)
 }
 

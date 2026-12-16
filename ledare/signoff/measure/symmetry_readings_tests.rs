@@ -28,8 +28,8 @@ use crate::symmetry_plan::{
     state_bytes,
 };
 use crate::symmetry_testing::{
-    Hooks, a_sample_a_session, array, bank, given, lower, operating_point, pdk, unit_of_member,
-    words,
+    Hooks, a_sample_a_session, array, bank, cells, given, lower, operating_point, pdk,
+    unit_of_member, words,
 };
 use signoff_prepared::Process;
 use signoff_prepared::{Fault, Measurement};
@@ -43,6 +43,7 @@ fn bank_plan(pdk: &Process) -> (Package, String, CalibrationPlan) {
             pdk,
             &bank,
             &crate::symmetry_testing::bound_extraction(pdk, &bank, &spice),
+            None,
         ),
         samples: 19,
         has_operating_point: true,
@@ -103,6 +104,7 @@ fn incomplete_stale_and_misassigned_samples_fail() {
             &pdk,
             &bank,
             &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+            None,
         )
         .err()
         .map(|fault| {
@@ -168,7 +170,8 @@ fn incomplete_stale_and_misassigned_samples_fail() {
             &batches(&plan, 3),
             &pdk,
             &bank,
-            b"another extraction"
+            b"another extraction",
+            None
         )
         .err()
         .map(|fault| words(&fault).1.to_string()),
@@ -210,6 +213,7 @@ fn the_reduction_is_in_sample_order() {
         &pdk,
         &bank,
         &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+        None,
     )
     .unwrap();
     given[0].differences.reverse();
@@ -219,6 +223,7 @@ fn the_reduction_is_in_sample_order() {
         &pdk,
         &bank,
         &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+        None,
     )
     .unwrap();
     let volts: Vec<f64> = (1..=19).map(harmonic).collect();
@@ -292,6 +297,7 @@ fn a_passive_units_spread_and_value() {
             &pdk,
             &array,
             &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice),
+            None,
         ),
         samples: 19,
         calibrations: vec![Requested {
@@ -350,7 +356,8 @@ fn a_passive_units_spread_and_value() {
             std::slice::from_ref(&batch),
             &pdk,
             &array,
-            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice)
+            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice),
+            None
         )
         .unwrap(),
         expected
@@ -362,7 +369,8 @@ fn a_passive_units_spread_and_value() {
             &[batch],
             &pdk,
             &array,
-            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice)
+            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice),
+            None
         )
         .unwrap(),
         expected
@@ -605,6 +613,41 @@ fn terminal(spice: &str, state: &CalibrationState) -> (Calibration, Preparation)
     (calibration, planned)
 }
 
+/// A pool's terminal plan, prepared of the bank's cells with a unit of
+/// `prepared`, is refused by the readings of the same circuit and
+/// extraction whose cells give it to `read`, or that are given none.
+#[test]
+fn a_plan_of_other_cells_is_another_pools() {
+    let pdk = pdk("gf180mcuD");
+    let (bank, spice) = bank(&pdk);
+    let of = |owner: Option<&str>| {
+        let mut found = given(&pdk, &bank, &spice, vec![]);
+        found.cells = owner.map(|owner| cells(&bank, &pdk, &[(owner, [0, 0, 350, 5000])]));
+        Calibration::of(
+            &found,
+            pdk.clone(),
+            bank.clone(),
+            Some(Box::new(Hooks::typical("biased", bank.clone()))),
+            2,
+        )
+        .unwrap()
+    };
+    let prepared = of(Some("R1"));
+    let planned = Preparation {
+        identity: prepared.identity.clone(),
+        ..Default::default()
+    };
+    for read in [of(Some("R2")), of(None)] {
+        assert_eq!(
+            words(&written_of(&read, &spice, &planned).err().unwrap()),
+            (
+                "ValueError",
+                "prepared measurements belong to another circuit or population"
+            )
+        );
+    }
+}
+
 /// What `written` gives of `calibration` and `planned`, of no results.
 fn written_of(
     calibration: &Calibration,
@@ -640,6 +683,7 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
             &pdk,
             &bank,
             &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
+            None,
         ),
         samples: 2,
         has_operating_point: true,

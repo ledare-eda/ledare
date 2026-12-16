@@ -39,6 +39,7 @@ fn its_command_line_is_read_strictly() {
     words.extend([
         "--simulation-results=ordinary=r0",
         "--simulation-results=mismatch=m0",
+        "--cells=l",
     ]);
     let path = PathBuf::from;
     assert_eq!(
@@ -50,6 +51,7 @@ fn its_command_line_is_read_strictly() {
                 descriptor: path("d"),
                 facts: path("n"),
                 extraction: path("e"),
+                cells: Some(path("l")),
                 circuit: path("c"),
                 parameters: path("p"),
                 results: vec!["ordinary=r0".to_string(), "mismatch=m0".to_string()],

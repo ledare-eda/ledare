@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
+use cell_rust_proto::ledare::{Cell, Geometry, Library, PassiveUnit, Rect, cell};
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Module, Netlist, Package, PdkCapacitor, Port, device, intent,
@@ -68,6 +69,7 @@ fn its_command_line_is_read_strictly() {
         "--simulation-stage=1",
         "--simulation-stages=4",
         "--simulation-final",
+        "--cells=l",
     ]);
     let path = PathBuf::from;
     assert_eq!(
@@ -79,6 +81,7 @@ fn its_command_line_is_read_strictly() {
                 descriptor: path("d"),
                 facts: path("n"),
                 extraction: path("e"),
+                cells: Some(path("l")),
                 circuit: path("c"),
                 parameters: path("p"),
                 spec: Some(path("s")),
@@ -101,8 +104,14 @@ fn its_command_line_is_read_strictly() {
             last: true,
         }
     );
-    // Three stages unless the pool allows another number.
+    // Three stages unless the pool allows another number; a fixture's
+    // extraction of no cells.
     assert_eq!(arguments(&argv(&REQUIRED)).unwrap().stages, MAX_STAGES);
+    assert_eq!(arguments(&argv(&REQUIRED)).unwrap().files.cells, None);
+    assert_eq!(
+        why(&[&REQUIRED[..], &["--cells=l", "--cells=m"]].concat()),
+        "plan: error: --cells given twice"
+    );
     // `--input-paths`, which simulation.bzl's `_pool` gave every planner
     // until step 8 of proposals/done/measurement_api.md, is refused as any other
     // option that it doesn't take.
@@ -226,6 +235,12 @@ fn planned(here: &Path, spice: &str, last: bool) -> Given {
 /// The planning of the array in `here`, of its extraction's typed result
 /// `message`, at the stage `last` or not.
 fn given_of(here: &Path, message: &Extraction, last: bool) -> Given {
+    drawn_given_of(here, message, None, last)
+}
+
+/// The planning of the array in `here`, of its extraction's typed result
+/// `message` and the cells `cells`, where given, at the stage `last` or not.
+fn drawn_given_of(here: &Path, message: &Extraction, cells: Option<&Library>, last: bool) -> Given {
     let (array, _) = array();
     let file = |name: &str, bytes: &[u8]| {
         let path = here.join(name);
@@ -239,6 +254,7 @@ fn given_of(here: &Path, message: &Extraction, last: bool) -> Given {
             descriptor: file("descriptor.binpb", &runfile("GF180MCUD_DESCRIPTOR")),
             facts: file("facts.binpb", &runfile("GF180MCUD_FACTS")),
             extraction: file("extraction.binpb", &message.encode_to_vec()),
+            cells: cells.map(|cells| file("cells.binpb", &cells.encode_to_vec())),
             circuit: file("circuit.binpb", &array.encode_to_vec()),
             parameters: file("parameters.binpb", b""),
             ..Default::default()
@@ -419,6 +435,99 @@ fn an_extraction_of_other_pins_than_its_schematics_is_refused() {
         value_error(
             "array: its extraction's ports top b1 ghost_review_probe aren't its ports top b1 b2"
         )
+    );
+    assert!(!here.join("plan.binpb").exists());
+}
+
+/// The array's cells on `pdk`, of the top cell `top`, whose plates are of
+/// the devices `owners` in their order, each 5 um square, side by side.
+fn array_cells(top: &str, pdk: &str, owners: &[&str]) -> Library {
+    let passives = (owners.iter().zip(0..))
+        .map(|(device, at)| PassiveUnit {
+            device: (*device).to_string(),
+            rect: MessageField::some(Rect {
+                x0: at * 6000,
+                y0: 0,
+                x1: at * 6000 + 5000,
+                y1: 5000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    Library {
+        top: top.to_string(),
+        pdk: pdk.to_string(),
+        cells: vec![Cell {
+            name: top.to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                passives,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A block's cells bind its pool and its calibration's plan, as their
+/// bytes, whatever of them the comparison reads: of the same circuit and
+/// extraction, a plate given another owner at the same place is another
+/// pool's, the same cells again the same; and the simulations that each
+/// plans are those of the pool of no cells, which a fixture's is.
+#[test]
+fn a_blocks_cells_bind_its_pool_and_plan_the_same_simulations() {
+    let message = array_extraction();
+    let planned_in = |name: &str, cells: Option<&Library>| {
+        let here = directory(name);
+        plan(&drawn_given_of(&here, &message, cells, false)).unwrap();
+        let read = |file: &str| std::fs::read(here.join(file)).unwrap();
+        (read("plan.binpb"), read("simulations.binpb"))
+    };
+    let identity = |plan: &[u8]| Preparation::decode_from_slice(plan).unwrap().identity;
+    let (none, simulations) = planned_in("no_cells", None);
+    let owned = array_cells("array", "gf180mcuD", &["C1", "C2", "C2"]);
+    let (drawn, drawn_simulations) = planned_in("cells", Some(&owned));
+    let (again, _) = planned_in("cells_again", Some(&owned));
+    let swapped = array_cells("array", "gf180mcuD", &["C2", "C1", "C2"]);
+    let (other, other_simulations) = planned_in("other_owner", Some(&swapped));
+    assert_eq!(drawn, again);
+    assert_ne!(identity(&drawn), identity(&none));
+    assert_ne!(identity(&other), identity(&drawn));
+    assert_ne!(other, drawn);
+    assert_eq!(drawn_simulations, simulations);
+    assert_eq!(other_simulations, simulations);
+}
+
+/// Cells that don't read, or that are another block's or another PDK's,
+/// are refused before anything is planned.
+#[test]
+fn cells_that_arent_the_blocks_are_refused() {
+    let message = array_extraction();
+    let refused = |name: &str, cells: &Library| {
+        let here = directory(name);
+        let found = plan(&drawn_given_of(&here, &message, Some(cells), false)).unwrap_err();
+        assert!(!here.join("plan.binpb").exists());
+        found
+    };
+    assert_eq!(
+        refused("other_top", &array_cells("other", "gf180mcuD", &["C1"])),
+        value_error(
+            "the layout's cells: they are of other, not of the circuit's top module, array"
+        )
+    );
+    assert_eq!(
+        refused("other_pdk", &array_cells("array", "sky130A", &["C1"])),
+        value_error("the layout's cells: they are drawn on sky130A, not on gf180mcuD")
+    );
+    let here = directory("corrupt");
+    let mut given = drawn_given_of(&here, &message, None, false);
+    let corrupt = here.join("cells.binpb");
+    std::fs::write(&corrupt, b"\xff\xff").unwrap();
+    given.files.cells = Some(corrupt);
+    assert_eq!(
+        plan(&given).unwrap_err(),
+        value_error("the layout's cells: Error parsing message with type 'ledare.Library'")
     );
     assert!(!here.join("plan.binpb").exists());
 }

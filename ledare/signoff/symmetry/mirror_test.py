@@ -24,6 +24,7 @@ from ledare.circuit import (
     symmetry,
     validate,
 )
+from ledare.layout import cell_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -1594,6 +1595,21 @@ def _array_netlist(block: Block, coupling: tuple[float, float]) -> str:
     return spice.text()
 
 
+def _array_cells(block: Block, pdk: pdk_lib.Pdk, top: str | None = None) -> bytes:
+    """The bytes of `_array`'s cells on `pdk`, or of a top cell `top`, which
+    record a plate of each unit, C1's and C2's two, as the layout draws
+    them."""
+    name = top if top is not None else block.package.top
+    library = cell_pb2.Library(top=name, pdk=pdk.name)
+    geometry = library.cells.add(name=name).geometry
+    for at, device in enumerate(("C1", "C2", "C2")):
+        geometry.passives.add(
+            device=device,
+            rect=cell_pb2.Rect(x0=at * 6000, y0=0, x1=at * 6000 + 5000, y1=5000),
+        )
+    return library.SerializeToString()
+
+
 class PassiveGroupsTest(unittest.TestCase):
     """Groups of resistors and of capacitors, wired alike and unalike."""
 
@@ -1750,6 +1766,58 @@ class PassiveGroupsTest(unittest.TestCase):
             },
         )
         self.assertIn("less than 1 mV", self._drops(block, spice, level).not_checked)
+
+    def test_the_layouts_cells_change_no_report(self) -> None:
+        """The layout's cells, which the report's program reads beside the
+        extraction, change no report nor comparison: the program asks each
+        unit as without them, each time it runs on the same files; cells
+        of another block, or that don't read, are refused."""
+        block = _array(self.pdk)
+        extraction = _typed(self.pdk, _array_netlist(block, (0.3, 0.2)), block.package)
+
+        def report(
+            cells: bytes | None, asked: list[bytes]
+        ) -> symmetry_report_pb2.SymmetryReport:
+            def units(device: circuit_pb2.Device) -> mirror.PassiveUnit:
+                asked.append(device.SerializeToString())
+                return _spread(0.01, 50e-15)
+
+            return symmetry_program.symmetry_report(
+                self.pdk,
+                extraction,
+                block.package,
+                spec_class=None,
+                units=units,
+                cells=cells,
+            )
+
+        cells = _array_cells(block, self.pdk)
+        alone: list[bytes] = []
+        drawn: list[bytes] = []
+        self.assertEqual(report(cells, drawn), report(None, alone))
+        self.assertEqual(drawn, alone)
+        self.assertTrue(alone)
+
+        def spread(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
+            return _spread(0.01, 50e-15)
+
+        self.assertEqual(
+            group_comparisons.groups(
+                self.pdk, extraction, block.package, units=spread, cells=cells
+            ),
+            group_comparisons.groups(self.pdk, extraction, block.package, units=spread),
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "^the layout's cells: they are of other, not of the circuit's top "
+            f"module, {block.package.top}$",
+        ):
+            report(_array_cells(block, self.pdk, "other"), [])
+        with self.assertRaisesRegex(
+            ValueError,
+            "^the layout's cells: Error parsing message with type 'ledare.Library'$",
+        ):
+            report(b"\xff\xff", [])
 
     def test_the_report_and_its_summary(self) -> None:
         """The report keeps the units' spread and what it rests on, and its

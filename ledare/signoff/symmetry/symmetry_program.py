@@ -80,11 +80,13 @@ def _run(
     readings: bytes | Path,
     calibration: Asked | None = None,
     extraction: bytes | Path | None = None,
+    cells: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport | Asked:
     """The report that the program writes, or, given `calibration`, the
     answers so far of a calibration asked in process, what it asks past
     them; given `extraction`, the extraction's typed result or its file,
-    of its passives' sizes (`--extraction`)."""
+    of its passives' sizes (`--extraction`), and given `cells`, the layout's
+    cells that it was extracted from or their file (`--cells`)."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
         asked = Path(directory) / "asked.binpb"
         extra: list[str] = []
@@ -98,6 +100,9 @@ def _run(
         if extraction is not None:
             extra.append("--extraction={extraction}")
             inputs["extraction"] = extraction
+        if cells is not None:
+            extra.append("--cells={cells}")
+            inputs["cells"] = cells
         if calibration is not None:
             extra += ["--calibration={calibration}", "--asked={asked}"]
             inputs["calibration"] = calibration.SerializeToString()
@@ -131,16 +136,19 @@ def report_of(
     circuit: circuit_pb2.Package | Path,
     readings: bytes | Path,
     extraction: bytes | Path | None = None,
+    cells: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
     """The report that the action's program writes of `circuit`, the
     layout's circuit or its file, on `pdk`, `readings`, the check's
-    readings' bytes or their file (symmetry_readings.proto), and
+    readings' bytes or their file (symmetry_readings.proto),
     `extraction`, the extraction's typed result's bytes or its file, whose
-    passives' sizes the drops attribute currents by (`--extraction`), as
-    the action gives it; without what the block lists, which its test
-    reads. Without `extraction`, as of readings of a netlist of text,
-    parallel passives that the drops need the sizes of are refused."""
-    found = _run(pdk, circuit, readings, None, extraction)
+    passives' sizes the drops attribute currents by (`--extraction`), and
+    `cells`, the bytes or the file of the layout's cells that it was
+    extracted from (`--cells`), as the action gives them; without what the
+    block lists, which its test reads. Without `extraction`, as of readings
+    of a netlist of text, parallel passives that the drops need the sizes of
+    are refused; without `cells`, the comparison reads no drawn unit."""
+    found = _run(pdk, circuit, readings, None, extraction, cells)
     assert isinstance(found, symmetry_report_pb2.SymmetryReport)
     return found
 
@@ -153,11 +161,13 @@ def symmetry_report(
     *,
     spec_class: type[Spec] | None,
     units: Units | None = None,
+    cells: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
     """The report of `extraction`, the typed result of the extraction of
-    `schematic`'s top module's layout on `pdk`, its passives' sizes its own
-    (`report_of`), at `operating`, the operating point, its passive units'
-    spreads `units`, as a test measures it: of its readings built in
+    `schematic`'s top module's layout on `pdk`, its passives' sizes its own,
+    and of `cells`, the layout's cells that it was extracted from, where
+    they are given (`report_of`), at `operating`, the operating point, its
+    passive units' spreads `units`, as a test measures it: of its readings built in
     process (symmetry_readings.py's `in_process`), `spec_class` the block's
     spec's class (None for a block without one), the spreads that the
     comparison asks for asked of `operating` and `units`, one call for each
@@ -166,8 +176,8 @@ def symmetry_report(
     readings = _readings(extraction, schematic, operating, spec_class)
     sizes = extraction.SerializeToString()
     if operating is None and units is None:
-        return report_of(pdk, schematic, readings, sizes)
-    found, _ = _asked(pdk, schematic, readings, operating, units, sizes)
+        return report_of(pdk, schematic, readings, sizes, cells)
+    found, _ = _asked(pdk, schematic, readings, operating, units, sizes, cells)
     return found
 
 
@@ -198,13 +208,15 @@ def _asked(
     operating: mirror.OperatingPoint | None,
     units: Units | None,
     extraction: bytes | Path | None = None,
+    cells: bytes | Path | None = None,
 ) -> tuple[symmetry_report_pb2.SymmetryReport, Asked]:
-    """The report of `readings`, its passives' sizes `extraction`'s, where
-    it is given, its calibration asked of `operating` and `units`, request
-    by request, and the answers that it took."""
+    """The report of `readings`, its passives' sizes `extraction`'s and its
+    drawn units `cells`', where they are given, its calibration asked of
+    `operating` and `units`, request by request, each run of the program
+    given the same files, and the answers that it took."""
     answers = Asked(units=units is not None)
     while True:
-        found = _run(pdk, schematic, readings, answers, extraction)
+        found = _run(pdk, schematic, readings, answers, extraction, cells)
         if isinstance(found, symmetry_report_pb2.SymmetryReport):
             return found, answers
         if len(found.requests) != 1:

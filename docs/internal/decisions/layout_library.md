@@ -2099,8 +2099,12 @@ none, so a cell that Python builds by hand from the devices' drawings
 (sign-off's fixtures) records no unit, as a cell drawn before the record records
 none. A post-layout reader gives an extracted passive's card its device by the
 unit that holds the card's point, and a card that no unit holds no device by its
-place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
-proposals/done/names_and_terminals.md, "Whose card a passive's is").
+place, by one lookup of the walk's units beside the walk
+(model/placed_passives.rs's `Drawn::holding`), which the block under test's
+annotation (spec/dut/places/places.rs's `place_cards`, compile.proto's
+`Pool.placed`) and the symmetry check (signoff.md, "The symmetry check reads the
+cells that its extraction was extracted from, ...") share;
+proposals/done/names_and_terminals.md, "Whose card a passive's is".
 
 *Rejected:* finding a unit's device at `finish` from the terminal pads that the
 rows name by device, as the turned record finds a capacitor unit's (a resistor's

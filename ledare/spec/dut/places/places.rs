@@ -62,7 +62,9 @@ use fingers::Found;
 pub use geometry::Rect;
 use net_names::Raised;
 use pdk_rust_proto::ledare::Pdk;
-pub use placed_passives::passives as drawn_passives;
+/// The drawn cells' strips and plates, which [`place_cards`] reads.
+pub use placed_passives::Drawn;
+use placed_passives::Holding;
 use quantity_rust_proto::ledare::Quantity;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use tree_fingers::FingerError;
@@ -1339,37 +1341,29 @@ pub fn pools(
 /// Each card of a passive's pool of `pools` given its device by its place
 /// (`Pool.placed`, which [`pools`] gives a passive's pool and not a diode's),
 /// in its pool's order of cards: of the pool's devices, the one whose strip
-/// or top plate of the drawn cells, `units` (`placed_passives::passives`),
+/// or top plate of the drawn cells, `drawn` (`placed_passives::Drawn`),
 /// holds the card's point, `points` (`Extraction.passives`), Magic's lower
 /// left corner of its device, held as a rectangle holds its own lower left
-/// corner; "" of a card with no point, whose point no unit or more than one
-/// holds, or a unit of a device of another pool
+/// corner (`Drawn::holding`); "" of a card with no point, whose point no
+/// unit or more than one holds, or a unit of a device of another pool
 /// (proposals/done/names_and_terminals.md, "Whose card a passive's is"). It
 /// refuses nothing: a reading of a terminal of a pool of several refuses a
 /// card of its pool without a device by its place, naming it, and nothing
 /// else reads it. Monte Carlo's dealing (`units`) and the matching test read
 /// no place.
-pub fn place_cards(
-    pools: &mut [Pool],
-    units: &[placed_passives::Placed],
-    points: &BTreeMap<String, (i64, i64)>,
-) {
+pub fn place_cards(pools: &mut [Pool], drawn: &Drawn, points: &BTreeMap<String, (i64, i64)>) {
     for pool in pools.iter_mut().filter(|pool| !pool.placed.is_empty()) {
-        pool.placed = (pool.cards.iter())
-            .map(|card| {
-                let Some(&(x, y)) = points.get(card) else {
-                    return String::new();
-                };
-                let holding: Vec<&placed_passives::Placed> = (units.iter())
-                    .filter(|unit| {
-                        let r = unit.rect;
-                        r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1
-                    })
-                    .collect();
-                match holding.as_slice() {
-                    [one] if pool.devices.contains(&one.device) => one.device.clone(),
-                    _ => String::new(),
-                }
+        let found = drawn.holding(
+            (pool.cards.iter()).map(|card| points.get(card).copied()),
+            |device| pool.devices.iter().any(|own| own == device),
+        );
+        pool.placed = (found.into_iter())
+            .map(|held| match held {
+                Holding::Held(unit) => drawn.units[unit].placed.device.clone(),
+                Holding::Missing
+                | Holding::Outside
+                | Holding::Several(_)
+                | Holding::Elsewhere(_) => String::new(),
             })
             .collect();
     }

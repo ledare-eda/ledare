@@ -89,6 +89,7 @@ class CrossingsCheckTest(unittest.TestCase):
             directory / "lvs",
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+        library = cell.library(pdk.name)
         extracted = extraction_pb2.Extraction.FromString(
             extraction_check.extract_parasitics(
                 runfile(MAGIC),
@@ -96,12 +97,18 @@ class CrossingsCheckTest(unittest.TestCase):
                 drawing,
                 directory / "pex",
                 block.package,
-                cell.library(pdk.name),
+                library,
             ).read_bytes()
         )
         self.assertEqual(extracted.naming_problem, "")
+        # Of the cells that the extraction was extracted from, as a block's
+        # report action reads them.
         report = symmetry_program.symmetry_report(
-            pdk, extracted, block.package, spec_class=None
+            pdk,
+            extracted,
+            block.package,
+            spec_class=None,
+            cells=library.SerializeToString(),
         )
         self.assertEqual(list(report.mismatches), [], report)
         self.assertGreater(report.compared, 0)

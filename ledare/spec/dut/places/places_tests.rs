@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, Placement, Rect as ProtoRect, Shape, cell,
+    Cell as CellMessage, Geometry, Library, PassiveUnit, Placement, Rect as ProtoRect, Shape, cell,
 };
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{
@@ -2203,34 +2203,90 @@ fn pools_of_a_device_without_cards_and_of_a_block_without_passives() {
     assert!(pooled(&[], &inverter, &[], &[]).is_empty());
 }
 
-#[test]
-fn place_cards_gives_each_card_the_device_whose_unit_holds_its_point() {
-    // Two capacitors of one key, C1 and C2, and a resistor alone, R0; and a
-    // diode pool, which has no places.
+/// The drawn units of a top cell that records `units`, each a device and
+/// its rectangle.
+fn drawn_units(units: &[(&str, i64, i64, i64, i64)]) -> Drawn {
+    let passives = (units.iter())
+        .map(|&(device, x0, y0, x1, y1)| PassiveUnit {
+            device: device.to_string(),
+            rect: MessageField::some(proto_rect(x0, y0, x1, y1)),
+            ..Default::default()
+        })
+        .collect();
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            passives,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Drawn::of(&tree_of("top", vec![top])).unwrap()
+}
+
+/// `pools` placed as `place_cards` placed them before the drawing's lookup
+/// was shared (`Drawn::holding`): each card's point held to every unit.
+fn scanned_places(
+    pools: &[Pool],
+    drawn: &Drawn,
+    points: &BTreeMap<String, (i64, i64)>,
+) -> Vec<Vec<String>> {
+    (pools.iter())
+        .map(|pool| {
+            if pool.placed.is_empty() {
+                return Vec::new();
+            }
+            (pool.cards.iter())
+                .map(|card| {
+                    let Some(&(x, y)) = points.get(card) else {
+                        return String::new();
+                    };
+                    let holding: Vec<&placed_passives::Placed> = (drawn.units.iter())
+                        .map(|unit| &unit.placed)
+                        .filter(|unit| {
+                            let r = unit.rect;
+                            r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1
+                        })
+                        .collect();
+                    match holding.as_slice() {
+                        [one] if pool.devices.contains(&one.device) => one.device.clone(),
+                        _ => String::new(),
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Two capacitors of one key, C1 and C2, and a resistor alone, R0; and a
+/// diode pool, which has no places.
+fn place_pools() -> Vec<Pool> {
     let pool = |devices: &[&str], cards: &[&str], placed: usize| Pool {
         devices: strings(devices),
         cards: strings(cards),
         key: "key".to_string(),
         placed: vec![String::new(); placed],
     };
-    let mut pools = vec![
+    vec![
         pool(&["C1", "C2"], &["X2", "X3", "X4", "X5", "X6", "X7"], 6),
         pool(&["R0"], &["X0"], 1),
         pool(&["D1", "D2"], &["X8", "X9"], 0),
-    ];
-    let unit = |device: &str, x0: i64, y0: i64, x1: i64, y1: i64| placed_passives::Placed {
-        device: device.to_string(),
-        rect: Rect::new(x0, y0, x1, y1),
-    };
-    let units = [
-        unit("C1", 0, 0, 5000, 5000),
-        unit("C2", 6000, 0, 11000, 5000),
-        unit("R0", 20000, 0, 20350, 9000),
-        // A strip over another's, which leaves a point in both no device.
-        unit("R9", 30000, 0, 30350, 9000),
-        unit("R8", 30000, 0, 30350, 9000),
-    ];
-    let points: BTreeMap<String, (i64, i64)> = [
+    ]
+}
+
+/// The units of `place_pools`' devices, and two strips over each other.
+const PLACE_UNITS: [(&str, i64, i64, i64, i64); 5] = [
+    ("C1", 0, 0, 5000, 5000),
+    ("C2", 6000, 0, 11000, 5000),
+    ("R0", 20000, 0, 20350, 9000),
+    // A strip over another's, which leaves a point in both no device.
+    ("R9", 30000, 0, 30350, 9000),
+    ("R8", 30000, 0, 30350, 9000),
+];
+
+/// The points of `place_pools`' cards.
+fn place_points() -> BTreeMap<String, (i64, i64)> {
+    [
         // C2's card at its plate's lower left corner, C1's inside its plate.
         ("X2", (6000, 0)),
         ("X3", (100, 200)),
@@ -2246,8 +2302,16 @@ fn place_cards_gives_each_card_the_device_whose_unit_holds_its_point() {
     ]
     .into_iter()
     .map(|(name, point)| (name.to_string(), point))
-    .collect();
-    place_cards(&mut pools, &units, &points);
+    .collect()
+}
+
+#[test]
+fn place_cards_gives_each_card_the_device_whose_unit_holds_its_point() {
+    let mut pools = place_pools();
+    let drawn = drawn_units(&PLACE_UNITS);
+    let points = place_points();
+    let scanned = scanned_places(&pools, &drawn, &points);
+    place_cards(&mut pools, &drawn, &points);
     assert_eq!(
         pools[0].placed,
         strings(&["C2", "C1", "", "", "", ""]),
@@ -2257,6 +2321,37 @@ fn place_cards_gives_each_card_the_device_whose_unit_holds_its_point() {
     assert_eq!(pools[1].placed, strings(&["R0"]));
     assert!(pools[2].placed.is_empty());
     assert_eq!(pools[0].to_proto().placed, pools[0].placed);
+    let placed: Vec<Vec<String>> = pools.iter().map(|pool| pool.placed.clone()).collect();
+    assert_eq!(placed, scanned);
+}
+
+#[test]
+fn place_cards_places_as_a_scan_of_every_unit_in_any_order() {
+    // The units, the pools and each pool's cards in other orders, and a
+    // card given twice: each card placed as a scan of every unit places it.
+    let mut units = PLACE_UNITS.to_vec();
+    let points = place_points();
+    for turn in 0..units.len() {
+        units.rotate_left(1);
+        let drawn = drawn_units(&units);
+        let mut pools = place_pools();
+        let count = pools.len();
+        pools.rotate_left(turn % count);
+        for pool in &mut pools {
+            let count = pool.cards.len();
+            pool.cards.rotate_left(turn % count);
+        }
+        pools[0].cards.push("X3".to_string());
+        if !pools[0].placed.is_empty() {
+            pools[0].placed.push(String::new());
+        }
+        let scanned = scanned_places(&pools, &drawn, &points);
+        place_cards(&mut pools, &drawn, &points);
+        let placed: Vec<Vec<String>> = pools.iter().map(|pool| pool.placed.clone()).collect();
+        assert_eq!(placed, scanned, "turn {turn}");
+        let diodes = pools.iter().find(|pool| pool.devices[0] == "D1").unwrap();
+        assert!(diodes.placed.is_empty());
+    }
 }
 
 #[test]

@@ -55,6 +55,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/circuit:extraction_testing",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
@@ -127,6 +128,8 @@ rust_library(
         "//ledare/circuit:match_properties_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/circuit:references_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:placed_passives_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:format_um_rust",
         "//ledare/signoff:items_rust",
@@ -237,6 +240,7 @@ rust_test(
     deps = [
         "//ledare/circuit:extraction_testing_rust",
         "//ledare/circuit:magic_netlist_rust",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/toolbox/spice:card_format_rust_proto",
         "@rules_rust//rust/runfiles",
@@ -319,6 +323,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":symmetry_rust",
     edition = RUST_EDITION,
+    deps = ["//ledare/layout:cell_rust_proto"],
 )
 
 # What the symmetry check reads of the block's spec, its extracted netlist
@@ -493,6 +498,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:extraction_testing",
         "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/signoff:fresh_processes",

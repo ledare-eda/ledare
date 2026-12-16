@@ -8812,7 +8812,7 @@ def _symmetry_readings_impl(ctx):
 # code) given what the pool's planning is given (`symmetry_inputs`): the
 # netlist extracted from the layout, from its extraction's
 # LedareExtractionInfo, which must be of the layout, and the layout's
-# circuit and process, from its LedareLayoutInfo; the block's parameters,
+# circuit, process and cells, from its LedareLayoutInfo; the block's parameters,
 # its spec of data's hooks and its requirements on the process, from its
 # LedareBlockInfo; the PDK's descriptor, its estimates of a mismatch and the
 # coefficients of its estimates of each finger's stress; and the
@@ -8848,7 +8848,10 @@ def _symmetry_report_impl(ctx):
     # `Device.size`), which the extraction measured in its own unit of
     # length, so that the report reads no setting of the simulator's
     # (decisions/netlists_and_simulation.md, "Code that reads an extracted
-    # netlist reads its typed result, ...").
+    # netlist reads its typed result, ..."); and the layout's cells, that
+    # extraction's, whose strips and plates hold its passives' points
+    # (decisions/signoff.md, "The symmetry check reads the cells that its
+    # extraction was extracted from, ...").
     extraction = extraction_result(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
     single_cpu_action(
         ctx,
@@ -8859,10 +8862,11 @@ def _symmetry_report_impl(ctx):
             "--pdk=" + layout.pdk,
             "--descriptor=" + descriptor.path,
             "--extraction=" + extraction.path,
+            "--cells=" + layout.cells.path,
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.circuit, descriptor, extraction, readings],
+        inputs = [layout.circuit, descriptor, extraction, layout.cells, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -8873,10 +8877,11 @@ def _symmetry_report_impl(ctx):
 # it whether or not the layout passes (`report` of
 # ledare/signoff/symmetry/symmetry_report.rs, one program for every block
 # and PDK, which carries none of the block's code): of the layout's circuit
-# and process, from its LedareLayoutInfo, the PDK's descriptor from its
-# PdkInfo, the extraction's typed result, whose passives' sizes it reads,
-# and its readings (`_symmetry_readings`), whose cards it reads in place of
-# the extracted netlist; not what the block lists, which its test reads.
+# and process, and its cells, from its LedareLayoutInfo, the PDK's
+# descriptor from its PdkInfo, the extraction's typed result, whose
+# passives' sizes and points it reads, and its readings
+# (`_symmetry_readings`), whose cards it reads in place of the extracted
+# netlist; not what the block lists, which its test reads.
 _symmetry_report = rule(
     implementation = _symmetry_report_impl,
     attrs = {
