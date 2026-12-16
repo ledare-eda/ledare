@@ -1630,9 +1630,9 @@ pub fn room_of(
 
 /// The 1-option cut choices of vias whose `two_cuts` statement pins two cuts
 /// along one axis (`stated_two_cut_choices`), computed statically without a
-/// solve (`assembly::site_decide::fallback_targets`) so plain-graph room
-/// builds honor explicitly stated two-cut pads while adding zero MILP
-/// branching.
+/// solve (`assembly::site_decide::fallback_targets`) and built through
+/// `choices_for` so plain-graph room builds share the exact mirror/coupled
+/// grouping of the real lowering while adding zero MILP branching.
 fn stated_two_cut_choices(
     request: &Request,
     graph: &Graph,
@@ -1648,36 +1648,22 @@ fn stated_two_cut_choices(
     for n in &graph.nodes {
         nodes.insert(proofs::name(n).to_string(), n.clone());
     }
-    let all_names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
-    let free = via_choices::coupled_groups(
+    let built = choices_for(
+        request,
         graph,
-        &nodes,
-        &via_choices::mirror_groups(graph, &all_names),
-    );
-    let mut kept: Ordered<String, BTreeSet<String>> = Ordered::new();
-    for (v, cuts) in targets.iter() {
-        if !stated.contains(v) {
-            kept.insert(v.clone(), cuts.clone());
-        }
-    }
-    let kept_names: Vec<String> = kept.iter().map(|(v, _)| v.clone()).collect();
-    let groups = via_choices::coupled_groups(
-        graph,
-        &nodes,
-        &via_choices::mirror_groups(graph, &kept_names),
-    );
-    let mut choices =
-        via_choices::choices_of_cuts(request, graph, &nodes, &kept, &groups, pins, tech)
-            .map_err(|e| failed(chose(e), Pass::Room))?;
-    choices.retain(|c| c.options.len() == 1);
-    for c in &mut choices {
-        let via = &c.members[0].0;
-        c.free = free
-            .get(via.as_str())
-            .unwrap_or_else(|| panic!("via {via} has no free cut group"))
-            .clone();
-    }
-    Ok(choices)
+        nodes,
+        targets,
+        stated,
+        pins,
+        tech,
+        Found::of(Pass::Room),
+    )
+    .map_err(|e| failed(e, Pass::Room))?;
+    Ok(built
+        .choices
+        .into_iter()
+        .filter(|c| !built.stated.contains(&c.members[0].0) && c.options.len() == 1)
+        .collect())
 }
 
 /// What `room_made` builds: the base single-cut room constraints (`base`),
@@ -2069,54 +2055,7 @@ fn choices_of<'e>(
         via_choices::room_targets(tech, graph, &nodes, pins, &first, request).map_err(chose)?;
     let names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
     let stated = via_choices::stated_vias(request, graph, &first, &nodes, &names).map_err(chose)?;
-    let free =
-        via_choices::coupled_groups(graph, &nodes, &via_choices::mirror_groups(graph, &names));
-    let ones: Vec<CutChoice> = stated
-        .iter()
-        .filter_map(|v| {
-            targets
-                .get(v.as_str())
-                .map(|cuts| via_choices::one_cut(v, cuts))
-        })
-        .collect();
-    let mut kept: Ordered<String, BTreeSet<String>> = Ordered::new();
-    for (v, cuts) in targets.iter() {
-        if !stated.contains(v) {
-            kept.insert(v.clone(), cuts.clone());
-        }
-    }
-    let kept_names: Vec<String> = kept.iter().map(|(v, _)| v.clone()).collect();
-    let groups = via_choices::coupled_groups(
-        graph,
-        &nodes,
-        &via_choices::mirror_groups(graph, &kept_names),
-    );
-    let mut choices =
-        via_choices::choices_of_cuts(request, graph, &nodes, &kept, &groups, pins, tech)
-            .map_err(chose)?;
-    choices.extend(ones);
-    // `free` was built for every target via before stated vias were split
-    // off; each choice here contains only those same target vias.
-    for c in &mut choices {
-        let via = &c.members[0].0;
-        c.free = free
-            .get(via.as_str())
-            .unwrap_or_else(|| panic!("via {via} has no free cut group"))
-            .clone();
-        // A via whose one cut the block states is a choice of its own,
-        // which holds its group's axis, against which the objective's
-        // levels at a drawing count its room.
-        if stated.contains(via) {
-            c.axis = via_choices::free_axis(graph, &nodes, &free, via);
-        }
-    }
-    Ok(Choices {
-        nodes,
-        targets: kept,
-        stated,
-        choices,
-        found,
-    })
+    choices_for(request, graph, nodes, targets, stated, pins, tech, found)
 }
 
 /// The decide pass: `assembly::lower` with each choice's every way

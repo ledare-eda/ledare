@@ -893,6 +893,296 @@ fn located_cites_pinned_row_and_frame_gap_statements_and_quotes_them() {
 }
 
 #[test]
+fn multi_call_gap_line_disambiguates_or_falls_back_to_file_line() {
+    use placement_rust_proto::ledare::rows::{
+        DeclaredFrame, Transistors, declared_row, stated_gap,
+    };
+
+    let row_decl = |name: &str| DeclaredRow {
+        row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+            name: name.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let text = concat!(
+        "layout(\n",
+        "    statements = [\n",
+        "        exact_gap(a, b, 100), exact_gap(b, c, 200),\n",
+        "        abut(\"left\"), exact_gap(c, d, 300),\n",
+        "        exact_gap(d, e, 400), exact_gap(d, e, 450),\n",
+        "    ],\n",
+        ")\n",
+    );
+    let declared = Declarations {
+        frames: vec![DeclaredFrame {
+            name: String::new(),
+            rows: vec![
+                row_decl("a"),
+                row_decl("b"),
+                row_decl("c"),
+                row_decl("d"),
+                row_decl("e"),
+            ],
+            gaps: vec![
+                StatedGap {
+                    gap: Some(stated_gap::Gap::Nm(100)),
+                    source: "layout.stk:3".into(),
+                    ..Default::default()
+                },
+                StatedGap {
+                    gap: Some(stated_gap::Gap::Nm(200)),
+                    source: "layout.stk:3".into(),
+                    ..Default::default()
+                },
+                StatedGap {
+                    gap: Some(stated_gap::Gap::Nm(300)),
+                    source: "layout.stk:4".into(),
+                    ..Default::default()
+                },
+                StatedGap {
+                    gap: Some(stated_gap::Gap::Nm(400)),
+                    source: "layout.stk:5".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fail_for = |upper: &str, lower: &str, nm: i64| {
+        let mut row = Row::new(
+            &[
+                (format!("$row.{lower}").as_str(), 1),
+                (format!("$row.{upper}").as_str(), -1),
+            ],
+            -nm / 5,
+            None,
+            &format!("{upper} above {lower} as placed ({nm} nm), pinned"),
+        );
+        row.source = conflicts::row_gap_source("", upper, lower);
+        Failure::Constraint(ConstraintFailure {
+            held: None,
+            conflict: Some(Conflict {
+                rows: vec![row],
+                grid: 5,
+                factors: None,
+                of: 1,
+                stopped: String::new(),
+                off_grid: false,
+                chooses: false,
+                parts: Vec::new(),
+                sites: None,
+            }),
+            reason: String::new(),
+            lead: Lead::Conflict,
+            notes: Vec::new(),
+            orders: Vec::new(),
+            crossings: None,
+        })
+    };
+
+    // Second exact_gap on line 3 cites exact_gap(b, c, 200) at column 31, never exact_gap(a, b, 100).
+    let bc = located_with(
+        &fail_for("b", "c", 200),
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(
+        bc.contains("pinned by exact_gap(b, c, 200) (layout.stk:3:31):"),
+        "{bc}"
+    );
+    assert!(
+        bc.contains("layout.stk:3:31: exact_gap(b, c, 200): the pinned gap between `b` and `c`"),
+        "{bc}"
+    );
+    assert!(!bc.contains("exact_gap(a, b, 100):"), "{bc}");
+
+    // Preceding abut("left") on line 4 does not hide exact_gap(c, d, 300).
+    let cd = located_with(
+        &fail_for("c", "d", 300),
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(
+        cd.contains("pinned by exact_gap(c, d, 300) (layout.stk:4:23):"),
+        "{cd}"
+    );
+
+    // Ambiguous duplicate exact_gap(d, e, ...) on line 5 falls back to `at layout.stk:5`.
+    let de = located_with(
+        &fail_for("d", "e", 400),
+        &Expanded::default(),
+        text.as_bytes(),
+        "layout.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(de.contains("pinned at layout.stk:5:"), "{de}");
+    assert!(!de.contains("Where the diagram writes them:"), "{de}");
+
+    // `room_words` also disambiguates line 3 to exact_gap(b, c, 200) at col 31.
+    let room = Room {
+        gaps: Some(vec![
+            results::RowGap {
+                upper: "a".into(),
+                lower: "b".into(),
+                placed: 100,
+                least: 100,
+                free: false,
+                frame: String::new(),
+            },
+            results::RowGap {
+                upper: "b".into(),
+                lower: "c".into(),
+                placed: 200,
+                least: 500,
+                free: false,
+                frame: String::new(),
+            },
+        ]),
+        of: String::new(),
+        conflict: None,
+        frames: Vec::new(),
+        framed: false,
+        undetermined: None,
+    };
+    let words = room_words(
+        &room,
+        &declared,
+        &Source::new(text.as_bytes()),
+        "layout.stk",
+        "diagram",
+    )
+    .expect("room_words")
+    .expect("pinned widening");
+    assert!(
+        words.contains("layout.stk:3:31: exact_gap(b, c, 200): 500 nm at the least (placed 200)"),
+        "{words}"
+    );
+}
+
+#[test]
+fn stopped_conflict_retains_sourced_pinned_gap_provenance() {
+    use placement_rust_proto::ledare::rows::{
+        DeclaredFrame, Transistors, declared_row, stated_gap,
+    };
+
+    let (expanded, mut text) = two_frames();
+    text.push_str("        exact_gap(r1, r2, 500),\n");
+    let gap_line = text.lines().count();
+    let declared = Declarations {
+        frames: vec![DeclaredFrame {
+            name: "a".into(),
+            rows: vec![
+                DeclaredRow {
+                    row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                        name: "r1".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                DeclaredRow {
+                    row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                        name: "r2".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            gaps: vec![StatedGap {
+                gap: Some(stated_gap::Gap::Nm(500)),
+                source: format!("b.stk:{gap_line}"),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let Failure::Constraint(mut error) = stopped(KeptParts {
+        kept: vec!["the track `t`".into()],
+        needed: false,
+    }) else {
+        unreachable!()
+    };
+    let mut gap_row = Row::new(
+        &[("$row.r2", 1), ("$row.r1", -1)],
+        -100,
+        None,
+        "r1 above r2 as placed (500 nm), pinned",
+    );
+    gap_row.source = conflicts::row_gap_source("a", "r1", "r2");
+    error
+        .conflict
+        .as_mut()
+        .expect("conflict")
+        .rows
+        .push(gap_row);
+
+    let said = located_with(
+        &Failure::Constraint(error.clone()),
+        &expanded,
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+        Some(&declared),
+        None,
+    )
+    .expect("located");
+    assert!(
+        said.contains(&format!(
+            "Among them, 1 pinned gap statement (it may not be needed): \
+             exact_gap(r1, r2, 500) (b.stk:{gap_line}:9)."
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "b.stk:{gap_line}:9: exact_gap(r1, r2, 500): the pinned gap between `r1` and `r2` \
+             of frame `a`"
+        )),
+        "{said}"
+    );
+
+    // Cross-file gap with no placed drawing items still reports the gap in the tally
+    // without an empty `Where the diagram writes them:` section.
+    let mut no_places = expanded.clone();
+    no_places.provenance.clear();
+    let mut cross = declared.clone();
+    cross.frames[0].gaps[0].source = "other.stk:9".into();
+    let said = located_with(
+        &Failure::Constraint(error),
+        &no_places,
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+        Some(&cross),
+        None,
+    )
+    .expect("located");
+    assert!(
+        said.contains(
+            "Among them, 1 pinned gap statement (it may not be needed): \
+             the pinned gap between `r1` and `r2` of frame `a` at other.stk:9."
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("Where the diagram writes them:"), "{said}");
+}
+
+#[test]
 fn room_describe_distinguishes_infeasible_from_already_holding() {
     let holding = Room {
         gaps: Some(vec![results::RowGap {

@@ -762,6 +762,8 @@ fn kept_words(
     writer: &str,
     frame: &dyn Fn(&Frame) -> String,
     item: &dyn Fn(&Item) -> String,
+    gap_total: usize,
+    shown_gaps: &[String],
 ) -> Vec<String> {
     let rows = |n: usize| counted(n as i64, "row", "rows");
     // Each needed with the others of `n`, as a narrowing's level found it.
@@ -825,6 +827,27 @@ fn kept_words(
         lines.push(format!(
             "And {} of no item of the {writer}'s, as the rows' and the frames' offsets.",
             rows(tally.unparted)
+        ));
+    }
+    if gap_total > 0 && !shown_gaps.is_empty() {
+        let cap = if gap_total > shown_gaps.len() {
+            format!(", {} of them", shown_gaps.len())
+        } else {
+            String::new()
+        };
+        let maybe = if gap_total == 1 {
+            "it may not be needed"
+        } else {
+            "not all of them may be needed"
+        };
+        lines.push(format!(
+            "Among them, {} ({maybe}{cap}): {}.",
+            counted(
+                gap_total as i64,
+                "pinned gap statement",
+                "pinned gap statements"
+            ),
+            shown_gaps.join(", "),
         ));
     }
     lines
@@ -2203,6 +2226,7 @@ fn row_name(row: &DeclaredRow) -> &str {
 /// reading source text until a failure actually names it.
 struct GapDecl<'d> {
     gap: &'d StatedGap,
+    pair: (&'d str, &'d str),
     what: String,
 }
 
@@ -2227,7 +2251,14 @@ fn gap_declarations(declared: &Declarations) -> HashMap<String, GapDecl<'_>> {
                         frame.name
                     )
                 };
-                out.insert(key, GapDecl { gap, what });
+                out.insert(
+                    key,
+                    GapDecl {
+                        gap,
+                        pair: (names[k], names[k + 1]),
+                        what,
+                    },
+                );
             }
         }
     }
@@ -2240,9 +2271,48 @@ fn gap_declarations(declared: &Declarations) -> HashMap<String, GapDecl<'_>> {
                 frames[k],
                 frames[k + 1]
             );
-            out.insert(key, GapDecl { gap, what });
+            out.insert(
+                key,
+                GapDecl {
+                    gap,
+                    pair: (frames[k], frames[k + 1]),
+                    what,
+                },
+            );
         }
     }
+    out
+}
+
+/// Distinct pinned-gap provenance keys referenced by `conflict` (its rows and
+/// any site-alternative sub-conflicts) that exist in `gap_decls`, in order of
+/// first appearance.
+fn conflict_gap_keys(conflict: &Conflict, gap_decls: &HashMap<String, GapDecl<'_>>) -> Vec<String> {
+    fn visit(
+        conflict: &Conflict,
+        gap_decls: &HashMap<String, GapDecl<'_>>,
+        seen: &mut HashSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        for row in &conflict.rows {
+            if let Some(key) = conflicts::row_gap_key(row)
+                && gap_decls.contains_key(key)
+                && seen.insert(key.to_string())
+            {
+                out.push(key.to_string());
+            }
+        }
+        if let Some(sites) = &conflict.sites {
+            for alt in &sites.alternatives {
+                if let Some(sub) = &alt.conflict {
+                    visit(sub, gap_decls, seen, out);
+                }
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    visit(conflict, gap_decls, &mut seen, &mut out);
     out
 }
 
@@ -2291,13 +2361,63 @@ fn ascii_space(byte: &u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0b' | b'\x0c')
 }
 
-/// The place of the statement that starts on the line that `source` names,
-/// `file:line`, of the text that `source` holds, the file `name`: from its
-/// first character to the parenthesis that closes its call, strings and
-/// their brackets skipped; to its line's end, a separating comma left out,
-/// where no call closes; None where `source` names another file or no line
-/// of it (`_statement`).
-fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Option<Place> {
+/// Whether `byte` can appear inside a Python/Stick identifier.
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// Whether `haystack` contains `needle` as an identifier-bounded token (not
+/// embedded inside a longer identifier such as `ab` matching `a`).
+fn contains_token(haystack: &[u8], needle: &str) -> bool {
+    let token = needle.as_bytes();
+    if token.is_empty() || token.len() > haystack.len() {
+        return false;
+    }
+    for start in 0..=haystack.len() - token.len() {
+        if &haystack[start..start + token.len()] != token {
+            continue;
+        }
+        let before_ok = start == 0 || !is_ident_byte(haystack[start - 1]);
+        let after = start + token.len();
+        let after_ok = after == haystack.len() || !is_ident_byte(haystack[after]);
+        if before_ok && after_ok {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `call` starts with `exact_gap(` or `least_gap(` (allowing optional
+/// ASCII whitespace before `(`).
+fn is_gap_call(call: &[u8]) -> bool {
+    for prefix in [b"exact_gap".as_slice(), b"least_gap".as_slice()] {
+        if let Some(rest) = call.strip_prefix(prefix) {
+            let after = rest
+                .iter()
+                .position(|b| !ascii_space(b))
+                .map_or(&[][..], |i| &rest[i..]);
+            if after.starts_with(b"(") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The place of the statement that starts on the line that `gap_source` names,
+/// `file:line`, of the text that `source` holds, the file `name`: when the
+/// line holds a single call, from its first character to the parenthesis that
+/// closes its call, strings and their brackets skipped (or to the line's end,
+/// a separating comma left out, where no call closes); when multiple
+/// comma/semicolon-separated items share the line, only the unique call
+/// matching `pair` (the two row or frame names), or `None` when ambiguous so
+/// callers fall back to `gap_source` rather than blaming the wrong call.
+fn statement_for(
+    gap_source: &str,
+    name: &str,
+    source: &Source<'_>,
+    pair: Option<(&str, &str)>,
+) -> Option<Place> {
     let line = source_line(gap_source, name)?;
     let lines = source.newlines.len() as u64 + 1;
     if !(1..=lines).contains(&line) {
@@ -2314,21 +2434,102 @@ fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Option<Place>
     let kept = text.len() - text.iter().rev().take_while(|b| ascii_space(b)).count();
     let body = &text[..kept];
     let first = start + body.iter().take_while(|b| ascii_space(b)).count();
-    let place = |end: usize| Place {
-        start: first,
-        end,
+    let make_place = |s: usize, e: usize| Place {
+        start: s,
+        end: e,
         what: String::new(),
         callers: Vec::new(),
     };
-    if let Some(closed) = call_end(source, first, end) {
-        return Some(place(closed));
+    // Scan top-level comma/semicolon-separated items starting on this line.
+    let mut items: Vec<(usize, usize, bool)> = Vec::new();
+    let mut pos = first;
+    while pos < end {
+        while pos < end && ascii_space(&source.text[pos]) {
+            pos += 1;
+        }
+        if pos >= end || source.text[pos] == b'#' {
+            break;
+        }
+        let Some(rel_open) = source.text[pos..end].iter().position(|&b| b == b'(') else {
+            if !items.is_empty() {
+                items.push((pos, end, false));
+            }
+            break;
+        };
+        let opened = pos + rel_open;
+        if let Some(sep) = source.text[pos..opened]
+            .iter()
+            .position(|&b| matches!(b, b',' | b';'))
+        {
+            items.push((pos, pos + sep, false));
+            pos += sep + 1;
+            continue;
+        }
+        let Some(item_end) = call_end(source, pos, end) else {
+            if !items.is_empty() {
+                items.push((pos, end, false));
+            }
+            break;
+        };
+        items.push((pos, item_end, true));
+        if item_end >= end {
+            break;
+        }
+        pos = item_end;
+        while pos < end && ascii_space(&source.text[pos]) {
+            pos += 1;
+        }
+        if pos < end && matches!(source.text[pos], b',' | b';') {
+            pos += 1;
+            continue;
+        }
+        break;
     }
-    let to = if body.ends_with(b",") {
-        body.len() - 1
-    } else {
-        body.len()
-    };
-    Some(place(start + to))
+    match items.as_slice() {
+        [] => {
+            let to = if body.ends_with(b",") {
+                body.len() - 1
+            } else {
+                body.len()
+            };
+            Some(make_place(first, start + to))
+        }
+        [(s, e, true)] => Some(make_place(*s, *e)),
+        _ => {
+            let (a, b) = pair?;
+            if a.is_empty() || b.is_empty() {
+                return None;
+            }
+            let mut matched: Vec<(usize, usize)> = items
+                .iter()
+                .filter(|&&(s, e, is_call)| {
+                    is_call
+                        && contains_token(&source.text[s..e], a)
+                        && contains_token(&source.text[s..e], b)
+                })
+                .map(|&(s, e, _)| (s, e))
+                .collect();
+            if matched.len() > 1 {
+                let gap_only: Vec<(usize, usize)> = matched
+                    .iter()
+                    .copied()
+                    .filter(|&(s, e)| is_gap_call(&source.text[s..e]))
+                    .collect();
+                if !gap_only.is_empty() {
+                    matched = gap_only;
+                }
+            }
+            match matched.as_slice() {
+                [(s, e)] => Some(make_place(*s, *e)),
+                _ => None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Option<Place> {
+    statement_for(gap_source, name, source, None)
 }
 
 /// The offset just past the parenthesis that closes the call that starts
@@ -2444,7 +2645,7 @@ fn room_words(
         return Ok(None);
     };
     let (rows, between) = stated_gaps(declared);
-    let mut pinned: Vec<(&StatedGap, i64, i64)> = Vec::new();
+    let mut pinned: Vec<(&StatedGap, (&str, &str), i64, i64)> = Vec::new();
     let mut others: Vec<String> = Vec::new();
     let other = |named: String, least: i64, placed: i64, free: bool, gap: Option<&StatedGap>| {
         let said = format!(
@@ -2463,7 +2664,9 @@ fn room_words(
             .get(&(g.frame.as_str(), g.upper.as_str(), g.lower.as_str()))
             .copied();
         match gap {
-            Some(gap) if !g.free => pinned.push((gap, g.least, g.placed)),
+            Some(gap) if !g.free => {
+                pinned.push((gap, (g.upper.as_str(), g.lower.as_str()), g.least, g.placed))
+            }
             _ => others.push(other(
                 format!("{} to {}", g.upper, g.lower),
                 g.least,
@@ -2476,7 +2679,9 @@ fn room_words(
     for g in &wider_frames {
         let gap = between.get(&(g.left.as_str(), g.right.as_str())).copied();
         match gap {
-            Some(gap) if !g.free => pinned.push((gap, g.least, g.placed)),
+            Some(gap) if !g.free => {
+                pinned.push((gap, (g.left.as_str(), g.right.as_str()), g.least, g.placed))
+            }
             _ => others.push(other(
                 format!("frames {} to {}", g.left, g.right),
                 g.least,
@@ -2503,9 +2708,9 @@ fn room_words(
         "{head} would let them all hold, at the least these, which the {writer} pins nearer: \
          raise each, or remove it to let the lowering derive the gap:"
     )];
-    for (gap, least, placed) in pinned {
+    for (gap, pair, least, placed) in pinned {
         let words = format!("{least} nm at the least (placed {placed})");
-        let Some(place) = statement(&gap.source, name, source) else {
+        let Some(place) = statement_for(&gap.source, name, source, Some(pair)) else {
             lines.push(format!("{}: {words}", gap.source));
             continue;
         };
@@ -2620,6 +2825,14 @@ pub fn located_with(
             .and_then(|c| Tally::of(c, &drawing)),
         _ => None,
     };
+    let stopped_gaps: Vec<String> = match (failure, &tally) {
+        (Failure::Constraint(error), Some(_)) => error
+            .conflict
+            .as_ref()
+            .map(|c| conflict_gap_keys(c, &gap_decls))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     let names = match &tally {
         Some(tally) => {
             let mut names: Vec<String> = Vec::new();
@@ -2631,6 +2844,15 @@ pub fn located_with(
                     && !names.contains(first)
                 {
                     names.push(first.clone());
+                }
+            }
+            // Include distinct sourced pinned-gap keys present in the stopped
+            // conflict (capped at MOST_ITEMS) so summarized conflicts keep
+            // pinned-gap provenance in both the tally and "Where the diagram
+            // writes them:".
+            for key in stopped_gaps.iter().take(MOST_ITEMS) {
+                if !names.contains(key) {
+                    names.push(key.clone());
                 }
             }
             names
@@ -2663,7 +2885,7 @@ pub fn located_with(
         // name it.
         if let (Failure::Constraint(error), Some(tally)) = (failure, &tally) {
             let unplaced = |item: &Item| item_words(item, &|_, _| None);
-            let kept = kept_words(tally, &drawing, writer, &frame_words, &unplaced);
+            let kept = kept_words(tally, &drawing, writer, &frame_words, &unplaced, 0, &[]);
             let said = constraint(error, None, &error.notes, Some(&kept), None);
             return match asked {
                 None => Ok(said),
@@ -2706,9 +2928,10 @@ pub fn located_with(
     };
     let mut written = String::new();
     let mut gap_cited: HashMap<String, String> = HashMap::new();
+    let mut stopped_gap_words: Vec<String> = Vec::new();
     for named in &names {
         if let Some(decl) = gap_decls.get(named) {
-            if let Some(place) = statement(&decl.gap.source, name, &source) {
+            if let Some(place) = statement_for(&decl.gap.source, name, &source, Some(decl.pair)) {
                 let quoted = draw_choices::one_line(decoded(&source.text[place.start..place.end])?);
                 let loc = at(name, &source, &place)?;
                 written.push_str(&shown(
@@ -2718,8 +2941,14 @@ pub fn located_with(
                     &format!("{quoted}: {}", decl.what),
                 )?);
                 gap_cited.insert(named.clone(), format!("by {quoted} ({loc})"));
+                if tally.is_some() {
+                    stopped_gap_words.push(format!("{quoted} ({loc})"));
+                }
             } else {
                 gap_cited.insert(named.clone(), format!("at {}", decl.gap.source));
+                if tally.is_some() {
+                    stopped_gap_words.push(format!("{} at {}", decl.what, decl.gap.source));
+                }
             }
         } else {
             let place = &found[named];
@@ -2729,6 +2958,21 @@ pub fn located_with(
                 place,
                 &format!("{named}: {}", place.what),
             )?);
+        }
+    }
+    // For any remaining site-conflict gaps beyond MOST_ITEMS on a stopped
+    // conflict, still populate `gap_cited` so `site_lines` cites them.
+    for key in stopped_gaps.iter().skip(MOST_ITEMS) {
+        if let Some(decl) = gap_decls.get(key)
+            && !gap_cited.contains_key(key)
+        {
+            if let Some(place) = statement_for(&decl.gap.source, name, &source, Some(decl.pair)) {
+                let quoted = draw_choices::one_line(decoded(&source.text[place.start..place.end])?);
+                let loc = at(name, &source, &place)?;
+                gap_cited.insert(key.clone(), format!("by {quoted} ({loc})"));
+            } else {
+                gap_cited.insert(key.clone(), format!("at {}", decl.gap.source));
+            }
         }
     }
     let cite_gap = |key: &str| gap_cited.get(key).cloned();
@@ -2759,9 +3003,17 @@ pub fn located_with(
                 }
             };
             let item = |item: &Item| item_words(item, &entry_at);
-            let kept = tally
-                .as_ref()
-                .map(|tally| kept_words(tally, &drawing, writer, &frame_words, &item));
+            let kept = tally.as_ref().map(|tally| {
+                kept_words(
+                    tally,
+                    &drawing,
+                    writer,
+                    &frame_words,
+                    &item,
+                    stopped_gaps.len(),
+                    &stopped_gap_words,
+                )
+            });
             // Located, its notes kept before the places.
             let mut parts = vec![constraint(
                 error,
