@@ -20,10 +20,30 @@ and Apple Silicon running macOS 15 or newer.
 > breaking API changes. It is not recommended for tape-out without independent
 > verification and sign-off.
 
+## Design workflow
+
+You define the circuit, its layout, and the tests it must pass in text files
+under version control. A single build command generates the physical layout and
+checks the circuit against your requirements before and after layout. You can
+review changes as diffs and inspect the circuit, layout, and simulation results
+in interactive HTML viewers.
+
+You can ask a coding agent to explore alternative designs or investigate
+problems. For example:
+
+- “Would a folded-cascode amplifier meet these requirements at lower power?
+  Implement one and compare it with the existing design.”
+- “This amplifier meets its settling-time requirement before layout but fails
+  after layout. Find out why and propose a fix.”
+
+The agent can work across schematics, layouts and simulations, while you review
+the design decisions and their consequences.
+
 ## Getting started
 
-To start using Ledare in your own project, follow the quick-start guide in
-[project_template/README.md](project_template/README.md).
+The [quick-start guide](project_template/README.md) shows how to set up a
+project and use a single prompt to ask Claude Code to design, lay out, and
+verify an amplifier.
 
 ## Architecture: the Block
 
