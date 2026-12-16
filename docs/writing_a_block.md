@@ -1670,19 +1670,21 @@ the symmetry test fails and names the canonical comparison to copy in its place.
 The test passes when what the block lists for it, each item with why
 (`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
 report leaves short: each parasitic and each group's rule that falls short or
-that it leaves unchecked, and each group that it doesn't compare, listed alone.
-It fails on anything short that isn't listed, and on a listed item that the
-report meets, compares, or doesn't have. The sign-off table rates the Symmetry
-line of a test that passes by what the block accepts: Not OK where it accepts a
-shortfall that the test measured, a parasitic or a rule with comparisons; else
-Unsupported where it accepts something that the test didn't measure, a group
-alone or a rule left unchecked; else OK. The drops are a check of their own, as
-they alone read a DC state: a block whose spec declares none, and whose groups
-ask for them, names them in an `unchecked` entry once (`check: "drops"`), which
-the test requires there and refuses where the spec declares a DC state or no
-group asks for the drops, and it reports them unchecked. Without symmetric or
-mirrored pairs or matched groups, the test compares nothing, and passes where
-the block lists nothing for it.
+that it leaves unchecked, and each group that the report says it doesn't
+compare, with why, listed alone; a group whose intents ask for no electrical
+comparison is none of these. It fails on anything short that isn't listed, and
+on a listed item that the report meets, compares, or doesn't have, or that is a
+group whose intents ask for no electrical comparison. The sign-off table rates
+the Symmetry line of a test that passes by what the block accepts: Not OK where
+it accepts a shortfall that the test measured, a parasitic or a rule with
+comparisons; else Unsupported where it accepts something that the test didn't
+measure, a group alone or a rule left unchecked; else OK. The drops are a check
+of their own, as they alone read a DC state: a block whose spec declares none,
+and whose groups ask for them, names them in an `unchecked` entry once
+(`check: "drops"`), which the test requires there and refuses where the spec
+declares a DC state or no group asks for the drops, and it reports them
+unchecked. Without symmetric or mirrored pairs or matched groups, the test
+compares nothing, and passes where the block lists nothing for it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -2310,14 +2312,14 @@ reads the geometric rules under `matching`, and the symmetry test the coupling,
 `M1+M2`, under `symmetry`, and the drops, by group, `M1+M2`, under `drops`, of
 the block's own groups; every entry needs a reason. The exceptions file's
 validation refuses a rule that names no intent, and names the word for a
-report's former name for one (`dummies` for `end_dummies`). Each test then
-passes when the items that the block lists for it are exactly those that it
-finds short and, of the symmetry test, the groups that it doesn't compare. It
-names any other such item, and any listed one that it doesn't find so, by its
-item as the exceptions file takes it, so copy it from the failure. They aren't
-tagged manual: the group's other rules, and the other groups, stay checked, so
-that a change that draws the pair otherwise is still caught. A reason says why
-this group falls short of this rule, as the StrongARM's and the double tail's
+report's former name for one (`dummies` for `end_dummies`). The matching test
+then passes when the items that the block lists for it are exactly those that it
+finds short, and the symmetry test as [BUILD](#build) states. Each names any
+other such item, and any listed one that it doesn't find so, by its item as the
+exceptions file takes it, so copy it from the failure. They aren't tagged
+manual: the group's other rules, and the other groups, stay checked, so that a
+change that draws the pair otherwise is still caught. A reason says why this
+group falls short of this rule, as the StrongARM's and the double tail's
 exceptions files do: a missing dummy at a row's end, which the block can put
 there with `row(..., dummies=1)` (see "Dummies" in
 [layout.md](layout.md#dummies)), or one at the axis, where the two sides' nets
@@ -3143,18 +3145,17 @@ of the block's spec can hold and the spec states none (`holds`; see
 block has: a matched group of instances, which the matching test has no rules
 for yet, or one that the symmetry test doesn't compare, of instances or of
 members in parallel, which the block's exceptions file then lists alone, as
-[layout_coverage.md](layout_coverage.md) lists, and which the Symmetry line says
-with what the block accepts (see [BUILD](#build)). What the PDK doesn't support
-checking in what the block has isn't listed: a hazard that the PDK answers
-unchecked, unless the PDK package estimates it, and a check where no source
-gives a figure for anything that it measured. What is the chip's has no line:
-pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which
-no block's check settles; the table's introduction names some of it, and says
-that it isn't listed. A device that the block chose is no opt-out: its line is
-Unsupported, or not listed. A check of part of what its line names is rated on
-that part, but Unchecked where the block's BUILD.bazel leaves the rest out, and
-the Symmetry line Unsupported where the block accepts what the test didn't
-measure (see [BUILD](#build)). Each PDK's heading counts the block's three
+[layout_coverage.md](layout_coverage.md) lists, and which the Symmetry line
+rates as [BUILD](#build) states. What the PDK doesn't support checking in what
+the block has isn't listed: a hazard that the PDK answers unchecked, unless the
+PDK package estimates it, and a check where no source gives a figure for
+anything that it measured. What is the chip's has no line: pads, ESD, I/O
+latch-up, the seal ring, fill and density, and die corners, which no block's
+check settles; the table's introduction names some of it, and says that it isn't
+listed. A device that the block chose is no opt-out: its line is Unsupported, or
+not listed. A check of part of what its line names is rated on that part, but
+Unchecked where the block's BUILD.bazel leaves the rest out, and the Symmetry
+line as [BUILD](#build) states. Each PDK's heading counts the block's three
 ratings, then, after a semicolon, the Unsupported lines, each only where a line
 is of it.
 

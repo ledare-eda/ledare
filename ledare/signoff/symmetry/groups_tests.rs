@@ -175,36 +175,7 @@ fn the_calibration_is_read_as_symmetry_readings_py_reads_it() {
 }
 
 #[test]
-fn names_and_grades_are_python_s() {
-    let members: Vec<String> = ["M10", "M9", "Ma2", "M007", "M7", "Mb"]
-        .iter()
-        .map(|m| m.to_string())
-        .collect();
-    assert_eq!(group_name(&members), "M007+M7+M9+M10+Ma2+Mb");
-    // Names that number alike in the order of their bytes, whatever the
-    // order that they come in (`circuit::names::in_order`).
-    let tied: Vec<String> = ["M7", "M007"].iter().map(|m| m.to_string()).collect();
-    assert_eq!(group_name(&tied), "M007+M7");
-    // Long ASCII digit runs have no 4300-digit cap, and non-ASCII digits and
-    // superscripts are plain text rather than numbers.
-    let long = |name: &str, digits: usize, digit: char| -> String {
-        format!("{name}{}", digit.to_string().repeat(digits))
-    };
-    let zeros = long("M", 4301, '0');
-    let ones = long("M", 4301, '1');
-    assert_eq!(
-        group_name(&[ones.clone(), "M2".into(), zeros.clone()]),
-        format!("{zeros}+M2+{ones}")
-    );
-    assert_eq!(
-        group_name(&["M2".into(), "M1\u{b2}2".into()]),
-        "M1\u{b2}2+M2"
-    );
-    assert_eq!(
-        group_name(&["M\u{663}".into(), "M2".into(), "M\u{b9}\u{b2}".into()]),
-        "M2+M\u{b9}\u{b2}+M\u{663}"
-    );
-    assert_eq!(group_name(&["M\u{663}".into(), "M9".into()]), "M9+M\u{663}");
+fn grades_are_python_s() {
     for (properties, grade) in [
         (vec![], "custom"),
         (vec![1, 2, 3, 16, 18], "minimal"),

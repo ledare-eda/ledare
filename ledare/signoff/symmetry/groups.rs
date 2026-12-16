@@ -203,13 +203,6 @@ pub fn groups(package: &Package) -> Result<Vec<&MatchGroup>, Raised> {
         .collect())
 }
 
-/// A matched group's name, as a reference names a group: its members
-/// joined by "+", in their one order, M9 before M10
-/// (`circuit::names::in_order`, `group_name`).
-pub fn group_name(members: &[String]) -> String {
-    circuit_references::group(circuit::names::in_order(members))
-}
-
 /// A display label of a group's geometric intents (intents.py's
 /// `geometric_grade`), the crate `match_properties`': the nearest preset
 /// that holds them, less those that it leaves out, or "custom".
