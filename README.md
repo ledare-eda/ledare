@@ -28,10 +28,11 @@ checks the circuit against your requirements before and after layout. You can
 review changes as diffs and inspect the circuit, layout, and simulation results
 in interactive HTML viewers.
 
-You can also ask a coding agent to explore a design change. For example, can
-reshaping a capacitor make an amplifier smaller without slowing it down? The
-agent can edit the design and rerun the checks while you compare the layouts and
-settling times.
+You can ask a coding agent to explore alternatives. For example, “Find a more
+compact floorplan for this amplifier while meeting all its electrical
+requirements.” The agent can rearrange the stages, reroute the connections, and
+verify each candidate. You can then compare the layouts and decide how much
+performance margin you're willing to trade for area.
 
 ## Getting started
 
