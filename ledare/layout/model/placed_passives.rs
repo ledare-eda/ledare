@@ -8,14 +8,14 @@
 //! (decisions/layout_library.md, "A cell records each strip and each top
 //! plate that it draws, ...").
 //!
-//! The walk is `Tree::walk`'s, cells drawn elsewhere left out, and composes
-//! no placement until a reader asks where one stands; then it composes them
-//! all, once (`Tree::placed`), so that a reader that moves no record composes
-//! none, and one that moves any is refused the overflow of any placement.
-//! Where two placements share a path, a reader may ask where each stands
-//! ([`Walk::transform`]) or where its path's last stands
-//! ([`Walk::at_path`]), as a caller that looks a path up keeps the last
-//! (`Tree::placed`).
+//! The walk is `Tree::walk`'s, cells drawn elsewhere left out. It composes
+//! every placement once (`Tree::placed`), at a reader's first lookup of where
+//! a placement stands, and the overflow of any placement refuses that lookup
+//! and every later one; a reader that looks none up composes none. A lookup
+//! gives where the placement itself stands ([`Walk::transform`]) or where
+//! its path's last stands ([`Walk::at_path`]), as a caller that looks a path
+//! up keeps the last (`Tree::placed`). Each reader's rule of which it looks
+//! up, and for which placements, is stated with the reader.
 //!
 //! [`Drawn`] is each strip and plate of the walk where it stands in the top,
 //! with its device by its path: a device of the top cell's module as its
@@ -30,7 +30,9 @@
 //! symmetry check's input holds (signoff/symmetry/allocation.rs's
 //! `Evidence`). The sign-off's readers of the cells, the passives' units,
 //! the routing over resistors and the matched cuts, read the walk with each
-//! device by its name in its cell's module (signoff/cells/matched.rs).
+//! device by its name in its cell's module (signoff/cells/matched.rs), and
+//! the electromigration check its turned plates
+//! (signoff/electromigration/check.rs's `Flat`).
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -70,7 +72,7 @@ pub struct Placement {
 }
 
 /// The placements of a tree's top, in the order of `Tree::walk`, and where
-/// each stands in the top, composed at the first ask.
+/// each stands in the top, composed at the first lookup.
 pub struct Walk<'t> {
     tree: &'t Tree,
     placements: Vec<Placement>,
@@ -112,7 +114,7 @@ impl<'t> Walk<'t> {
         &self.placements
     }
 
-    /// Every placement composed, at the first ask, or the overflow of one.
+    /// Every placement composed, at the first lookup, or the overflow of one.
     fn composed(&self) -> Result<&Composed, Overflow> {
         let composed = self.composed.get_or_init(|| {
             let by_serial: Vec<(Rc<str>, Transform)> = (self.tree.placed(0, ""))

@@ -591,8 +591,8 @@ impl Cells {
     /// record of the strips and plates that it draws has any entry, a
     /// plate's alone too, gives each strip the resistor that its record
     /// names at its body, as `recorded_heads` holds them, its record moved to
-    /// where the path stands (`Walk::at_path`); only such a cell asks the
-    /// walk to compose its placements. A placed cell whose record is empty
+    /// where the path's last placement stands (`Walk::at_path`), looked up
+    /// for such a cell alone. A placed cell whose record is empty
     /// finds a matched resistor's strips of a class that the
     /// PDK's layout draws by its nets, size and distinguishing body/strip
     /// markers, refusing one whose strips cannot be told apart from a
@@ -1803,9 +1803,9 @@ fn owned(records: Vec<(Rect, &str)>) -> Vec<(Rect, String)> {
 /// strips and plates that it records drawing, each where it is in the top
 /// with its device by its name in the cell's module, and its shapes, flat,
 /// of `by_path`; of a cell whose module the circuit hasn't, no records nor
-/// shapes. Each is moved to where its path stands, the last of a path kept
-/// (`Walk::at_path`), as `_placements` keyed them, every placement composed
-/// at the first; a composition or a rectangle past 64 bits refused.
+/// shapes. Each is moved to where its path's last placement stands
+/// (`Walk::at_path`), as `_placements` keyed them, looked up for every
+/// placement; a composition or a rectangle past 64 bits refused.
 fn placed_of(
     tree: &Tree,
     by_path: &HashMap<&str, Vec<passive_units::Shape>>,
