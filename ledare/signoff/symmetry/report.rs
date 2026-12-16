@@ -59,8 +59,12 @@ pub fn report(
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
     let cells = extracted_cells(pdk);
+    // The flat schematic, which the pairs read first where the circuit has
+    // them, and the groups after them.
+    let mut schematic = None;
     if found.symmetric {
-        let comparison = compare::compare(&read, package, &cells)?;
+        let flat = schematic.insert(compare::Schematic::of(package)?);
+        let comparison = compare::compare(&read, package, flat, &cells)?;
         found.compared = count(comparison.compared);
         found.unmirrored = comparison.unmirrored;
         found.mismatches = comparison
@@ -116,7 +120,15 @@ pub fn report(
             })
             .collect();
     }
-    found.groups = compared_groups(&read, package, pdk, evidence, readings, given)?;
+    found.groups = compared_groups(
+        &read,
+        package,
+        pdk,
+        evidence,
+        readings,
+        given,
+        schematic.as_ref(),
+    )?;
     Ok(found)
 }
 
@@ -160,7 +172,8 @@ pub fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
 }
 
 /// The matched groups compared at the readings' calibration, or at the one
-/// that `given` asks for, as the report holds them.
+/// that `given` asks for, as the report holds them, of the flat schematic
+/// `schematic`, where the pairs read it first.
 fn compared_groups(
     read: &[cards::Card<'_>],
     package: &Package,
@@ -168,13 +181,14 @@ fn compared_groups(
     evidence: &Evidence,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
+    schematic: Option<&compare::Schematic<'_>>,
 ) -> Result<Vec<GroupParasitics>, Raised> {
     let calibrated = match given {
         Some(given) => calibration::asked(readings, given)?,
         None => calibration::calibrated(readings)?,
     };
     let mut found = Vec::new();
-    for group in groups::compare_groups(read, package, pdk, evidence, &calibrated)? {
+    for group in groups::compare_groups_of(read, package, pdk, evidence, &calibrated, schematic)? {
         let rules = group
             .rules
             .iter()

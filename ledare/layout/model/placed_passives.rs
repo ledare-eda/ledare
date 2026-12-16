@@ -34,13 +34,13 @@
 //! reads (rect_index.rs): the join of an extracted passive's point to its
 //! drawn unit (proposals/done/names_and_terminals.md, "Whose card a
 //! passive's is"), which the block under test's annotation reads
-//! (spec/dut/places/places.rs's `place_cards`), of the units that the
-//! symmetry check's input holds (signoff/symmetry/allocation.rs's
-//! `Evidence`). The sign-off's readers of the cells, the passives' units,
-//! the routing over resistors and the matched cuts, read the walk with each
-//! device by its name in its cell's module (signoff/cells/matched.rs), and
-//! the electromigration check its turned plates
-//! (signoff/electromigration/check.rs's `Flat`).
+//! (spec/dut/places/places.rs's `place_cards`), and the symmetry check's
+//! drops of passives in parallel, of the units that its input holds
+//! (signoff/symmetry/allocation.rs's `Evidence` and `owners`). The sign-off's
+//! readers of the cells, the passives' units, the routing over resistors and
+//! the matched cuts, read the walk with each device by its name in its
+//! cell's module (signoff/cells/matched.rs), and the electromigration check
+//! its turned plates (signoff/electromigration/check.rs's `Flat`).
 
 use std::collections::HashMap;
 use std::rc::Rc;

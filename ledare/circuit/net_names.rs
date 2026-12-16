@@ -546,21 +546,32 @@ fn bound<'a>(frame: &Frame<'a>, net: &'a str) -> Binding<'a> {
 }
 
 /// The nets of the flat netlist of `package`'s top module (names.py's
-/// `flat_nets`): the top found first, as `next` found it.
+/// `flat_nets`): the top found first, as `next` found it, then its walk's
+/// devices (`schematic_devices`), gathered by `flat_nets_of`.
 pub fn flat_nets(package: &Package) -> Result<HashSet<String>, Raised> {
     let top = package
         .modules
         .iter()
         .find(|m| m.name == package.top)
         .ok_or_else(|| Raised::new("StopIteration", ""))?;
-    let mut nets: HashSet<String> = schematic_devices(package)?
-        .into_iter()
-        .flat_map(|device| device.nets)
+    Ok(flat_nets_of(top, &schematic_devices(package)?))
+}
+
+/// The nets of a flat netlist, of its top module `top` and of `devices`, a
+/// walk of it (`schematic_devices`, or `schematic_devices_with_paths`'s
+/// devices): every net that a device's terminal is on and every net of the
+/// top module's netlist.
+pub fn flat_nets_of<'d>(
+    top: &Module,
+    devices: impl IntoIterator<Item = &'d Device>,
+) -> HashSet<String> {
+    let mut nets: HashSet<String> = (devices.into_iter())
+        .flat_map(|device| device.nets.iter().cloned())
         .collect();
     if let Some(Body::Netlist(netlist)) = &top.body {
         nets.extend(netlist.nets.iter().cloned());
     }
-    Ok(nets)
+    nets
 }
 
 /// The kinds of cards of an extracted netlist's devices: a subcircuit's, a

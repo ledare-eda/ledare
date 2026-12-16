@@ -23,6 +23,7 @@ use super::*;
 use crate::allocation::Sizes;
 use crate::calibration::{self, NO_SPEC, UNMEASURED};
 use crate::cards::cards;
+use extraction_rust_proto::ledare::{Extraction, extraction};
 
 fn unhex(text: &str) -> Vec<u8> {
     (0..text.len())
@@ -419,6 +420,46 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     assert_eq!(refused.class, "KeyError");
 }
 
+/// A report's groups read the flat schematic that its pairs read first, its
+/// extracted cards matched once, as the pairs matched them, and compare as
+/// of a schematic of their own.
+#[test]
+fn the_groups_read_the_flat_schematic_that_the_pairs_read() {
+    let package = pair(&[&["M1", "M2"]]);
+    let netlist = extracted();
+    let read = cards(&netlist);
+    let schematic = compare::Schematic::of(&package).unwrap();
+    let matched = schematic
+        .extracted(&read, &HashMap::new())
+        .unwrap()
+        .as_ptr();
+    let calibrated = Calibrated {
+        without: NO_SPEC.to_string(),
+        ..Default::default()
+    };
+    let shared = compare_groups_of(
+        &read,
+        &package,
+        &Pdk::default(),
+        &Evidence::default(),
+        &calibrated,
+        Some(&schematic),
+    )
+    .unwrap();
+    let again = schematic.extracted(&read, &HashMap::new()).unwrap();
+    assert_eq!(again.as_ptr(), matched);
+    let own = compare_groups(
+        &read,
+        &package,
+        &Pdk::default(),
+        &Evidence::default(),
+        &calibrated,
+    )
+    .unwrap();
+    assert_eq!(shared, own);
+    assert_eq!(shared[0].rules.len(), 2);
+}
+
 #[test]
 fn sums_and_square_roots_are_python_s() {
     // Python 3.12's `sum`, compensated, not left to right, which gives
@@ -443,12 +484,11 @@ fn a_member_s_mean_on_a_net_is_numpy_s() {
     // left to right rounds away.
     let on_net: Vec<OnNet> = (0..16)
         .map(|k| OnNet {
-            name: "M1".to_string(),
-            label: "s",
-            allocation: Ok(TerminalAllocation {
+            allocation: TerminalAllocation {
                 members: vec![("M1".to_string(), "s")],
                 copies: 1,
-            }),
+                owner: Ok(Some(("M1".to_string(), "s"))),
+            },
             node: format!("n{k}"),
         })
         .collect();
@@ -1330,7 +1370,8 @@ fn elements_are_left_to_the_pairs_only_where_the_pairs_compare_them() {
         ];
         lines.extend(wiring);
         let read = netlist_of(&lines);
-        let pairs = compare::compare(&cards(&read), &package, &HashMap::new()).unwrap();
+        let schematic = compare::Schematic::of(&package).unwrap();
+        let pairs = compare::compare(&cards(&read), &package, &schematic, &HashMap::new()).unwrap();
         let mirrored = (pairs.comparisons.iter())
             .filter(|c| c.quantity.starts_with("capacitance between"))
             .count();
@@ -1413,55 +1454,85 @@ fn the_planner_asks_for_the_units_that_the_elements_compare() {
     assert_eq!(planned(outside, &["C6", "C7_0", "C7_2"], &cards), []);
 }
 
-/// Members in parallel with another device, on the same nets, which the
-/// extracted netlist can't tell apart, leave a group of passives that asks
-/// for the drops not compared, with why and no rule, which the symmetry
-/// test then requires the block to list alone: a bit split into two
-/// members in parallel on its nets, C7_0 and C7_2 beside C6; and a pair one
-/// of whose members is in parallel with a capacitor outside the group, C1
-/// with C3. Asking for the coupling alone, they are compared.
+/// Members in parallel with another device, on the same nets, leave a group
+/// of MOSFETs not compared, with why and no rule, which the symmetry test
+/// then requires the block to list alone: M1 in parallel with M3. A group
+/// of passives is compared whatever its members' parallels: of a bit split
+/// into two members in parallel on its nets, C7_0 and C7_2 beside C6, or a
+/// pair one of whose members is in parallel with a capacitor outside the
+/// group, C1 with C3, the drops are left unchecked where no cells tell
+/// their cards apart, and the coupling compares the elements.
 #[test]
-fn members_in_parallel_leave_a_group_asking_for_the_drops_uncompared() {
+fn members_in_parallel_leave_only_a_group_of_mosfets_uncompared() {
     let both = [
         match_group::Electrical::WIRING_DROP_MATCH,
         match_group::Electrical::EQUAL_COUPLING_PER_UNIT,
     ];
-    let uncalibrated = Calibrated {
-        without: NO_SPEC.to_string(),
-        ..Default::default()
-    };
-    let split = |electrical: &[match_group::Electrical]| {
-        compared_at(
-            &passives_package(
-                vec![
-                    capacitor_device("C6", "top", "b6"),
-                    capacitor_device("C7_0", "top", "b7"),
-                    capacitor_device("C7_2", "top", "b7"),
-                ],
-                &[(&["C7_2", "C6", "C7_0"], electrical)],
-            ),
-            &["XC6 top b6 ccell", "XC7a top b7 ccell", "XC7b top b7 ccell"],
-            &uncalibrated,
-        )
-        .remove(0)
-    };
-    let found = split(&both);
+    let (mut parallel, _) = group(&[("M1", 1, 1), ("M2", 1, 1)]);
+    top_netlist(&mut parallel)
+        .devices
+        .push(mosfet_device("M3", "dM1", "g", "tail"));
+    let lines = [
+        "XM1 dM1 g tail vss nfet w=1",
+        "XM3 dM1 g tail vss nfet w=1",
+        "XM2 dM2 g tail vss nfet w=1",
+    ];
+    let mosfets = compared_at(&parallel, &lines, &units_calibrated()).remove(0);
     assert_eq!(
+        (mosfets.group.as_str(), mosfets.not_checked.as_str()),
         (
-            found.group.as_str(),
-            found.members.clone(),
-            found.not_checked.as_str()
-        ),
-        (
-            "C6+C7_0+C7_2",
-            names_of(&["C6", "C7_0", "C7_2"]),
-            "C7_0 and C7_2 are in parallel, on the same nets, which the extracted netlist can't \
+            "M1+M2",
+            "M1 and M3 are in parallel, on the same nets, which the extracted netlist can't \
              tell apart"
         )
     );
-    assert!(found.rules.is_empty());
-    let coupled = split(COUPLING_ALONE);
-    assert_eq!((coupled.not_checked.as_str(), coupled.rules.len()), ("", 1));
+    assert!(mosfets.rules.is_empty());
+    let (devices, dac_lines) = dac(
+        &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("top", "b7"))],
+        (0.4, 0.2),
+    );
+    let biased = |members: &[&str]| -> Calibrated {
+        let mut calibrated = units_calibrated();
+        calibrated.operating = Some(OperatingPoint::new(
+            Default::default(),
+            members
+                .iter()
+                .map(|m| {
+                    (
+                        m.to_string(),
+                        [("a".to_string(), 1.0), ("b".to_string(), 0.0)].into(),
+                    )
+                })
+                .collect(),
+            Vec::new(),
+        ));
+        calibrated
+    };
+    let split = compared_at(
+        &passives_package(devices, &[(&["C7_2", "C6", "C7_0"], &both)]),
+        &strs(&dac_lines),
+        &biased(&["C6", "C7_0", "C7_2"]),
+    )
+    .remove(0);
+    assert_eq!(
+        (split.group.as_str(), split.not_checked.as_str()),
+        ("C6+C7_0+C7_2", "")
+    );
+    let rules: Vec<(&str, &str, usize)> = (split.rules.iter())
+        .map(|r| (r.rule, r.not_checked.as_str(), r.comparisons.len()))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            (
+                DROPS,
+                "the cards of C7_0 and C7_2, in parallel on the same nets, can't be told \
+                 apart, as the extraction gives the card XC7_0_0 no point",
+                0
+            ),
+            (COUPLING, "", 1),
+        ]
+    );
     let outside = compared_at(
         &passives_package(
             vec![
@@ -1472,18 +1543,611 @@ fn members_in_parallel_leave_a_group_asking_for_the_drops_uncompared() {
             &[(&["C1", "C2"], &both)],
         ),
         &["XC1 top b6 ccell", "XC2 top b7 ccell", "XC3 top b6 ccell"],
-        &uncalibrated,
+        &biased(&["C1", "C2"]),
     )
     .remove(0);
     assert_eq!(
         (outside.group.as_str(), outside.not_checked.as_str()),
-        (
-            "C1+C2",
-            "C1 and C3 are in parallel, on the same nets, which the extracted netlist can't \
-             tell apart"
+        ("C1+C2", "")
+    );
+    assert_eq!(
+        outside.rules[0].not_checked,
+        "the cards of C1 and C3, in parallel on the same nets, can't be told apart, as the \
+         extraction gives the card XC1 no point"
+    );
+}
+
+/// A pinned network of two resistors in parallel from `a` to `b`, both
+/// ports, R1 of one unit and R2 of two, each 1 V across, `b` the
+/// reference: of the 3 mA that they draw at `a`, each of their three cards
+/// takes 1 mA, 10, 20 and 40 ohms from `a`'s pin; and whose each card is,
+/// by its point, `points`, and the units that the top cell records,
+/// `units`, each a device and its corner.
+/// Each device's values at its ends, by its name and theirs, `a` and `b`.
+type ByEnds = Vec<(&'static str, [(&'static str, f64); 2])>;
+
+/// Units that a cell records, each a device and its unit's left edge.
+type Recorded = Vec<(&'static str, i64)>;
+
+struct Parallel {
+    devices: Vec<Device>,
+    group: Vec<&'static str>,
+    lines: Vec<String>,
+    points: Vec<(String, i64)>,
+    units: Recorded,
+    /// The blocks that the top cell places: each an instance, its cell's
+    /// units and its offset, the cell named `leaf`.
+    blocks: Vec<(&'static str, Recorded, i64)>,
+    modules: Vec<Module>,
+    instances: Vec<Instance>,
+    cells: bool,
+    currents: ByEnds,
+    voltages: ByEnds,
+    ports: Vec<&'static str>,
+}
+
+impl Parallel {
+    fn new() -> Parallel {
+        Parallel {
+            devices: vec![
+                of_units(resistor_device("R1", "a", "b", "sub"), 1),
+                of_units(resistor_device("R2", "a", "b", "sub"), 2),
+            ],
+            group: vec!["R1", "R2"],
+            lines: [
+                "XRa a.n1 b sub rcell",
+                "XRb a.n2 b sub rcell",
+                "XRc a.n3 b sub rcell",
+                "R_1 a a.n1 10",
+                "R_2 a a.n2 20",
+                "R_3 a a.n3 40",
+            ]
+            .map(String::from)
+            .to_vec(),
+            points: [("XRa", 0), ("XRb", 10_000), ("XRc", 20_000)]
+                .map(|(card, x)| (card.to_string(), x))
+                .to_vec(),
+            units: vec![("R1", 0), ("R2", 10_000), ("R2", 20_000)],
+            blocks: Vec::new(),
+            modules: Vec::new(),
+            instances: Vec::new(),
+            cells: true,
+            currents: vec![
+                ("R1", [("a", 1e-3), ("b", -1e-3)]),
+                ("R2", [("a", 2e-3), ("b", -2e-3)]),
+            ],
+            voltages: vec![
+                ("R1", [("a", 1.0), ("b", 0.0)]),
+                ("R2", [("a", 1.0), ("b", 0.0)]),
+            ],
+            ports: vec!["a", "b", "sub"],
+        }
+    }
+
+    /// The package of a top module of the nets `a`, `b`, `sub` and `c`,
+    /// those of `ports` its ports, its devices, and its group asking for
+    /// the same drops alone.
+    fn package(&self) -> Package {
+        let ports = self.ports.iter().map(|net| Port {
+            name: net.to_string(),
+            ..Default::default()
+        });
+        let mut package = passives_package(
+            self.devices.clone(),
+            &[(&self.group, &[match_group::Electrical::WIRING_DROP_MATCH])],
+        );
+        package.modules[0].ports = ports.collect();
+        let top = top_netlist(&mut package);
+        top.nets = ["a", "b", "sub", "c"].map(String::from).to_vec();
+        top.instances.clone_from(&self.instances);
+        package.modules.extend(self.modules.iter().cloned());
+        package
+    }
+
+    /// The evidence of its cards: each sized as the synthetic passives
+    /// are, its points, and, where `cells`, the top cell's units and its
+    /// blocks' cells.
+    fn evidence(&self, package: &Package, read: &Netlist) -> Evidence {
+        let extraction = Extraction {
+            cards: (cards(read).iter())
+                .filter(|card| {
+                    net_names::Card::words(*card)
+                        .last()
+                        .is_some_and(|w| w.ends_with("cell"))
+                })
+                .map(|card| extraction::Card {
+                    name: net_names::Card::words(card)[0].clone(),
+                    element: Some(extraction::card::Element::Device(Box::new(
+                        extraction::Device {
+                            size: MessageField::some(extraction::Size {
+                                width_nm: SYNTHETIC_NM,
+                                length_nm: SYNTHETIC_NM,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                })
+                .collect(),
+            passives: (self.points.iter())
+                .map(|(device, x_nm)| extraction::Point {
+                    device: device.clone(),
+                    x_nm: *x_nm,
+                    y_nm: 0,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let at_y = |units: &Recorded| -> Vec<(&'static str, i64, i64)> {
+            units.iter().map(|&(device, x)| (device, x, 0)).collect()
+        };
+        let cells = self.cells.then(|| {
+            let placed: Vec<(&str, &str, i64)> = (self.blocks.iter())
+                .map(|(instance, _, x)| (*instance, "leaf", *x))
+                .collect();
+            let mut cells = vec![crate::tests::drawn_cell("top", &at_y(&self.units), &placed)];
+            if let Some((_, units, _)) = self.blocks.first() {
+                cells.push(crate::tests::drawn_cell("leaf", &at_y(units), &[]));
+            }
+            crate::tests::library("top", "", cells)
+        });
+        Evidence::of(
+            Some(&extraction),
+            cells.as_deref(),
+            package,
+            &Pdk::default(),
+        )
+        .unwrap()
+    }
+
+    fn calibrated(&self, spread: f64) -> Calibrated {
+        let by = |of: &ByEnds| -> calibration::ByTerminal {
+            (of.iter())
+                .map(|(device, terminals)| {
+                    let terminals = terminals.iter().map(|&(t, v)| (t.to_string(), v));
+                    (device.to_string(), terminals.collect())
+                })
+                .collect()
+        };
+        let unit = PassiveUnit {
+            spread,
+            value: 1000.0,
+            resting: String::new(),
+        };
+        Calibrated {
+            operating: Some(OperatingPoint::new(
+                by(&self.currents),
+                by(&self.voltages),
+                Vec::new(),
+            )),
+            units: Some(Units::new(vec![(
+                unit_of(&resistor_device("unit", "", "", "")).encode_to_vec(),
+                unit,
+            )])),
+            without: UNMEASURED.to_string(),
+        }
+    }
+
+    /// The group's drops at a unit spread of 0.1, or their refusal.
+    fn drops(&self) -> Result<RuleComparison, Raised> {
+        let package = self.package();
+        let read = netlist_of(&strs(&self.lines));
+        let found = compare_groups(
+            &cards(&read),
+            &package,
+            &Pdk::default(),
+            &self.evidence(&package, &read),
+            &self.calibrated(0.1),
+        )?;
+        Ok(found[0].rules[0].clone())
+    }
+
+    /// The members' shares, the first comparison's, in its order.
+    fn shares(&self) -> (String, f64, String, f64) {
+        let drops = self.drops().unwrap();
+        assert_eq!(drops.not_checked, "", "{drops:?}");
+        let c = &drops.comparisons[0];
+        (c.member.label(), c.value, c.other.label(), c.other_value)
+    }
+}
+
+/// Close to the last bits that the network's solve leaves.
+fn close(
+    (member, value, other, other_value): (String, f64, String, f64),
+    want: (&str, f64, &str, f64),
+) {
+    assert_eq!((member.as_str(), other.as_str()), (want.0, want.2));
+    assert!(
+        (value - want.1).abs() < 1e-12 && (other_value - want.3).abs() < 1e-12,
+        "{value} and {other_value}, not {} and {}",
+        want.1,
+        want.3
+    );
+}
+
+/// Each member's drops are of the cards that it owns, whose points its
+/// drawn units hold, while their current is the pool's, an equal share a
+/// card: R1, one unit at 10 ohms from the pin, reads -0.01, and R2, two at
+/// 20 and 40 ohms, -0.03, apart by more than a tenth of 0.1 times
+/// sqrt((1 / 1 + 1 / 2) / 2); whatever the cards' order, and of R2 wired
+/// the other way round, whose wiring's share of its voltage is the same;
+/// and the cards' owners exchanged, R1 reads the card at 40 ohms.
+#[test]
+fn each_member_s_drops_are_of_the_cards_that_it_owns() {
+    let parallel = Parallel::new();
+    close(parallel.shares(), ("R1", -0.01, "R2", -0.03));
+    let drops = parallel.drops().unwrap();
+    assert_eq!(drops.comparisons.len(), 1);
+    assert_eq!(drops.comparisons[0].limit, 0.1 * 0.1 * (0.75f64).sqrt());
+    assert_eq!(drops.shortfalls().len(), 1);
+    assert_eq!(drops.worst(), Some(&drops.comparisons[0]));
+
+    let mut shuffled = Parallel::new();
+    shuffled.lines.swap(0, 2);
+    shuffled.points.reverse();
+    close(shuffled.shares(), ("R1", -0.01, "R2", -0.03));
+
+    let mut reversed = Parallel::new();
+    reversed.devices[1] = of_units(resistor_device("R2", "b", "a", "sub"), 2);
+    reversed.currents[1] = ("R2", [("a", -2e-3), ("b", 2e-3)]);
+    reversed.voltages[1] = ("R2", [("a", 0.0), ("b", 1.0)]);
+    close(reversed.shares(), ("R1", -0.01, "R2", -0.03));
+
+    let mut exchanged = Parallel::new();
+    exchanged.units = vec![("R2", 0), ("R2", 10_000), ("R1", 20_000)];
+    close(exchanged.shares(), ("R1", -0.04, "R2", -0.015));
+}
+
+/// Where its sub-pool holds no member, a card's owner is never asked for:
+/// R3 and R4 in parallel from `b` to `c`, which no point tells apart, are
+/// terminals on `b` beside the group's, whose drops are measured. On a net
+/// without a pin, the group's ends are referred to the mean of what else is
+/// on it, an outsider of the members' own sub-pool among it: R5, in
+/// parallel with R1 and R2, and R6, from `a` to `c`, which brings the
+/// current in, their cards at `a`.
+#[test]
+fn a_card_s_owner_is_asked_for_only_where_its_pool_holds_a_member() {
+    let mut beside = Parallel::new();
+    beside.devices.extend([
+        resistor_device("R3", "b", "c", "sub"),
+        resistor_device("R4", "b", "c", "sub"),
+    ]);
+    beside
+        .lines
+        .extend(["XRd b c sub rcell", "XRe b c sub rcell"].map(String::from));
+    close(beside.shares(), ("R1", -0.01, "R2", -0.03));
+
+    let mut unpinned = Parallel::new();
+    unpinned.ports = vec!["b", "c", "sub"];
+    unpinned.devices.extend([
+        resistor_device("R5", "a", "b", "sub"),
+        resistor_device("R6", "a", "c", "sub"),
+    ]);
+    unpinned
+        .lines
+        .extend(["XRf a b sub rcell", "XRg a c sub rcell"].map(String::from));
+    unpinned.points.push(("XRf".into(), 30_000));
+    unpinned.units.push(("R5", 30_000));
+    unpinned.currents.extend([
+        ("R5", [("a", 0.0), ("b", 0.0)]),
+        ("R6", [("a", -3e-3), ("b", 3e-3)]),
+    ]);
+    // Of the 3 mA that the pool draws, each of its four cards' 0.75 mA, R5's
+    // at `a`, which R6 brings 3 mA to: R1's 7.5 mV under `a`, R2's 15 and 30.
+    close(unpinned.shares(), ("R1", -0.0075, "R2", -0.0225));
+}
+
+/// A placed block's device in parallel with a member is told apart by the
+/// units of its block's cell, by its path: X1/R1, of the block `leaf`; a
+/// cell of it that records no unit leaves the drops unchecked, unless a
+/// member of a recorded cell contradicts its count.
+#[test]
+fn a_placed_block_s_device_is_told_apart_by_its_cell_s_units() {
+    let mut placed = Parallel::new();
+    placed.modules.push(Module {
+        name: "leaf".into(),
+        ports: ["p", "q", "s"]
+            .map(|name| Port {
+                name: name.into(),
+                ..Default::default()
+            })
+            .to_vec(),
+        body: Some(Body::Netlist(Box::new(Circuit {
+            nets: ["p", "q", "s"].map(String::from).to_vec(),
+            devices: vec![resistor_device("R1", "p", "q", "s")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let connections = [("p", "a"), ("q", "b"), ("s", "sub")].map(|(port, net)| Connection {
+        port: port.into(),
+        net: net.into(),
+        ..Default::default()
+    });
+    placed.instances.push(Instance {
+        name: "X1".into(),
+        module: "leaf".into(),
+        connections: connections.to_vec(),
+        ..Default::default()
+    });
+    placed.lines.push("XRf a.n1 b sub rcell".into());
+    placed.points.push(("XRf".into(), 40_000));
+    placed.blocks.push(("X1", vec![("R1", 0)], 40_000));
+    placed.currents.push(("XX1.R1", [("a", 0.0), ("b", 0.0)]));
+    // Of 3 mA at `a`, each of four cards' 0.75 mA: R1's and X1/R1's both at
+    // a.n1, 10 ohms from the pin, R2's at 20 and 40.
+    close(placed.shares(), ("R1", -0.015, "R2", -0.0225));
+    placed.blocks[0].1.clear();
+    assert_eq!(
+        placed.drops().unwrap().not_checked,
+        "the cards of R1, R2 and X1/R1, in parallel on the same nets, can't be told apart, as \
+         the cell of X1, which draws X1/R1, records no strip or plate that it draws"
+    );
+    // The cell of X1 recording nothing, R2 drawn once of its twice, the card
+    // that its other unit would hold without a point, is refused: X1/R1's
+    // absent record waits on R2's count.
+    placed.units.remove(2);
+    placed.points.retain(|(card, _)| card != "XRc");
+    assert_eq!(
+        placed.drops().unwrap_err(),
+        Raised::new(
+            MIRROR_ERROR,
+            "R1+R2: the cards of R1, R2 and X1/R1, in parallel on the same nets, can't be told \
+             apart: R2's drawn units are 1, of its multiplier 2"
+                .to_string()
         )
     );
-    assert!(outside.rules.is_empty());
+}
+
+/// What leaves the drops unchecked: evidence that tells the members' cards
+/// apart, missing; and what refuses them, a MirrorError: evidence that
+/// contradicts itself, a contradiction before a missing point.
+#[test]
+fn missing_evidence_leaves_the_drops_unchecked_and_contradictions_refuse_them() {
+    let apart = "the cards of R1 and R2, in parallel on the same nets, can't be told apart";
+    let unchecked = |parallel: Parallel| {
+        let drops = parallel.drops().unwrap();
+        assert!(drops.comparisons.is_empty());
+        drops.not_checked
+    };
+    let refused = |parallel: Parallel| parallel.drops().unwrap_err();
+    let mirror = |why: &str| Raised::new(MIRROR_ERROR, format!("R1+R2: {apart}: {why}"));
+
+    let mut no_cells = Parallel::new();
+    no_cells.cells = false;
+    assert_eq!(
+        unchecked(no_cells),
+        format!("{apart}, as the layout's cells, whose units hold the cards' points, aren't given")
+    );
+    let mut no_point = Parallel::new();
+    no_point.points.remove(1);
+    assert_eq!(
+        unchecked(no_point),
+        format!("{apart}, as the extraction gives the card XRb no point")
+    );
+    let mut legacy = Parallel::new();
+    legacy.units.clear();
+    assert_eq!(
+        unchecked(legacy),
+        format!(
+            "{apart}, as the top cell, which draws R1, records no strip or plate that it draws"
+        )
+    );
+
+    let mut twice = Parallel::new();
+    twice.points.push(("XRb".into(), 10_000));
+    twice.points.remove(0);
+    assert_eq!(
+        refused(twice),
+        mirror("the extraction gives the card XRb 2 points")
+    );
+    let mut named_twice = Parallel::new();
+    named_twice.lines[2] = "XRa a.n3 b sub rcell".into();
+    assert_eq!(
+        refused(named_twice),
+        mirror("2 cards of the extracted netlist are named XRa")
+    );
+    let mut outside = Parallel::new();
+    outside.points[1].1 = 50_000;
+    assert_eq!(
+        refused(outside),
+        mirror("the point of the card XRb, (50000, 0) nm, is in no unit that the cells record")
+    );
+    let mut overlapping = Parallel::new();
+    overlapping
+        .devices
+        .push(resistor_device("R9", "b", "c", "sub"));
+    overlapping.units.push(("R9", 9_000));
+    assert_eq!(
+        refused(overlapping),
+        mirror("the point of the card XRb, (10000, 0) nm, is in 2 units, of R2 and R9")
+    );
+    let mut elsewhere = Parallel::new();
+    elsewhere
+        .devices
+        .push(resistor_device("R9", "b", "c", "sub"));
+    elsewhere.units.push(("R9", 30_000));
+    elsewhere.points[1].1 = 30_000;
+    assert_eq!(
+        refused(elsewhere),
+        mirror("the point of the card XRb, (30000, 0) nm, is in a unit of R9")
+    );
+    let mut shared = Parallel::new();
+    shared.points[2].1 = 10_500;
+    assert_eq!(
+        refused(shared),
+        mirror("the points of the cards XRb and XRc are in one unit, of R2")
+    );
+    let mut counted = Parallel::new();
+    counted.units = vec![("R1", 0), ("R1", 10_000), ("R2", 20_000), ("R2", 30_000)];
+    assert_eq!(
+        refused(counted),
+        mirror("R1's drawn units are 2, of its multiplier 1")
+    );
+    let mut surplus = Parallel::new();
+    surplus.units.push(("R2", 30_000));
+    assert_eq!(
+        refused(surplus),
+        mirror("R2's drawn units are 3, of its multiplier 2")
+    );
+    // A record that lacks a unit is refused though the card that it would
+    // hold has no point either.
+    let mut partial = Parallel::new();
+    partial.units.remove(2);
+    partial.points.remove(2);
+    assert_eq!(
+        refused(partial),
+        mirror("R2's drawn units are 1, of its multiplier 2")
+    );
+    // A contradiction is refused before a missing point is listed.
+    let mut both = Parallel::new();
+    both.points[0].1 = 50_000;
+    both.points.remove(2);
+    assert_eq!(
+        refused(both),
+        Raised::new(
+            MIRROR_ERROR,
+            "R1+R2: the cards of R1 and R2, in parallel on the same nets, can't be told apart: \
+             the point of the card XRa, (50000, 0) nm, is in no unit that the cells record"
+                .to_string()
+        )
+    );
+}
+
+/// An outsider of a member's sub-pool whose card's point is in no unit
+/// refuses the group's drops, its pool's cards unowned; and a member with
+/// other than its multiplier of cards is refused whatever its pool: C6, of
+/// two units, of one card; and R3, of two, of one, though another pool's
+/// card lacks its point.
+#[test]
+fn a_pool_that_holds_a_member_is_owned_whole_and_each_member_counted() {
+    let mut outsider = Parallel::new();
+    outsider
+        .devices
+        .push(resistor_device("R5", "a", "b", "sub"));
+    outsider.lines.push("XRf a b sub rcell".into());
+    outsider.points.push(("XRf".into(), 60_000));
+    outsider.units.push(("R5", 30_000));
+    outsider.currents.push(("R5", [("a", 0.0), ("b", 0.0)]));
+    let mut short = Parallel::new();
+    short.group.push("R3");
+    short
+        .devices
+        .push(of_units(resistor_device("R3", "a", "c", "sub"), 2));
+    short.lines.push("XRg a c sub rcell".into());
+    short.currents.push(("R3", [("a", 0.0), ("b", 0.0)]));
+    short.voltages.push(("R3", [("a", 1.0), ("b", 0.0)]));
+    short.points.remove(1);
+    assert_eq!(
+        short.drops().unwrap_err(),
+        Raised::new(
+            MIRROR_ERROR,
+            "R1+R2+R3: R3's cards in the extracted netlist are 1, of its multiplier 2".to_string()
+        )
+    );
+    assert_eq!(
+        outsider.drops().unwrap_err(),
+        Raised::new(
+            MIRROR_ERROR,
+            "R1+R2: the cards of R1, R2 and R5, in parallel on the same nets, can't be told \
+             apart: the point of the card XRf, (60000, 0) nm, is in no unit that the cells \
+             record"
+                .to_string()
+        )
+    );
+
+    let (mut devices, mut lines) = dac(&[("C7", 2, ("top", "b7"))], (0.4, 0.2));
+    devices.retain(|d| d.name != "C7");
+    devices.push(of_units(capacitor_device("C7", "top", "b7"), 1));
+    lines.retain(|line| line != "XC7_1 top b7 ccell");
+    let mut package = passives_package(
+        devices,
+        &[(&["C6", "C7"], &[match_group::Electrical::WIRING_DROP_MATCH])],
+    );
+    package.modules[0].ports = ["top", "b6", "b7"]
+        .map(|name| Port {
+            name: name.into(),
+            ..Default::default()
+        })
+        .to_vec();
+    lines.retain(|line| line != "XC6_1 top b6 ccell");
+    let mut calibrated = units_calibrated();
+    calibrated.operating = Some(OperatingPoint::new(
+        Default::default(),
+        ["C6", "C7"]
+            .iter()
+            .map(|m| {
+                (
+                    m.to_string(),
+                    [("a".to_string(), 1.0), ("b".to_string(), 0.0)].into(),
+                )
+            })
+            .collect(),
+        Vec::new(),
+    ));
+    let read = netlist_of(&strs(&lines));
+    assert_eq!(
+        compare_groups(
+            &cards(&read),
+            &package,
+            &Pdk::default(),
+            &Evidence::from(synthetic_sizes(&read)),
+            &calibrated,
+        )
+        .unwrap_err(),
+        Raised::new(
+            MIRROR_ERROR,
+            "C6+C7: C6's cards in the extracted netlist are 1, of its multiplier 2".to_string()
+        )
+    );
+}
+
+/// Whose each card is is found before the units' spread is asked for: the
+/// planner asks for the unit that drops of owned cards read, none of drops
+/// left unchecked as a point is missing, and refuses what the report
+/// refuses.
+#[test]
+fn the_planner_asks_for_no_unit_of_drops_whose_cards_are_unowned() {
+    let planned = |parallel: &Parallel| {
+        let package = parallel.package();
+        let read = netlist_of(&strs(&parallel.lines));
+        let terminals = |of: &ByEnds| -> Vec<Terminals> {
+            (of.iter())
+                .map(|(device, values)| Terminals {
+                    device: device.to_string(),
+                    terminals: values.iter().map(|(t, _)| t.to_string()).collect(),
+                    values: values.iter().map(|(_, v)| *v).collect(),
+                    ..Default::default()
+                })
+                .collect()
+        };
+        let readings = SymmetryReadings {
+            netlist: MessageField::some(read.clone()),
+            has_operating_point: true,
+            currents: terminals(&parallel.currents),
+            voltages: terminals(&parallel.voltages),
+            ..Default::default()
+        };
+        crate::report::plan_calibrations(
+            &package,
+            &Pdk::default(),
+            &parallel.evidence(&package, &read),
+            &readings,
+        )
+    };
+    let unit = unit_of(&resistor_device("unit", "", "", "")).encode_to_vec();
+    assert_eq!(
+        planned(&Parallel::new()).unwrap(),
+        [calibration::Request::Unit { device: unit }]
+    );
+    let mut no_point = Parallel::new();
+    no_point.points.remove(1);
+    assert_eq!(planned(&no_point).unwrap(), []);
+    let mut outside = Parallel::new();
+    outside.points[1].1 = 50_000;
+    assert_eq!(planned(&outside).unwrap_err(), outside.drops().unwrap_err());
 }
 
 /// Builds a package with matched pair M1/M2 sharing `tail` (optionally a port)

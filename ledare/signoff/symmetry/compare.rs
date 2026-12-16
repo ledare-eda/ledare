@@ -5,9 +5,9 @@
 //! the resistances in its network, of the extracted netlist, with its
 //! mirror image's, through the mirror images that the top module's symmetric
 //! and mirrored pairs give, where its explicit intents ask for them
-//! (`compare`, with `flat_mirror`, `Mirrors`, `required`,
-//! `extracted_terminals` and `symmetric`). mirror.py's docstring says what
-//! it holds and why.
+//! (`compare`, with `flat_mirror`, `Mirrors`, `required` and `symmetric`),
+//! of the flat schematic that a report's comparisons share (`Schematic`).
+//! mirror.py's docstring says what it holds and why.
 //!
 //! The capacitances are summed (`parasitics`); the resistances are
 //! solved (`networks`), on sign-off's sparse LU. Each count, name, order and
@@ -15,6 +15,7 @@
 //! replaced (proposals/done/layout_in_rust.md, step 16h), and every block's
 //! symmetry reports are held to main's bytes by each MR that edits it.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -460,27 +461,88 @@ pub(crate) struct ExtractedCard {
     pub(crate) terminals: Vec<Terminal>,
 }
 
-/// Matches extracted device cards against `package` (identical to
-/// `net_names::matched`) and resolves per-member terminal labels on every
-/// non-bulk pin.
-pub(crate) fn extracted_cards(
+/// What a report's comparisons, the pairs' and the matched groups', read
+/// once of a package's flat schematic: the mirror images of its nets and
+/// devices (`Mirrors`); one walk of its devices with their paths
+/// (`net_names::schematic_devices_with_paths`); the flat netlist's nets, of
+/// the walk and the top module (`net_names::flat_nets_of`); the walk's
+/// devices by their keys, each key's in the walk's order the devices that
+/// an extracted card of it may be (`net_names::matched`'s), with the cells
+/// that make a MOSFET's or a diode's key; and the extracted netlist's cards
+/// matched against them, the first time that a comparison asks, of the one
+/// netlist and extracted cells that a report's comparisons read.
+pub struct Schematic<'p> {
+    pub(crate) mirrors: Mirrors,
+    pub(crate) walk: Vec<names::SchematicDevice<'p>>,
+    pub(crate) nets: HashSet<String>,
+    keyed: HashMap<names::Key, Vec<usize>>,
+    mosfets: HashSet<String>,
+    diodes: HashSet<String>,
+    extracted: OnceCell<Vec<ExtractedCard>>,
+}
+
+impl<'p> Schematic<'p> {
+    /// Of `package`: its mirror images first, then its walk, as each
+    /// comparison read them.
+    ///
+    /// # Errors
+    ///
+    /// The mirror images' refusal (`Mirrors::of`), the walk's, or a
+    /// package without its top module.
+    pub fn of(package: &'p Package) -> Result<Schematic<'p>, Raised> {
+        let mirrors = Mirrors::of(package)?;
+        let walk = names::schematic_devices_with_paths(package)?;
+        let nets = names::flat_nets_of(top(package)?, walk.iter().map(|walked| &walked.device));
+        let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
+        let mut keyed: HashMap<names::Key, Vec<usize>> = HashMap::new();
+        for (at, walked) in walk.iter().enumerate() {
+            keyed
+                .entry(walked.device.key(&mosfets, &diodes))
+                .or_default()
+                .push(at);
+        }
+        Ok(Schematic {
+            mirrors,
+            walk,
+            nets,
+            keyed,
+            mosfets,
+            diodes,
+            extracted: OnceCell::new(),
+        })
+    }
+
+    /// The walk's devices of each key, in the walk's order.
+    pub(crate) fn keyed(&self) -> impl Iterator<Item = Vec<&names::Device>> + '_ {
+        (self.keyed.values()).map(|at| at.iter().map(|&k| &self.walk[k].device).collect())
+    }
+
+    /// The extracted netlist's `cards` matched against the walk's devices,
+    /// with `cells` mapping the cells that Magic extracts devices as to the
+    /// schematic's (`extracted_cards`), the first time that a comparison
+    /// asks.
+    pub(crate) fn extracted(
+        &self,
+        cards: &[Card<'_>],
+        cells: &HashMap<String, String>,
+    ) -> Result<&[ExtractedCard], Raised> {
+        if let Some(found) = self.extracted.get() {
+            return Ok(found);
+        }
+        let found = extracted_cards(cards, self, cells)?;
+        Ok(self.extracted.get_or_init(|| found))
+    }
+}
+
+/// Matches extracted device cards against the flat schematic `schematic`
+/// (identical to `net_names::matched`) and resolves per-member terminal
+/// labels on every non-bulk pin.
+fn extracted_cards(
     cards: &[Card<'_>],
-    package: &Package,
+    schematic: &Schematic<'_>,
     cells: &HashMap<String, String>,
 ) -> Result<Vec<ExtractedCard>, Raised> {
-    let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
-    let mut grouped: HashMap<names::Key, Vec<names::Device>> = HashMap::new();
-    for device in names::schematic_devices(package)? {
-        grouped
-            .entry(device.key(&mosfets, &diodes))
-            .or_default()
-            .push(device);
-    }
-    let schematic: HashMap<names::Key, Rc<[names::Device]>> = grouped
-        .into_iter()
-        .map(|(key, group)| (key, Rc::from(group)))
-        .collect();
-    let nets = names::flat_nets(package)?;
+    let (nets, mosfets, diodes) = (&schematic.nets, &schematic.mosfets, &schematic.diodes);
     let prefixes: BTreeSet<char> = devices::Kind::ALL
         .iter()
         .flat_map(|kind| devices::facts(*kind).extracted_prefixes.chars())
@@ -494,7 +556,7 @@ pub(crate) fn extracted_cards(
         extracted_all.push(names::Device {
             name: card.name()?.to_string(),
             cell: card.value()?.to_string(),
-            nets: nodes.iter().map(|n| names::net(n, &nets)).collect(),
+            nets: nodes.iter().map(|n| names::net(n, nets)).collect(),
             nodes: nodes.iter().map(|n| n.to_string()).collect(),
         });
     }
@@ -503,12 +565,15 @@ pub(crate) fn extracted_cards(
         if let Some(cell) = cells.get(&extracted.cell) {
             extracted.cell = cell.clone();
         }
-        let Some(devices) = schematic.get(&extracted.key(&mosfets, &diodes)) else {
+        let Some(devices) = schematic.keyed.get(&extracted.key(mosfets, diodes)) else {
             continue;
         };
         let mut by_member: Vec<(&names::Device, Vec<&'static str>)> = devices
             .iter()
-            .map(|d| Ok((d, device_labels(&extracted, d, &mosfets, &diodes)?)))
+            .map(|&k| {
+                let d = &schematic.walk[k].device;
+                Ok((d, device_labels(&extracted, d, mosfets, diodes)?))
+            })
             .collect::<Result<_, Raised>>()?;
         let primary = by_member[0].1.clone();
         by_member.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
@@ -543,21 +608,6 @@ pub(crate) fn extracted_cards(
         });
     }
     Ok(found)
-}
-
-/// Each device of the extracted netlist that is a schematic device: the
-/// schematic device's name, and each of its terminals' label, per-member
-/// labels, node and net, but a MOSFET's bulk; devices in parallel, which
-/// can't be told apart, are one, named `M1a+M1b` (`_extracted_terminals`).
-pub fn extracted_terminals(
-    cards: &[Card<'_>],
-    package: &Package,
-    cells: &HashMap<String, String>,
-) -> Result<Vec<(String, Vec<Terminal>)>, Raised> {
-    Ok(extracted_cards(cards, package, cells)?
-        .into_iter()
-        .map(|card| (card.name, card.terminals))
-        .collect())
 }
 
 /// A terminal as the comparison of resistances names it: its device's name,
@@ -729,16 +779,17 @@ pub fn compared_capacitances(
 }
 
 /// Compares the parasitics of the extracted netlist's `cards` of
-/// `package`'s top module with those of their mirror images, where they
-/// have one; `cells` maps the cells that Magic extracts devices as to the
-/// schematic's.
+/// `package`'s top module, whose flat schematic is `schematic`, with those
+/// of their mirror images, where they have one; `cells` maps the cells that
+/// Magic extracts devices as to the schematic's.
 pub fn compare(
     cards: &[Card<'_>],
     package: &Package,
+    schematic: &Schematic<'_>,
     cells: &HashMap<String, String>,
 ) -> Result<Comparison, Raised> {
-    let mirrors = Mirrors::of(package)?;
-    let known = names::flat_nets(package)?;
+    let mirrors = &schematic.mirrors;
+    let known = &schematic.nets;
     let mut found = Comparison::default();
     // Its nets, in the order of their flat names, each by its name in the
     // circuit, as a place names it.
@@ -755,11 +806,11 @@ pub fn compare(
     };
 
     // Each pair's capacitance in fF, of `parasitics`' farads.
-    let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, &known)?
+    let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, known)?
         .into_iter()
         .map(|(pair, farads)| (pair, farads / 1e-15))
         .collect();
-    let compared_pairs = compared_capacitances(package, &mirrors, &capacitances)?;
+    let compared_pairs = compared_capacitances(package, mirrors, &capacitances)?;
     for (first, second) in &compared_pairs {
         let values = (
             capacitances.get(first).copied().unwrap_or(0.0),
@@ -786,10 +837,12 @@ pub fn compare(
     // alone. Those count in the totals of the resistor's nets to the
     // substrate's, which the capacitances above compare where a net's image
     // is another net, not resistor by resistor.
-    let extracted = extracted_terminals(cards, package, cells)?;
+    let extracted: Vec<(&str, &[Terminal])> = (schematic.extracted(cards, cells)?.iter())
+        .map(|card| (card.name.as_str(), card.terminals.as_slice()))
+        .collect();
     let mut terminals: Vec<(&str, Vec<Point<'_>>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
-    for (name, on_nets) in &extracted {
+    for &(name, on_nets) in &extracted {
         for terminal in on_nets.iter().filter(|terminal| terminal.label != "body") {
             let k = *at.entry(terminal.net.as_str()).or_insert_with(|| {
                 terminals.push((terminal.net.as_str(), Vec::new()));
@@ -803,7 +856,7 @@ pub fn compare(
         }
     }
     let names = &mirrors.flat;
-    let networks = networks::networks(cards, &known)?;
+    let networks = networks::networks(cards, known)?;
     let none = Vec::new();
     // The resistances between the terminals of two devices (or a pin), by
     // net and the two terminals, with a part's ends as one, and the group's
@@ -922,7 +975,7 @@ pub fn compare(
         }
     }
     found.coupling_placements = coupling_placements(
-        cards, package, &known, &mirrors, &ports, &terminals, &networks,
+        cards, package, known, mirrors, &ports, &terminals, &networks,
     )?;
     found.unmirrored = mirrors.flat.unmirrored.iter().cloned().collect();
     Ok(found)

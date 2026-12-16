@@ -3,7 +3,7 @@
 
 //! Per-card current attribution for the symmetry check's wiring drops,
 //! scoped to PDK resistors and PDK capacitors (MOSFETs and diodes keep the
-//! prior equal-share allocation unchanged):
+//! prior equal-share allocation unchanged), and whose each card is:
 //!
 //! - **Parallel schematic passives (`A+B`):** each extracted card's
 //!   whole-nanometer size is the extraction's typed result's, which the
@@ -13,7 +13,10 @@
 //!   schematic sub-pool, each sub-pool's card count is verified against the
 //!   sum of its members' schematic multipliers, and each card takes an equal
 //!   share (`amperes / count`) of its own sub-pool's simulated operating-point
-//!   current(s).
+//!   current(s). A sub-pool of one member owns its cards; the cards of a
+//!   sub-pool of several are each the member whose drawn unit holds the
+//!   card's point (`owners`; `Owner`), which the drops read of each member,
+//!   never its current.
 //! - **Single schematic passive:** a singleton card or multiple unsized cards
 //!   of one member need no dimensions and keep equal shares; if a single
 //!   member's multiple extracted cards carry differing dimensions, attribution
@@ -26,20 +29,22 @@
 //!   with zero extracted cards) are refused loudly via `MirrorError` when
 //!   drops solve a net they sit on.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use cell_tree::Tree;
-use circuit::devices;
-use circuit_rust_proto::ledare::{Device as ProtoDevice, Module, Package, device, module::Body};
+use circuit_references::Reference;
+use circuit_rust_proto::ledare::{Package, device};
 use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::card;
-use net_names::{self as names, LEVELS};
+use net_names::SchematicDevice;
 use pdk_rust_proto::ledare::Pdk;
-use placed_passives::Drawn;
+use placed_passives::{Drawn, Holding};
 
 use crate::Raised;
-use crate::compare::ExtractedCard;
+use crate::compare::{ExtractedCard, Schematic};
+use crate::groups::listed;
 
 /// The kind of a layout device. Only PDK resistors and PDK capacitors are
 /// attributed by geometry and plate order; MOSFETs and diodes stay unchanged.
@@ -183,28 +188,28 @@ fn drawn(bytes: &[u8], package: &Package, pdk: &Pdk) -> Result<Drawn, Raised> {
     Drawn::of(&tree).map_err(|overflow| refused(&overflow))
 }
 
-/// The extracted cells of a PDK and its extracted passives' sizes, which the
-/// attribution reads.
+/// The extracted cells of a PDK and what the attribution reads of a block's
+/// extraction and cells (`Evidence`): its passives' sizes, and its cards'
+/// points and the units that hold them.
 #[derive(Clone, Debug)]
 pub(crate) struct Sizing<'a> {
     pub(crate) extracted_cells: HashMap<String, String>,
-    sizes: &'a Sizes,
+    evidence: &'a Evidence,
 }
 
 impl<'a> Sizing<'a> {
-    /// The extracted-cell mappings of `pdk` and the passives' sizes of
-    /// `sizes`, the extraction's typed result's.
-    pub(crate) fn of(pdk: &Pdk, sizes: &'a Sizes) -> Sizing<'a> {
+    /// The extracted-cell mappings of `pdk` and `evidence`.
+    pub(crate) fn of(pdk: &Pdk, evidence: &'a Evidence) -> Sizing<'a> {
         Sizing {
             extracted_cells: crate::report::extracted_cells(pdk),
-            sizes,
+            evidence,
         }
     }
 
     /// The size of the extracted card named `card`, where the typed result
     /// gives one.
     fn size(&self, card: &str) -> Option<DeviceSize> {
-        let &(width_nm, length_nm) = self.sizes.get(card)?;
+        let &(width_nm, length_nm) = self.evidence.sizes().get(card)?;
         Some(DeviceSize {
             width_nm,
             length_nm,
@@ -230,11 +235,37 @@ impl DeviceSize {
 }
 
 /// Attribution result for one extracted card: which schematic device flat names
-/// supply its current and how many identical cards share their sum (`amperes / copies`).
+/// supply its current and how many identical cards share their sum (`amperes / copies`),
+/// and which of them the card is (`Owner`).
 #[derive(Clone, Debug)]
 pub(crate) struct CardAllocation {
     pub(crate) members: HashSet<String>,
     pub(crate) copies: usize,
+    pub(crate) owner: Owner,
+}
+
+/// Which of the devices that supply its current an extracted card is: the
+/// one device of its sub-pool, or of a sub-pool of several passives, the
+/// one whose drawn unit holds the card's point (`owners`); none of
+/// MOSFETs' or diodes' cards in parallel, which no record of the drawing
+/// tells apart; or why a sub-pool's cards aren't told apart (`Unowned`),
+/// shared by its cards.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Owner {
+    Member(String),
+    Pooled,
+    Unowned(Rc<Unowned>),
+}
+
+/// Why the cards of a sub-pool of passives in parallel aren't told apart:
+/// evidence that the extraction or the cells lack, which leaves the drops
+/// that read them unchecked (`Missing`), or evidence that contradicts
+/// itself, a MirrorError of the drops that read them (`Contradicted`);
+/// each the words that say so.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Unowned {
+    Missing(String),
+    Contradicted(String),
 }
 
 /// Result of attributing extracted cards against a schematic package: one
@@ -250,6 +281,9 @@ pub(crate) struct Allocation {
 #[derive(Clone, Debug)]
 struct SchematicInfo {
     kind: DeviceKind,
+    /// Its path in the schematic, as a drawn unit names its device
+    /// (`placed_passives::Placed`): "C1", "X1/C1".
+    path: String,
     size: Option<DeviceSize>,
     multiplier: i32,
     /// For a capacitor, its flat `(top, bottom)` plate nets in order.
@@ -283,183 +317,54 @@ impl SubPoolKey {
     }
 }
 
-/// A net's binding in the flat hierarchy walk (mirroring `net_names::Binding`).
-#[derive(Clone, Copy, Debug)]
-struct Binding<'a> {
-    prefix: usize,
-    net: &'a str,
+/// The kind, whole-nm size, multiplier and path, and for a capacitor its
+/// ordered flat plate nets, of every layout device of `walk`, the flat
+/// schematic's devices (`net_names::schematic_devices_with_paths`), by its
+/// flat netlist name.
+fn schematic_info(walk: &[SchematicDevice<'_>]) -> HashMap<String, SchematicInfo> {
+    (walk.iter())
+        .filter_map(|device| Some((device.device.name.clone(), device_info(device)?)))
+        .collect()
 }
 
-impl Binding<'_> {
-    fn flat(self, path: &str) -> String {
-        format!("{}{}", &path[..self.prefix], self.net)
-    }
-}
-
-struct Frame<'a> {
-    module: &'a Module,
-    prefix: usize,
-    outer: HashMap<&'a str, Binding<'a>>,
-    next: usize,
-}
-
-fn bound<'a>(frame: &Frame<'a>, net: &'a str) -> Binding<'a> {
-    frame.outer.get(net).copied().unwrap_or(Binding {
-        prefix: frame.prefix,
-        net,
-    })
-}
-
-/// Extracts schematic kind, whole-nm size, multiplier, and (for capacitors)
-/// ordered flat plate nets for every layout device in `package`'s hierarchy,
-/// keyed by its flat netlist name.
-fn schematic_info(package: &Package) -> Result<HashMap<String, SchematicInfo>, Raised> {
-    let modules: HashMap<&str, &Module> = package
-        .modules
-        .iter()
-        .map(|m| (m.name.as_str(), m))
-        .collect();
-    let module = |name: &str| {
-        modules
-            .get(name)
-            .copied()
-            .ok_or_else(|| Raised::new("KeyError", ledare_literals::quoted(name)))
-    };
-    let top = module(&package.top)?;
-    let outer = top
-        .ports
-        .iter()
-        .map(|p| {
-            (
-                p.name.as_str(),
-                Binding {
-                    prefix: 0,
-                    net: &p.name,
-                },
-            )
+/// The `SchematicInfo` of a device of the walk, matching every
+/// `device::Kind` variant explicitly; none of an ideal element or a device
+/// without a kind.
+fn device_info(walked: &SchematicDevice<'_>) -> Option<SchematicInfo> {
+    let sized = |width_nm: i64, length_nm: i64| {
+        (width_nm > 0 && length_nm > 0).then_some(DeviceSize {
+            width_nm,
+            length_nm,
         })
-        .collect();
-    let mut found = HashMap::new();
-    let mut prefix = String::new();
-    let mut active: HashSet<*const Module> = HashSet::new();
-    let mut stack: Vec<Frame<'_>> = Vec::new();
-    let mut entering = Some(Frame {
-        module: top,
-        prefix: 0,
-        outer,
-        next: 0,
-    });
-    loop {
-        if let Some(frame) = entering.take() {
-            if stack.len() >= LEVELS || !active.insert(std::ptr::from_ref(frame.module)) {
-                return Err(Raised::new(
-                    "RecursionError",
-                    "maximum recursion depth exceeded",
-                ));
-            }
-            let Some(Body::Netlist(netlist)) = &frame.module.body else {
-                return Err(Raised::new(
-                    names::NAMES_ERROR,
-                    format!("{} has no netlist", frame.module.name),
-                ));
-            };
-            for device in &netlist.devices {
-                let flat_name = format!("{}{}", &prefix[..frame.prefix], device.name);
-                if let Some(info) = device_info(device, &frame, &prefix)? {
-                    found.insert(flat_name, info);
-                }
-            }
-            stack.push(frame);
-        }
-        let Some(frame) = stack.last_mut() else {
-            return Ok(found);
-        };
-        let Some(Body::Netlist(netlist)) = &frame.module.body else {
-            unreachable!("a frame on the stack has a netlist");
-        };
-        let Some(instance) = netlist.instances.get(frame.next) else {
-            let done = stack.pop().expect("the frame above");
-            active.remove(&std::ptr::from_ref(done.module));
-            if let Some(parent) = stack.last() {
-                prefix.truncate(parent.prefix);
-            }
-            continue;
-        };
-        frame.next += 1;
-        let inner = module(&instance.module)?;
-        let frame = &*frame;
-        let outer = instance
-            .connections
-            .iter()
-            .map(|c| (c.port.as_str(), bound(frame, &c.net)))
-            .collect();
-        prefix.push_str(&names::inside(&instance.name, ""));
-        entering = Some(Frame {
-            module: inner,
-            prefix: prefix.len(),
-            outer,
-            next: 0,
-        });
-    }
-}
-
-/// Converts a schematic protobuf `Device` into its `SchematicInfo`, matching every
-/// `device::Kind` variant explicitly.
-fn device_info(
-    device: &ProtoDevice,
-    frame: &Frame<'_>,
-    prefix: &str,
-) -> Result<Option<SchematicInfo>, Raised> {
-    let Some(kind) = &device.kind else {
-        return Ok(None);
     };
-    match kind {
-        device::Kind::Mosfet(m) => Ok(Some(SchematicInfo {
-            kind: DeviceKind::Mosfet,
-            size: None,
-            multiplier: m.multiplier,
-            cap_ends: None,
-        })),
-        device::Kind::PdkResistor(r) => {
-            let size = (r.width_nm > 0 && r.length_nm > 0).then_some(DeviceSize {
-                width_nm: r.width_nm,
-                length_nm: r.length_nm,
-            });
-            Ok(Some(SchematicInfo {
-                kind: DeviceKind::Resistor,
-                size,
-                multiplier: r.multiplier,
-                cap_ends: None,
-            }))
-        }
+    let info = |kind, size, multiplier, cap_ends| SchematicInfo {
+        kind,
+        path: walked.path.clone(),
+        size,
+        multiplier,
+        cap_ends,
+    };
+    match walked.message.kind.as_ref()? {
+        device::Kind::Mosfet(m) => Some(info(DeviceKind::Mosfet, None, m.multiplier, None)),
+        device::Kind::PdkResistor(r) => Some(info(
+            DeviceKind::Resistor,
+            sized(r.width_nm, r.length_nm),
+            r.multiplier,
+            None,
+        )),
         device::Kind::PdkCapacitor(c) => {
-            let size = (c.width_nm > 0 && c.length_nm > 0).then_some(DeviceSize {
-                width_nm: c.width_nm,
-                length_nm: c.length_nm,
-            });
-            let terminals = devices::terminals(device)
-                .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
-            let flat_nets: Vec<String> = terminals
-                .iter()
-                .map(|(_, net)| bound(frame, net).flat(prefix))
-                .collect();
-            let cap_ends = match flat_nets.as_slice() {
+            let cap_ends = match walked.device.nets.as_slice() {
                 [a, b] => Some((a.clone(), b.clone())),
                 _ => None,
             };
-            Ok(Some(SchematicInfo {
-                kind: DeviceKind::Capacitor,
-                size,
-                multiplier: c.multiplier,
+            Some(info(
+                DeviceKind::Capacitor,
+                sized(c.width_nm, c.length_nm),
+                c.multiplier,
                 cap_ends,
-            }))
+            ))
         }
-        device::Kind::PdkDiode(_) => Ok(Some(SchematicInfo {
-            kind: DeviceKind::Diode,
-            size: None,
-            multiplier: 1,
-            cap_ends: None,
-        })),
+        device::Kind::PdkDiode(_) => Some(info(DeviceKind::Diode, None, 1, None)),
         device::Kind::IdealResistor(_)
         | device::Kind::IdealCapacitor(_)
         | device::Kind::IdealInductor(_)
@@ -467,20 +372,24 @@ fn device_info(
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
         | device::Kind::Vccs(_)
-        | device::Kind::Switch(_) => Ok(None),
+        | device::Kind::Switch(_) => None,
     }
 }
 
 /// Computes the per-card current allocation (or deferred refusal reason) for
 /// every extracted card matched in `cards`, and validates every schematic
 /// parallel passive group (including groups with zero matched extracted cards,
-/// whose errors are deferred by flat net until drops solve one of their nets).
+/// whose errors are deferred by flat net until drops solve one of their nets),
+/// of a package's flat schematic `flat`, its devices with their paths and
+/// by their keys (`compare::Schematic`), and of what `sizing` reads of the
+/// block's extraction and cells.
 pub(crate) fn allocate_cards(
     cards: &[ExtractedCard],
-    package: &Package,
+    flat: &Schematic<'_>,
     sizing: &Sizing,
 ) -> Result<Allocation, Raised> {
-    let schematic = schematic_info(package)?;
+    let schematic = schematic_info(&flat.walk);
+    let observing = Observing::of(cards, sizing.evidence);
     let mut by_group: Vec<(&str, Vec<usize>)> = Vec::new();
     let mut group_at: HashMap<&str, usize> = HashMap::new();
     for (idx, card) in cards.iter().enumerate() {
@@ -492,18 +401,11 @@ pub(crate) fn allocate_cards(
     }
 
     // Seed validation from the schematic's own parallel groups (the exact pool
-    // keys that `net_names::matched` uses) so a parallel passive group with zero
-    // extracted cards is still caught and deferred to every flat net it sits on.
-    let (mosfets, diodes) = (names::mosfet_cells(package), names::diode_cells(package));
-    let mut schematic_groups: HashMap<names::Key, Vec<names::Device>> = HashMap::new();
-    for device in names::schematic_devices(package)? {
-        schematic_groups
-            .entry(device.key(&mosfets, &diodes))
-            .or_default()
-            .push(device);
-    }
+    // keys that `net_names::matched` uses, `Schematic::keyed`) so a parallel
+    // passive group with zero extracted cards is still caught and deferred to
+    // every flat net it sits on.
     let mut missing_groups: BTreeMap<String, (Vec<String>, BTreeSet<String>)> = BTreeMap::new();
-    for mut devices in schematic_groups.into_values() {
+    for mut devices in flat.keyed() {
         if devices.len() <= 1 {
             continue;
         }
@@ -540,7 +442,7 @@ pub(crate) fn allocate_cards(
 
     let mut out: Vec<Option<Result<CardAllocation, Rc<str>>>> = vec![None; cards.len()];
     for (group_name, indices) in by_group {
-        match attribute_group(group_name, &indices, cards, &schematic, sizing) {
+        match attribute_group(group_name, &indices, cards, &schematic, sizing, &observing) {
             Ok(allocations) => {
                 for (idx, alloc) in indices.into_iter().zip(allocations) {
                     out[idx] = Some(Ok(alloc));
@@ -606,6 +508,7 @@ fn attribute_group(
     cards: &[ExtractedCard],
     schematic: &HashMap<String, SchematicInfo>,
     sizing: &Sizing,
+    observing: &Observing<'_>,
 ) -> Result<Vec<CardAllocation>, String> {
     let members = &cards[indices[0]].members;
     let mut kinds: Vec<DeviceKind> = Vec::with_capacity(members.len());
@@ -624,13 +527,19 @@ fn attribute_group(
         ));
     }
 
-    // MOSFETs and diodes keep the prior equal-share allocation unchanged.
+    // MOSFETs and diodes keep the prior equal-share allocation unchanged,
+    // their cards in parallel none's own.
     if !matches!(kind, DeviceKind::Resistor | DeviceKind::Capacitor) {
         let all: HashSet<String> = members.iter().cloned().collect();
+        let owner = match members.as_slice() {
+            [one] => Owner::Member(one.clone()),
+            _ => Owner::Pooled,
+        };
         return Ok(vec![
             CardAllocation {
                 members: all,
                 copies: indices.len(),
+                owner,
             };
             indices.len()
         ]);
@@ -642,6 +551,7 @@ fn attribute_group(
         return Ok(vec![CardAllocation {
             members: single,
             copies: 1,
+            owner: Owner::Member(members[0].clone()),
         }]);
     }
 
@@ -698,6 +608,7 @@ fn attribute_group(
             CardAllocation {
                 members: single,
                 copies: indices.len(),
+                owner: Owner::Member(members[0].clone()),
             };
             indices.len()
         ]);
@@ -745,13 +656,15 @@ fn attribute_group(
     let sizes: Vec<DeviceSize> = parsed_sizes.into_iter().flatten().collect();
 
     assign_subpools(
-        group_name, indices, cards, schematic, &subpools, kind, &sizes,
+        group_name, indices, cards, schematic, &subpools, kind, &sizes, observing,
     )
 }
 
 /// Assigns each card in `indices` to its exact schematic passive sub-pool in `subpools`,
 /// refusing any card matching no sub-pool and any sub-pool whose extracted card count
-/// disagrees with the sum of its members' schematic multipliers.
+/// disagrees with the sum of its members' schematic multipliers; and gives each card
+/// its owner, a sub-pool of one member's, or of several, by `owners`.
+#[allow(clippy::too_many_arguments)]
 fn assign_subpools(
     group_name: &str,
     indices: &[usize],
@@ -760,6 +673,7 @@ fn assign_subpools(
     subpools: &BTreeMap<SubPoolKey, Vec<String>>,
     kind: DeviceKind,
     sizes: &[DeviceSize],
+    observing: &Observing<'_>,
 ) -> Result<Vec<CardAllocation>, String> {
     let mut bucket: BTreeMap<SubPoolKey, Vec<usize>> = BTreeMap::new();
     for (pos, &idx) in indices.iter().enumerate() {
@@ -817,14 +731,216 @@ fn assign_subpools(
         }
         let set: HashSet<String> = pool_members.iter().cloned().collect();
         let copies = positions.len();
-        for &pos in positions {
+        let owners: Vec<Owner> = match pool_members.as_slice() {
+            [one] => vec![Owner::Member(one.clone()); copies],
+            _ => {
+                let of: Vec<&ExtractedCard> =
+                    positions.iter().map(|&pos| &cards[indices[pos]]).collect();
+                match owners(pool_members, &of, schematic, observing) {
+                    Ok(found) => found.into_iter().map(Owner::Member).collect(),
+                    Err(why) => vec![Owner::Unowned(Rc::new(why)); copies],
+                }
+            }
+        };
+        for (&pos, owner) in positions.iter().zip(owners) {
             allocations[pos] = Some(CardAllocation {
                 members: set.clone(),
                 copies,
+                owner,
             });
         }
     }
     Ok(allocations.into_iter().map(Option::unwrap).collect())
+}
+
+/// What tells the cards of passives in parallel apart (`owners`): what the
+/// comparison reads of the block's extraction and cells (`Evidence`), how
+/// many of the extracted netlist's cards that are schematic devices bear
+/// each name, and how many units the cells draw of each device, by its
+/// path, counted the first time that a sub-pool asks.
+struct Observing<'a> {
+    evidence: &'a Evidence,
+    named: HashMap<&'a str, usize>,
+    drawn: OnceCell<HashMap<&'a str, usize>>,
+}
+
+impl<'a> Observing<'a> {
+    fn of(cards: &'a [ExtractedCard], evidence: &'a Evidence) -> Observing<'a> {
+        let mut named: HashMap<&str, usize> = HashMap::new();
+        for card in cards {
+            *named.entry(card.extracted.name.as_str()).or_default() += 1;
+        }
+        Observing {
+            evidence,
+            named,
+            drawn: OnceCell::new(),
+        }
+    }
+
+    /// How many units of the device `path` the cells draw; none without
+    /// cells.
+    fn drawn_of(&self, path: &str) -> usize {
+        let counted = self.drawn.get_or_init(|| {
+            let mut counted: HashMap<&str, usize> = HashMap::new();
+            for unit in self.evidence.drawn().map_or(&[][..], Drawn::units) {
+                *counted.entry(unit.placed.device.as_str()).or_default() += 1;
+            }
+            counted
+        });
+        counted.get(path).copied().unwrap_or(0)
+    }
+}
+
+/// Whose each of `cards` is, the cards of a sub-pool of the passives in
+/// parallel `members`, by their flat names, on the same nets with the same
+/// size and, of capacitors, plates the same way round, which nothing
+/// electrical tells apart: of each card, the member of the one unit of the
+/// whole drawing that holds the card's point, Magic's corner of it
+/// (`Evidence::points`; `placed_passives::Drawn::holding`), a unit of one
+/// of the members, every card told before any is. Each unit is one card's
+/// and each member draws as many units as its multiplier, so that, the
+/// sub-pool's cards being as many as its members' multipliers
+/// (`assign_subpools`), each member owns as many cards.
+///
+/// # Errors
+///
+/// Why they aren't told apart (`Unowned`): evidence that is missing, a card
+/// without a point, cells not given, or a member drawn in a cell that
+/// records no unit, of a drawing before the record or drawn elsewhere; or
+/// evidence that contradicts itself, a card's name borne twice or given
+/// several points, a member of a recorded cell drawing other than its
+/// multiplier of units, a point in several units or in another device's,
+/// two points in one unit, or, where every member's cell records its units,
+/// a point in no unit. Every contradiction that the evidence at hand shows
+/// comes before missing evidence, the counts of the members whose cells
+/// record them and the points in recorded units among it.
+fn owners(
+    members: &[String],
+    cards: &[&ExtractedCard],
+    schematic: &HashMap<String, SchematicInfo>,
+    observing: &Observing<'_>,
+) -> Result<Vec<String>, Unowned> {
+    let path = |member: &str| schematic[member].path.as_str();
+    let paths: Vec<String> = members.iter().map(|m| path(m).to_string()).collect();
+    let apart = format!(
+        "the cards of {}, in parallel on the same nets, can't be told apart",
+        listed(&paths)
+    );
+    let contradicted = |why: String| Unowned::Contradicted(format!("{apart}: {why}"));
+    // The first evidence found missing, which waits on every contradiction.
+    let mut lacking: Option<String> = None;
+    let mut points = Vec::with_capacity(cards.len());
+    for card in cards {
+        let name = card.extracted.name.as_str();
+        let named = observing.named.get(name).copied().unwrap_or(0);
+        if named > 1 {
+            return Err(contradicted(format!(
+                "{named} cards of the extracted netlist are named {name}"
+            )));
+        }
+        match observing.evidence.points(name) {
+            [] => {
+                lacking.get_or_insert_with(|| {
+                    format!("the extraction gives the card {name} no point")
+                });
+                points.push(None);
+            }
+            [point] => points.push(Some(*point)),
+            several => {
+                return Err(contradicted(format!(
+                    "the extraction gives the card {name} {} points",
+                    several.len()
+                )));
+            }
+        }
+    }
+    let missing = |why: String| Unowned::Missing(format!("{apart}, as {why}"));
+    let Some(drawn) = observing.evidence.drawn() else {
+        return Err(missing(lacking.unwrap_or_else(|| {
+            "the layout's cells, whose units hold the cards' points, aren't given".to_string()
+        })));
+    };
+    // Each member's cell records its units, or none, as a cell drawn before
+    // the record or drawn elsewhere: then its units are unknown, and a
+    // point in no unit may be one of them.
+    let mut unrecorded = false;
+    for (member, path) in members.iter().zip(&paths) {
+        let placed = circuit_references::join(&Reference::split(path).path);
+        let cell = if placed.is_empty() {
+            "the top cell".to_string()
+        } else {
+            format!("the cell of {placed}")
+        };
+        let absent = match drawn.placements().iter().find(|p| *p.path == placed) {
+            None => Some(format!("{cell}, which draws {path}, is drawn elsewhere")),
+            Some(placement) if !placement.recorded => Some(format!(
+                "{cell}, which draws {path}, records no strip or plate that it draws"
+            )),
+            Some(_) => None,
+        };
+        if let Some(why) = absent {
+            unrecorded = true;
+            lacking.get_or_insert(why);
+            continue;
+        }
+        let multiplier = schematic[member].multiplier;
+        let units = observing.drawn_of(path);
+        if i64::try_from(units) != Ok(i64::from(multiplier)) {
+            return Err(contradicted(format!(
+                "{path}'s drawn units are {units}, of its multiplier {multiplier}"
+            )));
+        }
+    }
+    let of: HashMap<&str, &str> = (paths.iter().map(String::as_str))
+        .zip(members.iter().map(String::as_str))
+        .collect();
+    let held = drawn.holding(points.iter().copied(), |device| of.contains_key(device));
+    let device = |unit: usize| drawn.units()[unit].placed.device.as_str();
+    let mut taken: HashMap<usize, &str> = HashMap::new();
+    let mut found = Vec::with_capacity(cards.len());
+    for ((card, point), holding) in cards.iter().zip(&points).zip(held) {
+        let name = card.extracted.name.as_str();
+        let Some((x, y)) = point else {
+            continue;
+        };
+        let at = format!("the point of the card {name}, ({x}, {y}) nm,");
+        let unit = match holding {
+            Holding::Held(unit) => unit,
+            // Of a member whose cell records no unit, perhaps.
+            Holding::Outside if unrecorded => continue,
+            Holding::Outside => {
+                return Err(contradicted(format!(
+                    "{at} is in no unit that the cells record"
+                )));
+            }
+            Holding::Several(units) => {
+                let devices: Vec<String> = units.iter().map(|&u| device(u).to_string()).collect();
+                return Err(contradicted(format!(
+                    "{at} is in {} units, of {}",
+                    units.len(),
+                    listed(&devices)
+                )));
+            }
+            Holding::Elsewhere(unit) => {
+                return Err(contradicted(format!(
+                    "{at} is in a unit of {}",
+                    device(unit)
+                )));
+            }
+            Holding::Missing => unreachable!("a card's point"),
+        };
+        if let Some(other) = taken.insert(unit, name) {
+            return Err(contradicted(format!(
+                "the points of the cards {other} and {name} are in one unit, of {}",
+                device(unit)
+            )));
+        }
+        found.push(of[device(unit)].to_string());
+    }
+    match lacking {
+        Some(why) => Err(missing(why)),
+        None => Ok(found),
+    }
 }
 
 fn card_cap_ends(card: &ExtractedCard, group_name: &str) -> Result<(String, String), String> {
