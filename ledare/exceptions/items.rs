@@ -323,19 +323,49 @@ fn parasitic_item(item: &str) -> Option<Option<String>> {
     Some(problem.map(|why| format!("{PARASITIC}: {why}")))
 }
 
+/// What is wrong with `item` as a matched group alone, its members joined
+/// by "+", "M1+M2", which the symmetry test doesn't compare: `Some(None)`
+/// where it is one, of two members or more, each once, of the block's own
+/// module; `Some(Some(why))` where it is a group's reference of a placed
+/// block or with a member twice; and `None` where it is no group's
+/// reference.
+fn whole_group(item: &str) -> Option<Option<String>> {
+    let Ok((path, Leaf::Group(members))) = Reference::parse(item) else {
+        return None;
+    };
+    if !path.is_empty() {
+        return Some(Some(PLACED.to_string()));
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for member in &members {
+        if seen.contains(member) {
+            return Some(Some(format!(
+                "names {member} twice, which a matched group's members, each a device, \
+                 never are"
+            )));
+        }
+        seen.push(member);
+    }
+    Some(None)
+}
+
 /// What is wrong with `item` as a symmetry test's shortfall, or `None`: a
-/// parasitic's words, each net and terminal a reference, or a group and a
-/// rule. A coupling placement, which the report keeps as a diagnostic and no
-/// test judges, is no shortfall.
+/// parasitic's words, each net and terminal a reference; a group and a
+/// rule; or a group alone, which the check doesn't compare. A coupling
+/// placement, which the report keeps as a diagnostic and no test judges, is
+/// no shortfall.
 fn symmetry_item(item: &str) -> Option<String> {
     if let Some(problem) = parasitic_item(item) {
+        return problem;
+    }
+    if let Some(problem) = whole_group(item) {
         return problem;
     }
     let group = match split_group_and_rule(item) {
         Ok((group, _)) => group,
         Err(why) => {
             return Some(not_of(
-                r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", nor a matched group and a rule, "M1+M2: equal_coupling_per_unit""#,
+                r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", a matched group and a rule, "M1+M2: equal_coupling_per_unit", nor a matched group that the check doesn't compare, "M1+M2""#,
                 why,
             ));
         }

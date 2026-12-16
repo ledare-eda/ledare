@@ -172,6 +172,169 @@ fn the_rules_their_marks_and_their_refusals() {
     );
 }
 
+/// A report of `report()`'s compared group, then one of instances and one
+/// whose members are in parallel, neither compared, and one with no
+/// electrical intents.
+fn uncompared() -> Report {
+    let mut found = report();
+    for (group, why) in [
+        ("X1+X2", "groups of instances aren't compared yet"),
+        (
+            "M007+M7",
+            "M007 and M7 are in parallel, on the same nets, which the extracted netlist can't \
+             tell apart",
+        ),
+        ("M5+M6", ""),
+    ] {
+        found.groups.push(Group {
+            group: group.into(),
+            level: "precise".into(),
+            not_checked: why.into(),
+            ..Default::default()
+        });
+    }
+    found
+}
+
+/// A group alone, under `symmetry`, beside a parasitic and a rule; listed
+/// twice, by its members in another order, refused as a rule is.
+#[test]
+fn a_listing_by_group_alone() {
+    let found = listing_of(
+        &pairs(&[
+            ("X2+X1", "a"),
+            ("capacitance between M1.d and vss", "b"),
+            ("M2+M1: equal_coupling_per_unit", "c"),
+        ]),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(found.groups, pairs(&[("X2+X1", "a")]));
+    assert_eq!(found.parasitics.len(), 1);
+    assert_eq!(found.rules.len(), 1);
+    assert_eq!(
+        listing_of(&pairs(&[("X2+X1", "a"), ("X1+X2", "b")]), &[]),
+        Err("symmetry lists X1+X2 twice".to_string())
+    );
+    // Names that number alike are told apart by their bytes, in either order.
+    assert_eq!(
+        listing_of(&pairs(&[("M7+M007", "a"), ("M007+M7", "b")]), &[]),
+        Err("symmetry lists M007+M7 twice".to_string())
+    );
+    assert_eq!(members_key("M7+M007"), members_key("M007+M7"));
+    assert_eq!(members_key("M7+M007"), ["M007", "M7"]);
+    assert!(names_a_group("X1/M1+M2") && names_a_group("M1+M2"));
+    assert!(!names_a_group("M1+M2: equal_coupling_per_unit") && !names_a_group("M1"));
+}
+
+/// Each group not compared, for whatever reason, fails unlisted, in the
+/// report's order, and is marked where the block lists it alone, by its
+/// members in any order; a listing of a group that is compared, that asks
+/// for no electrical comparison, that the block hasn't, or of a placed
+/// block's, is stale, by its name.
+#[test]
+fn the_groups_not_compared_their_marks_and_stale_entries() {
+    let mut marks = Vec::new();
+    assert_eq!(
+        group_problems(&uncompared(), &[], &mut marks),
+        [
+            "X1+X2 isn't compared, which known_violations doesn't list for symmetry on sky130A: \
+             groups of instances aren't compared yet; if the block accepts it unchecked, list the \
+             group alone, X1+X2, under symmetry, with why",
+            "M007+M7 isn't compared, which known_violations doesn't list for symmetry on \
+             sky130A: M007 and M7 are in parallel, on the same nets, which the extracted netlist \
+             can't tell apart; if the block accepts it unchecked, list the group alone, M007+M7, \
+             under symmetry, with why",
+        ]
+    );
+    assert!(marks.is_empty());
+    let listed = pairs(&[("M7+M007", "fingers"), ("X2+X1", "own blocks")]);
+    assert_eq!(
+        group_problems(&uncompared(), &listed, &mut marks),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        marks,
+        [
+            Mark::Group {
+                at: 1,
+                why: "own blocks".to_string()
+            },
+            Mark::Group {
+                at: 2,
+                why: "fingers".to_string()
+            },
+        ]
+    );
+    let mut marked = uncompared();
+    apply(&mut marked, &marks);
+    assert_eq!(marked.groups[1].known, "own blocks");
+    assert!(summary(&marked).unwrap().contains(
+        "  X1+X2 (precise): not compared, groups of instances aren't compared yet; known: own \
+             blocks"
+    ));
+    // Partly listed: the other still fails.
+    assert_eq!(
+        group_problems(&uncompared(), &pairs(&[("X1+X2", "w")]), &mut Vec::new()).len(),
+        1
+    );
+    let stale = pairs(&[
+        ("M2+M1", "compared"),
+        ("M6+M5", "no intents"),
+        ("M8+M9", "gone"),
+        ("X3/M1+M2", "placed"),
+    ]);
+    let mut marks = Vec::new();
+    let found = group_problems(&report(), &stale, &mut marks);
+    assert!(marks.is_empty());
+    assert_eq!(
+        found,
+        [
+            "known_violations lists M2+M1 for symmetry, but the check compares M1+M2: remove it \
+             from the list, and list each of its rules that falls short by its name, \
+             \"M1+M2: <rule>\"",
+            "known_violations lists M6+M5 for symmetry, but it is no matched group of pair",
+            "known_violations lists M8+M9 for symmetry, but it is no matched group of pair",
+            "known_violations lists X3/M1+M2 for symmetry, a group of a placed block, whose own \
+             block's symmetry test compares it",
+        ]
+    );
+    let found = group_problems(&uncompared(), &pairs(&[("M6+M5", "w")]), &mut Vec::new());
+    assert_eq!(
+        found.last().map(String::as_str),
+        Some(
+            "known_violations lists M6+M5 for symmetry, but M5+M6's intents ask for no \
+             electrical comparison: remove it from the list"
+        )
+    );
+}
+
+/// A group's listing alone accepts no rule's failure, and a rule's listing
+/// no group's omission.
+#[test]
+fn a_group_s_listing_and_its_rules_are_apart() {
+    let mut found = uncompared();
+    found.groups.truncate(2);
+    // The rule's listing of the group not compared fails as it did, and
+    // leaves the omission unlisted.
+    let rules = vec![(("X1+X2".to_string(), COUPLING.to_string()), "w".to_string())];
+    assert_eq!(
+        rule_problems(&found, &rules, &mut Vec::new()),
+        [
+            "known_violations lists X1+X2: equal_coupling_per_unit for symmetry, which isn't \
+             checked: groups of instances aren't compared yet",
+            "M1+M2: equal_coupling_per_unit falls short, which known_violations doesn't list for \
+             symmetry on sky130A",
+        ]
+    );
+    assert_eq!(group_problems(&found, &[], &mut Vec::new()).len(), 1);
+    // The group's listing alone leaves the compared group's shortfall
+    // failing.
+    let groups = pairs(&[("X1+X2", "w")]);
+    assert!(group_problems(&found, &groups, &mut Vec::new()).is_empty());
+    assert_eq!(rule_problems(&found, &[], &mut Vec::new()).len(), 1);
+}
+
 #[test]
 fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();

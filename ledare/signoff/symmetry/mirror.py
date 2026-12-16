@@ -125,7 +125,11 @@ models don't draw:
   stricter. A group whose members share no net, as capacitors in series,
   has nothing to compare, and asks for no units' spread.
 
-Groups of instances aren't compared yet.
+Groups of instances aren't compared yet, nor groups whose members are in
+parallel, which the extracted netlist can't tell apart: the report says why
+(`GroupParasitics.not_checked`), and the symmetry test fails each such group
+unless the target's exceptions file lists the group alone under `symmetry`,
+its members joined by "+" in any order, with why.
 """
 
 from __future__ import annotations

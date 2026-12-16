@@ -2988,10 +2988,12 @@ extracted netlist, the members' drops in the wiring at the operating point that
 the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
 compare it (`precise_match`'s default); the exceptions file lists a coupling
-that falls short under `symmetry`, `M1+M2: equal_coupling_per_unit`, and a group
-whose drops do under `drops`, `M1+M2`, and the symmetry test reads them. A block
-whose spec declares no DC state names `drops` in its exceptions file's
-`unchecked`, as the drops have nothing to read.
+that falls short under `symmetry`, `M1+M2: equal_coupling_per_unit`, a group
+that the test doesn't compare, of instances or of members in parallel, alone
+under `symmetry`, `M1+M2`, and a group whose drops fall short under `drops`,
+`M1+M2`, and the symmetry test reads them; a group listed alone that the test
+compares fails it as stale. A block whose spec declares no DC state names
+`drops` in its exceptions file's `unchecked`, as the drops have nothing to read.
 
 The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action

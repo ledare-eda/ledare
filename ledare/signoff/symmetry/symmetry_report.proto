@@ -112,14 +112,15 @@ message GroupParasitics {
   // Its members joined by "+", e.g. "M1+M2", in the order of their names'
   // letters and numbers, as the target's `known_violations` names it for
   // the drops, and before its rule, "M1+M2: equal_coupling_per_unit", for
-  // symmetry.
+  // symmetry, or alone, for symmetry, where the check doesn't compare it.
   string group = 1;
   // Geometric preset label: "minimal", "moderate", "precise", a preset
   // less some of its intents ("minimal without same well"), or "custom".
   // Display only; electrical intents are listed in rules.
   string level = 2;
-  // Why its rules weren't measured, e.g. "groups of resistors aren't
-  // compared yet"; empty if they were.
+  // Why its rules weren't measured, e.g. "groups of instances aren't
+  // compared yet", which fails the test unless the block lists the group
+  // (`known`); empty if they were, or if its intents ask for no rule.
   string not_checked = 3;
   // The explicitly requested electrical rules.
   repeated ParasiticRule rules = 4;
@@ -131,6 +132,13 @@ message GroupParasitics {
   // "The symmetry test compares the members of matched groups, ..."). Every
   // group has them, one that isn't compared too.
   repeated string members = 5;
+  // Why the block accepts that the group isn't compared, from the target's
+  // `known_violations` for `symmetry`, which names the group alone by its
+  // members in any order, "M1+M2"; empty if it doesn't list it. The test
+  // marks it, from what the block lists: empty in the report action's
+  // (decisions/signoff.md, "A matched group that the symmetry test doesn't
+  // compare fails it unless the block lists the group, ...").
+  string known = 6;
 }
 
 // An explicitly requested electrical matching rule.

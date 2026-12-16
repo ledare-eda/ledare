@@ -2015,7 +2015,8 @@ fn matching_symmetry_and_drops() {
         &["list the group, M1+M2, under drops"],
     );
     for item in [
-        "M1+M2",
+        "M1",
+        "M1+",
         "coupling between M1.d and vss",
         "M1+M2 equal_coupling_per_unit",
         "M1/M2: equal_coupling_per_unit",
@@ -2031,7 +2032,8 @@ fn matching_symmetry_and_drops() {
             )),
             &[
                 &format!("the symmetry item '{item}' isn't a parasitic as the report names it"),
-                "nor a matched group and a rule, \"M1+M2: equal_coupling_per_unit\"",
+                "a matched group and a rule, \"M1+M2: equal_coupling_per_unit\", nor a matched \
+                 group that the check doesn't compare, \"M1+M2\"",
             ],
         );
     }
@@ -2378,7 +2380,72 @@ fn symmetry_parasitics_are_read_as_references() {
             None,
             WHY,
         )),
-        &["nor a matched group and a rule"],
+        &["nor a matched group that the check doesn't compare"],
+    );
+}
+
+/// A matched group alone, which the symmetry test doesn't compare, listed
+/// under `symmetry` by its members in any order, each once, of the block's
+/// own module, with why and no bound, as every symmetry entry.
+#[test]
+fn a_group_alone_under_symmetry() {
+    for item in ["M1+M2", "M2+M1", "C7_2+C6+C7_0"] {
+        assert_eq!(
+            problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new(),
+            "{item}"
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1+M2+M1",
+            None,
+            WHY,
+        )),
+        &["the symmetry item 'M1+M2+M1' names M1 twice"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "X1/M1+M2",
+            None,
+            WHY,
+        )),
+        &["the symmetry item 'X1/M1+M2' is a placed block's group"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1+M2",
+            Some("1.5"),
+            WHY,
+        )),
+        &["has at_most, but symmetry holds no PDK's figure, only rules"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1+M2",
+            None,
+            " ",
+        )),
+        &["why that is blank"],
     );
 }
 

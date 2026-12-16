@@ -228,9 +228,9 @@ fn value_error(said: String) -> Raised {
 /// The symmetry test (`check_symmetry`): the report that its action wrote,
 /// by what the target lists for `symmetry` and `drops` (`symmetry_listing`),
 /// and its opt-out of the drops; its parasitics, then its groups' parasitic
-/// rules but the drops, then their drops, each one's marks made on the
-/// report before the next is judged, and before what it refuses is raised,
-/// as reading.py's `_judged` makes them.
+/// rules but the drops, then the groups that it doesn't compare, then their
+/// drops, each one's marks made on the report before the next is judged, and
+/// before what it refuses is raised, as reading.py's `_judged` makes them.
 pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
     use layout_reading::{DROPS_CHECK as DROPS, SYMMETRY};
     let mut report: SymmetryReport = read_report(
@@ -266,6 +266,10 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     layout_reading::apply(&mut report, &marks);
     marks.clear();
     let found = layout_reading::rule_problems(&report, &listing.rules, &mut marks);
+    layout_reading::apply(&mut report, &marks);
+    problems.extend(found);
+    marks.clear();
+    let found = layout_reading::group_problems(&report, &listing.groups, &mut marks);
     layout_reading::apply(&mut report, &marks);
     problems.extend(found);
     marks.clear();

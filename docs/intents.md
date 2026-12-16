@@ -251,6 +251,29 @@ whose members are off at the typical state, is listed by group under `drops` in
 its `known_violation` entries, and a shortfall of the coupling as
 `M1+M2: equal_coupling_per_unit` under `symmetry`.
 
+The symmetry test doesn't compare every group yet. It leaves a group of
+instances uncompared, and a group with a member in parallel with another device
+on the same nets, which the extracted netlist can't tell apart. Its report says
+why. Such a group fails the symmetry test unless the target's exceptions file
+lists the group alone under `symmetry`, by its members in any order, with why
+the block accepts it unchecked:
+
+```textproto
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "M1 and M2 share every terminal. Their individual wiring drops remain unverified."
+  item { name: "M1+M2" }
+}
+```
+
+The listing accepts the omission alone. A group's rule that falls short is still
+listed by its rule, and a group listed alone that the test compares, that has no
+electrical intents, or that the block doesn't have fails the test as stale. The
+sign-off table rates such a Symmetry line Unsupported, with the reason and the
+acceptance, unless a measured shortfall makes it Not OK. A group with no
+electrical intents is never compared and needs no listing.
+
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
 remain local to each block's own sign-off. A parent's explicit

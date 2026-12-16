@@ -608,6 +608,67 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
 }
 
 #[test]
+fn a_group_not_compared_shows_why_and_the_block_s_acceptance() {
+    // A group of instances that the symmetry check doesn't compare, which
+    // the block lists alone, by its members in the other order: the
+    // Symmetry row Unsupported, its group's item with both why it isn't
+    // compared and the acceptance linked to it, placed by its members.
+    let report = SymmetryReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        typical_state: "the DC state idle".into(),
+        groups: vec![GroupParasitics {
+            group: "X1+X2".into(),
+            members: vec!["X1".into(), "X2".into()],
+            level: "moderate".into(),
+            not_checked: "groups of instances aren't compared yet".into(),
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    };
+    let mut entries: Dict<Dict<Entry>> = Dict::new();
+    entries.entry("symmetry", Dict::new).set(
+        "X2+X1",
+        Entry {
+            why: "each instance's own block matches it".into(),
+            at_most: None,
+        },
+    );
+    let listed = Listed {
+        listed_entries: entries,
+        ..Listed::default()
+    };
+    let (symmetry, _) = symmetry_lines(&report, &listed).expect("symmetry_lines");
+    let (_, model) = build_gated_model(vec![symmetry]);
+    let row = find_row(&model, "Symmetry");
+    assert_eq!(row.rating, "Unsupported");
+    assert_eq!(row.acceptances.len(), 1);
+    assert_eq!(
+        row.left_out
+            .iter()
+            .map(|l| l.what.clone())
+            .collect::<Vec<_>>(),
+        [vec!["X1+X2".to_string()]]
+    );
+    let group = row
+        .items
+        .iter()
+        .find(|i| i.item == "X1+X2")
+        .expect("the group's item");
+    assert_eq!(
+        group.unchecked_text.plain(),
+        "unchecked: groups of instances aren't compared yet"
+    );
+    assert!(group.accepted_flag);
+    assert_eq!(group.accepted_as, "X2+X1");
+    assert_eq!(
+        group.accepted_reason.plain(),
+        "each instance's own block matches it"
+    );
+    assert_eq!(group.places, ["devices X1, X2"]);
+}
+
+#[test]
 fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     // Composes one gated `SignoffTable` whose shortfall findings cover every
     // `Place` shape produced by `signoff_table`:

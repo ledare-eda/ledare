@@ -1014,10 +1014,12 @@ fn what_the_block_lists_with_why_and_its_bound() {
 
 /// LinesTest.test_what_nothing_could_check_in_the_block, the whole
 /// table's: Unsupported, listed, what Ledare can't check yet in what the
-/// block has, a matched group of instances and a hazard that the PDK's
+/// block has, a matched group of instances, which the block's exceptions
+/// file lists alone for the symmetry test, and a hazard that the PDK's
 /// descriptor doesn't answer; Unlisted what the PDK doesn't support
 /// checking, a line checked in part where no source gives a figure for
 /// anything that it measured. DRC's, LVS's and the spec's lines stay.
+/// Unlisted, the group fails the symmetry line, Not OK.
 #[test]
 fn what_nothing_could_check_in_the_block() {
     let mut inputs = unfilled();
@@ -1035,6 +1037,11 @@ fn what_nothing_could_check_in_the_block() {
         unchecked: "its members are instances".into(),
         ..Default::default()
     };
+    inputs.listed = listed(
+        &["symmetry|X2+X1||each instance's own block matches it"],
+        &[],
+        Taken::default(),
+    );
     inputs.reports.matching = Some(MatchingReport {
         cell: "toy".into(),
         pdk: "sky130A".into(),
@@ -1130,11 +1137,26 @@ fn what_nothing_could_check_in_the_block() {
         of(&found, "Matching").result,
         "No group checked. `X1+X2` not checked: its members are instances"
     );
+    let symmetry = of(&found, "Symmetry");
     assert_eq!(
-        of(&found, "Symmetry").result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1+X2` \
-         not compared: groups of instances aren't compared yet"
+        symmetry.result,
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. Accepts \
+         `X2+X1`: each instance's own block matches it. `X1+X2` not compared: groups of \
+         instances aren't compared yet"
     );
+    // The group's own item, linked to the acceptance that names it, by the
+    // members in the block's order.
+    let group = &symmetry.items[0];
+    assert_eq!(
+        (
+            group.item.as_str(),
+            group.accepted.as_str(),
+            group.accepted_as.as_str()
+        ),
+        ("X1+X2", "each instance's own block matches it", "X2+X1")
+    );
+    assert_eq!(group.acceptance, Some(1));
+    assert_eq!(group.accepted_item, Some(0));
     assert_eq!(
         of(&found, "Drops").result,
         "No compared group asks for the same drops. `X1+X2` not compared: groups of instances \
@@ -1143,6 +1165,17 @@ fn what_nothing_could_check_in_the_block() {
     for check in ["Matching", "Symmetry", "Drops", "Aging"] {
         assert_eq!(rating(of(&found, check)), Rating::UNSUPPORTED, "{check}");
     }
+    inputs.listed = listed(&[], &[], Taken::default());
+    let found = results(&inputs, true, true);
+    let symmetry = of(&found, "Symmetry");
+    assert_eq!(rating(symmetry), Rating::NOT_OK);
+    assert_eq!(
+        symmetry.result,
+        "Fails: X1+X2 isn't compared, which known_violations doesn't list for symmetry on \
+         sky130A: groups of instances aren't compared yet; if the block accepts it unchecked, \
+         list the group alone, X1+X2, under symmetry, with why"
+    );
+    assert_eq!(rating(of(&found, "Drops")), Rating::UNSUPPORTED);
 }
 
 /// LinesTest.test_a_report_s_own_reason_is_the_pdk_s: a check's report

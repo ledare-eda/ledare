@@ -744,6 +744,95 @@ fn capacitor_device(name: &str, a: &str, b: &str) -> Device {
     }
 }
 
+/// The group of `members`, of the capacitors `devices` in the top module,
+/// which asks for the same coupling, compared against `lines`, the extracted
+/// netlist, without an operating point.
+fn capacitor_group(devices: Vec<Device>, members: &[&str], lines: &[&str]) -> GroupComparison {
+    let package = Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: ["top", "b6", "b7", "b8"].map(String::from).to_vec(),
+                devices,
+                intents: vec![intent(intent::Kind::Match(Box::new(MatchGroup {
+                    members: members.iter().map(|m| m.to_string()).collect(),
+                    electrical: vec![match_group::Electrical::EQUAL_COUPLING_PER_UNIT.into()],
+                    ..Default::default()
+                })))],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = netlist_of(lines);
+    let uncalibrated = Calibrated {
+        without: NO_SPEC.to_string(),
+        ..Default::default()
+    };
+    let mut found = compare_groups(
+        &cards(&read),
+        &package,
+        &Pdk::default(),
+        &synthetic_sizes(&read),
+        &uncalibrated,
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    found.remove(0)
+}
+
+/// A group of capacitors whose extracted cards can't be told apart is left
+/// uncompared, with why and no rule, which the symmetry test then requires
+/// the block to list alone: a bit split into two members in parallel on its
+/// nets, C7_0 and C7_2 beside C6; and a pair one of whose members is in
+/// parallel with a capacitor outside the group, C1 with C3.
+#[test]
+fn capacitors_in_parallel_leave_their_group_uncompared() {
+    let split = capacitor_group(
+        vec![
+            capacitor_device("C6", "top", "b6"),
+            capacitor_device("C7_0", "top", "b7"),
+            capacitor_device("C7_2", "top", "b7"),
+        ],
+        &["C7_2", "C6", "C7_0"],
+        &["XC6 top b6 ccell", "XC7a top b7 ccell", "XC7b top b7 ccell"],
+    );
+    assert_eq!(
+        (
+            split.group.as_str(),
+            split.members.clone(),
+            split.not_checked.as_str()
+        ),
+        (
+            "C6+C7_0+C7_2",
+            vec!["C6".to_string(), "C7_0".into(), "C7_2".into()],
+            "C7_0 and C7_2 are in parallel, on the same nets, which the extracted netlist can't \
+             tell apart"
+        )
+    );
+    assert!(split.rules.is_empty());
+    let outside = capacitor_group(
+        vec![
+            capacitor_device("C1", "top", "b6"),
+            capacitor_device("C2", "top", "b7"),
+            capacitor_device("C3", "top", "b6"),
+        ],
+        &["C1", "C2"],
+        &["XC1 top b6 ccell", "XC2 top b7 ccell", "XC3 top b6 ccell"],
+    );
+    assert_eq!(
+        (outside.group.as_str(), outside.not_checked.as_str()),
+        (
+            "C1+C2",
+            "C1 and C3 are in parallel, on the same nets, which the extracted netlist can't \
+             tell apart"
+        )
+    );
+    assert!(outside.rules.is_empty());
+}
+
 /// Builds a package with matched pair M1/M2 sharing `tail` (optionally a port)
 /// plus extra top-level devices, instances, and modules, and returns its drops
 /// comparison on `tail` for the given extracted netlist and currents.

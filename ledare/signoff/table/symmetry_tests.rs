@@ -148,7 +148,9 @@ fn what_the_block_opts_out_of() {
 
 /// table_test.py's "what nothing could check in the block": a group of
 /// instances, which the symmetry test doesn't compare, nor its drops,
-/// Unsupported on both lines.
+/// Unsupported on both lines where the block lists the group alone, by its
+/// members in either order, with why; the symmetry line fails where it
+/// doesn't.
 #[test]
 fn what_nothing_could_check_in_the_block() {
     let report = SymmetryReport {
@@ -164,12 +166,26 @@ fn what_nothing_could_check_in_the_block() {
         }],
         ..SymmetryReport::default()
     };
-    let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+    let (symmetry, drops) = lines_of(
+        &report,
+        &listed(&["symmetry|X2+X1||matched in their own blocks"], &[]),
+    );
     assert_eq!(
         symmetry.result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1+X2` \
-         not compared: groups of instances aren't compared yet"
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. Accepts \
+         `X2+X1`: matched in their own blocks. `X1+X2` not compared: groups of instances aren't \
+         compared yet"
     );
+    assert_eq!(
+        (
+            symmetry.items[0].accepted.as_str(),
+            symmetry.items[0].accepted_by.as_str(),
+            symmetry.items[0].accepted_as.as_str(),
+        ),
+        ("matched in their own blocks", KNOWN_VIOLATION, "X2+X1")
+    );
+    // Not the drops' group item, which nothing lists.
+    assert!(drops.items[0].accepted_by.is_empty());
     // The group that isn't compared may ask for the drops too.
     assert_eq!(
         drops.result,
@@ -189,11 +205,22 @@ fn what_nothing_could_check_in_the_block() {
             "groups of instances aren't compared yet"
         );
     }
+    let (unlisted, _) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(unlisted.rating, Rating::NOT_OK);
+    assert_eq!(
+        unlisted.result,
+        "Fails: X1+X2 isn't compared, which known_violations doesn't list for symmetry on \
+         sky130A: groups of instances aren't compared yet; if the block accepts it unchecked, \
+         list the group alone, X1+X2, under symmetry, with why"
+    );
+    assert_eq!(problems_of_line(&unlisted), Vec::<String>::new());
 }
 
 /// table_test.py's "a group that the symmetry check doesn't compare": named
-/// on both lines with why, rated on what they compared, Unsupported where
-/// that is nothing.
+/// on both lines with why; the symmetry line, where the block lists the
+/// group, Unsupported beside a clean comparison, as its coverage is short,
+/// and the drops line rated on what it compared, Unsupported where that is
+/// nothing.
 #[test]
 fn a_group_that_the_symmetry_check_doesn_t_compare() {
     let parallel = GroupParasitics {
@@ -207,19 +234,23 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
     };
     let mut report = toy();
     report.groups.push(parallel.clone());
-    let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+    let accepted = listed(&["symmetry|M4+M3||a bank of fingers"], &[]);
+    let (symmetry, drops) = lines_of(&report, &accepted);
     assert_eq!(
         drops.result,
         "Within their limits. `M3+M4` not compared: M3 and M4 are in parallel, on the same nets, \
          which the extracted netlist can't tell apart"
     );
     assert!(
-        symmetry.result.starts_with("Every rule met. `M3+M4` not "),
+        symmetry
+            .result
+            .starts_with("Every rule met. Accepts `M4+M3`: a bank of fingers. `M3+M4` not "),
         "{}",
         symmetry.result
     );
+    assert_eq!(symmetry.rating, Rating::UNSUPPORTED);
+    assert_eq!(drops.rating, Rating::OK);
     for line in [&symmetry, &drops] {
-        assert_eq!(line.rating, Rating::OK, "{}", line.check);
         assert_eq!(
             problems_of_line(line),
             Vec::<String>::new(),
@@ -234,12 +265,12 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
         groups: vec![parallel],
         ..SymmetryReport::default()
     };
-    let (symmetry, drops) = lines_of(&alone, &listed(&[], &[]));
+    let (symmetry, drops) = lines_of(&alone, &accepted);
     assert_eq!(
         symmetry.result,
-        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `M3+M4` not \
-         compared: M3 and M4 are in parallel, on the same nets, which the extracted netlist \
-         can't tell apart"
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. Accepts \
+         `M4+M3`: a bank of fingers. `M3+M4` not compared: M3 and M4 are in parallel, on the \
+         same nets, which the extracted netlist can't tell apart"
     );
     for line in [&symmetry, &drops] {
         assert_eq!(line.rating, Rating::UNSUPPORTED, "{}", line.check);
@@ -347,7 +378,8 @@ fn a_pipe_in_a_reason_is_escaped() {
 /// comparisons, one over its limit, which the block lists, and one within
 /// it; a mismatch of paths that numbered differently, which it lists too;
 /// a net without a mirror image; a group whose coupling falls short, which
-/// it lists by its members in the other order; and a group of instances.
+/// it lists by its members in the other order; and a group of instances,
+/// which it lists alone, by its members in the other order too.
 fn everything() -> SymmetryReport {
     let over = MirrorComparison {
         quantity: "capacitance between M1.d and vss".into(),
@@ -465,6 +497,7 @@ fn everything_listed() -> Listed {
             "symmetry|capacitance between M1.d and vss|0.3|a stub",
             "symmetry|resistance on vdd between M3.s and the pin (2 paths)||paths differ",
             "symmetry|M2+M1: equal_coupling_per_unit||side by side",
+            "symmetry|X2+X1||matched in their own blocks",
         ],
         &[],
     )
@@ -472,7 +505,8 @@ fn everything_listed() -> Listed {
 
 /// What the block accepts, each item that it names accepted with its
 /// reason and bound, in the report's order, and the rest of what the
-/// lines say: Not OK, as the block lists what falls short.
+/// lines say: Not OK, as the block lists what falls short, though it lists
+/// a group that the check doesn't compare too.
 #[test]
 fn what_the_block_accepts_and_every_item() {
     let (symmetry, drops) = lines_of(&everything(), &everything_listed());
@@ -480,10 +514,10 @@ fn what_the_block_accepts_and_every_item() {
     assert_eq!(
         symmetry.result,
         "Every other rule met. Accepts `M2+M1: equal_coupling_per_unit`: side by side. Accepts \
-         `capacitance between M1.d and vss` (at most 0.3): a stub. Accepts `resistance on vdd \
-         between M3.s and the pin (2 paths)`: paths differ. Not compared as mirror images, as \
-         the pairs give them none: `out`. `X1+X2` not compared: groups of instances aren't \
-         compared yet"
+         `X2+X1`: matched in their own blocks. Accepts `capacitance between M1.d and vss` (at \
+         most 0.3): a stub. Accepts `resistance on vdd between M3.s and the pin (2 paths)`: \
+         paths differ. Not compared as mirror images, as the pairs give them none: `out`. \
+         `X1+X2` not compared: groups of instances aren't compared yet"
     );
     let named: Vec<(&str, &str, bool, bool, &str)> = symmetry
         .items
@@ -537,9 +571,10 @@ fn what_the_block_accepts_and_every_item() {
                 true,
                 "side by side"
             ),
-            ("X1+X2", "", false, false, ""),
+            ("X1+X2", "", false, false, "matched in their own blocks"),
         ]
     );
+    assert_eq!(symmetry.items[6].accepted_as, "X2+X1");
     assert_eq!(symmetry.items[0].at_most, Some(0.3));
     assert!((symmetry.items[0].value - 0.2).abs() < 1e-12);
     assert!((symmetry.items[5].ratio - 6.0).abs() < 1e-12);
@@ -699,6 +734,77 @@ fn an_acceptance_of_another_statement_is_refused() {
             }
         }),
         "not of its exceptions file",
+    );
+}
+
+/// A group's own item is accepted only where the check doesn't compare it,
+/// of the symmetry line, by an acceptance that names it alone: neither
+/// unaccepted, nor accepted with another reason, as another group, with a
+/// bound, of a compared group, or of the drops line.
+#[test]
+fn a_group_s_acceptance_is_held_both_ways() {
+    refuses(
+        mutated(false, |l| {
+            l.items[6].accepted = String::new();
+            l.items[6].accepted_by = String::new();
+            l.items[6].accepted_as = String::new();
+        }),
+        "hasn't the name and reason of the acceptance that names it",
+    );
+    refuses(
+        mutated(false, |l| {
+            l.sentences.retain(|s| {
+                !matches!(&s.of, Some(Says::Acceptance(a))
+                    if a.items.iter().any(|i| i.item == "X2+X1"))
+            });
+        }),
+        "isn't compared, but no acceptance names it",
+    );
+    refuses(
+        mutated(false, |l| l.items[6].accepted = "another".into()),
+        "hasn't the name and reason of the acceptance that names it",
+    );
+    refuses(
+        mutated(false, |l| l.items[6].accepted_as = "X1+X3".into()),
+        "hasn't the name and reason of the acceptance that names it",
+    );
+    refuses(
+        mutated(false, |l| l.items[6].at_most = Some(1.0)),
+        "has a rule or an acceptance of its own",
+    );
+    refuses(
+        mutated(false, |l| {
+            l.items[3].accepted = "matched in their own blocks".into();
+            l.items[3].accepted_by = KNOWN_VIOLATION.into();
+        }),
+        "has a rule or an acceptance of its own",
+    );
+    refuses(
+        mutated(true, |l| {
+            l.items[3].accepted = "matched in their own blocks".into();
+            l.items[3].accepted_by = KNOWN_VIOLATION.into();
+        }),
+        "has a rule or an acceptance of its own",
+    );
+    // An acceptance of the group, once the check compares it.
+    refuses(
+        mutated(false, |l| l.items[6].unchecked = String::new()),
+        "names no group that it doesn't compare",
+    );
+    // An acceptance of a group that the line hasn't.
+    refuses(
+        mutated(false, |l| {
+            for s in &mut l.sentences {
+                if let Some(Says::Acceptance(a)) = &mut s.of {
+                    for accepted in &mut a.items {
+                        if accepted.item == "X2+X1" {
+                            accepted.item = "X3+X1".into();
+                        }
+                    }
+                }
+            }
+        }),
+        "names no group that it doesn't compare",
     );
 }
 
@@ -993,7 +1099,18 @@ fn every_item_is_the_reports() {
                 "side by side",
                 None,
             ),
-            (GROUP, "X1+X2", "", false, 0.0, 0.0, "", false, "", None),
+            (
+                GROUP,
+                "X1+X2",
+                "",
+                false,
+                0.0,
+                0.0,
+                "",
+                false,
+                "matched in their own blocks",
+                None,
+            ),
         ]),
     );
     close(
