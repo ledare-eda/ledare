@@ -11192,34 +11192,35 @@ flat:
   along positive-length stretches of exactly two opposite ends (one net per end)
   (`matched_cuts::strips` and `drawn_strips`, which find them alike); a placed
   block's by its own module's groups, as the matching test reads them. A placed
-  cell that records each strip that it draws with its device (layout_library.md,
-  "A cell records each strip and each top plate that it draws, ...") gives each
-  strip the resistor that the entry at its exact body names, as the passives'
-  units take it (signoff/passive_units.rs's `Record`, "A group of resistors or
-  of capacitors is measured by the same rules, ..."), decided by the user
-  (2026-12-16). The record names the resistor alone: the strip must still be on
-  its resistor's local nets either way round, of its `(width_nm, length_nm)`
-  exactly, on its class's body and head layers, under the distinguishing
-  `BODY`/`STRIP` markers of its class whenever several resistor classes in the
-  module share `(body, head)`, and overlapping no other unlabelled body on its
-  layer; every entry must name a PDK resistor or capacitor of the module, unique
-  by its kind and rectangle, every strip of the module's resistors' layers must
-  be named, every resistor entry taken, and every resistor of a class that the
-  PDK's layout draws, unmatched and dummies too, must have its own multiplier of
-  strips. A capacitor's entry is read for its name and kind, its plate not
-  looked for. A record that falls short in any of these is an error of the
-  check's (`StripError`), each problem by the cell's place, the strip's body and
-  what contradicts the record, and the cell is to be drawn again: no strip falls
-  back to its nets. A placed cell that records none finds a matched resistor's
-  strips by its local nets, `(width_nm, length_nm)` and those distinguishing
-  markers, with the matched strip count equal to the device's multiplier. A
-  device that isn't found, whose matching strips have overlapping body
-  rectangles on the same layer, whose strip count differs from its multiplier,
-  or that shares its cell's layers, local nets, size and body/strip markers with
-  an indistinguishable parallel resistor (matched or unmatched) in the same
-  module is an error of the check's (`StripError`), as the fingers' are: a
-  matched resistor of such a class with no such strip, as strips in series or a
-  head on another net would leave it;
+  cell whose record of the strips and plates that it draws with their devices
+  has any entry (layout_library.md, "A cell records each strip and each top
+  plate that it draws, ...") gives each strip the resistor that the entry at its
+  exact body names, as the passives' units take it (signoff/passive_units.rs's
+  `Record`, "A group of resistors or of capacitors is measured by the same
+  rules, ..."), decided by the user (2026-12-16). The record names the resistor
+  alone: the strip must still be on its resistor's local nets either way round,
+  of its `(width_nm, length_nm)` exactly, on its class's body and head layers,
+  under the distinguishing `BODY`/`STRIP` markers of its class whenever several
+  resistor classes in the module share `(body, head)`, and overlapping no other
+  unlabelled body on its layer; every entry must name a PDK resistor or
+  capacitor of the module, unique by its kind and rectangle, every strip of the
+  module's resistors' layers must be named, every resistor entry taken, and
+  every resistor of a class that the PDK's layout draws, unmatched and dummies
+  too, must have its own multiplier of strips. A capacitor's entry is read for
+  its name and kind, its plate not looked for, so a record of plates alone in a
+  cell that draws strips leaves them unnamed. A record that falls short in any
+  of these is an error of the check's (`StripError`), each problem by the cell's
+  place, the strip's body and what contradicts the record, and the cell is to be
+  drawn again: no strip falls back to its nets. A placed cell whose record is
+  empty finds a matched resistor's strips by its local nets,
+  `(width_nm, length_nm)` and those distinguishing markers, with the matched
+  strip count equal to the device's multiplier. A device that isn't found, whose
+  matching strips have overlapping body rectangles on the same layer, whose
+  strip count differs from its multiplier, or that shares its cell's layers,
+  local nets, size and body/strip markers with an indistinguishable parallel
+  resistor (matched or unmatched) in the same module is an error of the check's
+  (`StripError`), as the fingers' are: a matched resistor of such a class with
+  no such strip, as strips in series or a head on another net would leave it;
 - its cuts are the contacts that land on its sources' and drains' diffusion (the
   `diff` shapes with a net that touch its channels; when a channel-adjacent
   non-empty-net `"diff"` rectangle directly overlaps zero same-net cuts on any

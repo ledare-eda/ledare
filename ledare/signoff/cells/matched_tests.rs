@@ -1154,6 +1154,30 @@ fn a_record_that_falls_short_is_refused() {
         ]
     );
 
+    // R1 of ppolyf_u_1k, whose body hres covers whole, as its class asks,
+    // and pplus too, which tells ppolyf_u apart: a marker that its class
+    // forbids is refused as one that it lacks is.
+    let mut forbidden = draw_strip(
+        0,
+        1000,
+        5000,
+        "a",
+        "b",
+        140,
+        &["res_mk", "hres", "pplus"],
+        true,
+    )
+    .0;
+    forbidden.extend(draw_strip(3000, 1000, 5000, "b", "a", 140, &["res_mk", "pplus"], false).0);
+    assert_eq!(
+        refused(forbidden, both(), two_classes(), &pdk),
+        [
+            "top: resistor body at (0, 0)-(1, 5) um is recorded as R1's, of ppolyf_u_1k, whose \
+             markers of hres and pplus would be hres, not hres and pplus",
+            "top: R1 has 1 unit in the schematic but 0 in the cell",
+        ]
+    );
+
     // R2 of a class that the PDK draws on other layers.
     let mut other_layers = pdk.clone();
     let mut moved = (other_layers.layout.resistors.iter())
@@ -2991,4 +3015,100 @@ fn both_readers_refuse_an_inconsistent_record() {
         Err(Failure::Units(error)) => assert_eq!(error.problems, expected),
         other => panic!("{other:?}"),
     }
+}
+
+/// A placement whose offset passes 64 bits as it is composed, of a subtree
+/// that draws nothing, fails no reading of a cell that records no strips,
+/// as its matched cuts move no record; a cell that records them composes
+/// every placement to move its record, and refuses it.
+#[test]
+fn only_a_record_to_move_composes_the_placements() {
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    let pdk = gf180();
+    let (shapes, cuts) = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk"], true);
+    let at = |name: &str, x: i64| Placement {
+        name: name.to_string(),
+        cell: name.to_lowercase(),
+        x,
+        ..Default::default()
+    };
+    let library = |passives| Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: shapes.clone(),
+                    passives,
+                    placements: vec![at("Mid", i64::MAX - 10)],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "mid".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![at("Leaf", 100)],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "leaf".to_string(),
+                body: Some(cell::Body::Geometry(Box::default())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let empty = |name: &str| Module {
+        name: name.to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(
+                    circuit_rust_proto::ledare::Netlist {
+                        devices: vec![resistor_device(
+                            "R1",
+                            "ppolyf_u_1k",
+                            "a",
+                            "b",
+                            1000,
+                            5000,
+                            1,
+                        )],
+                        intents: vec![match_intent(&["R1"])],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            empty("mid"),
+            empty("leaf"),
+        ],
+        ..Default::default()
+    };
+    let read = |passives| {
+        Cells::read(
+            library(passives).encode_to_vec(),
+            circuit.encode_to_vec(),
+            &pdk.encode_to_vec(),
+        )
+        .expect("the cells read")
+    };
+    assert_eq!(
+        held_cuts(&read(Vec::new())),
+        [own_cut("R1", cuts[0]), own_cut("R1", cuts[1])]
+    );
+    assert!(matches!(
+        read(vec![unit("R1", body_at(0))]).matched_cuts(),
+        Err(Failure::Overflow)
+    ));
 }

@@ -27,6 +27,7 @@ rust_library(
     edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",

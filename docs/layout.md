@@ -2777,10 +2777,12 @@ resistor's nets, of its size and layers, under its class's markers where those
 tell the module's classes apart, and overlapping no other body; and the record
 must name each strip once, and each resistor of the cell, unmatched too, its
 multiplier of strips. A record that misses, repeats or contradicts a strip fails
-the check until the cell is drawn again. A cell that records no strips, drawn
-before the record or built by hand, is read by its strips' nets, size and
-markers, which refuse a matched resistor that a resistor in parallel can't be
-told apart from.
+the check until the cell is drawn again. The check reads a cell's strips from
+its record whenever the record has any entry, a capacitor plate's alone too, so
+a record of plates alone in a cell that draws strips names none of them and
+fails. Only a cell whose record is empty, drawn before the record or built by
+hand, is read by its strips' nets, size and markers, which refuse a matched
+resistor that a resistor in parallel can't be told apart from.
 
 A block declines the guideline where its spec or its layout forbids what the
 figure costs, with a statement and why, which its parameters give for a variant

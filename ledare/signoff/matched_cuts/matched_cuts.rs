@@ -11,10 +11,12 @@
 //! The caller gives the cell's shapes, flat, by layer (`Layers`), each net as
 //! the cells' tree's `Nets` name it, read of the cells' message, and, in their
 //! order, the channels of the matched fingers and the heads of the matched
-//! resistors' strips: of a cell that records no strips, those that `strips`
-//! finds by each resistor's nets, size and markers; of a cell that records
-//! which resistor each strip is of, those of the strips that `drawn_strips`
-//! lists and the caller holds to the record. A finger's lands, the diffusion
+//! resistors' strips: of a placed cell whose record of the strips and plates
+//! that it draws (cell.proto's `Geometry.passives`) is empty, those that
+//! `strips` finds by each resistor's nets, size and markers; of one whose
+//! record has any entry, a plate's alone too, those of the strips that
+//! `drawn_strips` lists and the caller holds to the record, which must name
+//! each of them. A finger's lands, the diffusion
 //! and the poly of its gates, are found by the crate `meeting`'s sweep, and
 //! the cuts and conductors on a shape by an index of each layer's shapes of a
 //! net (the crate `cut_connections`' `Index`, the Python's `_Near`), so that a
@@ -563,6 +565,32 @@ pub struct StripQuery {
     pub markers: Vec<(String, bool)>,
 }
 
+impl StripQuery {
+    /// Its distinguishing marker layers, and those of them that must cover
+    /// its strip's body, its class's.
+    pub fn class_markers(&self) -> (BTreeSet<&str>, BTreeSet<&str>) {
+        let distinguishing = self
+            .markers
+            .iter()
+            .map(|(layer, _)| layer.as_str())
+            .collect();
+        let own = (self.markers.iter())
+            .filter(|(_, covers)| *covers)
+            .map(|(layer, _)| layer.as_str())
+            .collect();
+        (distinguishing, own)
+    }
+
+    /// Whether a body that the marker layers `present` cover is under its
+    /// class's distinguishing markers and none of the others, as the
+    /// electromigration inlets and the passives' units hold a unit to its
+    /// class (`passive_shapes::markers_match`).
+    pub fn marked(&self, present: &BTreeSet<&str>) -> bool {
+        let (distinguishing, own) = self.class_markers();
+        passive_shapes::markers_match(&own, &distinguishing, present)
+    }
+}
+
 /// A matched resistor's strips as `strips` finds them: how many matching
 /// strips were found, how many of those strips have a body overlapping
 /// another unlabeled body rectangle on the same layer, and the deduplicated
@@ -998,11 +1026,11 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
         let mut heads = Vec::new();
         let mut seen_heads: HashSet<usize> = HashSet::new();
         for strip in candidates.iter().map(|&k| &cell_strips.strips[k]) {
-            let ok = query
-                .markers
-                .iter()
-                .all(|(layer, expected)| cell_strips.markers[layer][strip.body] == *expected);
-            if !ok {
+            let present: BTreeSet<&str> = (query.markers.iter())
+                .map(|(layer, _)| layer.as_str())
+                .filter(|layer| cell_strips.markers[*layer][strip.body])
+                .collect();
+            if !query.marked(&present) {
                 continue;
             }
             count += 1;
@@ -1031,8 +1059,8 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
     out
 }
 
-/// Of each of `asked`, a placed cell that records which resistor each of
-/// its strips is of and a pair of its layers, every strip among that cell's
+/// Of each of `asked`, a placed cell and a pair of its layers, every strip
+/// among that cell's
 /// `drawn` shapes, in the order of their bodies there, as `strips` finds
 /// them, of any nets and size, with the asked markers over each, for the
 /// caller to hold each to the resistor that the record names at its body.
