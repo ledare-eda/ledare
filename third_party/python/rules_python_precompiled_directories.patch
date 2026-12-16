@@ -2,26 +2,26 @@ SPDX-FileCopyrightText: Lumiary AB
 SPDX-FileCopyrightText: 2023, 2024 The Bazel Authors
 SPDX-License-Identifier: Apache-2.0
 
-Source: rules_python 1.7.0.
+Source: rules_python 2.3.0.
 
 diff --git a/python/private/hermetic_runtime_repo_setup.bzl b/python/private/hermetic_runtime_repo_setup.bzl
-index 46495e4..ec4ba39 100644
+index 20b0324..132f5c4 100644
 --- a/python/private/hermetic_runtime_repo_setup.bzl
 +++ b/python/private/hermetic_runtime_repo_setup.bzl
-@@ -64,9 +64,7 @@ def define_hermetic_runtime_toolchain_impl(
-             include = [
-                 "bin/**",
-                 "extensions/**",
--                "include/**",
-                 "libs/**",
--                "share/**",
-             ] + extra_files_glob_include,
+@@ -61,9 +61,7 @@ def define_hermetic_runtime_toolchain_impl(
+     files_include = [
+         "bin/**",
+         "extensions/**",
+-        "include/**",
+         "libs/**",
+-        "share/**",
+     ]
+     files_include += extra_files_glob_include
+     files_exclude = [
+@@ -87,6 +85,22 @@ def define_hermetic_runtime_toolchain_impl(
              # Platform-agnostic filegroup can't match on all patterns.
              allow_empty = True,
-@@ -82,6 +80,22 @@ def define_hermetic_runtime_toolchain_impl(
-                 # During pyc creation, temp files named *.pyc.NNN are created
-                 "**/__pycache__/*.pyc.*",
-             ] + extra_files_glob_exclude,
+             exclude = files_exclude,
 +        ) + native.glob(
 +            # Ledare: each of these entries one input, a file or a directory, so
 +            # that a sandbox links the standard library, Tcl/Tk and the headers
@@ -41,14 +41,38 @@ index 46495e4..ec4ba39 100644
          ),
      )
      cc_import(
+diff --git a/python/private/pypi/hub_builder.bzl b/python/private/pypi/hub_builder.bzl
+index 596cfb2..53a3d81 100644
+--- a/python/private/pypi/hub_builder.bzl
++++ b/python/private/pypi/hub_builder.bzl
+@@ -640,11 +640,13 @@ def _whl_repo(
+         # need to pass the extra args there, so only pop this for whls
+         args["extra_pip_args"] = src.extra_pip_args
+ 
+-    if not (enable_pipstar_extract and is_whl):
+-        if interpreter.path:
+-            args["python_interpreter"] = interpreter.path
+-        if interpreter.target:
+-            args["python_interpreter_target"] = interpreter.target
++    # Ledare: always pass the Python interpreter so whl_archive can precompile
++    # site-packages into read-only directories (whl_library.bzl).
++    _ = enable_pipstar_extract
++    if interpreter.path:
++        args["python_interpreter"] = interpreter.path
++    if interpreter.target:
++        args["python_interpreter_target"] = interpreter.target
+ 
+     if not src.url or (not is_whl and download_only):
+         if download_only and use_downloader:
 diff --git a/python/private/pypi/whl_library.bzl b/python/private/pypi/whl_library.bzl
-index fe3308a..33fc158 100644
+index 47b0546..a865f30 100644
 --- a/python/private/pypi/whl_library.bzl
 +++ b/python/private/pypi/whl_library.bzl
-@@ -540,6 +540,41 @@ def _whl_library_impl(rctx):
-         elif path.is_dir:
-             paths.extend(path.readdir())
+@@ -385,6 +385,54 @@ repo(
  
+     # BUILD files interfere with globbing and Bazel package boundaries.
+     _remove_files(rctx, "BUILD", "BUILD.bazel")
++
 +    # Ledare: the distribution precompiled, as the runtime's standard library is
 +    # (python_repository.bzl), and read-only, so that a process outside the
 +    # sandbox can't write its own: each of its packages is one input, a
@@ -56,13 +80,20 @@ index fe3308a..33fc158 100644
 +    # (whl_library_targets.bzl). A file that doesn't compile, as a template
 +    # or test data with a .py name, is left as it is, and compiled when
 +    # imported, if ever.
-+    if rctx.path("site-packages").exists:
++    if rctx.path("site-packages").exists and (rctx.attr.python_interpreter or rctx.attr.python_interpreter_target):
++        python_interpreter = pypi_repo_utils.resolve_python_interpreter(
++            rctx,
++            python_interpreter = rctx.attr.python_interpreter,
++            python_interpreter_target = rctx.attr.python_interpreter_target,
++        )
 +        compiled = repo_utils.execute_unchecked(
 +            rctx,
 +            op = "whl_library.Precompile({})".format(rctx.attr.name),
 +            arguments = [
 +                python_interpreter,
 +                "-B",
++                "-s",
++                "-S",
 +                "-m",
 +                "compileall",
 +                "-q",
@@ -72,7 +103,12 @@ index fe3308a..33fc158 100644
 +                "site-packages",
 +                "site-packages",
 +            ],
-+            environment = {"PYTHONHASHSEED": "0"},
++            environment = {
++                "PYTHONHASHSEED": "0",
++                "PYTHONNOUSERSITE": "1",
++                "PYTHONOPTIMIZE": "",
++                "PYTHONPYCACHEPREFIX": "",
++            },
 +            logger = logger,
 +        )
 +        if compiled.return_code != 0:
@@ -85,13 +121,22 @@ index fe3308a..33fc158 100644
 +        )
 +
      rctx.file("BUILD.bazel", build_file_contents)
-     return
  
+     if hasattr(rctx, "repo_metadata"):
+@@ -697,6 +745,8 @@ whl_archive = repository_rule(
+             "group_name",
+             "index_url",
+             "integrity",
++            "python_interpreter",
++            "python_interpreter_target",
+             "repo_prefix",
+             "requirement",
+             "sha256",
 diff --git a/python/private/pypi/whl_library_targets.bzl b/python/private/pypi/whl_library_targets.bzl
-index a2d77da..04383fc 100644
+index ee5c781..78fb721 100644
 --- a/python/private/pypi/whl_library_targets.bzl
 +++ b/python/private/pypi/whl_library_targets.bzl
-@@ -329,50 +329,28 @@ def whl_library_targets(
+@@ -280,51 +280,28 @@ def whl_library_srcs(
          )
  
      if hasattr(rules, "py_library"):
@@ -110,11 +155,9 @@ index a2d77da..04383fc 100644
 -            "**/*.py",
 -            "**/*.pyc",
 -            "**/*.pyc.*",  # During pyc creation, temp files named *.pyc.NNNN are created
--            # RECORD is known to contain sha256 checksums of files which might include the checksums
--            # of generated files produced when wheels are installed. The file is ignored to avoid
--            # Bazel caching issues.
--            "**/*.dist-info/RECORD",
 -        ]
+-        if sdist_filename:
+-            _data_exclude.append("**/*.dist-info/RECORD")
 -        for item in data_exclude:
 -            if item not in _data_exclude:
 -                _data_exclude.append(item)
@@ -133,14 +176,14 @@ index a2d77da..04383fc 100644
          data = data + native.glob(
 -            ["site-packages/**/*"],
 -            exclude = _data_exclude,
++            ["site-packages/*"],
++            exclude = ["site-packages/*.dist-info"] + data_exclude,
++            exclude_directories = 0,
+             allow_empty = True,
 -        )
 -
 -        pyi_srcs = native.glob(
 -            ["site-packages/**/*.pyi"],
-+            ["site-packages/*"],
-+            exclude = ["site-packages/*.dist-info"] + data_exclude,
-+            exclude_directories = 0,
-+            allow_empty = True,
 +        ) + native.glob(
 +            ["site-packages/*.dist-info/**"],
 +            exclude = ["**/*.dist-info/RECORD"],
@@ -148,29 +191,45 @@ index a2d77da..04383fc 100644
          )
  
 -        if not enable_implicit_namespace_pkgs:
--            srcs = srcs + select({
--                Label("//python/config_settings:is_venvs_site_packages"): [],
+-            generated_namespace_package_files = select({
+-                _IS_VENV_SITE_PACKAGES_YES: [],
 -                "//conditions:default": rules.create_inits(
 -                    srcs = srcs + data + pyi_srcs,
 -                    ignored_dirnames = [],  # If you need to ignore certain folders, you can patch rules_python here to do so.
 -                    root = "site-packages",
 -                ),
 -            })
+-            namespace_package_files += generated_namespace_package_files
+-            srcs = srcs + generated_namespace_package_files
 -
+         # This is done after create_inits() is called so that the data scheme
+         # files don't have such files created in their directories.
+         data = data + [DATA_LABEL]
+@@ -489,8 +466,8 @@ def whl_library_deps_targets(
+     if hasattr(rules, "py_library"):
          rules.py_library(
              name = py_library_label,
-             srcs = srcs,
+-            # We include as srcs to ensure that the (locations :pkg) works as expected.
+-            srcs = [repo_label(PY_SRCS_LABEL)],
++            # Ledare: `:srcs` carries packages as directories in `data` and no
++            # `.py` files in `srcs`, so keep it in `deps` alone.
+             deps = _deps(
+                 # We include as deps, so that `PyInfo` and friends (e.g. `pyi_srcs`) get
+                 # propagated. Just passing the target as `srcs` is not enough to propagate
 diff --git a/python/private/python_repository.bzl b/python/private/python_repository.bzl
-index cb0731e..cbb56ab 100644
+index 9c44971..020df13 100644
 --- a/python/private/python_repository.bzl
 +++ b/python/private/python_repository.bzl
-@@ -123,6 +123,35 @@ def _python_repository_impl(rctx):
+@@ -215,7 +215,51 @@ def _python_repository_impl(rctx):
              logger = logger,
          )
  
-+    # Ledare: the standard library precompiled, as a sandboxed process can't keep
-+    # what it compiles, and the installation is read-only below: each process
-+    # would compile every module that it imports. Unchecked hashes, as nothing
+-    _create_pycache_symlinks(rctx, logger)
++    # Ledare: the standard library precompiled and read-only, as a sandboxed
++    # process can't keep what it compiles and each entry under lib/ is one
++    # directory input below (hermetic_runtime_repo_setup.bzl): symlinking
++    # __pycache__ to a host cache directory would leave each run compiling on
++    # first import and leaking outside the repo. Unchecked hashes, as nothing
 +    # edits the sources; the sources' directory written relative and the hash
 +    # seed fixed, so that the bytes are the same in every output base. A file
 +    # that doesn't compile is left as it is, and compiled when imported.
@@ -182,6 +241,8 @@ index cb0731e..cbb56ab 100644
 +            arguments = [
 +                rctx.path("bin/python3"),
 +                "-B",
++                "-s",
++                "-S",
 +                "-m",
 +                "compileall",
 +                "-q",
@@ -191,16 +252,28 @@ index cb0731e..cbb56ab 100644
 +                stdlib,
 +                stdlib,
 +            ],
-+            environment = {"PYTHONHASHSEED": "0"},
++            environment = {
++                "PYTHONHASHSEED": "0",
++                "PYTHONNOUSERSITE": "1",
++                "PYTHONOPTIMIZE": "",
++                "PYTHONPYCACHEPREFIX": "",
++            },
 +            logger = logger,
 +        )
 +        if compiled.return_code != 0:
 +            logger.warn("Some of the standard library's files don't compile, and are left uncompiled:\n{}".format(compiled.stdout + compiled.stderr))
-+
-     # Make the Python installation read-only. This is to prevent issues due to
-     # pycs being generated at runtime:
-     # * The pycs are not deterministic (they contain timestamps)
-@@ -207,10 +236,8 @@ def _python_repository_impl(rctx):
++        repo_utils.execute_checked(
++            rctx,
++            op = "python_repository.MakeReadOnly",
++            arguments = [repo_utils.which_checked(rctx, "chmod"), "-R", "ugo-w", "lib"],
++            logger = logger,
++        )
++    else:
++        _create_pycache_symlinks(rctx, logger)
+     python_bin = "python.exe" if ("windows" in platform) else "bin/python3"
+ 
+     if "linux" in platform:
+@@ -259,10 +303,8 @@ def _python_repository_impl(rctx):
              "Scripts/**",
              "tcl/**",
          ]

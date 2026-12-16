@@ -483,6 +483,42 @@ std::string FieldDisplayName(const FieldDescriptor* field) {
   return std::string(field->name());
 }
 
+// Records any `google.protobuf.Any` message that the text-format parser
+// expands from `[url/Type] {...}` syntax, including when an explicit empty
+// `type_url: ""` precedes the expansion (where protobuf's singular
+// `GetFieldLocation` returns only the first occurrence).
+class ExpandedAnyRecorder : public TextFormat::Finder {
+ public:
+  const google::protobuf::Descriptor* FindAnyType(
+      const Message& message, const std::string& prefix,
+      const std::string& name) const override {
+    expanded_.insert(&message);
+    return TextFormat::Finder::FindAnyType(message, prefix, name);
+  }
+
+  bool Contains(const Message& message) const {
+    return expanded_.contains(&message);
+  }
+
+  bool Empty() const { return expanded_.empty(); }
+
+ private:
+  mutable absl::flat_hash_set<const Message*> expanded_;
+};
+
+// Starting location of `field` (occurrence `index`, or `-1` for a singular
+// field) in `tree`, or an empty location when absent.
+TextFormat::ParseLocation FieldStart(const TextFormat::ParseInfoTree* tree,
+                                     const FieldDescriptor* field, int index) {
+  if (tree == nullptr) {
+    return TextFormat::ParseLocation();
+  }
+  const absl::StatusOr<TextFormat::FieldLocation> loc =
+      index < 0 ? tree->GetFieldLocation(field)
+                : tree->GetFieldLocation(field, static_cast<uint32_t>(index));
+  return loc.ok() ? loc->full.start : TextFormat::ParseLocation();
+}
+
 // Whether each string field's value in `message` is UTF-8, as the format
 // requires, naming the first that isn't, at the position that `tree` gives
 // (the parse's), or at `where` within a map's entry, whose order in the
@@ -502,7 +538,7 @@ bool CheckStrings(const Message& message, const TextFormat::ParseInfoTree* tree,
       int field_column = column;
       if (!in_map) {
         const TextFormat::ParseLocation location =
-            tree->GetLocation(field, field->is_map() ? 0 : at);
+            FieldStart(tree, field, field->is_map() ? 0 : at);
         field_line = location.line;
         field_column = location.column;
       }
@@ -555,7 +591,7 @@ TextFormat::ParseLocation ValueLocation(
     return location;
   };
   for (int given = 0; tree != nullptr; ++given) {
-    const TextFormat::ParseLocation start = tree->GetLocation(field, given);
+    const TextFormat::ParseLocation start = FieldStart(tree, field, given);
     if (start.line < 0) {
       break;
     }
@@ -673,9 +709,7 @@ bool CheckShadow(const Message& message, const Message& shadow,
     }
     if (!field->is_repeated() && count > 1) {
       // The second time that the text gives it, at its name.
-      const TextFormat::ParseLocation at =
-          tree != nullptr ? tree->GetLocation(shadow_field, 1)
-                          : TextFormat::ParseLocation();
+      const TextFormat::ParseLocation at = FieldStart(tree, shadow_field, 1);
       return Refuse(
           source, at.line, at.column,
           absl::StrCat("Non-repeated field \"", FieldDisplayName(field),
@@ -727,24 +761,53 @@ bool CheckShadow(const Message& message, const Message& shadow,
 
 // Whether `message`, whose places `tree` holds, sets no extension (unless
 // `allow_extensions` is true) and holds no Any in its expanded form
-// (`[type/Name] {...}`), which the parse records with no field: no compiled
-// message has an expanded Any, and the checks after the parse (`CheckStrings`,
-// `CheckShadow`) don't reach inside one. An Any by its fields, `type_url` and
-// `value`, is bytes, and taken.
+// (`[type/Name] {...}`), recorded by `expanded_anys` during parsing: no
+// compiled message has an expanded Any, and the checks after the parse
+// (`CheckStrings`, `CheckShadow`) don't reach inside one. An Any by its
+// fields, `type_url` and `value`, is bytes, and taken.
 bool CheckConstructs(const Message& message,
                      const TextFormat::ParseInfoTree* tree,
+                     const ExpandedAnyRecorder& expanded_anys,
+                     const std::vector<Tokenizer::Token>& tokens,
                      absl::string_view source, bool allow_extensions) {
+  if (expanded_anys.Contains(message)) {
+    TextFormat::ParseLocation at;
+    if (tree != nullptr) {
+      const FieldDescriptor* type_url =
+          message.GetDescriptor()->FindFieldByName("type_url");
+      if (type_url != nullptr) {
+        const absl::StatusOr<TextFormat::FieldLocation> loc =
+            tree->GetFieldLocation(type_url);
+        if (loc.ok() && loc->name.start.line >= 0) {
+          if (!loc->values.empty() &&
+              loc->name.start.line == loc->values[0].start.line &&
+              loc->name.start.column == loc->values[0].start.column) {
+            at = loc->full.start;
+          } else {
+            // An explicit empty `type_url: ""` preceded `[url/Type]`, so
+            // `GetFieldLocation` returned that first occurrence; locate the
+            // `[` token that follows it inside this `Any`.
+            for (const Tokenizer::Token& token : tokens) {
+              if ((token.line > loc->full.end.line ||
+                   (token.line == loc->full.end.line &&
+                    token.column >= loc->full.end.column)) &&
+                  token.text == "[") {
+                at.line = token.line;
+                at.column = token.column;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    return Refuse(source, at.line, at.column,
+                  "The build's compiler takes no Any in its expanded form: "
+                  "no compiled message has one, and its checks don't reach "
+                  "inside one. Give its type_url and value.");
+  }
   if (tree == nullptr) {
     return true;
-  }
-  if (message.GetDescriptor()->full_name() == "google.protobuf.Any") {
-    const TextFormat::ParseLocation at = tree->GetLocation(nullptr, -1);
-    if (at.line >= 0) {
-      return Refuse(source, at.line, at.column,
-                    "The build's compiler takes no Any in its expanded form: "
-                    "no compiled message has one, and its checks don't reach "
-                    "inside one. Give its type_url and value.");
-    }
   }
   const Reflection* reflection = message.GetReflection();
   std::vector<const FieldDescriptor*> fields;
@@ -752,7 +815,7 @@ bool CheckConstructs(const Message& message,
   for (const FieldDescriptor* field : fields) {
     if (field->is_extension() && !allow_extensions) {
       const TextFormat::ParseLocation at =
-          tree->GetLocation(field, field->is_repeated() ? 0 : -1);
+          FieldStart(tree, field, field->is_repeated() ? 0 : -1);
       return Refuse(source, at.line, at.column,
                     absl::StrCat("The build's compiler takes no extension, as "
                                  "[",
@@ -771,8 +834,8 @@ bool CheckConstructs(const Message& message,
           field->is_repeated()
               ? reflection->GetRepeatedMessage(message, field, index)
               : reflection->GetMessage(message, field);
-      if (!CheckConstructs(nested, tree->GetTreeForNested(field, at), source,
-                           allow_extensions)) {
+      if (!CheckConstructs(nested, tree->GetTreeForNested(field, at),
+                           expanded_anys, tokens, source, allow_extensions)) {
         return false;
       }
     }
@@ -858,13 +921,17 @@ std::unique_ptr<Message> Parse(const google::protobuf::Descriptor* descriptor,
                                DynamicMessageFactory& factory,
                                const std::string& text,
                                TextFormat::ParseInfoTree& tree,
-                               absl::string_view source, bool allow_partial) {
+                               absl::string_view source, bool allow_partial,
+                               const TextFormat::Finder* finder = nullptr) {
   std::unique_ptr<Message> message(factory.GetPrototype(descriptor)->New());
   Diagnostics diagnostics(source);
   TextFormat::Parser parser;
   parser.RecordErrorsTo(&diagnostics);
   parser.WriteLocationsTo(&tree);
   parser.AllowPartialMessage(allow_partial);
+  if (finder != nullptr) {
+    parser.SetFinder(finder);
+  }
   if (!parser.ParseFromString(text, message.get())) {
     return nullptr;
   }
@@ -930,10 +997,18 @@ int Compile(const Arguments& arguments) {
   }
   DynamicMessageFactory factory(&pool);
   TextFormat::ParseInfoTree tree;
+  ExpandedAnyRecorder expanded_anys;
   std::unique_ptr<Message> message =
-      Parse(descriptor, factory, *text, tree, source, arguments.allow_partial);
+      Parse(descriptor, factory, *text, tree, source, arguments.allow_partial,
+            &expanded_anys);
   if (message == nullptr ||
-      !CheckConstructs(*message, &tree, source, arguments.allow_extensions) ||
+      !CheckConstructs(*message, &tree, expanded_anys, tokens, source,
+                       arguments.allow_extensions) ||
+      (!expanded_anys.Empty() &&
+       !Refuse(source, -1, -1,
+               "The build's compiler takes no Any in its expanded form: "
+               "no compiled message has one, and its checks don't reach "
+               "inside one. Give its type_url and value.")) ||
       !CheckStrings(*message, &tree, source, -1, 0)) {
     return 1;
   }

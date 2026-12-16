@@ -130,6 +130,9 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   where a statistic's figures stand on its samples' axis (`Sampled.axis`,
 #   `SampleAxis`), for the same reason. The manifest and the planned
 #   operating_point requests kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again for protobuf 37.0, whose
+#   descriptor.proto changes the descriptor set embedded in the hooks' spec.
+#   The manifest and the planned operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -137,7 +140,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "e310d9f4e5cd7b28cbda0dd340d0e2bb4fe82168a7aa727e9f7db3bc0556fb4a"
+    "b3ea06cb0aee2043b54c0d3fd27c5916daeaf1aecf2d034afe543ef4b0d3436c"
 )
 
 

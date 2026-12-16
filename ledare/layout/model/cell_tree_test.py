@@ -1114,9 +1114,7 @@ class ChildrenTest(unittest.TestCase):
     module's cells found as `_found_by_module` finds them, on seeded
     children: of libraries that differ, are written alike, or are equal as
     protobuf compares them but written apart, with unknown fields in
-    another order, or of one field in place of another where upb's sort of
-    them copies one over another, and of a double that is a NaN, -0.0 or
-    0.0."""
+    another order, and of a double that is a NaN, -0.0 or 0.0."""
 
     def test_children_are_found_by_their_module_as_child_cells_py_found_them(
         self,
@@ -1150,7 +1148,7 @@ class ChildrenTest(unittest.TestCase):
                     pdk=rng.choice(["sky130A", "sky130A", "gf180mcuD"]),
                 )
                 # Unknown fields of the library, varints, of 1005, 1001 and
-                # 1007, the order of upb's copy, or in any other order.
+                # 1007, unsorted or shuffled.
                 unknown = [(1005, 1), (1001, 2), (1007, rng.choice([3, 4]))]
                 if rng.random() < 0.5:
                     rng.shuffle(unknown)
@@ -1300,11 +1298,10 @@ class UpbTest(unittest.TestCase):
     library_key.rs keys as it does (decisions/layout_library.md, step 2),
     pinned, so that an upgrade that changes it fails here first."""
 
-    def test_upbs_sort_of_unknown_fields_copies_one_over_another(self) -> None:
-        # upb's merge sort of 1005, 1001 and 1007 copies 1001 again over
-        # 1007, whose value it never compares; sorted already, they aren't
-        # sorted, and 1007 is compared. An upgrade that fixes the sort fails
-        # the first: drop library_key.rs's copy with it.
+    def test_upbs_sort_of_unknown_fields_and_doubles(self) -> None:
+        # Protobuf 37.0 fixed upb's merge sort of unknown fields (earlier
+        # versions copied 1001 over 1007 in `(1005, 1), (1001, 2), (1007, v)`).
+        # Pin that both unsorted and sorted triples compare 1007.
         base = cell_pb2.Library(top="t").SerializeToString()
 
         def library(*fields: tuple[int, int]) -> cell_pb2.Library:
@@ -1315,7 +1312,7 @@ class UpbTest(unittest.TestCase):
                 )
             )
 
-        self.assertEqual(
+        self.assertNotEqual(
             library((1005, 1), (1001, 2), (1007, 3)),
             library((1005, 1), (1001, 2), (1007, 4)),
         )
@@ -1324,9 +1321,7 @@ class UpbTest(unittest.TestCase):
             library((1001, 2), (1005, 1), (1007, 4)),
         )
 
-        # The copy of a group: its fields compared twice, which the key
-        # writes once, the second time empty, so that these two, unequal
-        # here, are one child to child_cells (library_key.rs's departure).
+        # Distinct unknown groups remain unequal.
         def groups(*tags: tuple[int, bool]) -> cell_pb2.Library:
             data = base
             for number, holds in tags:

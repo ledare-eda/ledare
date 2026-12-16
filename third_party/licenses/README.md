@@ -28,7 +28,7 @@ its notice"). Each licence's text is here once, as its project ships it:
   gdstk 0.9.62's wheel ships it; its copyright, "Copyright 2020 Lucas Heitzmann
   Gabrielli", is in its source files.
 - [rules_python-LICENSE.txt](rules_python-LICENSE.txt): the Apache License 2.0,
-  as rules_python 1.7.0 ships it, which has no NOTICE file.
+  as rules_python 2.3.0 ships it, which has no NOTICE file.
 - [ngspice-COPYING.txt](ngspice-COPYING.txt): ngspice 47's COPYING, its Modified
   BSD licence, "Copyright 1985 - 2018, Regents of the University of California
   and others", among the licences of its parts.

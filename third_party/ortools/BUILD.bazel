@@ -12,7 +12,6 @@ package(default_package_metadata = ["//LICENSES:apache_2_0"])
 exports_files([
     "deterministic_time_order.patch",
     "lp_solution_assumptions.patch",
-    "protobuf_33.patch",
 ])
 
 # Whether the configuration is the one that C++ using OR-Tools builds in
