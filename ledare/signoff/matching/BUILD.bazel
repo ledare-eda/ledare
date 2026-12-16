@@ -138,6 +138,7 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:match_properties_rust",
+        "//ledare/circuit:names_rust",
         "//ledare/circuit:references_rust",
     ],
 )

@@ -582,11 +582,12 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     problems.extend(group_problems(report, &known.groups, &mut marks));
     let drops_problems = drops_problems(report, &known.drops, no_drops, &mut marks);
 
-    let mut symmetry = symmetry_line(report, listed, &problems, &marks)?;
     let bounds = Bounds::of(listed, false);
     let mirrors = mirror_items(report, &marks, &bounds);
     let (rules, groups) = group_items(report, false, &marks, &bounds);
-    symmetry.items = mirrors.into_iter().chain(rules).collect();
+    let items: Vec<Item> = mirrors.into_iter().chain(rules).collect();
+    let mut symmetry = symmetry_line(report, listed, &problems, passed_rating(&items))?;
+    symmetry.items = items;
     symmetry.checked_by.get_or_insert_default().groups = groups;
     (symmetry.resting, symmetry.rests_on) = units_rest(report, false);
 
@@ -719,19 +720,19 @@ pub fn coupling_placement_line(report: &SymmetryReport) -> Result<Line, String> 
 
 /// The symmetry line (`_symmetry_line`): what it compared, the mirrored
 /// pairs' parasitics and each rule but the drops of the groups that ask for
-/// it; Not OK where its test fails, `problems`; else rated by what the
-/// block accepts (`passed_rating`), with what it accepts, the nets that the
-/// pairs give no image and the groups not compared, or, where it compared
-/// nothing and left nothing out, OK, as nothing is at risk
+/// it; Not OK where its test fails, `problems`; else `rating`, of what the
+/// block accepts of its items (`passed_rating`), with what it accepts, the
+/// nets that the pairs give no image and the groups not compared, or, where
+/// it compared nothing and left nothing out, that nothing is at risk
 /// (decisions/signoff.md, "A matched group that the symmetry test doesn't
 /// compare fails it unless the block lists the group, ...").
 fn symmetry_line(
     report: &SymmetryReport,
     listed: &Listed,
     problems: &[String],
-    marks: &[Mark],
+    rating: Rating,
 ) -> Result<Line, String> {
-    let made = symmetry_made(report, listed, problems, marks)?;
+    let made = symmetry_made(report, listed, problems, rating)?;
     Ok(Line {
         family: Family::SYMMETRY.into(),
         key: SYMMETRY.to_string(),
@@ -778,30 +779,25 @@ fn symmetry_by(compared: &str, symmetric: bool) -> String {
     first_upper(&compared)
 }
 
-/// The rating of a Symmetry line that its test passes, by what the test
-/// marks as the block's acceptances, `marks`: Not OK where the block accepts
+/// The rating of a Symmetry line that its test passes, by what its items
+/// say that the block accepts (`Item.accepted_by`): Not OK where it accepts
 /// a shortfall that the check measured, a parasitic or a group's rule that
 /// it compared; else Unsupported where it accepts what the check didn't
-/// measure, a group that it doesn't compare or a rule that it left
-/// unchecked; else OK, as nothing falls short and nothing is left out.
-fn passed_rating(report: &SymmetryReport, marks: &[Mark]) -> Rating {
+/// measure, a group alone or a rule that it left unchecked; else OK, as
+/// nothing falls short and nothing is left out. The composer rates the line
+/// by it, and the gate holds the line to it (`problems_of_line`).
+fn passed_rating(items: &[Item]) -> Rating {
     let mut unmeasured = false;
-    for mark in marks {
-        match mark {
-            Mark::Mismatch { .. } => return Rating::NOT_OK,
-            Mark::Rule { group, rule, .. } => {
-                let rule = &report.groups[*group].rules[*rule];
-                if rule.rule == DROPS {
-                    continue;
-                }
-                if rule.not_checked.is_empty() {
-                    return Rating::NOT_OK;
-                }
-                unmeasured = true;
-            }
-            Mark::Group { .. } => unmeasured = true,
-            Mark::DropsUnchecked(_) => {}
+    for item in items.iter().filter(|item| !item.accepted_by.is_empty()) {
+        let measured = match item.role.as_str() {
+            GROUP => false,
+            RULE => item.unchecked.is_empty(),
+            _ => true,
+        };
+        if measured {
+            return Rating::NOT_OK;
         }
+        unmeasured = true;
     }
     if unmeasured {
         Rating::UNSUPPORTED
@@ -814,7 +810,7 @@ fn symmetry_made(
     report: &SymmetryReport,
     listed: &Listed,
     problems: &[String],
-    marks: &[Mark],
+    rating: Rating,
 ) -> Result<Line, String> {
     let compared = rules_of(report.groups.iter().flat_map(|group| {
         group
@@ -837,12 +833,7 @@ fn symmetry_made(
             )];
             sentences.extend(listing(SYMMETRY, listed, &HashMap::new(), false)?);
             sentences.extend(uncompared);
-            return Ok(line(
-                "Symmetry",
-                "",
-                sentences,
-                passed_rating(report, marks),
-            ));
+            return Ok(line("Symmetry", "", sentences, rating));
         }
         return Ok(single(
             "Symmetry",
@@ -851,7 +842,7 @@ fn symmetry_made(
                 "No mirrored pairs, nor a matched group whose intents ask for a parasitic rule \
                  but the drops: nothing to compare",
             ),
-            Rating::OK,
+            rating,
         ));
     }
     // Whether the block accepts a parasitic or a group's rule, of which the
@@ -880,12 +871,7 @@ fn symmetry_made(
         ));
     }
     sentences.extend(uncompared);
-    Ok(line(
-        "Symmetry",
-        &by,
-        sentences,
-        passed_rating(report, marks),
-    ))
+    Ok(line("Symmetry", &by, sentences, rating))
 }
 
 /// What checked the drops' line, of the groups that ask for them, each as
@@ -1019,6 +1005,8 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 ///   acceptance names, as the test fails each; a measured item that says
 ///   why it wasn't; a group's own item accepted but on the Symmetry line,
 ///   of a group not compared, with no bound;
+/// - of a Symmetry line that its test passes, a rating but the one that the
+///   block's acceptances of its items make it (`passed_rating`);
 /// - items out of the report's order: the mirror images' first, the
 ///   mismatches that no comparison holds after the comparisons, then the
 ///   groups', each with its own item first, in `checked_by.groups`' order;
@@ -1044,6 +1032,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
     item_problems(line, drops, &mut found);
     acceptance_problems(line, drops, &mut found);
+    rating_problems(line, drops, &mut found);
     order_problems(line, drops, &by, &mut found);
     clause_problems(line, drops, &mut found);
     by_problems(line, drops, &by, &mut found);
@@ -1446,6 +1435,20 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
                 item.item
             ));
         }
+    }
+}
+
+/// What is wrong with a Symmetry line's rating, where its test passes: any
+/// rating but the one that its items' acceptances make it (`passed_rating`),
+/// as the composer rated it.
+fn rating_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
+    let failing = (line.sentences.iter()).any(|s| matches!(s.of, Some(Says::Failure(_))));
+    if drops || failing {
+        return;
+    }
+    if line.rating.as_known() != Some(passed_rating(&line.items)) {
+        found
+            .push("its rating isn't what the block's acceptances of its items make it".to_string());
     }
 }
 

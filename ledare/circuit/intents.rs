@@ -307,9 +307,8 @@ pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
             if !(unrelated || equal) || held.len() < 2 {
                 continue;
             }
-            let mut members = group.members.clone();
-            members.sort_by_cached_key(|m| crate::names::natural(m));
-            let at = |m: &String| format!("{path}/{m}");
+            let members = crate::names::in_order(&group.members);
+            let at = |m: &&str| format!("{path}/{m}");
             found.push(PlacedGroup {
                 group: circuit_references::join([
                     path.as_str(),
@@ -317,7 +316,7 @@ pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
                 ]),
                 mosfets: members
                     .iter()
-                    .filter(|m| mosfets.contains(m.as_str()))
+                    .filter(|m| mosfets.contains(**m))
                     .map(at)
                     .collect(),
                 members: members.iter().map(at).collect(),

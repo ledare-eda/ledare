@@ -113,52 +113,12 @@ pub fn meets(passed: &[(&str, bool)], level: &str, unmeasured: &[&str]) -> Strin
     found
 }
 
-/// A part of a name's key (`natural`), as Python's `(int(part), "")` and
-/// `(-1, part)` order them: a run of other characters, in UTF-8 / scalar-value
-/// order, before any number; a number by its digits' count without leading
-/// zeros, then its digits, so that two compare as their values.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Part {
-    Text(String),
-    Number(usize, String),
-}
-
-/// `name`'s key by its non-digit runs and ASCII digit runs (M9 before M10),
-/// comparing digit runs by numeric value with no digit cap (`natural`).
-pub fn natural(name: &str) -> Vec<Part> {
-    let bytes = name.as_bytes();
-    let mut parts = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let digits = bytes[at].is_ascii_digit();
-        let mut end = at + 1;
-        while end < bytes.len() && bytes[end].is_ascii_digit() == digits {
-            end += 1;
-        }
-        // Every ASCII digit is a single-byte UTF-8 code point, so `at` and
-        // `end` always fall on UTF-8 character boundaries.
-        let run = &name[at..end];
-        if digits {
-            let value = run.trim_start_matches('0');
-            parts.push(Part::Number(value.len(), value.to_owned()));
-        } else {
-            parts.push(Part::Text(run.to_owned()));
-        }
-        at = end;
-    }
-    parts
-}
-
 /// A group's name, as a reference names a group: its members joined by
-/// "+", in the order of their names' letters and ASCII numbers, and of
-/// names that number alike (`M007`, `M7`) in the order of their bytes, so
-/// that every order of the same members has one name, after its instance's
-/// path and "/" for a group of a placed block, "M1+M2", "X1/X3/M1+M2"
-/// (`group_name`).
+/// "+", in their one order (`circuit_names::in_order`), so that every order
+/// of the same members has one name, after its instance's path and "/" for
+/// a group of a placed block, "M1+M2", "X1/X3/M1+M2" (`group_name`).
 pub fn group_name(path: &str, members: &[&str]) -> String {
-    let mut keyed: Vec<(Vec<Part>, &str)> = members.iter().map(|&m| (natural(m), m)).collect();
-    keyed.sort();
-    let joined = circuit_references::group(keyed.iter().map(|&(_, m)| m));
+    let joined = circuit_references::group(circuit_names::in_order(members));
     if path.is_empty() {
         joined
     } else {

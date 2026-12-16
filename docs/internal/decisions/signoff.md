@@ -4841,34 +4841,38 @@ own module: the exceptions extraction refuses a repeated member and a placed
 block's group (`ledare/exceptions/items.rs`), and the test, as of a rule's
 listing, names a placed group's listing as its own block's to list. The test
 keys a group, of the report and of the listing alike, and of a rule, the drops
-and a group alone alike, by its name (`group_name`, `matching_rules::group_name`
-and its Python copy), its members in the order of their names' letters and
-numbers and, of names that number alike, as `M7` and `M007`, of their bytes, so
-that every order of the same members has one name; it refuses a group listed
-twice. It is scoped by PDK and target as every entry, and has a reason and no
-bound, as every `symmetry` entry. A listing is stale, and fails the test, where
-the report compares the group, where the group has no electrical intents (which
-the check never compares, with no reason, and needs no listing), or where the
-block has no such group. It accepts the omission alone: a rule's shortfall is
-still listed by the rule, `M1+M2: equal_coupling_per_unit`, and a rule's listing
-of a group not compared still fails, "which isn't checked: <why>". The test
-marks the group's `known` in the report that it writes, empty in the action's,
-as it marks a rule's (`Mark::Group`), and its summary gives the block's reason
-beside why the group isn't compared. The sign-off table runs the same judge and
-accepts the group's own item on the Symmetry line as it accepts a rule's, by the
-entry of its name (`accepted_as` where the block lists the members in another
-order), and says the acceptance beside the group left out. It rates a Symmetry
-line that passes by what the test marks as accepted (`passed_rating`): Not OK
-where the block accepts a shortfall that the check measured, a parasitic or a
-group's rule that it compared; else Unsupported where it accepts what the check
-didn't measure, a group alone or a rule that it left unchecked, as two units
-that don't spread leave a capacitor group's coupling; else OK, as nothing falls
-short and nothing is left out. An accepted omission is so one rating whether a
-group or one of its rules is left out, and a measured shortfall another. The
-Drops line keeps its own words of the group and its own rating. The gate allows
-a group's own item an acceptance only there, of a group not compared, with no
-bound, and holds each group not compared to an acceptance that names it, as a
-rule not measured, also on a line that compared nothing. A sweep's `sym` column
+and a group alone alike, by its name, its members in the order of their names'
+letters and numbers and, of names that number alike, as `M7` and `M007`, of
+their bytes, so that every order of the same members has one name; it refuses a
+group listed twice. One function orders a group's members in each language,
+`circuit_names::in_order` in Rust, which the report's producer, the matching
+test's and the symmetry test's names and the circuit's placed groups call, and
+`matching_rules.group_name` in Python. It is scoped by PDK and target as every
+entry, and has a reason and no bound, as every `symmetry` entry. A listing is
+stale, and fails the test, where the report compares the group, where the group
+has no electrical intents (which the check never compares, with no reason, and
+needs no listing), or where the block has no such group. It accepts the omission
+alone: a rule's shortfall is still listed by the rule,
+`M1+M2: equal_coupling_per_unit`, and a rule's listing of a group not compared
+still fails, "which isn't checked: <why>". The test marks the group's `known` in
+the report that it writes, empty in the action's, as it marks a rule's
+(`Mark::Group`), and its summary gives the block's reason beside why the group
+isn't compared. The sign-off table runs the same judge and accepts the group's
+own item on the Symmetry line as it accepts a rule's, by the entry of its name
+(`accepted_as` where the block lists the members in another order), and says the
+acceptance beside the group left out. It rates a Symmetry line that passes by
+what its items say that the block accepts (`passed_rating`): Not OK where the
+block accepts a shortfall that the check measured, a parasitic or a group's rule
+that it compared; else Unsupported where it accepts what the check didn't
+measure, a group alone or a rule that it left unchecked, as two units that don't
+spread leave a capacitor group's coupling; else OK, as nothing falls short and
+nothing is left out. An accepted omission is so one rating whether a group or
+one of its rules is left out, and a measured shortfall another. The Drops line
+keeps its own words of the group and its own rating. The gate allows a group's
+own item an acceptance only there, of a group not compared, with no bound, holds
+each group not compared to an acceptance that names it, as a rule not measured,
+also on a line that compared nothing, and recomputes the rating of a line that
+passes by the same `passed_rating`, refusing any other. A sweep's `sym` column
 counts rules alone, so a block whose only group isn't compared still shows `-`.
 Before this, a block passed with a matched group that the check couldn't
 compare, as a DAC bit split into two devices in parallel, which only its summary

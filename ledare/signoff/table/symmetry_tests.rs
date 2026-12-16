@@ -994,6 +994,64 @@ fn the_gate_holds_their_structure() {
     );
 }
 
+/// The gate recomputes a passing Symmetry line's rating from what the
+/// block accepts of its items, and refuses any other, though the heading
+/// counts the line as it is rated.
+#[test]
+fn the_gate_holds_the_rating_to_the_acceptances() {
+    let report = SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        typical_state: "the DC state midway".into(),
+        groups: vec![GroupParasitics {
+            group: "X1+X2".into(),
+            members: vec!["X1".into(), "X2".into()],
+            level: "moderate".into(),
+            not_checked: "groups of instances aren't compared yet".into(),
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    };
+    let accepted = listed(&["symmetry|X2+X1||matched in their own blocks"], &[]);
+    let (symmetry, _) = lines_of(&report, &accepted);
+    assert_eq!(symmetry.rating, Rating::UNSUPPORTED);
+    let table = |line: Line| {
+        let lines = vec![crate::accepts::link(line)];
+        let (words, counts) = summary(&lines);
+        let processes = vec![ProcessTable {
+            pdk: "sky130A".into(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                summary: words,
+                counts,
+                lines,
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }];
+        let introduction = crate::render::introduction(&processes);
+        SignoffTable {
+            processes,
+            introduction,
+            ..SignoffTable::default()
+        }
+    };
+    assert_eq!(
+        crate::gate::consistent(&table(symmetry.clone())),
+        Vec::<String>::new()
+    );
+    for rating in [Rating::OK, Rating::NOT_OK] {
+        let mut rated = symmetry.clone();
+        rated.rating = rating.into();
+        let found = crate::gate::consistent(&table(rated));
+        assert!(
+            found.iter().any(|p| p
+                .contains("its rating isn't what the block's acceptances of its items make it")),
+            "{rating:?}: {found:?}"
+        );
+    }
+}
+
 /// An item's role, name, quantity, whether held, value, limit, unit,
 /// whether over, reason and bound, as a test compares them.
 type Owned = (

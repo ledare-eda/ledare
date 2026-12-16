@@ -27,7 +27,7 @@ py_library(
     ],
 )
 
-# The symmetry check's rules and the names of its groups, which mirror.py
+# The symmetry check's rules, which mirror.py
 # and the test's verdict (signoff/reading.py) share, without numpy and
 # scipy, which mirror.py's measuring loads (decisions/signoff.md, "No
 # action's program contains a test's judging code").

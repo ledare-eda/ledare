@@ -57,3 +57,15 @@ fn names_in_their_natural_order() {
     assert!(natural("M1") < natural("Ma"));
     assert_eq!(natural("M007"), natural("M7"));
 }
+
+#[test]
+fn a_group_s_members_in_one_order() {
+    assert_eq!(
+        in_order(&["M10", "M9", "Ma2", "M7", "M007", "Mb"]),
+        ["M007", "M7", "M9", "M10", "Ma2", "Mb"]
+    );
+    // Names that number alike in the order of their bytes, whatever the
+    // order that they come in.
+    assert_eq!(in_order(&["M007", "M7"]), in_order(&["M7", "M007"]));
+    assert_eq!(in_order(&["M01", "M1"]), ["M01", "M1"]);
+}

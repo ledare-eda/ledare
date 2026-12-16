@@ -3152,9 +3152,11 @@ pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which
 no block's check settles; the table's introduction names some of it, and says
 that it isn't listed. A device that the block chose is no opt-out: its line is
 Unsupported, or not listed. A check of part of what its line names is rated on
-that part, but Unchecked where the block's BUILD.bazel leaves the rest out. Each
-PDK's heading counts the block's three ratings, then, after a semicolon, the
-Unsupported lines, each only where a line is of it.
+that part, but Unchecked where the block's BUILD.bazel leaves the rest out, and
+the Symmetry line Unsupported where the block accepts what the test didn't
+measure (see [BUILD](#build)). Each PDK's heading counts the block's three
+ratings, then, after a semicolon, the Unsupported lines, each only where a line
+is of it.
 
 A check that passed says so in a few words; one that holds a figure gives its
 worst ratio to it, the worst value's to the figure, to two significant figures,

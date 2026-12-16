@@ -102,3 +102,16 @@ pub fn natural(name: &str) -> Vec<NamePart> {
 #[cfg(test)]
 #[path = "names_tests.rs"]
 mod tests;
+
+/// `names` in their natural order (`natural`), and of names that number
+/// alike, as `M007` and `M7`, in the order of their bytes: one order of
+/// every order that they come in, as a matched group's members are named,
+/// "M007+M7+M9+M10", by every check and report that names one.
+pub fn in_order<S: AsRef<str>>(names: &[S]) -> Vec<&str> {
+    let mut keyed: Vec<(Vec<NamePart>, &str)> = names
+        .iter()
+        .map(|name| (natural(name.as_ref()), name.as_ref()))
+        .collect();
+    keyed.sort();
+    keyed.into_iter().map(|(_, name)| name).collect()
+}
