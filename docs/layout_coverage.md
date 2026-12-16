@@ -119,13 +119,16 @@ Checks used below:
   of two units' spread, and by its other end's coupling to the net that they
   share, the members on the same two nets as one element, per unit of all their
   units, held to the same fraction for capacitors and to 0.01 fF plus 1 % of the
-  larger value per unit for resistors. Groups of instances aren't compared, nor
-  is a group of MOSFETs, or of passives that asks for the drops, whose members
-  are in parallel on the same nets, which the extracted netlist can't tell
-  apart: the report names each as not compared, and the symmetry test fails
-  unless the block's exceptions file lists the group alone, with why. A sweep's
-  symmetry column counts rules alone, so it can show `-` for a block whose only
-  group is listed so.
+  larger value per unit for resistors. A member's drops are of its own cards,
+  which, of passives in parallel on the same nets, the layout's cells tell apart
+  by the strip or plate that holds each card's point; where a point or the
+  cells' record is missing, the drops alone are unchecked, listed under `drops`.
+  Groups of instances aren't compared, nor is a group of MOSFETs whose members
+  are in parallel on the same nets, which no record of the drawing tells apart:
+  the report names each as not compared, and the symmetry test fails unless the
+  block's exceptions file lists the group alone, with why. A sweep's symmetry
+  column counts rules alone, so it can show `-` for a block whose only group is
+  listed so.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
   children and their surroundings. When any group is checked and the circuit has
