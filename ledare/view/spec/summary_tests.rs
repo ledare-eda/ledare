@@ -44,9 +44,9 @@ fn a_checks_measurements_are_laid_out_by_their_tests_conditions() {
     assert_eq!(texts, ["34", "31", "33", ""]);
     assert_eq!(gain.worst, 1);
     assert_eq!(gain.cells[1].margin_text, "+1 dB");
-    // A margin in dB ranks by the ratio that it stands for, less 1: of a
-    // gain, an amplitude's, 20 log10.
-    assert!(gain.cells[1].ranked && gain.cells[1].from_decibels);
+    // A margin in plain dB, which says no ratio, ranks as an amplitude's,
+    // 20 log10, less 1, and has no percentage written.
+    assert!(gain.cells[1].ranked && !gain.cells[1].from_decibels);
     assert!((gain.cells[1].tightness - (10f64.powf(1.0 / 20.0) - 1.0)).abs() < 1e-12);
     // The fourth condition's error stands in its cell.
     assert!(!gain.cells[3].measured);

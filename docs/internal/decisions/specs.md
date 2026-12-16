@@ -2408,13 +2408,14 @@ measurement_type.py's `Shows`): its curves, its result's fields as markers and
 as places on its axes, its reference lines, and one sentence of how the result
 is read; a verification view's own actions call it, and the view draws a spec
 line's limit on a figure only where the line's expectation judges a placed field
-bare, by one constant member of a collection, or across a placed collection with
-`each(...)` or `worst(...)`, each also converted to dB.** A type knows how its
-value is read off its simulations, which neither the view nor the spec does, so
-it states it, sharing its computation with `extract` so that what it shows is
-what was judged; the spec knows the limit, so the view adds it, of a bare field
-path (`loop.unity_gain_frequency`), of one constant member of a placed
-collection (`response.absolute_error[0]`, `response.outputs["outa"].low`,
+as it is, bare, by one constant member of a collection, or across a placed
+collection with `each(...)` or `worst(...)`; a line that converts the field to
+dB judges it but draws no limit on it.** A type knows how its value is read off
+its simulations, which neither the view nor the spec does, so it states it,
+sharing its computation with `extract` so that what it shows is what was judged;
+the spec knows the limit, so the view adds it, of a bare field path
+(`loop.unity_gain_frequency`), of one constant member of a placed collection
+(`response.absolute_error[0]`, `response.outputs["outa"].low`,
 `response.outputs["outa"].settling[1]`, whether standalone or an entry of
 `each({...})`, taking the expression's constant key or non-negative index as the
 judged member), or of `each(measure.path)` or `worst(measure.path)` over a
@@ -2426,47 +2427,57 @@ indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
 including a list slice (`worst(weights.dnl_magnitude[1:])`) matched to the
 unsliced placed path — and of no expression of fields, as `abs(...)` or
 `each(3 * sigma(...))`, nor of negative indices or unwrapped `each({...})`. A
-field that the line converts to dB, `amplitude_db(open_loop.dc_gain)` or
-`each(power_db(...))`, is judged as that field is, and the line's limit, in dB
-of the ratio that the conversion names, stands where the field's own figure
-would (results_html.rs, `field_figure`): on an axis in dB, of a field of a
-ratio's unit, at the field's figure in dB as the type's plot draws it, at the
-power degree of what its unit is written as a ratio of, the same figure where
-the conversion's decibels a decade are the unit's, as `amplitude_db` of a gain
-in `V/V` on a figure of its dB, so that a spec that converts its gain draws what
-it drew when the expectation converted it, and twice it of `power_db` of one; on
-a linear axis, and of any other field, at the ratio that the conversion gives,
-the conversion inverted, in the axis's unit, 40 dB of `amplitude_db` at 100 on
-an axis in `W/W` as in `V/V`. A line that judges a field as it is, on an axis in
-dB, has its bound in the field's unit before it is placed (results_html.rs,
+line that converts the field to dB, `amplitude_db(open_loop.dc_gain)` or
+`each(power_db(...))`, judges that field, whose figure it shows
+(results_html.rs, `judged_field`), but draws no limit on it
+(`converts_judged_field`) and carries no field's unit: its limit is in plain dB,
+which doesn't say whether it is a ratio of amplitudes or of powers, as no type
+carries it ("A spec check's results are shown by ...", whose margins in plain dB
+have no percentage for the same reason), and a place on the field's axis, in its
+linear unit or in the dB that its type plots it in at its unit's power degree,
+needs that ratio. So the figure of every gain that a spec holds in dB, which
+converts it, shows the gain without the limit, which the line's strip, value and
+margin still show; the page marks the line converted (`bc`), so that the
+figure's caption, of its own figure or a fallback, gives no axis as the reason
+that the limit is missing, as it does of a field judged as it is that no axis of
+the figure places. A line that judges a field as it is, on an axis in dB, has
+its bound in the field's unit before it is placed (results_html.rs,
 `field_limits`), as like units cancel since the proposal's step 5 and a limit of
 `100 W/W` or `10000 %` on a gain in `V/V` is the gain's 100, at 40 dB, which the
-limit's own spelling, read by `plotted`, would draw at 20 dB or not at all.
-Every line that judges a field, converted or not, carries the field's unit
-(`Line.field_unit`), which the type's result declares. A ratio's figure stands
-on an axis in dB, and a figure in dB on a ratio's axis, by the quantity crate's
-`plotted`, which converts a value of a unit of no dimension written as a ratio
-of like units to and from `dB`, and a density of one, as `(W/W)/Hz`, to and from
-`dB` over the same denominator, `dB/Hz`, at the power degree of what it is
-written as a ratio of, 20 log10 of `V/V` and 10 log10 of `W/W`, and which
-figures alone call, the view's and a measurement type's (`quantity.plotted_in`,
-figure.py), as a type plots a gain that it computes in dB itself; no
-expression's arithmetic, comparison or `to()` converts so, since the decibels
-and ratios proposal's step 4 ("Arithmetic on quantities follows its operands'
-kinds, ..."). *Rejected* for it: the conversion's figure on the field's axis as
-it is (`power_db` of a gain in `V/V` would stand at half its dB); no limit on
-the figure of a converted line (every spec that holds a gain in dB converts it,
-and its figure would lose what it showed); a type's figure of a gain in `V/V` on
-an axis in `V/V` once dB stopped converting (every type that plots a gain plots
-it in dB, and its figures would change); `plan` converting a ratio's unit to dB
-for figures (every expression would then mix them as before). A `FieldPlace`
-names the path once without the free collection's member key or slice (every
-member of that collection shares the axis; an index `[n]` is allowed only on
-unnamed repeated fields after the free collection, never before it or on a
-singular, map, or named-list field); a `Marker` adds an optional `key` with
-explicit presence (the map key, including an empty string, a repeated named
-message's `name` field where its message carries a singular `string name`, or an
-unnamed repeated field's index in the whole list as a decimal string, matching
+limit's own spelling, read by `plotted`, would draw at 20 dB or not at all; the
+units say where it stands, never a word. Every line that judges a field as it is
+carries the field's unit (`Line.field_unit`), which the type's result declares.
+A ratio's figure stands on an axis in dB, and a figure in dB on a ratio's axis,
+by the quantity crate's `plotted`, which converts a value of a unit of no
+dimension written as a ratio of like units to and from `dB`, and a density of
+one, as `(W/W)/Hz`, to and from `dB` over the same denominator, `dB/Hz`, at the
+power degree of what it is written as a ratio of, 20 log10 of `V/V` and 10 log10
+of `W/W`, and which figures alone call, the view's and a measurement type's
+(`quantity.plotted_in`, figure.py), as a type plots a gain that it computes in
+dB itself; no expression's arithmetic, comparison or `to()` converts so, since
+the decibels and ratios proposal's step 4 ("Arithmetic on quantities follows its
+operands' kinds, ..."). *Rejected* for it: a converted line's limit placed by
+the ratio that its conversion's word names, `amplitude_db` an amplitude's and
+`power_db` a power's, read from the expectation's text (`field_figure`, as the
+view placed it before this rule: the page would place some converted lines'
+limits and not others by a rule that a reader can't predict, as the ratio of a
+value in plain dB is no fact of its type); the ratio typed through the quantity
+crate's arithmetic and recorded on each measurement, for the view to place the
+limit by (a literal, mixed words, a table and arithmetic still leave values
+whose ratio no rule says, and the crate, the run and the report would carry a
+fact that no value, verdict or margin reads, for the page alone); the
+conversion's figure on the field's axis as it is (`power_db` of a gain in `V/V`
+would stand at half its dB); a type's figure of a gain in `V/V` on an axis in
+`V/V` once dB stopped converting (every type that plots a gain plots it in dB,
+and its figures would change); `plan` converting a ratio's unit to dB for
+figures (every expression would then mix them as before). A `FieldPlace` names
+the path once without the free collection's member key or slice (every member of
+that collection shares the axis; an index `[n]` is allowed only on unnamed
+repeated fields after the free collection, never before it or on a singular,
+map, or named-list field); a `Marker` adds an optional `key` with explicit
+presence (the map key, including an empty string, a repeated named message's
+`name` field where its message carries a singular `string name`, or an unnamed
+repeated field's index in the whole list as a decimal string, matching
 `proto::Line.key` and `proto::Cell.every_key`), which the view draws only when
 the line (`each(...)` or a constant-member line) or condition (`worst(...)`)
 judging that member is open so that many members on one panel do not clutter it.
@@ -3881,19 +3892,16 @@ keeps no axis, and one that it makes records none (`SAMPLE_AXIS_UNSPECIFIED`,
 the enum's zero), which the core takes as off the axis and the view draws no
 marks of, so that an absent field is never read as a record of one off it. The
 view finds which statistic a row reads, through the plain derived values that it
-reads alone or names, of a member of `each({...})` its entry's, once, for both
-its margin and its samples (`statistic::line_statistic`), and the ratio that a
-margin in dB stands for, a power's or an amplitude's, by one walk that finds the
-word that makes the value in dB, `power_db(...)`, `amplitude_db(...)` or
-`to(..., "dBm")`, through plain derived values (`statistic::decibels`), as the
-decibels and ratios proposal has the word say which. The runner's
-`arithmetic_tests.rs` holds the checker and the run to one answer: every
-operation that the language writes of a statistic of each kind, of linear
-samples, samples in dB and levels, against each form of operand, a number, zero,
-a quantity of no dimension, of the statistic's dimension and of another, a
-negative one, a field stated in another unit of its dimension than its declared
-one, a level, a value in dB, a temperature and its difference and another
-statistic, and `to(...)` into each kind of unit, which the checker types
+reads alone or names, of a member of `each({...})` its entry's, once, for its
+samples (`statistic::line_statistic`); the ratio that a margin in dB stands for
+it reads of units alone, never of an expression ("A spec check's results are
+shown by ..."). The runner's `arithmetic_tests.rs` holds the checker and the run
+to one answer: every operation that the language writes of a statistic of each
+kind, of linear samples, samples in dB and levels, against each form of operand,
+a number, zero, a quantity of no dimension, of the statistic's dimension and of
+another, a negative one, a field stated in another unit of its dimension than
+its declared one, a level, a value in dB, a temperature and its difference and
+another statistic, and `to(...)` into each kind of unit, which the checker types
 (`check_derived`) and the run evaluates of samples (`Evaluation::derived`),
 gives one statistic of one kind, difference, place on its samples' axis and
 unit, the same spelling where the checker's is exact and the same dimension and
@@ -3906,58 +3914,54 @@ test's conditions of numbers is a number to both. The view's
 definition takes of a statistic of linear samples, of samples in dB and of
 levels, read through a derived value, written in place and of a derived
 statistic, is drawn where the checker's typing of it says that it stands, and
-its margin in dB is written as the ratio that its samples' word says. Where the
-two said different things, the words are the clearer, each the core's but three:
-a product or a quotient with a value in dB, a level or a temperature in `degC`,
-a shift by a quantity of another dimension and a number added to a statistic of
-a dimension, which the checker refused in the quantity crate's words for any
-value; `to(...)` into a unit of another dimension, the crate's conversion's
-words, which the core gave; a negative operand of a spread, as Python's `g`
-writes it; `to(...)` with a text that is no unit,
-`to(...) states a value in a unit, and "x" is none`, the evaluator's, which the
-reader says before either; a value that can't hold a guideline, the checker's,
-which named the arithmetic that a spread takes as it stands, where the core's
-named a scale alone; and samples of no normative unit, the checker's and the
-runner's, which name the grammar's bounds where those pass the normative
-spelling, where the core's said less. A spread's differences plus a temperature,
-`sigma(t) + q("25 degC")`, which the checker typed as a temperature, and a
-divisor of zero written in place, which it took, are refused by both, as the run
-did, and the checker types a statistic in the unit that the run gives, a mean of
-gains in `V/V` in `1` and a quotient by a quantity of its own dimension in `1`.
-*Rejected:* two implementations, the checker's analysis with the quantity crate
-typing a statistic as a quantity, and the core's own, kept in step by tests
-(each of step 8's disagreements, a spread shifted that the checker held as one,
-`q("1 K")` plus a mean in `degC` that it refused, a statistic converted to a
-level that it took and a spread of temperatures that it typed in `degC`, and a
-difference plus a temperature and a divisor of zero, passed both sides' tests,
-which each wrote of its own answer); a test that holds the two to one answer
-alone (it finds a disagreement where its cases reach, and one definition leaves
-none to find); the definition in the core's crate, `expectations` (the format's
-crate, and every program that checks a spec, would link the core's statistics,
-its quantiles' table and its protos); the definition of kinds alone, the checker
-typing a statistic's units by the quantity crate (a unit, `V/mV` and `1`, and a
-refusal's words would still have two answers); the figures in the shared crate
-(the checker has none, and the core's are Python's to the bit); a unit's
-spelling held equal by the test whatever the checker knows (a field stated in
-`mohm` where it is declared in `ohm` is the run's alone, and the test couldn't
-tell an agreement from a conversion); each of the checker and the core ordering
-a step's refusals itself (a number's divisor of zero came first in the core,
-after the kinds in the checker); the view reading where a statistic's figures
-stand from the expression's text, as its `sample_axis` matched a bare `mean`,
-`abs(mean(x))`, `k * sigma(x)` and a chain of a geometric sigma's powers, its
-`sample_axis_at` evaluated `k` for its sign, which the run refuses already, and
-three loops of its own followed derived values (a second definition, which
-drifted: `sigma(x) / 2`, `abs(sigma(x))`, `to(mean(x), "mV")` and a spread over
-a quantity of no dimension stood off the axis, where the one definition puts
-them on it); the view typing a line itself through the checker's walk (it would
-show what the checker types, not what was run, and would need the checker's
-schema, which it doesn't read); the axis decided from a statistic's kind and
-unit alone (a mean shifted is an estimate in the samples' unit, and a spread
-times a quantity in V/A a spread, as above); and the word that says a value in
-dB is a power's or an amplitude's carried as a typed fact (the quantity crate's
-typing of a value, the evaluator's values, every derived value and reduction and
-the report's units would each carry it beside the unit, where one walk of the
-expression finds the word that the proposal makes the source).
+its margin in dB is written as a percentage of a level's ratio alone, of plain
+dB in dB alone, whatever word made its samples. Where the two said different
+things, the words are the clearer, each the core's but three: a product or a
+quotient with a value in dB, a level or a temperature in `degC`, a shift by a
+quantity of another dimension and a number added to a statistic of a dimension,
+which the checker refused in the quantity crate's words for any value; `to(...)`
+into a unit of another dimension, the crate's conversion's words, which the core
+gave; a negative operand of a spread, as Python's `g` writes it; `to(...)` with
+a text that is no unit, `to(...) states a value in a unit, and "x" is none`, the
+evaluator's, which the reader says before either; a value that can't hold a
+guideline, the checker's, which named the arithmetic that a spread takes as it
+stands, where the core's named a scale alone; and samples of no normative unit,
+the checker's and the runner's, which name the grammar's bounds where those pass
+the normative spelling, where the core's said less. A spread's differences plus
+a temperature, `sigma(t) + q("25 degC")`, which the checker typed as a
+temperature, and a divisor of zero written in place, which it took, are refused
+by both, as the run did, and the checker types a statistic in the unit that the
+run gives, a mean of gains in `V/V` in `1` and a quotient by a quantity of its
+own dimension in `1`. *Rejected:* two implementations, the checker's analysis
+with the quantity crate typing a statistic as a quantity, and the core's own,
+kept in step by tests (each of step 8's disagreements, a spread shifted that the
+checker held as one, `q("1 K")` plus a mean in `degC` that it refused, a
+statistic converted to a level that it took and a spread of temperatures that it
+typed in `degC`, and a difference plus a temperature and a divisor of zero,
+passed both sides' tests, which each wrote of its own answer); a test that holds
+the two to one answer alone (it finds a disagreement where its cases reach, and
+one definition leaves none to find); the definition in the core's crate,
+`expectations` (the format's crate, and every program that checks a spec, would
+link the core's statistics, its quantiles' table and its protos); the definition
+of kinds alone, the checker typing a statistic's units by the quantity crate (a
+unit, `V/mV` and `1`, and a refusal's words would still have two answers); the
+figures in the shared crate (the checker has none, and the core's are Python's
+to the bit); a unit's spelling held equal by the test whatever the checker knows
+(a field stated in `mohm` where it is declared in `ohm` is the run's alone, and
+the test couldn't tell an agreement from a conversion); each of the checker and
+the core ordering a step's refusals itself (a number's divisor of zero came
+first in the core, after the kinds in the checker); the view reading where a
+statistic's figures stand from the expression's text, as its `sample_axis`
+matched a bare `mean`, `abs(mean(x))`, `k * sigma(x)` and a chain of a geometric
+sigma's powers, its `sample_axis_at` evaluated `k` for its sign, which the run
+refuses already, and three loops of its own followed derived values (a second
+definition, which drifted: `sigma(x) / 2`, `abs(sigma(x))`, `to(mean(x), "mV")`
+and a spread over a quantity of no dimension stood off the axis, where the one
+definition puts them on it); the view typing a line itself through the checker's
+walk (it would show what the checker types, not what was run, and would need the
+checker's schema, which it doesn't read); and the axis decided from a
+statistic's kind and unit alone (a mean shifted is an estimate in the samples'
+unit, and a spread times a quantity in V/A a spread, as above).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -5057,29 +5061,31 @@ refusal names the member as given, a collection's by its key and a group's by
 its point and sample, as a member that gives no value is named. So it records no
 member that is no number, where the other three do (`CollectionReduction.nan`),
 and its value is never one; a spread past the doubles' range of finite members
-is refused. In the verification view a margin in dB of one is written beside the
-percentage of the ratio that its members say (`statistic::margin_ratio`): a
-power's of members that `power_db(...)` gives, itself or through a derived value
-that it reads alone (`statistic::decibels`), or of levels of a power, as
-`to(..., "dBm")` states them or a group's record has their unit
-(`ConditionReduction.member_unit`), and an amplitude's alike; where nothing says
-which, the margin is written in dB alone and ranked as an amplitude's, as a
-margin in dB that nothing names is. A cell of any reduction across a collection
-says the members that set it, in the report's words (`Cell.reduced`), as a cell
-of `worst(...)` says its member. *Rejected:* a member that is no number recorded
-as `peak_to_peak` records it (the proposal holds every member that a ratio
-doesn't take to one rule, refused naming it, and a negative member, which `abs`
-mends, can't be recorded as one that fails, as its ratio passes every limit
-above it); the members' magnitudes taken unasked (`abs(...)` states that its
-writer means them, and a sign that a run gives is no spec's text); a quotient's
-unit reduced to a number (step 5's, which keeps a unit's text); a member over
-conditions named by its position among the group's (a point is what the author
-reads); the kinds' rules in the runner alone (a spec of a temperature in `degC`
-would simulate before it was refused); the name `spread_factor` ("spread" is
-`sigma`'s word, proposals/done/decibels_and_ratios.md, "Open questions"); every
-margin in dB of a spread written as an amplitude's percentage (a spread of
-powers 3 dB under its ceiling would read +41.3 %, where it is +99.5 %, and could
-rank another line tighter than it).
+is refused. In the verification view a margin in dB of one is written beside a
+percentage only where its members are levels against a reference whose unit a
+group's record has (`ConditionReduction.member_unit`;
+`statistic::margin_ratio`), a power's of `dBm` and an amplitude's of `dBV`, as
+their unit says it; of members in plain dB, whatever word made them,
+`power_db(...)` or `amplitude_db(...)`, the margin is written in dB alone and
+ranked as an amplitude's, as every margin in plain dB is ("A spec check's
+results are shown by ..."). A cell of any reduction across a collection says the
+members that set it, in the report's words (`Cell.reduced`), as a cell of
+`worst(...)` says its member. *Rejected:* a member that is no number recorded as
+`peak_to_peak` records it (the proposal holds every member that a ratio doesn't
+take to one rule, refused naming it, and a negative member, which `abs` mends,
+can't be recorded as one that fails, as its ratio passes every limit above it);
+the members' magnitudes taken unasked (`abs(...)` states that its writer means
+them, and a sign that a run gives is no spec's text); a quotient's unit reduced
+to a number (step 5's, which keeps a unit's text); a member over conditions
+named by its position among the group's (a point is what the author reads); the
+kinds' rules in the runner alone (a spec of a temperature in `degC` would
+simulate before it was refused); the name `spread_factor` ("spread" is `sigma`'s
+word, proposals/done/decibels_and_ratios.md, "Open questions"); every margin in
+dB of a spread written as an amplitude's percentage (a spread of powers 3 dB
+under its ceiling would read +41.3 %, where it is +99.5 %); the ratio of members
+in plain dB read from the word that makes them, inside the spread or through a
+derived value that it reads alone, as the view did before (the rule of "A spec
+check's results are shown by ...").
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
@@ -7882,25 +7888,34 @@ corner sweep against its limit, and the table puts the tightest line first by
 one rule in Rust that its header and the summary's "Tightest" read too
 (results.rs, `tightest_first`): the report's relative margin; of a margin in dB,
 which the report gives none of, the ratio that it stands for less 1, by the
-decibels a decade of the ratio that the line states (`ratio_of`): of a level
-against a reference, alone or of a density, as `dBm` or `dBm/Hz`, its linear
-unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line whose value a
-word makes in dB, itself or through a plain derived value that it reads alone,
-the word's, 20 of `amplitude_db` and 10 of `power_db`; of a spread by ratio, the
-one that its members say, written where they say it ("A spread by ratio is
-`greatest_to_least_ratio(...)`, ...", `spread_margin`); of a geometric
-statistic, whose line is in dB of samples in dB or levels, the one that the word
-that makes its samples says, `power_db(...)`, `amplitude_db(...)` or
-`to(..., unit)` of a level, the statistic found through its powers and the
-derived values that name it (`statistic::line_statistic`), as a type declares no
-field in a level, the report recording no relative margin of it; each word found
-by one walk (`statistic::decibels`, "A statistic's arithmetic is defined once,
-..."); which the page writes beside other lines' percentages as "≈ +6.7%", the
-margin itself still in dB. A margin in plain dB that no conversion names, of a
-field that its type declares in dB, has no percentage, as dB doesn't say whether
-its ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20,
-among the others, by the decibels and ratios proposal's step 4. A line with
-neither ranks after those with one, the reports unchanged; a matrix of lines by
+decibels a decade of the ratio that a unit says (`statistic::margin_ratio`,
+`ratio_of`): of a level against a reference, alone or of a density, as `dBm` or
+`dBm/Hz`, its linear unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a
+spread by ratio of such levels, theirs, as a group's record has their unit ("A
+spread by ratio is `greatest_to_least_ratio(...)`, ..."); which the page writes
+beside other lines' percentages as "≈ +6.7%", the margin itself still in dB. A
+margin in plain dB has no percentage, whatever made its value: `amplitude_db`,
+`power_db`, a derived value that names either, a spread by ratio of values in
+dB, a geometric statistic or a field that its type declares in dB. It ranks
+among the others as an amplitude's, by 20 dB a decade, one fixed convention of
+every margin in plain dB, never a guess of its line's. The type of a value in dB
+doesn't carry whether its ratio is of amplitudes or of powers, as `power_db(x)`
+and `amplitude_db(x)` are both in `dB` by the decibels and ratios proposal's
+step 4, and any rule that recovers it answers for some expressions only: a
+literal, two words mixed, a table and arithmetic leave values that it can't
+tell, so the page would write a percentage beside some lines in dB and not
+others by a rule that a reader can't predict. Rejected for it: the ratio read
+from the words that make the value, `power_db(...)`, `amplitude_db(...)` or
+`to(..., "dBm")`, through plain derived values, a spread's members and a
+geometric statistic's argument (`statistic::decibels`, which the view walked
+before: a literal beside a word, arithmetic of two values and a table left it
+unsaid, so a line's percentage, and the decibels a decade that ranked it, came
+and went with its expression's form); the ratio typed through the quantity
+crate's arithmetic and recorded on each measurement for the view to read (a
+literal, mixed words, tables and arithmetic still leave values that it can't
+say, and the crate, the checker, the run and the report would carry a fact that
+no value, verdict or margin reads, for the page alone). A line with neither
+ranks after those with one, the reports unchanged; a matrix of lines by
 conditions as the opening view was rejected, as it buries that verdict in cells
 that mean nothing until one knows each line's limit. A line whose limit differs
 between its conditions is drawn on its margin, the limit at 0; after layout the
@@ -8363,75 +8378,75 @@ budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in; by default a page omits saved curves of every call whose type draws
 a figure, and says so.** A line's "Curve" tab shows the figure that the line's
 type shows of each condition (see "A measurement type shows the figure that it
-judges, ..."), with the line's limit where it judges a placed field path bare,
-by one constant member of a collection (`response.absolute_error[0]`,
-`response.outputs["outa"].settling[1]`), or across a placed collection (or a
-list slice of one) with `each(...)` or `worst(...)` (drawing a collection
-member's marker only when that member's line, or for `worst(...)` the
-condition's judged member, is open; and where a panel's curves carry
-`Curve.collection` (and optional `Curve.more_collections`) and `Curve.key`
-matching the open line's collection and member, drawing that member's curve as
-chosen with hover readout priority, other curves on that panel in the quiet
-plain role, and other conditions' and the other stage's curves filtered to that
-member, or leaving all quiet with no readout and a note when the judged member's
-curve is missing), and "Saved vectors" what its calls' simulations saved (the
-view's `curves`, of each pool's last plan and results, which the view's actions
-alone take): each analysis that swept something, its plot's vectors, those that
-the measurement's roles name first, which know nothing of the type, so draw no
-limit and no reading. Of a simulation that reads a voltage at a device's
-terminal or an instance's pin (proposals/done/names_and_terminals.md, step 5),
-the view adds a series of its own beside the plot's, the weighted mean of the
-reading's nodes' vectors, of each part apart, under a key of its own, `mean:`
-and the label of the reading's path, `mean:v(DUT/MNAP1.g)`, which no saved
-vector's label is, as a label starts with its quantity, so that a saved node of
-the same label, a dotted name that an extraction keeps on one piece of a split
-net, doesn't shadow it, the tab choosing a series by its key and naming it by
-the label in every option, heading and note, never by its key, and of a reading
-of no mean's words whose label a saved vector has, as `its reading`
-(tab_curve.mjs, `vectorName`), and the reading's binding, its key, its label,
-its mean in words and each node's label with its weight
-(`AnalysisCurve.readings`, `analysis.r`; curves.rs, `reading_key` and
-`read_of`), a node of weight 0 left out of it, as its product of a negative
-value, -0.0, an AC curve's phase would read as 180°; a reading whose nodes are
-all on the ground, or that weighs none elsewhere, is zeros, complex of a complex
-plot, so that an AC analysis draws its magnitude and phase as any vector's. A
-probe's role names the mean and its nodes (tab_curve.mjs, `roleVectors`), which
-the tab offers in the plots' order as any role's vectors, the mean moved ahead
-of the first of its nodes and no further, so that a measurement's other vectors
-keep the places, and the tab its first vector, that they had before readings; a
-reading that no role names, as a type's own, is shown after them, apart from the
-saved vectors, under "Read at a terminal or a pin", as the solver saved no curve
-of it, the groups showing the choices alone: where no role names a vector of the
-plots, the tab opens on the first in the plots' order, as it did before
-readings. A reading's binding can differ between two measurements of a line and
-between the stages, before layout on the ground alone and after it half a saved
-node, so the tab reads each curve that it draws of its own binding
-(`bindingIn`): an analysis's heading says what mean it is, "v(DUT/M1.g), mean of
-2 fingers", an option the mean that every binding says, and the caption
-(`curveWords`, `described`) what each curve drawn is, the chosen condition's,
-solid, the other check's at it, dashed, and the line's other conditions', faint,
-each of its own stage's and condition's binding, of the one list of curves that
-the panels draw and the legend names (`figures`), so that a curve that no panel
-draws, of a condition whose curves the page's budget trimmed or of an analysis
-of the other stage that saves none of the figure's parts, is neither described
-nor named, in one description where every curve's words are alike, else in a
-description of each set of curves alike, named by their condition and stage as
-the legend names them, the faint ones in the legend's words, and one caption
-under the figures where every analysis's descriptions are alike, else each
-analysis's under its own figure; each description chosen by the binding whatever
-its mean's words, which are empty of one node before layout, that the view
-summed it of its nodes' saved curves, of a binding partly on the ground that it
-counted the ground 0 V and the ground's share of its nodes and of the weight,
-more than 99.9% where three digits would round a share beside a saved node to
-100%, so that half a saved node's curve doesn't read as the node's whole, or,
-where the ground carries all of the weight, that it is a constant 0 V, each of
-the binding's terms of a weight above 0 alone, as a node of weight 0, which a
-pin's point at a segment's end has and the compile program keeps, adds nothing
-to the curve, where a saved vector's says that it is the curve as saved; the
-mean's words title it alone. The solvers' plots stay as they are, and the page's
-mean is of the same arithmetic as a type's (decisions on the probe's result,
-above). A probe of a terminal or a pin is lit and read where the block's views
-select or show the net that it is on before layout (`Role.on`, fill.rs's
+judges, ..."), with the line's limit where it judges a placed field path as it
+is, never converted to dB, bare, by one constant member of a collection
+(`response.absolute_error[0]`, `response.outputs["outa"].settling[1]`), or
+across a placed collection (or a list slice of one) with `each(...)` or
+`worst(...)` (drawing a collection member's marker only when that member's line,
+or for `worst(...)` the condition's judged member, is open; and where a panel's
+curves carry `Curve.collection` (and optional `Curve.more_collections`) and
+`Curve.key` matching the open line's collection and member, drawing that
+member's curve as chosen with hover readout priority, other curves on that panel
+in the quiet plain role, and other conditions' and the other stage's curves
+filtered to that member, or leaving all quiet with no readout and a note when
+the judged member's curve is missing), and "Saved vectors" what its calls'
+simulations saved (the view's `curves`, of each pool's last plan and results,
+which the view's actions alone take): each analysis that swept something, its
+plot's vectors, those that the measurement's roles name first, which know
+nothing of the type, so draw no limit and no reading. Of a simulation that reads
+a voltage at a device's terminal or an instance's pin
+(proposals/done/names_and_terminals.md, step 5), the view adds a series of its
+own beside the plot's, the weighted mean of the reading's nodes' vectors, of
+each part apart, under a key of its own, `mean:` and the label of the reading's
+path, `mean:v(DUT/MNAP1.g)`, which no saved vector's label is, as a label starts
+with its quantity, so that a saved node of the same label, a dotted name that an
+extraction keeps on one piece of a split net, doesn't shadow it, the tab
+choosing a series by its key and naming it by the label in every option, heading
+and note, never by its key, and of a reading of no mean's words whose label a
+saved vector has, as `its reading` (tab_curve.mjs, `vectorName`), and the
+reading's binding, its key, its label, its mean in words and each node's label
+with its weight (`AnalysisCurve.readings`, `analysis.r`; curves.rs,
+`reading_key` and `read_of`), a node of weight 0 left out of it, as its product
+of a negative value, -0.0, an AC curve's phase would read as 180°; a reading
+whose nodes are all on the ground, or that weighs none elsewhere, is zeros,
+complex of a complex plot, so that an AC analysis draws its magnitude and phase
+as any vector's. A probe's role names the mean and its nodes (tab_curve.mjs,
+`roleVectors`), which the tab offers in the plots' order as any role's vectors,
+the mean moved ahead of the first of its nodes and no further, so that a
+measurement's other vectors keep the places, and the tab its first vector, that
+they had before readings; a reading that no role names, as a type's own, is
+shown after them, apart from the saved vectors, under "Read at a terminal or a
+pin", as the solver saved no curve of it, the groups showing the choices alone:
+where no role names a vector of the plots, the tab opens on the first in the
+plots' order, as it did before readings. A reading's binding can differ between
+two measurements of a line and between the stages, before layout on the ground
+alone and after it half a saved node, so the tab reads each curve that it draws
+of its own binding (`bindingIn`): an analysis's heading says what mean it is,
+"v(DUT/M1.g), mean of 2 fingers", an option the mean that every binding says,
+and the caption (`curveWords`, `described`) what each curve drawn is, the chosen
+condition's, solid, the other check's at it, dashed, and the line's other
+conditions', faint, each of its own stage's and condition's binding, of the one
+list of curves that the panels draw and the legend names (`figures`), so that a
+curve that no panel draws, of a condition whose curves the page's budget trimmed
+or of an analysis of the other stage that saves none of the figure's parts, is
+neither described nor named, in one description where every curve's words are
+alike, else in a description of each set of curves alike, named by their
+condition and stage as the legend names them, the faint ones in the legend's
+words, and one caption under the figures where every analysis's descriptions are
+alike, else each analysis's under its own figure; each description chosen by the
+binding whatever its mean's words, which are empty of one node before layout,
+that the view summed it of its nodes' saved curves, of a binding partly on the
+ground that it counted the ground 0 V and the ground's share of its nodes and of
+the weight, more than 99.9% where three digits would round a share beside a
+saved node to 100%, so that half a saved node's curve doesn't read as the node's
+whole, or, where the ground carries all of the weight, that it is a constant 0
+V, each of the binding's terms of a weight above 0 alone, as a node of weight 0,
+which a pin's point at a segment's end has and the compile program keeps, adds
+nothing to the curve, where a saved vector's says that it is the curve as saved;
+the mean's words title it alone. The solvers' plots stay as they are, and the
+page's mean is of the same arithmetic as a type's (decisions on the probe's
+result, above). A probe of a terminal or a pin is lit and read where the block's
+views select or show the net that it is on before layout (`Role.on`, fill.rs's
 `reading_net`, by the reading's walk of the block's circuit), its port `a` or
 its net inside an instance `XBUF.mid`, as a net's probe is of its own net
 (selectors.mjs's `binds`, tab_schematic's `readNets`), and a fixture's view tags
@@ -8521,9 +8536,11 @@ disclosure; kept saved-vectors curves do not repeat the budget `cv.note` under
 the check's "What the results rest on" panel carries the reason and full rule,
 and each dropped condition's cell tooltip states the short threshold reason,
 while the fallback figure draws the kept conditions faint and still draws the
-chosen condition's limit wherever its dropped figure's shared place
-(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
-unit and scale (converted where only a prefix differs). A figure's caption is
+chosen condition's limit, of a line that judges its field as it is, wherever its
+dropped figure's shared place (`dropped_figure_places` / `fg.dp`) matches the
+fallback panel's axis by label, unit and scale (converted where only a prefix
+differs); of a line that converts its field to dB, no figure draws a limit ("A
+measurement type shows the figure that it judges, ..."). A figure's caption is
 its type's sentence; which curves are drawn how is a row of swatches under it,
 and what an operating point is stands once, behind "About these values". A
 family of more than four faint curves is drawn in a group whose opacity caps
@@ -8598,22 +8615,24 @@ cell merges several runner conditions that the report records alike
 sentence of why; where the view cannot evaluate a member's samples expression,
 it shows no histogram or sample statistics (keeping the spread and report
 figures where `every.members` is present), never another condition's samples or
-a runner error that reads as a fault of the spec. A limit is converted against
-the axis of each panel and side that its own call's figure places its field on,
-and drawn in each; another call's figure is overlaid only where it has the same
-panels with the same axes in the same roles, each axis by its label, unit and
-scale, converted where only a prefix differs, the rest left out, which the
-figure says; both domains take everything drawn: the chosen curve, the faint
-ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`); when its panel states an opening range (`open_x` and/or
-`open_y`) narrower than the curve on the panel's drawn scales, a second pass of
-the same refinement (`refine_along`) adds up to 120 points, largest errors
-first, comparing the kept line with the real curve in both directions over the
-opening window (the real curve's visible parts against the shortcut, and the
-shortcut's visible parts against the real curve), scaled to the opening window's
-own spans (refining down to 0.2 % when only `open_y` narrows, keeping an
-already-qualifying shared stride untouched, and adding arc-length detail when
+a runner error that reads as a fault of the spec. A limit of a line that judges
+its field as it is is converted against the axis of each panel and side that its
+own call's figure places its field on, and drawn in each, where the units place
+it; of a line that converts its field to dB, none is drawn ("A measurement type
+shows the figure that it judges, ..."); another call's figure is overlaid only
+where it has the same panels with the same axes in the same roles, each axis by
+its label, unit and scale, converted where only a prefix differs, the rest left
+out, which the figure says; both domains take everything drawn: the chosen
+curve, the faint ones, the other stage's dashed, the overlaid, and every finite
+limit, reference line and marker. A figure's continuous curve is thinned to at
+most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
+and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
+pass of the same refinement (`refine_along`) adds up to 120 points, largest
+errors first, comparing the kept line with the real curve in both directions
+over the opening window (the real curve's visible parts against the shortcut,
+and the shortcut's visible parts against the real curve), scaled to the opening
+window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
+an already-qualifying shared stride untouched, and adding arc-length detail when
 `open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
 Inside an opening range the drawn curve is within 1 % of the opening's span of
 the real one, or within the encoding's step (one part in 65534 of the curve's

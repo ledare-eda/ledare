@@ -444,28 +444,28 @@ dot-separated path crossing at most one unindexed collection (repeated message
 or string-keyed map of messages) with optional constant non-negative decimal
 indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
 `outputs.settling[1]`, `outputs.absolute_error[0]`) — is a value of that panel's
-axis: where a spec's expectation judges that path bare (`curve.low`), by one
-constant member (`response.absolute_error[0]`, `response.outputs["outa"].low`,
-`response.outputs["outa"].settling[1]`, standalone or inside `each({...})`), or
-across a collection or list slice (`each(curve.outputs.low)`,
-`worst(weights.dnl_magnitude[1:])`), the view draws the expectation's limit on
-the axis. For a path crossing a collection, a marker names its member with `key`
-(the map key, including an empty string, a repeated named message's `name`
-field, or an unnamed repeated field's decimal index in the whole list, as the
-runner keys its lines), and the view draws that marker only when the line (or,
-for `worst(...)`, the condition's judged cell) judging that member is open, so
-many members on one panel do not clutter it. A curve may likewise carry
-`collection` (the path up to and including the result's free collection, as
-`outputs` or `dnl_magnitude`, or a sequence of collection paths where one curve
-serves several collections with the same key) together with `key` (all validated
-by `figure.check` against the result): when the open line or `worst(...)` cell
-judges a path crossing any of those collections for a member, the view draws
-that member's curve as chosen (with hover readout priority, wherever it stands
-among the panel's curves), every other curve on that panel in the quiet plain
-look, and filters other conditions' and the other stage's curves to that member;
-where the judged member has no curve on a keyed panel, all curves stay quiet
-with no readout and a note under the figure says so. A line of another
-collection leaves the panel as an unkeyed panel.
+axis: where a spec's expectation judges that path as it is, bare (`curve.low`),
+by one constant member (`response.absolute_error[0]`,
+`response.outputs["outa"].low`, `response.outputs["outa"].settling[1]`,
+standalone or inside `each({...})`), or across a collection or list slice
+(`each(curve.outputs.low)`, `worst(weights.dnl_magnitude[1:])`), the view draws
+the expectation's limit on the axis. For a path crossing a collection, a marker
+names its member with `key` (the map key, including an empty string, a repeated
+named message's `name` field, or an unnamed repeated field's decimal index in
+the whole list, as the runner keys its lines), and the view draws that marker
+only when the line (or, for `worst(...)`, the condition's judged cell) judging
+that member is open, so many members on one panel do not clutter it. A curve may
+likewise carry `collection` (the path up to and including the result's free
+collection, as `outputs` or `dnl_magnitude`, or a sequence of collection paths
+where one curve serves several collections with the same key) together with
+`key` (all validated by `figure.check` against the result): when the open line
+or `worst(...)` cell judges a path crossing any of those collections for a
+member, the view draws that member's curve as chosen (with hover readout
+priority, wherever it stands among the panel's curves), every other curve on
+that panel in the quiet plain look, and filters other conditions' and the other
+stage's curves to that member; where the judged member has no curve on a keyed
+panel, all curves stay quiet with no readout and a note under the figure says
+so. A line of another collection leaves the panel as an unkeyed panel.
 
 When a panel's whole range hides the judged reading (a large pulse beside a
 small offset, or a fast settling edge in a long observation), keep all of the
@@ -510,11 +510,13 @@ states a gain's field in the ratio that it is, `V/V` or `W/W`, not `1`, which
 its figure in dB would not place.
 
 Place every quantity of the result (singular or collection) on an axis where it
-is a position there, so that a spec line that judges it shows its limit:
-OpenLoopResponse, LoopGain and BrokenLoopGain share one figure
+is a position there, so that a spec line that judges it as it is shows its
+limit: OpenLoopResponse, LoopGain and BrokenLoopGain share one figure
 (`library/gain.py`, `_bode`), its DC gain at the lowest frequency, its
 unity-gain frequency where the gain crosses 0 dB on the x axis, and its phase
-margin on an axis of the phase above −180°. A field that is no position on the
+margin on an axis of the phase above −180°. A line that converts a field to dB,
+as `amplitude_db(...)`, shows the field's figure without its limit, as plain dB
+doesn't say which ratio the limit is of. A field that is no position on the
 figure's axes, as a slew rate on a figure of the output against time, is a
 marker's value instead, `marker(x, y, label, field, value=...)`, which the view
 writes in its own number format and draws no limit of, as SwitchedCapacitorStep

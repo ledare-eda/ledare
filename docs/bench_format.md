@@ -384,7 +384,7 @@ follower = fixture(
     and none is open at the start, compact: its claim on one line, the rest
     behind "more": its value and margin at the chosen condition, its conditions
     as a grid of corners by temperatures or a list, the figure that its type
-    shows of its result with the line's limit on it
+    shows of its result, with the line's limit on it where the units place it
     ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
     what its simulations saved (an AC analysis's magnitude and phase, a DC
     sweep's or a transient's vectors, a noise density and its sum), the chosen
@@ -1546,12 +1546,13 @@ converts to nonsense that still checks.
 Its record is a reduction of its own kind, which a report's words and the
 verification view say by its name: "the greatest-to-least ratio of 4, [outa] to
 [outc]", "the greatest-to-least ratio over 3 points of temperature". A margin in
-dB of one is written in the view beside a percentage, the ratio that it stands
-for, where its members say which: a power's of members converted by
-`power_db(...)` or levels of a power, as `dBm`, and an amplitude's of
-`amplitude_db(...)` or levels of an amplitude, as `dBV`. So 3 dB under a ceiling
-of a spread of powers is about +99.5 %. Where nothing says which, the margin is
-written in dB alone.
+dB of one over conditions is written in the view beside a percentage, the ratio
+that it stands for, where its members are levels whose unit says which: a
+power's of levels of a power, as `dBm`, and an amplitude's of levels of an
+amplitude, as `dBV`. So 3 dB under a ceiling of a spread of levels in `dBm` is
+about +99.5 %. Any other margin of one is written in dB alone, as of members in
+plain dB, which `amplitude_db(...)` and `power_db(...)` both give, since plain
+dB doesn't say which ratio it is of.
 
 ### Statistics by ratio
 

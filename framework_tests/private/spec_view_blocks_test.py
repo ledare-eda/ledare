@@ -10,10 +10,13 @@ pass; and each line's worst is the report's in both.
 
 And the figures that the OTA's types show (figure.proto) are the reports':
 the marker of each field that a figure places on an axis is the report's
-value of the line that judges that field bare, at each condition, and the
-limit that the page draws on that axis is the report's limit there, each in
-the axis's unit; of output_noise, the marker that ends the noise summed over
-its band, and of dc_gain, the open-loop gain at the sweep's first frequency.
+value of the line that judges that field bare, at each condition, in the
+axis's unit; of output_noise, the marker that ends the noise summed over its
+band, and of dc_gain, the open-loop gain at the sweep's first frequency. The
+limit that the page draws on that axis is the report's limit there, of a line
+that judges its field as it is; a line that converts its field to dB, as
+dc_gain's `amplitude_db(dc_gain.dc_gain)`, is marked so (`bc`) and has no
+limit on the figure, as plain dB doesn't say which ratio it is of.
 
 Arguments, each a runfile: `prelayout_view=` and `prelayout_page=` of the
 view before layout alone (`<block>_<pdk>_prelayout_verification_view`), `report=` a
@@ -155,26 +158,78 @@ class SpecViewBlocksTest(unittest.TestCase):
         self.assertGreater(seen, 100)
         return by_cell
 
+    def _marker_is_the_reports(
+        self,
+        figure: figure_pb2.Figure,
+        place: tuple[int, str],
+        field: str,
+        measurement: Any,
+        where: tuple[str, int],
+    ) -> str:
+        """The one marker of `field` on `place`'s panel, `(panel, "x" or
+        "y")`, stands on that axis at `measurement`'s value in the axis's
+        unit, which it returns."""
+        panel_index, side = place
+        panel = figure.panels[panel_index]
+        on_x = side == "x"
+        axis = panel.x if on_x else panel.y
+        (marker,) = [m for m in panel.markers if m.field == field]
+        found = marker.x if on_x else marker.y
+        wanted = value_in(
+            Quantity(value=measurement.value, unit=measurement.unit), axis.unit
+        )
+        self.assertTrue(
+            math.isclose(found, wanted, rel_tol=1e-9, abs_tol=1e-15),
+            (*where, found, measurement.value),
+        )
+        return axis.unit
+
     def _figures_agree(
         self,
         results: bench_view_pb2.Results,
         shown: dict[str, Any],
         by_cell: dict[tuple[str, str, int], Any],
     ) -> None:
-        """Each placed field's marker is the report's value, and each limit
-        that the page draws the report's limit, in the axis's unit."""
+        """Each placed field's marker is the report's value, in the axis's
+        unit; each limit that the page draws, of a line that judges its field
+        as it is, the report's limit there; and a line that converts its field
+        to dB is marked so and has no limit on the figure."""
         figures = {
             (f.test, f.condition, f.measure): f.figure
             for f in results.figures
             if f.HasField("figure")
         }
         markers = 0
-        judged = set()
+        limits = 0
+        limited = set()
+        converted = set()
         for line in shown["lines"]:
+            if "bc" in line:
+                # Converted to dB: the field's figure still marks the
+                # report's value at each condition, but draws no limit.
+                self.assertNotIn("fl", line, line["l"])
+                measure, field = line["bf"]
+                converted.add(line["l"])
+                for i in range(len(line["c"])):
+                    figure = figures[(line["t"], i, measure)]
+                    (place,) = [
+                        (p.panel, "x" if p.axis == figure_pb2.Side.X else "y")
+                        for p in figure.fields
+                        if p.field == field
+                    ]
+                    self._marker_is_the_reports(
+                        figure,
+                        place,
+                        field,
+                        by_cell[(line["t"], line["l"], i)],
+                        (line["l"], i),
+                    )
+                    markers += 1
+                continue
             if "fl" not in line:
                 continue
             measure, field = line["fl"]["m"], line["fl"]["f"]
-            judged.add(line["l"])
+            limited.add(line["l"])
             for i, places in enumerate(line["fl"]["at"]):
                 figure = figures[(line["t"], i, measure)]
                 # Each place of the field on its call's figure, by its panel
@@ -187,24 +242,16 @@ class SpecViewBlocksTest(unittest.TestCase):
                 self.assertEqual([(p[0], p[1]) for p in places], placed, (line["l"], i))
                 (place,) = places
                 panel_index, side, low, high = place
-                panel = figure.panels[panel_index]
-                on_x = side == "x"
-                axis = panel.x if on_x else panel.y
-                (marker,) = [m for m in panel.markers if m.field == field]
-                found = marker.x if on_x else marker.y
                 measurement = by_cell[(line["t"], line["l"], i)]
+                axis_unit = self._marker_is_the_reports(
+                    figure, (panel_index, side), field, measurement, (line["l"], i)
+                )
 
                 def shown_in(
-                    value: float, unit: str = measurement.unit, to: str = axis.unit
+                    value: float, unit: str = measurement.unit, to: str = axis_unit
                 ) -> float:
                     return value_in(Quantity(value=value, unit=unit), to)
 
-                self.assertTrue(
-                    math.isclose(
-                        found, shown_in(measurement.value), rel_tol=1e-9, abs_tol=1e-15
-                    ),
-                    (line["l"], i, found, measurement.value),
-                )
                 limit = measurement.limit
                 expected = {
                     "at_least": (shown_in(limit.at_least), None),
@@ -223,10 +270,10 @@ class SpecViewBlocksTest(unittest.TestCase):
                             (line["l"], i, drawn, wanted),
                         )
                 markers += 1
+                limits += 1
         self.assertEqual(
-            judged,
+            limited,
             {
-                "dc_gain",
                 "unity_gain_frequency",
                 "phase_margin",
                 "output_high",
@@ -234,6 +281,8 @@ class SpecViewBlocksTest(unittest.TestCase):
                 "output_noise",
             },
         )
+        self.assertEqual(converted, {"dc_gain"})
+        self.assertEqual(limits, 5 * 15)
         self.assertEqual(markers, 6 * 15)
 
     def test_before_layout_every_measurement_is_its_cell(self) -> None:
@@ -333,7 +382,9 @@ class SpecViewBlocksTest(unittest.TestCase):
         """The Miller OTA's `each({...})` lines after layout, `*_at_output_*`:
         each judges its own member, one measure, `low` or `high`, and its
         figure's marker of the member's field is the report's value at every
-        condition."""
+        condition. The phase margins, judged as they are, have their limits
+        on the figure; the DC gains, which `amplitude_db(...)` converts to
+        dB, are marked so (`bc`) and have none."""
         view = bench_view_pb2.BenchView.FromString(
             _path(self._paths["miller_view"][0]).read_bytes()
         )
@@ -370,13 +421,26 @@ class SpecViewBlocksTest(unittest.TestCase):
             if f.HasField("figure")
         }
         lines = [line for line in shown["lines"] if "_at_output_" in line["l"]]
-        self.assertEqual(len(lines), 4)
+        self.assertEqual(
+            sorted(line["l"] for line in lines),
+            [
+                "dc_gain_at_output_high",
+                "dc_gain_at_output_low",
+                "phase_margin_at_output_high",
+                "phase_margin_at_output_low",
+            ],
+        )
         for line in lines:
             end = line["l"].rsplit("_", 1)[1]
             field = line["l"].split("_at_output_")[0]
             self.assertEqual(line["sp"]["m"], [end], line["l"])
             self.assertEqual(line["bf"], [end, field])
-            self.assertEqual(line["fl"]["m"], end)
+            if field == "dc_gain":
+                self.assertEqual(line.get("bc"), 1, line["l"])
+                self.assertNotIn("fl", line, line["l"])
+            else:
+                self.assertNotIn("bc", line, line["l"])
+                self.assertEqual(line["fl"]["m"], end, line["l"])
             for i in range(len(line["c"])):
                 figure = figures[(line["t"], i, end)]
                 (place,) = [p for p in figure.fields if p.field == field]

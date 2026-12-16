@@ -758,11 +758,14 @@ function keptWords(row, kept, faint = true) {
 // What a figure leaves out of a line that reads it, in one plain
 // sentence: where this line's limit was not drawn on the shown figure
 // (unplaced field, dropped figure whose field does not land on these axes, or
-// expression of fields); null where the limit was drawn or none applies.
+// expression of fields); null where the limit was drawn or none applies, as
+// of a line that converts its field to dB (`bc`), whose limit in plain dB no
+// figure draws (results_html.rs, `converts_judged_field`).
 function gap(row, measure, figure, pick, own, drawn) {
   if (drawn) return null;
   const stageLine = lineOf(R.stage, row.key);
   const line = stageLine || lineOf(other(), row.key);
+  if (line && line.bc) return null;
   const bare = line && (line.bf || (line.fl ? [line.fl.m, line.fl.f] : null));
   if (bare && bare[0] !== measure) return null;
   if (bare) {

@@ -15,6 +15,7 @@ import {
   click,
   expectation,
   figureTab,
+  levelGain,
   load,
   pane,
   row,
@@ -30,7 +31,9 @@ test("tightest first: a failed measurement, then by tightness, a dB line by the 
   const dom = await load(specView("a", "", false));
   const root = viewOf(dom.window.document, "a");
   await click(dom, button(root, "sort", "tight"));
-  // gain's +0.07 dB, about +0.8%, ranks beside the relative margins.
+  // gain's +0.07 dB, in plain dB, ranks as an amplitude's, about +0.8%,
+  // beside the relative margins, and writes no percentage, as plain dB
+  // says no ratio.
   assert.deepEqual(rows(root), [
     "response/high",
     "sweep/settled",
@@ -40,10 +43,10 @@ test("tightest first: a failed measurement, then by tightness, a dB line by the 
     "area/area",
   ]);
   const gainMargin = cells(row(root, "response/gain"))[5].firstChild;
-  assert.match(gainMargin.dataset.tip, /^≈ \+0\.8%, the ratio that/);
+  assert.equal(gainMargin.dataset.tip, undefined);
   await click(dom, cells(row(root, "response/gain"))[1]);
   assert.ok(
-    pane(root).querySelector(".rdetail").textContent.includes("(≈ +0.8%)"),
+    !pane(root).querySelector(".rdetail").textContent.includes("≈"),
     pane(root).querySelector(".rdetail").textContent,
   );
   // Sorted, every row names its test.
@@ -53,6 +56,21 @@ test("tightest first: a failed measurement, then by tightness, a dB line by the 
   );
   await click(dom, button(root, "sort", "spec"));
   assert.equal(rows(root)[0], "response/gain");
+});
+
+test("a margin against a level writes beside it the ratio that the level's unit says", async () => {
+  // gain held as a level in dBV, an amplitude's: its +0.07 dB is about
+  // +0.8%, written in its tip and its detail.
+  const dom = await load(specView("a", "", false, levelGain()));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "sort", "tight"));
+  const gainMargin = cells(row(root, "response/gain"))[5].firstChild;
+  assert.match(gainMargin.dataset.tip, /^≈ \+0\.8%, the ratio that/);
+  await click(dom, cells(row(root, "response/gain"))[1]);
+  assert.ok(
+    pane(root).querySelector(".rdetail").textContent.includes("(≈ +0.8%)"),
+    pane(root).querySelector(".rdetail").textContent,
+  );
 });
 
 test("a limit that differs between conditions shows its range, its statement on hover", async () => {

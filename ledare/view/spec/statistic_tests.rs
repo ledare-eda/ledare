@@ -8,17 +8,13 @@
 //! of them, through a derived value, written in place and of a derived
 //! statistic, the view puts each line's figures where the checker's typing
 //! of it says that they stand on its samples' axis, and writes its margin
-//! in dB as the ratio that the word that makes its samples says. A view
-//! that read the expression's text, as `sample_axis` did, puts
-//! `sigma(x) / 2` off the axis, where `0.5 * sigma(x)` stands. And, by
-//! literal expectations that no mapping of the view's makes, the page
-//! draws each form's figures where it stands, of samples drawn, a member of
-//! `each({...})` too, and a value in dB that a word makes of no field alone
-//! has its word's margin. And, by
-//! literal expectations that no mapping of the view's makes, the page
-//! draws each form's figures where it stands, of samples drawn, a member of
-//! `each({...})` too, and a value in dB that a word makes of no field alone
-//! has its word's margin.
+//! in dB as a percentage of the ratio that a level's unit says, and of
+//! plain dB in dB alone. A view that read the expression's text, as
+//! `sample_axis` did, puts `sigma(x) / 2` off the axis, where
+//! `0.5 * sigma(x)` stands. And, by literal expectations that no mapping of
+//! the view's makes, the page draws each form's figures where it stands, of
+//! samples drawn, a member of `each({...})` too, and a value in plain dB
+//! that a word makes of no field alone has its margin in dB alone.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,39 +39,20 @@ use crate::testing::{
 /// result: a mean and a spread of a voltage, a spread of gains in V/V, of
 /// no dimension, and a mean of figures of no dimension; a geometric mean
 /// and spread of linear samples, of samples in dB, an amplitude's and a
-/// power's, and of levels; each with the ratio that a value in dB of it is
-/// of, as the word that makes its samples says.
-const STATISTICS: &[(&str, Option<Decibels>)] = &[
-    ("mean(gains.high)", None),
-    ("sigma(gains.high)", None),
-    ("sigma(gains.gain)", None),
-    ("mean(gains.linearity[0])", None),
-    ("geometric_mean(gains.high)", None),
-    ("geometric_sigma(gains.high)", None),
-    (
-        "geometric_mean(amplitude_db(gains.gain))",
-        Some(Decibels::Amplitude),
-    ),
-    (
-        "geometric_sigma(amplitude_db(gains.gain))",
-        Some(Decibels::Amplitude),
-    ),
-    (
-        "geometric_mean(power_db(gains.gain))",
-        Some(Decibels::Power),
-    ),
-    (
-        "geometric_sigma(power_db(gains.gain))",
-        Some(Decibels::Power),
-    ),
-    (
-        r#"geometric_mean(to(gains.high, "dBV"))"#,
-        Some(Decibels::Amplitude),
-    ),
-    (
-        r#"geometric_sigma(to(gains.high, "dBV"))"#,
-        Some(Decibels::Amplitude),
-    ),
+/// power's, and of levels.
+const STATISTICS: &[&str] = &[
+    "mean(gains.high)",
+    "sigma(gains.high)",
+    "sigma(gains.gain)",
+    "mean(gains.linearity[0])",
+    "geometric_mean(gains.high)",
+    "geometric_sigma(gains.high)",
+    "geometric_mean(amplitude_db(gains.gain))",
+    "geometric_sigma(amplitude_db(gains.gain))",
+    "geometric_mean(power_db(gains.gain))",
+    "geometric_sigma(power_db(gains.gain))",
+    r#"geometric_mean(to(gains.high, "dBV"))"#,
+    r#"geometric_sigma(to(gains.high, "dBV"))"#,
 ];
 
 /// The steps of a statistic, `{}`: by a number, written and a formula's,
@@ -108,7 +85,7 @@ const FORMS: &[&str] = &[
 /// statistic's position and its own, and whose expectations are `expect`.
 fn spec_of(forms: &[(usize, usize)], expect: &str) -> String {
     let mut derived = Vec::new();
-    for (j, (statistic, _)) in STATISTICS.iter().enumerate() {
+    for (j, statistic) in STATISTICS.iter().enumerate() {
         derived.push(format!("s{j} := {statistic}"));
     }
     for (j, f) in forms {
@@ -310,11 +287,10 @@ fn checked(spec: &'static str) -> crate::results::Check {
     }
 }
 
-/// A line of the test: its label, the statistic and the derived value whose
-/// typing it is held to.
+/// A line of the test: its label and the derived value whose typing it is
+/// held to.
 struct Line {
     label: String,
-    statistic: usize,
     derived: String,
 }
 
@@ -322,8 +298,9 @@ struct Line {
 /// derived value (`a`), written in place (`b`) and of a derived statistic
 /// (`c`), and those that it refuses, through the checker's typing: the view
 /// puts each line's figures where the definition says that they stand on
-/// its samples' axis (`axis_word`), and writes a margin in dB as the ratio
-/// of its samples' word, or of its level's unit.
+/// its samples' axis (`axis_word`), and writes a margin in dB as a
+/// percentage of the ratio that its level's unit says, and of plain dB, of
+/// samples of either word, in dB alone, ranked as an amplitude's.
 #[test]
 fn the_views_axis_and_ratio_are_the_definitions() {
     // Which forms the definition takes, as the checker types them.
@@ -350,7 +327,7 @@ fn the_views_axis_and_ratio_are_the_definitions() {
         let form = FORMS[f];
         for (place, value) in [
             ("a", derived.clone()),
-            ("b", form.replace("{}", &format!("({})", STATISTICS[j].0))),
+            ("b", form.replace("{}", &format!("({})", STATISTICS[j]))),
             ("c", form.replace("{}", &format!("s{j}"))),
         ] {
             let label = format!("{place}{j}_{f}");
@@ -359,7 +336,6 @@ fn the_views_axis_and_ratio_are_the_definitions() {
             ));
             lines.push(Line {
                 label,
-                statistic: j,
                 derived: derived.clone(),
             });
         }
@@ -374,7 +350,8 @@ fn the_views_axis_and_ratio_are_the_definitions() {
     let results = view.schematic.as_option().expect("the check's results");
     let mut disagree: Vec<String> = Vec::new();
     let mut stands: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut ratios = 0;
+    // Margins in dB, by whether a level's unit says their ratio.
+    let (mut levels, mut plain) = (0, 0);
     for line in &lines {
         let found = &typed[&line.derived];
         let expected = axis_word(found.typed.axis, found.typed.operand.geometric());
@@ -396,8 +373,8 @@ fn the_views_axis_and_ratio_are_the_definitions() {
             disagree.push(format!("{}: no samples to draw its marks on", line.label));
         }
         // A margin in dB, of a level or of a ratio in dB: as its level's
-        // unit says, else as its samples' word, else an amplitude's,
-        // unwritten.
+        // unit says, written; of plain dB, whatever word made its samples,
+        // an amplitude's, unwritten.
         let shown_line = results
             .lines
             .iter()
@@ -409,8 +386,12 @@ fn the_views_axis_and_ratio_are_the_definitions() {
             .find(|measured| measured.label == line.label)
             .unwrap_or_else(|| panic!("{}: a measurement", line.label));
         if measured.no_relative_margin && crate::results::difference_unit(&measured.unit) == "dB" {
-            ratios += 1;
-            let said = level_decibels(&measured.unit).or(STATISTICS[line.statistic].1);
+            let said = level_decibels(&measured.unit);
+            if said.is_some() {
+                levels += 1;
+            } else {
+                plain += 1;
+            }
             let multiplier = said.map_or(20.0, Decibels::multiplier);
             let tightness = 10f64.powf(measured.margin / multiplier) - 1.0;
             if cell.from_decibels != said.is_some() || cell.tightness != tightness {
@@ -437,7 +418,10 @@ fn the_views_axis_and_ratio_are_the_definitions() {
             "{word:?}: {stands:?}"
         );
     }
-    assert!(ratios >= 12, "{ratios} lines in dB");
+    assert!(
+        levels >= 3 && plain >= 12,
+        "{levels} lines in levels, {plain} in plain dB"
+    );
 }
 
 /// A spec of one line of each form whose place on its samples' axis the
@@ -445,8 +429,7 @@ fn the_views_axis_and_ratio_are_the_definitions() {
 /// of no dimension and over a number, a geometric mean, a geometric sigma
 /// raised, held in `%`, a mean shifted, and the members of `each({...})`
 /// of a mean, a spread and an absolute mean, each of samples of its own;
-/// and two values in dB that
-/// words make of no field alone.
+/// and two values in plain dB that words make of no field alone.
 const FORMS_SPEC: &str = r#"
 k = 2
 target = q("1 V/V") * 2
@@ -539,8 +522,9 @@ fn page_string<'e>(entry: &'e str, field: &str) -> Option<&'e str> {
 /// converted from `%` to the factor's `1`; a mean shifted nowhere; a member
 /// of `each({...})` as its own entry's statistic, through the same reading
 /// as its margin; each of samples drawn, as an entry of none draws no
-/// marks. A value in dB that `power_db(...)` or `amplitude_db(...)` makes
-/// of no field alone has the margin of its word's ratio.
+/// marks. A value in plain dB that `power_db(...)` or `amplitude_db(...)`
+/// makes of no field alone has its margin in dB alone, ranked as an
+/// amplitude's.
 #[test]
 fn the_page_draws_each_forms_figures_where_it_stands() {
     let spec: &'static str = FORMS_SPEC;
@@ -641,19 +625,22 @@ fn the_page_draws_each_forms_figures_where_it_stands() {
             "{label}: its figures are in the samples' unit"
         );
     }
-    // A margin in dB of a power's and of an amplitude's ratio, as the word
-    // says, of a product of a field.
-    for (label, multiplier) in [("compound_power", 10.0), ("compound_amplitude", 20.0)] {
+    // A margin in plain dB of a product of a field, whichever word made
+    // it: no percentage, ranked as an amplitude's.
+    for label in ["compound_power", "compound_amplitude"] {
         let cell = &results
             .lines
             .iter()
             .find(|line| line.label == label)
             .unwrap_or_else(|| panic!("{label}: a line"))
             .cells[0];
-        assert!(cell.from_decibels, "{label}: its percentage written");
+        assert!(
+            cell.ranked && !cell.from_decibels,
+            "{label}: no percentage written"
+        );
         assert_eq!(
             cell.tightness,
-            10f64.powf(cell.margin / multiplier) - 1.0,
+            10f64.powf(cell.margin / 20.0) - 1.0,
             "{label}: {} dB",
             cell.margin
         );
@@ -661,10 +648,9 @@ fn the_page_draws_each_forms_figures_where_it_stands() {
 }
 
 /// A line's statistic is found through each alias and each derived value
-/// that it names, once; the word that makes a value in dB through each
-/// plain derived value that it reads alone.
+/// that it names, once.
 #[test]
-fn a_lines_statistic_and_its_word_are_found_through_derived_values() {
+fn a_lines_statistic_is_found_through_derived_values() {
     let spec = read_spec(
         r#"
 spec(
@@ -679,8 +665,6 @@ spec(
                 three := 3 * spread,
                 alias := three,
                 most := greatest(gains.gain, over = "temperature"),
-                level := power_db(gains.gain),
-                again := level,
             ],
             expect = [at_most(alias, q("1 V"), label = "a")],
         ),
@@ -709,17 +693,4 @@ spec(
     );
     // A reduction is no alias, nor a statistic.
     assert!(line_statistic(test, &expression("most")).is_none());
-    let word = |text: &str| {
-        let converted = spec_format::tree(&expression(text), true).expect("a tree");
-        decibels(test, &converted.tree)
-    };
-    assert_eq!(word("again"), Some(Decibels::Power));
-    assert_eq!(
-        word("amplitude_db(gains.gain * 2)"),
-        Some(Decibels::Amplitude)
-    );
-    assert_eq!(word(r#"to(gains.high, "dBm")"#), Some(Decibels::Power));
-    assert_eq!(word(r#"to(gains.high, "dB")"#), None);
-    assert_eq!(word("gains.gain"), None);
-    assert_eq!(word("most"), None);
 }

@@ -9,9 +9,9 @@
 //! samples' axis, which the run records of each measurement from the one
 //! definition of a statistic's arithmetic (`recorded_axis`), never read
 //! from the expression's text; and the ratio that a margin in dB stands
-//! for, a power's or an amplitude's, which the word that makes the value in
-//! dB says, `power_db(...)`, `amplitude_db(...)` or `to(..., "dBm")`, or a
-//! level's unit (`margin_ratio`), the word found by one walk (`decibels`).
+//! for, a power's or an amplitude's, where a unit says it: a level's
+//! against a reference, or the levels' that the run records a spread by
+//! ratio of (`margin_ratio`).
 
 use std::collections::BTreeSet;
 
@@ -22,8 +22,25 @@ use quantity_from_python::Location;
 use spec_format::model::{Derived, Expectation, Expression, Test};
 use spec_format::{Population, Read};
 
-use crate::results::{MarginRatio, ratio_of, spread_margin};
-use crate::results_html::Decibels;
+use crate::results::{MarginRatio, ratio_of};
+
+/// The ratio that a level against a reference is of, by its linear unit's
+/// power degree: an amplitude's, as of `dBV`, or a power's, as of `dBm`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Decibels {
+    Amplitude,
+    Power,
+}
+
+impl Decibels {
+    /// Its decibels a decade.
+    pub(crate) fn multiplier(self) -> f64 {
+        match self {
+            Decibels::Amplitude => 20.0,
+            Decibels::Power => 10.0,
+        }
+    }
+}
 
 /// The derived value of `test` named `name`, with its position among the
 /// test's, that a name reads as its value: one of the test's figures, not a
@@ -184,32 +201,6 @@ pub(crate) fn recorded_axis<'m>(
         })
 }
 
-/// The ratio that a value in dB of `expr`, of `test`, is of, where the word
-/// that makes it says so (decisions/specs.md, "A spread by ratio is ..."):
-/// `power_db(...)` a power's and `amplitude_db(...)` an amplitude's, or
-/// `to(..., unit)` of a level against a reference, by its linear unit's
-/// power degree (`level_decibels`); itself or a plain derived value's that
-/// it reads alone, each once; else none, as of a measure's field, which a
-/// type declares in a linear unit alone.
-pub(crate) fn decibels(test: &Test, expr: &Expr<Location>) -> Option<Decibels> {
-    let mut read = expr.clone();
-    let mut seen = BTreeSet::new();
-    loop {
-        match &read.node {
-            Node::Call(name, _) if name == "power_db" => return Some(Decibels::Power),
-            Node::Call(name, _) if name == "amplitude_db" => return Some(Decibels::Amplitude),
-            Node::Convert(_, unit) => return level_decibels(unit),
-            _ => {
-                let (index, entry) = plain(test, alone(&read)?)?;
-                if !seen.insert(index) {
-                    return None;
-                }
-                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
-            }
-        }
-    }
-}
-
 /// The ratio that levels in `unit` against a reference are of, by their
 /// linear unit's power degree: an amplitude's of `dBV`, a power's of
 /// `dBm`; none of `dB`, which says neither, and of a linear unit.
@@ -231,21 +222,19 @@ pub(crate) fn level_decibels(unit: &str) -> Option<Decibels> {
 
 /// Of a line whose value is a spread by ratio,
 /// `greatest_to_least_ratio(...)` of `test`, its expectation's own or a
-/// derived value's that `value` reads alone, the ratio that its margin in
-/// dB stands for, where its members say it (decisions/specs.md, "A spread
-/// by ratio is ..."): `Some(Some(ratio))` of members that a word inside it
-/// makes (`decibels`), or of levels against a reference whose unit the
-/// record of a group of `grouped` has (`ConditionReduction.member_unit`);
-/// `Some(None)` where nothing says, whose margin the page writes in dB
-/// alone; none of a line of another value.
-fn spread_ratio(
+/// derived value's that `value` reads alone, the ratio of the levels
+/// against a reference that it is a spread of, as the record of a group of
+/// `grouped` has their unit (`ConditionReduction.member_unit`;
+/// decisions/specs.md, "A spread by ratio is ..."); none of members of any
+/// other unit, and of a line of another value.
+fn spread_levels(
     test: &Test,
     expectation: &Expectation,
     value: &Expression,
     grouped: &[&Measurement],
-) -> Option<Option<Decibels>> {
-    let (argument, derived) = if expectation.greatest_to_least_ratio {
-        (value, "")
+) -> Option<Decibels> {
+    let derived = if expectation.greatest_to_least_ratio {
+        ""
     } else {
         let read = spec_format::tree(value, true).ok()?;
         let name = alone(&read.tree)?;
@@ -253,53 +242,35 @@ fn spread_ratio(
             .derived
             .iter()
             .find(|entry| entry.name == name && entry.greatest_to_least_ratio)?;
-        (entry.value.as_option()?, entry.name.as_str())
+        entry.name.as_str()
     };
-    let recorded = || {
-        grouped
-            .iter()
-            .flat_map(|m| m.group.reductions.iter())
-            .find(|r| {
-                r.kind.as_known() == Some(ReductionKind::GREATEST_TO_LEAST_RATIO)
-                    && r.derived == derived
-            })
-            .and_then(|r| level_decibels(&r.member_unit))
-    };
-    let tree = spec_format::tree(argument, true).ok()?.tree;
-    Some(decibels(test, &tree).or_else(recorded))
+    grouped
+        .iter()
+        .flat_map(|m| m.group.reductions.iter())
+        .find(|r| {
+            r.kind.as_known() == Some(ReductionKind::GREATEST_TO_LEAST_RATIO)
+                && r.derived == derived
+        })
+        .and_then(|r| level_decibels(&r.member_unit))
 }
 
 /// The ratio that a margin in dB of a line of `value`, of `expectation` of
-/// `test`, in `unit`, stands for (`MarginRatio`): of a spread by ratio, its
-/// members' (`spread_ratio`); of a geometric statistic, `line`, the row's
-/// statistic as its samples find it too (`line_statistic`), its samples',
-/// as the word inside it says (`decibels` of its argument), as its line's
-/// unit, dB, doesn't; of any other value, of a level its unit's, else the
-/// word that makes it (`ratio_of`).
+/// `test`, in `unit`, stands for (`MarginRatio`), where a unit says it: of
+/// a level against a reference, its unit's (`level_decibels`); of a spread
+/// by ratio of such levels, theirs (`spread_levels`); else none, as plain
+/// dB doesn't say which ratio its value is of (`ratio_of`).
 pub(crate) fn margin_ratio(
     test: &Test,
     expectation: Option<&Expectation>,
     value: Option<&Expression>,
-    line: Option<&LineStatistic<'_>>,
     grouped: &[&Measurement],
     unit: &str,
 ) -> MarginRatio {
-    let (Some(expectation), Some(value)) = (expectation, value) else {
-        return ratio_of(unit, None);
+    let levels = || match (expectation, value) {
+        (Some(expectation), Some(value)) => spread_levels(test, expectation, value, grouped),
+        _ => None,
     };
-    if let Some(said) = spread_ratio(test, expectation, value, grouped) {
-        return spread_margin(said);
-    }
-    if let Some(line) = line
-        && bounds::geometric(line.read.statistic.name)
-        && let Some(said) = decibels(test, &line.read.argument)
-    {
-        return spread_margin(Some(said));
-    }
-    let word = spec_format::tree(value, true)
-        .ok()
-        .and_then(|converted| decibels(test, &converted.tree));
-    ratio_of(unit, word)
+    ratio_of(level_decibels(unit).or_else(levels))
 }
 
 #[cfg(test)]

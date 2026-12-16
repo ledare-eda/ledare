@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   click,
+  levelGain,
   load,
   pane,
   row,
@@ -51,7 +52,9 @@ test("an unmeasurable detail is fitted once visible and when its width changes i
 });
 
 test("a claim too long for its line keeps its comparison and value at its end; the readout drops its relative figure, then the other check's value, never cutting a number", async () => {
-  const dom = await load(specView("a", "response/gain@1", false));
+  // gain as a level, whose margin in dB the readout writes with the
+  // percentage that its unit says.
+  const dom = await load(specView("a", "response/gain@1", false, levelGain()));
   const w = dom.window;
   // Widths as a browser would measure them: 7 px a character.
   const room = { claim: 1000, readout: 1000 };

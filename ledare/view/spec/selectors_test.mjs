@@ -44,7 +44,7 @@ test("a dot chooses its line and condition, and the page's hash names them", asy
   );
   assert.equal(
     detail.querySelector(".readout").title,
-    "ss, −40 °C, after layout: 32.01 dB, margin +2.01 (≈ +26.0%). The worst is 30.07 dB at tt, 125 °C. Before layout: 33 dB.",
+    "ss, −40 °C, after layout: 32.01 dB, margin +2.01. The worst is 30.07 dB at tt, 125 °C. Before layout: 33 dB.",
   );
   // Corners by temperatures: a grid, the chosen condition outlined, the
   // worst marked.
