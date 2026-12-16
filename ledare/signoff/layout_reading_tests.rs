@@ -472,6 +472,45 @@ fn a_split_bit_s_coupling_is_its_whole_group_s_rule() {
     }
 }
 
+/// A comparison's words name its sides and its net whole, where `describe`
+/// puts them, of each kind of comparison: never a side whose label only
+/// begins the words', nor another net, nor the sides swapped.
+#[test]
+fn a_comparison_s_words_name_its_sides_and_net_whole() {
+    let compared = |member: &str, other: &str, net: &str, unit: &str| Comparison {
+        net: net.into(),
+        member: member.into(),
+        value: 0.15,
+        other: other.into(),
+        other_value: 0.1,
+        limit: 0.03,
+        unit: unit.into(),
+        ..Default::default()
+    };
+    for (c, passive) in [
+        (compared("{C7_0+C7_2}", "C60", "top", "fF"), true),
+        (compared("M1", "M2", "s", "fF"), false),
+        (compared("M1", "M2", "s", "V"), false),
+        (compared("R1", "R2", "", ""), true),
+    ] {
+        let detail = describe(&c, passive);
+        assert!(
+            names_sides(&detail, &c.unit, &c.member, &c.other, &c.net),
+            "{detail}"
+        );
+        assert!(!names_sides(&detail, &c.unit, &c.other, &c.member, &c.net));
+        let short: String = c.other.chars().take(c.other.len() - 1).collect();
+        assert!(!names_sides(&detail, &c.unit, &c.member, &short, &c.net));
+        assert!(!names_sides(&detail, &c.unit, &c.member, &c.other, "b6"));
+    }
+    // The other's label "C6" of words that name "C60".
+    let detail = describe(&compared("{C7_0+C7_2}", "C60", "top", "fF"), true);
+    assert!(!names_sides(&detail, "fF", "{C7_0+C7_2}", "C6", "top"));
+    // A passive's shares name no net.
+    let shares = describe(&compared("R1", "R2", "", ""), true);
+    assert!(!names_sides(&shares, "", "R1", "R2", "top"));
+}
+
 #[test]
 fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();

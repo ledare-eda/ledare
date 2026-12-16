@@ -4643,18 +4643,21 @@ reads too); and, where either side is an element of several, both sides' members
 (`MemberComparison.member_devices` and `other_devices`), so that a comparison of
 two members keeps its bytes. The sign-off table refuses a report whose sides
 aren't two of the group's members, or, of a passive group's coupling, two of its
-elements, at least one of several, each named by its members, each member once;
-it places a comparison of two elements by a place for each one's members, of
-roles `element` and `other element`, with the net, and its gate holds the places
-to the two sides that the comparison's detail names, of the group's members, the
-elements' shape to the coupling alone; nobody reads devices out of a label. No
-listing names an element: a shortfall, or the coupling unchecked, is the whole
-group's rule, `C6+C7_0+C7_2: equal_coupling_per_unit`, and the exceptions
-extraction refuses a label in braces, as no reference holds one. The group must
-hold the whole element on each net that it compares: a device of the flat
-schematic of the members' kind, a resistor or a capacitor, outside the group, on
-an element's two nets either way round, whatever its cell, size or body, of the
-top module or of a placed block by its path
+elements, at least one of several, each its members in the group's order
+(`GroupParasitics.members`) and named by them, each member once; it places a
+comparison of two elements by a place for each one's members, of roles `element`
+and `other element`, with the one net that they share, and its gate holds the
+places to exactly the two sides and the net that the comparison's detail names,
+matched whole against the template that writes the detail
+(`layout_reading::names_sides`, `describe`'s), each side in the group's order,
+and the elements' shape to the coupling alone; nobody reads devices out of a
+label. No listing names an element: a shortfall, or the coupling unchecked, is
+the whole group's rule, `C6+C7_0+C7_2: equal_coupling_per_unit`, and the
+exceptions extraction refuses a label in braces, as no reference holds one. The
+group must hold the whole element on each net that it compares: a device of the
+flat schematic of the members' kind, a resistor or a capacitor, outside the
+group, on an element's two nets either way round, whatever its cell, size or
+body, of the top module or of a placed block by its path
 (`net_names::schematic_devices_with_paths`, walked only where a group's coupling
 has two elements to compare), leaves the coupling unchecked
 (`ParasiticRule.not_checked`), naming the nets, those devices and the element's

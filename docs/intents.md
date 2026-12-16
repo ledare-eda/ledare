@@ -247,14 +247,15 @@ members on the same two nets, in parallel whatever their way round or body, are
 one electrical element: the capacitance between the two nets is per unit of all
 their units, the members of one element are never compared with each other, and
 the report names the element `{C7_0+C7_2}`. A bit split into two members so
-compares as the bit unsplit. The group must hold the whole element: another
-resistor or capacitor on those two nets outside the group, whatever its cell,
-size or way round, a placed block's too, leaves the coupling unchecked, as the
-capacitance is of its units too. A group of one element has nothing to compare
-and needs no listing. A geometric preset label in a report describes geometry
-only; the listed electrical rules state what was actually requested. Where the
-spec declares no DC state, the drops have nothing to read, and the block's
-target says so once, in its exceptions file:
+compares as the bit unsplit. The group must hold the whole element: a device of
+the same kind as the members on a compared pair of nets, outside the group (a
+resistor for a group of resistors, a capacitor for a group of capacitors),
+whatever its cell, size or way round, a placed block's too, leaves the coupling
+unchecked, as the capacitance is of its units too. A group of one element has
+nothing to compare and needs no listing. A geometric preset label in a report
+describes geometry only; the listed electrical rules state what was actually
+requested. Where the spec declares no DC state, the drops have nothing to read,
+and the block's target says so once, in its exceptions file:
 `unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
 whose members are off at the typical state, is listed by group under `drops` in
 its `known_violation` entries, and a shortfall of the coupling, or the coupling

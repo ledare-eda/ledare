@@ -1491,6 +1491,19 @@ fn a_comparison_s_places_are_the_sides_that_it_names() {
     refused(&|places| places[1].devices = names(&["C7_0"]));
     refused(&|places| places.swap(0, 1));
     refused(&|places| places[1].nets = names(&["b6"]));
+    // Both places on a net that the detail doesn't name, or on two nets.
+    refused(&|places| {
+        for place in places.iter_mut() {
+            place.nets = names(&["b6"]);
+        }
+    });
+    refused(&|places| {
+        for place in places.iter_mut() {
+            place.nets = names(&["top", "b6"]);
+        }
+    });
+    // An element's members out of the group's order.
+    refused(&|places| places[0].devices = names(&["C7_2", "C7_0"]));
     refused(&|places| {
         *places = vec![Place {
             devices: names(&["C7_0", "C7_2", "C6"]),
@@ -1504,11 +1517,36 @@ fn a_comparison_s_places_are_the_sides_that_it_names() {
         problems_of_line(&drops),
         "isn't placed by the members that it compares",
     );
+    // Words that name C60 where the place links C6, which a label that
+    // only begins another's doesn't name; and an element's members and
+    // words both out of the group's order.
+    let mut named = symmetry.clone();
+    named.items[2].detail = named.items[2].detail.replace("and C6's", "and C60's");
+    refuses(
+        problems_of_line(&named),
+        "isn't placed by the members that it compares",
+    );
+    let mut reversed = symmetry.clone();
+    reversed.items[2].detail = reversed.items[2]
+        .detail
+        .replace("{C7_0+C7_2}", "{C7_2+C7_0}");
+    reversed.items[2].places[0].devices = names(&["C7_2", "C7_0"]);
+    refuses(
+        problems_of_line(&reversed),
+        "isn't placed by the members that it compares",
+    );
     // Two members, M1 and M2, placed as two elements.
     let (toyed, _) = lines_of(&everything(), &everything_listed());
     let at = (toyed.items.iter())
         .position(|i| i.role == COMPARISON && i.quantity == "equal_coupling_per_unit")
         .expect("a coupling's comparison");
+    // Of two members too, words that name another than the place's.
+    let mut other = toyed.clone();
+    other.items[at].detail = other.items[at].detail.replacen("M1", "M10", 1);
+    refuses(
+        problems_of_line(&other),
+        "isn't placed by the members that it compares",
+    );
     let mut line = toyed.clone();
     line.items[at].places = ["M1", "M2"]
         .iter()
@@ -1563,6 +1601,11 @@ fn a_report_s_comparison_of_other_sides_is_refused() {
         c.other_devices = names(&["C7_0"]);
     });
     refused(&|c, _| c.member = "{C7_2+C7_0}".into());
+    // An element's members, and its label, out of the group's order.
+    refused(&|c, _| {
+        c.member = "{C7_2+C7_0}".into();
+        c.member_devices = names(&["C7_2", "C7_0"]);
+    });
     refused(&|c, _| {
         c.member = "C7_0".into();
         c.member_devices = names(&["C7_0"]);

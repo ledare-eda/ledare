@@ -40,7 +40,8 @@ use std::collections::{HashMap, HashSet};
 
 use layout_reading::{
     COUPLING, DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name,
-    group_problems, listing_of, names_a_group, no_two_elements, parasitic_problems, rule_problems,
+    group_problems, listing_of, names_a_group, names_sides, no_two_elements, parasitic_problems,
+    rule_problems,
 };
 use pool_reading::first_upper;
 use python_format::format_general;
@@ -542,35 +543,37 @@ fn sides(c: &MemberComparison) -> [&[String]; 2] {
     }
 }
 
-/// Whether `sides` are what a comparison of a group of `members` compares:
-/// each side some of them, none empty, each member once.
-fn of_members(sides: [&[String]; 2], members: &HashSet<&str>) -> bool {
-    let devices: Vec<&str> = sides
-        .iter()
-        .flat_map(|side| side.iter())
-        .map(String::as_str)
-        .collect();
-    let once: HashSet<&str> = devices.iter().copied().collect();
-    sides.iter().all(|side| !side.is_empty())
-        && once.len() == devices.len()
-        && devices
-            .iter()
-            .all(|device| !device.is_empty() && members.contains(device))
+/// Whether `sides` are what a comparison of a group of `members` compares,
+/// `members` in the group's order, which its name joins: each side some of
+/// them, in that order, none empty, each member once.
+fn of_members<M: AsRef<str>>(sides: [&[String]; 2], members: &[M]) -> bool {
+    let at = |device: &String| {
+        (!device.is_empty())
+            .then(|| members.iter().position(|m| m.as_ref() == device))
+            .flatten()
+    };
+    let mut once: HashSet<&str> = HashSet::new();
+    sides.iter().all(|side| {
+        let found: Option<Vec<usize>> = side.iter().map(at).collect();
+        !side.is_empty()
+            && side.iter().all(|device| once.insert(device))
+            && found.is_some_and(|found| found.windows(2).all(|pair| pair[0] < pair[1]))
+    })
 }
 
 /// The first comparison of `report`'s groups whose sides aren't what the
 /// check compares, refused in words that name it (`symmetry_lines`): two of
 /// the group's members, or, of a passive group's coupling, two of its
-/// electrical elements, at least one of several members, each named by its
-/// members (`signoff_items::element`), each member once.
+/// electrical elements, at least one of several members, each its members
+/// in the group's order (`GroupParasitics.members`) and named by them
+/// (`signoff_items::element`), each member once.
 fn unpaired(report: &SymmetryReport) -> Result<(), String> {
     for group in &report.groups {
-        let members: HashSet<&str> = group.members.iter().map(String::as_str).collect();
         for rule in &group.rules {
             for c in rule.worst.as_option().into_iter().chain(&rule.shortfalls) {
                 let sides = sides(c);
                 let elements = !c.member_devices.is_empty() || !c.other_devices.is_empty();
-                let paired = of_members(sides, &members)
+                let paired = of_members(sides, &group.members)
                     && (!elements
                         || (rule.rule == COUPLING
                             && rule.passive
@@ -1291,13 +1294,15 @@ fn placed_by_members(item: &Item, drops: bool) -> bool {
 /// (`member_item`): two members of its group as its one place, or, of the
 /// coupling on the Symmetry line, two electrical elements, at least one of
 /// several members, as places of their roles (`ELEMENT`, `OTHER_ELEMENT`)
-/// with the same nets; each member once; and the sides those that its
-/// detail names, in its order, by their labels (`signoff_items::element`).
+/// with the same nets; each side in the group's order, each member once;
+/// and the sides and the one net, if any, exactly those that its detail
+/// names, where its words put them (`names_sides`), each side by its label
+/// (`signoff_items::element`).
 fn placed_by_compared(item: &Item, drops: bool) -> bool {
     let Some(group) = group_of(item, drops) else {
         return false;
     };
-    let members: HashSet<&str> = group.split(circuit_references::MEMBERS).collect();
+    let members: Vec<&str> = group.split(circuit_references::MEMBERS).collect();
     let bare = |place: &Place, role: &str| {
         *place
             == Place {
@@ -1324,10 +1329,13 @@ fn placed_by_compared(item: &Item, drops: bool) -> bool {
         }
         _ => return false,
     };
+    let net = match item.places[0].nets.as_slice() {
+        [] => "",
+        [net] => net.as_str(),
+        _ => return false,
+    };
     let [first, second] = sides.map(signoff_items::element);
-    of_members(sides, &members)
-        && item.detail.starts_with(&first)
-        && item.detail[first.len()..].contains(&format!(" and {second}"))
+    of_members(sides, &members) && names_sides(&item.detail, &item.unit, &first, &second, net)
 }
 
 /// The devices that a terminal's words name, as the check words it: none
