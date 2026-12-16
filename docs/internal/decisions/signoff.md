@@ -5594,9 +5594,10 @@ places, the first is named, ..."):
   beside a well-wired one (a member of one unit at 10 ohms and one of two at 1
   and 19 have the same mean, and 10 and 1.9 ohms per unit). Its units are those
   whose inlets carry its current: a passive in parallel with others of its cell
-  and size on the same local nets has its pool's, each a share of its current,
-  so that its wiring is the pool's ("A group of resistors or of capacitors is
-  measured by the same rules, ...", below, its checks that share a current).
+  and size on the same local nets, a capacitor's top and bottom plates the same
+  way round, has its pool's, each a share of its current, so that its wiring is
+  the pool's ("A group of resistors or of capacitors is measured by the same
+  rules, ...", below, its checks that share a current).
 
 - The node is the net's pins, where a parent joins it, as the drops take it; on
   a net without a pin, its other devices' terminals, and the members' own other
@@ -5968,22 +5969,24 @@ over resistors is the device's whose strip it is. The checks that share a
 current over units keep their pools, decided by the user (2026-12-16): the same
 wiring rule's inlets and the electromigration and poly current checks' shares
 spread a passive's current over the strips or plates of the passives of one cell
-and size on the same local nets, equally a unit, and the symmetry test's drops a
-sub-pool's over its cards ("The symmetry test's drops attribute each extracted
-card ...", above), as units in parallel of one size carry equal shares of the
-current between their nets; the record tells their places apart, not their
-currents. The post-layout spec's dealing of a pool's cards to its devices
-(simulations.md, "Populations") is as it was. *Rejected:* intents of their own
-for passives (block-facing API, for properties that the existing ones name); the
-drawing code's account of what it drew (the check would trust the code that it
-checks); recognisers of their own in matching and in the electromigration check
-(two readings of one drawing, which disagreed on a strip's heads); the layers in
-the check's code (a bottom plate is `m4` on gf180mcuD and `m3` on sky130A, which
-the descriptor states); recognising passives in a circuit that has none (nothing
-to count, and a stray shape would fail it); leaving a rule that doesn't apply
-out of the report, or reporting it unmeasured (a reader couldn't tell it from
-one that the group doesn't ask for, or from a missing figure, and a listing of
-it would get the wrong error); applicability by the device's kind alone (a
+and size on the same local nets, a capacitor's top and bottom plates the same
+way round, equally a unit, and the symmetry test's drops a sub-pool's, of one
+cell and size on the flat netlist's same nets, a capacitor's plates in order,
+over its cards ("The symmetry test's drops attribute each extracted card ...",
+above), as units in parallel of one size carry equal shares of the current
+between their nets; the record tells their places apart, not their currents. The
+post-layout spec's dealing of a pool's cards to its devices (simulations.md,
+"Populations") is as it was. *Rejected:* intents of their own for passives
+(block-facing API, for properties that the existing ones name); the drawing
+code's account of what it drew (the check would trust the code that it checks);
+recognisers of their own in matching and in the electromigration check (two
+readings of one drawing, which disagreed on a strip's heads); the layers in the
+check's code (a bottom plate is `m4` on gf180mcuD and `m3` on sky130A, which the
+descriptor states); recognising passives in a circuit that has none (nothing to
+count, and a stray shape would fail it); leaving a rule that doesn't apply out
+of the report, or reporting it unmeasured (a reader couldn't tell it from one
+that the group doesn't ask for, or from a missing figure, and a listing of it
+would get the wrong error); applicability by the device's kind alone (a
 diffusion resistor would pass the diffusion's rules); MP.13 as one body net in
 the circuit's validation (a guideline as a refusal that reads the schematic, not
 the drawn cell, which a strip across a well's edge would pass); each strip's
