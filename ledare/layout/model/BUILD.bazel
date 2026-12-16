@@ -189,13 +189,15 @@ rust_test(
     edition = RUST_EDITION,
 )
 
-# Each strip and top plate that a layout's cells record (cell.proto's
-# `Geometry.passives`), the top's and its placed blocks' at any depth, where
-# each stands in the top cell, with its device by its path
-# (placed_passives.rs), and the lookup of the one that holds a point, by which
-# the block under test's annotation gives an extracted passive's card its
-# device, and which the symmetry check reads and binds. A crate of its own beside `cell_tree`, as
-# `cell_box` is, so editing it rebuilds its readers, not drawing.
+# The one walk of a layout's placed cells that moves what each records of its
+# passives (cell.proto's `Geometry.passives` and `Geometry.turned`) to where
+# it stands in the top cell, which the sign-off's passives' units, routing
+# over resistors and matched cuts read; and each strip and top plate so
+# placed with its device by its path, with the lookup of the one that holds
+# a point, by which the block under test's annotation gives an extracted
+# passive's card its device, and which the symmetry check reads and binds
+# (placed_passives.rs). A crate of its own beside `cell_tree`, as `cell_box`
+# is, so editing it rebuilds its readers, not drawing.
 rust_library(
     name = "placed_passives_rust",
     srcs = [
@@ -212,6 +214,7 @@ rust_library(
         ":geometry_rust",
         ":rect_index_rust",
         "//ledare/circuit:references_rust",
+        "//ledare/layout:cell_rust_proto",
     ],
 )
 
@@ -224,10 +227,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":placed_passives_rust",
     edition = RUST_EDITION,
-    deps = [
-        "//ledare/layout:cell_rust_proto",
-        "@crates//:buffa",
-    ],
+    deps = ["@crates//:buffa"],
 )
 
 # Deterministic cell fingerprinting of a `cell_tree::Tree` (`rebuilt` and

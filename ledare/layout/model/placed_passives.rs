@@ -1,35 +1,44 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Each strip of a PDK resistor and each top plate of a MIM capacitor of a
-//! layout's top cell and of the blocks that it places, at any depth, where it
-//! stands in the top cell, with its device by its path: what each cell records
-//! of its own drawing (cell.proto's `Geometry.passives`), carried through its
-//! placements into the top cell's frame as a finger's channel is
+//! The cells placed in a layout's top cell, the top's own among them, at
+//! any depth, and what each records of its passives (cell.proto's
+//! `Geometry.passives` and `Geometry.turned`) moved to where it stands in
+//! the top: [`Walk`], the one walk that every reader of the records takes
 //! (decisions/layout_library.md, "A cell records each strip and each top
-//! plate that it draws, ..."). A post-layout reader gives an extracted
-//! passive's card its device by the unit that holds the card's point
-//! (proposals/done/names_and_terminals.md, "Whose card a passive's is").
+//! plate that it draws, ...").
 //!
-//! A device of the top cell's module is named as its cell records it, "R1";
-//! one of a placed block's, by the block's instance path and its name, "X1/R1",
-//! "X1/X3/C2", written by the references' crate, as a finger's device is named.
+//! The walk is `Tree::walk`'s, cells drawn elsewhere left out, and composes
+//! no placement until a reader asks where one stands; then it composes them
+//! all, once (`Tree::placed`), so that a reader that moves no record composes
+//! none, and one that moves any is refused the overflow of any placement.
+//! Where two placements share a path, a reader may ask where each stands
+//! ([`Walk::transform`]) or where its path's last stands
+//! ([`Walk::at_path`]), as a caller that looks a path up keeps the last
+//! (`Tree::placed`).
 //!
-//! [`Drawn`] is that walk, each unit with its placement, whether the
-//! placement's cell records any unit, and its place in the record, with the
-//! lookup of the unit that holds a point ([`Drawn::holding`]) by the index of
-//! rectangles that finger recognition reads (rect_index.rs): the join of an
-//! extracted passive's point to its drawn unit, which the block under test's
-//! annotation reads (spec/dut/places/places.rs's `place_cards`), of the walk
-//! that the symmetry check's input holds (signoff/symmetry/allocation.rs's
-//! `Evidence`; decisions/layout_library.md, "A cell records each strip and
-//! each top plate that it draws, ...").
+//! [`Drawn`] is each strip and plate of the walk where it stands in the top,
+//! with its device by its path: a device of the top cell's module as its
+//! cell records it, "R1"; one of a placed block's by the block's instance
+//! path and its name, "X1/R1", "X1/X3/C2", written by the references' crate,
+//! as a finger's device is named. It looks up the unit that holds a point
+//! ([`Drawn::holding`]) by the index of rectangles that finger recognition
+//! reads (rect_index.rs): the join of an extracted passive's point to its
+//! drawn unit (proposals/done/names_and_terminals.md, "Whose card a
+//! passive's is"), which the block under test's annotation reads
+//! (spec/dut/places/places.rs's `place_cards`), of the units that the
+//! symmetry check's input holds (signoff/symmetry/allocation.rs's
+//! `Evidence`). The sign-off's readers of the cells, the passives' units,
+//! the routing over resistors and the matched cuts, read the walk with each
+//! device by its name in its cell's module (signoff/cells/matched.rs).
 
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
 use cell_tree::{Overflow, Tree};
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use rect_index::{Query, RectIndex};
 
 #[cfg(test)]
@@ -46,15 +55,148 @@ pub struct Placed {
 
 /// A placement that the walk entered, the top cell's first: its instance
 /// path, "" of the top, the cell that it places, by its place among the
-/// tree's cells, and whether that cell records any strip or plate
-/// (`Geometry.passives`), which tells a cell drawn before the record, or of
-/// no passive row, from one whose record lacks a unit. A cell drawn
-/// elsewhere is no placement of the walk's.
+/// tree's cells, its serial, the count of the cells that `Tree::walk`
+/// entered before it, those drawn elsewhere among them (as
+/// `cell_tree::Flat::serial` counts them), and whether its cell records any
+/// strip or plate (`Geometry.passives`), which tells a cell drawn before the
+/// record, or of no passive row, from one whose record lacks a unit. A cell
+/// drawn elsewhere is no placement of the walk's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub path: Rc<str>,
     pub cell: usize,
+    pub serial: u64,
     pub recorded: bool,
+}
+
+/// The placements of a tree's top, in the order of `Tree::walk`, and where
+/// each stands in the top, composed at the first ask.
+pub struct Walk<'t> {
+    tree: &'t Tree,
+    placements: Vec<Placement>,
+    composed: OnceCell<Result<Composed, Overflow>>,
+}
+
+/// Where each cell that `Tree::walk` enters stands in the top, by its
+/// serial, and by its path, the last of a path's.
+struct Composed {
+    by_serial: Vec<Transform>,
+    by_path: HashMap<Rc<str>, Transform>,
+}
+
+impl<'t> Walk<'t> {
+    /// The placements of `tree`'s top: the top's own first, then each
+    /// placed cell, depth first, in the order that it was placed, but those
+    /// drawn elsewhere.
+    #[must_use]
+    pub fn of(tree: &'t Tree) -> Walk<'t> {
+        let placements = (tree.walk(0, "").zip(0u64..))
+            .filter(|((_, cell), _)| tree.external(*cell).is_none())
+            .map(|((path, cell), serial)| Placement {
+                path,
+                cell,
+                serial,
+                recorded: !tree.geometry(cell).passives.is_empty(),
+            })
+            .collect();
+        Walk {
+            tree,
+            placements,
+            composed: OnceCell::new(),
+        }
+    }
+
+    /// The placements, in the walk's order.
+    #[must_use]
+    pub fn placements(&self) -> &[Placement] {
+        &self.placements
+    }
+
+    /// Every placement composed, at the first ask, or the overflow of one.
+    fn composed(&self) -> Result<&Composed, Overflow> {
+        let composed = self.composed.get_or_init(|| {
+            let by_serial: Vec<(Rc<str>, Transform)> = (self.tree.placed(0, ""))
+                .map(|placed| placed.map(|(path, _, transform)| (path, transform)))
+                .collect::<Result<_, _>>()?;
+            Ok(Composed {
+                by_path: by_serial.iter().cloned().collect(),
+                by_serial: by_serial.into_iter().map(|(_, t)| t).collect(),
+            })
+        });
+        composed.as_ref().map_err(|&overflow| overflow)
+    }
+
+    /// Where `placement`, one of the walk's, stands in the top, the top's
+    /// own the identity.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of any placement of the tree's.
+    pub fn transform(&self, placement: &Placement) -> Result<Transform, Overflow> {
+        let serial = usize::try_from(placement.serial).expect("a walk's serials index its cells");
+        Ok(self.composed()?.by_serial[serial])
+    }
+
+    /// Where the last cell that the tree's walk entered at `placement`'s
+    /// path stands in the top, one drawn elsewhere among them.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of any placement of the tree's.
+    pub fn at_path(&self, placement: &Placement) -> Result<Transform, Overflow> {
+        Ok(self.composed()?.by_path[&placement.path])
+    }
+
+    /// The strips and plates that `placement`'s cell records drawing
+    /// (`Geometry.passives`), in the record's order, each where `transform`
+    /// moves it, with its device by its name in the cell's module.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of a rectangle moved past 64 bits.
+    pub fn passives(
+        &self,
+        placement: &Placement,
+        transform: &Transform,
+    ) -> Result<Vec<(Rect, &'t str)>, Overflow> {
+        let units = &self.tree.geometry(placement.cell).passives;
+        moved(
+            transform,
+            (units.iter()).map(|u| (u.rect.as_option(), u.device.as_str())),
+        )
+    }
+
+    /// The top plates whose turn `placement`'s cell records
+    /// (`Geometry.turned`), each with its device, as [`Walk::passives`]
+    /// moves them.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of a rectangle moved past 64 bits.
+    pub fn turned(
+        &self,
+        placement: &Placement,
+        transform: &Transform,
+    ) -> Result<Vec<(Rect, &'t str)>, Overflow> {
+        let turned = &self.tree.geometry(placement.cell).turned;
+        moved(
+            transform,
+            (turned.iter()).flat_map(|t| t.plates.iter().map(|p| (Some(p), t.device.as_str()))),
+        )
+    }
+}
+
+/// `records`, each rectangle where `transform` moves it, with its device.
+fn moved<'r>(
+    transform: &Transform,
+    records: impl Iterator<Item = (Option<&'r cell_rust_proto::ledare::Rect>, &'r str)>,
+) -> Result<Vec<(Rect, &'r str)>, Overflow> {
+    records
+        .map(|(r, device)| {
+            let moved = (transform.checked_rect(&cell_tree::rect(r))).ok_or(Overflow)?;
+            Ok((moved, device))
+        })
+        .collect()
 }
 
 /// A unit of the walk: where it stands, of its device by its path
@@ -94,49 +236,41 @@ pub struct Drawn {
 }
 
 impl Drawn {
-    /// The units that `tree`'s top cell and the cells placed in it record,
-    /// each moved by its placement's composed transform: the top's own
-    /// first, then each placed cell's in the order that `Tree::placed` walks
-    /// them, depth first, each cell's in its record's order. A cell drawn
-    /// elsewhere records none and is no placement.
+    /// The units that `tree`'s top cell and the cells placed in it record
+    /// ([`Walk::passives`]), each moved by its own placement's composed
+    /// transform ([`Walk::transform`]): the top's own first, then each
+    /// placed cell's in the walk's order, each cell's in its record's order.
+    /// Every placement is composed, a cell that records nothing too.
     ///
     /// # Errors
     ///
-    /// The overflow of a placement or a rectangle moved past 64 bits.
+    /// The overflow of any placement or of a rectangle moved past 64 bits.
     pub fn of(tree: &Tree) -> Result<Drawn, Overflow> {
+        let walk = Walk::of(tree);
         let mut units = Vec::new();
-        let mut placements = Vec::new();
-        for placed in tree.placed(0, "") {
-            let (path, at, transform) = placed?;
-            if tree.external(at).is_some() {
-                continue;
-            }
-            let record = &tree.geometry(at).passives;
-            let placement = placements.len();
-            placements.push(Placement {
-                path: path.clone(),
-                cell: at,
-                recorded: !record.is_empty(),
-            });
-            for (place, unit) in record.iter().enumerate() {
-                let rect = transform
-                    .checked_rect(&cell_tree::rect(unit.rect.as_option()))
-                    .ok_or(Overflow)?;
+        for (at, placement) in walk.placements().iter().enumerate() {
+            let transform = walk.transform(placement)?;
+            let path = &*placement.path;
+            for (record, (rect, device)) in walk
+                .passives(placement, &transform)?
+                .into_iter()
+                .enumerate()
+            {
                 let device = if path.is_empty() {
-                    unit.device.clone()
+                    device.to_owned()
                 } else {
-                    circuit_references::join([&*path, unit.device.as_str()])
+                    circuit_references::join([path, device])
                 };
                 units.push(Unit {
                     placed: Placed { device, rect },
-                    placement,
-                    record: place,
+                    placement: at,
+                    record,
                 });
             }
         }
         Ok(Drawn {
             units,
-            placements,
+            placements: walk.placements,
             index: OnceLock::new(),
         })
     }
