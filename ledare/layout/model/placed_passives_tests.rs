@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of `placed_passives::Walk`: its placements and serials, a cell
-//! drawn elsewhere counted and left out, each placement where it stands and
-//! a path's last, one drawn elsewhere, and an overflow refused at a lookup alone; and of `Drawn`: a cell's
-//! own strips and plates, a placed block's through a turned and a mirrored
-//! placement, at two levels, a block placed twice, a cell drawn elsewhere,
-//! and the overflow, of a unit or of a placement that records nothing; and
-//! its lookup of the unit that holds a point, against a scan of every unit.
+//! drawn elsewhere counted, left out and listed, each placement where it
+//! stands and a path's last, one drawn elsewhere, an overflow refused at a
+//! lookup alone, and its traversal, which goes on past an overflow where
+//! `Tree::placed` ends; and of `Drawn`: a cell's own strips and plates, a
+//! placed block's through a turned and a mirrored placement, at two levels,
+//! a block placed twice, a cell drawn elsewhere, and the overflow, of a unit
+//! or of a placement that records nothing; and its lookup of the unit that
+//! holds a point, against a scan of every unit.
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{
@@ -204,7 +206,9 @@ fn a_unit_moved_past_64_bits_is_the_overflow() {
 }
 
 /// A top cell that records a plate and places X1, whose placement of X2
-/// passes 64 bits, and neither X1's cell nor X2's records a unit.
+/// passes 64 bits, X2's own X4 bringing the offset's sum back within them,
+/// and then X5, which stands within them; no cell but the top records a
+/// unit.
 fn overflowing_unrecorded() -> Tree {
     tree_of(
         "top",
@@ -212,14 +216,22 @@ fn overflowing_unrecorded() -> Tree {
             drawn(
                 "top",
                 vec![unit("C1", 0, 0, 10, 10)],
-                vec![placement("X1", "mid", i64::MAX, 0, 0, false)],
+                vec![
+                    placement("X1", "mid", i64::MAX, 0, 0, false),
+                    placement("X5", "bare", 0, 0, 0, false),
+                ],
             ),
             drawn(
                 "mid",
                 Vec::new(),
                 vec![placement("X2", "bare", 10, 0, 0, false)],
             ),
-            drawn("bare", Vec::new(), Vec::new()),
+            drawn(
+                "bare",
+                Vec::new(),
+                vec![placement("X4", "leaf", -20, 0, 0, false)],
+            ),
+            drawn("leaf", Vec::new(), Vec::new()),
         ],
     )
 }
@@ -237,6 +249,34 @@ fn a_placement_past_64_bits_refuses_the_drawn_units_though_it_records_none() {
 }
 
 #[test]
+fn the_traversal_goes_on_past_an_overflow_and_placed_ends_at_it() {
+    let tree = overflowing_unrecorded();
+    let at = |x: i64| Some(Transform { x, ..IDENTITY });
+    let standing: Vec<(String, Option<Transform>)> = (tree.standing(0, ""))
+        .map(|(path, _, transform)| (path.to_string(), transform))
+        .collect();
+    let expected: Vec<(String, Option<Transform>)> = [
+        ("", Some(IDENTITY)),
+        ("X1", at(i64::MAX)),
+        ("X1/X2", None),
+        ("X1/X2/X4", None),
+        ("X5", at(0)),
+        ("X5/X4", at(-20)),
+    ]
+    .into_iter()
+    .map(|(path, transform)| (path.to_string(), transform))
+    .collect();
+    assert_eq!(standing, expected);
+    let placed: Vec<Result<String, Overflow>> = (tree.placed(0, ""))
+        .map(|placed| placed.map(|(path, _, _)| path.to_string()))
+        .collect();
+    assert_eq!(
+        placed,
+        vec![Ok(String::new()), Ok("X1".to_string()), Err(Overflow)]
+    );
+}
+
+#[test]
 fn the_walk_refuses_an_overflow_at_a_lookup_alone() {
     let tree = overflowing_unrecorded();
     let walk = Walk::of(&tree);
@@ -245,7 +285,14 @@ fn the_walk_refuses_an_overflow_at_a_lookup_alone() {
         .collect();
     assert_eq!(
         placements,
-        vec![("", 0, true), ("X1", 1, false), ("X1/X2", 2, false)]
+        vec![
+            ("", 0, true),
+            ("X1", 1, false),
+            ("X1/X2", 2, false),
+            ("X1/X2/X4", 3, false),
+            ("X5", 4, false),
+            ("X5/X4", 5, false),
+        ]
     );
     let top = &walk.placements()[0];
     assert_eq!(
@@ -297,6 +344,10 @@ fn each_placement_stands_where_it_is_and_a_path_where_its_last_is() {
         serials,
         vec![("", 0), ("X1", 1), ("X1/X5", 2), ("X1/X5", 4)]
     );
+    let externals: Vec<(&str, &str)> = (walk.externals().iter())
+        .map(|(path, cell)| (&**path, tree.name(*cell)))
+        .collect();
+    assert_eq!(externals, vec![("X2", "ext")]);
     let at = |x: i64| Transform { x, ..IDENTITY };
     let own: Vec<Transform> = (walk.placements().iter())
         .map(|p| walk.transform(p).unwrap())

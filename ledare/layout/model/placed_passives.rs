@@ -4,17 +4,20 @@
 //! The cells placed in a layout's top cell, the top's own among them, at
 //! any depth, and what each records of its passives (cell.proto's
 //! `Geometry.passives` and `Geometry.turned`) moved to where it stands in
-//! the top: [`Walk`], the one walk that every reader of the records takes
-//! (decisions/layout_library.md, "A cell records each strip and each top
-//! plate that it draws, ...").
+//! the top: [`Walk`], the one walk that every Rust reader of a `Tree`'s
+//! records takes (decisions/layout_library.md, "A cell records each strip
+//! and each top plate that it draws, ..."); passive_units.py's `placed`
+//! reads a Python cell, not a `Tree`, and composes its own placements, as
+//! its docstring says why.
 //!
 //! The walk is one traversal of the tree, `Tree::standing`, which gives
 //! each cell that `Tree::walk` enters, in its order, with where it stands
 //! in the top, its placement composed with the one above it as the
 //! traversal enters it, and goes on past a composition that passes 64 bits.
 //! The walk keeps, for as long as it lives, the placements, those drawn
-//! elsewhere left out, and where each entered cell stands, by its serial
-//! and by its path, the last of a path's, those drawn elsewhere among them.
+//! elsewhere left out and listed apart ([`Walk::externals`]), and where each
+//! entered cell stands, by its serial and by its path, the last of a path's,
+//! those drawn elsewhere among them.
 //! A lookup gives where a placement itself stands ([`Walk::transform`]) or
 //! where its path's last stands ([`Walk::at_path`]), as a caller that looks
 //! a path up keeps the last (`Tree::placed`); where any placement passed
@@ -75,13 +78,16 @@ pub struct Placement {
     pub recorded: bool,
 }
 
-/// The placements of a tree's top, in the order of `Tree::walk`, and where
-/// each cell that the walk entered stands in the top, by its serial and by
-/// its path, the last of a path's, those drawn elsewhere among them: all of
-/// one traversal of the tree (`Tree::standing`), kept as long as the walk.
+/// The placements of a tree's top, in the order of `Tree::walk`; the cells
+/// drawn elsewhere that it entered, each by its path and its place among
+/// the tree's cells; and where each cell that it entered stands in the top,
+/// by its serial and by its path, the last of a path's, those drawn
+/// elsewhere among them: all of one traversal of the tree
+/// (`Tree::standing`), kept as long as the walk.
 pub struct Walk<'t> {
     tree: &'t Tree,
     placements: Vec<Placement>,
+    externals: Vec<(Rc<str>, usize)>,
     standing: Result<Vec<Transform>, Overflow>,
     last: HashMap<Rc<str>, usize>,
 }
@@ -93,12 +99,15 @@ impl<'t> Walk<'t> {
     #[must_use]
     pub fn of(tree: &'t Tree) -> Walk<'t> {
         let mut placements = Vec::new();
+        let mut externals = Vec::new();
         let mut standing = Vec::new();
         let mut last = HashMap::new();
         for ((path, cell, transform), serial) in tree.standing(0, "").zip(0u64..) {
             last.insert(path.clone(), standing.len());
             standing.push(transform);
-            if tree.external(cell).is_none() {
+            if tree.external(cell).is_some() {
+                externals.push((path, cell));
+            } else {
                 placements.push(Placement {
                     path,
                     cell,
@@ -110,6 +119,7 @@ impl<'t> Walk<'t> {
         Walk {
             tree,
             placements,
+            externals,
             standing: standing.into_iter().collect::<Option<_>>().ok_or(Overflow),
             last,
         }
@@ -119,6 +129,14 @@ impl<'t> Walk<'t> {
     #[must_use]
     pub fn placements(&self) -> &[Placement] {
         &self.placements
+    }
+
+    /// The cells drawn elsewhere that the walk entered and left out, each
+    /// by its path and its place among the tree's cells, in the walk's
+    /// order.
+    #[must_use]
+    pub fn externals(&self) -> &[(Rc<str>, usize)] {
+        &self.externals
     }
 
     /// Where the cell entered `at`th stands in the top.

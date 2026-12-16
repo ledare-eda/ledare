@@ -343,13 +343,16 @@ impl Flat {
     /// As [`Flat::of`], reading the circuit's modules from `modules`, a map
     /// by name holding the last module of each name in the package.
     pub fn of_with_modules(tree: &Tree, modules: &HashMap<&str, &Module>) -> Result<Flat, Failure> {
-        let external: Vec<String> = (tree.walk(0, ""))
-            .filter(|(_, at)| tree.external(*at).is_some())
+        // The walk of the placed cells (`placed_passives::Walk`), whose
+        // cells drawn elsewhere are refused before the cell is read flat or
+        // any placement looked up.
+        let walk = Walk::of(tree);
+        let external: Vec<String> = (walk.externals().iter())
             .map(|(path, at)| {
                 if path.is_empty() {
-                    tree.name(at).to_string()
+                    tree.name(*at).to_string()
                 } else {
-                    format!("{path} ({})", tree.name(at))
+                    format!("{path} ({})", tree.name(*at))
                 }
             })
             .collect();
@@ -410,11 +413,8 @@ impl Flat {
             });
         }
         // Each placement looked up where its path's last stands
-        // (`placed_passives::Walk::at_path`), so that a placement past 64
-        // bits anywhere is refused at the first, and its turned plates moved
-        // there; the cells drawn elsewhere, which the walk leaves out, are
-        // refused above.
-        let walk = Walk::of(tree);
+        // (`Walk::at_path`), so that a placement past 64 bits anywhere is
+        // refused at the first, and its turned plates moved there.
         let mut quarter_cells: HashSet<String> = HashSet::new();
         let mut turned_plates: HashSet<(String, Rect)> = HashSet::new();
         for placement in walk.placements() {
