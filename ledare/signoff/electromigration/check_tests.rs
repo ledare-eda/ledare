@@ -1259,6 +1259,62 @@ fn unsafe_placement_names_conservatively_clear_child_holders() {
     }
 }
 
+/// A placement whose composition passes 64 bits refuses the cell flat, as
+/// the Python's OverflowError, in its words, though no cell below it draws a
+/// shape or records a turned plate: the walk of the placed cells
+/// (`placed_passives::Walk`) is looked up at every placement.
+#[test]
+fn a_placement_past_64_bits_of_nothing_drawn_is_the_overflow() {
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell as ProtoCell, Geometry, Library, Placement, cell::Body};
+    use circuit_rust_proto::ledare::{Module, Package, module};
+
+    let drawn = |name: &str, placements: Vec<Placement>| ProtoCell {
+        name: name.to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            placements,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let placement = |name: &str, cell: &str, x: i64| Placement {
+        name: name.to_string(),
+        cell: cell.to_string(),
+        x,
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![
+            drawn("top", vec![placement("X1", "mid", i64::MAX)]),
+            drawn("mid", vec![placement("X2", "bare", 10)]),
+            drawn("bare", Vec::new()),
+        ],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("tree");
+    match Flat::of(&tree, &package) {
+        Err(Failure::Raised(raised)) => assert_eq!(
+            raised,
+            Raised::new(
+                Class::OverflowError,
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            )
+        ),
+        Err(other) => panic!("not raised: {other:?}"),
+        Ok(_) => panic!("the overflow is refused"),
+    }
+}
+
 /// On a finished narrow 220 nm flared cell (`flared_nfet_gf180mcuD`, ordinary
 /// 2-finger M1 and butted 2-finger M2), the full EM solver routes the combined
 /// current from both narrow necks through the single shared contacted flared

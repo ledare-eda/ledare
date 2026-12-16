@@ -3,7 +3,7 @@
 
 //! Tests of `placed_passives::Walk`: its placements and serials, a cell
 //! drawn elsewhere counted and left out, each placement where it stands and
-//! a path's last, one drawn elsewhere, and no composition until a lookup; and of `Drawn`: a cell's
+//! a path's last, one drawn elsewhere, and an overflow refused at a lookup alone; and of `Drawn`: a cell's
 //! own strips and plates, a placed block's through a turned and a mirrored
 //! placement, at two levels, a block placed twice, a cell drawn elsewhere,
 //! and the overflow, of a unit or of a placement that records nothing; and
@@ -237,7 +237,7 @@ fn a_placement_past_64_bits_refuses_the_drawn_units_though_it_records_none() {
 }
 
 #[test]
-fn the_walk_composes_no_placement_until_a_lookup() {
+fn the_walk_refuses_an_overflow_at_a_lookup_alone() {
     let tree = overflowing_unrecorded();
     let walk = Walk::of(&tree);
     let placements: Vec<(&str, u64, bool)> = (walk.placements().iter())

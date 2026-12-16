@@ -8,14 +8,19 @@
 //! (decisions/layout_library.md, "A cell records each strip and each top
 //! plate that it draws, ...").
 //!
-//! The walk is `Tree::walk`'s, cells drawn elsewhere left out. It composes
-//! every placement once (`Tree::placed`), at a reader's first lookup of where
-//! a placement stands, and the overflow of any placement refuses that lookup
-//! and every later one; a reader that looks none up composes none. A lookup
-//! gives where the placement itself stands ([`Walk::transform`]) or where
-//! its path's last stands ([`Walk::at_path`]), as a caller that looks a path
-//! up keeps the last (`Tree::placed`). Each reader's rule of which it looks
-//! up, and for which placements, is stated with the reader.
+//! The walk is one traversal of the tree, `Tree::standing`, which gives
+//! each cell that `Tree::walk` enters, in its order, with where it stands
+//! in the top, its placement composed with the one above it as the
+//! traversal enters it, and goes on past a composition that passes 64 bits.
+//! The walk keeps, for as long as it lives, the placements, those drawn
+//! elsewhere left out, and where each entered cell stands, by its serial
+//! and by its path, the last of a path's, those drawn elsewhere among them.
+//! A lookup gives where a placement itself stands ([`Walk::transform`]) or
+//! where its path's last stands ([`Walk::at_path`]), as a caller that looks
+//! a path up keeps the last (`Tree::placed`); where any placement passed
+//! 64 bits, every lookup is refused the overflow, and a reader that looks
+//! none up is refused nothing. Each reader's rule of which it looks up, and
+//! for which placements, is stated with the reader.
 //!
 //! [`Drawn`] is each strip and plate of the walk where it stands in the top,
 //! with its device by its path: a device of the top cell's module as its
@@ -34,7 +39,6 @@
 //! the electromigration check its turned plates
 //! (signoff/electromigration/check.rs's `Flat`).
 
-use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -72,39 +76,42 @@ pub struct Placement {
 }
 
 /// The placements of a tree's top, in the order of `Tree::walk`, and where
-/// each stands in the top, composed at the first lookup.
+/// each cell that the walk entered stands in the top, by its serial and by
+/// its path, the last of a path's, those drawn elsewhere among them: all of
+/// one traversal of the tree (`Tree::standing`), kept as long as the walk.
 pub struct Walk<'t> {
     tree: &'t Tree,
     placements: Vec<Placement>,
-    composed: OnceCell<Result<Composed, Overflow>>,
-}
-
-/// Where each cell that `Tree::walk` enters stands in the top, by its
-/// serial, and by its path, the last of a path's.
-struct Composed {
-    by_serial: Vec<Transform>,
-    by_path: HashMap<Rc<str>, Transform>,
+    standing: Result<Vec<Transform>, Overflow>,
+    last: HashMap<Rc<str>, usize>,
 }
 
 impl<'t> Walk<'t> {
     /// The placements of `tree`'s top: the top's own first, then each
     /// placed cell, depth first, in the order that it was placed, but those
-    /// drawn elsewhere.
+    /// drawn elsewhere; and where each cell stands, or the overflow of any.
     #[must_use]
     pub fn of(tree: &'t Tree) -> Walk<'t> {
-        let placements = (tree.walk(0, "").zip(0u64..))
-            .filter(|((_, cell), _)| tree.external(*cell).is_none())
-            .map(|((path, cell), serial)| Placement {
-                path,
-                cell,
-                serial,
-                recorded: !tree.geometry(cell).passives.is_empty(),
-            })
-            .collect();
+        let mut placements = Vec::new();
+        let mut standing = Vec::new();
+        let mut last = HashMap::new();
+        for ((path, cell, transform), serial) in tree.standing(0, "").zip(0u64..) {
+            last.insert(path.clone(), standing.len());
+            standing.push(transform);
+            if tree.external(cell).is_none() {
+                placements.push(Placement {
+                    path,
+                    cell,
+                    serial,
+                    recorded: !tree.geometry(cell).passives.is_empty(),
+                });
+            }
+        }
         Walk {
             tree,
             placements,
-            composed: OnceCell::new(),
+            standing: standing.into_iter().collect::<Option<_>>().ok_or(Overflow),
+            last,
         }
     }
 
@@ -114,18 +121,9 @@ impl<'t> Walk<'t> {
         &self.placements
     }
 
-    /// Every placement composed, at the first lookup, or the overflow of one.
-    fn composed(&self) -> Result<&Composed, Overflow> {
-        let composed = self.composed.get_or_init(|| {
-            let by_serial: Vec<(Rc<str>, Transform)> = (self.tree.placed(0, ""))
-                .map(|placed| placed.map(|(path, _, transform)| (path, transform)))
-                .collect::<Result<_, _>>()?;
-            Ok(Composed {
-                by_path: by_serial.iter().cloned().collect(),
-                by_serial: by_serial.into_iter().map(|(_, t)| t).collect(),
-            })
-        });
-        composed.as_ref().map_err(|&overflow| overflow)
+    /// Where the cell entered `at`th stands in the top.
+    fn standing(&self, at: usize) -> Result<Transform, Overflow> {
+        Ok(self.standing.as_ref().map_err(|&overflow| overflow)?[at])
     }
 
     /// Where `placement`, one of the walk's, stands in the top, the top's
@@ -135,18 +133,17 @@ impl<'t> Walk<'t> {
     ///
     /// The overflow of any placement of the tree's.
     pub fn transform(&self, placement: &Placement) -> Result<Transform, Overflow> {
-        let serial = usize::try_from(placement.serial).expect("a walk's serials index its cells");
-        Ok(self.composed()?.by_serial[serial])
+        self.standing(usize::try_from(placement.serial).expect("a walk's serials index its cells"))
     }
 
-    /// Where the last cell that the tree's walk entered at `placement`'s
-    /// path stands in the top, one drawn elsewhere among them.
+    /// Where the last cell that the walk entered at `placement`'s path
+    /// stands in the top, one drawn elsewhere among them.
     ///
     /// # Errors
     ///
     /// The overflow of any placement of the tree's.
     pub fn at_path(&self, placement: &Placement) -> Result<Transform, Overflow> {
-        Ok(self.composed()?.by_path[&placement.path])
+        self.standing(self.last[&placement.path])
     }
 
     /// The strips and plates that `placement`'s cell records drawing
@@ -242,7 +239,7 @@ impl Drawn {
     /// ([`Walk::passives`]), each moved by its own placement's composed
     /// transform ([`Walk::transform`]): the top's own first, then each
     /// placed cell's in the walk's order, each cell's in its record's order.
-    /// Every placement is composed, a cell that records nothing too.
+    /// Every placement is looked up, one whose cell records nothing too.
     ///
     /// # Errors
     ///

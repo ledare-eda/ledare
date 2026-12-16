@@ -409,10 +409,11 @@ impl Flat {
                 (instance.to_string(), net)
             });
         }
-        // Every placement composed here, as the walk composes them at the
-        // first lookup (`placed_passives::Walk`), each turned plate moved to
-        // where its path's last placement stands; the cells drawn elsewhere,
-        // which the walk leaves out, are refused above.
+        // Each placement looked up where its path's last stands
+        // (`placed_passives::Walk::at_path`), so that a placement past 64
+        // bits anywhere is refused at the first, and its turned plates moved
+        // there; the cells drawn elsewhere, which the walk leaves out, are
+        // refused above.
         let walk = Walk::of(tree);
         let mut quarter_cells: HashSet<String> = HashSet::new();
         let mut turned_plates: HashSet<(String, Rect)> = HashSet::new();
