@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -22,7 +23,10 @@ package(
 proto_library(
     name = "tiled_proto",
     srcs = ["tiled.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -67,6 +71,140 @@ fixture_block(
     deps = [":tiled_py_pb2"],
 )
 
+ledare_verification(
+    name = "split_dac_verification",
+    bench = "split_dac.bench",
+    measurements = ["//ledare/spec/measurements/library:low_pass_response"],
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    requirements_message = "ledare.tests.tiled_array_test.SplitDacRequirements",
+    spec = "split_dac.spec",
+    deps = [
+        ":tiled_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# A DAC's bit split into two capacitors in parallel, C7_0 and C7_2, beside
+# C6, nine units each in one precise group, dealt over three tiles of one row
+# each with alike centroids and second moments, through DRC, LVS, the
+# matching and symmetry tests and its spec after layout, biased at its
+# typical DC state, on gf180mcuD (split_dac.stk.star): the symmetry test
+# measures each member's own drops and the bits' coupling with no listing.
+# Its tests use `fixture_block`'s own sizes and timeouts.
+fixture_block(
+    name = "split_dac",
+    exceptions = "split_dac_exceptions.txtpb",
+    layout = "split_dac.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "unit_length": {"um": 10},
+            "unit_width": {"um": 10},
+        },
+    },
+    parameters_message = "ledare.tests.tiled_array_test.TiledParameters",
+    requirements = {
+        "gf180mcuD": {
+            "lifetime": {
+                "supply_scales": [1.0],
+                "temperature": {
+                    "unit": "degC",
+                    "value": 85,
+                },
+            },
+        },
+    },
+    requirements_message = "ledare.tests.tiled_array_test.SplitDacRequirements",
+    schematic = "split_dac.schi.star",
+    verification = ":split_dac_verification",
+    deps = [":tiled_py_pb2"],
+)
+
+# Reads what the split DAC bit's build wrote: its block's cell, its
+# extraction, its symmetry readings and report and its matching report, and
+# replays the report in its process on readings that skew one bit's coupling
+# or one member's current (split_dac_test.py). Small (short timeout): it
+# reads built files and runs the report's program in process three times.
+py_test(
+    name = "split_dac_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["split_dac_test.py"],
+    args = [
+        "--cells=$(rlocationpath :split_dac_gf180mcuD_cells.binpb)",
+        "--extraction=$(rlocationpath :split_dac_gf180mcuD_extraction.binpb)",
+        "--circuit=$(rlocationpath :split_dac_gf180mcuD_schematic_circuit.binpb)",
+        "--readings=$(rlocationpath :split_dac_gf180mcuD_symmetry_readings)",
+        "--report=$(rlocationpath :split_dac_gf180mcuD_symmetry_report)",
+        "--matching=$(rlocationpath :split_dac_gf180mcuD_matching_report)",
+    ],
+    data = [
+        ":split_dac_gf180mcuD_cells.binpb",
+        ":split_dac_gf180mcuD_extraction.binpb",
+        ":split_dac_gf180mcuD_matching_report",
+        ":split_dac_gf180mcuD_schematic_circuit.binpb",
+        ":split_dac_gf180mcuD_symmetry_readings",
+        ":split_dac_gf180mcuD_symmetry_report",
+        "//ledare/signoff/symmetry:symmetry_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:cards",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:extracted",
+        "//ledare/layout:names",
+        "//ledare/pdk:testing",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/signoff/symmetry:group_comparisons",
+        "//ledare/signoff/symmetry:symmetry_program",
+        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A sweep of the split DAC bit at two sizes of unit, the block's own and
+# 12 um square, through layout, DRC, LVS, its symmetry and matching tests
+# and its spec after layout, biased at its typical DC state
+# (split_dac_sweep_test.py).
+ledare_sweep(
+    name = "split_dac_sizes",
+    block = ":split_dac",
+    pdk = "gf180mcuD",
+    variants = {
+        "larger": json.encode({
+            "unit_length": {"um": 12},
+            "unit_width": {"um": 12},
+        }),
+        "nominal": json.encode({
+            "unit_length": {"um": 10},
+            "unit_width": {"um": 10},
+        }),
+    },
+)
+
+# Small: it reads the sweep's record and table and the block's report.
+py_test(
+    name = "split_dac_sweep_test",
+    size = "small",
+    srcs = ["split_dac_sweep_test.py"],
+    args = [
+        "--report=$(rlocationpath :split_dac_gf180mcuD_symmetry_report)",
+        "$(rlocationpaths :split_dac_sizes_all)",
+    ],
+    data = [
+        ":split_dac_gf180mcuD_symmetry_report",
+        ":split_dac_sizes_all",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "//ledare/tests:sweep_record",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # CA, of four units, one drawn by the block's own layout, one by a subcell,
 # one by that subcell's callee and one by a sibling, at a `subcell_depth` of
 # 2, through DRC and LVS on gf180mcuD (nested.stk.star).
@@ -108,8 +246,8 @@ fixture_block(
 )
 
 # Reads what the tiled array's build wrote: each tile's part and cell, the
-# block's cell and its matching report (tiled_test.py). Small (short
-# timeout): it reads a few built files.
+# block's cell, its extraction's points and its matching report
+# (tiled_test.py). Small (short timeout): it reads a few built files.
 py_test(
     name = "tiled_test",
     size = "small",
@@ -117,16 +255,19 @@ py_test(
     srcs = ["tiled_test.py"],
     args = [
         "--cells=$(rlocationpath :tiled_gf180mcuD_cells.binpb)",
+        "--extraction=$(rlocationpath :tiled_gf180mcuD_extraction.binpb)",
         "--matching=$(rlocationpath :tiled_gf180mcuD_matching_report)",
         "$(rlocationpaths :tiled_gf180mcuD_layout_script)",
     ],
     data = [
         ":tiled_gf180mcuD_cells.binpb",
+        ":tiled_gf180mcuD_extraction.binpb",
         ":tiled_gf180mcuD_layout_script",
         ":tiled_gf180mcuD_matching_report",
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/signoff/matching:matching_report_py_pb2",

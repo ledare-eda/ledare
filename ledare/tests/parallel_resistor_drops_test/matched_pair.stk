@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    R1 and R2, two poly_high strips of one size side by side, with full-height m3 pin columns for a
+    on the left and b and vss on the right, as res_leaf.stk draws its one.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+landing_cuts = "two_x" if gf180 else None
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_col := column("a", width = pin_width, to = ["top", "bottom"], pin = True),
+                left_end(strips, body),
+                right_end(strips, body),
+                b_col := column("b", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                strips := resistors("R1 R2", body := rail("vss"), tap = "down"),
+            ],
+            straps = [
+                strap("a", a_col, contacts(strips, "a", cuts = landing_cuts), layer = "m2"),
+                strap("b", contacts(strips, "b", cuts = landing_cuts), b_col, layer = "m2"),
+                strap("vss", via(body, cuts = landing_cuts), vss_col, layer = "m2"),
+            ],
+        ),
+    ],
+)

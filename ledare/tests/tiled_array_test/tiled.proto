@@ -8,6 +8,7 @@ edition = "2023";
 
 package ledare.tests.tiled_array_test;
 
+import "ledare/parameters.proto";
 import "ledare/units.proto";
 
 message TiledParameters {
@@ -15,4 +16,10 @@ message TiledParameters {
   // its length, along y.
   ledare.Length unit_width = 1 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length unit_length = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+// The requirements of the split DAC bit (split_dac.schi.star), whose spec
+// declares a DC state: the use's lifetime, which the checks of its pool read.
+message SplitDacRequirements {
+  ledare.Lifetime lifetime = 1;
 }

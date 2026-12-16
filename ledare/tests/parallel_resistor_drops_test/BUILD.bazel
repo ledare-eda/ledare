@@ -226,4 +226,99 @@ py_test(
     ],
 )
 
+ledare_verification(
+    name = "matched_pair_verification",
+    bench = "matched_pair.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ResLeafParameters",
+    requirements_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsRequirements",
+    spec = "matched_pair.spec",
+    deps = [
+        ":parallel_resistor_drops_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# R1 and R2, two poly_high strips of one size in parallel from a to b, one
+# group asking for the same drops, biased at their typical DC state, through
+# DRC, LVS, extraction and the symmetry test on both PDKs: the drops read
+# each one's own card, which the layout's cells tell apart by the strip that
+# holds its point (matched_pair.stk).
+fixture_block(
+    name = "matched_pair",
+    layout = "matched_pair.stk",
+    parameters = {
+        pdk: {
+            "l": {"um": 4},
+            "w": _WIDTHS[pdk],
+        }
+        for pdk in _PDKS
+    },
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ResLeafParameters",
+    requirements = {
+        pdk: {
+            "lifetime": {
+                "supply_scales": [1.0],
+                "temperature": {
+                    "unit": "degC",
+                    "value": 85,
+                },
+            },
+        }
+        for pdk in _PDKS
+    },
+    requirements_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsRequirements",
+    schematic = "matched_pair.schi.star",
+    verification = ":matched_pair_verification",
+    deps = [":parallel_resistor_drops_py_pb2"],
+)
+
+# The matched pair's report replayed on both PDKs: each card's point in its
+# own strip, the report of each half's own card, the drops unchecked without
+# the cells, and a shortfall of R1's alone where its card's wiring is
+# skewed (matched_pair_test.py). Small (short timeout): it reads built
+# files and runs the report's program in process three times a PDK.
+py_test(
+    name = "matched_pair_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["matched_pair_test.py"],
+    args = [
+        "|".join([
+            pdk,
+            "$(rlocationpath :matched_pair_%s_schematic_circuit.binpb)" % pdk,
+            "$(rlocationpath :matched_pair_%s_extraction.binpb)" % pdk,
+            "$(rlocationpath :matched_pair_%s_symmetry_readings)" % pdk,
+            "$(rlocationpath :matched_pair_%s_symmetry_report)" % pdk,
+            "$(rlocationpath :matched_pair_%s_cells.binpb)" % pdk,
+        ])
+        for pdk in _PDKS
+    ],
+    data = ["//ledare/signoff/symmetry:symmetry_report"] + [
+        ":matched_pair_%s%s" % (pdk, suffix)
+        for pdk in _PDKS
+        for suffix in (
+            "_schematic_circuit.binpb",
+            "_extraction.binpb",
+            "_symmetry_readings",
+            "_symmetry_report",
+            "_cells.binpb",
+        )
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:cards",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:names",
+        "//ledare/pdk:testing",
+        "//ledare/signoff/symmetry:symmetry_program",
+        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")
