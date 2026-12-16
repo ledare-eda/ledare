@@ -202,10 +202,14 @@ def placed(
     (`Cell.flat`); and the n-wells of them all. Of a cell whose name isn't
     among `modules`, where given, no records nor shapes, which the crate
     never reads, as the Python before it read none of them. Paths and names
-    cross as UTF-8 text. It reads a cell of Python's, not a library: the
-    sign-off program reads the same of a library's cells by the model's walk
-    of them (signoff/cells/matched.rs's `placed_of`), each cell moved, as
-    here, to where its path's last placement stands (`_placements`)."""
+    cross as UTF-8 text. It composes its own placements, as the Rust readers
+    of a library's `Tree` don't (model/placed_passives.rs's `Walk`), because it
+    reads a cell of Python's, not a library: to walk it so, `units` would
+    write it as one (`Cell._library_bytes`, which wants a PDK's name) and the
+    extension, which loads no sign-off check's crate, would read the cell's
+    `Tree` as the sign-off program does (signoff/cells/matched.rs's
+    `placed_of`). Either moves each cell to where its path's last placement
+    stands (`_placements`)."""
     flat = list(cell.flat())
     wells = [rect(s.rect) for _, s in flat if s.layer == "nwell"]
     by_path: dict[str, list[tuple[str, _Box, str]]] = defaultdict(list)

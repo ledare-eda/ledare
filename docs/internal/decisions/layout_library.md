@@ -2089,31 +2089,34 @@ it (placement.proto's `Placed.passives`), and `finish` writes it in the cell
 subcell's record into its placer's frame, whatever the placement's turn and
 mirror, so that a block's cell holds its own drawing's and its subcells'
 (finishing_records.rs's `passives_moved`; subcells.py). A block that a cell
-places keeps its own record, as it keeps its fingers. Every reader carries the
-records, and the turned plates (`Geometry.turned`), into the top cell's frame by
-one walk of the placed cells, the model's (model/placed_passives.rs's `Walk`).
-The walk is one traversal of the tree (model/cell_tree.rs's `Tree::standing`,
-which `Tree::placed` also reads, stopping at its first overflow): each cell that
-`Tree::walk` enters, in its order, with where it stands in the top, its
-placement composed with the one above it as the traversal enters it, and the
-traversal goes on past a composition that passes 64 bits. The walk keeps, for as
-long as its reader holds it, the placements, those drawn elsewhere left out,
-each with its path, its serial in the traversal and whether its cell records any
-unit, and where each entered cell stands, by its serial and by its path, the
-last of a path's, those drawn elsewhere among them. Where any placement passed
-64 bits, every lookup of where one stands is refused the overflow, and a reader
-that looks none up is refused nothing. A lookup gives where the placement itself
-stands (`Walk::transform`) or, for a reader that keys placements by their paths
-as passive_units.py's `_placements` did, where its path's last placement stands
-(`Walk::at_path`); which a reader looks up, and for which placements, is its own
-rule, stated with it below. The record is no shape: the GDS and every check's
-geometry are as they were; the canonical cell sorts it by its bytes, and a
-golden's hash of what a drawing records holds it. Python's `Drawing` carries
-none, so a cell that Python builds by hand from the devices' drawings
-(sign-off's fixtures) records no unit, as a cell drawn before the record records
-none. A post-layout reader gives an extracted passive's card its device by the
-unit that holds the card's point, and a card that no unit holds no device by its
-place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
+places keeps its own record, as it keeps its fingers. Every Rust reader of a
+`Tree` carries the records, and the turned plates (`Geometry.turned`), into the
+top cell's frame by one walk of the placed cells, the model's
+(model/placed_passives.rs's `Walk`); the Python reader of a Python cell,
+passive_units.py's `placed`, composes its own placements, as its docstring says
+why. The walk is one traversal of the tree (model/cell_tree.rs's
+`Tree::standing`, which `Tree::placed` also reads, stopping at its first
+overflow): each cell that `Tree::walk` enters, in its order, with where it
+stands in the top, its placement composed with the one above it as the traversal
+enters it, and the traversal goes on past a composition that passes 64 bits. The
+walk keeps, for as long as its reader holds it, the placements, those drawn
+elsewhere left out and listed apart, each with its path, its serial in the
+traversal and whether its cell records any unit, and where each entered cell
+stands, by its serial and by its path, the last of a path's, those drawn
+elsewhere among them. Where any placement passed 64 bits, every lookup of where
+one stands is refused the overflow, and a reader that looks none up is refused
+nothing. A lookup gives where the placement itself stands (`Walk::transform`)
+or, for a reader that keys placements by their paths as passive_units.py's
+`_placements` did, where its path's last placement stands (`Walk::at_path`);
+which a reader looks up, and for which placements, is its own rule, stated with
+it below. The record is no shape: the GDS and every check's geometry are as they
+were; the canonical cell sorts it by its bytes, and a golden's hash of what a
+drawing records holds it. Python's `Drawing` carries none, so a cell that Python
+builds by hand from the devices' drawings (sign-off's fixtures) records no unit,
+as a cell drawn before the record records none. A post-layout reader gives an
+extracted passive's card its device by the unit that holds the card's point, and
+a card that no unit holds no device by its place (spec/dut/places/places.rs's
+`place_cards`, compile.proto's `Pool.placed`;
 proposals/done/names_and_terminals.md, "Whose card a passive's is"). The units
 and the lookup are the model's (model/placed_passives.rs's `Drawn`): the walk's
 units, each moved by its own placement, looked up for every placement, one whose
@@ -2141,7 +2144,8 @@ moved as the units' are, looked up only for a placement whose record they read.
 The electromigration check's turned plates and quarter-turned cells
 (signoff/electromigration/check.rs's `Flat`), which the matching test's same
 wiring reads too, are those of the units' rule: each placement's path's last,
-looked up for every placement.
+looked up for every placement, once the check has refused the cells drawn
+elsewhere that the walk lists (`Walk::externals`), whose shapes it doesn't know.
 
 *Rejected:* a walk of each reader's own (the drawn units, the sign-off's units,
 the matched cuts and the electromigration check each had one, which composed the
