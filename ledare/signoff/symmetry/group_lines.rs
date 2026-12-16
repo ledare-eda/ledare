@@ -40,9 +40,9 @@
 //! current> ~<unit sigma> ~<unit spread> <resting> <passive>` line per rule,
 //! and an `MC <net> <member> <other> <unit> ~<value> ~<other value>
 //! ~<limit> <n> <member device>... <m> <other device>...` line per member
-//! comparison, each side's devices counted, none where each side is one
-//! member, in their order, or `ERR <class> <words>`; a `~` marks a figure's
-//! bits.
+//! comparison, each side by its label and its devices counted as the report
+//! records them, none where each side is one member, in their order, or
+//! `ERR <class> <words>`; a `~` marks a figure's bits.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -178,17 +178,18 @@ fn answered(files: &Files<'_>) -> Result<Vec<String>, String> {
                         rule.passive
                     ));
                     for c in &rule.comparisons {
+                        let (member_devices, other_devices) = c.devices();
                         lines.push(format!(
                             "MC {} {} {} {} {} {} {} {} {}",
                             hex(&c.net),
-                            hex(&c.member),
-                            hex(&c.other),
+                            hex(&c.member.label()),
+                            hex(&c.other.label()),
                             hex(c.unit),
                             bits(c.value),
                             bits(c.other_value),
                             bits(c.limit),
-                            counted(&c.member_devices),
-                            counted(&c.other_devices)
+                            counted(&member_devices),
+                            counted(&other_devices)
                         ));
                     }
                 }

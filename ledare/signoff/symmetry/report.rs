@@ -213,18 +213,22 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// `comparison` as the report records it (check.py's `_member_comparison`).
+/// `comparison` as the report records it (check.py's `_member_comparison`):
+/// each side by its label, and both sides' members where either is an
+/// element of several (`MemberComparison::devices`), so that a comparison of
+/// two members is recorded as it was.
 fn member(comparison: &MemberComparison) -> Member {
+    let (member_devices, other_devices) = comparison.devices();
     Member {
         net: comparison.net.clone(),
-        member: comparison.member.clone(),
+        member: comparison.member.label(),
         value: comparison.value,
-        other: comparison.other.clone(),
+        other: comparison.other.label(),
         other_value: comparison.other_value,
         limit: comparison.limit,
         unit: comparison.unit.to_string(),
-        member_devices: comparison.member_devices.clone(),
-        other_devices: comparison.other_devices.clone(),
+        member_devices,
+        other_devices,
         ..Default::default()
     }
 }

@@ -4627,41 +4627,53 @@ extraction divides among the devices between them: it is in parallel with a
 DAC's bit and shifts its weight once. So on each net that every member is on,
 the members whose other ends are on one net, not itself one that every member is
 on, are one element, whatever each one's way round, a MIM's plate order among
-it, or a resistor's body, in the order that the group's members first meet them,
-each element's members in the group's order; its units are their multipliers
-summed (groups.rs's `Element`, `passive_coupling`). Each two elements of a net
-are compared as two members were, by the capacitance between their nets over
-their units, within the same limits, a capacitor's of the summed units; never
-the members of one element with each other. A member alone is its own element,
-so a group without members in parallel compares as before, and a bit split into
-members compares as the bit unsplit, its figures the same bit for bit. The
-report names an element of several members by them in braces, `{C7_0+C7_2}`,
-joined as a group's name joins them, which no device's name or reference can be,
-and lists both sides' members (`MemberComparison.member_devices` and
-`other_devices`, empty where each side is one member, so that a comparison of
-two members keeps its bytes), by which the sign-off table places the comparison
-on both elements' members, in one place with the net, as two members' are;
-nobody reads devices out of a label. No listing names an element: a shortfall,
-or the coupling unchecked, is the whole group's rule,
-`C6+C7_0+C7_2: equal_coupling_per_unit`, and the exceptions extraction refuses a
-label in braces, as no reference holds one. The group must hold the whole
-element on each net that it compares: a device of the flat schematic of the
-members' kind, a resistor or a capacitor, outside the group, on an element's two
-nets either way round, whatever its cell, size or body, of the top module or of
-a placed block by its path (`net_names::schematic_devices_with_paths`), leaves
-the coupling unchecked (`ParasiticRule.not_checked`), naming the nets, those
-devices and the element's members, before the units' spread is asked for, so
-that the planner asks for none; the group's drops stand. Another kind of device
-on the nets, a device on one of them, or a tied-end dummy adds no units of the
-kind, and its wiring is in the total as any load's. A group that is one element
-has nothing to compare: its rule compares nothing, with no reason, asks for no
-units and needs no listing, and the test's summary and the table say so
-("nothing to compare, no net that the members share has two elements"). Two
-elements are left to the pairs as two members are, where the pairs' tolerance
-holds them as close per unit as the limit and the mirror images of one's members
-are the other's members, one each, which of one member each is the condition
-that it was (`Context::covered`); the nets' images are their devices'
-(`symmetry::partial`), so the pairs then compare the two elements' capacitances.
+it, or a resistor's body, in the order that the group's members first meet them;
+its units are their multipliers summed (groups.rs's `Element`,
+`passive_coupling`). Each two elements of a net are compared as two members
+were, by the capacitance between their nets over their units, within the same
+limits, a capacitor's of the summed units; never the members of one element with
+each other. A member alone is its own element, so a group without members in
+parallel compares as before, and a bit split into members compares as the bit
+unsplit, its figures the same bit for bit. Each side of a comparison is its
+members, in the order of their names (groups.rs's `Side`), from which the report
+derives what it records: the side's label, a member's name or an element's of
+several members in braces, `{C7_0+C7_2}`, joined as a group's name joins them,
+which no reference can be (`signoff_items::element`, which the sign-off table
+reads too); and, where either side is an element of several, both sides' members
+(`MemberComparison.member_devices` and `other_devices`), so that a comparison of
+two members keeps its bytes. The sign-off table refuses a report whose sides
+aren't two of the group's members, or, of a passive group's coupling, two of its
+elements, at least one of several, each named by its members, each member once;
+it places a comparison of two elements by a place for each one's members, of
+roles `element` and `other element`, with the net, and its gate holds the places
+to the two sides that the comparison's detail names, of the group's members, the
+elements' shape to the coupling alone; nobody reads devices out of a label. No
+listing names an element: a shortfall, or the coupling unchecked, is the whole
+group's rule, `C6+C7_0+C7_2: equal_coupling_per_unit`, and the exceptions
+extraction refuses a label in braces, as no reference holds one. The group must
+hold the whole element on each net that it compares: a device of the flat
+schematic of the members' kind, a resistor or a capacitor, outside the group, on
+an element's two nets either way round, whatever its cell, size or body, of the
+top module or of a placed block by its path
+(`net_names::schematic_devices_with_paths`, walked only where a group's coupling
+has two elements to compare), leaves the coupling unchecked
+(`ParasiticRule.not_checked`), naming the nets, those devices and the element's
+members, before the units' spread is asked for, so that the planner asks for
+none; the group's drops stand. Another kind of device on the nets, a device on
+one of them, or a tied-end dummy adds no units of the kind, and its wiring is in
+the total as any load's. A group that is one element has nothing to compare: its
+rule compares nothing, with no reason, asks for no units and needs no listing,
+and the test's summary and the table say so ("nothing to compare, no net that
+the members share has two elements"), as of members that share no net; every
+other rule that compares nothing keeps its words, a MOSFET group's "0 compared,
+0 left to the mirrored pairs" in the table. Two elements are left to the pairs
+as two members are, where the pairs' tolerance holds them as close per unit as
+the limit and the mirror images of one's members are the other's members, one
+each, and where the pairs compare the two capacitances, by their own selection
+(`compare::compared_capacitances`), which also asks for a card of either pair in
+the extracted netlist and honours the intents' exclusions; two members keep the
+condition that they had, an intent that asks for the comparison
+(`Context::covered`). The nets' images are their devices' (`symmetry::partial`).
 Members in parallel leave a group of passives that asks for the drops, and a
 group of MOSFETs, not compared, as before ("A matched group that the symmetry
 test doesn't compare fails it ..."): the drops read each member's own cards,
@@ -4681,9 +4693,13 @@ its denominator would be wrong) or counting the outside device's units into the
 element (it would compare what the group doesn't declare; a separate group that
 holds the whole element compares it); a listing of an element of its own, or its
 label as a key (it names what no schematic declares, and the group's rule
-already accepts its shortfall); a place for each element with roles of their own
-(a comparison of two members has one place of both, and its detail names each
-side); finding an element's devices in its label (a label is for people).
+already accepts its shortfall); a label and device lists kept apart in the
+comparison (they could disagree, and the table's place with the words); one
+place of both elements' members (the gate couldn't tell the sides apart to hold
+them to the detail); an element left to the pairs by an intent alone, as two
+members are (two elements without a card of either pair would count as covered
+where the pairs compared nothing); finding an element's devices in its label (a
+label is for people).
 
 **The symmetry test's drops attribute each extracted card of parallel PDK
 resistors or capacitors to its own schematic device's simulated operating-point

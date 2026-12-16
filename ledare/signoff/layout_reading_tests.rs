@@ -521,6 +521,22 @@ fn the_summary_and_its_division_by_zero() {
     ));
     found.comparisons[0].limit = 0.0;
     assert_eq!(summary(&found), Err(DivisionByZero));
+    // A group of MOSFETs whose coupling compares nothing keeps its words;
+    // a passive group's says that it has no two elements.
+    let mut nothing = report();
+    nothing.groups[0].rules[0] = Rule {
+        rule: COUPLING.into(),
+        ..Default::default()
+    };
+    assert!(summary(&nothing).unwrap().contains(
+        "    equal_coupling_per_unit: nothing to compare, no net that the members share has two \
+         that it compares"
+    ));
+    nothing.groups[0].rules[0].passive = true;
+    assert!(summary(&nothing).unwrap().contains(
+        "    equal_coupling_per_unit: nothing to compare, no net that the members share has two \
+         elements, the members on the same two nets being one"
+    ));
 }
 
 #[test]

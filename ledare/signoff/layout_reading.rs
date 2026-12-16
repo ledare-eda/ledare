@@ -656,18 +656,21 @@ pub fn describe(c: &Comparison, passive: bool) -> String {
     )
 }
 
-/// Why `rule`, measured, compared nothing and left nothing to the pairs:
-/// no net that the members share has two that it compares; of a passive
-/// group's, its coupling, as its drops compare every two members, none
-/// has two electrical elements, the members on the same two nets being
-/// one (groups.rs's `Element`).
-pub fn nothing_compared(rule: &Rule) -> &'static str {
-    if rule.passive {
-        "no net that the members share has two elements, the members on the same two nets \
-         being one"
-    } else {
-        "no net that the members share has two that it compares"
-    }
+/// Why a passive group's coupling, measured, compared nothing and left
+/// nothing to the pairs: no net that the members share has two electrical
+/// elements, as of a group that is one element, or of members that share no
+/// net (groups.rs's `Element`); None of every other rule, whose words are
+/// as they were.
+pub fn no_two_elements(rule: &Rule) -> Option<&'static str> {
+    (rule.passive
+        && rule.rule == COUPLING
+        && rule.not_checked.is_empty()
+        && rule.compared == 0
+        && rule.covered == 0)
+        .then_some(
+            "no net that the members share has two elements, the members on the same two nets \
+             being one",
+        )
 }
 
 fn describe_rule(rule: &Rule, no_drops: &str) -> String {
@@ -690,11 +693,9 @@ fn describe_rule(rule: &Rule, no_drops: &str) -> String {
         );
     }
     if rule.compared == 0 {
-        return format!(
-            "{}: nothing to compare, {}",
-            rule.rule,
-            nothing_compared(rule)
-        );
+        let why = no_two_elements(rule)
+            .unwrap_or("no net that the members share has two that it compares");
+        return format!("{}: nothing to compare, {why}", rule.rule);
     }
     let mut text = format!("{}: ", rule.rule);
     if rule.shortfalls.is_empty() {

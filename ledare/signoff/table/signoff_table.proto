@@ -879,7 +879,7 @@ message Item {
 message Place {
   // Devices, by their names in the circuit: a voltage finding's `device`, a
   // hot carrier device, a resistor's or a diode's item, a symmetry
-  // comparison's members, both its elements' where it compares two
+  // comparison's members, each of two elements' in a place of its own
   // (`MemberComparison.member_devices`), a matched-cut statement's
   // devices, a matched
   // group's members (`MatchingGroup.members`), of each of its rules and
@@ -913,7 +913,9 @@ message Place {
   Box box_nm = 7;
   // What this place is of the finding, where the finding has several, in
   // the report's own word for it ("gate", "antenna"; of a mirror
-  // comparison, "parasitic" and "mirror image"); "" where it has one.
+  // comparison, "parasitic" and "mirror image"; of a comparison of two
+  // electrical elements, "element" and "other element"); "" where it has
+  // one.
   string role = 8;
   // The target of the child that `cell` places, whose own test measures
   // that cell (`WireCurrent.child`); "" where none is.

@@ -19,7 +19,9 @@
 //! as often as the report has it: the group's own item, with why it isn't
 //! compared if it isn't, then each of its rules of the kind, the rule
 //! first, then its worst comparison of two members and its shortfalls,
-//! each with the members as devices and the net that they share. A mirror
+//! each with the members as devices and the net that they share, or, of
+//! two electrical elements of a passive group's coupling, a place for each
+//! element's members (`ELEMENT`, `OTHER_ELEMENT`). A mirror
 //! comparison and a mismatch are placed by what the report says that the
 //! parasitic and its mirror image are of, a place each (`mirror_places`),
 //! and a group's own item and its rules' by its members. Every
@@ -37,8 +39,8 @@
 use std::collections::{HashMap, HashSet};
 
 use layout_reading::{
-    DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name, group_problems,
-    listing_of, names_a_group, nothing_compared, parasitic_problems, rule_problems,
+    COUPLING, DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name,
+    group_problems, listing_of, names_a_group, no_two_elements, parasitic_problems, rule_problems,
 };
 use pool_reading::first_upper;
 use python_format::format_general;
@@ -64,6 +66,13 @@ mod tests;
 /// comparison words them, "A parasitic compared with its mirror image's".
 pub const MIRROR_IMAGE: &str = "mirror image";
 pub const PARASITIC: &str = "parasitic";
+
+/// The places' roles of a comparison of two electrical elements of a
+/// passive group's coupling: each element's members, the first's and the
+/// other's, as the report lists them (`MemberComparison.member_devices`,
+/// `other_devices`), whose labels no place could name.
+pub const ELEMENT: &str = "element";
+pub const OTHER_ELEMENT: &str = "other element";
 
 /// The kinds of the lines' items (`Item.role`): a parasitic compared with
 /// its mirror image's; one that differs from it, which no comparison holds;
@@ -378,31 +387,26 @@ fn member_item(
     item.accepted_as = rule_item.accepted_as.clone();
     item.at_most = rule_item.at_most;
     item.detail = describe(c, rule.passive);
-    item.places = vec![Place {
-        devices: compared_devices(c),
-        nets: if c.net.is_empty() {
-            Vec::new()
-        } else {
-            vec![c.net.clone()]
-        },
-        ..Place::default()
-    }];
-    item
-}
-
-/// The devices that a comparison compares, its member's then its other's:
-/// two members by their names, or each side's members where either is an
-/// electrical element of several (`MemberComparison.member_devices`),
-/// whose label is no device's name.
-fn compared_devices(c: &MemberComparison) -> Vec<String> {
-    if c.member_devices.is_empty() && c.other_devices.is_empty() {
-        vec![c.member.clone(), c.other.clone()]
+    let nets = if c.net.is_empty() {
+        Vec::new()
     } else {
-        (c.member_devices.iter())
-            .chain(&c.other_devices)
-            .cloned()
-            .collect()
-    }
+        vec![c.net.clone()]
+    };
+    let place = |role: &str, devices: Vec<String>| Place {
+        role: role.to_string(),
+        devices,
+        nets: nets.clone(),
+        ..Place::default()
+    };
+    item.places = if c.member_devices.is_empty() {
+        vec![place("", vec![c.member.clone(), c.other.clone()])]
+    } else {
+        vec![
+            place(ELEMENT, c.member_devices.clone()),
+            place(OTHER_ELEMENT, c.other_devices.clone()),
+        ]
+    };
+    item
 }
 
 /// The name of a group's rule's items: of the symmetry line, the group and
@@ -485,13 +489,14 @@ fn group_items(
         items.push(group_item);
         for rule in of_kind {
             let name = rule_name(group, rule, drops);
-            let detail = if rule.not_checked.is_empty() && rule.compared == 0 && rule.covered == 0 {
-                format!("nothing to compare, {}", nothing_compared(rule))
-            } else {
-                format!(
+            // A passive group's coupling that has no two elements to
+            // compare says so; every other rule's count is as it was.
+            let detail = match no_two_elements(rule) {
+                Some(why) => format!("nothing to compare, {why}"),
+                None => format!(
                     "{} compared, {} left to the mirrored pairs",
                     rule.compared, rule.covered
-                )
+                ),
             };
             let mut rule_item = Item {
                 item: name.clone(),
@@ -521,6 +526,68 @@ fn group_items(
         }
     }
     (items, groups)
+}
+
+/// The two sides of comparison `c`, as the report lists them: two members
+/// by their names, or each electrical element's members
+/// (`MemberComparison.member_devices`, `other_devices`).
+fn sides(c: &MemberComparison) -> [&[String]; 2] {
+    if c.member_devices.is_empty() && c.other_devices.is_empty() {
+        [
+            std::slice::from_ref(&c.member),
+            std::slice::from_ref(&c.other),
+        ]
+    } else {
+        [&c.member_devices, &c.other_devices]
+    }
+}
+
+/// Whether `sides` are what a comparison of a group of `members` compares:
+/// each side some of them, none empty, each member once.
+fn of_members(sides: [&[String]; 2], members: &HashSet<&str>) -> bool {
+    let devices: Vec<&str> = sides
+        .iter()
+        .flat_map(|side| side.iter())
+        .map(String::as_str)
+        .collect();
+    let once: HashSet<&str> = devices.iter().copied().collect();
+    sides.iter().all(|side| !side.is_empty())
+        && once.len() == devices.len()
+        && devices
+            .iter()
+            .all(|device| !device.is_empty() && members.contains(device))
+}
+
+/// The first comparison of `report`'s groups whose sides aren't what the
+/// check compares, refused in words that name it (`symmetry_lines`): two of
+/// the group's members, or, of a passive group's coupling, two of its
+/// electrical elements, at least one of several members, each named by its
+/// members (`signoff_items::element`), each member once.
+fn unpaired(report: &SymmetryReport) -> Result<(), String> {
+    for group in &report.groups {
+        let members: HashSet<&str> = group.members.iter().map(String::as_str).collect();
+        for rule in &group.rules {
+            for c in rule.worst.as_option().into_iter().chain(&rule.shortfalls) {
+                let sides = sides(c);
+                let elements = !c.member_devices.is_empty() || !c.other_devices.is_empty();
+                let paired = of_members(sides, &members)
+                    && (!elements
+                        || (rule.rule == COUPLING
+                            && rule.passive
+                            && sides.iter().any(|side| side.len() > 1)
+                            && c.member == signoff_items::element(sides[0])
+                            && c.other == signoff_items::element(sides[1])));
+                if !paired {
+                    return Err(format!(
+                        "the symmetry report's `{}: {}` compares {} with {}, which are no two of \
+                         its members or of its electrical elements",
+                        group.group, rule.rule, c.member, c.other
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The first of `report`'s records that doesn't say what it is of, refused
@@ -586,6 +653,7 @@ fn uncompared(
 /// which the gate would refuse less plainly.
 pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line, Line), String> {
     unplaced(report)?;
+    unpaired(report)?;
     let pairs = |check: &str| -> Vec<(String, String)> {
         listed
             .entries(check)
@@ -1014,8 +1082,9 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 ///   of nothing but the nets and devices that its words and its detail's
 ///   name (`mirror_place_problems`); a group's and a rule's item placed by
 ///   the group's members alone, which the group's name joins; a member
-///   comparison with what it compares as its one place, two or more
-///   devices, each once (`placed_by_compared`); no item with a
+///   comparison placed by the two sides that its detail names, of its
+///   group's members, two members as one place or, of the coupling, two
+///   electrical elements as two (`placed_by_compared`); no item with a
 ///   condition, a time or an estimate, which no symmetry figure has;
 /// - an acceptance's reason or bound not copied to the items that it
 ///   names, by their names (`report_name`); or, in a line that lists what
@@ -1158,9 +1227,9 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
                 "its item `{at}` isn't placed by its group's members alone"
             ));
         }
-        if role == COMPARISON && !placed_by_compared(item) {
+        if role == COMPARISON && !placed_by_compared(item, drops) {
             found.push(format!(
-                "its comparison `{at}` hasn't the members that it compares as its one place"
+                "its comparison `{at}` isn't placed by the members that it compares"
             ));
         }
         let held = matches!(role, MIRROR_COMPARISON | COMPARISON);
@@ -1218,19 +1287,47 @@ fn placed_by_members(item: &Item, drops: bool) -> bool {
     }
 }
 
-/// Whether a member comparison's item is placed by what it compares: one
-/// place, of two or more devices, each once and none empty, two members or
-/// two electrical elements' (`compared_devices`).
-fn placed_by_compared(item: &Item) -> bool {
-    match item.places.as_slice() {
-        [place] => {
-            let devices: HashSet<&str> = place.devices.iter().map(String::as_str).collect();
-            place.devices.len() >= 2
-                && devices.len() == place.devices.len()
-                && !devices.contains("")
+/// Whether a member comparison's item is placed by what it compares
+/// (`member_item`): two members of its group as its one place, or, of the
+/// coupling on the Symmetry line, two electrical elements, at least one of
+/// several members, as places of their roles (`ELEMENT`, `OTHER_ELEMENT`)
+/// with the same nets; each member once; and the sides those that its
+/// detail names, in its order, by their labels (`signoff_items::element`).
+fn placed_by_compared(item: &Item, drops: bool) -> bool {
+    let Some(group) = group_of(item, drops) else {
+        return false;
+    };
+    let members: HashSet<&str> = group.split(circuit_references::MEMBERS).collect();
+    let bare = |place: &Place, role: &str| {
+        *place
+            == Place {
+                role: role.to_string(),
+                devices: place.devices.clone(),
+                nets: place.nets.clone(),
+                ..Place::default()
+            }
+    };
+    let sides: [&[String]; 2] = match item.places.as_slice() {
+        [place] if bare(place, "") => match place.devices.as_slice() {
+            [a, b] => [std::slice::from_ref(a), std::slice::from_ref(b)],
+            _ => return false,
+        },
+        [element, other]
+            if !drops
+                && item.quantity == COUPLING
+                && bare(element, ELEMENT)
+                && bare(other, OTHER_ELEMENT)
+                && element.nets == other.nets
+                && (element.devices.len() > 1 || other.devices.len() > 1) =>
+        {
+            [&element.devices, &other.devices]
         }
-        _ => false,
-    }
+        _ => return false,
+    };
+    let [first, second] = sides.map(signoff_items::element);
+    of_members(sides, &members)
+        && item.detail.starts_with(&first)
+        && item.detail[first.len()..].contains(&format!(" and {second}"))
 }
 
 /// The devices that a terminal's words name, as the check words it: none

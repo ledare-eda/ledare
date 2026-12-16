@@ -386,8 +386,8 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
     assert_eq!(drops.comparisons.len(), 1);
     let c = &drops.comparisons[0];
     assert_eq!(
-        (c.net.as_str(), c.member.as_str(), c.other.as_str(), c.unit),
-        ("tail", "M1", "M2", "V")
+        (c.net.as_str(), c.member.label(), c.other.label(), c.unit),
+        ("tail", "M1".to_string(), "M2".to_string(), "V")
     );
     // 1 mA out of the tail at each source, the tail's pin its reference:
     // M1's 5 mV below it, M2's 9 mV.
@@ -595,14 +595,12 @@ fn a_group_s_current_per_finger_is_python_s() {
 fn apart(apart: f64, limit: f64) -> MemberComparison {
     MemberComparison {
         net: "n".into(),
-        member: "a".into(),
+        member: Side::one("a"),
         value: apart,
-        other: "b".into(),
+        other: Side::one("b"),
         other_value: 0.0,
         limit,
         unit: "V",
-        member_devices: Vec::new(),
-        other_devices: Vec::new(),
     }
 }
 
@@ -627,12 +625,12 @@ fn the_worst_is_the_first_of_those_tied_with_the_most() {
     assert_eq!(rule(vec![within, over.clone()]).worst(), Some(&over));
     // Of a NaN, which ties with nothing, Python's `max`: the first.
     let nan = MemberComparison {
-        member: "nan".into(),
+        member: Side::one("nan"),
         ..apart(f64::NAN, 1.0)
     };
     assert_eq!(
-        rule(vec![nan, first]).worst().map(|c| c.member.as_str()),
-        Some("nan")
+        rule(vec![nan, first]).worst().map(|c| c.member.label()),
+        Some("nan".to_string())
     );
     assert_eq!(rule(Vec::new()).worst(), None);
 }
@@ -878,18 +876,28 @@ fn a_bit_split_in_parallel_is_one_element_of_the_coupling() {
     assert_eq!(
         (
             comparison.net.as_str(),
-            comparison.member.as_str(),
-            comparison.other.as_str(),
+            &comparison.member,
+            &comparison.other,
             comparison.unit,
             comparison.limit
         ),
-        ("top", "{C7_0+C7_2}", "C6", "fF", limit)
+        (
+            "top",
+            &Side(names_of(&["C7_0", "C7_2"])),
+            &Side::one("C6"),
+            "fF",
+            limit
+        )
     );
     assert!((comparison.value - 0.1).abs() < 1e-12);
     assert!((comparison.other_value - 0.1).abs() < 1e-12);
+    // The report labels the element, and lists both sides' members.
     assert_eq!(
-        (&comparison.member_devices, &comparison.other_devices),
-        (&names_of(&["C7_0", "C7_2"]), &names_of(&["C6"]))
+        (comparison.member.label(), comparison.devices()),
+        (
+            "{C7_0+C7_2}".to_string(),
+            (names_of(&["C7_0", "C7_2"]), names_of(&["C6"]))
+        )
     );
     // The bit unsplit: the same figures, of its name alone.
     let whole = coupled(&[("C7", 4, ("top", "b7"))], &["C7", "C6"], 0.4);
@@ -909,8 +917,8 @@ fn a_bit_split_in_parallel_is_one_element_of_the_coupling() {
         )
     );
     assert_eq!(
-        (unsplit.member.as_str(), unsplit.member_devices.len()),
-        ("C7", 0)
+        (&unsplit.member, unsplit.devices()),
+        (&Side::one("C7"), (Vec::new(), Vec::new()))
     );
     // 0.60 fF over 4: 0.05 fF a unit more than b6's, over the limit, as
     // of the bit unsplit.
@@ -938,8 +946,12 @@ fn a_bit_split_in_parallel_is_one_element_of_the_coupling() {
     let first = coupled(&split, &["C6", "C7_2", "C7_0"], 0.4);
     let c = &first.comparisons[0];
     assert_eq!(
-        (c.member.as_str(), c.other.as_str(), &c.member_devices),
-        ("C6", "{C7_0+C7_2}", &names_of(&["C6"]))
+        (c.member.label(), c.other.label(), c.devices().0),
+        (
+            "C6".to_string(),
+            "{C7_0+C7_2}".to_string(),
+            names_of(&["C6"])
+        )
     );
     assert_eq!(
         (c.value, c.other_value),
@@ -981,8 +993,8 @@ fn every_two_elements_are_compared_split_on_either_side() {
         ),
         &strs(&lines),
     );
-    let pairs: Vec<(&str, &str)> = (found.comparisons.iter())
-        .map(|c| (c.member.as_str(), c.other.as_str()))
+    let pairs: Vec<(String, String)> = (found.comparisons.iter())
+        .map(|c| (c.member.label(), c.other.label()))
         .collect();
     assert_eq!(
         pairs,
@@ -991,6 +1003,7 @@ fn every_two_elements_are_compared_split_on_either_side() {
             ("{C6_0+C6_1}", "{C8_0+C8_1}"),
             ("{C7_0+C7_2}", "{C8_0+C8_1}"),
         ]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
     );
     // 0.2 fF over 2, 0.4 over 4 and 0.8 over 8: alike.
     assert!(found.shortfalls().is_empty());
@@ -1020,8 +1033,8 @@ fn every_two_elements_are_compared_split_on_either_side() {
     // 1 fF against 3 fF over 2 units, held to 0.01 fF plus 1 % of 1.5 fF,
     // and no units' spread.
     assert_eq!(
-        (shortfall.member.as_str(), shortfall.other.as_str()),
-        ("R1", "{R2_0+R2_1}")
+        (shortfall.member.label(), shortfall.other.label()),
+        ("R1".to_string(), "{R2_0+R2_1}".to_string())
     );
     assert_eq!(shortfall.limit, 0.01 + 0.01 * 1.5);
     assert_eq!(found.unit_spread, 0.0);
@@ -1265,6 +1278,102 @@ fn an_element_is_left_to_the_pairs_where_its_members_mirror_the_other_s() {
     assert_eq!((whole.covered, whole.comparisons.len()), (1, 0));
     let part = bits(&[("C6_0", "C7_0")]);
     assert_eq!((part.covered, part.comparisons.len()), (0, 1));
+}
+
+/// Two elements of two resistors each, R6_0 and R6_1 on b6, R7_0 and R7_1
+/// on b7, each member's image the other element's, are left to the pairs
+/// only where the pairs compare the two capacitances, as their own
+/// selection finds them: where a card couples either pair of nets and no
+/// exclusion leaves the comparison out; else they are compared here, where
+/// the pairs compare nothing. `wiring` is the extracted netlist's wiring
+/// capacitances, `excluded` the intent's exclusions.
+#[test]
+fn elements_are_left_to_the_pairs_only_where_the_pairs_compare_them() {
+    let elements = |wiring: &[&str], excluded: &[(&str, &str)]| {
+        let devices = ["R6_0", "R6_1", "R7_0", "R7_1"]
+            .map(|name| {
+                let bit = if name.starts_with("R6") { "b6" } else { "b7" };
+                resistor_device(name, "top", bit, "b8")
+            })
+            .to_vec();
+        let mut package = passives_package(
+            devices,
+            &[(&["R6_0", "R6_1", "R7_0", "R7_1"], COUPLING_ALONE)],
+        );
+        let intents = &mut top_netlist(&mut package).intents;
+        intents.extend([("R6_0", "R7_0"), ("R6_1", "R7_1")].map(|(a, b)| {
+            intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                a: a.into(),
+                b: b.into(),
+                ..Default::default()
+            })))
+        }));
+        intents.push(intent(intent::Kind::MirrorParasitics(Box::new(
+            circuit_rust_proto::ledare::MirrorParasitics {
+                capacitance: true,
+                exclude_capacitances: excluded
+                    .iter()
+                    .map(|(a, b)| circuit_rust_proto::ledare::NetPair {
+                        a: a.to_string(),
+                        b: b.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+        ))));
+        let mut lines = vec![
+            "XR6_0 top b6 b8 rcell",
+            "XR6_1 top b6 b8 rcell",
+            "XR7_0 top b7 b8 rcell",
+            "XR7_1 top b7 b8 rcell",
+        ];
+        lines.extend(wiring);
+        let read = netlist_of(&lines);
+        let pairs = compare::compare(&cards(&read), &package, &HashMap::new()).unwrap();
+        let mirrored = (pairs.comparisons.iter())
+            .filter(|c| c.quantity.starts_with("capacitance between"))
+            .count();
+        let coupling = coupling_of(&package, &lines);
+        (mirrored, coupling.covered, coupling.comparisons.len())
+    };
+    // No card couples either pair: the pairs compare nothing, so the
+    // elements are compared here.
+    assert_eq!(elements(&[], &[]), (0, 0, 1));
+    // A card of one pair: the pairs compare it with its image's 0 fF.
+    assert_eq!(elements(&["C1 b6 top 0.4f"], &[]), (1, 1, 0));
+    assert_eq!(
+        elements(&["C1 b6 top 0.4f", "C2 b7 top 0.4f"], &[]),
+        (1, 1, 0)
+    );
+    // The comparison excluded, the pairs leave it to the group.
+    assert_eq!(
+        elements(&["C1 b6 top 0.4f", "C2 b7 top 0.4f"], &[("top", "b6")]),
+        (0, 0, 1)
+    );
+    // Two members, each the other's image, are left to the pairs where an
+    // intent asks, as they were, cards or none.
+    let mut package = passives_package(
+        vec![
+            resistor_device("R6", "top", "b6", "b8"),
+            resistor_device("R7", "top", "b7", "b8"),
+        ],
+        &[(&["R6", "R7"], COUPLING_ALONE)],
+    );
+    let intents = &mut top_netlist(&mut package).intents;
+    intents.push(intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+        a: "R6".into(),
+        b: "R7".into(),
+        ..Default::default()
+    }))));
+    intents.push(intent(intent::Kind::MirrorParasitics(Box::new(
+        circuit_rust_proto::ledare::MirrorParasitics {
+            capacitance: true,
+            ..Default::default()
+        },
+    ))));
+    let pair = coupling_of(&package, &["XR6 top b6 b8 rcell", "XR7 top b7 b8 rcell"]);
+    assert_eq!((pair.covered, pair.comparisons.len()), (1, 0));
 }
 
 /// The planner asks for a split bit's one unit, once, as its comparison

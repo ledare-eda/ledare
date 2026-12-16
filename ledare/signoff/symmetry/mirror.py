@@ -127,13 +127,15 @@ models don't draw:
   mismatch is of its resistance. Two elements whose members are each
   other's mirror images, one each, are left to the pairs only where the
   pairs' tolerance, of their whole capacitances, holds them as close per
-  unit: a capacitor's limit may be stricter. A group whose members share no
-  net, as capacitors in series, or that is one element, has nothing to
-  compare, and asks for no units' spread. A resistor or a capacitor
-  outside the group on an element's two nets, of any cell, size or way
-  round, or a placed block's, leaves the coupling unchecked, with why, as
-  the capacitance is of its units too, before the units' spread is asked
-  for.
+  unit: a capacitor's limit may be stricter; and two elements of several
+  members only where the pairs compare the two capacitances, which a card
+  of either in the extracted netlist and no exclusion ask for. A group
+  whose members share no net, as capacitors in series, or that is one
+  element, has nothing to compare, and asks for no units' spread. A
+  resistor or a capacitor outside the group on an element's two nets, of
+  any cell, size or way round, or a placed block's, leaves the coupling
+  unchecked, with why, as the capacitance is of its units too, before the
+  units' spread is asked for.
 
 Groups of instances aren't compared yet, nor groups of MOSFETs, or of
 resistors or capacitors that ask for the drops, whose members are in

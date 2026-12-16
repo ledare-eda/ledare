@@ -674,8 +674,9 @@ fn a_group_not_compared_shows_why_and_the_block_s_acceptance() {
 fn a_split_bit_s_comparison_links_every_member_of_both_elements() {
     // A DAC's split bit, whose coupling compares C6 with the element of
     // C7_0 and C7_2 in parallel, short of it, which the block lists by the
-    // group's rule: the comparison's item linked to every member of both
-    // elements and the net that they share, never to the element's label.
+    // group's rule: the comparison's item linked to every member of each
+    // element, by its role, and the net that they share, never to the
+    // element's label.
     let short = MemberComparison {
         net: "top".into(),
         member: "{C7_0+C7_2}".into(),
@@ -730,7 +731,13 @@ fn a_split_bit_s_comparison_links_every_member_of_both_elements() {
         .find(|i| i.detail.plain().starts_with("{C7_0+C7_2}"))
         .expect("the comparison's item");
     assert!(comparison.accepted_flag);
-    assert_eq!(comparison.places, ["devices C7_0, C7_2, C6, net top"]);
+    assert_eq!(
+        comparison.places,
+        [
+            "element: devices C7_0, C7_2, net top",
+            "other element: device C6, net top"
+        ]
+    );
 }
 
 #[test]
