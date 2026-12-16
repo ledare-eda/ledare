@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! rect_index.rs's tests: each query of a tree answers what a scan answers,
-//! in the rectangles' order, and a point is held half-open. Finger
+//! in the rectangles' order, a point is held half-open, and an inverted
+//! rectangle is in every overlap or touch query and no point query. Finger
 //! recognition's tests hold the overlap and touch queries' visits
 //! (devices/fingers_tests.rs).
 
@@ -56,6 +57,51 @@ fn a_trees_queries_are_a_scans() {
                 index.candidates(kind, |at| rects[at], &query, &mut found);
                 assert_eq!(found, scanned(kind, &rects, &query), "{kind:?} {query:?}");
             }
+        }
+    }
+}
+
+#[test]
+fn an_inverted_rectangle_holds_no_point() {
+    // An inverted rectangle among a few, which a scan reads, and among
+    // many, which a tree reads: in every overlap and touch query as finger
+    // recognition takes it, and in no point query, of a scan or a tree.
+    for count in [4, 64] {
+        let mut rects: Vec<Rect> = (0..count)
+            .map(|at| Rect::new(at * 20, 0, at * 20 + 10, 10))
+            .collect();
+        rects.insert(1, Rect::new(10, 10, 0, 0));
+        for queries in [1, usize::MAX] {
+            let index = RectIndex::build(rects.iter().copied(), queries);
+            let mut found = Vec::new();
+            index.candidates(
+                Query::Holds,
+                |at| rects[at],
+                &Rect::new(5, 5, 5, 5),
+                &mut found,
+            );
+            assert_eq!(found, vec![0], "{count} rectangles, {queries} queries");
+            index.candidates(
+                Query::Holds,
+                |at| rects[at],
+                &Rect::new(-5, -5, -5, -5),
+                &mut found,
+            );
+            assert_eq!(found, Vec::<usize>::new());
+            index.candidates(
+                Query::Overlap,
+                |at| rects[at],
+                &Rect::new(1, 1, 2, 2),
+                &mut found,
+            );
+            assert_eq!(found, vec![0, 1]);
+            index.candidates(
+                Query::Touch,
+                |at| rects[at],
+                &Rect::new(-9, -9, -8, -8),
+                &mut found,
+            );
+            assert_eq!(found, vec![1]);
         }
     }
 }

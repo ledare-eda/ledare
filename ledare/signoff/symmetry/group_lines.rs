@@ -15,9 +15,10 @@
 //! as of readings of a netlist of text, they have none, and parallel
 //! passives that their sizes tell apart are refused, as the report's
 //! program refuses them. With `--cells`, the layout's cells that the
-//! extraction was extracted from, the comparison reads their units as the
-//! report's program reads them (`signoff_symmetry::Evidence`), of the PDK of
-//! `--descriptor`, which they are held to: the positional
+//! extraction was extracted from, the comparison's input holds their units
+//! as the report program's does (`signoff_symmetry::Evidence`), the cells
+//! held to the PDK of `--descriptor`, and the comparison reads the passives'
+//! sizes alone: the positional
 //! `<extracted cell>=<cell>` aliases, which stand for a descriptor's
 //! capacitor classes, are no PDK that cells are drawn on.
 //!

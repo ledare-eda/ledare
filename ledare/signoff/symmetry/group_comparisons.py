@@ -213,9 +213,9 @@ def _lines(
 ) -> list[str]:
     """group_lines.rs's lines of `readings`, at the calibration that `asked`
     answers, where it gives one, their passives' sizes those of
-    `extraction`, the extraction's typed result's bytes or its file, and
-    their drawn units those of `cells`, the layout's cells' bytes or their
-    file, where they are given (`--extraction`, `--cells`)."""
+    `extraction`, the extraction's typed result's bytes or its file, and of
+    `cells`, the layout's cells' bytes or their file, where they are given
+    (`--extraction`, `--cells`)."""
     files = runfiles.Create()
     program = files.Rlocation(LINES) if files is not None else None
     assert program is not None, "group_lines.rs is in the runfiles"
@@ -361,9 +361,9 @@ def groups_of(
     """The matched groups of `schematic`'s top module, the layout's circuit
     or its file, compared at the calibration of `readings`, a readings
     file's bytes or the file that a build wrote, with its passives' sizes
-    `extraction`'s, the extraction's typed result's bytes or its file, and
-    its drawn units `cells`', the layout's cells' bytes or their file,
-    where they are given, as the report's action compares them: every
+    `extraction`'s, the extraction's typed result's bytes or its file, and of
+    `cells`, the layout's cells' bytes or their file, where they are given,
+    as the report's action compares them: every
     comparison of each rule, of group_lines.rs's lines, each rule's
     shortfalls the report's (`report_of`)."""
     package = (

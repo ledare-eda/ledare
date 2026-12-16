@@ -1455,6 +1455,7 @@ spec_simulations_test(
         "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
     },
     files = {
+        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extraction": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extraction.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
@@ -1537,6 +1538,7 @@ layout_action_test(
         "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
     },
     inputs = {
+        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extraction": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extraction.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
@@ -1554,7 +1556,10 @@ layout_action_test(
 # report, which reads the readings (proposals/done/layout_in_rust.md, step
 # 16c) and, of the extraction's typed result, its passives' sizes, which the
 # readings' cards don't hold (proposals/done/pdk_packages.md, step 6.2), but no
-# netlist of text.
+# netlist of text. Each of the planner's rounds, the readings and the report
+# reads the layout's cells that the extraction was extracted from (`--cells`;
+# decisions/signoff.md, "The symmetry check reads the cells that its
+# extraction was extracted from, ...").
 layout_action_test(
     name = "mismatched_symmetry_report_test",
     absent = [
@@ -1581,6 +1586,7 @@ layout_action_test(
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
     },
     inputs = {
+        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extraction": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extraction.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb",

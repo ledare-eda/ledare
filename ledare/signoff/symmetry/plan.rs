@@ -21,8 +21,10 @@
 //! The netlist extracted from the layout is the extraction's typed result
 //! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
 //! `extracted`), and of a block the cells that it was extracted from
-//! (`--cells`), whose units the comparison reads and the pool's identity
-//! binds. It plans a stage of the calibration
+//! (`--cells`), whose units the comparison's input holds
+//! (`signoff_symmetry::Evidence`) and the pool's identity binds, the
+//! comparison reading the passives' sizes alone. It plans a stage of the
+//! calibration
 //! of the drops at the typical DC state that the block's spec of data
 //! declares, and of the passive units of its groups of resistors and
 //! capacitors, whose samples deal Ledare's

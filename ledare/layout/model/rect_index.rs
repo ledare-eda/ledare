@@ -63,6 +63,21 @@ impl Query {
             Query::Holds => holds(a, b.x0, b.y0),
         }
     }
+
+    /// Whether the query takes an inverted rectangle as matching, as the
+    /// overlap and touch queries of finger recognition's index always did:
+    /// a point query is exact, as no inverted rectangle holds a point.
+    fn lenient(self) -> bool {
+        match self {
+            Query::Overlap | Query::Touch => true,
+            Query::Holds => false,
+        }
+    }
+}
+
+/// Whether `rect` is inverted, `x0 > x1` or `y0 > y1`.
+fn is_inverted(rect: &Rect) -> bool {
+    rect.x0 > rect.x1 || rect.y0 > rect.y1
 }
 
 /// Whether `rect` holds the point `(x, y)` as a rectangle holds its own lower
@@ -84,8 +99,9 @@ pub fn holds(rect: &Rect, x: i64, y: i64) -> bool {
 /// identical stacked rectangles collapse into one leaf so degenerate copies
 /// don't build empty depth or require re-sorting. Inverted rectangles
 /// (`x0 > x1 || y0 > y1`), which only a caller that doesn't check its
-/// rectangles gives, are kept apart and included in every query; an inverted
-/// query rectangle returns every index in order.
+/// rectangles gives, are kept apart and included in every overlap or touch
+/// query, and an inverted query rectangle of either returns every index in
+/// order; a point query is exact, as no inverted rectangle holds a point.
 ///
 /// Worst case: when `k` distinct shapes genuinely overlap or touch a query
 /// (for instance `n` concentric or coincident shapes overlapping `n`
@@ -221,14 +237,14 @@ impl RectIndex {
         let mut visits = 0;
         match &self.0 {
             Built::Small(len) => {
-                let inverted_query = query.x0 > query.x1 || query.y0 > query.y1;
+                let inverted_query = kind.lenient() && is_inverted(query);
                 for idx in 0..*len {
                     visits += 1;
                     if inverted_query {
                         out.push(idx);
                     } else {
                         let r = rect_at(idx);
-                        if r.x0 > r.x1 || r.y0 > r.y1 || kind.matches(&r, query) {
+                        if (kind.lenient() && is_inverted(&r)) || kind.matches(&r, query) {
                             out.push(idx);
                         }
                     }
@@ -240,7 +256,7 @@ impl RectIndex {
                 nodes,
                 inverted,
             } => {
-                if query.x0 > query.x1 || query.y0 > query.y1 {
+                if kind.lenient() && is_inverted(query) {
                     out.extend(0..*len);
                     return visits;
                 }
@@ -276,7 +292,9 @@ impl RectIndex {
                         }
                     }
                 }
-                out.extend_from_slice(inverted);
+                if kind.lenient() {
+                    out.extend_from_slice(inverted);
+                }
                 if out.windows(2).any(|w| w[0] > w[1]) {
                     out.sort_unstable();
                 }

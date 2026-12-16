@@ -147,7 +147,8 @@ def report_of(
     extracted from (`--cells`), as the action gives them; without what the
     block lists, which its test reads. Without `extraction`, as of readings
     of a netlist of text, parallel passives that the drops need the sizes of
-    are refused; without `cells`, the comparison reads no drawn unit."""
+    are refused. The program reads and checks `cells`, where given, and its
+    comparison reads the passives' sizes alone, with or without them."""
     found = _run(pdk, circuit, readings, None, extraction, cells)
     assert isinstance(found, symmetry_report_pb2.SymmetryReport)
     return found

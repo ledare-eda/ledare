@@ -3376,20 +3376,23 @@ either).
 device, and joins a resistor's device to its card by its size as ext2spice
 prints it, of its class's terms, which the PDK's descriptor states.** Devices of
 one cell, size and nets are cards that differ in nothing but their names, so a
-post-layout reader, the block under test's annotation or the symmetry check,
-gives a card its device by the strip or the plate of the drawn cell that holds
-its point (proposals/done/names_and_terminals.md, "Whose card a passive's is";
-model/placed_passives.rs's `Drawn::holding`). Magic writes the lower left corner
-of every device that it extracts in its `.ext` file, a resistor's body's and a
-capacitor's top plate's as a transistor's channel's, with the size that it
-measured, in its own units and names, `l` and `w`; its resistance extraction
-writes the line again in its `.res.ext` file, with the nodes of the device's
-terminals and no size, for the devices that it gave a terminal another node, not
-for all (Magic 8.3.703, `resis/ResPrint.c`, `ResPrintExtDev`). A MIM capacitor's
-records are joined to its card already (readers.rs's `plate_points`, "A cell
-records each MIM capacitor and resistor that it turns a quarter; ..."). A
-resistor's are joined by a join of their own (readers.rs's `resistor_points`),
-as its card states its size in other terms:
+post-layout reader gives a card its device by the strip or the plate of the
+drawn cell that holds its point (proposals/done/names_and_terminals.md, "Whose
+card a passive's is"): the block under test's annotation, by
+model/placed_passives.rs's `Drawn::holding`. The symmetry check reads and binds
+the cells and the points, looks no point up and leaves a group of parallel
+members unchecked ("The symmetry check reads the cells that its extraction was
+extracted from, ..."). Magic writes the lower left corner of every device that
+it extracts in its `.ext` file, a resistor's body's and a capacitor's top
+plate's as a transistor's channel's, with the size that it measured, in its own
+units and names, `l` and `w`; its resistance extraction writes the line again in
+its `.res.ext` file, with the nodes of the device's terminals and no size, for
+the devices that it gave a terminal another node, not for all (Magic 8.3.703,
+`resis/ResPrint.c`, `ResPrintExtDev`). A MIM capacitor's records are joined to
+its card already (readers.rs's `plate_points`, "A cell records each MIM
+capacitor and resistor that it turns a quarter; ..."). A resistor's are joined
+by a join of their own (readers.rs's `resistor_points`), as its card states its
+size in other terms:
 
 - the two files' records by cell and corner;
 - the record's size as ext2spice prints it in the card's terms, as a diode's
