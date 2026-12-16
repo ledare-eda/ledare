@@ -3,7 +3,7 @@
 
 //! Tests of `placed_passives::Walk`: its placements and serials, a cell
 //! drawn elsewhere counted and left out, each placement where it stands and
-//! a path's last, and no composition until asked; and of `Drawn`: a cell's
+//! a path's last, one drawn elsewhere, and no composition until a lookup; and of `Drawn`: a cell's
 //! own strips and plates, a placed block's through a turned and a mirrored
 //! placement, at two levels, a block placed twice, a cell drawn elsewhere,
 //! and the overflow, of a unit or of a placement that records nothing; and
@@ -237,7 +237,7 @@ fn a_placement_past_64_bits_refuses_the_drawn_units_though_it_records_none() {
 }
 
 #[test]
-fn the_walk_composes_no_placement_until_asked() {
+fn the_walk_composes_no_placement_until_a_lookup() {
     let tree = overflowing_unrecorded();
     let walk = Walk::of(&tree);
     let placements: Vec<(&str, u64, bool)> = (walk.placements().iter())
@@ -318,6 +318,51 @@ fn each_placement_stands_where_it_is_and_a_path_where_its_last_is() {
             placed("X1/X5/R9", 700, 0, 710, 20),
         ])
     );
+}
+
+#[test]
+fn a_path_whose_last_cell_is_drawn_elsewhere_stands_where_that_cell_does() {
+    // X1's own X5 is drawn; the top's "X1/X5", of the same path and walked
+    // after it, is drawn elsewhere: no placement of the walk's, it is still
+    // the path's last.
+    let external = CellMessage {
+        name: "ext".to_string(),
+        body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+            cell: "ext".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tree = tree_of(
+        "top",
+        vec![
+            drawn(
+                "top",
+                Vec::new(),
+                vec![
+                    placement("X1", "child", 0, 0, 0, false),
+                    placement("X1/X5", "ext", 900, 0, 0, false),
+                ],
+            ),
+            drawn(
+                "child",
+                Vec::new(),
+                vec![placement("X5", "leaf", 5, 0, 0, false)],
+            ),
+            drawn("leaf", vec![unit("R9", 0, 0, 10, 20)], Vec::new()),
+            external,
+        ],
+    );
+    let walk = Walk::of(&tree);
+    let serials: Vec<(&str, u64)> = (walk.placements().iter())
+        .map(|p| (&*p.path, p.serial))
+        .collect();
+    assert_eq!(serials, vec![("", 0), ("X1", 1), ("X1/X5", 2)]);
+    let inner = &walk.placements()[2];
+    let at = |x: i64| Transform { x, ..IDENTITY };
+    assert_eq!(walk.transform(inner), Ok(at(5)));
+    assert_eq!(walk.at_path(inner), Ok(at(900)));
+    assert_eq!(passives(&tree), Ok(vec![placed("X1/X5/R9", 5, 0, 15, 20)]));
 }
 
 /// The unit of `drawn` that holds each of `points`, by a scan of every unit,

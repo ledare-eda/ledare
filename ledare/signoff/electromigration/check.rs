@@ -33,6 +33,7 @@ use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use geometry::Rect;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
+use placed_passives::Walk;
 use python_format::format_g;
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::StoredTerminal;
@@ -408,31 +409,20 @@ impl Flat {
                 (instance.to_string(), net)
             });
         }
-        let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
-        for placed in tree.placed(0, "") {
-            let (path, _, transform) = placed.map_err(overflow)?;
-            placements.insert(path.to_string(), transform);
-        }
-        let identity = geometry::Transform {
-            x: 0,
-            y: 0,
-            rotation: 0,
-            mirror: false,
-        };
+        // Every placement composed here, as the walk composes them at the
+        // first lookup (`placed_passives::Walk`), each turned plate moved to
+        // where its path's last placement stands; the cells drawn elsewhere,
+        // which the walk leaves out, are refused above.
+        let walk = Walk::of(tree);
         let mut quarter_cells: HashSet<String> = HashSet::new();
         let mut turned_plates: HashSet<(String, Rect)> = HashSet::new();
-        for (path, at) in tree.walk(0, "") {
-            let placement = placements.get(&*path).copied().unwrap_or(identity);
-            if placement.rotation % 180 != 0 {
-                quarter_cells.insert(path.to_string());
+        for placement in walk.placements() {
+            let transform = walk.at_path(placement).map_err(overflow)?;
+            if transform.rotation % 180 != 0 {
+                quarter_cells.insert(placement.path.to_string());
             }
-            for turned in &tree.geometry(at).turned {
-                for plate in &turned.plates {
-                    let rect = placement
-                        .checked_rect(&cell_tree::rect(Some(plate)))
-                        .ok_or_else(|| overflow(Overflow))?;
-                    turned_plates.insert((path.to_string(), rect));
-                }
+            for (rect, _) in walk.turned(placement, &transform).map_err(overflow)? {
+                turned_plates.insert((placement.path.to_string(), rect));
             }
         }
         let pins = (tree.geometry(0).pins.iter())
