@@ -238,6 +238,22 @@ fn main() {
             )],
             "absent.stk.star: ".to_string(),
         ),
+        (
+            vec![],
+            vec![
+                "--allow-unpinned-ports".to_string(),
+                format!("--part={}", empty.display()),
+            ],
+            "--allow-unpinned-ports with --plan or --part".to_string(),
+        ),
+        (
+            OUTPUTS.iter().map(|(flag, _)| *flag).collect(),
+            vec![
+                "--allow-unpinned-ports".to_string(),
+                format!("--plan={}", directory.join("plan.binpb").display()),
+            ],
+            "--allow-unpinned-ports with --plan or --part".to_string(),
+        ),
     ] {
         let unread = run(
             &runfiles,

@@ -640,6 +640,28 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     );
     let dup_written = Expanded::decode_from_slice(&std::fs::read(&dup_out).unwrap()).unwrap();
     assert_eq!(dup_written, written);
+
+    // `--allow-unpinned-ports` is refused with `--part`: a subcell's cut ports
+    // are always checked.
+    let bad_flag = Command::new(file("--stick_expand"))
+        .arg(format!("--diagram={}", path("source.stk")))
+        .arg(format!("--descriptors={}", file("--descriptors")))
+        .arg(format!("--message={PARAMETERS}"))
+        .arg("--pdks=gf180mcuD")
+        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+        .arg(&valid_variant)
+        .arg(format!("--rows={}", path("subcell_rows.binpb")))
+        .arg(format!("--output={}", path("bad_flag.binpb")))
+        .arg(format!("--part={}", path("part.binpb")))
+        .arg("--allow-unpinned-ports")
+        .output()
+        .expect("stick_expand runs");
+    let bad_err = String::from_utf8_lossy(&bad_flag.stderr);
+    assert_eq!(bad_flag.status.code(), Some(2), "{bad_err}");
+    assert!(
+        bad_err.contains("--allow-unpinned-ports and --part"),
+        "{bad_err}"
+    );
 }
 
 /// The placed rows of their bytes.
