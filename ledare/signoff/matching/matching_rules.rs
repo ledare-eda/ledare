@@ -150,13 +150,14 @@ pub fn natural(name: &str) -> Vec<Part> {
 }
 
 /// A group's name, as a reference names a group: its members joined by
-/// "+", in the order of their names' letters and ASCII numbers, after its
-/// instance's path and "/" for a group of a placed block, "M1+M2",
-/// "X1/X3/M1+M2" (`group_name`).
+/// "+", in the order of their names' letters and ASCII numbers, and of
+/// names that number alike (`M007`, `M7`) in the order of their bytes, so
+/// that every order of the same members has one name, after its instance's
+/// path and "/" for a group of a placed block, "M1+M2", "X1/X3/M1+M2"
+/// (`group_name`).
 pub fn group_name(path: &str, members: &[&str]) -> String {
     let mut keyed: Vec<(Vec<Part>, &str)> = members.iter().map(|&m| (natural(m), m)).collect();
-    // Stable, as `sorted` is.
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    keyed.sort();
     let joined = circuit_references::group(keyed.iter().map(|&(_, m)| m));
     if path.is_empty() {
         joined

@@ -38,7 +38,7 @@ use std::collections::HashMap;
 
 use layout_reading::{
     DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name, group_problems,
-    listing_of, members_key, names_a_group, parasitic_problems, rule_problems,
+    listing_of, names_a_group, parasitic_problems, rule_problems,
 };
 use pool_reading::first_upper;
 use python_format::format_general;
@@ -198,68 +198,36 @@ fn group_and_rule(item: &str) -> Option<(String, &str)> {
 }
 
 /// Each entry that accepts an item of the report, its name as the block
-/// lists it and its bound, by the item's name in the report: a
-/// parasitic's, a group's rule's, "M1+M2: same coupling", or a group's
-/// drops', "M1+M2"; and of `symmetry`, each that accepts a group that the
-/// check doesn't compare, by its members (`members_key`), as the block
-/// may list them in any order.
-#[derive(Default)]
+/// lists it and its bound, by the item's name (`report_name`): of
+/// `symmetry`, a parasitic's, a group's rule's, "M1+M2: same coupling", or
+/// a group's alone, that the check doesn't compare, "M1+M2"; of `drops`, a
+/// group's drops', "M1+M2".
 struct Bounds {
+    drops: bool,
     named: HashMap<String, (String, Option<f64>)>,
-    groups: HashMap<Vec<String>, String>,
 }
 
 impl Bounds {
-    fn symmetry(listed: &Listed) -> Bounds {
-        let mut found = Bounds::default();
-        for (item, entry) in &listed.entries(SYMMETRY).items {
-            if names_a_group(item) {
-                found.groups.insert(members_key(item), item.clone());
-                continue;
-            }
-            let name = match group_and_rule(item) {
-                Some((group, rule)) => format!("{group}: {rule}"),
-                None => item.clone(),
-            };
-            found.named.insert(name, (item.clone(), entry.at_most));
-        }
-        found
+    /// The entries of the `drops` listing, or of the `symmetry` one.
+    fn of(listed: &Listed, drops: bool) -> Bounds {
+        let check = if drops { DROPS_CHECK } else { SYMMETRY };
+        let named = (listed.entries(check).items.iter())
+            .map(|(item, entry)| (report_name(item, drops), (item.clone(), entry.at_most)))
+            .collect();
+        Bounds { drops, named }
     }
 
-    fn drops(listed: &Listed) -> Bounds {
-        let mut found = Bounds::default();
-        for (item, entry) in &listed.entries(DROPS_CHECK).items {
-            let group = group_name(item);
-            found.named.insert(group, (item.clone(), entry.at_most));
-        }
-        found
-    }
-
-    /// What accepts the item of `name` that the test marks: the entry, by
-    /// its name as the block lists it where that isn't `name`
-    /// (`Item.accepted_as`), and its bound.
+    /// What accepts the item that the test marks: the entry, by its name as
+    /// the block lists it where that isn't the item's (`Item.accepted_as`),
+    /// and its bound.
     fn accept(&self, item: &mut Item, why: &str) {
         item.accepted = why.to_string();
         item.accepted_by = KNOWN_VIOLATION.to_string();
-        if let Some((listed, at_most)) = self.named.get(&item.item) {
+        if let Some((listed, at_most)) = self.named.get(&report_name(&item.item, self.drops)) {
             item.at_most = *at_most;
             if *listed != item.item {
                 item.accepted_as = listed.clone();
             }
-        }
-    }
-
-    /// What accepts a group's own item that the test marks, of a group that
-    /// the check doesn't compare: the entry that names the group alone, by
-    /// its name as the block lists it where that isn't the report's
-    /// (`Item.accepted_as`), with no bound, which no symmetry entry has.
-    fn accept_group(&self, item: &mut Item, why: &str) {
-        item.accepted = why.to_string();
-        item.accepted_by = KNOWN_VIOLATION.to_string();
-        if let Some(listed) = self.groups.get(&members_key(&item.item))
-            && *listed != item.item
-        {
-            item.accepted_as = listed.clone();
         }
     }
 }
@@ -443,7 +411,8 @@ fn rule_name(group: &GroupParasitics, rule: &ParasiticRule, drops: bool) -> Stri
 /// shortfalls that isn't the worst. Every item of a rule that an entry of
 /// the block's names, as the symmetry test reads its entries, says why it
 /// accepts it, with its bound, whichever of its group's rules of that name
-/// the test marked.
+/// the test marked; and of the symmetry line, a group's own item, of a group
+/// not compared that the test marked, says why the block accepts it alone.
 fn group_items(
     report: &SymmetryReport,
     drops: bool,
@@ -451,7 +420,7 @@ fn group_items(
     bounds: &Bounds,
 ) -> (Vec<Item>, Vec<Group>) {
     let mut accepted: HashMap<String, String> = HashMap::new();
-    let mut whole: HashMap<usize, String> = HashMap::new();
+    let mut alone: HashMap<usize, String> = HashMap::new();
     for mark in marks {
         match mark {
             Mark::Rule { group, rule, why } => {
@@ -462,7 +431,7 @@ fn group_items(
                 }
             }
             Mark::Group { at, why } if !drops => {
-                whole.insert(*at, why.clone());
+                alone.insert(*at, why.clone());
             }
             _ => {}
         }
@@ -495,8 +464,8 @@ fn group_items(
             places: group_places(group),
             ..Item::default()
         };
-        if let Some(why) = whole.get(&at) {
-            bounds.accept_group(&mut group_item, why);
+        if let Some(why) = alone.get(&at) {
+            bounds.accept(&mut group_item, why);
         }
         items.push(group_item);
         for rule in of_kind {
@@ -614,14 +583,15 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     let drops_problems = drops_problems(report, &known.drops, no_drops, &mut marks);
 
     let mut symmetry = symmetry_line(report, listed, &problems)?;
-    let mirrors = mirror_items(report, &marks, &Bounds::symmetry(listed));
-    let (rules, groups) = group_items(report, false, &marks, &Bounds::symmetry(listed));
+    let bounds = Bounds::of(listed, false);
+    let mirrors = mirror_items(report, &marks, &bounds);
+    let (rules, groups) = group_items(report, false, &marks, &bounds);
     symmetry.items = mirrors.into_iter().chain(rules).collect();
     symmetry.checked_by.get_or_insert_default().groups = groups;
     (symmetry.resting, symmetry.rests_on) = units_rest(report, false);
 
     let mut drops = drops_line(report, listed, &drops_problems, no_drops)?;
-    let (items, groups) = group_items(report, true, &marks, &Bounds::drops(listed));
+    let (items, groups) = group_items(report, true, &marks, &Bounds::of(listed, true));
     drops.items = items;
     let by = drops.checked_by.get_or_insert_default();
     by.groups = groups;
@@ -752,15 +722,12 @@ pub fn coupling_placement_line(report: &SymmetryReport) -> Result<Line, String> 
 /// it; Not OK where its test fails, `problems`; where it compared nothing,
 /// OK, or Unsupported where a group that Ledare can't compare asks for a
 /// rule, which the block then lists alone; else Not OK where the block
-/// lists a shortfall that it accepts, a parasitic or a group's rule,
-/// Unsupported where it lists only groups that the check doesn't compare,
-/// and OK where it lists nothing; each with what the block accepts, the
-/// nets that the pairs give no image and the groups not compared. A line
-/// that the block's listing of uncompared groups passes is Unsupported, not
-/// OK, as its coverage is short of what the groups ask, and not Not OK, as
-/// nothing measured falls short (decisions/signoff.md, "A matched group
-/// that the symmetry test doesn't compare fails it unless the block lists
-/// the group, ...").
+/// accepts a measured shortfall, a parasitic or a group's rule, else
+/// Unsupported where it accepts a group that the check doesn't compare,
+/// else OK, as nothing falls short and no group is left out; each with what
+/// the block accepts, the nets that the pairs give no image and the groups
+/// not compared (decisions/signoff.md, "A matched group that the symmetry
+/// test doesn't compare fails it unless the block lists the group, ...").
 fn symmetry_line(
     report: &SymmetryReport,
     listed: &Listed,
@@ -1011,16 +978,14 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 ///   comparison with its two members as its one place; no item with a
 ///   condition, a time or an estimate, which no symmetry figure has;
 /// - an acceptance's reason or bound not copied to the items that it
-///   names, by their names in the report; or, in a line that lists what the
-///   block accepts, an item accepted, or bound, that no acceptance names
-///   with that reason and bound, or a mismatch that no comparison holds or
-///   a rule not measured that no acceptance names, as the test fails each;
-///   a measured item that says why it wasn't; of a symmetry line that
-///   passes, even one that compared nothing, a group not compared that no
-///   acceptance names alone, by its members in any order (`names_whole`),
-///   or a group's own item accepted otherwise, or of a group compared, or
-///   bound, or of the Drops line, whose rule of the group's name is no
-///   group's own item;
+///   names, by their names (`report_name`); or, in a line that lists what
+///   the block accepts, an item accepted, or bound, that no acceptance
+///   names with that reason and bound, or a mismatch that no comparison
+///   holds, a rule not measured, or, of a Symmetry line, also one that
+///   compared nothing, a group that the check doesn't compare, that no
+///   acceptance names, as the test fails each; a measured item that says
+///   why it wasn't; a group's own item accepted but on the Symmetry line,
+///   of a group not compared, with no bound;
 /// - items out of the report's order: the mirror images' first, the
 ///   mismatches that no comparison holds after the comparisons, then the
 ///   groups', each with its own item first, in `checked_by.groups`' order;
@@ -1335,14 +1300,13 @@ fn mirror_place_problems(item: &Item) -> Option<String> {
         .then(|| format!("its mirror image's item `{at}` is placed by what its words don't name"))
 }
 
-/// The name in the report of an item that the block lists: of `symmetry`,
-/// a group's rule with its members in order, or a parasitic's as it is; of
-/// `drops`, the group with its members in order. A group alone, of
-/// `symmetry`, names a group's own item by its members instead
-/// (`names_whole`), as its members' order can't always be restored from
-/// its name.
+/// The name of an item that the block lists, or of the report's, the
+/// same of every order of a group's members (`group_name`): of `symmetry`,
+/// a group's rule, a group alone, or a parasitic's as it is; of `drops`,
+/// the group. A Symmetry group's own item and a Drops rule of the same
+/// group have one name, which their lines and their roles tell apart.
 pub(crate) fn report_name(item: &str, drops: bool) -> String {
-    if drops {
+    if drops || names_a_group(item) {
         return group_name(item);
     }
     match group_and_rule(item) {
@@ -1351,29 +1315,12 @@ pub(crate) fn report_name(item: &str, drops: bool) -> String {
     }
 }
 
-/// Whether `accepted`, an item that the block lists, names `item`, a group's
-/// own item of the symmetry line: the group alone, of the block's own
-/// module, by its members in any order. The Drops line's rule of the same
-/// name is no group's own item.
-pub(crate) fn names_whole(accepted: &str, item: &Item, drops: bool) -> bool {
-    !drops
-        && item.role == GROUP
-        && names_a_group(accepted)
-        && circuit_references::Reference::split(accepted)
-            .path
-            .is_empty()
-        && members_key(accepted) == members_key(&item.item)
-}
-
 fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
     let failing = line
         .sentences
         .iter()
         .any(|s| matches!(s.of, Some(Says::Failure(_))));
     let mut named: Vec<(String, String, Option<f64>)> = Vec::new();
-    // The groups not compared that an acceptance names alone, by their
-    // items' index: its item, its reason and its bound.
-    let mut wholes: Vec<(usize, &str, &str, Option<f64>)> = Vec::new();
     for sentence in &line.sentences {
         let Some(Says::Acceptance(acceptance)) = &sentence.of else {
             continue;
@@ -1386,35 +1333,12 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             continue;
         }
         for accepted in &acceptance.items {
-            if !drops && names_a_group(&accepted.item) {
-                let before = wholes.len();
-                wholes.extend(
-                    (line.items.iter().enumerate())
-                        .filter(|(_, i)| {
-                            !i.unchecked.is_empty() && names_whole(&accepted.item, i, drops)
-                        })
-                        .map(|(at, _)| {
-                            (
-                                at,
-                                accepted.item.as_str(),
-                                acceptance.why.as_str(),
-                                accepted.at_most,
-                            )
-                        }),
-                );
-                if wholes.len() == before {
-                    found.push(format!(
-                        "its acceptance of `{}` names no group that it doesn't compare",
-                        accepted.item
-                    ));
-                }
-                continue;
-            }
             let name = report_name(&accepted.item, drops);
+            // Of the drops, a group's own item is no rule's, of its name.
             let items: Vec<&Item> = line
                 .items
                 .iter()
-                .filter(|i| i.item == name && i.role != GROUP)
+                .filter(|i| report_name(&i.item, drops) == name && !(drops && i.role == GROUP))
                 .collect();
             if items.is_empty() {
                 found.push(format!(
@@ -1441,57 +1365,16 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             named.push((name, acceptance.why.clone(), accepted.at_most));
         }
     }
-    // Of a symmetry line that passes, whether or not it compared anything,
-    // as the test fails a group not compared that the block doesn't list:
-    // each group not compared is accepted by the acceptance that names it
-    // alone, with its reason and no bound, and no other group is accepted.
-    if !drops && !failing {
-        for (at, item) in line.items.iter().enumerate() {
-            if item.role != GROUP {
-                continue;
-            }
-            let as_listed = if item.accepted_as.is_empty() {
-                &item.item
-            } else {
-                &item.accepted_as
-            };
-            match wholes.iter().find(|(k, ..)| *k == at) {
-                Some((_, listed, why, at_most)) => {
-                    if item.accepted_by != KNOWN_VIOLATION
-                        || as_listed != listed
-                        || item.accepted != *why
-                        || at_most.is_some()
-                        || item.at_most.is_some()
-                    {
-                        found.push(format!(
-                            "its group `{}` hasn't the name and reason of the acceptance that names it",
-                            item.item
-                        ));
-                    }
-                }
-                None if !item.unchecked.is_empty() => found.push(format!(
-                    "its group `{}` isn't compared, but no acceptance names it",
-                    item.item
-                )),
-                None if !item.accepted_by.is_empty() || !item.accepted.is_empty() => {
-                    found.push(format!(
-                        "its group `{}` is accepted, but no acceptance names it so",
-                        item.item
-                    ));
-                }
-                None => {}
-            }
-        }
-    }
     // A line that names nothing that the block lists, as one that fails,
-    // or that compared nothing (table.py's words then list nothing), keeps
-    // its items' acceptances unsaid.
-    if failing || line.by.is_empty() {
+    // or a Drops line that compared nothing (table.py's words then list
+    // nothing), keeps its items' acceptances unsaid.
+    if failing || (drops && line.by.is_empty()) {
         return;
     }
-    // The test fails a line where a mismatch that no comparison holds, or
-    // a rule that isn't measured, isn't listed: so a line that lists names
-    // each. Whether a comparison is one of its rule's shortfalls is the
+    // The test fails a line where a mismatch that no comparison holds, a
+    // rule that isn't measured, or, of symmetry, a group that the check
+    // doesn't compare, isn't listed: so a line that lists names each, also
+    // a Symmetry line that compared nothing. Whether a comparison is one of its rule's shortfalls is the
     // report's list, which the items don't keep apart from their figures'
     // `over`, so a comparison's listing is left to the test's words. Of
     // the drops, the test reads a group's first rule of them alone.
@@ -1506,11 +1389,12 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             }
             GROUP => {
                 first = true;
-                false
+                !drops && !item.unchecked.is_empty()
             }
             _ => false,
         };
-        if unlisted && !named.iter().any(|(name, _, _)| *name == item.item) {
+        let name = report_name(&item.item, drops);
+        if unlisted && !named.iter().any(|(listed, _, _)| *listed == name) {
             found.push(format!(
                 "its item `{}` isn't measured, or differs, but no acceptance names it",
                 item.item
@@ -1518,13 +1402,10 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
         }
     }
     for item in &line.items {
-        if item.role == GROUP && !drops {
-            // Held above, by the acceptances of groups alone.
-            continue;
-        }
+        let name = report_name(&item.item, drops);
         if (!item.accepted_by.is_empty() || !item.accepted.is_empty() || item.at_most.is_some())
-            && !named.iter().any(|(name, why, at_most)| {
-                *name == item.item && *why == item.accepted && same_bound(*at_most, item.at_most)
+            && !named.iter().any(|(listed, why, at_most)| {
+                *listed == name && *why == item.accepted && same_bound(*at_most, item.at_most)
             })
         {
             found.push(format!(

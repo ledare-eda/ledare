@@ -821,7 +821,8 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
 /// and no rule reads names out of words); a matched group's rule or drops
 /// as the block lists it, its members in the block's order, which the test
 /// normalizes to the item's, and a group alone that the symmetry check
-/// doesn't compare, its members in any order; a waiver's group, of the crossing of that
+/// doesn't compare, both by one name of their members' every order
+/// (`symmetry::report_name`); a waiver's group, of the crossing of that
 /// group's keep-off; a spec-held expectation as the block lists it. Never
 /// the item's own name.
 fn alias_fits(line: &Line, item: &Item) -> bool {
@@ -857,11 +858,8 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
         Some(family @ (Family::SYMMETRY | Family::DROPS)) => {
             let drops = family == Family::DROPS;
             known
-                && if item.role == crate::symmetry::GROUP {
-                    crate::symmetry::names_whole(alias, item, drops)
-                } else {
-                    crate::symmetry::report_name(alias, drops) == item.item
-                }
+                && crate::symmetry::report_name(alias, drops)
+                    == crate::symmetry::report_name(&item.item, drops)
         }
         Some(Family::SPEC_HELD) => {
             known

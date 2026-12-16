@@ -1662,21 +1662,23 @@ report names it, `capacitance between M1.d and vss`, a group's coupling,
 compare, `M1+M2`; and `drops`, a group whose drops fall short, or whose members
 are off at the typical state, `M1+M2`. The test doesn't compare a group of
 instances, or one with a member in parallel with another device on the same
-nets, which the extracted netlist can't tell apart, and says why; it fails on
-each such group that the block doesn't list alone, with why the block accepts it
-unchecked, and on a group listed alone that it compares, that has no electrical
-intents, or that the block doesn't have. A mirrored capacitance comparison is
-always named by the lexicographically first of the two net pairs, even when that
-side is `0 fF` and has no capacitor card in the extracted netlist; if a
-`known_violation` entry lists the mirror-image name, the symmetry test fails and
-names the canonical comparison to copy in its place. It passes if exactly those
-fall short, each with why (`known_violation` with `check: "symmetry"` or
-`"drops"`). The drops are a check of their own, as they alone read a DC state: a
-block whose spec declares none, and whose groups ask for them, names them in an
-`unchecked` entry once (`check: "drops"`), which the test requires there and
+nets, which the extracted netlist can't tell apart, and its report says why. A
+mirrored capacitance comparison is always named by the lexicographically first
+of the two net pairs, even when that side is `0 fF` and has no capacitor card in
+the extracted netlist; if a `known_violation` entry lists the mirror-image name,
+the symmetry test fails and names the canonical comparison to copy in its place.
+The test passes when what the block lists for it, each item with why
+(`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
+report leaves short: each parasitic and each group's rule that falls short, and
+each group that it doesn't compare, listed alone. It fails on anything short
+that isn't listed, and on a listed item that the report meets, compares, or
+doesn't have. The drops are a check of their own, as they alone read a DC state:
+a block whose spec declares none, and whose groups ask for them, names them in
+an `unchecked` entry once (`check: "drops"`), which the test requires there and
 refuses where the spec declares a DC state or no group asks for the drops, and
-it reports them unchecked. Without symmetric or mirrored pairs, or matched
-groups, it passes trivially.
+it reports them unchecked. Without symmetric or mirrored pairs or matched
+groups, the test compares nothing, and passes where the block lists nothing for
+it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -2305,12 +2307,13 @@ reads the geometric rules under `matching`, and the symmetry test the coupling,
 the block's own groups; every entry needs a reason. The exceptions file's
 validation refuses a rule that names no intent, and names the word for a
 report's former name for one (`dummies` for `end_dummies`). Each test then
-passes if the items that it reads that fall short are exactly those listed, and
-names any other one that does, and any listed one that doesn't, by its item as
-the exceptions file takes it, so copy it from the failure. They aren't tagged
-manual: the group's other rules, and the other groups, stay checked, so that a
-change that draws the pair otherwise is still caught. A reason says why this
-group falls short of this rule, as the StrongARM's and the double tail's
+passes when the items that the block lists for it are exactly those that it
+finds short and, of the symmetry test, the groups that it doesn't compare. It
+names any other such item, and any listed one that it doesn't find so, by its
+item as the exceptions file takes it, so copy it from the failure. They aren't
+tagged manual: the group's other rules, and the other groups, stay checked, so
+that a change that draws the pair otherwise is still caught. A reason says why
+this group falls short of this rule, as the StrongARM's and the double tail's
 exceptions files do: a missing dummy at a row's end, which the block can put
 there with `row(..., dummies=1)` (see "Dummies" in
 [layout.md](layout.md#dummies)), or one at the axis, where the two sides' nets

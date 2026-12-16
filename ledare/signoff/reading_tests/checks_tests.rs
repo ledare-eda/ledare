@@ -603,9 +603,11 @@ fn the_symmetry_test_judges_the_groups_it_doesn_t_compare() {
     let problems: Vec<&str> = problems.lines().collect();
     assert_eq!(problems.len(), 2, "{said}");
     assert!(problems[0].starts_with("  capacitance between M1.d and vss differs"));
-    assert!(problems[1].starts_with(
-        "  known_violations lists M1+M2 for symmetry, but the check compares M1+M2: remove it"
-    ));
+    assert_eq!(
+        problems[1],
+        "  known_violations lists M1+M2 for symmetry, which the check compares: remove it from \
+         the list"
+    );
     // The group twice, by its members in two orders.
     assert_eq!(
         run(&[("X2+X1", "a"), ("X1+X2", "b")]).0,

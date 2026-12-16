@@ -42,7 +42,9 @@ const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, whe
                             other targets keep it, narrow its entry's `target` to them";
 
 /// The name of the group that `name` names, its members joined by "+" in
-/// any order, after the path of its instance and "/" (`group_name`).
+/// any order, after the path of its instance and "/" (`group_name`): one
+/// name of every order of the same members, by which the verdict keys a
+/// group of the report and of the listing alike.
 pub fn group_name(name: &str) -> String {
     matching_rules::normal_name(name)
 }
@@ -63,22 +65,6 @@ pub struct Listing {
     pub rules: Vec<((String, String), String)>,
     pub drops: Vec<(String, String)>,
     pub groups: Vec<(String, String)>,
-}
-
-/// A group's members, each by its exact name, in the order of their
-/// names' letters and numbers and, of names that number alike (`M007`,
-/// `M7`), of their bytes: the same of every order of the same members,
-/// which `group_name` keeps as it finds them on such a tie. `group` is a
-/// report's name of a group, its members joined by "+", or a listing's,
-/// after its placed block's path, which the key leaves out.
-pub fn members_key(group: &str) -> Vec<String> {
-    let leaf = circuit_references::Reference::split(group).leaf;
-    let mut members: Vec<(Vec<matching_rules::Part>, &str)> = leaf
-        .split(circuit_references::MEMBERS)
-        .map(|m| (matching_rules::natural(m), m))
-        .collect();
-    members.sort();
-    members.into_iter().map(|(_, m)| m.to_string()).collect()
 }
 
 /// Whether `item` of the `symmetry` listing names a group alone, its
@@ -111,15 +97,14 @@ pub fn listing_of(
 ) -> Result<Listing, String> {
     let mut found = Listing::default();
     let mut rule_at: HashSet<(String, String)> = HashSet::new();
-    let mut group_at: HashSet<(String, Vec<String>)> = HashSet::new();
+    let mut group_at: HashSet<String> = HashSet::new();
     // The entries are a mapping's, each item once.
     for (item, why) in symmetry {
         match group_and_rule(item) {
             None if names_a_group(item) => {
-                let reference = circuit_references::Reference::split(item);
-                let key = (circuit_references::join(&reference.path), members_key(item));
-                if !group_at.insert(key) {
-                    return Err(format!("{SYMMETRY} lists {} twice", group_name(item)));
+                let group = group_name(item);
+                if !group_at.insert(group.clone()) {
+                    return Err(format!("{SYMMETRY} lists {group} twice"));
                 }
                 found.groups.push((item.clone(), why.clone()));
             }
@@ -261,13 +246,14 @@ pub fn parasitic_problems(
     problems
 }
 
-/// The last group of a name, as a dict of them keeps it.
-fn groups_by_name(report: &Report) -> HashMap<&str, usize> {
+/// The last group of a name, as a dict of them keeps it, by its name
+/// (`group_name`).
+fn groups_by_name(report: &Report) -> HashMap<String, usize> {
     report
         .groups
         .iter()
         .enumerate()
-        .map(|(k, g)| (g.group.as_str(), k))
+        .map(|(k, g)| (group_name(&g.group), k))
         .collect()
 }
 
@@ -297,7 +283,7 @@ pub fn rule_problems(
     let mut problems = Vec::new();
     for ((group, rule), why) in sorted {
         let lists = format!("known_violations lists {group}: {rule} for {SYMMETRY}");
-        let found = groups.get(group.as_str()).copied();
+        let found = groups.get(group).copied();
         let measured =
             found.and_then(|g| report.groups[g].rules.iter().position(|r| r.rule == *rule));
         if rule == DROPS {
@@ -352,7 +338,7 @@ pub fn rule_problems(
     );
     for group in &report.groups {
         for rule in &group.rules {
-            let key = (group.group.clone(), rule.rule.clone());
+            let key = (group_name(&group.group), rule.rule.clone());
             if rule.rule == DROPS || normal_at.contains_key(&key) {
                 continue;
             }
@@ -373,38 +359,34 @@ pub fn rule_problems(
 }
 
 /// What fails the groups of `report` that the check doesn't compare, by
-/// those that `listed` accepts, each the group alone, its members in any
-/// order (`Listing.groups`), each accepted group marked: a group not
-/// compared, for whatever reason, that the block doesn't list, in the
-/// report's order; then each listed group, by its name, that the report
-/// compares, hasn't, or has with no electrical intents, whose listing is
-/// stale. A group's listing accepts no rule's failure, nor a rule's its
-/// omission.
+/// those that `listed` accepts, each the group alone (`Listing.groups`),
+/// each accepted group marked: a group not compared, for whatever reason,
+/// that the block doesn't list, in the report's order; then each listed
+/// group, in the order of its name, that the report compares, has with no
+/// electrical intents, or hasn't, whose listing is stale. A group's listing
+/// accepts no rule's failure, nor a rule's its omission.
 pub fn group_problems(
     report: &Report,
     listed: &[(String, String)],
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let whys: HashMap<Vec<String>, &str> = listed
+    let whys: HashMap<String, &str> = listed
         .iter()
-        .filter(|(item, _)| !placed(item))
-        .map(|(item, why)| (members_key(item), why.as_str()))
+        .map(|(group, why)| (group_name(group), why.as_str()))
         .collect();
     let mut problems = Vec::new();
-    let mut used: HashSet<Vec<String>> = HashSet::new();
-    let mut unlisted: HashSet<Vec<String>> = HashSet::new();
+    let mut used: HashSet<String> = HashSet::new();
     for (at, group) in report.groups.iter().enumerate() {
         if group.not_checked.is_empty() {
             continue;
         }
-        let key = members_key(&group.group);
-        if let Some(why) = whys.get(&key) {
+        let name = group_name(&group.group);
+        if let Some(why) = whys.get(&name) {
             marks.push(Mark::Group {
                 at,
                 why: (*why).to_string(),
             });
-            used.insert(key);
-        } else if unlisted.insert(key) {
+        } else if !used.contains(&name) {
             problems.push(format!(
                 "{} isn't compared, which known_violations doesn't list for {SYMMETRY} on {}: {}; \
                  if the block accepts it unchecked, list the group alone, {}, under {SYMMETRY}, \
@@ -412,36 +394,29 @@ pub fn group_problems(
                 group.group, report.pdk, group.not_checked, group.group
             ));
         }
+        used.insert(name);
     }
-    let mut left: Vec<(&str, Option<&Group>)> = listed
-        .iter()
-        .filter(|(item, _)| placed(item) || !used.contains(&members_key(item)))
-        .map(|(item, _)| {
-            let key = members_key(item);
-            let found = (!placed(item))
-                .then(|| report.groups.iter().find(|g| members_key(&g.group) == key))
-                .flatten();
-            (item.as_str(), found)
-        })
+    let groups = groups_by_name(report);
+    let mut left: Vec<&str> = whys
+        .keys()
+        .map(String::as_str)
+        .filter(|group| !used.contains(*group))
         .collect();
-    left.sort_unstable_by(|a, b| a.0.cmp(b.0));
-    for (item, found) in left {
-        let lists = format!("known_violations lists {item} for {SYMMETRY}");
+    left.sort_unstable();
+    for group in left {
+        let lists = format!("known_violations lists {group} for {SYMMETRY}");
+        let found = groups.get(group).map(|&g| &report.groups[g]);
         let rest = match found {
-            _ if placed(item) => {
+            None if placed(group) => {
                 ", a group of a placed block, whose own block's symmetry test compares it"
                     .to_string()
             }
             None => format!(", but it is no matched group of {}", report.cell),
-            Some(group) if group.rules.is_empty() => format!(
-                ", but {}'s intents ask for no electrical comparison: remove it from the list",
-                group.group
-            ),
-            Some(group) => format!(
-                ", but the check compares {}: remove it from the list, and list each of its \
-                 rules that falls short by its name, \"{}: <rule>\"",
-                group.group, group.group
-            ),
+            Some(it) if it.rules.is_empty() => {
+                ", whose intents ask for no electrical comparison: remove it from the list"
+                    .to_string()
+            }
+            Some(_) => ", which the check compares: remove it from the list".to_string(),
         };
         problems.push(format!("{lists}{rest}"));
     }
@@ -599,7 +574,7 @@ fn listed_drops_problems(
         let Some(r) = drops_of(group) else {
             continue;
         };
-        if listed_at.contains_key(&group.group) {
+        if listed_at.contains_key(&group_name(&group.group)) {
             continue;
         }
         let drops = &group.rules[r];

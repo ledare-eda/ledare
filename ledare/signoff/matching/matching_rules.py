@@ -123,8 +123,10 @@ def meets(
 def group_name(path: str, members: Sequence[str]) -> str:
     """A group's name, as a reference names a group: its members joined by
     "+", in the order of their names' letters and numbers (M9 before M10),
-    after its instance's path and "/" for a group of a placed block."""
-    joined = "+".join(sorted(members, key=natural))
+    and of names that number alike (M007, M7) in the order of their code
+    points, so that every order of the same members has one name, after its
+    instance's path and "/" for a group of a placed block."""
+    joined = "+".join(sorted(members, key=lambda member: (natural(member), member)))
     return f"{path}/{joined}" if path else joined
 
 

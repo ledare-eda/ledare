@@ -179,9 +179,10 @@ fn uncompared() -> Report {
     let mut found = report();
     for (group, why) in [
         ("X1+X2", "groups of instances aren't compared yet"),
+        // Its members in their declared order, which number alike.
         (
-            "M007+M7",
-            "M007 and M7 are in parallel, on the same nets, which the extracted netlist can't \
+            "M7+M007",
+            "M7 and M007 are in parallel, on the same nets, which the extracted netlist can't \
              tell apart",
         ),
         ("M5+M6", ""),
@@ -216,13 +217,14 @@ fn a_listing_by_group_alone() {
         listing_of(&pairs(&[("X2+X1", "a"), ("X1+X2", "b")]), &[]),
         Err("symmetry lists X1+X2 twice".to_string())
     );
-    // Names that number alike are told apart by their bytes, in either order.
+    // Names that number alike are ordered by their bytes, so that either
+    // order is one group.
     assert_eq!(
         listing_of(&pairs(&[("M7+M007", "a"), ("M007+M7", "b")]), &[]),
         Err("symmetry lists M007+M7 twice".to_string())
     );
-    assert_eq!(members_key("M7+M007"), members_key("M007+M7"));
-    assert_eq!(members_key("M7+M007"), ["M007", "M7"]);
+    assert_eq!(group_name("M7+M007"), group_name("M007+M7"));
+    assert_eq!(group_name("M7+M007"), "M007+M7");
     assert!(names_a_group("X1/M1+M2") && names_a_group("M1+M2"));
     assert!(!names_a_group("M1+M2: equal_coupling_per_unit") && !names_a_group("M1"));
 }
@@ -241,14 +243,14 @@ fn the_groups_not_compared_their_marks_and_stale_entries() {
             "X1+X2 isn't compared, which known_violations doesn't list for symmetry on sky130A: \
              groups of instances aren't compared yet; if the block accepts it unchecked, list the \
              group alone, X1+X2, under symmetry, with why",
-            "M007+M7 isn't compared, which known_violations doesn't list for symmetry on \
-             sky130A: M007 and M7 are in parallel, on the same nets, which the extracted netlist \
-             can't tell apart; if the block accepts it unchecked, list the group alone, M007+M7, \
+            "M7+M007 isn't compared, which known_violations doesn't list for symmetry on \
+             sky130A: M7 and M007 are in parallel, on the same nets, which the extracted netlist \
+             can't tell apart; if the block accepts it unchecked, list the group alone, M7+M007, \
              under symmetry, with why",
         ]
     );
     assert!(marks.is_empty());
-    let listed = pairs(&[("M7+M007", "fingers"), ("X2+X1", "own blocks")]);
+    let listed = pairs(&[("M007+M7", "fingers"), ("X2+X1", "own blocks")]);
     assert_eq!(
         group_problems(&uncompared(), &listed, &mut marks),
         Vec::<String>::new()
@@ -290,10 +292,9 @@ fn the_groups_not_compared_their_marks_and_stale_entries() {
     assert_eq!(
         found,
         [
-            "known_violations lists M2+M1 for symmetry, but the check compares M1+M2: remove it \
-             from the list, and list each of its rules that falls short by its name, \
-             \"M1+M2: <rule>\"",
-            "known_violations lists M6+M5 for symmetry, but it is no matched group of pair",
+            "known_violations lists M1+M2 for symmetry, which the check compares: remove it \
+             from the list",
+            "known_violations lists M5+M6 for symmetry, but it is no matched group of pair",
             "known_violations lists M8+M9 for symmetry, but it is no matched group of pair",
             "known_violations lists X3/M1+M2 for symmetry, a group of a placed block, whose own \
              block's symmetry test compares it",
@@ -303,8 +304,8 @@ fn the_groups_not_compared_their_marks_and_stale_entries() {
     assert_eq!(
         found.last().map(String::as_str),
         Some(
-            "known_violations lists M6+M5 for symmetry, but M5+M6's intents ask for no \
-             electrical comparison: remove it from the list"
+            "known_violations lists M5+M6 for symmetry, whose intents ask for no electrical \
+             comparison: remove it from the list"
         )
     );
 }

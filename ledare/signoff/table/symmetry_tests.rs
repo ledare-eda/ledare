@@ -749,7 +749,7 @@ fn a_group_s_acceptance_is_held_both_ways() {
             l.items[6].accepted_by = String::new();
             l.items[6].accepted_as = String::new();
         }),
-        "hasn't the name and reason of the acceptance that names it",
+        "hasn't the reason and bound of the acceptance that names it",
     );
     refuses(
         mutated(false, |l| {
@@ -758,15 +758,15 @@ fn a_group_s_acceptance_is_held_both_ways() {
                     if a.items.iter().any(|i| i.item == "X2+X1"))
             });
         }),
-        "isn't compared, but no acceptance names it",
+        "isn't measured, or differs, but no acceptance names it",
     );
     refuses(
         mutated(false, |l| l.items[6].accepted = "another".into()),
-        "hasn't the name and reason of the acceptance that names it",
+        "hasn't the reason and bound of the acceptance that names it",
     );
     refuses(
         mutated(false, |l| l.items[6].accepted_as = "X1+X3".into()),
-        "hasn't the name and reason of the acceptance that names it",
+        "hasn't the reason and bound of the acceptance that names it",
     );
     refuses(
         mutated(false, |l| l.items[6].at_most = Some(1.0)),
@@ -789,7 +789,7 @@ fn a_group_s_acceptance_is_held_both_ways() {
     // An acceptance of the group, once the check compares it.
     refuses(
         mutated(false, |l| l.items[6].unchecked = String::new()),
-        "names no group that it doesn't compare",
+        "has a rule or an acceptance of its own",
     );
     // An acceptance of a group that the line hasn't.
     refuses(
@@ -804,7 +804,7 @@ fn a_group_s_acceptance_is_held_both_ways() {
                 }
             }
         }),
-        "names no group that it doesn't compare",
+        "names no item",
     );
 }
 
