@@ -4506,7 +4506,10 @@ def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk) -> str:
 
 
 def _stated_drawer(
-    name: str, schematic: Generator[Any]
+    name: str,
+    schematic: Generator[Any],
+    *,
+    diagram_path: Path | None = None,
 ) -> diagram_drawer.DiagramLayout:
     """ledare/layout/stick's fixture `name`.stk as the drawn block's diagram,
     laying out `schematic`, one of stick/drawer_fixtures.py's, typed by its
@@ -4514,7 +4517,7 @@ def _stated_drawer(
     return diagram_drawer.DiagramLayout(
         schematic,
         diagram.Diagram(
-            _fixture(name),
+            _fixture(name) if diagram_path is None else diagram_path,
             Path(_runfile("STATED_DESCRIPTORS")),
             ("gf180mcuD",),
             "//ledare/tests/stick_block_test:drawn",
@@ -4566,7 +4569,14 @@ class SubcellDrawingTest(_Expected):
             + text_format.MessageToString(parameters)
         )
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
-        diagram.declarations(drawer.programs, drawer.diagram, variant, declared, stated)
+        diagram.declarations(
+            drawer.programs,
+            drawer.diagram,
+            variant,
+            declared,
+            stated,
+            allow_unpinned_ports=True,
+        )
         part = part_pb2.Part(name="half", devices=["M1"], ports=list(ports))
         part_path = work / "half.part"
         part_path.write_bytes(part.SerializeToString())
@@ -4653,11 +4663,29 @@ class SubcellDrawingTest(_Expected):
     ) -> None:
         # The lowering takes a subcell's exports against its part's ports,
         # the nets that cross its cut, not the block's: fixtures/cut.stk pins
-        # mid, a net inside the block, which the block's own drawing refuses
-        # to export, and the subcell that owns M1 draws.
+        # mid (and omits the block's port d), which the block's own drawing
+        # refuses at the front end; once d is pinned too, the block's own
+        # drawing still refuses to export mid, while the subcell that owns M1
+        # draws it.
         pdk = pdk_testing.load("gf180mcuD")
-        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+        with self.assertRaisesRegex(LayoutError, r'the port "d" has no pin'):
             _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
+        with_d = self.work / "cut_with_d.stk"
+        with_d.write_text(
+            _fixture("cut")
+            .read_text(encoding="utf-8")
+            .replace(
+                's_col := column("s", to = ["top", "bottom"], pin = True),',
+                's_col := column("s", to = ["top", "bottom"], pin = True),\n'
+                '                d_col := column("d", to = ["top", "bottom"], pin = True),',
+                1,
+            ),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+            _stated_drawer("cut", cut, diagram_path=with_d).draw(
+                layout_test_pb2.Stated(), pdk
+            )
         argv, _ = self.part_line(
             "cut", cut, layout_test_pb2.Stated(), ("g", "mid", "s")
         )

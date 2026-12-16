@@ -182,6 +182,20 @@ pub fn run_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone() {
 pub fn run_the_expand_step_prints_the_cells_pins_that_have_no_image() {
     let placed = PlacedFixture::place("cells_layers", "gf180mcuD", false);
     let work = &placed.work.0;
+    let complete_dir = work.join("complete");
+    std::fs::create_dir_all(&complete_dir).expect("create complete diagram dir");
+    let complete_diagram = complete_dir.join("cells_layers.stk");
+    let base_text = std::fs::read_to_string(&placed.diagram_path).expect("cells_layers.stk");
+    let extra_pins = ["bias", "mid", "tail", "vdd", "vss"]
+        .into_iter()
+        .map(|net| {
+            format!("c_{net} := column(\"{net}\", to = [\"top\", \"bottom\"], pin = True), ")
+        })
+        .collect::<String>();
+    let complete_text = base_text
+        .replace("to = \"top\")", "to = \"top\", pin = True)")
+        .replacen("            ],", &format!("            {extra_pins}],"), 1);
+    std::fs::write(&complete_diagram, &complete_text).expect("write complete cells_layers.stk");
     let expanded_out = work.join("step_expanded.binpb");
     let text_out = work.join("step_expanded.txt");
     let argv: Vec<OsString> = vec![
@@ -203,7 +217,7 @@ pub fn run_the_expand_step_prints_the_cells_pins_that_have_no_image() {
         format!("--parameters={}", work.join("parameters.binpb").display()).into(),
         format!("--circuit-in={}", work.join("circuit.binpb").display()).into(),
         format!("--pdk-descriptor={}", work.join("pdk.binpb").display()).into(),
-        format!("--diagram={}", placed.diagram_path.display()).into(),
+        format!("--diagram={}", complete_diagram.display()).into(),
         format!("--pdk-descriptors={}", runfile("PDK_DESCRIPTORS").display()).into(),
         format!("--images={}", work.join("images.binpb").display()).into(),
         format!("--stick-expand={}", runfile("STICK_EXPAND").display()).into(),

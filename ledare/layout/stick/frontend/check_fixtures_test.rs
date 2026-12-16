@@ -117,7 +117,8 @@ fn main() -> ExitCode {
         Arc::new(DescriptorPool::decode(&bytes("--pdk-descriptors")).expect("a descriptor set"));
     let layers = PdkLayers::decode(&pdk_pool, &bytes("--pdk")).expect("the fixtures' PDK");
     let facts = Facts::decode(&bytes("--circuit"), &bytes("--images"), layers.clone())
-        .expect("the fixtures' block");
+        .expect("the fixtures' block")
+        .without_port_pin_check();
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
     fixtures.sort();
@@ -137,7 +138,9 @@ fn main() -> ExitCode {
         parameters.merge(&bytes).expect("the fixture's parameters");
         let other = block.as_ref().map(|(circuit, images)| {
             let read = |path: &str| std::fs::read(runfile(&runfiles, path)).expect(path);
-            Facts::decode(&read(circuit), &read(images), layers.clone()).expect("a fixture's block")
+            Facts::decode(&read(circuit), &read(images), layers.clone())
+                .expect("a fixture's block")
+                .without_port_pin_check()
         });
         let _ = write!(
             actual,

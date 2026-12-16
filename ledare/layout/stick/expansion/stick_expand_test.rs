@@ -51,9 +51,11 @@ fn bytes(runfiles: &runfiles::Runfiles, flag: &str) -> Vec<u8> {
     std::fs::read(runfile(runfiles, flag)).expect(flag)
 }
 
-/// The fixture's variant, resolved, and its rows, placed.
+/// The diagram `text` (named `name`), resolved, and its rows, placed.
 fn variant_and_rows(
     runfiles: &runfiles::Runfiles,
+    name: &str,
+    text: &str,
     fixture: &str,
 ) -> (stick_frontend::Variant, Vec<u8>, Facts) {
     let pool = Arc::new(DescriptorPool::decode(&bytes(runfiles, "--descriptors")).unwrap());
@@ -63,16 +65,15 @@ fn variant_and_rows(
     let facts = Facts::decode(&circuit, &bytes(runfiles, "--images"), layers).unwrap();
     let pdk = Pdk::new("gf180mcuD");
     let schema = Schema::new(&pool, PARAMETERS, std::slice::from_ref(&pdk)).unwrap();
-    let text = std::fs::read_to_string(runfile(runfiles, &format!("--{fixture}"))).unwrap();
     let mut parameters = DynamicMessage::new_by_name(pool.clone(), PARAMETERS).unwrap();
     parameters
         .merge(&bytes(runfiles, &format!("--{fixture}_parameters")))
         .unwrap();
-    let document = read(&text, &schema).unwrap();
+    let document = read(text, &schema).unwrap();
     let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
     let switches = switches(&document, &parameters, pdk);
     let variant = resolve(&document, &switches, &values, &facts).unwrap();
-    let declarations = stick_expansion::declarations(&variant, fixture, &text).unwrap();
+    let declarations = stick_expansion::declarations(&variant, name, text).unwrap();
     let rows = stick_expansion_testing::placed(
         declarations,
         &Package::decode_from_slice(&circuit).unwrap(),
@@ -83,13 +84,20 @@ fn variant_and_rows(
     (variant, rows.encode_to_vec(), facts)
 }
 
-fn run(runfiles: &runfiles::Runfiles, fixture: &str, rows: &str, output: &str) -> Output {
-    run_with(runfiles, fixture, rows, output, &[])
+fn run(
+    runfiles: &runfiles::Runfiles,
+    diagram: &str,
+    fixture: &str,
+    rows: &str,
+    output: &str,
+) -> Output {
+    run_with(runfiles, diagram, fixture, rows, output, &[])
 }
 
 /// `stick_expand` as [`run`] runs it, with `flags` after its own.
 fn run_with(
     runfiles: &runfiles::Runfiles,
+    diagram: &str,
     fixture: &str,
     rows: &str,
     output: &str,
@@ -97,7 +105,7 @@ fn run_with(
 ) -> Output {
     let file = |flag: &str| runfile(runfiles, flag);
     Command::new(file("--stick_expand"))
-        .arg(format!("--diagram={}", file(&format!("--{fixture}"))))
+        .arg(format!("--diagram={diagram}"))
         .arg(format!("--descriptors={}", file("--descriptors")))
         .arg(format!("--message={PARAMETERS}"))
         .arg("--pdks=gf180mcuD")
@@ -116,23 +124,72 @@ fn run_with(
         .expect("stick_expand runs")
 }
 
+/// A diagram with all 8 ports of fixtures/circuit.txtpb pinned: `extra_rows`
+/// sits inside the frame's `rows` between `pair` and `ground`.
+fn pinned_diagram(extra_rows: &str) -> String {
+    format!(
+        "\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column(\"outn\", to = [\"top\", \"bottom\"], pin = True),
+                outp_col := column(\"outp\", to = [\"top\", \"bottom\"], pin = True),
+                mid_col := column(\"mid\", to = [\"top\", \"bottom\"], pin = True),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"], pin = True),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_in := track(
+                    wire(\"inp\", gate(pair, \"inp\"), to = \"left\", pin = \"left\"),
+                    wire(\"inn\", gate(pair, \"inn\"), to = \"right\", pin = \"right\"),
+                ),
+                pair := row(\"M1 M2\", sd = \"down\"),
+{extra_rows}\
+                ground := rail(\"vss\", pin = True),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
 fn main() {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let tmp = PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
     let path = |name: &str| tmp.join(name).to_string_lossy().into_owned();
 
-    let (variant, rows, facts) = variant_and_rows(&runfiles, "contacts");
+    let contacts_text = pinned_diagram(
+        "\
+                t_outn := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+                t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), outp_col, layer = \"m3\")),
+                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                tail := row(\"M0\", sd = \"up\"),
+",
+    );
+    // Re-add tail to left_end/right_end for contacts_text.
+    let contacts_text = contacts_text.replace("pair, ground", "pair, tail, ground");
+    let contacts_path = path("contacts.stk");
+    std::fs::write(&contacts_path, &contacts_text).unwrap();
+
+    let (variant, rows, facts) =
+        variant_and_rows(&runfiles, "contacts.stk", &contacts_text, "contacts");
     std::fs::write(path("contacts_rows.binpb"), &rows).unwrap();
     let text_path = path("contacts.txt");
     let expands = run_with(
         &runfiles,
+        &contacts_path,
         "contacts",
         &path("contacts_rows.binpb"),
         &path("contacts.binpb"),
         &[&format!("--text={text_path}")],
     );
     let err = String::from_utf8_lossy(&expands.stderr);
-    assert_eq!(expands.status.code(), Some(0), "{err}");
+    let out = String::from_utf8_lossy(&expands.stdout);
+    assert_eq!(expands.status.code(), Some(0), "{out}{err}");
     let written = Expanded::decode_from_slice(&std::fs::read(path("contacts.binpb")).unwrap())
         .expect("an Expanded");
     let rows = placed_rows(&rows);
@@ -140,30 +197,65 @@ fn main() {
     assert_eq!(written, expected);
     assert!(!written.graph.as_option().unwrap().nodes.is_empty());
     // And as text, as the fixtures' golden holds it.
-    let diagram = std::fs::read_to_string(runfile(&runfiles, "--contacts")).unwrap();
     assert_eq!(
         std::fs::read_to_string(&text_path).unwrap(),
-        expanded_text::describe(&expected, "contacts.stk", &diagram)
+        expanded_text::describe(&expected, "contacts.stk", &contacts_text)
     );
 
-    let (_, rows, _) = variant_and_rows(&runfiles, "on_m1");
+    // An unpinned diagram is refused by `stick_expand` before expansion.
+    let unpinned = run(
+        &runfiles,
+        &runfile(&runfiles, "--contacts"),
+        "contacts",
+        &path("contacts_rows.binpb"),
+        &path("unpinned.binpb"),
+    );
+    let out = String::from_utf8_lossy(&unpinned.stdout);
+    assert_eq!(unpinned.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains(
+            "the ports \"inp\", \"inn\", \"outp\", \"outn\", \"mid\", \"bias\", \"vdd\", \"vss\" \
+             have no pin"
+        ),
+        "{out}"
+    );
+    assert!(!tmp.join("unpinned.binpb").exists());
+
+    let on_m1_text = pinned_diagram(
+        "                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), layer = \"m1\")),\n",
+    );
+    let on_m1_path = path("on_m1.stk");
+    std::fs::write(&on_m1_path, &on_m1_text).unwrap();
+    let (_, rows, _) = variant_and_rows(&runfiles, "on_m1.stk", &on_m1_text, "on_m1");
     std::fs::write(path("on_m1_rows.binpb"), &rows).unwrap();
     let refused = run(
         &runfiles,
+        &on_m1_path,
         "on_m1",
         &path("on_m1_rows.binpb"),
         &path("on_m1.binpb"),
     );
     let out = String::from_utf8_lossy(&refused.stdout);
     assert_eq!(refused.status.code(), Some(1), "{out}");
-    assert!(out.starts_with("on_m1.stk:13:46:"), "{out}");
+    assert!(out.starts_with("on_m1.stk:19:46:"), "{out}");
     assert!(out.contains("(in fixture on gf180mcuD)"), "{out}");
     assert!(!tmp.join("on_m1.binpb").exists());
 
-    let (cuts_variant, rows, cuts_facts) = variant_and_rows(&runfiles, "cuts");
+    let cuts_text = pinned_diagram(
+        "                t_tail := track(wire(\"tail\", contacts(pair, \"tail\", cuts = \"one\"))),\n",
+    )
+    .replace(
+        "wire(\"inp\", gate(pair, \"inp\"), to = \"left\", pin = \"left\")",
+        "wire(\"inp\", gate(pair, \"inp\", cuts = \"two_x\"), to = \"left\", pin = \"left\")",
+    );
+    let cuts_path = path("cuts.stk");
+    std::fs::write(&cuts_path, &cuts_text).unwrap();
+    let (cuts_variant, rows, cuts_facts) =
+        variant_and_rows(&runfiles, "cuts.stk", &cuts_text, "cuts");
     std::fs::write(path("cuts_rows.binpb"), &rows).unwrap();
     let expands = run(
         &runfiles,
+        &cuts_path,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("cuts.binpb"),
@@ -181,6 +273,7 @@ fn main() {
 
     let unknown = run_with(
         &runfiles,
+        &cuts_path,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("x.binpb"),
@@ -193,6 +286,7 @@ fn main() {
 
     let wrong = run(
         &runfiles,
+        &contacts_path,
         "contacts",
         &path("absent.binpb"),
         &path("x.binpb"),
@@ -236,16 +330,28 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(loads, sources, pair),
-                right_end(loads, sources, pair),
+                left_end(top, loads, sources, pair),
+                right_end(top, loads, sources, pair),
             ],
             rows = [
+                top := rail(\"vdd\", contacts(loads, \"vdd\"), pin = True),
                 loads := row(\"M3 | M4\", sd = \"down\"),
+                t_out := track(
+                    wire(\"outn\", contacts(loads, \"outn\"), pin = True),
+                    wire(\"outp\", contacts(loads, \"outp\"), pin = True),
+                ),
                 sources := cells(tail_source()),
                 t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
+                t_in := track(
+                    wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\", pin = \"left\"),
+                    wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\", pin = \"right\"),
+                ),
             ],
         ),
+    ],
+    statements = [
+        pass_through(sources),
     ],
 )
 ";
@@ -534,6 +640,28 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     );
     let dup_written = Expanded::decode_from_slice(&std::fs::read(&dup_out).unwrap()).unwrap();
     assert_eq!(dup_written, written);
+
+    // `--allow-unpinned-ports` is refused with `--part`: a subcell's cut ports
+    // are always checked.
+    let bad_flag = Command::new(file("--stick_expand"))
+        .arg(format!("--diagram={}", path("source.stk")))
+        .arg(format!("--descriptors={}", file("--descriptors")))
+        .arg(format!("--message={PARAMETERS}"))
+        .arg("--pdks=gf180mcuD")
+        .arg(format!("--pdk-descriptors={}", file("--pdk-descriptors")))
+        .arg(&valid_variant)
+        .arg(format!("--rows={}", path("subcell_rows.binpb")))
+        .arg(format!("--output={}", path("bad_flag.binpb")))
+        .arg(format!("--part={}", path("part.binpb")))
+        .arg("--allow-unpinned-ports")
+        .output()
+        .expect("stick_expand runs");
+    let bad_err = String::from_utf8_lossy(&bad_flag.stderr);
+    assert_eq!(bad_flag.status.code(), Some(2), "{bad_err}");
+    assert!(
+        bad_err.contains("--allow-unpinned-ports and --part"),
+        "{bad_err}"
+    );
 }
 
 /// The placed rows of their bytes.

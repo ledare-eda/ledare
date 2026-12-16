@@ -56,7 +56,17 @@ const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 /// that calls `load`, and any rows of the block's after it, `loads` and
 /// those labelled `own` in its frame's ends.
 fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
-    let ends = if call.contains("own :=") { "own, " } else { "" };
+    let has_own = call.contains("own :=");
+    let (ends, own_top, own_out, pass) = if has_own {
+        (
+            "top_own, own, ",
+            "                top_own := rail(\"vdd\", contacts(own, \"vdd\"), pin = True, when = not apart),\n",
+            "                t_out_own := track(\n                    wire(\"outn\", contacts(own, \"outn\"), pin = True),\n                    wire(\"outp\", contacts(own, \"outp\"), pin = True),\n                    when = not apart,\n                ),\n",
+            "        pass_through(loads, when = apart),\n        pass_through(sources),\n",
+        )
+    } else {
+        ("", "", "", "        pass_through(loads, sources),\n")
+    };
     format!(
         "{top}def tail_source():
     \"\"\"M0, whose drain, tail, crosses the cut to the pair.\"\"\"
@@ -112,13 +122,19 @@ layout(
                 right_end(loads, {ends}sources, pair),
             ],
             rows = [
-                {call},
-                sources := cells(tail_source()),
+{own_top}                {call},
+{own_out}                sources := cells(tail_source()),
                 t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
+                t_in := track(
+                    wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\", pin = \"left\"),
+                    wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\", pin = \"right\"),
+                ),
             ],
         ),
     ],
+    statements = [
+{pass}    ],
 )
 "
     )
@@ -170,6 +186,9 @@ layout(
             ],
         ),
     ],
+    statements = [
+        pass_through(net_row),
+    ],
 )
 ";
 
@@ -184,20 +203,31 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(pair),
-                right_end(pair),
+                left_end(pair, bottom),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                right_end(pair, bottom),
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
+                t_in := track(
+                    wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\", pin = \"left\"),
+                    wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\", pin = \"right\"),
+                ),
+                bottom := rail(\"vss\", pin = True),
             ],
         ),
         frame(
             columns = [
-                left_end(load),
-                right_end(load),
+                left_end(top, load),
+                right_end(top, load),
             ],
             rows = [
+                top := rail(\"vdd\", contacts(load, \"vdd\"), pin = True),
                 load := row(\"M3 | M4\", sd = \"down\"),
+                t_out := track(
+                    wire(\"outn\", contacts(load, \"outn\"), pin = True),
+                    wire(\"outp\", contacts(load, \"outp\"), pin = True),
+                ),
             ],
         ),
     ],
@@ -367,7 +397,36 @@ fn main() {
         work: inputs.work.clone(),
     });
     let base = diagram("", "", LOAD_NOTE, CALL);
-    let contacts = std::fs::read_to_string(file("--contacts")).expect("the contacts fixture");
+    let unpinned_text = std::fs::read_to_string(file("--contacts")).expect("the contacts fixture");
+    let contacts = "# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, tail, ground),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                right_end(top, pair, tail, ground),
+            ],
+            rows = [
+                top := rail(\"vdd\", pin = True),
+                t_in := track(
+                    wire(\"inp\", gate(pair, \"inp\"), to = \"left\", pin = \"left\"),
+                    wire(\"inn\", gate(pair, \"inn\"), to = \"right\", pin = \"right\"),
+                ),
+                pair := row(\"M1 M2\", sd = \"down\"),
+                t_outn := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True)),
+                t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\", pin = True)),
+                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\", pin = True),
+            ],
+        ),
+    ],
+)
+"
+    .to_string();
 
     // Without a directory for its subcells, as today's build: refused at
     // each `def`, and nothing written.
@@ -705,6 +764,24 @@ fn main() {
         noted.printed
     );
     assert!(noted.files == first.files, "a refused run wrote");
+
+    // An unpinned diagram is refused without `--allow-unpinned-ports` before
+    // lowering, and passes with `--allow-unpinned-ports`.
+    let unpinned = inputs.run("unpinned", &unpinned_text, &[]);
+    assert_eq!(unpinned.code, Some(1), "{}", unpinned.printed);
+    assert!(
+        unpinned.printed.contains(
+            "the ports \"inp\", \"inn\", \"outp\", \"outn\", \"bias\", \"vdd\", \"vss\" have no pin"
+        ),
+        "{}",
+        unpinned.printed
+    );
+    let allowed = inputs.run(
+        "unpinned_allowed",
+        &unpinned_text,
+        &["--allow-unpinned-ports".to_string()],
+    );
+    assert_eq!(allowed.code, Some(0), "{}", allowed.printed);
 }
 
 /// The subcell of turned passives, `PASSIVES`: its part owns C1 and R1 and

@@ -19,6 +19,8 @@ layout(
                 outp_pin := column("outp", to = "bottom", pin = "bottom"),
                 inn_pin := column("inn", to = "top", pin = "top"),
                 right_end(pair, ground),
+                bias1_pin := column("bias1", to = ["top", "bottom"], pin = True),
+                bias2_pin := column("bias2", to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 t_gates := track(

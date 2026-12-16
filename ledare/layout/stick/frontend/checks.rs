@@ -2640,6 +2640,50 @@ pub(crate) fn check(variant: &Variant, facts: &Facts) -> Vec<Diagnostic> {
     checker.diagnostics
 }
 
+/// Checks that the block's own layout pins or passes through every port of
+/// `facts.ports`, so a missing pin fails in the front end before lowering
+/// rather than in `Layout.finish` after it. Skipped for a subcell
+/// (`facts.cut`, whose cut ports are checked by `parts::check_tree` and
+/// `resolve_derived`) and for partial-layout unit fixtures
+/// (`!facts.check_ports_pinned`).
+pub(crate) fn ports_pinned(variant: &Variant, facts: &Facts, range: Span) -> Vec<Diagnostic> {
+    if facts.cut || !facts.check_ports_pinned {
+        return Vec::new();
+    }
+    let exported: BTreeSet<String> = variant.exports().into_iter().collect();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut missing: Vec<&str> = Vec::new();
+    // List missing ports in the schematic's declared port order first,
+    // then any synthetic port present only in `facts.ports`.
+    for port in &facts.module.ports {
+        let name = port.name.as_str();
+        if facts.ports.contains_key(name) && seen.insert(name) && !exported.contains(name) {
+            missing.push(name);
+        }
+    }
+    for name in facts.ports.keys().map(String::as_str) {
+        if seen.insert(name) && !exported.contains(name) {
+            missing.push(name);
+        }
+    }
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let quoted: Vec<String> = missing.iter().map(|name| format!("{name:?}")).collect();
+    let message = match quoted.as_slice() {
+        [one] => format!(
+            "the port {one} has no pin: pin a wire, rail, column or strap on it (`pin = ...`), or \
+             pass it through from a row of cells (`pass_through`)"
+        ),
+        many => format!(
+            "the ports {} have no pin: pin a wire, rail, column or strap on each (`pin = ...`), \
+             or pass it through from a row of cells (`pass_through`)",
+            many.join(", ")
+        ),
+    };
+    vec![Diagnostic::new(range, message)]
+}
+
 struct Checker<'a> {
     v: &'a Variant,
     facts: &'a Facts,
@@ -3250,10 +3294,9 @@ impl<'a> Checker<'a> {
     /// Checks that each port which the schematic says a parent joins at an
     /// edge, and which the diagram makes a pin of, has a pin that reaches
     /// that edge: `pin = edge`, or `pin = True` on a thing whose `to` runs
-    /// it on to the edge; a
-    /// strap's pin, which reaches none, is refused unless another does. A
-    /// port of which the diagram makes no pin is `Layout.finish`'s, which
-    /// checks the pins whoever draws them.
+    /// it on to the edge; a strap's pin, which reaches none, is refused
+    /// unless another does. A port of which the diagram makes no pin is
+    /// checked by [`ports_pinned`].
     fn port_edges(&mut self) {
         let mut pins: BTreeMap<&str, Vec<(Id, bool)>> = BTreeMap::new();
         for (id, thing) in self.v.things.iter().enumerate() {

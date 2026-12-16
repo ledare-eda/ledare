@@ -386,6 +386,9 @@ class EdgesTest(unittest.TestCase):
 
                 def add_pin(placed: draw_placed_pb2.Placed, drop: int = short) -> None:
                     box = _bbox_of(placed.cell)
+                    kept = [p for p in placed.cell.pins if p.net != "y"]
+                    del placed.cell.pins[:]
+                    placed.cell.pins.extend(kept)
                     self.assertEqual([p for p in placed.cell.pins if p.net == "y"], [])
                     (column,) = [
                         Rect.of(s.rect)

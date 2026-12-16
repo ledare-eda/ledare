@@ -79,6 +79,7 @@ layout(
         ),
     ],
     statements = [
+        pass_through(amps),
         same_metal(["M1", "M2"], coverage = "none"),
     ],
 )

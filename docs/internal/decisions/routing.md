@@ -13642,6 +13642,30 @@ unordered and relying on order completion (creates thousands of spurious
 cross-frame binaries and lets outer columns cross into neighbouring frames, as
 `subcells_axes_rail.stk` previously hid).
 
+**A block's stick front end and procedural host refuse any schematic port that
+the block's own layout leaves unpinned, before lowering runs.** Every block
+layout is authored in `.stk` or `.stk.star`, and every pin that `draw` creates
+comes from `Variant::exports()` (a wire, rail, column or strap with `pin = ...`,
+or `pass_through`) in Stick or `export(...)` in a procedural layout. Checking
+block port completeness in `stick_frontend::checks::ports_pinned` (after
+`parts::check_tree` in `resolve` and in `resolve_derived`'s `Scope::Block`, so a
+subcell's missing cut port is never masked) and in
+`procedural_layout::checks::ports_pinned` (after the run's other checks when
+drawing `layout()`) catches missing pins in milliseconds instead of after a
+multi-minute lowering in `Layout.finish`, which keeps its `ports_pinned` check
+as a belt-and-suspenders invariant. Partial-layout unit fixtures checked against
+a shared kitchen-sink circuit opt out via `Facts::without_port_pin_check` /
+`Inputs::without_port_pin_check`, and partial-layout or rows-only test harnesses
+pass `--allow-unpinned-ports` to `stick_declarations`, `stick_expand`, or
+`script_layout` (refused with `--part` or `--plan` and never passed by
+`layout.bzl`). *Rejected:* exempting `no_connect = True` schematic ports from
+requiring layout pins (`no_connect = True` leaves no mark in `circuit.proto` by
+design and exists for ports tapped only in layout, such as a substrate `vss`, so
+skipping them would hide forgotten substrate pins and break the 1:1 port
+contract across LVS and extraction); leaving unpinned block ports to
+`Layout.finish` (forces a full lowering before reporting an error the front end
+already knows).
+
 ## Procedural layouts
 
 A procedural layout, `<block>.stk.star`, is a Starlark script that declares a

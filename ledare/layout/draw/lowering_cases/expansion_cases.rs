@@ -868,6 +868,7 @@ fn run_stick_declarations(
         variant_flag.to_string(),
         format!("--output={}", decl_out.display()),
         format!("--statements={}", stmt_out.display()),
+        "--allow-unpinned-ports".to_string(),
     ];
     if let Some((depth, subcells_dir, source_dir)) = subcells {
         args.push(format!("--subcell-depth={depth}"));
@@ -906,6 +907,7 @@ pub fn run_stick_expand_raw(
         variant_flag.to_string(),
         format!("--rows={}", rows_path.display()),
         format!("--output={}", expanded_out.display()),
+        "--allow-unpinned-ports".to_string(),
     ];
     if let Some(parts) = subcells_parts {
         args.push(format!("--subcells={}", parts.display()));

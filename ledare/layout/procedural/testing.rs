@@ -65,7 +65,9 @@ pub(crate) fn pdk() -> Pdk {
 
 /// The inputs of `text` with the fixtures' parameters, circuit and PDK.
 pub(crate) fn inputs(text: &str) -> Inputs {
-    Inputs::new(NAME, text.to_string(), parameters(), package(), pdk()).expect("the inputs")
+    Inputs::new(NAME, text.to_string(), parameters(), package(), pdk())
+        .expect("the inputs")
+        .without_port_pin_check()
 }
 
 /// What `text` gives with the fixtures' inputs: its outputs as `describe`
@@ -91,6 +93,7 @@ fn dac_inputs_of(text: &str, package: Package) -> Inputs {
     )
     .expect("the inputs")
     .with_cells(cells)
+    .without_port_pin_check()
 }
 
 /// The DAC's circuit.
@@ -213,7 +216,9 @@ pub(crate) fn units_inputs(text: &str) -> Inputs {
         }))),
         ..Default::default()
     });
-    Inputs::new(NAME, text.to_string(), parameters(), package, pdk()).expect("the inputs")
+    Inputs::new(NAME, text.to_string(), parameters(), package, pdk())
+        .expect("the inputs")
+        .without_port_pin_check()
 }
 
 /// What `text` gives with the inputs of capacitors of units
@@ -259,7 +264,9 @@ pub(crate) fn two_pair_inputs(text: &str) -> Inputs {
         extra.push(dev);
     }
     netlist.devices.extend(extra);
-    Inputs::new(NAME, text.to_string(), parameters(), package, pdk()).expect("the inputs")
+    Inputs::new(NAME, text.to_string(), parameters(), package, pdk())
+        .expect("the inputs")
+        .without_port_pin_check()
 }
 
 /// What `text` gives with `inputs`, as `outcome` gives it.

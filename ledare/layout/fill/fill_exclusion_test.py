@@ -289,6 +289,7 @@ def _place_script(
                 f"--rows={rows_path}",
                 f"--expanded={expanded_path}",
                 f"--text={work / 'text.txt'}",
+                "--allow-unpinned-ports",
             ],
             "script_layout on parts.stk.star",
         )
@@ -385,6 +386,7 @@ def _lowered_capacitor_over() -> tuple[_PlacedCase, list[Rect]]:
             descriptors=descriptors,
             text=_CAPACITOR_OVER_ROWS,
             name="capacitor_case.stk",
+            allow_unpinned_ports=True,
         )
         expanded_path = work / "expanded.binpb"
         expanded_path.write_bytes(expanded.SerializeToString(deterministic=True))

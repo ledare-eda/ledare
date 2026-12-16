@@ -2976,13 +2976,13 @@ class CellsDrawnTest(unittest.TestCase):
     def test_the_meets_of_a_diagram_of_meets_hold_on_the_drawn_cell(self) -> None:
         # testdata/meets.stk's DAC on sky130A, of its cells as they are: its
         # meets hold on the drawn cell, which `finish` then refuses for its
-        # ports, pinned nowhere; and a meet whose pins don't touch is
+        # unjoined vss pieces; and a meet whose pins don't touch is
         # refused at its place before it (moved from meets_test).
         block, libraries = _dac("sky130A")
         meets = _Files.expanded_fixtures["meets"]
         children = _children(libraries)
         with self.assertRaisesRegex(
-            diagram_drawer.DrawingRefused, "has no pin"
+            diagram_drawer.DrawingRefused, "vss is in 3 unconnected pieces"
         ) as finished:
             _expansion_drawn(meets, block, "sky130A", children, label="dac")
         self.assertEqual(finished.exception.stage, DrawFailure.FINISH)

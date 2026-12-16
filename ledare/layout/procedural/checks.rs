@@ -242,3 +242,40 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         .chain(nowhere)
         .collect()
 }
+
+/// Checks that the block's own layout exports every port of its module, so a
+/// missing pin fails in the host before lowering rather than in
+/// `Layout.finish` after it. Skipped for a subcell (`inputs.part()`, whose
+/// cut ports are checked by `plan::check_ran`) and for partial-layout unit
+/// fixtures (`!inputs.check_ports_pinned()`).
+pub(crate) fn ports_pinned(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
+    if inputs.part().is_some() || !inputs.check_ports_pinned() || recorder.placed.is_none() {
+        return Vec::new();
+    }
+    let exported: BTreeSet<&str> = recorder
+        .exports
+        .iter()
+        .map(|(net, _)| net.as_str())
+        .collect();
+    let missing: Vec<&str> = inputs
+        .module()
+        .ports
+        .iter()
+        .map(|port| port.name.as_str())
+        .filter(|name| !exported.contains(name))
+        .collect();
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let quoted: Vec<String> = missing.iter().map(|name| format!("{name:?}")).collect();
+    let message = match quoted.as_slice() {
+        [one] => format!(
+            "the port {one} has no pin: export a segment, terminal or cell's pin of it (`export`)"
+        ),
+        many => format!(
+            "the ports {} have no pin: export a segment, terminal or cell's pin of each (`export`)",
+            many.join(", ")
+        ),
+    };
+    vec![Diagnostic::at(&Place::end(inputs.text()), message)]
+}

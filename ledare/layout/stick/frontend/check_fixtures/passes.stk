@@ -15,7 +15,7 @@ layout(
                 right_end(top, load, pair, tail, bottom),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load, "vdd"), pin = True),
                 t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
                 load := row("M3 | M4", sd = "down"),
                 t_out := track(
@@ -32,7 +32,7 @@ layout(
                 ),
                 tail := row("M0", sd = "up"),
                 t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
-                bottom := rail("vss", contacts(tail, "vss")),
+                bottom := rail("vss", contacts(tail, "vss"), pin = True),
             ],
             symmetry = [
                 mirror_x(

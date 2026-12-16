@@ -83,10 +83,37 @@ fn main() {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let directory = PathBuf::from(std::env::var("TEST_TMPDIR").expect("a test's directory"));
 
-    let places = run(
+    // A script that omits ports' exports is refused before lowering.
+    let unpinned = run(
         &runfiles,
         &arguments(&runfiles, "--places", &directory, &[], &[]),
     );
+    let out = String::from_utf8_lossy(&unpinned.stdout);
+    assert_eq!(unpinned.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains("the ports \"outp\", \"outn\", \"bias\", \"vdd\" have no pin"),
+        "{out}"
+    );
+    for (_, name) in OUTPUTS {
+        assert!(
+            !directory.join(name).exists(),
+            "a script that omits exports writes nothing"
+        );
+    }
+
+    // Complete script with every port of the fixture exported.
+    let complete = directory.join("complete.stk.star");
+    let mut script = std::fs::read_to_string(runfile(&runfiles, "--places")).unwrap();
+    script.push_str(
+        "    export(\"outp\", contacts(\"loads\", \"outp\")[0])\n\
+         \x20   export(\"outn\", contacts(\"loads\", \"outn\")[0])\n\
+         \x20   export(\"bias\", bias)\n\
+         \x20   export(\"vdd\", terminal(\"top_pin\", source = \"top.rail\"))\n",
+    );
+    std::fs::write(&complete, script).unwrap();
+    let mut places_args = arguments(&runfiles, "--places", &directory, &["--script"], &[]);
+    places_args.push(format!("--script={}", complete.display()));
+    let places = run(&runfiles, &places_args);
     let err = String::from_utf8_lossy(&places.stderr);
     assert_eq!(places.status.code(), Some(0), "{err}");
     assert!(places.stdout.is_empty(), "{places:?}");
@@ -210,6 +237,22 @@ fn main() {
                 directory.join("absent.stk.star").display()
             )],
             "absent.stk.star: ".to_string(),
+        ),
+        (
+            vec![],
+            vec![
+                "--allow-unpinned-ports".to_string(),
+                format!("--part={}", empty.display()),
+            ],
+            "--allow-unpinned-ports with --plan or --part".to_string(),
+        ),
+        (
+            OUTPUTS.iter().map(|(flag, _)| *flag).collect(),
+            vec![
+                "--allow-unpinned-ports".to_string(),
+                format!("--plan={}", directory.join("plan.binpb").display()),
+            ],
+            "--allow-unpinned-ports with --plan or --part".to_string(),
         ),
     ] {
         let unread = run(

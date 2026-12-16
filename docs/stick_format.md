@@ -3636,7 +3636,10 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `pin = True` on a thing whose `to` has the edge; a strap's pin, which reaches
   no edge, is refused there unless another pin of the port reaches it. A strap's
   `pin = [a, b]` names two columns that differ. A port that a strap pins is the
-  diagram's pin, which no `pass_through` passes, and a subcell's export.
+  diagram's pin, which no `pass_through` passes, and a subcell's export. Every
+  port of the block's schematic has a pin of the diagram's own (`pin = ...`) or
+  is passed through from a row of cells (`pass_through`), so an unpinned port
+  fails before lowering rather than in `Layout.finish`.
 - **Widths:** a `width`'s `nets` name a net at least; its value is more than 0
   nm, and its `layers` are metals from m2 up, at least one where it is written
   (`layers = []` would read as every metal, so it is refused); one `width` sizes

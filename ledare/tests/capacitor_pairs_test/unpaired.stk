@@ -15,10 +15,14 @@ layout(
             columns = [
                 left_end(upper, ground, lower, c1, c2),
                 right_end(upper, ground, lower, c1, c2),
+                inp_pin := column("inp", to = ["top", "bottom"], pin = True),
+                inn_pin := column("inn", to = ["top", "bottom"], pin = True),
+                outp_pin := column("outp", to = ["top", "bottom"], pin = True),
+                outn_pin := column("outn", to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
+                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss"), pin = True),
                 lower := row("M2", sd = "up"),
                 c1 := capacitors("C1", contacts = "right"),
                 c2 := capacitors("C2", contacts = "right"),

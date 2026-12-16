@@ -172,7 +172,11 @@ directly to a part's pin). Supply and ground ports usually omit `at` and connect
 through `label("vdd", at = ...)` / `label("vss", at = ...)`.
 
 A port that no pin is on, as a substrate that only the layout taps, says so with
-`no_connect = True`.
+`no_connect = True`. That tells the schematic that zero device or child pins
+connect to the port (and refuses any pin on it); every declared port still
+requires a pin in the layout, such as a substrate tap's rail or an edge-to-edge
+column for a net that a parent joins across the cell
+([stick_format.md, Columns](stick_format.md#columns)).
 
 ## Block symbols
 

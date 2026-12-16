@@ -438,6 +438,7 @@ fn symmetric_units_inputs(text: &str) -> crate::Inputs {
         crate::testing::pdk(),
     )
     .expect("inputs")
+    .without_port_pin_check()
 }
 
 #[test]
@@ -658,6 +659,7 @@ fn symmetric_resistor_inputs(text: &str) -> crate::Inputs {
         crate::testing::pdk(),
     )
     .expect("inputs")
+    .without_port_pin_check()
 }
 
 #[test]
@@ -795,7 +797,8 @@ fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
         with_widths(220, 250),
         pdk(),
     )
-    .expect("inputs");
+    .expect("inputs")
+    .without_port_pin_check();
     assert!(
         run(&flared).is_ok(),
         "expected 220 nm and 250 nm to flare cleanly in multi-frame procedural layout"
@@ -810,7 +813,8 @@ fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
         with_widths(200, 215),
         pdk(),
     )
-    .expect("inputs");
+    .expect("inputs")
+    .without_port_pin_check();
     let shown = rendered(&text, &given);
     assert!(
         !shown.contains("a fault of Ledare's"),

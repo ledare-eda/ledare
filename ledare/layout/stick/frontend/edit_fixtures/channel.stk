@@ -19,7 +19,7 @@ layout(
                 tail_b := column("tail", to = "bottom"),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load, "vdd"), pin = True),
                 load := row(
                     "M3 | M4",
                     below = [
@@ -43,7 +43,7 @@ layout(
                 t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
                 t_cross_vss := track(wire("vss", vss_a, vss_b)),
                 t_cross_tail := track(wire("tail", tail_a, tail_b)),
-                bottom := rail("vss", contacts(tail, "vss"), vss_a, vss_b),
+                bottom := rail("vss", contacts(tail, "vss"), vss_a, vss_b, pin = True),
             ],
         ),
     ],

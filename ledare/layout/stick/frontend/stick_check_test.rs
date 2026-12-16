@@ -89,21 +89,114 @@ fn main() {
     assert!(out.ends_with("passes.stk: 2 of 2 variants pass\n"), "{out}");
 
     // Listed, not refused: two free ends that `mirror_x` pairs end to end,
-    // which places neither.
-    let listed = run(&runfiles, "listed_kinds", true);
+    // which places neither (with every port of the block pinned so the
+    // diagram passes `stick_check`).
+    let tmp = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
+    let listed_path = tmp.join("listed_kinds.stk");
+    std::fs::write(
+        &listed_path,
+        "\
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
+                outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
+                tail_col := column(\"tail\"),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"], pin = True),
+                outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
+                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_in := track(wire(\"inp\", inp_col, end()), wire(\"inn\", end(), inn_col)),
+                t_out := track(
+                    wire(\"outn\", [contacts(pair, \"outn\"), outn_col]),
+                    wire(\"outp\", [contacts(pair, \"outp\"), outp_col]),
+                ),
+                t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), tail_col])),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                t_gates := track(
+                    wire(\"inp\", [gate(pair, \"inp\"), inp_col]),
+                    wire(\"inn\", [gate(pair, \"inn\"), inn_col]),
+                ),
+                ground := rail(\"vss\", pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {\"inp\": \"inn\", \"outp\": \"outn\"},
+                    columns = {
+                        inp_col: inn_col,
+                        outn_col: outp_col,
+                        tail_col: tail_col,
+                    },
+                ),
+            ],
+        ),
+    ],
+)
+",
+    )
+    .unwrap();
+    let listed = Command::new(runfile(&runfiles, "--stick_check"))
+        .arg(format!("--diagram={}", listed_path.display()))
+        .arg(format!(
+            "--descriptors={}",
+            runfile(&runfiles, "--descriptors")
+        ))
+        .arg("--message=ledare.stick_test.StickTestParameters")
+        .arg("--pdks=gf180mcuD,sky130A")
+        .arg(format!(
+            "--pdk-descriptors={}",
+            runfile(&runfiles, "--pdk-descriptors")
+        ))
+        .arg(format!(
+            "--variant=fixture:gf180mcuD:{}:{}:{}:{}",
+            runfile(&runfiles, "--listed_kinds_parameters"),
+            runfile(&runfiles, "--circuit"),
+            runfile(&runfiles, "--images"),
+            runfile(&runfiles, "--pdk")
+        ))
+        .arg(format!(
+            "--variant=fixture:sky130A:{}:{}:{}:{}",
+            runfile(&runfiles, "--listed_kinds_parameters"),
+            runfile(&runfiles, "--circuit"),
+            runfile(&runfiles, "--images"),
+            runfile(&runfiles, "--pdk")
+        ))
+        .output()
+        .expect("stick_check runs");
     let out = String::from_utf8_lossy(&listed.stdout);
     assert_eq!(listed.status.code(), Some(0), "{out}");
     assert!(out.contains(heading), "{out}");
     for said in [
-        "listed_kinds.stk:15:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
-         statement: the statement at line 25 pairs it with free ends alone",
-        "listed_kinds.stk:15:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
-         statement: the statement at line 25 pairs it with free ends alone",
+        "listed_kinds.stk:16:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 30 pairs it with free ends alone",
+        "listed_kinds.stk:16:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 30 pairs it with free ends alone",
     ] {
         assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
     }
     assert!(
         out.ends_with("listed_kinds.stk: 2 of 2 variants pass\n"),
+        "{out}"
+    );
+
+    // An unpinned port of the block is refused by `stick_check` before lowering.
+    let unpinned = run(&runfiles, "listed_kinds", true);
+    let out = String::from_utf8_lossy(&unpinned.stdout);
+    assert_eq!(unpinned.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains(
+            "listed_kinds.stk:4:1: the ports \"inp\", \"inn\", \"outp\", \"outn\", \"bias\", \
+             \"vdd\", \"vss\" have no pin"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.ends_with("listed_kinds.stk: 0 of 2 variants pass\n"),
         "{out}"
     );
 
