@@ -582,7 +582,7 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     problems.extend(group_problems(report, &known.groups, &mut marks));
     let drops_problems = drops_problems(report, &known.drops, no_drops, &mut marks);
 
-    let mut symmetry = symmetry_line(report, listed, &problems)?;
+    let mut symmetry = symmetry_line(report, listed, &problems, &marks)?;
     let bounds = Bounds::of(listed, false);
     let mirrors = mirror_items(report, &marks, &bounds);
     let (rules, groups) = group_items(report, false, &marks, &bounds);
@@ -719,21 +719,19 @@ pub fn coupling_placement_line(report: &SymmetryReport) -> Result<Line, String> 
 
 /// The symmetry line (`_symmetry_line`): what it compared, the mirrored
 /// pairs' parasitics and each rule but the drops of the groups that ask for
-/// it; Not OK where its test fails, `problems`; where it compared nothing,
-/// OK, or Unsupported where a group that Ledare can't compare asks for a
-/// rule, which the block then lists alone; else Not OK where the block
-/// accepts a measured shortfall, a parasitic or a group's rule, else
-/// Unsupported where it accepts a group that the check doesn't compare,
-/// else OK, as nothing falls short and no group is left out; each with what
-/// the block accepts, the nets that the pairs give no image and the groups
-/// not compared (decisions/signoff.md, "A matched group that the symmetry
-/// test doesn't compare fails it unless the block lists the group, ...").
+/// it; Not OK where its test fails, `problems`; else rated by what the
+/// block accepts (`passed_rating`), with what it accepts, the nets that the
+/// pairs give no image and the groups not compared, or, where it compared
+/// nothing and left nothing out, OK, as nothing is at risk
+/// (decisions/signoff.md, "A matched group that the symmetry test doesn't
+/// compare fails it unless the block lists the group, ...").
 fn symmetry_line(
     report: &SymmetryReport,
     listed: &Listed,
     problems: &[String],
+    marks: &[Mark],
 ) -> Result<Line, String> {
-    let made = symmetry_made(report, listed, problems)?;
+    let made = symmetry_made(report, listed, problems, marks)?;
     Ok(Line {
         family: Family::SYMMETRY.into(),
         key: SYMMETRY.to_string(),
@@ -780,10 +778,43 @@ fn symmetry_by(compared: &str, symmetric: bool) -> String {
     first_upper(&compared)
 }
 
+/// The rating of a Symmetry line that its test passes, by what the test
+/// marks as the block's acceptances, `marks`: Not OK where the block accepts
+/// a shortfall that the check measured, a parasitic or a group's rule that
+/// it compared; else Unsupported where it accepts what the check didn't
+/// measure, a group that it doesn't compare or a rule that it left
+/// unchecked; else OK, as nothing falls short and nothing is left out.
+fn passed_rating(report: &SymmetryReport, marks: &[Mark]) -> Rating {
+    let mut unmeasured = false;
+    for mark in marks {
+        match mark {
+            Mark::Mismatch { .. } => return Rating::NOT_OK,
+            Mark::Rule { group, rule, .. } => {
+                let rule = &report.groups[*group].rules[*rule];
+                if rule.rule == DROPS {
+                    continue;
+                }
+                if rule.not_checked.is_empty() {
+                    return Rating::NOT_OK;
+                }
+                unmeasured = true;
+            }
+            Mark::Group { .. } => unmeasured = true,
+            Mark::DropsUnchecked(_) => {}
+        }
+    }
+    if unmeasured {
+        Rating::UNSUPPORTED
+    } else {
+        Rating::OK
+    }
+}
+
 fn symmetry_made(
     report: &SymmetryReport,
     listed: &Listed,
     problems: &[String],
+    marks: &[Mark],
 ) -> Result<Line, String> {
     let compared = rules_of(report.groups.iter().flat_map(|group| {
         group
@@ -799,14 +830,19 @@ fn symmetry_made(
     let uncompared = uncompared(report);
     if by.is_empty() {
         // Nothing at risk is OK; a group that Ledare can't compare, which
-        // asks for a rule, leaves it unsupported, with the block's reason.
+        // asks for a rule, is said, with the block's reason.
         if !uncompared.is_empty() {
             let mut sentences = vec![note(
                 "No mirrored pairs, and no group compared by a parasitic rule but the drops",
             )];
             sentences.extend(listing(SYMMETRY, listed, &HashMap::new(), false)?);
             sentences.extend(uncompared);
-            return Ok(line("Symmetry", "", sentences, Rating::UNSUPPORTED));
+            return Ok(line(
+                "Symmetry",
+                "",
+                sentences,
+                passed_rating(report, marks),
+            ));
         }
         return Ok(single(
             "Symmetry",
@@ -818,11 +854,10 @@ fn symmetry_made(
             Rating::OK,
         ));
     }
-    let entries = listed.entries(SYMMETRY);
-    // What the block accepts of what the check measured, a parasitic or a
-    // group's rule; a group that it doesn't compare isn't of them.
-    let shortfalls = entries.items.iter().any(|(item, _)| !names_a_group(item));
-    let lead = if shortfalls {
+    // Whether the block accepts a parasitic or a group's rule, of which the
+    // others are met.
+    let others = (listed.entries(SYMMETRY).items.iter()).any(|(item, _)| !names_a_group(item));
+    let lead = if others {
         "Every other rule met"
     } else {
         "Every rule met"
@@ -844,15 +879,13 @@ fn symmetry_made(
             },
         ));
     }
-    let rating = if shortfalls {
-        Rating::NOT_OK
-    } else if !uncompared.is_empty() {
-        Rating::UNSUPPORTED
-    } else {
-        Rating::OK
-    };
     sentences.extend(uncompared);
-    Ok(line("Symmetry", &by, sentences, rating))
+    Ok(line(
+        "Symmetry",
+        &by,
+        sentences,
+        passed_rating(report, marks),
+    ))
 }
 
 /// What checked the drops' line, of the groups that ask for them, each as

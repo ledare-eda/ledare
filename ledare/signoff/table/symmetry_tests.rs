@@ -277,6 +277,52 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
     }
 }
 
+/// What the block accepts rates the symmetry line alike, whether a group
+/// or one of its rules is left out: Unsupported where it accepts what the
+/// check didn't measure, a rule left unchecked, alone or beside a group not
+/// compared; Not OK where it accepts a shortfall that it measured too.
+#[test]
+fn an_accepted_omission_is_unsupported_and_a_measured_shortfall_not_ok() {
+    let mut report = toy();
+    report.groups[0].rules[1] = ParasiticRule {
+        not_checked: "two units of the members' cell don't spread".into(),
+        ..rule("equal_coupling_per_unit")
+    };
+    let unchecked = "symmetry|M2+M1: equal_coupling_per_unit||no spread to hold it to";
+    let (symmetry, _) = lines_of(&report, &listed(&[unchecked], &[]));
+    assert_eq!(symmetry.rating, Rating::UNSUPPORTED, "{}", symmetry.result);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    report.groups.push(GroupParasitics {
+        group: "X1+X2".into(),
+        members: vec!["X1".into(), "X2".into()],
+        level: "moderate".into(),
+        not_checked: "groups of instances aren't compared yet".into(),
+        ..GroupParasitics::default()
+    });
+    let both = [unchecked, "symmetry|X2+X1||matched in their own blocks"];
+    let (symmetry, _) = lines_of(&report, &listed(&both, &[]));
+    assert_eq!(symmetry.rating, Rating::UNSUPPORTED, "{}", symmetry.result);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    report.mismatches.push(SymmetryMismatch {
+        quantity: "capacitance between M1.d and vss".into(),
+        mirror: "capacitance between M2.d and vss".into(),
+        value: 1.0,
+        mirror_value: 1.2,
+        unit: "fF".into(),
+        nets: names(&["M1.d", "vss"]),
+        mirror_nets: names(&["M2.d", "vss"]),
+        ..SymmetryMismatch::default()
+    });
+    let measured = [
+        unchecked,
+        "symmetry|X2+X1||matched in their own blocks",
+        "symmetry|capacitance between M1.d and vss||a stub",
+    ];
+    let (symmetry, _) = lines_of(&report, &listed(&measured, &[]));
+    assert_eq!(symmetry.rating, Rating::NOT_OK, "{}", symmetry.result);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+}
+
 /// table_test.py's "what a passive group's units rest on": a group of
 /// resistors' drops held to two units' spread that rests on Ledare's
 /// estimate say so after the drops line's rating, and a group of

@@ -4857,36 +4857,41 @@ as it marks a rule's (`Mark::Group`), and its summary gives the block's reason
 beside why the group isn't compared. The sign-off table runs the same judge and
 accepts the group's own item on the Symmetry line as it accepts a rule's, by the
 entry of its name (`accepted_as` where the block lists the members in another
-order), and says the acceptance beside the group left out. A Symmetry line that
-passes is Not OK where the block accepts a measured shortfall, a parasitic or a
-group's rule; else Unsupported where it accepts a group not compared; else OK,
-as nothing falls short and no group is left out. The Drops line keeps its own
-words of the group and its own rating. The gate allows a group's own item an
-acceptance only there, of a group not compared, with no bound, and holds each
-group not compared to an acceptance that names it, as a rule not measured, also
-on a line that compared nothing. A sweep's `sym` column counts rules alone, so a
-block whose only group isn't compared still shows `-`. Before this, a block
-passed with a matched group that the check couldn't compare, as a DAC bit split
-into two devices in parallel, which only its summary named; a listing records
-that the block's author accepts it. No block's own group was left out: their
-symmetry tests pass unchanged. The matching test's unchecked groups, the absence
-of mirrored pairs, a rule left unchecked, the nets that the pairs give no image
-and the drops' opt-out keep their own policies. *Rejected:* a key of the group's
-members beside its name (two identities of one group in one listing, which a
-rule's and a group's entries would read apart); `group_name` keeping members
-that number alike in the order that it finds them (`M7+M007` and `M007+M7` would
-be two groups); an omission judged by counting the group's comparisons (a pair's
-coupling left to the mirrored pairs compares nothing, on purpose) or by matching
-its reason's words (a new reason would pass silently); the reason's words as the
-listing's key (rewording the report would stale every listing); a listing by
-rule of a group not compared (it reached no rule), or a second listing under
-`drops` for drops that it never measured; a check or an `unchecked` opt-out of
-its own (the omission is a group's, by PDK, and an opt-out names a check for
-every group); a display label of the group's electrical elements as a key; the
-accepted omission rated OK (a reader would take it for a check that passed) or
-Not OK (nothing measured falls short, and "unchecked should not result in a 'Not
-OK' rating"); the same requirement of the matching test's unchecked groups now
-(its groups can be a placed block's, and it needs a census of its own).
+order), and says the acceptance beside the group left out. It rates a Symmetry
+line that passes by what the test marks as accepted (`passed_rating`): Not OK
+where the block accepts a shortfall that the check measured, a parasitic or a
+group's rule that it compared; else Unsupported where it accepts what the check
+didn't measure, a group alone or a rule that it left unchecked, as two units
+that don't spread leave a capacitor group's coupling; else OK, as nothing falls
+short and nothing is left out. An accepted omission is so one rating whether a
+group or one of its rules is left out, and a measured shortfall another. The
+Drops line keeps its own words of the group and its own rating. The gate allows
+a group's own item an acceptance only there, of a group not compared, with no
+bound, and holds each group not compared to an acceptance that names it, as a
+rule not measured, also on a line that compared nothing. A sweep's `sym` column
+counts rules alone, so a block whose only group isn't compared still shows `-`.
+Before this, a block passed with a matched group that the check couldn't
+compare, as a DAC bit split into two devices in parallel, which only its summary
+named; a listing records that the block's author accepts it. No block's own
+group was left out: their symmetry tests pass unchanged. The matching test's
+unchecked groups, the absence of mirrored pairs, a rule left unchecked, the nets
+that the pairs give no image and the drops' opt-out keep their own policies.
+*Rejected:* a key of the group's members beside its name (two identities of one
+group in one listing, which a rule's and a group's entries would read apart);
+`group_name` keeping members that number alike in the order that it finds them
+(`M7+M007` and `M007+M7` would be two groups); an omission judged by counting
+the group's comparisons (a pair's coupling left to the mirrored pairs compares
+nothing, on purpose) or by matching its reason's words (a new reason would pass
+silently); the reason's words as the listing's key (rewording the report would
+stale every listing); a listing by rule of a group not compared (it reached no
+rule), or a second listing under `drops` for drops that it never measured; a
+check or an `unchecked` opt-out of its own (the omission is a group's, by PDK,
+and an opt-out names a check for every group); a display label of the group's
+electrical elements as a key; the accepted omission rated OK (a reader would
+take it for a check that passed) or Not OK (nothing measured falls short, and
+"unchecked should not result in a 'Not OK' rating"); the same requirement of the
+matching test's unchecked groups now (its groups can be a placed block's, and it
+needs a census of its own).
 
 ## The matching test
 
@@ -9560,36 +9565,37 @@ that the rule is one line of code and each check's rating stays what its tests
 pin. A line checked in part, as the voltages with a quantity that no figure
 holds, is rated on what was checked, and Unlisted where that is nothing, but
 Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec line of
-a target that leaves its Monte Carlo or gradients unsimulated, and Unsupported
-where it is the Symmetry line of a block that accepts a matched group that the
-check doesn't compare and nothing that it measured falls short, which the
+a target that leaves its Monte Carlo or gradients unsimulated, which the
 introduction's Unchecked says in brief and docs/writing_a_block.md, "Sign-off
-tables", whole. A line unchecked through the block and through the PDK or Ledare
-too is rated by whether the block could change it: Unchecked, as the resistor
-currents of a spec that refuses DC states, which a DC state would hold, though
-no figure holds its activities' currents; Unlisted, as a hazard that the PDK
-answers unchecked, which the block's `unchecked` names too. A line that the PDK
-and Ledare both leave unchecked is rated by which of them would have to change
-for it to be checked: Unsupported where Ledare would, whether or not the PDK
-would too; Unlisted where the PDK alone would. A failing test's line, and a
-listing of a hazard that the PDK answers unchecked, are Not OK (or Not followed
-in Guidelines) whatever else the line is, so listed. A check with nothing at
-risk in the block, no matched group, no resistor, no well, identifies no issue:
-OK. So does a check of the electromigration check's pool where the block has
-none of what it holds, with a spec or without one ("No MOSFET", "No poly"), as
-the MOS capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
-on every layout, and its line says that nothing is at risk, what checked it the
-count that found so ("Circuit inventory: no MOSFET", "Flattened layout: no
-poly"), not the hazard's source, whose figure held nothing. A guideline that
-only a limit of the spec can hold has no line in a block without what it is of
-("A guideline of the PDK's that only a limit of the block's spec can hold ..."),
-as no check of Ledare's runs there: its line would rate a limit of what the
-block doesn't have. A placed block's shortfall that its own block's test checks
-and lists is an issue of the parent's cell too: Not OK (or Not followed in
-Guidelines). For checks that inherit shortfalls from directly placed tested
-children (`redundant_cuts`, `well_bias`, and `matched_cuts`), the table names
-what the parent inherits per child with a `Sentence.inherited`
-(`message Inherited`) sentence
+tables", whole. The Symmetry line is the exception: where the block accepts what
+the check didn't measure, a group or a rule, and no shortfall that it measured,
+it is Unsupported ("A matched group that the symmetry test doesn't compare fails
+it unless the block lists the group, ..."). A line unchecked through the block
+and through the PDK or Ledare too is rated by whether the block could change it:
+Unchecked, as the resistor currents of a spec that refuses DC states, which a DC
+state would hold, though no figure holds its activities' currents; Unlisted, as
+a hazard that the PDK answers unchecked, which the block's `unchecked` names
+too. A line that the PDK and Ledare both leave unchecked is rated by which of
+them would have to change for it to be checked: Unsupported where Ledare would,
+whether or not the PDK would too; Unlisted where the PDK alone would. A failing
+test's line, and a listing of a hazard that the PDK answers unchecked, are Not
+OK (or Not followed in Guidelines) whatever else the line is, so listed. A check
+with nothing at risk in the block, no matched group, no resistor, no well,
+identifies no issue: OK. So does a check of the electromigration check's pool
+where the block has none of what it holds, with a spec or without one ("No
+MOSFET", "No poly"), as the MOS capacitors' gate area's "No MOSFET wired as a
+capacitor": the check runs on every layout, and its line says that nothing is at
+risk, what checked it the count that found so ("Circuit inventory: no MOSFET",
+"Flattened layout: no poly"), not the hazard's source, whose figure held
+nothing. A guideline that only a limit of the spec can hold has no line in a
+block without what it is of ("A guideline of the PDK's that only a limit of the
+block's spec can hold ..."), as no check of Ledare's runs there: its line would
+rate a limit of what the block doesn't have. A placed block's shortfall that its
+own block's test checks and lists is an issue of the parent's cell too: Not OK
+(or Not followed in Guidelines). For checks that inherit shortfalls from
+directly placed tested children (`redundant_cuts`, `well_bias`, and
+`matched_cuts`), the table names what the parent inherits per child with a
+`Sentence.inherited` (`message Inherited`) sentence
 (`Inherits from [<child>](<rel_link>) (<instances>), as its own sign-off judges it/them: <n> finding(s)`)—without
 copying the child's reasons, rates the line by each inherited item's own basis
 just as if the parent had listed it (`Not followed` for guidelines, `Not OK` for

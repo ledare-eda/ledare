@@ -211,14 +211,16 @@ pub fn group_name(members: &[String]) -> String {
 }
 
 /// A matched group's members in the order of their names' letters and
-/// numbers, as its name joins them (`group_name`).
+/// numbers, and of names that number alike (`M007`, `M7`) in the order of
+/// their bytes, as its name joins them (`group_name`) and as the symmetry
+/// test keys a group (`matching_rules::group_name`): one order of every
+/// order that they come in.
 pub fn in_order(members: &[String]) -> Vec<String> {
     let mut keyed: Vec<(Vec<signoff_items::NamePart>, &str)> = members
         .iter()
         .map(|m| (signoff_items::natural(m), m.as_str()))
         .collect();
-    // Stable, by the key alone, as `sorted` keeps equal keys' order.
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    keyed.sort();
     keyed.into_iter().map(|(_, m)| m.to_string()).collect()
 }
 

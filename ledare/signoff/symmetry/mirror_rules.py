@@ -35,8 +35,9 @@ RULES = {
 def group_name(members: Iterable[str]) -> str:
     """A matched group's name, as a reference names a group: its members
     joined by "+", in the order of their names' letters and numbers (M9
-    before M10), whatever the order they come in: `M6+M5` is `M5+M6`."""
-    return "+".join(sorted(members, key=_natural))
+    before M10), and of names that number alike (M007, M7) in the order of
+    their code points, whatever the order they come in: `M6+M5` is `M5+M6`."""
+    return "+".join(sorted(members, key=lambda member: (_natural(member), member)))
 
 
 def _natural(name: str) -> list[tuple[int, str]]:

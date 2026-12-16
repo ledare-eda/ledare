@@ -1669,16 +1669,20 @@ the extracted netlist; if a `known_violation` entry lists the mirror-image name,
 the symmetry test fails and names the canonical comparison to copy in its place.
 The test passes when what the block lists for it, each item with why
 (`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
-report leaves short: each parasitic and each group's rule that falls short, and
-each group that it doesn't compare, listed alone. It fails on anything short
-that isn't listed, and on a listed item that the report meets, compares, or
-doesn't have. The drops are a check of their own, as they alone read a DC state:
-a block whose spec declares none, and whose groups ask for them, names them in
-an `unchecked` entry once (`check: "drops"`), which the test requires there and
-refuses where the spec declares a DC state or no group asks for the drops, and
-it reports them unchecked. Without symmetric or mirrored pairs or matched
-groups, the test compares nothing, and passes where the block lists nothing for
-it.
+report leaves short: each parasitic and each group's rule that falls short or
+that it leaves unchecked, and each group that it doesn't compare, listed alone.
+It fails on anything short that isn't listed, and on a listed item that the
+report meets, compares, or doesn't have. The sign-off table rates the Symmetry
+line of a test that passes by what the block accepts: Not OK where it accepts a
+shortfall that the test measured, a parasitic or a rule with comparisons; else
+Unsupported where it accepts something that the test didn't measure, a group
+alone or a rule left unchecked; else OK. The drops are a check of their own, as
+they alone read a DC state: a block whose spec declares none, and whose groups
+ask for them, names them in an `unchecked` entry once (`check: "drops"`), which
+the test requires there and refuses where the spec declares a DC state or no
+group asks for the drops, and it reports them unchecked. Without symmetric or
+mirrored pairs or matched groups, the test compares nothing, and passes where
+the block lists nothing for it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -3139,19 +3143,18 @@ of the block's spec can hold and the spec states none (`holds`; see
 block has: a matched group of instances, which the matching test has no rules
 for yet, or one that the symmetry test doesn't compare, of instances or of
 members in parallel, which the block's exceptions file then lists alone, as
-[layout_coverage.md](layout_coverage.md) lists; the Symmetry line says why and
-what the block accepts, Unsupported unless a measured shortfall makes it Not OK.
-What the PDK doesn't support checking in what the block has isn't listed: a
-hazard that the PDK answers unchecked, unless the PDK package estimates it, and
-a check where no source gives a figure for anything that it measured. What is
-the chip's has no line: pads, ESD, I/O latch-up, the seal ring, fill and
-density, and die corners, which no block's check settles; the table's
-introduction names some of it, and says that it isn't listed. A device that the
-block chose is no opt-out: its line is Unsupported, or not listed. A check of
-part of what its line names is rated on that part, but Unchecked where the
-block's BUILD.bazel leaves the rest out. Each PDK's heading counts the block's
-three ratings, then, after a semicolon, the Unsupported lines, each only where a
-line is of it.
+[layout_coverage.md](layout_coverage.md) lists, and which the Symmetry line says
+with what the block accepts (see [BUILD](#build)). What the PDK doesn't support
+checking in what the block has isn't listed: a hazard that the PDK answers
+unchecked, unless the PDK package estimates it, and a check where no source
+gives a figure for anything that it measured. What is the chip's has no line:
+pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which
+no block's check settles; the table's introduction names some of it, and says
+that it isn't listed. A device that the block chose is no opt-out: its line is
+Unsupported, or not listed. A check of part of what its line names is rated on
+that part, but Unchecked where the block's BUILD.bazel leaves the rest out. Each
+PDK's heading counts the block's three ratings, then, after a semicolon, the
+Unsupported lines, each only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives its
 worst ratio to it, the worst value's to the figure, to two significant figures,

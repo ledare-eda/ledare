@@ -2224,6 +2224,7 @@ class GroupReportTest(unittest.TestCase):
         """A group is named by its members in their order, M9 before M10,
         as a target lists it in any order of them."""
         self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2+M9+M10")
+        self.assertEqual(mirror_rules.group_name(["M7", "M007"]), "M007+M7")
 
 
 class SymmetryProgramTest(unittest.TestCase):

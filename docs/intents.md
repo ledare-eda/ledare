@@ -270,8 +270,8 @@ known_violation {
 The listing accepts the omission alone. A group's rule that falls short is still
 listed by its rule, and a group listed alone that the test compares, that has no
 electrical intents, or that the block doesn't have fails the test as stale. The
-sign-off table rates such a Symmetry line Unsupported, with the reason and the
-acceptance, unless a measured shortfall makes it Not OK. A group with no
+sign-off table says the reason and the acceptance, and rates the Symmetry line
+as [writing_a_block.md](writing_a_block.md#build) states. A group with no
 electrical intents is never compared and needs no listing.
 
 A child's intents remain part of its module. Geometric matching checks continue

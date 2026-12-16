@@ -184,6 +184,10 @@ fn names_and_grades_are_python_s() {
     // Its members in that order, as the report gives them
     // (`GroupParasitics.members`).
     assert_eq!(in_order(&members), ["M007", "M7", "M9", "M10", "Ma2", "Mb"]);
+    // Names that number alike in the order of their bytes, whatever the
+    // order that they come in.
+    let tied: Vec<String> = ["M7", "M007"].iter().map(|m| m.to_string()).collect();
+    assert_eq!(group_name(&tied), "M007+M7");
     // Long ASCII digit runs have no 4300-digit cap, and non-ASCII digits and
     // superscripts are plain text rather than numbers.
     let long = |name: &str, digits: usize, digit: char| -> String {
