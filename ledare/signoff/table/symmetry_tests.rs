@@ -1535,6 +1535,22 @@ fn a_comparison_s_places_are_the_sides_that_it_names() {
         problems_of_line(&reversed),
         "isn't placed by the members that it compares",
     );
+    // Two elements' places are a coupling's in fF on one named net alone:
+    // not of another unit, and not on no net.
+    let mut unitless = symmetry.clone();
+    unitless.items[2].unit = String::new();
+    refuses(
+        problems_of_line(&unitless),
+        "isn't placed by the members that it compares",
+    );
+    let mut netless = symmetry.clone();
+    for place in &mut netless.items[2].places {
+        place.nets.clear();
+    }
+    refuses(
+        problems_of_line(&netless),
+        "isn't placed by the members that it compares",
+    );
     // Two members, M1 and M2, placed as two elements.
     let (toyed, _) = lines_of(&everything(), &everything_listed());
     let at = (toyed.items.iter())

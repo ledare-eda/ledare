@@ -1292,9 +1292,10 @@ fn placed_by_members(item: &Item, drops: bool) -> bool {
 
 /// Whether a member comparison's item is placed by what it compares
 /// (`member_item`): two members of its group as its one place, or, of the
-/// coupling on the Symmetry line, two electrical elements, at least one of
-/// several members, as places of their roles (`ELEMENT`, `OTHER_ELEMENT`)
-/// with the same nets; each side in the group's order, each member once;
+/// coupling on the Symmetry line, in fF, two electrical elements, at least
+/// one of several members, as places of their roles (`ELEMENT`,
+/// `OTHER_ELEMENT`) on the same one net; each side in the group's order, each
+/// member once;
 /// and the sides and the one net, if any, exactly those that its detail
 /// names, where its words put them (`names_sides`), each side by its label
 /// (`signoff_items::element`).
@@ -1320,8 +1321,10 @@ fn placed_by_compared(item: &Item, drops: bool) -> bool {
         [element, other]
             if !drops
                 && item.quantity == COUPLING
+                && item.unit == "fF"
                 && bare(element, ELEMENT)
                 && bare(other, OTHER_ELEMENT)
+                && matches!(element.nets.as_slice(), [net] if !net.is_empty())
                 && element.nets == other.nets
                 && (element.devices.len() > 1 || other.devices.len() > 1) =>
         {

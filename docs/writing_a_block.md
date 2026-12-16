@@ -1652,43 +1652,45 @@ of each matched group of MOSFETs, resistors or capacitors by their explicit
 electrical requirements: `WiringDropMatch` checks drops at the typical DC state
 that the spec declares (see [Spec](#spec)); `EqualCouplingPerUnit` checks drain
 coupling to the nets they share, or a passive's other end's. A group of
-resistors or capacitors is held to a tenth of two of its units' spread, from a
-Monte Carlo of them in the test's pool, with the PDK package's estimates of a
-mismatch as the block takes them; its coupling compares its electrical elements,
-the members on the same two nets together, `{C7_0+C7_2}` in the report, per unit
-of all their units (see [intents.md](intents.md#electrical-scope-and-sign-off)).
-The moderate and precise helpers emit those requirements by default. It reads
-two checks from the target's exceptions file (below): `symmetry`, a parasitic
-that differs from its mirror image's, as the report names it,
-`capacitance between M1.d and vss`, a group's coupling,
-`M0+M1+M2: equal_coupling_per_unit`, and a group alone that the test doesn't
-compare, `M1+M2`; and `drops`, a group whose drops fall short, or whose members
-are off at the typical state, `M1+M2`. The test doesn't compare a group of
-instances, or one of MOSFETs, or of passives that asks for the drops, with a
-member in parallel with another device on the same nets, which the extracted
-netlist can't tell apart, and its report says why. A mirrored capacitance
-comparison is always named by the lexicographically first of the two net pairs,
-even when that side is `0 fF` and has no capacitor card in the extracted
-netlist; if a `known_violation` entry lists the mirror-image name, the symmetry
-test fails and names the canonical comparison to copy in its place. The test
-passes when what the block lists for it, each item with why (`known_violation`
-with `check: "symmetry"` or `"drops"`), is exactly what its report leaves short:
-each parasitic and each group's rule that falls short or that it leaves
-unchecked, and each group that the report says it doesn't compare, with why,
-listed alone; a group whose intents ask for no electrical comparison is none of
-these. It fails on anything short that isn't listed, and on a listed item that
-the report meets, compares, or doesn't have, or that is a group whose intents
-ask for no electrical comparison. The sign-off table rates the Symmetry line of
-a test that passes by what the block accepts: Not OK where it accepts a
-shortfall that the test measured, a parasitic or a rule with comparisons; else
-Unsupported where it accepts something that the test didn't measure, a group
-alone or a rule left unchecked; else OK. The drops are a check of their own, as
-they alone read a DC state: a block whose spec declares none, and whose groups
-ask for them, names them in an `unchecked` entry once (`check: "drops"`), which
-the test requires there and refuses where the spec declares a DC state or no
-group asks for the drops, and it reports them unchecked. Without symmetric or
-mirrored pairs or matched groups, the test compares nothing, and passes where
-the block lists nothing for it.
+resistors or capacitors is held in its drops, and a group of capacitors in its
+coupling, to a tenth of two of its units' spread, from a Monte Carlo of them in
+the test's pool, with the PDK package's estimates of a mismatch as the block
+takes them; a group of resistors is held in its coupling to 0.01 fF plus 1 % of
+the larger of the two values per unit. Its coupling compares its electrical
+elements, the members on the same two nets together, `{C7_0+C7_2}` in the
+report, per unit of all their units (see
+[intents.md](intents.md#electrical-scope-and-sign-off)). The moderate and
+precise helpers emit those requirements by default. It reads two checks from the
+target's exceptions file (below): `symmetry`, a parasitic that differs from its
+mirror image's, as the report names it, `capacitance between M1.d and vss`, a
+group's coupling, `M0+M1+M2: equal_coupling_per_unit`, and a group alone that
+the test doesn't compare, `M1+M2`; and `drops`, a group whose drops fall short,
+or whose members are off at the typical state, `M1+M2`. The test doesn't compare
+a group of instances, or one of MOSFETs, or of passives that asks for the drops,
+with a member in parallel with another device on the same nets, which the
+extracted netlist can't tell apart, and its report says why. A mirrored
+capacitance comparison is always named by the lexicographically first of the two
+net pairs, even when that side is `0 fF` and has no capacitor card in the
+extracted netlist; if a `known_violation` entry lists the mirror-image name, the
+symmetry test fails and names the canonical comparison to copy in its place. The
+test passes when what the block lists for it, each item with why
+(`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
+report leaves short: each parasitic and each group's rule that falls short or
+that it leaves unchecked, and each group that the report says it doesn't
+compare, with why, listed alone; a group whose intents ask for no electrical
+comparison is none of these. It fails on anything short that isn't listed, and
+on a listed item that the report meets, compares, or doesn't have, or that is a
+group whose intents ask for no electrical comparison. The sign-off table rates
+the Symmetry line of a test that passes by what the block accepts: Not OK where
+it accepts a shortfall that the test measured, a parasitic or a rule with
+comparisons; else Unsupported where it accepts something that the test didn't
+measure, a group alone or a rule left unchecked; else OK. The drops are a check
+of their own, as they alone read a DC state: a block whose spec declares none,
+and whose groups ask for them, names them in an `unchecked` entry once
+(`check: "drops"`), which the test requires there and refuses where the spec
+declares a DC state or no group asks for the drops, and it reports them
+unchecked. Without symmetric or mirrored pairs or matched groups, the test
+compares nothing, and passes where the block lists nothing for it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
