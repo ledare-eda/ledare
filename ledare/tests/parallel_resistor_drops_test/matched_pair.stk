@@ -14,11 +14,11 @@ layout(
     frames = [
         frame(
             columns = [
-                a_col := column("a", width = pin_width, to = ["top", "bottom"], pin = True),
+                a_col := column("a", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 left_end(strips, body),
                 right_end(strips, body),
-                b_col := column("b", width = pin_width, to = ["top", "bottom"], pin = True),
-                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                b_col := column("b", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 strips := resistors("R1 R2", body := rail("vss"), tap = "down"),

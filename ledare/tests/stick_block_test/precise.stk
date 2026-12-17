@@ -10,7 +10,7 @@ layout(
                 left_end(ground, pair),
                 d1_col := column(
                     "d1",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = "top",
                     pin = "top",
                     why = """
@@ -19,10 +19,10 @@ layout(
                         gf180mcuD both pads are 280 nm across, m3's least
                     """,
                 ),
-                d2_col := column("d2", width = pin_width, to = "top", pin = "top"),
+                d2_col := column("d2", min_width = pin_width, to = "top", pin = "top"),
                 right_end(ground, pair),
-                g_col := column("g", width = pin_width, to = ["top", "bottom"], pin = True),
-                s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
+                g_col := column("g", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                s_col := column("s", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 ground := rail("s", contacts(pair, "s"), s_col),

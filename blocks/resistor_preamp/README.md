@@ -380,21 +380,21 @@ Each of the loads' terminals is left on `m2` by one landing of two cuts of
 join each other and `vdd`'s straps at the cell's edges by one `m2` strap through
 their landings, 0.3 µm wide (`vdd_width`). The loads' lower terminals join the
 outputs' pins, the left column of `outn` and the right one of `outp`, each by an
-`m2` strap 0.17 µm wide, the strap's own width (`strap(..., width = 170)`). The
-outputs' pins reach the top edge, where the schematic says a parent joins the
-outputs. The loads' rail, their body, has a strap to `vss`'s straps at each end,
-which stand over the quad and beside the rows below it, and land on every tap's
-rail. The tail's columns land on the tracks that collect the quad's sources,
-above each of its rows, and on the tail rows' drains, each over the outer tail
-contact of its half of the upper tail row (`over`), and unordered against the
-replica's and the reference's rows (`unordered`), which the tail rows outgrow
-where the bias devices are longer. The replica's drains collect on a track whose
-spine is `ibias`'s column on the axis, which joins the reference's and the tail
-rows' gates on its way to the bottom edge; the reference's drain joins the track
-below it that collects the replica's sources by an `m1` escape on the axis,
-under `ibias`'s column. The two tail rows' gates face each other across the tap
-between them, so that `ibias`'s pin reaches from the lower one's gate, through
-its row, to the bottom edge.
+`m2` strap 0.17 µm wide, the strap's own `min_width`
+(`strap(..., min_width = 170)`). The outputs' pins reach the top edge, where the
+schematic says a parent joins the outputs. The loads' rail, their body, has a
+strap to `vss`'s straps at each end, which stand over the quad and beside the
+rows below it, and land on every tap's rail. The tail's columns land on the
+tracks that collect the quad's sources, above each of its rows, and on the tail
+rows' drains, each over the outer tail contact of its half of the upper tail row
+(`over`), and unordered against the replica's and the reference's rows
+(`unordered`), which the tail rows outgrow where the bias devices are longer.
+The replica's drains collect on a track whose spine is `ibias`'s column on the
+axis, which joins the reference's and the tail rows' gates on its way to the
+bottom edge; the reference's drain joins the track below it that collects the
+replica's sources by an `m1` escape on the axis, under `ibias`'s column. The two
+tail rows' gates face each other across the tap between them, so that `ibias`'s
+pin reaches from the lower one's gate, through its row, to the bottom edge.
 
 Every port's pin is an `m3` column: `vdd`'s and `vss`'s a strap over the cell's
 height on each side; the outputs' from the loads to the top edge; the inputs'
@@ -509,18 +509,18 @@ it states what the picture's drawing held:
   one strap, which carries the whole tail where the inputs are held apart: at
   `m2`'s least width, 0.14 µm, it carried 1.03 of SKY130's limit, where the
   picture's two runs, one from each landing, carried 0.55 each. Each output's
-  strap is 0.17 µm wide, the strap's own width (`strap(..., width = 170)`,
-  Commit 51e725f22), at 0.85 of the limit, the least width on `m2`'s 10 nm steps
-  that keeps 15 % of it; 0.16 µm would be 0.90. Their crossings' and the quad's
-  tracks stay at `m2`'s least width. The diagram stated the outputs' `m2` 0.2 µm
-  wide (`width`) before a strap could be sized apart from its net's other wires
-  on a layer, at 0.72 of the limit, which widened those tracks too, for 0.18 µm
-  of the cell's height: the cell is 16.58 × 43.5 µm, 721.2 µm², from 43.675 µm
-  and 724.1 µm², and its bandwidth after layout 733.1 MHz from 728.7. An `m4`
-  strap from each terminal to its column, at `m4`'s least width, 0.3 µm, drew a
-  cell 0.18 µm shorter, its wires and cuts within 0.70 of their limits, for a
-  stack of vias up to `m4` at each end and metal on a layer that the block
-  otherwise leaves to its parents.
+  strap is 0.17 µm wide, the strap's own `min_width`
+  (`strap(..., min_width = 170)`, Commit 51e725f22), at 0.85 of the limit, the
+  least width on `m2`'s 10 nm steps that keeps 15 % of it; 0.16 µm would be
+  0.90. Their crossings' and the quad's tracks stay at `m2`'s least width. The
+  diagram stated the outputs' `m2` 0.2 µm wide (`width`) before a strap could be
+  sized apart from its net's other wires on a layer, at 0.72 of the limit, which
+  widened those tracks too, for 0.18 µm of the cell's height: the cell is 16.58
+  × 43.5 µm, 721.2 µm², from 43.675 µm and 724.1 µm², and its bandwidth after
+  layout 733.1 MHz from 728.7. An `m4` strap from each terminal to its column,
+  at `m4`'s least width, 0.3 µm, drew a cell 0.18 µm shorter, its wires and cuts
+  within 0.70 of their limits, for a stack of vias up to `m4` at each end and
+  metal on a layer that the block otherwise leaves to its parents.
 
 The rows engine's layout, which drew the block until the picture replaced it,
 offered three choices in the parameters, which went with it

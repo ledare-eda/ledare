@@ -29,7 +29,7 @@ def layout():
         lead,
         layer = "m1",
         direction = "right",
-        width = 380,
+        min_width = 380,
         continues = True,
     )
     segment("rail_further", lead, far, layer = "m1", direction = "right", continues = True)

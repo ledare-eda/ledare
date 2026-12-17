@@ -27,7 +27,7 @@ layout(
     ],
     statements = [
         spacing(["a"], ["vss"], times = 2),
-        width(["a"], 400),
+        min_width(["a"], 400),
         spacing(["y"], ["vss"], times = 2),
         spacing(["y"], ["clk"], times = 2),
         spacing(["vdd"], ["y"], times = 2),

@@ -15,7 +15,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vss"], p().gap),
+        min_width(["vss"], p().gap),
         spacing(["vss"], ["out"], times = p().unit.w),
     ],
 )

@@ -82,6 +82,14 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
                 ..Default::default()
             }))
         }
+        StatementKind::LeastWidths { nets, layers } => {
+            statement::Kind::LeastWidths(Box::new(cell_rust_proto::ledare::RelaxationStatement {
+                nets: nets.clone(),
+                layers: layers.clone(),
+                why: why(),
+                ..Default::default()
+            }))
+        }
         // One that names joins names their vias, which the expansion knows
         // (`Expander::written`).
         StatementKind::NoEndPads { at, .. } if !at.is_empty() => return None,

@@ -2400,7 +2400,7 @@ corner step in the notch between them (same-net notch spacing at a corner, which
 no fill closes), so that cut and its half-turn image, `outp`'s, kept 60 nm where
 the relaxed figure asks 70, and the sign-off table rated the relaxed cut
 enclosure Not OK. The diagram states
-`width(["outp", "outn"], 310, layers = ["m2"])` on that variant alone
+`min_width(["outp", "outn"], 310, layers = ["m2"])` on that variant alone
 (`when = gf180 and four_tracks`), the user's decision of 2026-11-21, to follow
 the guideline and pay the height: the tracks stand apart by the wider wire's
 pitch, and every cut keeps its relaxed enclosure, for 90 nm of the cell's
@@ -3790,7 +3790,7 @@ core (3474 µm², 0.7 % below the area limit).
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
 cuts.** Its parameters state the width of `vdd`'s and `vss`'s wires from `m2` up
-and of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its stick
+and of `out`'s on `m2` and `m3` (`wire_width`, `min_width(...)` in its stick
 diagram, `layers = ["m2", "m3"]` for `out`'s), and the tap rows' rails' height
 (`rail_width`, each rail's `width`), 0.9 µm on gf180mcuD and unset on sky130A,
 whose least widths pass, but for a rail that carries no current, the second
@@ -4485,7 +4485,7 @@ the ends there. Without them the lowering ran `outn`'s wire on `o3` past the
 axis, beside `inn`'s on `i0`, and the inputs' capacitances to the outputs
 differed by 0.75 of the symmetry test's tolerance, against 0.49 at worst with
 them (0.56 since the lowering keeps the room of DMF.5's end pads, the outputs'
-capacitances to `vdd`). `width(["vss"], 310, layers = ["m3"])` keeps `vss`'s
+capacitances to `vdd`). `min_width(["vss"], 310, layers = ["m3"])` keeps `vss`'s
 column 0.31 µm across where it leaves its landing's two cuts on the ground rail,
 which the picture's drawing gave by standing the column over its pad: at the
 least width the column carried 0.91 of its electromigration limit with the
@@ -4625,33 +4625,34 @@ one from each landing, at 0.55: a stick diagram joins a terminal by one via,
 whose `cuts` is its room (proposals/done/stick_blocks.md, "What a picture says
 that a stick diagram can't"), so each output's one strap carries the whole tail,
 1.03 of the limit at `m2`'s least width, and each output's strap is 0.17 µm
-wide, its own width (`strap(..., width = 170)`), at 0.85 of the limit, which
-leaves their crossings' and the quad's tracks at `m2`'s least width; a `width`
-of the outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18 µm of the
-cell's height, before a strap took a width of its own (commit 51e725f22).
-`vdd`'s strap goes from strap to strap through the upper terminals' landings,
-one wire, as the picture's overlay over each label made its run. A width is a
-size of the PDK, so a parameter (stick_format.md, "Other statements"), which the
-layout requires, as the folded cascode's `supply_width`: sky130A is the block's
-only PDK, and at each layer's least width `vdd`'s run carries 1.08 of the limit.
-It is 0.3 µm, the least that a width of `vdd` takes, as its straps are `m3`: the
-strap carries 0.50 of its limit, the straps and the cell keep their widths, and
-the straps' `via2` is one cut at 0.48. The straps' 0.17 µm is the diagram's, the
-least on `m2`'s 10 nm steps that keeps 15 % of the limit (0.16 µm is 0.90), as
-no strap but the outputs' needs a width of its own. *Rejected:* a landing of one
-cut on each terminal (steered, its cut carries its load's whole current, 1.40 of
-the limit); the outputs' straps on `m4`, at its least width, 0.3 µm, which drew
-a cell 0.18 µm shorter, within 0.70 of the limits (a stack of vias up to `m4` at
-each end, and metal on a layer that the block otherwise leaves to its parents);
-the picture's two landings a terminal (no diagram can say them); 0.78 µm of
-`vdd`, the least at which the straps' `via2` is an array of four cuts (the
-picture's cell 0.86 µm wider, 6.2 % more area, for a `via2` far within its
-limit); 0.6 µm (the run at 0.25, the cell 0.5 µm wider, the `via2` still one
-cut); `vdd_width` optional, the least where unset, as the divider's (a size that
-the framework would pick, which fails only in the electromigration test, far
-from its cause); listing the shortfalls as gaps in Ledare (decision 17 of
-proposals/done/electromigration.md: the block states the fix); a width that
-sizes `m1` runs, a framework change that the block doesn't need.
+wide, its own `min_width` (`strap(..., min_width = 170)`), at 0.85 of the limit,
+which leaves their crossings' and the quad's tracks at `m2`'s least width; a
+`min_width` of the outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18
+µm of the cell's height, before a strap took a width of its own (commit
+51e725f22). `vdd`'s strap goes from strap to strap through the upper terminals'
+landings, one wire, as the picture's overlay over each label made its run. A
+width is a size of the PDK, so a parameter (stick_format.md, "Other
+statements"), which the layout requires, as the folded cascode's `supply_width`:
+sky130A is the block's only PDK, and at each layer's least width `vdd`'s run
+carries 1.08 of the limit. It is 0.3 µm, the least that a width of `vdd` takes,
+as its straps are `m3`: the strap carries 0.50 of its limit, the straps and the
+cell keep their widths, and the straps' `via2` is one cut at 0.48. The straps'
+0.17 µm is the diagram's, the least on `m2`'s 10 nm steps that keeps 15 % of the
+limit (0.16 µm is 0.90), as no strap but the outputs' needs a width of its own.
+*Rejected:* a landing of one cut on each terminal (steered, its cut carries its
+load's whole current, 1.40 of the limit); the outputs' straps on `m4`, at its
+least width, 0.3 µm, which drew a cell 0.18 µm shorter, within 0.70 of the
+limits (a stack of vias up to `m4` at each end, and metal on a layer that the
+block otherwise leaves to its parents); the picture's two landings a terminal
+(no diagram can say them); 0.78 µm of `vdd`, the least at which the straps'
+`via2` is an array of four cuts (the picture's cell 0.86 µm wider, 6.2 % more
+area, for a `via2` far within its limit); 0.6 µm (the run at 0.25, the cell 0.5
+µm wider, the `via2` still one cut); `vdd_width` optional, the least where
+unset, as the divider's (a size that the framework would pick, which fails only
+in the electromigration test, far from its cause); listing the shortfalls as
+gaps in Ledare (decision 17 of proposals/done/electromigration.md: the block
+states the fix); a width that sizes `m1` runs, a framework change that the block
+doesn't need.
 
 **The resistor-load preamplifier's crossings' steps stand within the quad's tail
 contacts second from its axis, where the lowering's objective places them at K =

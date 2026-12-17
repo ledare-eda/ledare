@@ -1689,7 +1689,7 @@ shapes are added. The drawing program registers real and dummy fingers, keeps
 the rows' description for errors, and checks promised dummy placement, port
 exports, device counts and connectivity in `finish`. One cell gets one set of
 rows. Statements of techniques on the native rows — `shield(net, by=...)`,
-`clear(*rows)`, `spacing(a, b, times=k)`, `width(nets, nm)` and
+`clear(*rows)`, `spacing(a, b, times=k)`, `min_width(nets, nm)` and
 `same_metal(*members, coverage=...)` (`ledare.layout.statements`) — are checked
 by `finish` from the drawn cell; a diagram and a script state their own so (see
 [stick_format.md](stick_format.md#other-statements)). The statements' check
@@ -2463,6 +2463,7 @@ nets and layers, with its reason:
 ```python
 no_end_pads(nets = ["clk"], layers = ["m2", "m3"], why = "...")
 least_spaces(nets = ["clk"], layers = ["m3"], why = "...")
+least_widths(nets = ["clk"], layers = ["m3"], why = "...")
 ```
 
 The statements proto (`ledare/layout/statements.proto`) holds the full set of
@@ -2493,13 +2494,13 @@ without, taking no `nets`, as `single_cuts`' `at` names vias
 (`no_end_pads(layers = ["m3"], at = [tail_via], why = "...")`). `no_notch_fill`
 keeps out the pads that need a fill and draws the rest.
 
-A stick diagram states `least_spaces` and `no_end_pads` among its other
-statements ([stick_format.md](stick_format.md#other-statements)). Two statements
-of one kind may not cover the same line, and a paired net's covers its mirror
-image too. The G13 findings that a `least_widths` statement covers show as
-`Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts that a
-`no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`, and
-those at the pads that `no_notch_fill` keeps out as
+A stick diagram states `least_spaces`, `least_widths` and `no_end_pads` among
+its other statements ([stick_format.md](stick_format.md#other-statements)). Two
+statements of one kind may not cover the same line, and a paired net's covers
+its mirror image too. The G13 findings that a `least_widths` statement covers
+show as `Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts
+that a `no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`,
+and those at the pads that `no_notch_fill` keeps out as
 `Accepts no_notch_fill (count): <why>`; `least_enclosures` and `least_end_caps`
 show as theirs do. A DMF.5 finding on a landing that Ledare generated shows what
 kept its pad out, Not followed: no room, a notch that no fill closes and why,

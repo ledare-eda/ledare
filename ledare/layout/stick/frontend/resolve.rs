@@ -2834,6 +2834,14 @@ impl<'a> Builder<'a> {
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
             }
+            K::LeastWidths { nets, layers } => {
+                let nets = self.keyword(nets).unwrap_or_default();
+                let nets = self.nets(nets, statement.range);
+                StatementKind::LeastWidths {
+                    nets,
+                    layers: self.keyword(layers).unwrap_or_default(),
+                }
+            }
             K::NoEndPads { nets, layers, at } => {
                 let nets = self.keyword(nets).unwrap_or_default();
                 let mut nets = self.nets(nets, statement.range);

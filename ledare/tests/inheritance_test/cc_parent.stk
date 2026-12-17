@@ -10,12 +10,12 @@ layout(
     frames = [
         frame(
             columns = [
-                d_shared_col := column("d_shared", width = 1000, to = "top", pin = "top"),
+                d_shared_col := column("d_shared", min_width = 1000, to = "top", pin = "top"),
                 left_end(row_x, vss_rail, m_own),
                 right_end(row_x, vss_rail, m_own),
-                d_only_col := column("d_only", width = 1000, to = "top", pin = "top"),
-                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
-                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+                d_only_col := column("d_only", min_width = 1000, to = "top", pin = "top"),
+                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 row_x := cells(

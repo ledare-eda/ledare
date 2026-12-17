@@ -13,12 +13,12 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", width = pin_width, to = ["top", "bottom"], pin = True),
+                top_col := column("top", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 left_end(c0, tie, c1),
                 right_end(c0, tie, c1),
-                b0_col := column("b0", width = pin_width, to = ["top", "bottom"], pin = True),
-                b1_col := column("b1", width = pin_width, to = ["top", "bottom"], pin = True),
-                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                b0_col := column("b0", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                b1_col := column("b1", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 c0 := capacitors("C0", contacts = "right"),

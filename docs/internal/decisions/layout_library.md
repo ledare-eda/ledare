@@ -1122,18 +1122,22 @@ wherever its own geometry has room.** GF180MCU 5.3 item 2 recommends 10 % to 20
 % more than the least line width where density is not limited; Ledare reads its
 low end, the increase rounded up to the grid, from the descriptor's
 `relaxed_line_width_percent`, which a PDK without such a figure leaves unset.
-The pass adds metal without moving a route, pin or child. It keeps the cell's
-box and abutment margins, other nets' pins and cuts, the drawn space between
-nets ("The layout draws two nets' metal at Ledare's relaxed space ..."), the
-spaces of wide metal and of capacitors' bottom plates, and of a bottom plate as
-its decks grow it, from every addition of the plate's layer, the plate's own
-net's too (below), the distances that the block's spacing statements keep, as
-their check measures them, and the gates that a `same_metal` statement, or a
-matched group that asks for no unrelated conductors, keeps other nets' metal
-off, but a group, the layout's own or a placed block's, that the layout's own
-`allow_unrelated_conductors` names whole, as its lowering keeps nothing of its
-routing off that group either; a `same_metal` member stays kept off, waived or
-not, and a notch fill still covers no transistor's gate, waived or not
+The pass widens any metal line narrower than that relaxed figure (from the
+layer's least width up to, but excluding, the relaxed width) up to the relaxed
+figure so `min_width` behaves monotonically (for example, requesting `450 nm` on
+gf180mcuD m5 widens to `485 nm` just like `440 nm`, rather than staying narrower
+than `440 nm`). The pass adds metal without moving a route, pin or child. It
+keeps the cell's box and abutment margins, other nets' pins and cuts, the drawn
+space between nets ("The layout draws two nets' metal at Ledare's relaxed space
+..."), the spaces of wide metal and of capacitors' bottom plates, and of a
+bottom plate as its decks grow it, from every addition of the plate's layer, the
+plate's own net's too (below), the distances that the block's spacing statements
+keep, as their check measures them, and the gates that a `same_metal` statement,
+or a matched group that asks for no unrelated conductors, keeps other nets'
+metal off, but a group, the layout's own or a placed block's, that the layout's
+own `allow_unrelated_conductors` names whole, as its lowering keeps nothing of
+its routing off that group either; a `same_metal` member stays kept off, waived
+or not, and a notch fill still covers no transistor's gate, waived or not
 (`_over_gate`), a guard of the fill's own apart from the keep-off. What G13 adds
 is the layout's own drawing's metal, as it runs before the subcells are
 flattened, so the layout's own waivers are the ones it reads, and a subcell's or

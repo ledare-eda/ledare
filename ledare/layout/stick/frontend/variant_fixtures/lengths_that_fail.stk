@@ -15,7 +15,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vss"], p().gap),
+        min_width(["vss"], p().gap),
         pins_at(p().pins),
         spacing(["vss"], ["out"], times = p().unit.w),
         spacing(["vss"], ["in"], times = p().unit.l),

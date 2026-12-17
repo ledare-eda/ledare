@@ -605,9 +605,9 @@ strap of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
   sinks, the mirror and the bias devices, which the layout checked before it
   placed the rows (`drawable`), and the diagram is too (its `require`s).
 - **Widths.** `vdd`'s and `vss`'s wires from `m2` up, their straps and the two
-  tracks that collect sources, are 0.90 µm wide (`supply_width`, `width(...)` in
-  the picture, `width` in the diagram), for the current that one strap and its
-  vias may carry (finding 6).
+  tracks that collect sources, are 0.90 µm wide (`supply_width`,
+  `min_width(...)` in the picture, `width` in the diagram), for the current that
+  one strap and its vias may carry (finding 6).
 - **Gaps.** The gaps between the rows were `auto`: the lowering derived each,
   the least that the picture drew in, 410, 5985, 390, 540, 2680, 320, 1165, 250,
   5810, 1665, 2765, 650, 410 and 1105 nm from the top. It places the rows again
@@ -1223,9 +1223,9 @@ every wire at its least width, so its supplies' 0.28 µm columns carried 1.0 mA
 per µm joined at both, and 2.0 joined at one: a design error that neither DRC
 nor the spec checks, and that nothing else in Ledare checked then. The
 parameters now state the width of `vdd`'s and `vss`'s wires from `m2` up
-(`supply_width`, `width(...)` in the picture), 0.90 µm: 557 µA through one strap
-is 0.62 mA per µm, which 0.831 µm would hold, and its vias need two cuts at each
-level, 0.36 mA. Where wide wires meet, a via is an array that fills the
+(`supply_width`, `min_width(...)` in the diagram), 0.90 µm: 557 µA through one
+strap is 0.62 mA per µm, which 0.831 µm would hold, and its vias need two cuts
+at each level, 0.36 mA. Where wide wires meet, a via is an array that fills the
 narrowest of them, and two 0.26 µm cuts 0.26 µm apart, in pads 0.06 µm beyond
 them, need 0.90 µm: so the straps land on the rails on 2 cuts from `m1` to `m2`
 and 4 from `m2` to `m3`, and meet the tracks on 4. At 0.84 µm, which the straps'

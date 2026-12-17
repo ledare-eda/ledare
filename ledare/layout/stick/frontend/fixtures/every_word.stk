@@ -24,7 +24,12 @@ layout(
                 tail_mid := column("tail", pin = [t_tail, bottom], why = "the tail's pin"),
                 inn := column("inn", unordered = [tail], to = "bottom", pin = "bottom"),
                 right_end(top, pair, tail, bottom),
-                vss_right := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_right := column(
+                    "vss",
+                    min_width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                ),
             ],
             rows = [
                 top := rail("vss", vss_left, vss_right, contact_rows = 2, width = p().gap),
@@ -114,11 +119,12 @@ layout(
     statements = [
         spacing(["inp"], ["inn", "tail"], times = 2),
         least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        least_widths(nets = ["tail"], layers = ["m3"], why = "a reason"),
         no_end_pads(nets = ["tail"], layers = ["m3"], why = "a reason"),
         clear(pair),
         clear(pair, tail),
         same_metal(["M1", "M2"], coverage = "equal"),
-        width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
+        min_width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
         shield("bias", by = "vss"),
         allow_unrelated_conductors(["M0"], why = "a reason"),
         abut("top", "left"),

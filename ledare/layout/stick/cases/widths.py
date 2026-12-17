@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The widths' schematic and figures (widths_*.stk): wires of a stated
-width, `width(...)`, on an NMOS switch of 32 fingers (but `square_small`'s,
+width, `min_width(...)`, on an NMOS switch of 32 fingers (but `square_small`'s,
 of 6), its gate's via above it, its drains (out) on a track below it,
 between the row and the rail of its taps (vss), whose sources strap down to
 the rail, each net's pin a column to the top edge, as the pictures'

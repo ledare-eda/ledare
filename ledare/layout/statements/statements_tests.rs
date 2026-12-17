@@ -224,28 +224,28 @@ fn each_statement_is_written_typed_or_refused() {
         // Width rule: integer nm must be >0; zero is excluded.
         (
             Stated::Widened(width(&["a"], 0, &[])),
-            "err width(\"a\", 0): 0: a width is a whole number of nm, more than 0",
+            "err min_width(\"a\", 0): 0: a width is a whole number of nm, more than 0",
         ),
         // Width rule: a negative nm too, the old statements_test.py's
         // `test_cross_checks_ignore_other_kinds_and_records_refused_by_their_own_rule`.
         (
             Stated::Widened(width(&["a"], -1, &[])),
-            "err width(\"a\", -1): -1: a width is a whole number of nm, more than 0",
+            "err min_width(\"a\", -1): -1: a width is a whole number of nm, more than 0",
         ),
         // Width rule: at least one net must be named, checked before nm.
         (
             Stated::Widened(width(&[], 100, &[])),
-            "err width((), 100): name a net, or nets",
+            "err min_width((), 100): name a net, or nets",
         ),
         // Width rule: supplied layers must be nonblank names.
         (
             Stated::Widened(width(&["a"], 100, &[" "])),
-            "err width(\"a\", 100, layers=\" \"): layers=\" \": name a metal, or metals, from m2 up",
+            "err min_width(\"a\", 100, layers=\" \"): layers=\" \": name a metal, or metals, from m2 up",
         ),
         // Positive integer nm and named nets/layers satisfy width; preserve their order.
         (
             Stated::Widened(width(&["a", "b"], 400, &["m2", "m3"])),
-            "ok width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))",
+            "ok min_width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))",
         ),
         // Same-metal rule: at least one member, as a subcell's drawing
         // may name the one member of a group that it draws.
@@ -849,11 +849,11 @@ fn the_normalizers_sort_each_side_once() {
     );
     assert_eq!(
         widened(&v(&["b", "a"]), 400, &v(&["m3", "m2", "m3"])).to_string(),
-        "width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))"
+        "min_width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))"
     );
     assert_eq!(
         widened(&v(&["a"]), 400, &[]).to_string(),
-        "width(\"a\", 400)"
+        "min_width(\"a\", 400)"
     );
     // The old stated_techniques_test.py's and statements_test.py's
     // `ConstructorsTest`'s, as `spacing` and `width` wrote their statements:
@@ -878,17 +878,17 @@ fn the_normalizers_sort_each_side_once() {
     let wide = widened(&v(&["vss", "out"]), 2400, &v(&["m3", "m2"]));
     assert_eq!(
         wide.to_string(),
-        "width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))"
+        "min_width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))"
     );
     for layers in [&["m2", "m3"][..], &["m3", "m2", "m3"][..]] {
         assert_eq!(widened(&v(&["out", "vss"]), 2400, &v(layers)), wide);
     }
     assert_eq!(
         widened(&v(&["out"]), 2400, &v(&["m3"])).to_string(),
-        "width(\"out\", 2400, layers=\"m3\")"
+        "min_width(\"out\", 2400, layers=\"m3\")"
     );
     let every = widened(&v(&["out"]), 2400, &[]);
-    assert_eq!(every.to_string(), "width(\"out\", 2400)");
+    assert_eq!(every.to_string(), "min_width(\"out\", 2400)");
     assert!(every.layers.is_empty());
     assert_eq!(
         widened(&v(&["a"]), 600, &v(&["m3"])),
@@ -1002,49 +1002,49 @@ fn a_blocks_widths_are_checked_against_its_nets_and_metals() {
             true,
             vec![],
             w.clone(),
-            "width(\"a\", 400): blk is finished",
+            "min_width(\"a\", 400): blk is finished",
         ),
         (
             false,
             vec![],
             width(&["a"], 400, &["m1"]),
-            "width(\"a\", 400, layers=\"m1\"): m1 is no layer that a width sizes: its wires are the contacts' stubs and straps, which keep their least, and a rail's height is place_rows's rail_widths",
+            "min_width(\"a\", 400, layers=\"m1\"): m1 is no layer that a width sizes: its wires are the contacts' stubs and straps, which keep their least, and a rail's height is place_rows's rail_widths",
         ),
         (
             false,
             vec![],
             width(&["a"], 400, &["via1"]),
-            "width(\"a\", 400, layers=\"via1\"): via1 is a cut, not a metal; a width sizes m2, m3, m4, m5",
+            "min_width(\"a\", 400, layers=\"via1\"): via1 is a cut, not a metal; a width sizes m2, m3, m4, m5",
         ),
         (
             false,
             vec![],
             width(&["a"], 400, &["nope"]),
-            "width(\"a\", 400, layers=\"nope\"): nope is no metal of sky130A; a width sizes m2, m3, m4, m5",
+            "min_width(\"a\", 400, layers=\"nope\"): nope is no metal of sky130A; a width sizes m2, m3, m4, m5",
         ),
         (
             false,
             vec![],
             width(&["zz"], 400, &[]),
-            "width(\"zz\", 400): blk has no net 'zz'",
+            "min_width(\"zz\", 400): blk has no net 'zz'",
         ),
         (
             false,
             vec![],
             width(&["zz", "yy", "a"], 400, &[]),
-            "width((\"zz\", \"yy\", \"a\"), 400): blk has no net 'yy'; blk has no net 'zz'",
+            "min_width((\"zz\", \"yy\", \"a\"), 400): blk has no net 'yy'; blk has no net 'zz'",
         ),
         (
             false,
             vec![Stated::Widened(width(&["a", "b"], 600, &[]))],
             w.clone(),
-            "width(\"a\", 400): a is already 0.6 um wide (width((\"a\", \"b\"), 600)): a net's wires are one width",
+            "min_width(\"a\", 400): a is already 0.6 um wide (min_width((\"a\", \"b\"), 600)): a net's wires are one width",
         ),
         (
             false,
             vec![Stated::Widened(width(&["a"], 400, &["m3"]))],
             w.clone(),
-            "width(\"a\", 400): a is already sized on m3 (width(\"a\", 400, layers=\"m3\")): one statement sizes a net's wires",
+            "min_width(\"a\", 400): a is already sized on m3 (min_width(\"a\", 400, layers=\"m3\")): one statement sizes a net's wires",
         ),
         (
             false,
@@ -1056,7 +1056,7 @@ fn a_blocks_widths_are_checked_against_its_nets_and_metals() {
             false,
             vec![shielded("a", "vss"), Stated::Widened(w.clone())],
             width(&["a"], 400, &["m3"]),
-            "width(\"a\", 400, layers=\"m3\"): a is already sized on every metal from m2 up (width(\"a\", 400)): one statement sizes a net's wires",
+            "min_width(\"a\", 400, layers=\"m3\"): a is already sized on every metal from m2 up (min_width(\"a\", 400)): one statement sizes a net's wires",
         ),
     ] {
         assert_eq!(check(frozen, &stated, &statement), expected);
@@ -1111,8 +1111,8 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
     assert_eq!(
         block_width_problem(&tech, &own, &[first, later], &module, "blk").as_deref(),
         Some(
-            "width((\"z\", \"a\", \"z\"), 600): a and z are already 0.875 um wide \
-              (width((\"z\", \"b\", \"a\", \"z\"), 875)): a net's wires are one width"
+            "min_width((\"z\", \"a\", \"z\"), 600): a and z are already 0.875 um wide \
+              (min_width((\"z\", \"b\", \"a\", \"z\"), 875)): a net's wires are one width"
         )
     );
     // Validation of layers precedes unknown nets, which precede conflicts.
@@ -1120,7 +1120,7 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
     assert_eq!(
         block_width_problem(&tech, &invalid, &[], &module, "blk").as_deref(),
         Some(
-            "width(\"missing\", 600, layers=\"via1\"): via1 is a cut, not a metal; \
+            "min_width(\"missing\", 600, layers=\"via1\"): via1 is a cut, not a metal; \
               a width sizes m2, m3, m4, m5"
         )
     );
@@ -1134,7 +1134,7 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
             "blk"
         )
         .as_deref(),
-        Some("width((\"z\", \"a\", \"z\"), 600): blk has no net 'a'; blk has no net 'z'")
+        Some("min_width((\"z\", \"a\", \"z\"), 600): blk has no net 'a'; blk has no net 'z'")
     );
 }
 
@@ -1388,7 +1388,7 @@ fn finished_and_generated_checks_report_the_first_rule() {
             &width(&["missing"], 1, &["nope"])
         )
         .as_deref(),
-        Some("width(\"missing\", 1, layers=\"nope\"): blk is finished")
+        Some("min_width(\"missing\", 1, layers=\"nope\"): blk is finished")
     );
     assert_eq!(
         block_same_metal_problem(
@@ -2717,37 +2717,37 @@ mod as_written {
             // Width requires int itself: float 1.5 fails before layer checking.
             (
                 widened(t(&[s("out")]), float(1.5), t(&[])),
-                "err width(\"out\", 1.5): 1.5: a width is a whole number of nm, more than 0",
+                "err min_width(\"out\", 1.5): 1.5: a width is a whole number of nm, more than 0",
             ),
             // Width requires int itself: bool True must not be accepted as integer 1.
             (
                 widened(t(&[s("out")]), Value::Bool(true), t(&[])),
-                "err width(\"out\", True): True: a width is a whole number of nm, more than 0",
+                "err min_width(\"out\", True): True: a width is a whole number of nm, more than 0",
             ),
             // The negative wide integer fails >0 before narrowing to i64.
             (
                 widened(t(&[s("out")]), wide("-9223372036854775809"), t(&[])),
-                "err width(\"out\", -9223372036854775809): -9223372036854775809: a width is a whole number of nm, more than 0",
+                "err min_width(\"out\", -9223372036854775809): -9223372036854775809: a width is a whole number of nm, more than 0",
             ),
             // 2^63-1 is a positive int that still fits i64.
             (
                 widened(t(&[s("out")]), Value::Int(i64::MAX), t(&[])),
-                "ok width(\"out\", 9223372036854775807)",
+                "ok min_width(\"out\", 9223372036854775807)",
             ),
             // Layer names must be strs: integer 3 fails, formatted without tuple parentheses.
             (
                 widened(t(&[s("out")]), Value::Int(600), t(&[Value::Int(3)])),
-                "err width(\"out\", 600, layers=3): layers=3: name a metal, or metals, from m2 up",
+                "err min_width(\"out\", 600, layers=3): layers=3: name a metal, or metals, from m2 up",
             ),
             // String layers iterate as m and 3, both nonblank; this check does not consult a PDK.
             (
                 widened(t(&[s("out")]), Value::Int(600), s("m3")),
-                "ok width(\"out\", 600, layers=(\"m\", \"3\"))",
+                "ok min_width(\"out\", 600, layers=(\"m\", \"3\"))",
             ),
             // String layers iterate as m and a space; the blank character fails the names rule.
             (
                 widened(t(&[s("out")]), Value::Int(600), s("m ")),
-                "err width(\"out\", 600, layers=(\"m\", \" \")): layers=(\"m\", \" \"): name a metal, or metals, from m2 up",
+                "err min_width(\"out\", 600, layers=(\"m\", \" \")): layers=(\"m\", \" \"): name a metal, or metals, from m2 up",
             ),
             // Truthy layer selector 5 is not iterable, so formatting raises TypeError.
             (
@@ -3088,7 +3088,7 @@ mod as_written {
         );
         assert_eq!(
             checked(&width(&past)),
-            "err width(\"a\", 9223372036854775808): 9223372036854775808 passes the 64 bits \
+            "err min_width(\"a\", 9223372036854775808): 9223372036854775808 passes the 64 bits \
              that a statement's message holds"
         );
         assert!(typed(&spacing(&past)).is_err() && typed(&width(&past)).is_err());
@@ -3574,35 +3574,35 @@ mod as_written {
             // Its `WidthsTest`.
             (
                 widened(t(&[s("out"), s("vss")]), Value::Int(2400), t(&[s("m2"), s("m3")])),
-                "ok width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))".into(),
+                "ok min_width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))".into(),
             ),
             (
                 widened(t(&[s("out")]), Value::Int(2400), t(&[s("m3")])),
-                "ok width(\"out\", 2400, layers=\"m3\")".into(),
+                "ok min_width(\"out\", 2400, layers=\"m3\")".into(),
             ),
             (
                 widened(t(&[s("out")]), Value::Int(2400), t(&[])),
-                "ok width(\"out\", 2400)".into(),
+                "ok min_width(\"out\", 2400)".into(),
             ),
             (
                 widened(t(&[]), Value::Int(600), t(&[])),
-                "err width((), 600): name a net, or nets".into(),
+                "err min_width((), 600): name a net, or nets".into(),
             ),
             (
                 widened(t(&[s("out")]), Value::Int(2400), t(&[s("m3"), s("")])),
-                "err width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
+                "err min_width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
                  or metals, from m2 up"
                     .into(),
             ),
             (
                 widened(t(&[s("out")]), Value::Int(600), t(&[s("")])),
-                "err width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 \
+                "err min_width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 \
                  up"
                     .into(),
             ),
             (
                 widened(t(&[s("out")]), Value::Int(0), t(&[])),
-                "err width(\"out\", 0): 0: a width is a whole number of nm, more than 0".into(),
+                "err min_width(\"out\", 0): 0: a width is a whole number of nm, more than 0".into(),
             ),
             // stated_orders_test.py's.
             (
@@ -3790,7 +3790,7 @@ fn a_blocks_widths_compare_their_widths_and_layers() {
     assert_eq!(
         block_width_problem(&tech, &a, &stated, &module, "b").as_deref(),
         Some(
-            "width(\"a\", 600): a is already 0.8 um wide (width(\"a\", 800)): a net's wires \
+            "min_width(\"a\", 600): a is already 0.8 um wide (min_width(\"a\", 800)): a net's wires \
              are one width"
         )
     );

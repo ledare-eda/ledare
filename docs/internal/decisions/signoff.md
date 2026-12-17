@@ -9804,12 +9804,13 @@ as one that names nothing).
 finding on a generated landing needs the blocker that the end-pad pass measured
 there; "Route end pads" is rated from the deck's findings alone, and an end that
 the pass left without a pad where the deck finds none fails the DRC test.**
-G13's check (`relaxed_widths::room_findings`) finds each least-width metal line
-of a cell that the finished cell leaves below the relaxed figure although it has
-room for the whole of it, measured as the pass measures room but without its
-pairing or matching. A line without room is no finding: GF180MCU 5.3 item 2 asks
-for the relaxation where density is not limited. Every finding is Not followed
-in Guidelines: covered by the block's `least_widths` statement,
+G13's check (`relaxed_widths::room_findings`) finds each metal line of a cell
+narrower than the relaxed figure that the finished cell leaves below the relaxed
+figure although it has room for the whole of it, measured as the pass measures
+room but without its pairing or matching (reporting the line's actual drawn
+width). A line without room is no finding: GF180MCU 5.3 item 2 asks for the
+relaxation where density is not limited. Every finding is Not followed in
+Guidelines: covered by the block's `least_widths` statement,
 `Accepts least_widths (count): <why>`; or by a decline of `G13` pinned to the
 findings' count by layer (`guideline_decline` in the exceptions file),
 `Accepts guideline_decline (count): <why>`; or explained by the outcome that the

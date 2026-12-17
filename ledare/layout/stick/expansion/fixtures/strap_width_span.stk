@@ -18,7 +18,7 @@ layout(
                     "mid",
                     [contacts(chain, "mid"), a, b],
                     layer = "m2",
-                    width = 1000,
+                    min_width = 1000,
                     pin = [a, b],
                 ),
             ],

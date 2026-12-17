@@ -1189,7 +1189,7 @@ correspondences:
 spacings:
   spacing(["clk"], ["tail"], times = 3, when = gf180): [clk] from [tail] times 3, labelled spacing(["clk"], ["tail"], times = 3, when = gf180)
 widths:
-  width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): [outp, outn] 310 nm on m2, labelled width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
+  min_width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): [outp, outn] 310 nm on m2, labelled min_width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
 withins:
   left_end(vdd), vdd_left, right_end(vdd)/vdd_left/t_vdd_2-t_vdd: vdd_left/t_vdd_2-t_vdd within row.vdd, by its points, labelled left_end(vdd), vdd_left, right_end(vdd)
   left_end(vss2), m1d_trunk, right_end(vss2)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d within row.vss2, by its points, labelled left_end(vss2), m1d_trunk, right_end(vss2)
@@ -2339,7 +2339,7 @@ provenance:
   mirror_x(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates}, within = [low, low], why = "the end track's free end at the mirror place of the other net's step, its image, which the frame's mirror_x, pairing the steps, gives it none of"): strongarm.stk:236:17: the correspondence of a mirror_x
   half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step4: outn_step4}, within = [high, low]): strongarm.stk:246:17: the correspondence of a half_turn
   spacing(["clk"], ["tail"], times = 3, when = gf180): strongarm.stk:256:9: the statement spacing(["clk"], ["tail"], times = 3, when = gf180)
-  width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): strongarm.stk:257:9: the statement width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
+  min_width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks): strongarm.stk:257:9: the statement min_width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks)
   left_end(vdd), vdd_left, right_end(vdd)/vdd_left/t_vdd_2-t_vdd: strongarm.stk:15:17: the hold of `vdd_left` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(vss2), m1d_trunk, right_end(vss2)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:16:17: the hold of `m1d_trunk` within the width of `vss2`, as `columns` writes it between the band's ends
   left_end(pmos), m1d_land, right_end(pmos)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:18:17: the hold of `m1d_land` within the width of `pmos`, as `columns` writes it between the band's ends

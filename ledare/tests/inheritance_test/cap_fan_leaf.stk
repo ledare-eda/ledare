@@ -12,11 +12,11 @@ layout(
             columns = [
                 clk_col := column("clk"),
                 left_end(r_top, vss_rail, r_bot),
-                g_cap_col := column("g_cap", width = 1000, to = "top", pin = "top"),
-                clk_in_col := column("clk_in", width = 1000, to = "top", pin = "top"),
-                d_col := column("d", width = 1000, to = "bottom", pin = "bottom"),
+                g_cap_col := column("g_cap", min_width = 1000, to = "top", pin = "top"),
+                clk_in_col := column("clk_in", min_width = 1000, to = "top", pin = "top"),
+                d_col := column("d", min_width = 1000, to = "bottom", pin = "bottom"),
                 right_end(r_top, vss_rail, r_bot),
-                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 t_g_cap := track(wire("g_cap", gate(r_top, "g_cap"), g_cap_col)),

@@ -43,16 +43,16 @@ def _strap(net, landing, side, width):
     """
     joint = junction(net + "_pin.joint", layer = "m3")
     if side == "left":
-        segment(net + "_strap", joint, landing, layer = "m3", direction = "right", width = width)
+        segment(net + "_strap", joint, landing, layer = "m3", direction = "right", min_width = width)
     else:
-        segment(net + "_strap", landing, joint, layer = "m3", direction = "right", width = width)
+        segment(net + "_strap", landing, joint, layer = "m3", direction = "right", min_width = width)
     segment(
         net + "_pin.below",
         boundary(net + "_pin.bottom", layer = "m3", side = "bottom"),
         joint,
         layer = "m3",
         direction = "up",
-        width = width,
+        min_width = width,
     )
     above = segment(
         net + "_pin.above",
@@ -60,7 +60,7 @@ def _strap(net, landing, side, width):
         boundary(net + "_pin.top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
-        width = width,
+        min_width = width,
     )
     export(net, above, run = True)
     return above
@@ -76,7 +76,7 @@ def _column(via, width):
         boundary("out_pin." + out_side, layer = "m3", side = out_side),
         layer = "m3",
         direction = "up" if out_side == "top" else "down",
-        width = width,
+        min_width = width,
     )
     export("out", column)
     return column
@@ -156,12 +156,12 @@ def _head(name, width, up = None):
     )
     left_of(left, right, layers = ["via1"], name = name + ".landings")
     if up == None:
-        bridge = segment(name + ".bridge", left, right, layer = "m2", direction = "right", width = width)
+        bridge = segment(name + ".bridge", left, right, layer = "m2", direction = "right", min_width = width)
         return left, right, [bridge], None
     rise = via(up, bottom = "m2", top = "m3")
     pieces = [
-        segment(name + ".bridge", left, rise, layer = "m2", direction = "right", width = width),
-        segment(name + ".bridge.on", rise, right, layer = "m2", direction = "right", width = width),
+        segment(name + ".bridge", left, rise, layer = "m2", direction = "right", min_width = width),
+        segment(name + ".bridge.on", rise, right, layer = "m2", direction = "right", min_width = width),
     ]
     return left, right, pieces, rise
 
@@ -190,11 +190,11 @@ def _chain_on_m2():
         start, end = heads[units[i] + ".b"][1], heads[units[i + 1] + ".a"][0]
         if i + 1 == p().top_units:
             out_via = via("out_pin.via", bottom = "m2", top = "m3")
-            segment("join%d" % i, start, out_via, layer = "m2", direction = "right", width = width)
-            segment("join%d.on" % i, out_via, end, layer = "m2", direction = "right", width = width)
+            segment("join%d" % i, start, out_via, layer = "m2", direction = "right", min_width = width)
+            segment("join%d.on" % i, out_via, end, layer = "m2", direction = "right", min_width = width)
             out = _column(out_via, width)
         else:
-            segment("join%d" % i, start, end, layer = "m2", direction = "right", width = width)
+            segment("join%d" % i, start, end, layer = "m2", direction = "right", min_width = width)
 
     # Each unit's heads' m2 left of the next unit's, on either line.
     for left, right in zip(units, units[1:]):

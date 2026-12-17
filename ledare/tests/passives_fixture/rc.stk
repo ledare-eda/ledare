@@ -23,7 +23,7 @@ layout(
                 body_col := column("vss"),
                 a_col := column(
                     "a",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = True,
                     why = """
@@ -33,7 +33,7 @@ layout(
                         least
                     """,
                 ),
-                b_col := column("b", width = pin_width, to = ["top", "bottom"], pin = True),
+                b_col := column("b", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 t_vss := track(wire("vss", body_col, vss_top := via(vss_col))),
@@ -48,7 +48,7 @@ layout(
             columns = [
                 left_end(cap),
                 right_end(cap),
-                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 t_wide := track(
@@ -75,7 +75,7 @@ layout(
     statements = [
         above(b_cap, b_r),
         above(b_wide, b_r, when = sky130),
-        width(["b"], 4000 if sky130 else None, layers = ["m4"]),
+        min_width(["b"], 4000 if sky130 else None, layers = ["m4"]),
         above(vss_top, vss_cap),
     ],
 )

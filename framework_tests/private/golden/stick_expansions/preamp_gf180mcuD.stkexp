@@ -1326,7 +1326,7 @@ correspondences:
     inp_step@i2 ~ inn_step@i1
     i2.inn.left ~ i1.inp.right
 widths:
-  width(["vss"], 310, layers = ["m3"]): [vss] 310 nm on m3, labelled width(["vss"], 310, layers = ["m3"])
+  min_width(["vss"], 310, layers = ["m3"]): [vss] 310 nm on m3, labelled min_width(["vss"], 310, layers = ["m3"])
 withins:
   left_end(tail), tail_left, right_end(tail)/tail_left/t_quad2_tail-t_quad1_tail: tail_left/t_quad2_tail-t_quad1_tail within row.tail, by its points, labelled left_end(tail), tail_left, right_end(tail)
   left_end(vdd), vss_left, right_end(vdd)/vss_left/vss-top: vss_left/vss-top within row.vdd, by its points, labelled left_end(vdd), vss_left, right_end(vdd)
@@ -2621,7 +2621,7 @@ provenance:
   mirror_x(nets = {"outn": "outp"}, columns = {outn: outp}, within = [o0, o0]): preamp.stk:114:17: the correspondence of a mirror_x
   half_turn(nets = {"outn": "outp"}, columns = {outp_left: outn_right, outn: outp, outn_step: outp_step}, within = [o3, o0]): preamp.stk:115:17: the correspondence of a half_turn
   half_turn(nets = {"inn": "inp"}, columns = {inp_left: inn_right, inn: inp, inn_step: inp_step}, within = [i3, i0]): preamp.stk:120:17: the correspondence of a half_turn
-  width(["vss"], 310, layers = ["m3"]): preamp.stk:129:9: the statement width(["vss"], 310, layers = ["m3"])
+  min_width(["vss"], 310, layers = ["m3"]): preamp.stk:129:9: the statement min_width(["vss"], 310, layers = ["m3"])
   left_end(tail), tail_left, right_end(tail)/tail_left/t_quad2_tail-t_quad1_tail: preamp.stk:9:17: the hold of `tail_left` within the width of `tail`, as `columns` writes it between the band's ends
   left_end(vdd), vss_left, right_end(vdd)/vss_left/vss-top: preamp.stk:10:17: the hold of `vss_left` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(tail), vss_left, right_end(tail)/vss_left/vss-top: preamp.stk:10:17: the hold of `vss_left` within the width of `tail`, as `columns` writes it between the band's ends

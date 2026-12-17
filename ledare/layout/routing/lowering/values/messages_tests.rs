@@ -2872,7 +2872,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
         kept,
         [
             "spacing(\"x\", \"y\", times=2)",
-            "width(\"x\", 400, layers=\"m2\")",
+            "min_width(\"x\", 400, layers=\"m2\")",
             "same_metal(\"x\", \"y\", coverage=\"equal\")",
         ]
     );

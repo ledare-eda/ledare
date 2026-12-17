@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                x := column("inp", layer = "m2", width = 20000),
-                y := column("inn", layer = "m2", width = 20000),
+                x := column("inp", layer = "m2", min_width = 20000),
+                y := column("inn", layer = "m2", min_width = 20000),
                 right_end(pair),
             ],
             rows = [

@@ -23,7 +23,7 @@ def railed():
                     left_end(tap, m),
                     d_col := column(
                         "d",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = "top",
                         pin = "top",
                         why = """
@@ -32,7 +32,7 @@ def railed():
                             on gf180mcuD both pads are 280 nm across, m3's least, as drawn.stk's
                         """,
                     ),
-                    g_col := column("g", width = pin_width, to = "bottom", pin = "bottom"),
+                    g_col := column("g", min_width = pin_width, to = "bottom", pin = "bottom"),
                     right_end(tap, m),
                 ],
                 rows = [

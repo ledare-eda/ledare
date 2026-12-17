@@ -5,9 +5,9 @@
 //! (proposals/done/procedural_layouts.md, "Statements"): Stick's words, which
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
-//! it, `spacing`, `width`, `same_metal`, `least_spaces`, `no_end_pads`,
-//! `clear`, `shield`, `allow_unrelated_conductors`, `abut` and `pins_at`;
-//! and
+//! it, `spacing`, `min_width`, `same_metal`, `least_spaces`, `least_widths`,
+//! `no_end_pads`, `clear`, `shield`, `allow_unrelated_conductors`, `abut` and
+//! `pins_at`; and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
 //! word makes the via ([`state_cuts`]).
@@ -782,15 +782,19 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     /// The segments of the nets `nets` are `value` nm wide, on the metals
     /// from m2 up that `layers` names, or on every one; `value` None states
     /// nothing.
-    fn width<'v>(
+    /// The wires of the nets `nets` are at least `value` nm wide on the metals
+    /// `layers` (from m2 up), or on every metal from m2 up where `layers` is
+    /// left out; G13 may still widen lines below the PDK's relaxed width unless
+    /// `least_widths` opts them out. `value` of `None` states nothing.
+    fn min_width<'v>(
         #[starlark(require = pos)] nets: Value<'v>,
         #[starlark(require = pos)] value: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "width")?;
+        let call = layout_call(eval, "min_width")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "width", &keywords, &["layers"])?;
+        known_keywords(&call, "min_width", &keywords, &["layers"])?;
         let nets = names(&call, "nets", nets, "a list of nets, each a str")?;
         if value.is_none() {
             return Ok(Value::new_none());
@@ -799,7 +803,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             &call,
             "value",
             value,
-            "the width, an int of nm, or None for none in the variant",
+            "the minimum width, an int of nm, or None for none in the variant",
         )?;
         let layers = match keywords.given("layers") {
             None => Vec::new(),
@@ -931,6 +935,36 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             layers: tuple(&layers),
             why: text(why),
             // A NoEndPads's vias; no other kind names any.
+            at: tuple(&[]),
+        };
+        state(&call, &statement, None)?;
+        Ok(Value::new_none())
+    }
+
+    /// Metal lines of the nets `nets` on the metals `layers` stay at their
+    /// drawn width without G13 widening, for `why`: every net, or every metal,
+    /// where either is left out.
+    fn least_widths<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "least_widths")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "least_widths", &keywords, &["nets", "layers", "why"])?;
+        let nets = match keywords.given("nets") {
+            None => Vec::new(),
+            Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
+        };
+        let layers = match keywords.given("layers") {
+            None => Vec::new(),
+            Some(value) => names(&call, "layers", value, "a list of metals, each a str")?,
+        };
+        let why = why(&call, "least_widths", &keywords)?;
+        let statement = Statement::Relaxation {
+            kind: Relaxed::LeastWidths,
+            nets: tuple(&nets),
+            layers: tuple(&layers),
+            why: text(why),
             at: tuple(&[]),
         };
         state(&call, &statement, None)?;

@@ -23,7 +23,7 @@ layout(
         ),
     ],
     statements = [
-        width(["out", "vss"], p().width, layers = ["m4"]),
+        min_width(["out", "vss"], p().width, layers = ["m4"]),
         exact_gap(sw, taps, p().width + 1000),
     ],
 )

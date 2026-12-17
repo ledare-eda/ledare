@@ -78,22 +78,30 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
             "`spacing` takes `times = `, which is left out",
         ),
         (
-            "width([\"outp\"], 300, layers = [])",
+            "min_width([\"outp\"], 300, layers = [])",
             "`layers` names no metal: name a metal, or metals, from m2 up, or leave it out for \
              every one",
         ),
         (
-            "width([\"out\"], 2400, layers = [\"m3\", \"\"])",
-            "width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, or \
-             metals, from m2 up",
+            "min_width([\"out\"], 2400, layers = [\"m3\", \"\"])",
+            "min_width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
+             or metals, from m2 up",
         ),
         (
-            "width([\"out\"], 600, layers = [\"\"])",
-            "width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
+            "min_width([\"out\"], 600, layers = [\"\"])",
+            "min_width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
         ),
         (
             "least_spaces(layers = [\"m2\"])",
             "`least_spaces` takes `why = `, which is left out",
+        ),
+        (
+            "least_widths(layers = [\"m2\"])",
+            "`least_widths` takes `why = `, which is left out",
+        ),
+        (
+            "least_widths(layers = [\"poly\"], why = \"a reason\")",
+            "fixture: least_widths(layers=\"poly\", why='a reason'): unknown layers poly",
         ),
         (
             "abut()",
@@ -127,12 +135,32 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
 }
 
 #[test]
-fn width_of_no_value_states_nothing() {
+fn min_width_of_no_value_states_nothing() {
     let shown = outcome(&program(&format!(
-        "place_rows({ROWS})\nwidth([\"outp\"], None)\n"
+        "place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
     )));
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
+}
+
+#[test]
+fn least_widths_records_and_checks_mirror_images() {
+    let shown = outcome(&program(&format!(
+        "place_rows({ROWS})\n\
+         least_widths(nets = [\"outp\", \"outn\"], layers = [\"m2\"], why = \"capacitance\")\n"
+    )));
+    assert!(
+        shown.contains("least widths of [outp, outn] on [m2]: capacitance"),
+        "{shown}"
+    );
+    let err = error(&program(&format!(
+        "place_rows({ROWS})\n\
+         least_widths(nets = [\"outp\"], layers = [\"m2\"], why = \"capacitance\")\n"
+    )));
+    assert!(
+        err.contains("outp's mirror image outn needs the same opt-out on the same layers"),
+        "{err}"
+    );
 }
 
 /// The DAC's arrays, XP and XN, placed as a mirrored row of cells: not XC,

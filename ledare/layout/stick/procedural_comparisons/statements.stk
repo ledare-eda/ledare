@@ -22,7 +22,7 @@ layout(
         ),
     ],
     statements = [
-        width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"]),
+        min_width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"]),
         spacing(["outp"], ["outn"], times = 2),
         same_metal(["M1", "M2"], coverage = "equal"),
         least_spaces(
@@ -30,6 +30,7 @@ layout(
             layers = ["m2"],
             why = "the outputs' tracks are dense",
         ),
+        least_widths(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' capacitance"),
         no_end_pads(
             nets = ["outp", "outn"],
             layers = ["m3"],

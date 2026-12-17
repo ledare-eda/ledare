@@ -23,7 +23,7 @@ def ringed():
                 columns = [
                     d_col := column(
                         "d",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = "bottom",
                         pin = "bottom",
                         why = """
@@ -34,8 +34,8 @@ def ringed():
                     ),
                     left_end(ring_top, m, ring_bottom),
                     right_end(ring_top, m, ring_bottom),
-                    s_col := column("s", width = pin_width, pin = True),
-                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
+                    s_col := column("s", min_width = pin_width, pin = True),
+                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
                 ],
                 rows = [
                     ring_top := rail("s", s_col),
@@ -63,16 +63,16 @@ def first():
                 columns = [
                     d_col := column(
                         "d1",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = "bottom",
                         pin = "bottom",
                         why = "as `ringed`'s d column",
                     ),
                     left_end(m, tap),
                     right_end(m, tap),
-                    s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
-                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
-                    n_col := column("n", width = pin_width, to = "bottom", pin = "bottom"),
+                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
+                    n_col := column("n", min_width = pin_width, to = "bottom", pin = "bottom"),
                 ],
                 rows = [
                     m := row(
@@ -104,16 +104,16 @@ def second():
                 columns = [
                     d_col := column(
                         "d2",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = "bottom",
                         pin = "bottom",
                         why = "as `ringed`'s d column",
                     ),
                     left_end(m, tap),
                     right_end(m, tap),
-                    s_col := column("s", width = pin_width, to = ["top", "bottom"], pin = True),
-                    g_col := column("g", width = pin_width, to = "top", pin = "top"),
-                    n_col := column("n", width = pin_width, to = "bottom", pin = "bottom"),
+                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
+                    n_col := column("n", min_width = pin_width, to = "bottom", pin = "bottom"),
                 ],
                 rows = [
                     m := row(

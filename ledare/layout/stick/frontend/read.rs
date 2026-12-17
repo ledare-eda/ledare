@@ -109,10 +109,11 @@ const WORDS: &[&str] = &[
     "half_turn",
     "spacing",
     "least_spaces",
+    "least_widths",
     "no_end_pads",
     "clear",
     "same_metal",
-    "width",
+    "min_width",
     "shield",
     "allow_unrelated_conductors",
     "abut",
@@ -137,10 +138,11 @@ const WORDS: &[&str] = &[
 const STATEMENTS: &[&str] = &[
     "spacing",
     "least_spaces",
+    "least_widths",
     "no_end_pads",
     "clear",
     "same_metal",
-    "width",
+    "min_width",
     "shield",
     "allow_unrelated_conductors",
     "abut",
@@ -1606,7 +1608,7 @@ impl<'t> Reader<'t> {
             &[
                 ("over", false),
                 ("layer", false),
-                ("width", false),
+                ("min_width", false),
                 ("unordered", false),
                 ("to", false),
                 ("pin", false),
@@ -1620,7 +1622,7 @@ impl<'t> Reader<'t> {
             None => None,
         };
         let layer = self.optional(&args, "layer");
-        let width = self.optional(&args, "width");
+        let width = self.optional(&args, "min_width");
         let unordered = match args.keyword("unordered") {
             Some(bands) => self.unordered(bands)?,
             None => Vec::new(),
@@ -2596,7 +2598,7 @@ impl<'t> Reader<'t> {
             &[
                 ("layer", false),
                 ("cuts", false),
-                ("width", false),
+                ("min_width", false),
                 ("pin", false),
             ],
             true,
@@ -2613,7 +2615,7 @@ impl<'t> Reader<'t> {
         }
         let layer = self.optional(&args, "layer");
         let cuts = self.optional(&args, "cuts");
-        let width = self.optional(&args, "width");
+        let width = self.optional(&args, "min_width");
         let pin = match args.keyword("pin") {
             Some(pin) => Some(self.pin(pin, "strap")?),
             None => None,
@@ -2954,7 +2956,9 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, word);
         let signature = match word {
             "spacing" => sig(&["a", "b"], None, &[("times", true)], true),
-            "least_spaces" => sig(&[], None, &[("nets", false), ("layers", false)], true),
+            "least_spaces" | "least_widths" => {
+                sig(&[], None, &[("nets", false), ("layers", false)], true)
+            }
             "no_end_pads" => sig(
                 &[],
                 None,
@@ -2966,7 +2970,7 @@ impl<'t> Reader<'t> {
                 ..sig(&["first", "last"], None, &[], true)
             },
             "same_metal" => sig(&["devices"], None, &[("coverage", true)], true),
-            "width" => sig(&["nets", "value"], None, &[("layers", false)], true),
+            "min_width" => sig(&["nets", "value"], None, &[("layers", false)], true),
             "shield" => sig(&["net"], None, &[("by", true)], true),
             "allow_unrelated_conductors" => sig(&["devices"], None, &[], true),
             "abut" => sig(&[], Some("edges"), &[], true),
@@ -2983,6 +2987,7 @@ impl<'t> Reader<'t> {
         if matches!(
             word,
             "least_spaces"
+                | "least_widths"
                 | "no_end_pads"
                 | "allow_unrelated_conductors"
                 | "require"
@@ -3009,6 +3014,10 @@ impl<'t> Reader<'t> {
                 }
             }
             "least_spaces" => StatementKind::LeastSpaces {
+                nets: self.optional(&args, "nets"),
+                layers: self.optional(&args, "layers"),
+            },
+            "least_widths" => StatementKind::LeastWidths {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
@@ -3043,7 +3052,7 @@ impl<'t> Reader<'t> {
                     coverage: coverage?,
                 }
             }
-            "width" => {
+            "min_width" => {
                 let nets = self.formula(p[0], &what("nets"));
                 let value = self.formula(p[1], &what("value"));
                 let layers = self.optional(&args, "layers");

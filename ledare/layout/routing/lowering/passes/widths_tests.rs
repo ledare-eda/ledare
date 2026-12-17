@@ -158,7 +158,7 @@ fn the_widths_are_refused_where_they_cant_mean_anything() {
     );
     assert_eq!(
         sized(vec![width("w", &["a"], 400, &[], "")], None, true),
-        Err("width w: width(\"a\", 400): blk is finished".into())
+        Err("width w: min_width(\"a\", 400): blk is finished".into())
     );
 }
 

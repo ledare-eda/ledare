@@ -734,11 +734,11 @@ most_gap_conflict.stk:23:34: outn_step@t_out: the via where `outn_step` joins th
                     wire(\"outn\", outn_step, contacts(wide, \"outn\"), layer = \"m3\"),
                                  ^^^^^^^^^
 most_gap_conflict.stk:14:17: outp_step/t_out-top: a piece of `outp_step`
-                outp_step := column(\"outp\", layer = \"m2\", width = out_width, to = \"top\"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                outp_step := column(\"outp\", layer = \"m2\", min_width = out_width, to = \"top\"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 most_gap_conflict.stk:15:17: outn_step/t_out-top: a piece of `outn_step`
-                outn_step := column(\"outn\", layer = \"m2\", width = out_width, to = \"top\"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                outn_step := column(\"outn\", layer = \"m2\", min_width = out_width, to = \"top\"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 most_gap_conflict.stk:36:9: most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): the bound of `outp_step` and `outn_step` at most 340 nm apart, as the statement writes it
         most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^";

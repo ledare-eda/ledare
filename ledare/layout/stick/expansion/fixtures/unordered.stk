@@ -6,7 +6,12 @@ layout(
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                inp_col := column("inp", width = 3200, unordered = [tail, ground], to = "bottom"),
+                inp_col := column(
+                    "inp",
+                    min_width = 3200,
+                    unordered = [tail, ground],
+                    to = "bottom",
+                ),
                 right_end(pair, tail, ground),
             ],
             rows = [

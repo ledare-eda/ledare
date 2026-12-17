@@ -61,7 +61,7 @@ layout(
         ),
     ],
     statements = [
-        width(
+        min_width(
             (
                 ["bottom1", "out", "top1", "vin", "vss"]
                 if two_below
@@ -70,7 +70,7 @@ layout(
             p().wire_width,
             when = gf180,
         ),
-        width(["out", "vin", "vss"], p().wire_width, when = not gf180),
+        min_width(["out", "vin", "vss"], p().wire_width, when = not gf180),
         require(
             p().top_units == 2 and (p().bottom_units == 1 or two_below),
             why = """

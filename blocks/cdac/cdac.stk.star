@@ -274,7 +274,7 @@ def _column(net, stops, layer, width = None):
             points[k + 1],
             layer = layer,
             direction = "up",
-            width = width or _column_width(layer),
+            min_width = width or _column_width(layer),
         )
     export(net, piece, run = True)
     return piece

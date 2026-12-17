@@ -13,10 +13,10 @@ layout(
             columns = [
                 left_end(r, body),
                 right_end(r, body),
-                sig_col := column("sig", width = 1000, to = ["top", "bottom"], pin = True),
+                sig_col := column("sig", min_width = 1000, to = ["top", "bottom"], pin = True),
                 body_col := column("vss"),
-                a_col := column("a", width = 1000, to = ["top", "bottom"], pin = True),
-                b_col := column("b", width = 1000, to = ["top", "bottom"], pin = True),
+                a_col := column("a", min_width = 1000, to = ["top", "bottom"], pin = True),
+                b_col := column("b", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 t_vss := track(wire("vss", body_col, vss_r := via(vss_col))),
@@ -31,7 +31,7 @@ layout(
             columns = [
                 left_end(vss_rail, m1),
                 right_end(vss_rail, m1),
-                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 vss_rail := rail("vss", contacts(m1, "vss"), vss_m := via(vss_col)),

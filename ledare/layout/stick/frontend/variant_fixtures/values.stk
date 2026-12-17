@@ -26,8 +26,8 @@ layout(
         ),
     ],
     statements = [
-        width(["out"], p().width, when = wide),
-        width(["vss"], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
+        min_width(["out"], p().width, when = wide),
+        min_width(["vss"], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
         spacing(["out"], ["vss"], times = fingers),
         pins_at(p().pins),
         require(

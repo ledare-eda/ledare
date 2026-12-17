@@ -63,8 +63,8 @@ cells_layers.stk:29:9: a list of this `spacing` has no metal from m2 up in the d
         spacing(["a"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 cells_layers.stk:30:9: "a" has no metal from m2 up in the diagram for a width to size (in gf180mcuD, sky130A)
-        width(["a"], 400),
-        ^^^^^^^^^^^^^^^^^
+        min_width(["a"], 400),
+        ^^^^^^^^^^^^^^^^^^^^^
 cells_layers.stk:32:9: the two lists of this `spacing` have metal on no layer from m2 up alike, where it would keep them apart (in gf180mcuD, sky130A)
         spacing(["y"], ["clk"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -245,9 +245,9 @@ passes on: gf180mcuD, sky130A
 
 == cells_widths.stk
 passes on: 
-cells_widths.stk:35:9: "topp"'s partner under mirror_x, "topn", isn't sized alike: state a `width` of it of the same value and layers (in gf180mcuD, sky130A)
-        width(["topp"], 400),
-        ^^^^^^^^^^^^^^^^^^^^
+cells_widths.stk:35:9: "topp"'s partner under mirror_x, "topn", isn't sized alike: state a `min_width` of it of the same value and layers (in gf180mcuD, sky130A)
+        min_width(["topp"], 400),
+        ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_column_lane_unordered.stk
 passes on: 
@@ -633,14 +633,14 @@ clears.stk:50:9: a `clear`'s last band stands above its first (in gf180mcuD, sky
 == column_widths.stk
 passes on: 
 column_widths.stk:9:17: `zero` is 0 nm wide: a column's width is more than 0 nm (in gf180mcuD, sky130A)
-                zero := column("tail", width = 0, to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-column_widths.stk:10:17: `narrow` is 290 nm wide, under m3's least width, 300 nm (in gf180mcuD, sky130A)
-                narrow := column("tail", width = 290, to = ["top", "bottom"], pin = True),
+                zero := column("tail", min_width = 0, to = ["top", "bottom"], pin = True),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:10:17: `narrow` is 290 nm wide, under m3's least width, 300 nm (in gf180mcuD, sky130A)
+                narrow := column("tail", min_width = 290, to = ["top", "bottom"], pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 column_widths.stk:11:17: `off_grid` is 305 nm wide: a column's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a column centred on its points is drawn (in gf180mcuD, sky130A)
-                off_grid := column("tail", width = 305, to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                off_grid := column("tail", min_width = 305, to = ["top", "bottom"], pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 column_widths.stk:26:17: `low_narrow` is 190 nm wide, under m2's least width, 200 nm (in sky130A)
                 low_narrow := column(
                 ^^^^^^^^^^^^^^^^^^^^^
@@ -654,8 +654,8 @@ column_widths_across_layers.stk:8:17: `a` is 200 nm wide, where its image under 
 == column_widths_alike.stk
 passes on: 
 column_widths_alike.stk:8:17: `a` is 330 nm wide, where its image under mirror_x, `b`, is 400 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
-                a := column("vss", width = 330),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                a := column("vss", min_width = 330),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == column_widths_by_net.stk
 passes on: gf180mcuD, sky130A
@@ -1085,6 +1085,15 @@ groups.stk:34:9: another `least_spaces` covers some of the same nets on the same
 groups.stk:35:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_spaces` on the same layers (in gf180mcuD, sky130A)
         least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+groups.stk:36:9: "poly" is none of the PDK's metals (in gf180mcuD, sky130A)
+        least_widths(layers = ["poly"], why = "not a metal"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+groups.stk:38:9: another `least_widths` covers some of the same nets on the same layers: a line is kept at the least by one statement (in gf180mcuD, sky130A)
+        least_widths(layers = ["m2", "m3"], why = "every net's, over tail's"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+groups.stk:39:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_widths` on the same layers (in gf180mcuD, sky130A)
+        least_widths(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == half_turn_row_track.stk
 passes on: 
@@ -1272,8 +1281,8 @@ listed: mirror_y_columns_hint.stk:12:17: `op_c`'s end at the bottom edge has no 
                 op_c := column("outp", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 listed: mirror_y_columns_hint.stk:13:17: `wide_u`'s end at the top edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
-                wide_u := column("tail", width = 900, to = "top"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                wide_u := column("tail", min_width = 900, to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 listed: mirror_y_columns_hint.stk:14:17: `wide_l`'s end at the bottom edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
                 wide_l := column("tail", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1308,8 +1317,8 @@ mirror_y_columns_pairs_none_hint.stk:22:17: this mirror_y pairs none of the 4 po
 == mirror_y_columns_refused.stk
 passes on: 
 mirror_y_columns_refused.stk:20:17: `w_a` is 600 nm wide, where its image under mirror_y, `w_b`, is 300 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
-                w_a := column("outn", width = 600, to = "top"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                w_a := column("outn", min_width = 600, to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 mirror_y_columns_refused.stk:34:25: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, "outp" at `w_b` on `t_dn`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
                         w_a_via := via(w_a, cuts = "two_y"),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1985,29 +1994,29 @@ passes on: gf180mcuD, sky130A
 == strap_width_images.stk
 passes on: 
 strap_width_images.stk:21:17: this strap on "vss" is 1000 nm wide, where its image under mirror_x, the strap on "vss", is 800 nm wide: a strap and its image are as wide as each other (in gf180mcuD, sky130A)
-                strap("vss", a, b, ground, layer = "m2", width = 1000),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("vss", a, b, ground, layer = "m2", min_width = 1000),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == strap_width_refused.stk
 passes on: 
 strap_width_refused.stk:26:17: this strap is 0 nm wide: a strap's width is more than 0 nm (in gf180mcuD, sky130A)
-                strap("bias", brail, e, layer = "m2", width = 0),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("bias", brail, e, layer = "m2", min_width = 0),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 strap_width_refused.stk:27:17: this strap is 100 nm wide, under m2's least width, 200 nm, on which its pieces stand (in gf180mcuD, sky130A)
-                strap("bias", f, brail, layer = "m2", width = 100),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-strap_width_refused.stk:28:17: this strap is 1001 nm wide, where a `width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `width` sizes are one width, so leave the strap's width out, or the net's on m2 (in gf180mcuD, sky130A)
-                strap("tail", trail, g, layer = "m2", width = 1001),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("bias", f, brail, layer = "m2", min_width = 100),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:28:17: this strap is 1001 nm wide, where a `min_width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `min_width` sizes are one width, so leave the strap's `min_width` out, or the net's on m2 (in gf180mcuD, sky130A)
+                strap("tail", trail, g, layer = "m2", min_width = 1001),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 strap_width_refused.stk:28:17: this strap is 1001 nm wide: a strap's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a wire centred on its points is drawn (in gf180mcuD, sky130A)
-                strap("tail", trail, g, layer = "m2", width = 1001),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-strap_width_refused.stk:29:17: this strap is 600 nm wide, where a `width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `width` sizes are one width, so leave the strap's width out, or the net's on m2 (in gf180mcuD, sky130A)
-                strap("tail", h, trail, layer = "m2", width = 600),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("tail", trail, g, layer = "m2", min_width = 1001),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_width_refused.stk:29:17: this strap is 600 nm wide, where a `min_width` statement sizes "tail"'s every wire on m2 500 nm wide: a net's wires on a layer that a `min_width` sizes are one width, so leave the strap's `min_width` out, or the net's on m2 (in gf180mcuD, sky130A)
+                strap("tail", h, trail, layer = "m2", min_width = 600),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 strap_width_refused.stk:30:17: this strap is a diode, 400 nm wide: its pieces are m1 on its row's contacts and gate straps, which hold no metal wider than their windows, so a diode takes no width (in gf180mcuD, sky130A)
-                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), width = 400),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), min_width = 400),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells.stk
 passes on: gf180mcuD, sky130A
@@ -2368,30 +2377,30 @@ unordered_refused.stk:13:17: `bias_col` on "bias" is unordered against `pair`, w
 
 == widths.stk
 passes on: 
-widths.stk:29:9: this `width` names no net (in gf180mcuD, sky130A)
-        width([], 500),
-        ^^^^^^^^^^^^^^
+widths.stk:29:9: this `min_width` names no net (in gf180mcuD, sky130A)
+        min_width([], 500),
+        ^^^^^^^^^^^^^^^^^^
 widths.stk:30:9: "m1" is no layer that a width sizes: the PDK's metals from m2 up (in gf180mcuD, sky130A)
-        width(["outn"], 0, layers = ["m1", "m3"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-widths.stk:30:9: "outn"'s partner under mirror_x, "outp", isn't sized alike: state a `width` of it of the same value and layers (in gf180mcuD, sky130A)
-        width(["outn"], 0, layers = ["m1", "m3"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        min_width(["outn"], 0, layers = ["m1", "m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+widths.stk:30:9: "outn"'s partner under mirror_x, "outp", isn't sized alike: state a `min_width` of it of the same value and layers (in gf180mcuD, sky130A)
+        min_width(["outn"], 0, layers = ["m1", "m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 widths.stk:30:9: a width of 0 nm: a width is more than 0 nm (in gf180mcuD, sky130A)
-        width(["outn"], 0, layers = ["m1", "m3"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-widths.stk:31:9: "outn" is sized by another `width` too, where one sizes a net (in gf180mcuD, sky130A)
-        width(["outn"], 500, layers = []),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-widths.stk:31:9: "outn"'s partner under mirror_x, "outp", isn't sized alike: state a `width` of it of the same value and layers (in gf180mcuD, sky130A)
-        width(["outn"], 500, layers = []),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        min_width(["outn"], 0, layers = ["m1", "m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+widths.stk:31:9: "outn" is sized by another `min_width` too, where one sizes a net (in gf180mcuD, sky130A)
+        min_width(["outn"], 500, layers = []),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+widths.stk:31:9: "outn"'s partner under mirror_x, "outp", isn't sized alike: state a `min_width` of it of the same value and layers (in gf180mcuD, sky130A)
+        min_width(["outn"], 500, layers = []),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 widths.stk:31:9: `layers = []` names no layer, which would read as every metal: leave `layers` out for every metal from m2 up (in gf180mcuD, sky130A)
-        width(["outn"], 500, layers = []),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        min_width(["outn"], 500, layers = []),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 widths.stk:32:9: "vdd" has no metal from m2 up in the diagram for a width to size (in gf180mcuD, sky130A)
-        width(["vdd"], 500),
-        ^^^^^^^^^^^^^^^^^^^
-widths.stk:33:9: "outp"'s partner under mirror_x, "outn", isn't sized alike: state a `width` of it of the same value and layers (in gf180mcuD, sky130A)
-        width(["outp"], 700),
-        ^^^^^^^^^^^^^^^^^^^^
+        min_width(["vdd"], 500),
+        ^^^^^^^^^^^^^^^^^^^^^^^
+widths.stk:33:9: "outp"'s partner under mirror_x, "outn", isn't sized alike: state a `min_width` of it of the same value and layers (in gf180mcuD, sky130A)
+        min_width(["outp"], 700),
+        ^^^^^^^^^^^^^^^^^^^^^^^^

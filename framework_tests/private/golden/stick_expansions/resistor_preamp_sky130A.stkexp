@@ -2003,7 +2003,7 @@ correspondences:
     inn_step@i2 ~ inp_step@i1
     i2.inp.left ~ i1.inn.right
 widths:
-  width(["vdd"], p().vdd_width): [vdd] 300 nm, labelled width(["vdd"], p().vdd_width)
+  min_width(["vdd"], p().vdd_width): [vdd] 300 nm, labelled min_width(["vdd"], p().vdd_width)
 withins:
   left_end(body)/strap.vss.vss_left-body/body: strap.vss.vss_left-body/body within native.loads.rail, at its left end on m1, labelled left_end(body)
   right_end(body)/strap.vss.body-vss_right/body: strap.vss.body-vss_right/body within native.loads.rail, at its right end on m1, labelled right_end(body)
@@ -3941,7 +3941,7 @@ provenance:
   mirror_x(nets = {"inn": "inp"}, columns = {inp_left: inn_right}, within = [i0, i0]): resistor_preamp.stk:159:17: the correspondence of a mirror_x
   half_turn(nets = {"outn": "outp"}, columns = {outp_left: outn_right, outn_left: outp_right, outn_step: outp_step}, within = [o3, o0]): resistor_preamp.stk:160:17: the correspondence of a half_turn
   half_turn(nets = {"inn": "inp"}, columns = {inp_left: inn_right, inn_left: inp_right, inn_step: inp_step}, within = [i3, i0]): resistor_preamp.stk:165:17: the correspondence of a half_turn
-  width(["vdd"], p().vdd_width): resistor_preamp.stk:175:9: the statement width(["vdd"], p().vdd_width)
+  min_width(["vdd"], p().vdd_width): resistor_preamp.stk:175:9: the statement min_width(["vdd"], p().vdd_width)
   left_end(body)/strap.vss.vss_left-body/body: resistor_preamp.stk:130:17: the landing strap.vss.vss_left-body/body held at `body`'s left end, as the rows place it
   right_end(body)/strap.vss.body-vss_right/body: resistor_preamp.stk:131:17: the landing strap.vss.body-vss_right/body held at `body`'s right end, as the rows place it
   left_end(upper), vss_left, right_end(upper)/vss_left/body-top: resistor_preamp.stk:14:17: the hold of `vss_left` within the width of `upper`, as `columns` writes it between the band's ends

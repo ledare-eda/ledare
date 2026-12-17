@@ -79,7 +79,7 @@ def _channel(row, nets, below):
                 landing,
                 layer = plate,
                 direction = "down",
-                width = p().stub_width or 0,
+                min_width = p().stub_width or 0,
             )
             points.append(landing)
         drop = via(

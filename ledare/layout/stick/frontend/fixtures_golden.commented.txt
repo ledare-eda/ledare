@@ -10,9 +10,9 @@ argument_left_out.stk:14:25: `row` takes `sd = `, which is left out
 argument_left_out.stk:15:24: `capacitors` takes `contacts = `, which is left out
                 cap := capacitors("C1"),
                        ^^^^^^^^^^^^^^^^
-argument_left_out.stk:20:9: `width` takes its `value`, which is left out
-        width(["vss"]),
-        ^^^^^^^^^^^^^^
+argument_left_out.stk:20:9: `min_width` takes its `value`, which is left out
+        min_width(["vss"]),
+        ^^^^^^^^^^^^^^^^^^
 argument_left_out.stk:21:9: `require` takes `why = `, which is left out
         require(True),
         ^^^^^^^^^^^^^
@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -219,7 +219,7 @@ layout(
     ],
     statements = [
         require(x > -1 and (x < 2 or x > 3), why = "raw\\n"),
-        width(["vss"], {"gf180mcuD": 2, "sky130A": 1}[pdk()]),
+        min_width(["vss"], {"gf180mcuD": 2, "sky130A": 1}[pdk()]),
     ],
 )
 
@@ -274,9 +274,9 @@ formula_does_not_type.stk:24:58: `row`'s `dummies` is of type `Int?`, and this f
 formula_does_not_type.stk:25:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
                 cap := capacitors("C1", contacts = "up"),
                                                    ^^^^
-formula_does_not_type.stk:31:24: `width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
-        width(["vss"], "wide"),
-                       ^^^^^^
+formula_does_not_type.stk:31:28: `min_width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
+        min_width(["vss"], "wide"),
+                           ^^^^^^
 formula_does_not_type.stk:32:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
         spacing(["a"], ["b"], times = p().width),
                                       ^^^^^^^^^
@@ -1290,6 +1290,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
         mirror_x(),
         ^^^^^^^^^^

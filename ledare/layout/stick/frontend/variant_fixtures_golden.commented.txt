@@ -85,9 +85,9 @@ fails on sky130A
 lengths_that_fail.stk:13:49: `p().width` is a length with no value (in gf180mcuD, sky130A)
                 top := rail("vss", vss, width = p().width),
                                                 ^^^^^^^^^
-lengths_that_fail.stk:18:24: `p().gap` is 0.0005 µm, which is no whole number of nm (in gf180mcuD, sky130A)
-        width(["vss"], p().gap),
-                       ^^^^^^^
+lengths_that_fail.stk:18:28: `p().gap` is 0.0005 µm, which is no whole number of nm (in gf180mcuD, sky130A)
+        min_width(["vss"], p().gap),
+                           ^^^^^^^
 lengths_that_fail.stk:19:17: the pin "out" of `p().pins` is 0.1234 µm, which is no whole number of nm (in gf180mcuD, sky130A)
         pins_at(p().pins),
                 ^^^^^^^^
@@ -101,9 +101,9 @@ lengths_that_fail.stk:21:42: `p().unit.l` is 10000000000000000 µm, a number of 
 == required_fields_unset.stk
 fails on gf180mcuD
 fails on sky130A
-required_fields_unset.stk:18:24: `p().gap` is unset, as a length is always set (in gf180mcuD, sky130A)
-        width(["vss"], p().gap),
-                       ^^^^^^^
+required_fields_unset.stk:18:28: `p().gap` is unset, as a length is always set (in gf180mcuD, sky130A)
+        min_width(["vss"], p().gap),
+                           ^^^^^^^
 required_fields_unset.stk:19:43: `p().unit.w` is unset, as a length is always set (in gf180mcuD, sky130A)
         spacing(["vss"], ["out"], times = p().unit.w),
                                           ^^^^^^^^^^
@@ -151,9 +151,9 @@ evaluates on gf180mcuD:
   20:80 "top" = "top", a literal
   24:49 p().width = None, p().width
   24:67 None if gf180 else "one" = None, computed
-  30:15 ["vss"] = ["vss"], a literal
-  30:24 p().gap = 250, p().gap
-  30:42 ["m2"] if gf180 else ["m2", "m3"] = ["m2"], computed
+  30:19 ["vss"] = ["vss"], a literal
+  30:28 p().gap = 250, p().gap
+  30:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2"], computed
   31:17 ["out"] = ["out"], a literal
   31:26 ["vss"] = ["vss"], a literal
   31:43 fingers = 3, computed
@@ -177,9 +177,9 @@ evaluates on sky130A:
   20:80 "top" = "top", a literal
   24:49 p().width = None, p().width
   24:67 None if gf180 else "one" = "one", computed
-  30:15 ["vss"] = ["vss"], a literal
-  30:24 p().gap = 250, p().gap
-  30:42 ["m2"] if gf180 else ["m2", "m3"] = ["m2", "m3"], computed
+  30:19 ["vss"] = ["vss"], a literal
+  30:28 p().gap = 250, p().gap
+  30:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2", "m3"], computed
   31:17 ["out"] = ["out"], a literal
   31:26 ["vss"] = ["vss"], a literal
   31:43 fingers = 3, computed

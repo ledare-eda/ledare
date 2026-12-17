@@ -35,7 +35,7 @@ fn a_layer_that_no_width_sizes_is_refused() {
                 "m1",
                 (
                     Kind::REQUEST,
-                    "width w: width(\"out\", 2400, layers=\"m1\"): m1 is no layer that a width \
+                    "width w: min_width(\"out\", 2400, layers=\"m1\"): m1 is no layer that a width \
                     sizes: its wires are the contacts' stubs and straps, which keep their least, \
                     and a rail's height is place_rows's rail_widths"
                         .to_string()
@@ -45,7 +45,7 @@ fn a_layer_that_no_width_sizes_is_refused() {
                 "via2",
                 (
                     Kind::REQUEST,
-                    "width w: width(\"out\", 2400, layers=\"via2\"): via2 is a cut, not a metal; \
+                    "width w: min_width(\"out\", 2400, layers=\"via2\"): via2 is a cut, not a metal; \
                     a width sizes m2, m3, m4, m5"
                         .to_string()
                 )
@@ -54,7 +54,7 @@ fn a_layer_that_no_width_sizes_is_refused() {
                 "m9",
                 (
                     Kind::REQUEST,
-                    "width w: width(\"out\", 2400, layers=\"m9\"): m9 is no metal of gf180mcuD; \
+                    "width w: min_width(\"out\", 2400, layers=\"m9\"): m9 is no metal of gf180mcuD; \
                     a width sizes m2, m3, m4, m5"
                         .to_string()
                 )
@@ -69,7 +69,7 @@ fn a_width_stated_otherwise_to_the_layout() {
         refusal(stated_otherwise()),
         (
             Kind::REQUEST,
-            "width w: width(\"out\", 2400): out is already 1 um wide (width(\"out\", 1000)): a \
+            "width w: min_width(\"out\", 2400): out is already 1 um wide (min_width(\"out\", 1000)): a \
             net's wires are one width"
                 .to_string()
         )
@@ -205,7 +205,7 @@ fn two_lowerings_of_a_net_share_its_width() {
     assert_eq!(
         narrow_wires(&shared, &stated),
         vec![
-            "width(\"out\", 2400, layers=(\"m2\", \"m3\")): out has no metal on m3 to size"
+            "min_width(\"out\", 2400, layers=(\"m2\", \"m3\")): out has no metal on m3 to size"
                 .to_string()
         ]
     );

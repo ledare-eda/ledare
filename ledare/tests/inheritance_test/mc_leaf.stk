@@ -6,11 +6,11 @@ layout(
         frame(
             columns = [
                 left_end(ground, pair),
-                d1_col := column("d1", width = 1000, to = "top", pin = "top"),
-                d2_col := column("d2", width = 1000, to = "top", pin = "top"),
+                d1_col := column("d1", min_width = 1000, to = "top", pin = "top"),
+                d2_col := column("d2", min_width = 1000, to = "top", pin = "top"),
                 right_end(ground, pair),
-                g_col := column("g", width = 1000, to = ["top", "bottom"], pin = True),
-                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+                g_col := column("g", min_width = 1000, to = ["top", "bottom"], pin = True),
+                s_col := column("s", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 ground := rail("s", contacts(pair, "s"), s_col),

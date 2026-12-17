@@ -797,7 +797,7 @@ pub struct About {
 pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
-    /// Its `why` and `when`. `least_spaces`, `no_end_pads`,
+    /// Its `why` and `when`. `least_spaces`, `least_widths`, `no_end_pads`,
     /// `allow_unrelated_conductors`, `require` and `exclude_fill` always
     /// have a `why`.
     pub entry: Entry,
@@ -824,6 +824,14 @@ pub enum StatementKind {
         /// The layers that use their least spaces.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
     },
+    /// `least_widths(nets = [...], layers = [...], why = ...)`.
+    LeastWidths {
+        /// Lines of these nets only, every net where none.
+        nets: Option<Formula<Option<types::List<types::Net>>>>,
+        /// The metals that stay at their drawn width without G13 widening,
+        /// every metal where none.
+        layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
+    },
     /// `no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.
     NoEndPads {
         /// The nets whose cuts take no end pads, every net where none.
@@ -848,7 +856,7 @@ pub enum StatementKind {
         /// `"none"` or `"equal"`.
         coverage: Formula<types::Coverage>,
     },
-    /// `width(nets, value, layers = [...])`.
+    /// `min_width(nets, value, layers = [...])`.
     Width {
         /// The nets.
         nets: Formula<types::List<types::Net>>,

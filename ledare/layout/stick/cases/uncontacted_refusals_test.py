@@ -292,7 +292,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 (
                     '        abut("left", "right"),\n',
                     '        abut("left", "right"),\n'
-                    '        width(["a", "b"], 3000, layers = ["m2"]),\n',
+                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n',
                 ),
             )
             wide_drawn = wide.drawn(PDK)
@@ -307,7 +307,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 (
                     '        abut("left", "right"),\n',
                     '        abut("left", "right"),\n'
-                    '        width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
                     "        exact_gap(pmos, nmos, 0),\n",
                 ),
             )
@@ -337,7 +337,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 (
                     '        abut("left", "right"),\n',
                     '        abut("left", "right"),\n'
-                    '        width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
                     f"        exact_gap(pmos, nmos, {at_least}),\n",
                 ),
             )
@@ -386,9 +386,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # fixture), where naming the first such thing named the column.
         exports = (
             (
-                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n',
-                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n'
-                '                    x_col := column("x", width = pin_width, to = "top", pin = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n'
+                '                    x_col := column("x", min_width = pin_width, to = "top", pin = "top"),\n',
             ),
             (
                 '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n',
@@ -471,9 +471,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 "                ),\n",
             ),
             (
-                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n',
-                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n'
-                '                    x_col := column("x", width = pin_width, to = ["bottom", "top"], pin = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n'
+                '                    x_col := column("x", min_width = pin_width, to = ["bottom", "top"], pin = "top"),\n',
             ),
         )
         mark = ('"MNA MNB"', '"MNA . MNB"')

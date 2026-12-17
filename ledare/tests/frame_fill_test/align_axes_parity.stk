@@ -18,10 +18,10 @@ def odd_quad():
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                     left_end(top, upper, lower, bottom),
                     right_end(top, upper, lower, bottom),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),

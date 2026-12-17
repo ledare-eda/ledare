@@ -24,7 +24,7 @@ def quad():
                 columns = [
                     vl := column(
                         "vss",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         why = """
@@ -34,7 +34,7 @@ def quad():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),

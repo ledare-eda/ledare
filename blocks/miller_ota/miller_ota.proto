@@ -63,7 +63,7 @@ message MillerOtaParameters {
   // on out, from the inputs' wiring (README.md, "Layout").
   ledare.Length compensation_gap = 22;
   // How wide the layout draws vdd's and vss's wires from m2 up, and out's
-  // on m2 and m3, which carry the second stage's current (`width(...)` in
+  // on m2 and m3, which carry the second stage's current (`min_width(...)` in
   // its stick diagram): the supplies' and out's straps, the lanes
   // and runs that join the frames' supplies, and the tracks that collect
   // the second stage's drains. out's run onto CC's bottom plate, on the

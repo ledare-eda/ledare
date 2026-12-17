@@ -18,7 +18,7 @@ def stage_one():
                 columns = [
                     vl := column(
                         "vss",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         why = """
@@ -28,7 +28,7 @@ def stage_one():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),
@@ -79,7 +79,7 @@ def stage_two():
                 columns = [
                     vl := column(
                         "vss",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         why = """
@@ -89,7 +89,7 @@ def stage_two():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),

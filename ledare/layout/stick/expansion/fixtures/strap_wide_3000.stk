@@ -17,7 +17,7 @@ layout(
             ],
             straps = [
                 strap("x", contacts(load, "x"), gate(load, "x")),
-                strap("vss", ground, vb, layer = "m2", width = 3000),
+                strap("vss", ground, vb, layer = "m2", min_width = 3000),
             ],
         ),
     ],

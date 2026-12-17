@@ -1224,7 +1224,7 @@ impl Written {
             ),
             Written::Widened { nets, nm, layers } => {
                 let layers = given(layers, ", layers=", "")?;
-                format!("width({}, {}{layers})", nets.side_text()?, nm.repr()?)
+                format!("min_width({}, {}{layers})", nets.side_text()?, nm.repr()?)
             }
             Written::SameMetal { members, coverage } => {
                 let names = each(members, Value::quoted)?;

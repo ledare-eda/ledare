@@ -21,6 +21,6 @@ layout(
         ),
     ],
     statements = [
-        width(["bias"], 5000, layers = ["m4"]),
+        min_width(["bias"], 5000, layers = ["m4"]),
     ],
 )

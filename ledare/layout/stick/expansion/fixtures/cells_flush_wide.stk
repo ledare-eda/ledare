@@ -6,7 +6,7 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up := column("vss", over = contact_set(strips, "vss"), width = 600, to = "top"),
+                up := column("vss", over = contact_set(strips, "vss"), min_width = 600, to = "top"),
                 right_end(strips),
             ],
             rows = [

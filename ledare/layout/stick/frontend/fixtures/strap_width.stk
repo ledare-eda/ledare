@@ -16,8 +16,8 @@ layout(
                 top := rail("vss"),
             ],
             straps = [
-                strap("vss", top, a, layer = "m2", width = 1000),
-                strap("vss", [a, b], layer = "m2", width = wide, pin = True),
+                strap("vss", top, a, layer = "m2", min_width = 1000),
+                strap("vss", [a, b], layer = "m2", min_width = wide, pin = True),
             ],
         ),
     ],

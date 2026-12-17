@@ -145,7 +145,7 @@ def pmos_load():
             ),
         ],
         statements = [
-            width(["vdd"], p().supply_width),
+            min_width(["vdd"], p().supply_width),
             allow_unrelated_conductors(
                 ["M9", "M10"],
                 why = """
@@ -434,7 +434,7 @@ def nmos_fold():
             above(ibias_right_diode, fc3_f2, layers = ["m2"]),
             above(fc0, tail1_left, layers = ["m2"]),
             above(fc0, tail1_right, layers = ["m2"]),
-            width(["vdd", "vss"], p().supply_width),
+            min_width(["vdd", "vss"], p().supply_width),
             single_cuts(["nb", "vss"]),
             same_metal(
                 ["MB1", "MB2"],
@@ -567,7 +567,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vdd", "vss"], p().supply_width),
+        min_width(["vdd", "vss"], p().supply_width),
         same_metal(
             ["MB1", "MB2"],
             coverage = "none",

@@ -22,8 +22,8 @@ layout(
                 t := track(wire("vss", b, c, layer = "m2")),
             ],
             straps = [
-                strap("vss", a, b, ground, layer = "m2", width = 1000),
-                strap("vss", ground, c, d, layer = "m2", width = 1000),
+                strap("vss", a, b, ground, layer = "m2", min_width = 1000),
+                strap("vss", ground, c, d, layer = "m2", min_width = 1000),
             ],
             symmetry = [
                 mirror_x(columns = {a: d, b: c}),

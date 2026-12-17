@@ -23,15 +23,15 @@ layout(
                 pair := row("M3 | M4", sd = "down"),
             ],
             straps = [
-                strap("bias", brail, e, layer = "m2", width = 0),
-                strap("bias", f, brail, layer = "m2", width = 100),
-                strap("tail", trail, g, layer = "m2", width = 1001),
-                strap("tail", h, trail, layer = "m2", width = 600),
-                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), width = 400),
+                strap("bias", brail, e, layer = "m2", min_width = 0),
+                strap("bias", f, brail, layer = "m2", min_width = 100),
+                strap("tail", trail, g, layer = "m2", min_width = 1001),
+                strap("tail", h, trail, layer = "m2", min_width = 600),
+                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), min_width = 400),
             ],
         ),
     ],
     statements = [
-        width(["tail"], 500, layers = ["m2"]),
+        min_width(["tail"], 500, layers = ["m2"]),
     ],
 )

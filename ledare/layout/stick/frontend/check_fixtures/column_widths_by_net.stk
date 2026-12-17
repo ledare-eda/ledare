@@ -5,7 +5,7 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("vss", width = 330),
+                a := column("vss", min_width = 330),
                 left_end(top, pair, ground),
                 right_end(top, pair, ground),
                 b := column("vss"),
@@ -25,6 +25,6 @@ layout(
         ),
     ],
     statements = [
-        width(["vss"], 330, layers = ["m3"]),
+        min_width(["vss"], 330, layers = ["m3"]),
     ],
 )

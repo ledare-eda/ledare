@@ -136,7 +136,7 @@ bias_current { value: 20e-6 unit: "A" }
 # on the tail's supply rail (vdd_bot) and the upper sinks' (vss_sink), and
 # 240 uA where the tracks that collect the mirror's sources and the lower
 # sink row's meet it: two cuts at each level, 0.36 mA. Two 0.26 um cuts
-# 0.26 um apart, in pads 0.06 um beyond them, need 0.90 um, which width(...)
+# 0.26 um apart, in pads 0.06 um beyond them, need 0.90 um, which min_width(...)
 # fills with arrays (2 cuts a level on a rail, 4 between m2 and m3); at
 # 0.84 um each of those vias was one cut, at up to 1.6 times the limit. So
 # 0.90 um, an even number of 5 nm grid steps; at the least width, 0.28 um,

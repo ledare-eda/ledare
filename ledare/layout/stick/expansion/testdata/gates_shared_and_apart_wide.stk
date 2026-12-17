@@ -24,6 +24,6 @@ layout(
         ),
     ],
     statements = [
-        width(["g"], 2000),
+        min_width(["g"], 2000),
     ],
 )

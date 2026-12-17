@@ -1196,7 +1196,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             &call,
             "segment",
             &keywords,
-            &["layer", "direction", "width", "continues"],
+            &["layer", "direction", "min_width", "continues"],
         )?;
         let layout = Layout::of(call.host);
         let thing = {
@@ -1216,14 +1216,19 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 &[Way::Right, Way::Left, Way::Up, Way::Down],
                 "\"right\", \"left\", \"up\" or \"down\", the way that the segment runs",
             )?;
-            let width = match keywords.given("width") {
+            let width = match keywords.given("min_width") {
                 None => 0,
-                Some(value) => int_of(&call, "width", value, "the segment's width, an int of nm")?,
+                Some(value) => int_of(
+                    &call,
+                    "min_width",
+                    value,
+                    "the segment's minimum width, an int of nm",
+                )?,
             };
             if width < 0 {
                 return Err(call.fail(format!(
-                    "`width` is {width}: a segment's width is a whole number of nm from 0, 0 for \
-                     its layer's least"
+                    "`min_width` is {width}: a segment's minimum width is a whole number of nm \
+                     from 0, 0 for its layer's least"
                 )));
             }
             let continues = match keywords.given("continues") {

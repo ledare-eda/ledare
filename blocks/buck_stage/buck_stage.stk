@@ -84,9 +84,9 @@ layout(
         ),
     ],
     statements = [
-        width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]),
-        width(["vss"], p().wire_width, layers = ["m2", "m3"]),
-        width(["lx"], p().lx_width, layers = ["m2", "m3"]),
+        min_width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]),
+        min_width(["vss"], p().wire_width, layers = ["m2", "m3"]),
+        min_width(["lx"], p().lx_width, layers = ["m2", "m3"]),
         left_of(
             ring_landing,
             outer_landing,

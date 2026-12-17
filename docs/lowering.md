@@ -63,18 +63,21 @@ needs more space), so that a neighbour's shapes keep the spacing across it; a
 wire that a boundary ends there must be exported, or take a rail on to the edge,
 as nothing else meets a neighbour's.
 
-A segment is its layer's least width unless its `width` makes it wider (the
-lowering refuses a narrower one); a net's segments from `m2` up are made wider
-together by a width of the net (see [Wire widths](#wire-widths)). A wire that
-starts at the least width may receive GF180MCU's G13 finishing width after all
-the cell's routes and direct shapes are drawn. The finishing pass adds metal
-only on free edges; it does not move the wire or its pin.
+A segment is its layer's least width unless its `min_width` makes it wider (the
+lowering refuses a narrower one); a net's segments from `m2` up are given a
+minimum width together by a `min_width` statement of the net (see
+[Wire widths](#wire-widths)). Any metal wire lowered narrower than the PDK's
+relaxed width (for example GF180MCU's G13 finishing width) may be widened up to
+that relaxed width after all the cell's routes and direct shapes are drawn. The
+finishing pass adds metal only on free edges; it does not move the wire or its
+pin.
 
-The IR's `least_widths` statement (statements.proto's `Statement`, a
-`RelaxationStatement`), which a request's statements may hold, keeps a named
-scope at the least when the circuit needs it. At a route-end cut, the same pass
-adds the PDK's end pad when it fits, filling the notch that it would leave
-beside more of the wire's net; for a justified exception a block can state
+For a justified exception a block can state
+`least_widths(nets = [...], layers = [...], why = ...)` (statements.proto's
+`Statement`, a `RelaxationStatement`), which keeps a named scope from G13
+widening when the circuit needs it. At a route-end cut, the same pass adds the
+PDK's end pad when it fits, filling the notch that it would leave beside more of
+the wire's net; for a justified exception a block can state
 `no_end_pads(nets = [...], layers = [...], why = ...)`, and a request's
 statements may hold the IR's `no_notch_fill` for the pads that need a fill. The
 lowering keeps each such pad's room at the vias that it draws, on the metals
@@ -803,41 +806,46 @@ framework specimen, not a newly qualified block.
 
 ## Wire widths
 
-A width draws the segments of nets on each metal from `m2` up wider than their
-layers' least, for a path that carries current: the layout's statement
-`width(["vdd", "vvdd"], 1500)`, or `width(["out"], 900, layers = ["m2", "m3"])`,
-or the graph's `Width`, named:
+A `min_width` statement sets the minimum width of a net's segments on each metal
+from `m2` up, for a path that carries current: the layout's statement
+`min_width(["vdd", "vvdd"], 1500)`, or
+`min_width(["out"], 900, layers = ["m2", "m3"])`, or the graph's `Width`, named:
 
-It is a stated choice, which the lowering draws and never makes: every segment
-of a named net on `m2` or above, or on the metals that `layers=` names, is `nm`
-wide, exactly, and `finish` checks the drawn cell
-(`techniques::stated_metal::narrow_wires`) as it checks a spacing. Segments on
-`m1`, a contact's escapes and straps in its lane, keep their least, and so do a
-net's segments on a metal that `layers=` leaves out. Where segments of a stated
-width meet at a via, each cut of the via between two layers whose segments there
-all have stated widths, or whose only metal is the via's own pad on a layer that
-the width sizes, is the largest array of cuts whose pads fit in the square of
-the narrowest of them (`primitives.via` with `regions`), less the enclosures; a
-rail that the via lands on, a tap row's or a cell's rail pin, holds it within
-its metal both ways, across it and along it, as a short pin needs, and the track
-that a landing stands on bounds it across. An array as long both ways as a cut's
-`array_cuts` keeps its cuts the cut's `array_space_nm` apart (GF180MCU's V\*.2b,
-0.36 um in a 4 x 4 array or more). Where the cuts of several vias, together,
-would be such an array under its space, as the PDK's decks read cuts within a
-reach of each other (`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an
-extent (`array_extent_nm`), as two landings' arrays on neighbouring rails or
-four small landings in a square, the lowering keeps them apart, the vias that
-can make one selected in the lowering's discovery problem, and so it keeps a via
-apart from the cuts drawn before the routing, a child's or an earlier
-lowering's, that it could make one with; a field or a stagger of single cuts is
-outside the rule, and the lowering refuses any drawn array under its space that
-the rule didn't hold, naming its vias. A via that a segment of its layer's least
-width meets there, such as a contact's escape, has no array at that layer: the
-rows' metal sets it, as many cuts as fit within it and the segment that the via
-joins (see [The graph's things](#the-graphs-things)). Nor has a cut to a metal
-that `layers=` leaves out, the via's own pad there one cut's, as the net stays
-narrow there. A via that no segment of a stated width meets has no array, as
-before widths, so a width changes no other via.
+It is a stated floor, which the lowering draws deterministically and never
+invents on its own: every segment of a named net on `m2` or above, or on the
+metals that `layers=` names, is lowered at `nm` wide, and `finish` checks the
+drawn cell (`techniques::stated_metal::narrow_wires`) so every wire is at least
+`nm` wide. On a PDK with relaxed line widths (GF180MCU 5.3 item 2), G13
+finishing may still widen any line narrower than the layer's relaxed width up to
+that figure wherever room allows, unless `least_widths(..., why = ...)` opts it
+out; via pads along the run may also be wider than `nm` to fit their cuts.
+Segments on `m1`, a contact's escapes and straps in its lane, keep their least,
+and so do a net's segments on a metal that `layers=` leaves out. Where segments
+of a stated width meet at a via, each cut of the via between two layers whose
+segments there all have stated widths, or whose only metal is the via's own pad
+on a layer that the width sizes, is the largest array of cuts whose pads fit in
+the square of the narrowest of them (`primitives.via` with `regions`), less the
+enclosures; a rail that the via lands on, a tap row's or a cell's rail pin,
+holds it within its metal both ways, across it and along it, as a short pin
+needs, and the track that a landing stands on bounds it across. An array as long
+both ways as a cut's `array_cuts` keeps its cuts the cut's `array_space_nm`
+apart (GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or more). Where the cuts of
+several vias, together, would be such an array under its space, as the PDK's
+decks read cuts within a reach of each other (`array_reach_nm`, 0.40 um on
+gf180mcuD) as one, from an extent (`array_extent_nm`), as two landings' arrays
+on neighbouring rails or four small landings in a square, the lowering keeps
+them apart, the vias that can make one selected in the lowering's discovery
+problem, and so it keeps a via apart from the cuts drawn before the routing, a
+child's or an earlier lowering's, that it could make one with; a field or a
+stagger of single cuts is outside the rule, and the lowering refuses any drawn
+array under its space that the rule didn't hold, naming its vias. A via that a
+segment of its layer's least width meets there, such as a contact's escape, has
+no array at that layer: the rows' metal sets it, as many cuts as fit within it
+and the segment that the via joins (see
+[The graph's things](#the-graphs-things)). Nor has a cut to a metal that
+`layers=` leaves out, the via's own pad there one cut's, as the net stays narrow
+there. A via that no segment of a stated width meets has no array, as before
+widths, so a width changes no other via.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any other.
@@ -878,20 +886,20 @@ The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that
 another width sizes too, an odd number of grid steps (a segment is centred on
 its points), under a layer's least width where it sizes a segment there, against
-a segment's own `width=`, one that sizes no segment, one of a net that the
+a segment's own `min_width=`, one that sizes no segment, one of a net that the
 layout states another width or on other layers (`Request.stated`, `Widened`),
 and, naming the statement, its nets and the layer, a layer in `layers` that is
 `m1` (its wires are the contacts', and a rail's height is its tap's
 `rail_width`), a cut or no metal of the PDK. In the IR, a width's `layers` left
 empty is the default, every metal from `m2` up (graph.proto's `Width`), which
-the lowering takes; a diagram's and a script's `width(...)` both refuse
+the lowering takes; a diagram's and a script's `min_width(...)` both refuse
 `layers = []`, which would read as that default. A layer that it names on which
 a net has no segment in one lowering may be drawn by another lowering of the
 cell, or hold only its vias' pads, so `finish` checks that the whole cell has
 metal of each net on each, a wire or a pad, and a wire of it on one of them, as
 a net whose pads there no sized wire meets is one that the width sizes nothing
-of. A stick diagram states one as `width(nets, nm)` or
-`width(nets, nm, layers = [...])` (see
+of. A stick diagram states one as `min_width(nets, nm)` or
+`min_width(nets, nm, layers = [...])` (see
 [stick_format.md](stick_format.md#other-statements)).
 
 ## Single cuts
@@ -1137,21 +1145,22 @@ that pin it. Every discrete choice can be stated exactly: a via's room for its
 cuts and its axis, an order, a pad's side, a gap's mode; a via's group follows
 from the IR by a fixed rule, which a statement of its room takes it out of.
 Coordinates are the solve's to derive under the objective, bounded by statements
-(`spacing`, `width`, `least_spaces`, `at_least`, `same_metal`, `most_gap`, the
-keep-off), and never stated as values; a pinned gap and a stated width are
-dimensions of the placement and of a wire, not coordinates. A via's room for its
-cuts, one for the via across its stack, is what is chosen and stated; the cuts
-drawn are a realization after the solve, as many as its shapes then hold, which
-may be more, and the objective counts the connections that the vias' rooms make
-by one cut, never the realization's cuts. Every connection that the drawn layout
-makes by one cut, among those that hold a cut that the lowering draws, is one
-that it counted, but those at vias whose one cut's room a statement gives
-(`single_cuts`); the connections that the snapshot already holds, as a directly
-drawn cut's, are the sign-off's redundant cuts check's. Which choices are open
-is the IR's: pinning a whole choice at the value that the solve chose (a group's
-room, for all the group's vias that no other statement names, an order, a pad's
-side or a gap) keeps every other choice as it was, while `single_cuts` naming
-part of a group and the waiver of a keep-off change the problem.
+(`spacing`, `min_width`, `least_spaces`, `least_widths`, `at_least`,
+`same_metal`, `most_gap`, the keep-off), and never stated as values; a pinned
+gap and a stated width are dimensions of the placement and of a wire, not
+coordinates. A via's room for its cuts, one for the via across its stack, is
+what is chosen and stated; the cuts drawn are a realization after the solve, as
+many as its shapes then hold, which may be more, and the objective counts the
+connections that the vias' rooms make by one cut, never the realization's cuts.
+Every connection that the drawn layout makes by one cut, among those that hold a
+cut that the lowering draws, is one that it counted, but those at vias whose one
+cut's room a statement gives (`single_cuts`); the connections that the snapshot
+already holds, as a directly drawn cut's, are the sign-off's redundant cuts
+check's. Which choices are open is the IR's: pinning a whole choice at the value
+that the solve chose (a group's room, for all the group's vias that no other
+statement names, an order, a pad's side or a gap) keeps every other choice as it
+was, while `single_cuts` naming part of a group and the waiver of a keep-off
+change the problem.
 
 | Kind | Default | Statements |
 | -- | -- | -- |
@@ -1166,7 +1175,7 @@ part of a group and the waiver of a keep-off change the problem.
 | Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(devices, why = ...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
 | Other keep-outs | none | `same_metal(devices, coverage = "none")`, `clear(row)` / `clear(first, last)` (in a script, `clear(first, last = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
 | Spaces between nets | Ledare's relaxed space | `least_spaces(nets = [...], layers = [...], why = ...)`, `spacing(a, b, times = ...)` |
-| Wire widths | the least | `width(nets, nm, layers = [...])` |
+| Wire widths | the least (widened by G13 up to the PDK's relaxed width where room allows) | `min_width(nets, nm, layers = [...])`, `least_widths(nets = [...], layers = [...], why = ...)` |
 | Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them, `most_gap` two columns' x, or two joins' heights, at most a distance apart (the graph's `Distance`) |
 
 The orders that a graph leaves out, a diagram's or a script's, are completed in

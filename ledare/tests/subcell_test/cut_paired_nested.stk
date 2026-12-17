@@ -108,7 +108,7 @@ def load():
                     ),
                     vl := column(
                         "vss",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         why = """
@@ -118,12 +118,12 @@ def load():
                             drawn.stk's
                         """,
                     ),
-                    n := column("outn", width = pin_width, to = ["top", "bottom"], pin = True),
+                    n := column("outn", min_width = pin_width, to = ["top", "bottom"], pin = True),
                     left_end(ground, m),
-                    b := column("bias", width = pin_width, to = "bottom", pin = "bottom"),
+                    b := column("bias", min_width = pin_width, to = "bottom", pin = "bottom"),
                     right_end(ground, m),
-                    p := column("outp", width = pin_width, to = ["top", "bottom"], pin = True),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    p := column("outp", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     ground := rail("vss", contacts(m, "vss"), ve, vl, vr),
@@ -158,15 +158,15 @@ def pair():
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
-                    n := column("outn", width = pin_width, to = ["top", "bottom"], pin = True),
-                    i := column("inp", width = pin_width, to = "bottom", pin = "bottom"),
+                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    n := column("outn", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    i := column("inp", min_width = pin_width, to = "bottom", pin = "bottom"),
                     left_end(ground, m),
-                    c := column("clk", width = pin_width, to = "bottom", pin = "bottom"),
+                    c := column("clk", min_width = pin_width, to = "bottom", pin = "bottom"),
                     right_end(ground, m),
-                    j := column("inn", width = pin_width, to = "bottom", pin = "bottom"),
-                    p := column("outp", width = pin_width, to = ["top", "bottom"], pin = True),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    j := column("inn", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    p := column("outp", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     ground := rail("vss", contacts(m, "vss"), vl, vr),

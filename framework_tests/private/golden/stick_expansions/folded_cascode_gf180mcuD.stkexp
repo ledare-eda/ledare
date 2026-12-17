@@ -5772,7 +5772,7 @@ correspondences:
     inp_step@t_inp_inn ~ inn_step@t_inp_inn_2
     t_inp_inn.inn.left ~ t_inp_inn_2.inp.right
 widths:
-  width(["vdd", "vss"], p().supply_width): [vdd, vss] 900 nm, labelled width(["vdd", "vss"], p().supply_width)
+  min_width(["vdd", "vss"], p().supply_width): [vdd, vss] 900 nm, labelled min_width(["vdd", "vss"], p().supply_width)
 same metals:
   same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): [MB1, MB2] coverage none
   same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): [MB3, M0] coverage equal
@@ -11552,7 +11552,7 @@ provenance:
   mirror_x(nets = {"f1": "f2"}, columns = {f1_left: f2_right}, within = [fc0, fc0]): folded_cascode.stk:332:17: the correspondence of a mirror_x
   half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): folded_cascode.stk:333:17: the correspondence of a half_turn
   half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): folded_cascode.stk:338:17: the correspondence of a half_turn
-  width(["vdd", "vss"], p().supply_width): folded_cascode.stk:351:9: the statement width(["vdd", "vss"], p().supply_width)
+  min_width(["vdd", "vss"], p().supply_width): folded_cascode.stk:351:9: the statement min_width(["vdd", "vss"], p().supply_width)
   same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers"): folded_cascode.stk:353:9: the statement same_metal(["MB1", "MB2"], coverage = "none", why = "so that the tracks from MB6's and MB2's drains, inside the NMOS cascodes' row, stand clear of MB2's narrower fingers")
   same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover"): folded_cascode.stk:361:9: the statement same_metal(["MB3", "M0"], coverage = "equal", why = "bnc's and bp's columns cross MB3's gates; MB3's share of m3 is to match M0's, which the straps cover")
   left_end(sink1), bnc_left, right_end(sink1)/bnc_left/t_bnc_ncas_2-t_bnc_ncas: folded_cascode.stk:22:17: the hold of `bnc_left` within the width of `sink1`, as `columns` writes it between the band's ends

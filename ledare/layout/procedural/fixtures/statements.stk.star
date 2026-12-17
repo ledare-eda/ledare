@@ -20,10 +20,11 @@ def layout():
     ])
 
     spacing(["outp"], ["outn"], times = 2)
-    width(["outp", "outn"], 400, layers = ["m2"])
-    width(["bias"], 300)
+    min_width(["outp", "outn"], 400, layers = ["m2"])
+    min_width(["bias"], 300)
     same_metal(["M1", "M2"], coverage = "equal")
     least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
+    least_widths(nets = ["tail"], layers = ["m3"], why = "the tail's capacitance")
     clear("tail")
     clear("loads", last = "pair")
     shield("bias", by = "vss")

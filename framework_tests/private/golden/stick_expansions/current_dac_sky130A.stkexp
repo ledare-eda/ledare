@@ -1703,7 +1703,7 @@ correspondences:
     r3_vss.vss/r3.vss.sd.4.via ~ r2_vss.vss/r2.vss.sd.4.via
     middle_xd.xd/r3.xd.sd.7.via ~ middle_xd.xd/r3.xd.sd.7.via
 widths:
-  width(["vss"], p().vss_width): [vss] 500 nm, labelled width(["vss"], p().vss_width)
+  min_width(["vss"], p().vss_width): [vss] 500 nm, labelled min_width(["vss"], p().vss_width)
 withins:
   right_end(top)/strap.vss.top-ground_right/top: strap.vss.top-ground_right/top within native.top.rail, at its right end on m1, labelled right_end(top)
   right_end(tapc)/strap.vss.tapc-ground_right/tapc: strap.vss.tapc-ground_right/tapc within native.tapc.rail, at its right end on m1, labelled right_end(tapc)
@@ -3387,7 +3387,7 @@ provenance:
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/strap.vss.tap0-ground_right/tap0-ground_right: current_dac.stk:136:17: the order of `t_ibias_r0_2` above the strap strap.vss.tap0-ground_right, which stands at the height of `tap0`, the nearest band below it in `rows`
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:136:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
   mirror_y(within = [tap3, tap0], about = middle_xd): current_dac.stk:156:17: the correspondence of a mirror_y
-  width(["vss"], p().vss_width): current_dac.stk:162:9: the statement width(["vss"], p().vss_width)
+  min_width(["vss"], p().vss_width): current_dac.stk:162:9: the statement min_width(["vss"], p().vss_width)
   right_end(top)/strap.vss.top-ground_right/top: current_dac.stk:140:17: the landing strap.vss.top-ground_right/top held at `top`'s right end, as the rows place it
   right_end(tapc)/strap.vss.tapc-ground_right/tapc: current_dac.stk:141:17: the landing strap.vss.tapc-ground_right/tapc held at `tapc`'s right end, as the rows place it
   right_end(tapb)/strap.vss.tapb-ground_right/tapb: current_dac.stk:142:17: the landing strap.vss.tapb-ground_right/tapb held at `tapb`'s right end, as the rows place it

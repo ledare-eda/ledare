@@ -253,7 +253,7 @@ _CROSSING_GAPS: dict[str, list[int]] = {"outn": [140], "inn": [140]}
 
 # Each net's step's centre across, in nm, at the picture's, 140 nm from the
 # axis: the outputs' m2 is at its least width but their straps to the loads,
-# which are 170 nm wide (`strap(..., width = 170)`).
+# which are 170 nm wide (`strap(..., min_width = 170)`).
 _STEP_CENTRES: dict[str, int] = {"outn": 140, "outp": -140, "inn": 140, "inp": -140}
 
 

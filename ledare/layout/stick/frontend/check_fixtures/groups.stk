@@ -33,5 +33,9 @@ layout(
         least_spaces(nets = ["tail"], layers = ["m2"], why = "tail's"),
         least_spaces(layers = ["m2", "m3"], why = "every net's, over tail's"),
         least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
+        least_widths(layers = ["poly"], why = "not a metal"),
+        least_widths(nets = ["tail"], layers = ["m2"], why = "tail's"),
+        least_widths(layers = ["m2", "m3"], why = "every net's, over tail's"),
+        least_widths(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
     ],
 )
