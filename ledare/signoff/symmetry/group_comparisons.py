@@ -209,11 +209,13 @@ def _lines(
     readings: bytes,
     asked: symmetry_program.Asked | None,
     extraction: bytes | Path | None = None,
+    cells: bytes | Path | None = None,
 ) -> list[str]:
     """group_lines.rs's lines of `readings`, at the calibration that `asked`
     answers, where it gives one, their passives' sizes those of
-    `extraction`, the extraction's typed result's bytes or its file, where
-    it is given (`--extraction`)."""
+    `extraction`, the extraction's typed result's bytes or its file, and of
+    `cells`, the layout's cells' bytes or their file, where they are given
+    (`--extraction`, `--cells`)."""
     files = runfiles.Create()
     program = files.Rlocation(LINES) if files is not None else None
     assert program is not None, "group_lines.rs is in the runfiles"
@@ -231,6 +233,10 @@ def _lines(
                 extraction.read_bytes() if isinstance(extraction, Path) else extraction
             )
             extra.append(f"--extraction={typed}")
+        if cells is not None:
+            drawn = Path(directory) / "cells.binpb"
+            drawn.write_bytes(cells.read_bytes() if isinstance(cells, Path) else cells)
+            extra.append(f"--cells={drawn}")
         if asked is not None:
             calibration = Path(directory) / "calibration.binpb"
             calibration.write_bytes(asked.SerializeToString())
@@ -297,15 +303,17 @@ def comparison_alone(
     pdk: pdk_lib.Pdk,
     extraction: extraction_pb2.Extraction,
     schematic: circuit_pb2.Package,
+    cells: bytes | Path | None = None,
 ) -> list[Group]:
     """The crate's comparison of `schematic`'s matched groups alone, of
     `extraction`'s readings without a calibration, its passives' sizes its
-    own, apart from the report's program, which compares the pairs first and
-    refuses there what the pairs' walk refuses: what the groups' own walk
-    refuses, raised, a RuntimeError that names its class and words."""
+    own, and of the layout's cells `cells`, where they are given, apart
+    from the report's program, which compares the pairs first and refuses
+    there what the pairs' walk refuses: what the groups' own walk refuses,
+    raised, a RuntimeError that names its class and words."""
     readings = symmetry_program._readings(extraction, schematic, None, None)
     return _parsed(
-        _lines(pdk, schematic, readings, None, extraction.SerializeToString())
+        _lines(pdk, schematic, readings, None, extraction.SerializeToString(), cells)
     )
 
 
@@ -317,10 +325,12 @@ def groups(
     *,
     spec_class: type[Spec] | None = None,
     units: Units | None = None,
+    cells: bytes | Path | None = None,
 ) -> list[Group]:
     """The matched groups of `schematic`'s top module compared in
     `extraction_message`, the typed result of its layout's extraction on
-    `pdk`, its passives' sizes its own, as symmetry_program.py's
+    `pdk`, its passives' sizes its own, of the layout's cells `cells`, where
+    they are given, as symmetry_program.py's
     `symmetry_report` compares them, at `operating` and with `units`, which
     the program asks its calibration of, of a block of the spec
     `spec_class`, None for one without a spec: every comparison of each
@@ -331,12 +341,12 @@ def groups(
     extraction = extraction_message.SerializeToString()
     asked: symmetry_program.Asked | None = None
     if operating is None and units is None:
-        report = symmetry_program.report_of(pdk, schematic, readings, extraction)
+        report = symmetry_program.report_of(pdk, schematic, readings, extraction, cells)
     else:
         report, asked = symmetry_program._asked(
-            pdk, schematic, readings, operating, units, extraction
+            pdk, schematic, readings, operating, units, extraction, cells
         )
-    found = _parsed(_lines(pdk, schematic, readings, asked, extraction))
+    found = _parsed(_lines(pdk, schematic, readings, asked, extraction, cells))
     _held(found, report)
     return found
 
@@ -346,12 +356,14 @@ def groups_of(
     schematic: circuit_pb2.Package | Path,
     readings: bytes | Path,
     extraction: bytes | Path | None = None,
+    cells: bytes | Path | None = None,
 ) -> list[Group]:
     """The matched groups of `schematic`'s top module, the layout's circuit
     or its file, compared at the calibration of `readings`, a readings
     file's bytes or the file that a build wrote, with its passives' sizes
-    `extraction`'s, the extraction's typed result's bytes or its file,
-    where it is given, as the report's action compares them: every
+    `extraction`'s, the extraction's typed result's bytes or its file, and of
+    `cells`, the layout's cells' bytes or their file, where they are given,
+    as the report's action compares them: every
     comparison of each rule, of group_lines.rs's lines, each rule's
     shortfalls the report's (`report_of`)."""
     package = (
@@ -360,7 +372,7 @@ def groups_of(
         else schematic
     )
     read = readings.read_bytes() if isinstance(readings, Path) else readings
-    report = symmetry_program.report_of(pdk, package, read, extraction)
-    found = _parsed(_lines(pdk, package, read, None, extraction))
+    report = symmetry_program.report_of(pdk, package, read, extraction, cells)
+    found = _parsed(_lines(pdk, package, read, None, extraction, cells))
     _held(found, report)
     return found

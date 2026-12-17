@@ -2113,6 +2113,26 @@ fn calibration_plan(identity_digest: &[u8], samples: u32) -> Preparation {
     sample_plan("identity", vec![calibration, other_invocation(b"identity")])
 }
 
+/// A symmetry plan bound to the layout's cells, as a block's is, or to
+/// cells whose unit has another owner at the same place, is the plan of no
+/// cells apart from what binds it: the gate compares them alike.
+#[test]
+fn a_calibration_bound_to_other_cells_is_the_same_unbound_plan() {
+    use signoff_prepared::Process;
+    use symmetry_measure::symmetry_plan::identity_digest;
+
+    let (process, package) = (Process::default(), Package::default());
+    let bound = |cells: Option<&[u8]>| identity_digest(&process, &package, b"", cells);
+    let digests = [bound(None), bound(Some(b"R1's")), bound(Some(b"R2's"))];
+    assert_ne!(digests[0], digests[1]);
+    assert_ne!(digests[1], digests[2]);
+    let unbound: Vec<String> = (digests.iter())
+        .map(|digest| plan_without_bound_identity_sha256(&calibration_plan(digest, 8)).unwrap())
+        .collect();
+    assert_eq!(unbound[0], unbound[1]);
+    assert_eq!(unbound[1], unbound[2]);
+}
+
 #[test]
 fn unbound_plan_digest_ignores_only_what_binds_a_calibration_to_its_identity() {
     let unbound = |plan: &Preparation| plan_without_bound_identity_sha256(plan).unwrap();
@@ -2208,7 +2228,7 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
     let process = Process::default();
     let package = Package::default();
     let spice: &[u8] = b"";
-    let expected_identity = identity_digest(&process, &package, spice);
+    let expected_identity = identity_digest(&process, &package, spice, None);
 
     // First `plan` occurrence: samples, operating point, and prefix-colliding
     // map keys ("b" vs "body", "g" vs "gate", "d" vs "drain") where upb order
@@ -2314,6 +2334,7 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
         &process,
         &package,
         spice,
+        None,
     )
     .unwrap_err();
     assert!(
@@ -2338,6 +2359,7 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
         &process,
         &package,
         spice,
+        None,
     )
     .unwrap_err();
     assert!(
@@ -2358,6 +2380,7 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
         &process,
         &package,
         spice,
+        None,
     )
     .unwrap();
 }
@@ -2378,7 +2401,7 @@ fn calibration_state_decode_errors_and_invalid_batch_are_refused() {
     let process = Process::default();
     let package = Package::default();
     let spice: &[u8] = b"";
-    let expected_identity = identity_digest(&process, &package, spice);
+    let expected_identity = identity_digest(&process, &package, spice, None);
 
     let plan_of_payload = |payload: Vec<u8>| -> Preparation {
         let inv = PreparedInvocation {
@@ -2428,7 +2451,7 @@ fn calibration_state_decode_errors_and_invalid_batch_are_refused() {
                 batch: MessageField::some(batch.clone()),
                 ..Default::default()
             };
-            let reader_err = reduce(&cal_plan, &[batch], &process, &package, spice)
+            let reader_err = reduce(&cal_plan, &[batch], &process, &package, spice, None)
                 .unwrap_err()
                 .to_string();
             assert!(

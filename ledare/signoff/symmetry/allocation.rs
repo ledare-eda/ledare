@@ -29,12 +29,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+use cell_tree::Tree;
 use circuit::devices;
 use circuit_rust_proto::ledare::{Device as ProtoDevice, Module, Package, device, module::Body};
 use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::card;
 use net_names::{self as names, LEVELS};
 use pdk_rust_proto::ledare::Pdk;
+use placed_passives::Drawn;
 
 use crate::Raised;
 use crate::compare::ExtractedCard;
@@ -50,14 +52,13 @@ enum DeviceKind {
 }
 
 /// Each extracted passive's width and length in whole nanometres, by its
-/// card's name, as an extraction's typed result gives them (`sizes`).
+/// card's name, as an extraction's typed result gives them (`Evidence`).
 pub type Sizes = HashMap<String, (i64, i64)>;
 
 /// The sizes of `extraction`'s devices that have one (extraction.proto's
 /// `Device.size`, which the extraction writes of each PDK resistor and
 /// capacitor in its own unit of length), by their cards' names.
-#[must_use]
-pub fn sizes(extraction: &Extraction) -> Sizes {
+fn sizes(extraction: &Extraction) -> Sizes {
     (extraction.cards.iter())
         .filter_map(|found| match &found.element {
             Some(card::Element::Device(device)) => (device.size.as_option())
@@ -65,6 +66,121 @@ pub fn sizes(extraction: &Extraction) -> Sizes {
             _ => None,
         })
         .collect()
+}
+
+/// What the matched groups' comparison reads of a block's extraction and of
+/// the cells that it was extracted from: the extracted passives' sizes
+/// (`sizes`); each passive card's point, Magic's corner of its device, every
+/// one that the extraction's typed result gives of a card's name, in its
+/// order (`Extraction.passives`); and, where the cells are given, every
+/// strip and top plate that they record where it stands in the top cell,
+/// with its placement (`placed_passives::Drawn`), which holds an extracted
+/// passive's point (decisions/signoff.md, "The symmetry check reads the
+/// cells that its extraction was extracted from, ..."). Of no extraction, a
+/// fixture's netlist of text, it is empty.
+#[derive(Debug, Default)]
+pub struct Evidence {
+    sizes: Sizes,
+    points: HashMap<String, Vec<(i64, i64)>>,
+    drawn: Option<Drawn>,
+}
+
+impl Evidence {
+    /// The evidence of `extraction`, the typed result of the extraction of
+    /// `package`'s top module's layout on `pdk`, where there is one, and of
+    /// `cells`, the bytes of the `Library` that it was extracted from, where
+    /// they are given: the cells read once, held to be of the top module
+    /// and of the PDK, and their units walked.
+    ///
+    /// # Errors
+    ///
+    /// A ValueError of cells given without an extraction, or of cells that
+    /// don't decode or make no tree (`cell_tree::Refusal`), whose top cell
+    /// isn't the top module or whose PDK isn't `pdk`, or with a unit placed
+    /// past 64 bits.
+    pub fn of(
+        extraction: Option<&Extraction>,
+        cells: Option<&[u8]>,
+        package: &Package,
+        pdk: &Pdk,
+    ) -> Result<Evidence, Raised> {
+        let Some(extraction) = extraction else {
+            if cells.is_some() {
+                return Err(Raised::new(
+                    "ValueError",
+                    "the layout's cells are given without the extraction whose points they hold",
+                ));
+            }
+            return Ok(Evidence::default());
+        };
+        let mut points: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
+        for point in &extraction.passives {
+            (points.entry(point.device.clone()).or_default()).push((point.x_nm, point.y_nm));
+        }
+        let drawn = cells.map(|bytes| drawn(bytes, package, pdk)).transpose()?;
+        Ok(Evidence {
+            sizes: sizes(extraction),
+            points,
+            drawn,
+        })
+    }
+
+    /// The extracted passives' sizes, by their cards' names.
+    #[must_use]
+    pub fn sizes(&self) -> &Sizes {
+        &self.sizes
+    }
+
+    /// Every point that the extraction gives of the card named `card`, in
+    /// its order: none of a card without one, two or more of a name given
+    /// twice.
+    #[must_use]
+    pub fn points(&self, card: &str) -> &[(i64, i64)] {
+        self.points.get(card).map_or(&[], Vec::as_slice)
+    }
+
+    /// The units that the cells record where they stand, where the cells
+    /// are given.
+    #[must_use]
+    pub fn drawn(&self) -> Option<&Drawn> {
+        self.drawn.as_ref()
+    }
+}
+
+/// The evidence of an extraction's sizes alone, as a test of the comparison
+/// gives them.
+#[cfg(test)]
+impl From<Sizes> for Evidence {
+    fn from(sizes: Sizes) -> Evidence {
+        Evidence {
+            sizes,
+            ..Default::default()
+        }
+    }
+}
+
+/// The units of the cells `bytes`, a `Library`'s, of `package`'s top module
+/// on `pdk`, as `Evidence::of` reads them; a ValueError, as the matching
+/// check's of its library, where they aren't.
+fn drawn(bytes: &[u8], package: &Package, pdk: &Pdk) -> Result<Drawn, Raised> {
+    let refused = |words: &dyn std::fmt::Display| {
+        Raised::new("ValueError", format!("the layout's cells: {words}"))
+    };
+    let tree = Tree::read(bytes.to_vec()).map_err(|why| refused(&why))?;
+    let library = tree.library();
+    if library.top != package.top {
+        return Err(refused(&format_args!(
+            "they are of {}, not of the circuit's top module, {}",
+            library.top, package.top
+        )));
+    }
+    if library.pdk != pdk.name {
+        return Err(refused(&format_args!(
+            "they are drawn on {}, not on {}",
+            library.pdk, pdk.name
+        )));
+    }
+    Drawn::of(&tree).map_err(|overflow| refused(&overflow))
 }
 
 /// The extracted cells of a PDK and its extracted passives' sizes, which the

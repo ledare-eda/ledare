@@ -9,7 +9,8 @@
 //! and its pool:
 //!
 //!     read --block=<target> --pdk=<name> --descriptor=<path>
-//!         --facts=<path> --extraction=<path> --circuit=<path>
+//!         --facts=<path> --extraction=<path> [--cells=<path>]
+//!         --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
@@ -18,7 +19,8 @@
 //!         [--simulation-results=<set>=<path> ...] --readings=<path>
 //!
 //! The netlist extracted from the layout is the extraction's typed result
-//! (`--extraction`), a block's or a test's fixture's. It
+//! (`--extraction`), a block's or a test's fixture's, with a block's cells
+//! that it was extracted from (`--cells`), as the planner reads them. It
 //! refuses an extracted netlist that doesn't name its nets as the
 //! schematic does, as the pool's planning does (plan.rs); reduces the
 //! calibration that the pool measured, from its terminal plan,

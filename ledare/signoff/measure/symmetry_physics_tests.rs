@@ -126,7 +126,7 @@ fn staged(
     calibration.needs_operating_point = false;
     // A MOSFET's unit is of the typical DC state's operating point.
     let plan = CalibrationPlan {
-        identity_digest: identity_digest(&pdk, &dut, &calibration.extraction),
+        identity_digest: identity_digest(&pdk, &dut, &calibration.extraction, None),
         samples,
         has_operating_point: item.unit.is_set(),
         calibrations: vec![item],
@@ -299,6 +299,7 @@ fn simulated(
         &ran.pdk,
         &ran.dut,
         &ran.extraction,
+        None,
     )
     .unwrap();
     Simulated { batch, reduced }

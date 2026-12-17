@@ -123,6 +123,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 extraction_loc,
                 readings_loc,
                 report_loc,
+                _cells_loc,
             ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
@@ -311,6 +312,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 extraction_loc,
                 readings_loc,
                 _report_loc,
+                _cells_loc,
             ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
@@ -402,8 +404,9 @@ class ParallelResistorDropsTest(unittest.TestCase):
 
     def test_the_programs_in_process_read_the_typed_results_sizes(self) -> None:
         """symmetry_program.py's `report_of` and group_comparisons.py's
-        `groups_of`, of the built readings and the extraction's typed
-        result, give the action's report, and each comparison of its groups;
+        `groups_of`, of the built readings, the extraction's typed result
+        and the layout's cells, give the action's report, and each
+        comparison of its groups, as `report_of` does without the cells;
         without the typed result, the parallel resistors' drops are
         refused."""
         seen: list[str] = []
@@ -415,6 +418,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 extraction_loc,
                 readings_loc,
                 report_loc,
+                cells_loc,
             ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
@@ -422,14 +426,25 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 circuit = _runfile(circuit_loc)
                 readings = _runfile(readings_loc)
                 extraction = _runfile(extraction_loc)
+                cells = _runfile(cells_loc)
                 built = symmetry_report_pb2.SymmetryReport.FromString(
                     _runfile(report_loc).read_bytes()
                 )
                 self.assertEqual(
+                    symmetry_program.report_of(
+                        pdk, circuit, readings, extraction, cells
+                    ),
+                    built,
+                )
+                # The layout's cells change no comparison that the report
+                # made before it read them.
+                self.assertEqual(
                     symmetry_program.report_of(pdk, circuit, readings, extraction),
                     built,
                 )
-                found = group_comparisons.groups_of(pdk, circuit, readings, extraction)
+                found = group_comparisons.groups_of(
+                    pdk, circuit, readings, extraction, cells
+                )
                 self.assertEqual(
                     [group.group for group in found],
                     [group.group for group in built.groups],
@@ -463,6 +478,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 _extraction_loc,
                 readings_loc,
                 _report_loc,
+                _cells_loc,
             ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name), tempfile.TemporaryDirectory() as tmp:

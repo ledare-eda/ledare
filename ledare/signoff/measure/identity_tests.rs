@@ -36,6 +36,7 @@ fn whole() -> PoolIdentity {
             },
         ],
         extraction: Some(b"cards".to_vec()),
+        cells_sha256: Some(b"cells".to_vec()),
         ..Default::default()
     }
 }
@@ -103,6 +104,11 @@ fn every_input_changes_the_identity() {
             Box::new(|i| i.extraction = Some(b"other cards".to_vec())),
         ),
         ("extraction absent", Box::new(|i| i.extraction = None)),
+        (
+            "cells",
+            Box::new(|i| i.cells_sha256 = Some(b"other cells".to_vec())),
+        ),
+        ("cells absent", Box::new(|i| i.cells_sha256 = None)),
     ];
     let base = digest(&whole());
     let mut seen = vec![base.clone()];

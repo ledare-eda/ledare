@@ -2115,7 +2115,8 @@ def symmetry_inputs(ctx):
       read: the block and the layout's process; `files`, a list of (flag,
       File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
       extracted from the layout, the extraction's typed result
-      (`--extraction`), a block's or a fixture's, the block's files
+      (`--extraction`), a block's or a fixture's, and a block's layout's
+      cells that it was extracted from (`--cells`), the block's files
       (`signoff_block_files`), the estimates (`--estimate`) and the
       block's extraction's file of what it takes of them there
       (`--taken-estimates`), the names and the figures alone, which its
@@ -2131,13 +2132,16 @@ def symmetry_inputs(ctx):
             fail("%s: the symmetry check's planner plans every condition, so max_conditions is none of its" % ctx.label)
         if not (fixture.extraction and fixture.taken_estimates):
             fail("%s: %s is a fixture of no symmetry check, without an extraction" % (ctx.label, ctx.attr.fixture.label))
-        extracted = ("--extraction", fixture.extraction)
+        extracted = [("--extraction", fixture.extraction)]
         taken = fixture.taken_estimates
         schedule = _CALIBRATION_SCHEDULE
     else:
         if not ctx.attr.extraction:
             fail("%s: a block's symmetry check reads its layout's `extraction`" % ctx.label)
-        extracted = ("--extraction", extraction_result(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo]))
+        extracted = [
+            ("--extraction", extraction_result(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo])),
+            ("--cells", planned.layout.cells),
+        ]
         taken = planned.info.estimates[planned.pdk]["mismatch"]
         schedule = planned.info.symmetry_simulations
     pdk_info = planned.pdk_info
@@ -2151,7 +2155,7 @@ def symmetry_inputs(ctx):
             "--block=" + planned.block,
             "--pdk=" + planned.pdk,
         ],
-        files = signoff_pdk_files(pdk_info) + [extracted] +
+        files = signoff_pdk_files(pdk_info) + extracted +
                 planned.files + [
             ("--estimate", found)
             for found in mismatch_estimates
@@ -2196,7 +2200,7 @@ _symmetry_round = rule(
 # capacitors, planned on the layout's process from the block's parameters,
 # its spec of data's hooks and its requirements there, with the symmetry
 # test's schedule, all of which it reads from the block's LedareBlockInfo,
-# and from the layout's circuit, which it reads from the layout's
+# and from the layout's circuit and cells, which it reads from the layout's
 # LedareLayoutInfo, and its extraction's netlist, from the extraction's
 # LedareExtractionInfo, which must be of the layout. Its planner is one
 # program for every block and PDK, which the action gives the PDK's

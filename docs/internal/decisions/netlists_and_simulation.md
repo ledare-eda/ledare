@@ -216,7 +216,10 @@ readers read it:
   `validated_cards`): a comment line of a card's words writes the card's line,
   so that a message of the comment and one of the card would share a pool whose
   readings record either's cards. The readings record its netlist, the card
-  writer's of it, cards and lines.
+  writer's of it, cards and lines. A block's take the layout's cells beside it
+  (`--cells`), whose units hold its passives' points and whose SHA-256 the
+  pool's identity binds (signoff.md, "The symmetry check reads the cells that
+  its extraction was extracted from, ...").
 - Each PDK resistor's and capacitor's width and length are the message's, in
   whole nanometres (`Device.size`, proposals/done/pdk_packages.md, step 6.2):
   the extraction reads them of the parameters that the class's `SpiceGeometry`
@@ -299,8 +302,9 @@ readers read it:
   key's only one, and of a passive's pool of several the cards that their places
   give the device (`Pool.placed`: the device whose strip or top plate of the
   drawn cells, `Geometry.passives`, holds the card's point,
-  `Extraction.passives`; places.rs's `place_cards`), and the placed blocks'
-  pins' points, as the extraction records them (`Annotated.pins`), each of an
+  `Extraction.passives`; places.rs's `place_cards`, of the model's lookup,
+  model/placed_passives.rs's `Drawn::holding`), and the placed blocks' pins'
+  points, as the extraction records them (`Annotated.pins`), each of an
   extracted block that has any, so that the annotations of a block of neither
   are as they were. The pools refuse nothing that the extraction decides, where
   `units` refuses a pool of a varying cell whose cards aren't its devices'

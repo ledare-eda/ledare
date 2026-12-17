@@ -7,8 +7,8 @@
 //! theirs, a file named by its path: the block's target, the PDK by its
 //! name, its descriptor and what Ledare's planning reads of its simulator
 //! (`SimulatorFacts`), the circuit that the layout action drew, the
-//! extraction's typed result (`extracted`), the block's parameters, its spec
-//! of data's hooks and
+//! extraction's typed result (`extracted`), a block's layout's cells that it
+//! was extracted from, the block's parameters, its spec of data's hooks and
 //! its use's requirements, together; Ledare's estimates of a mismatch on
 //! the process, each the part that programs read, and the block's
 //! extraction's file of what it takes of them (`TakenEstimates`), the names
@@ -39,6 +39,7 @@ pub fn block_options() -> Vec<Option_> {
         path("--descriptor", true),
         path("--facts", true),
         path("--extraction", true),
+        path("--cells", false),
         path("--circuit", true),
         path("--parameters-file", true),
         path("--spec-file", false).together("spec"),
@@ -60,6 +61,9 @@ pub struct Files {
     pub facts: PathBuf,
     /// The extraction's typed result, a block's or a fixture's.
     pub extraction: PathBuf,
+    /// The cells that the extraction was extracted from, a block's
+    /// layout's; none of a fixture's.
+    pub cells: Option<PathBuf>,
     pub circuit: PathBuf,
     pub parameters: PathBuf,
     pub spec: Option<PathBuf>,
@@ -84,6 +88,7 @@ pub fn files(given: &Arguments) -> Files {
         descriptor: path("--descriptor").unwrap_or_default(),
         facts: path("--facts").unwrap_or_default(),
         extraction: path("--extraction").unwrap_or_default(),
+        cells: path("--cells"),
         circuit: path("--circuit").unwrap_or_default(),
         parameters: path("--parameters-file").unwrap_or_default(),
         spec: path("--spec-file"),
@@ -166,7 +171,8 @@ pub fn taken(paths: &[PathBuf]) -> Result<(Vec<String>, Vec<String>), Fault> {
 
 /// What the pool is of, of `files`, whose descriptor, simulator's facts,
 /// circuit and extraction are `pdk`, `facts`, `circuit` and `extraction`,
-/// the last with its bytes.
+/// the last with its bytes, and the layout's cells read where `files` names
+/// them.
 pub fn given(
     files: &Files,
     pdk: Vec<u8>,
@@ -182,6 +188,7 @@ pub fn given(
         circuit,
         extraction: extraction.0,
         extraction_bytes: extraction.1,
+        cells: files.cells.as_deref().map(read).transpose()?,
         spec: files.spec.as_deref().map(read).transpose()?,
         parameters: read(&files.parameters)?,
         requirements: files.requirements.as_deref().map(read).transpose()?,

@@ -3,8 +3,9 @@
 
 //! The symmetry check in Rust (proposals/done/layout_in_rust.md, step 16h), of
 //! the readings that its action gives it (symmetry_readings.proto): the
-//! extracted netlist's cards (`cards`), its passives' sizes of the
-//! extraction's typed result (`Sizes`), the schematic's names in them
+//! extracted netlist's cards (`cards`), its passives' sizes and points of
+//! the extraction's typed result and the units of the cells that it was
+//! extracted from (`Evidence`), the schematic's names in them
 //! (the crate `net_names`, ledare/circuit) and the nets' capacitances
 //! (`parasitics`); the nets' resistor networks, solved (`networks`); the
 //! pairs' comparison (`compare`), the calibration (`calibration`) and the
@@ -29,6 +30,6 @@ mod tests;
 /// names' crate's (ledare/circuit/net_names.rs), which the check shares.
 pub use net_names::Raised;
 
-/// The extracted passives' sizes, by their cards' names, of an extraction's
-/// typed result (`sizes`), which the matched groups' comparison reads.
-pub use allocation::{Sizes, sizes};
+/// What the matched groups' comparison reads of a block's extraction and
+/// its cells, and the extracted passives' sizes by their cards' names.
+pub use allocation::{Evidence, Sizes};

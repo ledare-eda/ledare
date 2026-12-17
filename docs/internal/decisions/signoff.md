@@ -2253,70 +2253,73 @@ code, the calibration's benches nor a Python SPICE parser
 (`report_program_imports_test`), so that Bazel keys it on its readings' bytes
 (proposals/done/layout_in_rust.md, step 16h); and, since step 6.2 of
 proposals/done/pdk_packages.md, the extraction's typed result (`--extraction`),
-of which it reads the passives' sizes in nanometres alone, which the readings'
-cards, the netlist's words, don't hold ("The symmetry test's drops attribute
-each extracted card ..."), so that a layout's edit that leaves the readings as
-they were reruns the report too, where the readings recording the sizes would
-have changed every readings file of a block with passives
+of which it reads the passives' sizes in nanometres and their points, which the
+readings' cards, the netlist's words, don't hold ("The symmetry test's drops
+attribute each extracted card ..."), so that a layout's edit that leaves the
+readings as they were reruns the report too, where the readings recording the
+sizes would have changed every readings file of a block with passives
 (netlists_and_simulation.md, "Code that reads an extracted netlist reads its
-typed result, ..."). The planner links the crate `signoff_symmetry`, the
-report's, whose comparison of the matched groups finds which simulations its
-comparisons will ask for ("The symmetry calibration is planned by the group
-comparison itself, ..."), so that an edit of the crate reruns every block's
-symmetry planning, as of no other check's. The electromigration check's pool and
-the hot carrier check's (`electromigration_simulations` and
-`channel_simulations`) are planned alike, from the same provider and the
-layout's circuit, by their checks' planners, Rust programs, one for every block
-and PDK, which the PDK's pool entries name
-(`//ledare/toolbox/signoff:electromigration_planner` and `:channel_planner`;
-toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and which the rules give
-the PDK's descriptor, the block's spec's hooks' file (`--spec-file`) and the
-coefficients of the PDK's estimates of each finger's stress, as they carry no
-PDK's files and build no block, apart from their reports' programs
-(`pool_programs_crates_test`), as are the programs of the pool's other checks;
-and the matching check's program, signoff/matching:matching_report
-(matching_report.rs), one for every block and PDK, which the action gives the
-PDK's descriptor and sign-off file and which carries no block's code, apart from
-its origins', `name_<pdk>_matching_origins_tool`,
-signoff/matching/matching_origins.py with the block, all its code, as it builds
-the block's schematic of its schematic generator, given as `--generator`, with
-nothing of its layout among its inputs, and its PDK's descriptor. The report
-rules (`_symmetry_readings` and `_symmetry_report`, `_matching_report`,
-`_pool_readings` and the sign-off reports' runs of the pool's checks,
-`signoff_reports`) give their actions the files by their paths, from the same
-providers and the pools, and nothing that the block lists ("A check's action
-measures, and its test judges by what the block lists"). The matching report's
-arguments include, as `--cells`, the cells that the layout action drew, from the
-layout's LedareLayoutInfo, which the action reads; as `--tested`, the cells that
-the layout actions of the blocks that it places, at any depth, drew at their
-targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
-which the action reads rather than drawing those blocks again (see "A placed
-block's groups are measured in the parent"); and, as `--origins`, whose code
-each placed module is, which `_matching_origins` writes of the declared
-generator and sources' modules of each block that the block depends on but its
-own (its `--other`), which the `_depended_on` aspect gathers from their
-LedareBlockInfo, as the children test's do (see "A cell placed that another
-block's code made ...", and "The matching check reads whose code each placed
-module is from a file of its own, ..."). `name_<pdk>_symmetry_arguments`,
-`name_<pdk>_matching_arguments` and `name_<pdk>_signoff_arguments` write the
-tests' arguments, one a line: the report, and the target's extracted exception
-binaries for the checks that each test reads (see "A check's accepted shortfalls
-and opt-outs live in the target's exceptions file; ..."), from the block's
-provider, with the files that they name in their runfiles; the tests get
-`@<its path in the runfiles>`, as the LVS test does. What is chosen when BUILD
-files load stays there: the targets' names and the programs' dependencies (the
-PDK that each imports). So every check of a block's layout can be made in any
-package from the block's target alone (proposals/done/block_instances.md, step
-5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
-schedule the macro states, as it was (a variant's would name its block's
-generator and spec, which only the block's BUILD file states); the planner in
-the provider (blocks.md, "A block's name is a rule that forwards its code and
-returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
-labels (the test would name the layout's files by the macro's names for them,
-rather than by the targets that make them); the blocks that the matching test
-knows as drawn by their own tests in a file of their own beside the test's
-arguments, `_matching_tested`, as they were (a test would get its arguments from
-two files, and the rest from its `args`).
+typed result, ..."); and, as the planner and the readings' program do, the
+layout's cells that it was extracted from (`--cells`), whose units hold the
+points ("The symmetry check reads the cells that its extraction was extracted
+from, ..."). The planner links the crate `signoff_symmetry`, the report's, whose
+comparison of the matched groups finds which simulations its comparisons will
+ask for ("The symmetry calibration is planned by the group comparison itself,
+..."), so that an edit of the crate reruns every block's symmetry planning, as
+of no other check's. The electromigration check's pool and the hot carrier
+check's (`electromigration_simulations` and `channel_simulations`) are planned
+alike, from the same provider and the layout's circuit, by their checks'
+planners, Rust programs, one for every block and PDK, which the PDK's pool
+entries name (`//ledare/toolbox/signoff:electromigration_planner` and
+`:channel_planner`; toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and
+which the rules give the PDK's descriptor, the block's spec's hooks' file
+(`--spec-file`) and the coefficients of the PDK's estimates of each finger's
+stress, as they carry no PDK's files and build no block, apart from their
+reports' programs (`pool_programs_crates_test`), as are the programs of the
+pool's other checks; and the matching check's program,
+signoff/matching:matching_report (matching_report.rs), one for every block and
+PDK, which the action gives the PDK's descriptor and sign-off file and which
+carries no block's code, apart from its origins',
+`name_<pdk>_matching_origins_tool`, signoff/matching/matching_origins.py with
+the block, all its code, as it builds the block's schematic of its schematic
+generator, given as `--generator`, with nothing of its layout among its inputs,
+and its PDK's descriptor. The report rules (`_symmetry_readings` and
+`_symmetry_report`, `_matching_report`, `_pool_readings` and the sign-off
+reports' runs of the pool's checks, `signoff_reports`) give their actions the
+files by their paths, from the same providers and the pools, and nothing that
+the block lists ("A check's action measures, and its test judges by what the
+block lists"). The matching report's arguments include, as `--cells`, the cells
+that the layout action drew, from the layout's LedareLayoutInfo, which the
+action reads; as `--tested`, the cells that the layout actions of the blocks
+that it places, at any depth, drew at their targets' parameters, from the
+children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
+than drawing those blocks again (see "A placed block's groups are measured in
+the parent"); and, as `--origins`, whose code each placed module is, which
+`_matching_origins` writes of the declared generator and sources' modules of
+each block that the block depends on but its own (its `--other`), which the
+`_depended_on` aspect gathers from their LedareBlockInfo, as the children test's
+do (see "A cell placed that another block's code made ...", and "The matching
+check reads whose code each placed module is from a file of its own, ...").
+`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
+`name_<pdk>_signoff_arguments` write the tests' arguments, one a line: the
+report, and the target's extracted exception binaries for the checks that each
+test reads (see "A check's accepted shortfalls and opt-outs live in the target's
+exceptions file; ..."), from the block's provider, with the files that they name
+in their runfiles; the tests get `@<its path in the runfiles>`, as the LVS test
+does. What is chosen when BUILD files load stays there: the targets' names and
+the programs' dependencies (the PDK that each imports). So every check of a
+block's layout can be made in any package from the block's target alone
+(proposals/done/block_instances.md, step 5d). *Rejected:* the pool as a
+`simulation_pool` whose arguments, files and schedule the macro states, as it
+was (a variant's would name its block's generator and spec, which only the
+block's BUILD file states); the planner in the provider (blocks.md, "A block's
+name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
+and the extracted netlist by their files' labels (the test would name the
+layout's files by the macro's names for them, rather than by the targets that
+make them); the blocks that the matching test knows as drawn by their own tests
+in a file of their own beside the test's arguments, `_matching_tested`, as they
+were (a test would get its arguments from two files, and the rest from its
+`args`).
 
 **`finish` checks the finished, merged shapes against each MOSFET marker, the
 decks' rules of it and Ledare's own spaces, in the layout's words (step 3 of
@@ -3375,7 +3378,11 @@ prints it, of its class's terms, which the PDK's descriptor states.** Devices of
 one cell, size and nets are cards that differ in nothing but their names, so a
 post-layout reader gives a card its device by the strip or the plate of the
 drawn cell that holds its point (proposals/done/names_and_terminals.md, "Whose
-card a passive's is"). Magic writes the lower left corner of every device that
+card a passive's is"): the block under test's annotation, by
+model/placed_passives.rs's `Drawn::holding`. The symmetry check reads and binds
+the cells and the points, looks no point up and leaves a group of parallel
+members unchecked ("The symmetry check reads the cells that its extraction was
+extracted from, ..."). Magic writes the lower left corner of every device that
 it extracts in its `.ext` file, a resistor's body's and a capacitor's top
 plate's as a transistor's channel's, with the size that it measured, in its own
 units and names, `l` and `w`; its resistance extraction writes the line again in
@@ -4670,6 +4677,56 @@ plausible drops); and pooling passives in parallel through the remaining
 sign-off checks at the same time (left for later by the user's decision of
 2026-12-05 in `proposals/done/parallel_passives.md`).
 
+**The symmetry check reads the cells that its extraction was extracted from, and
+binds its pool to them; its comparison still reads the passives' sizes alone.**
+A joined card `A+B` says which devices are parallel, not whose card is whose;
+the cells' record of each strip and top plate does (layout_library.md, "A cell
+records each strip and each top plate that it draws, ..."). A block's symmetry
+pool's rounds, its readings and its report take the cells that its layout action
+drew (`LedareLayoutInfo.cells`, `--cells`), of the layout whose extraction
+`extraction_result` holds them to; a fixture's extraction, of no cells, takes
+none, and none is found beside a file by its name. Each program reads them once
+with the extraction into the comparison's input (allocation.rs's `Evidence`):
+the passives' sizes, as before; every point that the extraction gives of a
+card's name, in its order, a name given twice keeping both
+(`Extraction.passives`); and the cells' units, walked once through their
+composed placements (model/placed_passives.rs's `Drawn`), each with its
+placement and its place in its cell's record, and each placement with whether
+its cell records any unit, which tells a cell drawn before the record, or of no
+passive row, from a record that lacks a unit. Cells of another top cell or PDK,
+cells that don't read, a unit placed past 64 bits and cells without an
+extraction are refused, a ValueError naming the layout's cells, as the matching
+check refuses its library. The comparison of the matched groups takes the input
+in place of the sizes alone and reads its sizes alone, as before: it looks up no
+point and reports what it reported, a group whose members are in parallel
+unchecked among it. The units are those in which the block under test's
+annotation looks a card's point up (`Drawn::holding`; layout_library.md, the
+same entry); the symmetry check links neither the annotation nor Python.
+
+The cells' SHA-256 binds a block's symmetry pool (`PoolIdentity.cells_sha256`)
+and its calibration's plan, as the last of `identity_digest`'s components, so
+that an edit of the cells is another pool, whose readings refuse a plan or a
+batch of the cells before it; a pool of no cells, a fixture's, is bound as
+before, and its plans and recordings are the same bytes. The digest is of the
+whole file: a unit that no comparison reads changes it too, as no second
+selector of the units that the comparison reads stands beside the comparison
+("The symmetry calibration is planned by the group comparison itself, ..."). The
+comparison's requests, the decks, the samples, the readings and the report are
+what they were of the same circuit and extraction; an edit of a block's cells
+reruns its symmetry planning, readings and report, where the plan's identity
+changed. The points are Magic's, with their limits ("The extraction keeps a
+point of each passive, ..."): a MIM capacitor's card may have no point or
+another unit's corner, which no lookup can tell.
+
+*Rejected:* the cells' bytes whole in the pool's identity (its digest encodes
+the message again, the library with it); a selector of the units that the
+comparison reads, to keep an unrelated edit of the cells from rerunning the pool
+(a second selector beside the comparison); a walk of the cells of the symmetry
+check's own beside the annotation's (two readers of one record that could
+drift); the annotation's `Pool.placed` as the symmetry check's input (it
+collapses a missing point, one of no unit, of several and of another pool's to
+`""`, where a reader of sign-off must say which).
+
 **The symmetry calibration is planned by the group comparison itself, the
 check's own, which its planner links and asks in one pass, and reduced only from
 complete populations.** Which units and currents per finger need a sigma
@@ -4692,11 +4749,11 @@ compared (symmetry_plan_tests.rs's `what_the_pairs_refuse_is_the_reports`). An
 edit of the crate reruns every block's symmetry planning, which writes the same
 requests where the edit leaves them. The readings' program,
 signoff/symmetry:read, checks that the plan is bound to this PDK, circuit and
-extracted netlist and that every sample of every request is there, once, before
-computing each sigma from all of them in sample order (symmetry_readings.rs's
-`reduce`). *Rejected:* a second group selector (it can drift from the
-comparison); combining partial deviations or omitting samples (changes the
-limits); the comparison in Python (signoff/symmetry/mirror.py's
+extracted netlist, and of a block its cells, and that every sample of every
+request is there, once, before computing each sigma from all of them in sample
+order (symmetry_readings.rs's `reduce`). *Rejected:* a second group selector (it
+can drift from the comparison); combining partial deviations or omitting samples
+(changes the limits); the comparison in Python (signoff/symmetry/mirror.py's
 `compare_groups`, the planner's until 16j's symmetry groups' second MR: two
 implementations of one thing, which only a gate run by hand held alike); the
 check's program run by a Python planner, its comparison alone (`--plan`), its

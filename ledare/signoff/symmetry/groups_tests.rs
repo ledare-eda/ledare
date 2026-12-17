@@ -20,6 +20,7 @@ use symmetry_readings_rust_proto::ledare::symmetry_readings::{
 };
 
 use super::*;
+use crate::allocation::Sizes;
 use crate::calibration::{self, NO_SPEC, UNMEASURED};
 use crate::cards::cards;
 
@@ -320,7 +321,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M2", "M1"], &["X1"]]),
         &Pdk::default(),
-        &Sizes::new(),
+        &Evidence::default(),
         &uncalibrated,
     )
     .unwrap();
@@ -376,7 +377,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
-        &Sizes::new(),
+        &Evidence::default(),
         &calibrated,
     )
     .unwrap();
@@ -411,7 +412,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
-        &Sizes::new(),
+        &Evidence::default(),
         &off,
     )
     .unwrap_err();
@@ -555,7 +556,7 @@ fn drops_of(
         &cards(&netlist),
         &package,
         &Pdk::default(),
-        &Sizes::new(),
+        &Evidence::default(),
         &calibrated_at(&names, amperes, per_finger),
     )?;
     Ok(found[0].rules[0].clone())
@@ -747,7 +748,7 @@ fn capacitor_group(devices: Vec<Device>, members: &[&str], lines: &[&str]) -> Gr
         &cards(&read),
         &package,
         &Pdk::default(),
-        &synthetic_sizes(&read),
+        &Evidence::from(synthetic_sizes(&read)),
         &uncalibrated,
     )
     .unwrap();
@@ -890,7 +891,7 @@ fn tail_drops(
         &cards(&read),
         &package,
         &Pdk::default(),
-        &synthetic_sizes(&read),
+        &Evidence::from(synthetic_sizes(&read)),
         &calibrated,
     )
     .unwrap();
@@ -1484,7 +1485,13 @@ fn sized_tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(&cards(&read), &package, pdk, sizes, &calibrated)?;
+    let found = compare_groups(
+        &cards(&read),
+        &package,
+        pdk,
+        &Evidence::from(sizes.clone()),
+        &calibrated,
+    )?;
     Ok(found[0].rules[0].comparisons[0].clone())
 }
 

@@ -53,7 +53,7 @@ fn a_pair_s_report_holds_both_comparisons() {
     let found = report(
         &pair(&[&["M2", "M1"]]),
         &pdk("gf180mcuD"),
-        &Sizes::new(),
+        &Evidence::default(),
         &readings(Some("fed")),
         None,
     )
@@ -145,7 +145,14 @@ fn a_block_without_a_spec_records_no_state() {
     let mut given = readings(Some("fed"));
     given.spec = false;
     given.no_operating_point = Some("refused".into());
-    let found = report(&pair(&[]), &pdk("gf180mcuD"), &Sizes::new(), &given, None).unwrap();
+    let found = report(
+        &pair(&[]),
+        &pdk("gf180mcuD"),
+        &Evidence::default(),
+        &given,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         (
             found.typical_state.as_str(),
@@ -155,7 +162,14 @@ fn a_block_without_a_spec_records_no_state() {
     );
     given.spec = true;
     given.typical_state = None;
-    let found = report(&pair(&[]), &pdk("gf180mcuD"), &Sizes::new(), &given, None).unwrap();
+    let found = report(
+        &pair(&[]),
+        &pdk("gf180mcuD"),
+        &Evidence::default(),
+        &given,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         (
             found.typical_state.as_str(),
@@ -198,7 +212,7 @@ fn a_shortfall_is_the_rule_s_worst_and_listed() {
     let found = report(
         &pair(&[&["M1", "M2"]]),
         &pdk("gf180mcuD"),
-        &Sizes::new(),
+        &Evidence::default(),
         &given,
         None,
     )
@@ -235,7 +249,7 @@ fn refusals_come_in_check_py_s_order() {
         report(
             &pair(&[&["M1", "M2"]]),
             &pdk("gf180mcuD"),
-            &Sizes::new(),
+            &Evidence::default(),
             &given,
             None
         ),
@@ -257,7 +271,7 @@ fn refusals_come_in_check_py_s_order() {
         report(
             &pair(&[&["M1", "M2"]]),
             &pdk("gf180mcuD"),
-            &Sizes::new(),
+            &Evidence::default(),
             &empty,
             None
         ),
@@ -267,9 +281,15 @@ fn refusals_come_in_check_py_s_order() {
     let mut package = pair(&[]);
     package.top = "missing".into();
     assert_eq!(
-        report(&package, &pdk("gf180mcuD"), &Sizes::new(), &given, None)
-            .unwrap_err()
-            .class,
+        report(
+            &package,
+            &pdk("gf180mcuD"),
+            &Evidence::default(),
+            &given,
+            None
+        )
+        .unwrap_err()
+        .class,
         "StopIteration"
     );
 }
@@ -300,7 +320,7 @@ fn asked_one_by_one(
             &read,
             package,
             &Pdk::default(),
-            &Sizes::new(),
+            &Evidence::default(),
             readings,
             Some(&given),
         ) {
@@ -409,7 +429,8 @@ fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
         netlist,
         &[("M1", 1e-3), ("M2", 1e-3), ("M3", 1e-3), ("M4", 4e-3)],
     );
-    let collected = plan_calibrations(&package, &Pdk::default(), &Sizes::new(), &readings).unwrap();
+    let collected =
+        plan_calibrations(&package, &Pdk::default(), &Evidence::default(), &readings).unwrap();
     assert_eq!(collected, asked_one_by_one(&package, &readings).unwrap());
     // Two requests of the one unit: M3 and M4's current per finger, and
     // M1 and M2's, which M1 and M3's repeats.
@@ -434,7 +455,12 @@ fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
         })
         .collect();
     let package = pair(&[&["M1", "M2"]]);
-    let planned = plan_calibrations(&package, &Pdk::default(), &Sizes::new(), &pair_readings);
+    let planned = plan_calibrations(
+        &package,
+        &Pdk::default(),
+        &Evidence::default(),
+        &pair_readings,
+    );
     assert_eq!(planned, asked_one_by_one(&package, &pair_readings));
     assert_eq!(planned.map(|found| found.len()), Ok(1));
 }
@@ -547,7 +573,7 @@ fn a_collected_calibration_answers_as_the_planner_did() {
         plan_calibrations(
             &pair(&[&["M1", "M2"]]),
             &Pdk::default(),
-            &Sizes::new(),
+            &Evidence::default(),
             &unpaired
         ),
         Err(Raised::new(
@@ -609,14 +635,14 @@ fn coupling_placement_report_bytes_are_deterministic_across_runs_and_card_orders
     ];
     let pkg = pair(&[&["M2", "M1"]]);
     let pdk = pdk("gf180mcuD");
-    let sizes = Sizes::new();
+    let evidence = Evidence::default();
     let given = build(&caps);
 
-    let first = report(&pkg, &pdk, &sizes, &given, None).unwrap();
+    let first = report(&pkg, &pdk, &evidence, &given, None).unwrap();
     assert!(!first.coupling_placements.is_empty());
     let first_bytes = first.encode_to_vec();
     for _ in 0..20 {
-        let again = report(&pkg, &pdk, &sizes, &given, None).unwrap();
+        let again = report(&pkg, &pdk, &evidence, &given, None).unwrap();
         assert_eq!(again.encode_to_vec(), first_bytes);
     }
 
@@ -634,7 +660,7 @@ fn coupling_placement_report_bytes_are_deterministic_across_runs_and_card_orders
         caps[4], caps[0], caps[8], caps[2], caps[6], caps[1], caps[7], caps[3], caps[5],
     ];
     for permuted in [&reversed[..], &interleaved[..]] {
-        let rep = report(&pkg, &pdk, &sizes, &build(permuted), None).unwrap();
+        let rep = report(&pkg, &pdk, &evidence, &build(permuted), None).unwrap();
         assert_eq!(cp_bytes(&rep), expected_cp);
     }
 }

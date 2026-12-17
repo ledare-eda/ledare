@@ -53,7 +53,7 @@ use signoff_measure::transform::{
 };
 use signoff_prepared::Process;
 use signoff_symmetry::calibration::Request;
-use signoff_symmetry::{Sizes, groups, report, sizes};
+use signoff_symmetry::{Evidence, groups, report};
 use simulations_rust_proto::ledare::sim::TakenEstimate;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -148,18 +148,29 @@ pub fn session_seeds(facts: &SimulatorFacts, sample: u32) -> Vec<u32> {
 }
 
 /// What binds a calibration's plan to the PDK, its descriptor and what
-/// Ledare's planning reads of its simulator, the laid-out circuit and the
-/// extraction's typed result, `extraction` its bytes: the SHA-256 of each
-/// one's bytes, each after its length, 8 bytes big-endian (calibration.py's
-/// `identity`).
-pub fn identity_digest(pdk: &Process, package: &Package, extraction: &[u8]) -> Vec<u8> {
+/// Ledare's planning reads of its simulator, the laid-out circuit, the
+/// extraction's typed result, `extraction` its bytes, and the SHA-256 of
+/// the cells that it was extracted from, `cells_sha256`, where they are
+/// given (`PoolIdentity.cells_sha256`): the SHA-256 of each one's bytes,
+/// each after its length, 8 bytes big-endian (calibration.py's `identity`),
+/// the cells' digest last, so that a calibration of no cells is bound as
+/// before them.
+pub fn identity_digest(
+    pdk: &Process,
+    package: &Package,
+    extraction: &[u8],
+    cells_sha256: Option<&[u8]>,
+) -> Vec<u8> {
     let mut hasher = Sha256::new();
     for data in [
         pdk.descriptor.encode_to_vec(),
         pdk.facts.encode_to_vec(),
         package.encode_to_vec(),
         extraction.to_vec(),
-    ] {
+    ]
+    .into_iter()
+    .chain(cells_sha256.map(<[u8]>::to_vec))
+    {
         hasher.update((data.len() as u64).to_be_bytes());
         hasher.update(&data);
     }
@@ -275,7 +286,8 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 /// writer are given it: the block's target; the PDK's descriptor, what
 /// Ledare's planning reads of its simulator and the circuit that the layout
 /// action drew, each as read; the extraction's typed result, and its bytes,
-/// which the pool's identity binds; the spec of data's
+/// which the pool's identity binds; the cells that it was extracted from,
+/// a block's layout's, as read, none of a fixture's; the spec of data's
 /// hooks, the block's parameters and its use's requirements, the first and
 /// last of a block with a spec; Ledare's estimates of a mismatch on the
 /// process, each the part that programs read, in order; the names of those
@@ -289,6 +301,7 @@ pub struct Given {
     pub circuit: Vec<u8>,
     pub extraction: Extraction,
     pub extraction_bytes: Vec<u8>,
+    pub cells: Option<Vec<u8>>,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
     pub requirements: Option<Vec<u8>>,
@@ -316,13 +329,18 @@ pub struct Calibration {
     /// The extraction's typed result's bytes, which the pool's identity
     /// binds (`PoolIdentity.extraction` and `identity_digest`).
     pub extraction: Vec<u8>,
+    /// The SHA-256 of the cells that the extraction was extracted from,
+    /// where they are given, which the pool's identity binds
+    /// (`PoolIdentity.cells_sha256` and `identity_digest`).
+    pub cells_sha256: Option<Vec<u8>>,
     /// The extraction's cards, as the card writer gives them
     /// (`validated_cards`), which the readings record.
     pub cards: Spice,
-    /// The extracted passives' sizes, the extraction's typed result's
-    /// (`signoff_symmetry::sizes`), by which the comparison tells parallel
-    /// passives apart.
-    pub sizes: Sizes,
+    /// What the comparison reads of the extraction and of its cells
+    /// (`signoff_symmetry::Evidence`): the extracted passives' sizes, by
+    /// which it tells parallel passives apart, their points and the cells'
+    /// units.
+    pub evidence: Evidence,
     /// The spec's hooks, of a block whose groups ask for the drops, which
     /// alone read its DC states (plan.py's `instance`): a spec of data's
     /// (`DataSpecHooks`), or a test's own.
@@ -476,7 +494,14 @@ impl Calibration {
         samples: u32,
     ) -> Result<Calibration, Fault> {
         let cards = validated_cards(&package, &given.extraction)?;
-        let sizes = sizes(&given.extraction);
+        let evidence = Evidence::of(
+            Some(&given.extraction),
+            given.cells.as_deref(),
+            &package,
+            &pdk,
+        )
+        .map_err(of_symmetry)?;
+        let cells_sha256 = (given.cells.as_deref()).map(|cells| Sha256::digest(cells).to_vec());
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };
         // What the block takes of Ledare's estimates (taken.py's
@@ -517,14 +542,16 @@ impl Calibration {
                 })
                 .collect(),
             extraction: Some(given.extraction_bytes.clone()),
+            cells_sha256: cells_sha256.clone(),
             ..Default::default()
         });
         let mut found = Calibration {
             pdk,
             package,
             extraction: given.extraction_bytes.clone(),
+            cells_sha256,
             cards,
-            sizes,
+            evidence,
             hooks,
             estimated,
             declined,
@@ -614,7 +641,12 @@ impl Calibration {
         operating: Option<(&Terminals<f64>, &Terminals<f64>)>,
     ) -> Result<CalibrationPlan, Fault> {
         let mut found = CalibrationPlan {
-            identity_digest: identity_digest(&self.pdk, &self.package, &self.extraction),
+            identity_digest: identity_digest(
+                &self.pdk,
+                &self.package,
+                &self.extraction,
+                self.cells_sha256.as_deref(),
+            ),
             samples: self.samples,
             ..Default::default()
         };
@@ -651,8 +683,9 @@ impl Calibration {
         };
         let readings = self.readings(operating)?;
         let overridden: BTreeSet<String> = self.overrides.keys().cloned().collect();
-        for request in report::plan_calibrations(&self.package, &self.pdk, &self.sizes, &readings)
-            .map_err(of_symmetry)?
+        for request in
+            report::plan_calibrations(&self.package, &self.pdk, &self.evidence, &readings)
+                .map_err(of_symmetry)?
         {
             found.calibrations.push(match request {
                 Request::Sigma { unit, amperes } => Requested {

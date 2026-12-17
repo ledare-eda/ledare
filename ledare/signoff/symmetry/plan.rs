@@ -6,7 +6,8 @@
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan --block=<target> --pdk=<name> --descriptor=<path>
-//!         --facts=<path> --extraction=<path> --circuit=<path>
+//!         --facts=<path> --extraction=<path> [--cells=<path>]
+//!         --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
@@ -19,7 +20,11 @@
 //!
 //! The netlist extracted from the layout is the extraction's typed result
 //! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
-//! `extracted`). It plans a stage of the calibration
+//! `extracted`), and of a block the cells that it was extracted from
+//! (`--cells`), whose units the comparison's input holds
+//! (`signoff_symmetry::Evidence`) and the pool's identity binds, the
+//! comparison reading the passives' sizes alone. It plans a stage of the
+//! calibration
 //! of the drops at the typical DC state that the block's spec of data
 //! declares, and of the passive units of its groups of resistors and
 //! capacitors, whose samples deal Ledare's

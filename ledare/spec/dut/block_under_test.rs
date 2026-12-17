@@ -660,13 +660,13 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     // cells that holds its point, which a reading of a terminal of a pool of
     // several takes.
     if let (Some(tree), Some(extracted)) = (&tree, &extracted_block) {
-        let units = dut_places::drawn_passives(tree).map_err(|_| {
+        let drawn = dut_places::Drawn::of(tree).map_err(|_| {
             Error::new(format!(
                 "a strip or a plate of {} stands past the 64 bits of a length in nm",
                 dut_package.top
             ))
         })?;
-        place_cards(&mut found_pools, &units, &extracted.passives);
+        place_cards(&mut found_pools, &drawn, &extracted.passives);
     }
 
     let annotated = compile::Annotated {

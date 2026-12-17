@@ -163,8 +163,9 @@ fixture_block(
 # extraction measured of them, that M1/M2's reported wiring drops on `tail`
 # match an independent solve using each resistor's own simulated current
 # (failing under the old equal split), that removing one or both parallel
-# resistor cards is refused via MirrorError, and that without the typed
-# result's sizes the parallel resistors are refused.
+# resistor cards is refused via MirrorError, that the layout's cells change
+# no report, and that without the typed result's sizes the parallel
+# resistors are refused.
 # Small (60 s timeout): reads pre-built artifacts, solves a ~10-node linear
 # system per PDK, and invokes `symmetry_report` on stripped readings.
 py_test(
@@ -180,6 +181,7 @@ py_test(
             "$(rlocationpath :parallel_resistor_drops_%s_extraction_binpb)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_readings)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_report)" % pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_cells.binpb)" % pdk,
         ])
         for pdk in _PDKS
     ],
@@ -198,6 +200,7 @@ py_test(
             "_extraction_binpb",
             "_symmetry_readings",
             "_symmetry_report",
+            "_cells.binpb",
         )
     ],
     env = {

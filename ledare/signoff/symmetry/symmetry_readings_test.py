@@ -27,6 +27,7 @@ from typing import Any
 
 from ledare.circuit import circuit_pb2, extraction_testing
 from ledare.circuit.symmetry import SymmetryError
+from ledare.layout import cell_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fresh_processes
 from ledare.signoff.symmetry import mirror, symmetry_program
@@ -284,6 +285,31 @@ class ErrorOrderTest(unittest.TestCase):
         with self.assertRaisesRegex(SymmetryError, "^dut: M1 is paired with itself$"):
             symmetry_program.symmetry_report(
                 GF180, extraction, package, spec_class=None
+            )
+        # Before the cells are read too: of cells of another block, the
+        # intents' refusal; of the circuit's intents alone, the cells'.
+        other = cell_pb2.Library(top="other", pdk=GF180.name)
+        other.cells.add(name="other").geometry.SetInParent()
+        with self.assertRaisesRegex(SymmetryError, "^dut: M1 is paired with itself$"):
+            symmetry_program.symmetry_report(
+                GF180,
+                extraction,
+                package,
+                spec_class=None,
+                cells=other.SerializeToString(),
+            )
+        del module.netlist.intents[:]
+        with self.assertRaisesRegex(
+            ValueError,
+            "^the layout's cells: they are of other, not of the circuit's top "
+            "module, dut$",
+        ):
+            symmetry_program.symmetry_report(
+                GF180,
+                extraction,
+                package,
+                spec_class=None,
+                cells=other.SerializeToString(),
             )
 
 
