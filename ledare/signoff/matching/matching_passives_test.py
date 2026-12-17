@@ -665,6 +665,26 @@ class CapacitorsTest(unittest.TestCase):
         )
         self.assertEqual(rules["unit_devices"].detail, "every plate 10 x 10 um")
 
+    def test_no_mim_above_stays_inapplicable_in_a_parent(self) -> None:
+        child = _capacitors(self.pdk, dummies=12)
+        inner = Cell(child.name)
+        array(inner, ["DDDD", "DABD", "DBAD", "DDDD"])
+        inner.freeze()
+        netlist = Netlist()
+        netlist.add("X1", child, top="top", b1="b1", b2="b2", vss="vss")
+        parent = netlist.build(
+            "parent", [inout("top"), inout("b1"), inout("b2"), ground("vss")]
+        )
+        cell = Cell(parent.name)
+        cell.place("X1", inner)
+        cell.freeze()
+        report = matching_program.report(cell, parent.package, self.pdk, tested=[inner])
+        (group,) = report.groups
+        self.assertEqual(group.name, "X1/C1+C2")
+        rule = next(r for r in group.rules if r.rule == "no_mim_above")
+        self.assertTrue(rule.inapplicable)
+        self.assertTrue(rule.passed)
+
     def test_listing_a_rule_that_doesnt_apply(self) -> None:
         block = _capacitors(self.pdk, dummies=12)
         cell = Cell(block.name)

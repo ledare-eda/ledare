@@ -1505,14 +1505,26 @@ fn flat_and_inlets_with_modules_match_package_path() {
 /// diffusions' indices and their dummies.
 #[test]
 fn inlets_of_fingers_found_already_match_finding_them() {
-    for name in ["inverter", "placed_finger", "chain"] {
+    for name in ["inverter", "placed_finger", "chain", "body_resistor"] {
         let f = fixture(name);
         let by_name: HashMap<&str, &Module> = (f.package.modules.iter())
             .map(|m| (m.name.as_str(), m))
             .collect();
         let flat = Flat::of_with_modules(&f.tree, &by_name).expect("flat");
         let found = tree_fingers::of_tree_with_modules(&f.tree, &by_name).expect("fingers");
-        for (poly, held_heads) in [(true, true), (false, false)] {
+        if name == "inverter" {
+            let mut dummies = found.clone();
+            assert!(dummies.iter().any(|f| !f.dummy));
+            for finger in &mut dummies {
+                finger.dummy = true;
+            }
+            let dummy_only = inlets_holding_with_fingers(
+                &f.tree, &f.package, &by_name, &f.pdk, &flat, true, true, &dummies,
+            )
+            .expect("dummy fingers");
+            assert!(dummy_only.inlets.is_empty());
+        }
+        for (poly, held_heads) in [(true, true), (false, false), (true, false), (false, true)] {
             let expected = inlets_holding_with_modules(
                 &f.tree, &f.package, &by_name, &f.pdk, &flat, poly, held_heads,
             )

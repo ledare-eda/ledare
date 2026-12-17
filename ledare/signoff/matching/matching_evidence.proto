@@ -1,0 +1,167 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A block's or variant's matching evidence on one process: what its matching
+// report's action measured of the cell that its layout action drew, the
+// measurements alone, which the action writes beside the report
+// (`--evidence`, matching_report.rs; report.rs's `Measurement`, of which the
+// report and the evidence are two projections). The report is for people and
+// for the block's test, which judges it; the evidence is for the matching
+// reports of the blocks above it, which compare what they measure of its cell
+// with it (proposals/hierarchical_matching.md; decisions/signoff.md, "A
+// matching report's action writes the target's matching evidence beside its
+// report, ...").
+
+syntax = "proto3";
+
+package ledare;
+
+// What a target's matching check measured, its outcome and what it was
+// measured of. No judgment: not whose a shortfall is, the groups' waivers,
+// the levels that they meet, nor the estimates' counts, which each report
+// makes of its own.
+message MatchingEvidence {
+  // Version of the encoding and measurement semantics (`evidence::FORMAT`).
+  // Readers require an exact match, even for compatible protobuf fields.
+  uint32 format = 1;
+  // The target by its repository-qualified canonical label, as its tested
+  // index names it (matching_index.proto): "@@//blocks/cdac:cdac".
+  string target = 2;
+  // The process.
+  string pdk = 3;
+  // The cell measured, the top of the cells that the target's layout
+  // action drew, by its name and fingerprint (cell_fingerprint.rs), as its
+  // tested index names it.
+  string cell = 4;
+  string fingerprint = 5;
+  // What the measurement was made of beside the cell.
+  MatchingProvenance provenance = 6;
+
+  // Whether the groups were measured.
+  enum Outcome {
+    // No evidence: a reader refuses it.
+    OUTCOME_UNSPECIFIED = 0;
+    // Every group was measured, each checked group's rules whole.
+    MEASURED = 1;
+    // The measurement stopped at `error`: the groups up to the one that
+    // it stopped at, which has no rules.
+    FAILED = 2;
+  }
+  Outcome outcome = 7;
+  // Why the measurement stopped, the report's `error`; empty where it
+  // didn't.
+  string error = 8;
+  // The groups of the cell's module, then those of the cells placed in it,
+  // at any depth, by path, as the report has them: the measurements of the
+  // whole hierarchy as this target places it.
+  repeated MatchingGroupEvidence groups = 9;
+}
+
+// What a measurement was made of beside the cell, each a SHA-256 digest in
+// lowercase hex (evidence.rs), so that a reader that holds the same inputs
+// derives each again and tells evidence that other inputs made.
+message MatchingProvenance {
+  // The circuit of the cell's module and of each module that it places, at
+  // any depth, digested bottom up by module (`evidence::circuit`): its
+  // devices, their classes, sizes and terminals' nets, its instances'
+  // connections, its ports and its intents.
+  string circuit = 1;
+  // The PDK's descriptor, as the action read it.
+  string descriptor = 2;
+  // The PDK's matching configuration: the figures that the groups are held
+  // to, the estimates that fill them and poly's resistance; of no file
+  // where the action is given none.
+  string configuration = 3;
+  // The target's coverage (matching_scope.rs's `Scope::coverage`): its
+  // label, its drawn cell and those of the targets below it, by the paths
+  // by which it reaches them, which say which placed cells blocks' own
+  // tests check.
+  string coverage = 4;
+}
+
+// A matched group as measured.
+message MatchingGroupEvidence {
+  // The instance path, in the cell measured, of the cell that holds the
+  // group, "" for the cell's own module's, "X1/X3" two levels down, as
+  // `Cell.flat` names it.
+  string path = 1;
+  // The module that declares the group.
+  string module = 2;
+  // Its geometric preset's label (`MatchingGroup.level`).
+  string level = 3;
+  // Its members, by the module's names, in the natural order of their
+  // names.
+  repeated string members = 4;
+  // Why its rules weren't measured, empty where they were
+  // (`MatchingGroup.unchecked`).
+  string unchecked = 5;
+  // The cell whose axes its rules' values are measured along, by its
+  // instance path in the cell measured: "" for the cell measured, of every
+  // group that its own report measures in full and of a group not measured;
+  // of a group in a placement whose cell its block's own test checks, the
+  // frame of that block's measurement of it, the instance's path before it
+  // ("X1", "X1/XG"), which a parent measures it along again.
+  string frame = 6;
+  // Its rules, in the order that its group asks for them, but the
+  // non-minimum size where the PDK states no figure of it.
+  repeated MatchingRuleEvidence rules = 7;
+}
+
+// A rule of a group as measured, before any judgment of whose a shortfall
+// is.
+message MatchingRuleEvidence {
+  // The rule, by its intent's word, "common_centroid".
+  string rule = 1;
+  // Why the rule doesn't apply to the group's kind of device; empty where
+  // it does (`MatchingRule.inapplicable`).
+  string inapplicable = 2;
+  // The value, its unit and its limit, as the report has them.
+  double value = 3;
+  string unit = 4;
+  double limit = 5;
+  // The estimate whose figure is the limit, by its name, empty where the
+  // PDK's or the check's own (`MatchingRule.estimate`).
+  string estimate = 6;
+  // Whether the group meets the rule, as measured.
+  bool passed = 7;
+  // The quantities that the rule's verdict depends on, each once, by its
+  // name, as a parent compares a placed group's with them (report.rs's
+  // `adds`): "value", the value, of a rule of one quantity and of one that
+  // doesn't apply; the same metal's each layer's spread, no MIM above's and
+  // no unrelated conductors' each member's share, the compactness's widest
+  // gap and others' count, the same contact positions' spread and the
+  // members' contacts' count apart ("count"), and each measured wiring
+  // spread by the module's name of the shared net. A net without a comparison
+  // node or with no joined member contributes no spread.
+  repeated MatchingPart parts = 8;
+  // Of no unrelated conductors, each drawing's share, as the report's
+  // `MatchingRule.crossings` has them: by the drawing's path in the cell
+  // measured.
+  repeated MatchingCrossingEvidence crossings = 9;
+  // What was measured, for people, as the report has it: opaque text,
+  // which no reader parses or decides by.
+  string detail = 10;
+  // The cell whose names `detail` uses, by its instance path in the cell
+  // measured: "" for the cell measured, of every rule that its own report
+  // measures.
+  string namespace = 11;
+}
+
+// A quantity that a rule's verdict depends on, an int where the check's
+// arithmetic keeps one.
+message MatchingPart {
+  string name = 1;
+  oneof amount {
+    double float_value = 2;
+    int64 int_value = 3;
+  }
+}
+
+// A drawing's conductors over or under a group's units
+// (`MatchingCrossing`).
+message MatchingCrossingEvidence {
+  // The drawing by its path in the cell measured.
+  string drawing = 1;
+  // The largest share of a member's area that they cover, in percent.
+  double percent = 2;
+}

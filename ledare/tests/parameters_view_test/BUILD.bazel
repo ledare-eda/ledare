@@ -171,6 +171,13 @@ alias(
     visibility = ["//ledare:__pkg__"],
 )
 
+alias(
+    name = "leaf_alias_sky130A_matching_evidence",
+    actual = ":aliased_leaf_sky130A_matching_evidence",
+    tags = ["manual"],
+    visibility = ["//ledare:__pkg__"],
+)
+
 ledare_block(
     name = "aliased_parent",
     children = {"leaf": ":leaf_alias"},

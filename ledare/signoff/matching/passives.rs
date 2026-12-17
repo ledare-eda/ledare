@@ -11,6 +11,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use geometry::Rect;
+use static_bvh::StaticBvh;
+
 use super::python_numbers::{Num, in_words, max_float, min_float, three_digits, um};
 use super::{
     Axis, CURRENT_DIRECTION, DUMMIES, Held, Kind, Measured, Ordered, Rule, Side, UNIT_DEVICES,
@@ -245,6 +248,34 @@ fn sides(u: &Unit) -> &'static [Side] {
     }
 }
 
+/// The gap from `b` beyond its `side` to `o` where `o` faces it there,
+/// overlapping it along that side: `_facing`'s test of one unit.
+fn gap_to(b: &Rect, side: Side, o: &Rect) -> Option<i128> {
+    let gap = match side {
+        Side::Left | Side::Right => {
+            if o.y1.min(b.y1) <= o.y0.max(b.y0) {
+                return None;
+            }
+            if side == Side::Left {
+                i128::from(b.x0) - i128::from(o.x1)
+            } else {
+                i128::from(o.x0) - i128::from(b.x1)
+            }
+        }
+        Side::Bottom | Side::Top => {
+            if o.x1.min(b.x1) <= o.x0.max(b.x0) {
+                return None;
+            }
+            if side == Side::Bottom {
+                i128::from(b.y0) - i128::from(o.y1)
+            } else {
+                i128::from(o.y0) - i128::from(b.y1)
+            }
+        }
+    };
+    (gap >= 0).then_some(gap)
+}
+
 /// `_facing`: the nearest of the units `others` facing unit `at` beyond
 /// its `side`, overlapping it along that side, with the gap between them,
 /// the first of the nearest; None if none does.
@@ -255,37 +286,97 @@ fn facing(at: usize, side: Side, others: &[usize], units: &[Unit]) -> Option<(us
         if i == at {
             continue;
         }
-        let o = &units[i].body;
-        let gap = match side {
-            Side::Left | Side::Right => {
-                if o.y1.min(b.y1) <= o.y0.max(b.y0) {
-                    continue;
-                }
-                if side == Side::Left {
-                    i128::from(b.x0) - i128::from(o.x1)
-                } else {
-                    i128::from(o.x0) - i128::from(b.x1)
-                }
-            }
-            Side::Bottom | Side::Top => {
-                if o.x1.min(b.x1) <= o.x0.max(b.x0) {
-                    continue;
-                }
-                if side == Side::Bottom {
-                    i128::from(b.y0) - i128::from(o.y1)
-                } else {
-                    i128::from(o.y0) - i128::from(b.y1)
-                }
-            }
-        };
-        if gap < 0 {
+        let Some(gap) = gap_to(b, side, &units[i].body) else {
             continue;
-        }
+        };
         if best.is_none_or(|(_, nearest)| gap < nearest) {
             best = Some((i, gap));
         }
     }
     best
+}
+
+/// The least gap from `b` beyond its `side` to a unit whose body's box lies
+/// within `bbox`, None where none within it can face `b` there: each test
+/// of `gap_to` on a body, relaxed to its box, which every edge of the body
+/// lies within.
+fn least_gap(b: &Rect, side: Side, bbox: &Rect) -> Option<i128> {
+    let along = match side {
+        Side::Left | Side::Right => bbox.y1 > b.y0 && bbox.y0 < b.y1,
+        Side::Bottom | Side::Top => bbox.x1 > b.x0 && bbox.x0 < b.x1,
+    };
+    let beyond = match side {
+        Side::Left => bbox.x0 <= b.x0,
+        Side::Right => bbox.x1 >= b.x1,
+        Side::Bottom => bbox.y0 <= b.y0,
+        Side::Top => bbox.y1 >= b.y1,
+    };
+    if !(along && beyond) {
+        return None;
+    }
+    let gap = match side {
+        Side::Left => i128::from(b.x0) - i128::from(bbox.x1),
+        Side::Right => i128::from(bbox.x0) - i128::from(b.x1),
+        Side::Bottom => i128::from(b.y0) - i128::from(bbox.y1),
+        Side::Top => i128::from(bbox.y0) - i128::from(b.y1),
+    };
+    Some(gap.max(0))
+}
+
+/// `facing` of the units that `tree` holds by their bodies' boxes: the
+/// same unit, the nearest, and the first of the nearest in the units'
+/// order however the tree meets them. A subtree whose least gap is past
+/// the nearest found is passed over; one that ties it is read, for a
+/// unit before the one found.
+fn facing_in(
+    tree: &StaticBvh<Rect, usize>,
+    at: usize,
+    side: Side,
+    mut body: impl FnMut(usize) -> Rect,
+) -> Option<(usize, i128)> {
+    let b = &body(at);
+    let mut best: Option<(usize, i128)> = None;
+    let mut stack: Vec<usize> = if tree.is_empty() { Vec::new() } else { vec![0] };
+    while let Some(n) = stack.pop() {
+        let node = tree.node(n);
+        let Some(least) = least_gap(b, side, &node.summary) else {
+            continue;
+        };
+        if best.is_some_and(|(_, nearest)| least > nearest) {
+            continue;
+        }
+        if !node.is_leaf {
+            // Pop the closest box first. In a long row, walking left to
+            // right for a left neighbour would visit every earlier strip.
+            let start = stack.len();
+            stack.extend_from_slice(tree.children(node));
+            stack[start..].sort_unstable_by_key(|&child| {
+                std::cmp::Reverse(least_gap(b, side, &tree.node(child).summary))
+            });
+            continue;
+        }
+        for &i in tree.leaf_items(node) {
+            if i == at {
+                continue;
+            }
+            let Some(gap) = gap_to(b, side, &body(i)) else {
+                continue;
+            };
+            if best.is_none_or(|(first, nearest)| (gap, i) < (nearest, first)) {
+                best = Some((i, gap));
+            }
+        }
+    }
+    best
+}
+
+/// `facing` of the cell's units of `kind`, by the tree of their bodies
+/// where this query reads one.
+fn facing_of_kind(measured: &Measured, kind: Kind, at: usize, side: Side) -> Option<(usize, i128)> {
+    match measured.units_of_kind(kind) {
+        (_, Some(tree)) => facing_in(tree, at, side, |i| measured.units[i].body),
+        (same, None) => facing(at, side, same, &measured.units),
+    }
 }
 
 /// `end_dummies`: an identical unit, aligned, beside every unit on each side
@@ -298,15 +389,12 @@ pub(super) fn dummies(kind: Kind, members: &[Held], measured: &Measured) -> Rule
         .iter()
         .flat_map(|m| m.unit_indices.iter().copied())
         .collect();
-    let same: Vec<usize> = (0..units.len())
-        .filter(|&i| units[i].kind == kind)
-        .collect();
     let mut nearest: HashMap<(usize, Side), Option<(usize, i128)>> = HashMap::new();
     let mut reach: i128 = 0;
     for m in members {
         for &i in m.unit_indices {
             for &side in sides(&units[i]) {
-                let found = facing(i, side, &same, units);
+                let found = facing_of_kind(measured, kind, i, side);
                 nearest.insert((i, side), found);
                 if let Some((v, gap)) = found
                     && own.contains(&v)
@@ -379,4 +467,35 @@ pub(super) fn dummies(kind: Kind, members: &[Held], measured: &Measured) -> Rule
         )
     };
     rule(DUMMIES, count as f64, 0.0, "", count == 0, detail)
+}
+
+#[test]
+fn nearest_strip_search_prunes_long_rows_and_columns() {
+    for side in [Side::Left, Side::Bottom] {
+        let bodies: Vec<_> = (0..1024)
+            .map(|i| {
+                let (x, y) = if side == Side::Left {
+                    (2 * i, 0)
+                } else {
+                    (0, 2 * i)
+                };
+                Rect {
+                    x0: x,
+                    y0: y,
+                    x1: x + 1,
+                    y1: y + 1,
+                }
+            })
+            .collect();
+        let tree = static_bvh::rect_bvh(bodies.iter().enumerate().map(|(i, &r)| (r, i)).collect());
+        let mut reads = 0;
+        for at in 1..bodies.len() {
+            let found = facing_in(&tree, at, side, |i| {
+                reads += 1;
+                bodies[i]
+            });
+            assert_eq!(found, Some((at - 1, 1)));
+        }
+        assert!(reads < 32 * bodies.len(), "{reads} body reads");
+    }
 }

@@ -499,6 +499,7 @@ pub fn matching_report(placed: &Placed, pdk_name: &str) -> MatchingReport {
         sizes: None,
         estimated: Vec::new(),
         tested: HashSet::new(),
+        coverage: matching_check::Coverage::Flat,
         foreign: None,
     };
     let poly = poly_ohms(pdk_name);

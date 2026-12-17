@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 
 use geometry::Rect;
 
-use super::{StaticBvh, charge_budget, rect_bvh};
+use super::{
+    LAZY_MIN_ITEMS, LazyRectBvh, StaticBvh, charge_budget, min_queries_for_tree, rect_bvh,
+};
 
 /// `n` rectangles from a fixed linear congruential sequence, some of them
 /// repeated, so that leaves hold identical boxes together.
@@ -130,4 +132,33 @@ fn an_empty_tree_has_no_nodes() {
     let mut found = Vec::new();
     let mut work = 0usize;
     assert!(tree.collect_dfs_budgeted(|_| true, &mut found, &mut work));
+}
+
+#[test]
+fn a_lazy_tree_is_built_at_the_query_that_pays_for_it() {
+    assert_eq!(min_queries_for_tree(LAZY_MIN_ITEMS - 1), None);
+    assert_eq!(min_queries_for_tree(LAZY_MIN_ITEMS), Some(20));
+    assert_eq!(min_queries_for_tree(4096), Some(48));
+    let rects = rects(4096);
+    let lazy = LazyRectBvh::default();
+    for query in 1..48 {
+        assert!(
+            lazy.amortized(rects.len(), || indexed(&rects)).is_none(),
+            "{query}"
+        );
+    }
+    let built = lazy
+        .amortized(rects.len(), || indexed(&rects))
+        .expect("built");
+    assert_eq!(leaves(built), leaves(&rect_bvh(indexed(&rects))));
+    assert!(lazy.clone().get().is_some());
+    let few = LazyRectBvh::default();
+    for _ in 0..1000 {
+        assert!(
+            few.amortized(LAZY_MIN_ITEMS - 1, || indexed(&rects))
+                .is_none()
+        );
+    }
+    assert!(few.get().is_none());
+    assert!(!few.get_or_build(|| indexed(&rects[..3])).is_empty());
 }

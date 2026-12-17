@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A block's or variant's tested index for the matching check on one
+// process, which its `<name>_<pdk>_matching_index` action writes
+// (matching_index.rs) and the matching reports of it and of every block
+// above it read, its own as `--self-index` and the others' as
+// `--tested-index` (matching_scope.rs; decisions/signoff.md, "A matching
+// report knows which cells blocks' own tests check from a tested index of
+// each target, ...").
+
+syntax = "proto3";
+
+package ledare;
+
+// What the target is, what it drew and which targets it places directly:
+// each index names its own children alone, so that the indices of a
+// hierarchy, given together, are its graph of targets.
+message MatchingIndex {
+  // The index's format, `matching_scope::FORMAT` (1): a reader refuses
+  // another, as of a file that is no index.
+  uint32 format = 1;
+  // The target by its repository-qualified canonical label, as its
+  // LedareBlockInfo's `label` gives it: "@@//blocks/cdac:cdac", a variant's
+  // its own.
+  string target = 2;
+  // The process.
+  string pdk = 3;
+  // The top of the cells that the target's layout action drew there; unset
+  // of a target without a layout.
+  MatchingIndexCell cell = 4;
+  // The target's effective direct children by their labels, as `target`
+  // gives its own: a variant's its block's with its own in their places,
+  // each once, sorted.
+  repeated string children = 5;
+}
+
+// A drawn cell, as the matching check compares the cells placed.
+message MatchingIndexCell {
+  // Its name, the target's top module's.
+  string name = 1;
+  // Its fingerprint (cell_fingerprint.rs), of the cell and of the cells
+  // that it places.
+  string fingerprint = 2;
+}

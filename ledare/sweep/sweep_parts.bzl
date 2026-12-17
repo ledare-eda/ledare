@@ -56,6 +56,8 @@ _VARIANT_TARGETS = [
     "{pdk}_children",
     "{pdk}_children_arguments",
     "{pdk}_info_view",
+    "{pdk}_matching_evidence",
+    "{pdk}_matching_index",
     "{pdk}_parameters",
     "{pdk}_parameters_binary",
     "{pdk}_parameters_file_binary",
