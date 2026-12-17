@@ -5910,9 +5910,10 @@ short.
   device shapes meet the box, each cell's own devices read by itself without the
   cells that it places (`Surroundings::devices`); and, for the well rules, every
   device's n-well facts of every n-well in `Tree::flat`'s order
-  (`local::rewell`, of the recognition's own `fingers::Wells`). `frame::framed`
-  keeps of it what it keeps of the cell read whole: the reference's reading of
-  the frame, to the bit.
+  (`local::rewell`, of the recognition's own `fingers::Wells`, whose outline and
+  connected parts the report builds once and lends to every frame).
+  `frame::framed` keeps of it what it keeps of the cell read whole: the
+  reference's reading of the frame, to the bit.
 - A reopened active rule is measured where the parent places the cell, on the
   cell read whole, which reads no passive and builds no network unless a group
   measured in full asks for it. The cell is read whole only for a group of the

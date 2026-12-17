@@ -10,17 +10,21 @@
 //! coordinates (frame.rs's `placed`) it is the parent's reading's device.
 //! Its n-wells' facts are the cell's alone until `rewell` gives it those of
 //! every n-well of the parent's, which a well that the parent draws beside
-//! the block changes.
+//! the block changes. A report builds the parent's `Wells`, their outline
+//! and connected parts, once, and lends them to every frame that it moves.
 
 use std::collections::HashMap;
 
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Module;
-use geometry::Rect;
 use matching_measures::{Finger, Unit};
 use pdk_rust_proto::ledare::LayoutRules;
 
 use crate::{Failure, crossed_fingers, crossed_units, dummies_of, edge, fingers_of, units_of};
+
+/// The n-wells as the recognition holds them: their outline's pieces and
+/// their connected parts, numbered as `Tree::flat` gives the rectangles.
+pub use fingers::Wells;
 
 #[cfg(test)]
 #[path = "local_tests.rs"]
@@ -53,13 +57,12 @@ pub fn devices(
     })
 }
 
-/// `devices` with the n-wells' facts of `wells`, every n-well's rectangle
-/// in the devices' coordinates, in the order that `Tree::flat` gives them,
-/// as the recognition gives them (`fingers::Wells`): how each channel and
-/// unit lies against them and in which connected one, and a channel's
-/// edges within reach, nearest first.
-pub fn rewell(devices: &mut Devices, wells: Vec<Rect>) {
-    let wells = fingers::Wells::new(wells);
+/// `devices` with the n-wells' facts of `wells`, made of every n-well's
+/// rectangle in the devices' coordinates, in the order that `Tree::flat`
+/// gives them, as the recognition gives them (`Wells::new`): how each
+/// channel and unit lies against them and in which connected one, and a
+/// channel's edges within reach, nearest first.
+pub fn rewell(devices: &mut Devices, wells: &Wells) {
     for f in &mut devices.fingers {
         let (well, region) = wells.lying(&f.channel);
         f.well = well;

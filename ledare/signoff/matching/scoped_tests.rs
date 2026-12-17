@@ -718,6 +718,76 @@ fn a_parent_s_n_well_within_reach_reopens_the_well_rules() {
     }
 }
 
+/// The pair placed twice, turned and mirrored, X1 and X2, each with the
+/// parent's n-wells over M0's channel and over M1's, apart, and where
+/// `bridged` a well drawn first that overlaps both: the two frames' well
+/// rules are measured again on the parent's wells built once, and the
+/// members lie in one connected well only through the bridge, so the same
+/// well passes only where it is drawn. The reference agrees, and the pair
+/// is read by itself once.
+#[test]
+fn repeated_frames_share_the_parent_s_wells_and_their_bridges() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (cell, module) = every_rule(&cut);
+    let places = [("X1", 0, 0, 90, false), ("X2", 60_000, 20_000, 270, true)];
+    for bridged in [true, false] {
+        let mut shapes = Vec::new();
+        let mut placements = Vec::new();
+        let mut instances = Vec::new();
+        for (name, x, y, rotation, mirror) in places {
+            let transform = geometry::Transform::checked(x, y, rotation.into(), mirror).unwrap();
+            let mut wells = vec![
+                geometry::Rect::new(0, -500, 1_500, 3_000),
+                geometry::Rect::new(3_000, -500, 4_500, 3_000),
+            ];
+            if bridged {
+                wells.insert(0, geometry::Rect::new(1_000, 2_500, 3_500, 3_500));
+            }
+            for well in wells {
+                let r = transform.rect(&well);
+                shapes.push(shape_msg("nwell", "", r.x0, r.y0, r.x1, r.y1));
+            }
+            placements.push(placed(name, "pair", x, y, rotation, mirror));
+            instances.push(instance_of(name, "pair", &[]));
+        }
+        let tree = tree_of(vec![
+            cell.clone(),
+            cell_of("top", shapes, placements, Vec::new()),
+        ]);
+        let package = Package {
+            modules: vec![
+                module.clone(),
+                module_of("top", &[], Vec::new(), instances, Vec::new()),
+            ],
+            top: "top".to_string(),
+            ..Default::default()
+        };
+        let (found, stats, again, whole) =
+            around_three_ways(&tree, &package, &pdk, &["pair"], &["pair"]);
+        let case = format!("bridged={bridged}");
+        assert_eq!(found, again, "{case}");
+        agree(&found, &whole, &case);
+        let found = found.unwrap();
+        for (name, ..) in places {
+            let members = ["M0", "M1"];
+            for word in ["equal_well_edges", "same_well"] {
+                assert!(
+                    reopened(&found, name, &members, word),
+                    "{case}: {name} {word}"
+                );
+            }
+            let same = rule_in(group_of(&found, name, &members), "same_well");
+            assert_eq!(same.measured.passed, bridged, "{case}: {name}");
+        }
+        assert_eq!(
+            (stats.frames, stats.wells, stats.canonical),
+            (2, 1, vec!["pair".to_string()]),
+            "{case}"
+        );
+    }
+}
+
 /// A parent's MIM plate in the staggered array's empty corner lies in the
 /// group's array: the compactness and the end dummies are measured again,
 /// and the compactness falls short, the parent's. A plate 1 um beyond the

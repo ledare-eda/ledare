@@ -21,7 +21,8 @@
 //! what the rule reads: the conductors that meet `D`'s box; the devices of
 //! the placements whose own device shapes meet it, each cell's own read by
 //! itself without the cells that it places; and every n-well, for the
-//! wells' outlines and connected parts. That is what `frame::framed` keeps
+//! wells' outlines and connected parts, built once for the report and lent
+//! to every frame that reads them. That is what `frame::framed` keeps
 //! of a reading of the whole parent, so the rule is measured as the
 //! reference measures it. A transistor group's rules of its diffusion's
 //! runs and contacts are measured on the parent read whole where active
@@ -110,6 +111,9 @@ pub(crate) struct Readings<'t> {
     surroundings: Surroundings<'t>,
     /// The parent's nets, made with the first reading.
     nets: Option<Nets>,
+    /// Every n-well of the parent's, their outline and connected parts,
+    /// made with the first reading that reads them.
+    wells: Option<local::Wells>,
     /// Each frame's cell's devices and those of the cells that it places,
     /// by the cell's place among the cells made.
     whole: HashMap<usize, Rc<local::Devices>>,
@@ -156,6 +160,7 @@ pub(crate) fn plan<'t>(
         recognised,
         surroundings,
         nets: None,
+        wells: None,
         whole: HashMap::new(),
         bare: HashMap::new(),
         needs: HashMap::new(),
@@ -451,8 +456,13 @@ impl Readings<'_> {
             }
         }
         if needs.wells {
-            let wells = self.surroundings.every_well();
-            local::rewell(&mut devices, wells.iter().map(|w| w.rect).collect());
+            let surroundings = &self.surroundings;
+            let wells = self.wells.get_or_insert_with(|| {
+                #[cfg(test)]
+                crate::counted(|stats| stats.wells += 1);
+                local::Wells::new(surroundings.every_well().iter().map(|w| w.rect).collect())
+            });
+            local::rewell(&mut devices, wells);
         }
         let nets =
             (self.nets).get_or_insert_with(|| Nets::with_modules(self.tree, 0, self.modules));

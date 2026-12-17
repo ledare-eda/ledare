@@ -749,6 +749,9 @@ struct ReportStats {
     /// The cells whose own devices are read by themselves around a frame,
     /// each once, by name, in the order read.
     around: Vec<String>,
+    /// The parent's n-wells built for the frames' well rules
+    /// (`scoped::Readings`), at most once per report.
+    wells: usize,
 }
 
 #[cfg(test)]
