@@ -6355,3 +6355,9 @@ fn a_cell_drawn_elsewhere_refuses_the_wiring_only_where_the_parent_measures_it()
 
 #[path = "report_frames_tests.rs"]
 mod frames;
+
+#[path = "report_contract_tests.rs"]
+mod contract;
+
+#[path = "report_interference_tests.rs"]
+mod interference;

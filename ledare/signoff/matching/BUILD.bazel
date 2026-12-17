@@ -341,7 +341,9 @@ rust_library(
         "evidence.rs",
         "evidence_tests.rs",
         "report.rs",
+        "report_contract_tests.rs",
         "report_frames_tests.rs",
+        "report_interference_tests.rs",
         "report_tests.rs",
         "reuse.rs",
         "reuse_tests.rs",
@@ -395,6 +397,10 @@ rust_test(
     edition = RUST_EDITION,
     env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = [
+        # A parent's report taken with its target's estimates, as a test
+        # takes it (report_contract_tests.rs).
+        ":matching_reading_rust",
+        "//ledare:listing_rust",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/signoff:passive_units_rust",

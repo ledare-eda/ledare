@@ -16,7 +16,14 @@ use super::*;
 
 /// A placement `name` of `cell` at (x, y), turned by `rotation` and
 /// mirrored where `mirror`.
-fn placed(name: &str, cell: &str, x: i64, y: i64, rotation: i32, mirror: bool) -> Placement {
+pub(super) fn placed(
+    name: &str,
+    cell: &str,
+    x: i64,
+    y: i64,
+    rotation: i32,
+    mirror: bool,
+) -> Placement {
     Placement {
         name: name.to_string(),
         cell: cell.to_string(),
@@ -29,7 +36,7 @@ fn placed(name: &str, cell: &str, x: i64, y: i64, rotation: i32, mirror: bool) -
 }
 
 /// A group of `members` that asks for `rules`.
-fn group(members: &[&str], rules: &[match_group::Geometry]) -> Intent {
+pub(super) fn group(members: &[&str], rules: &[match_group::Geometry]) -> Intent {
     Intent {
         kind: Some(intent::Kind::Match(Box::new(MatchGroup {
             members: members.iter().map(|m| m.to_string()).collect(),
@@ -41,7 +48,7 @@ fn group(members: &[&str], rules: &[match_group::Geometry]) -> Intent {
 }
 
 /// The geometry of `cell`, to draw more into.
-fn geometry_of(cell: &mut CellMessage) -> &mut cell_rust_proto::ledare::Geometry {
+pub(super) fn geometry_of(cell: &mut CellMessage) -> &mut cell_rust_proto::ledare::Geometry {
     match &mut cell.body {
         Some(cell_body::Body::Geometry(geometry)) => geometry,
         _ => panic!("a drawn cell"),
@@ -49,7 +56,7 @@ fn geometry_of(cell: &mut CellMessage) -> &mut cell_rust_proto::ledare::Geometry
 }
 
 /// The netlist of `module`, to add to.
-fn netlist_of(module: &mut Module) -> &mut Netlist {
+pub(super) fn netlist_of(module: &mut Module) -> &mut Netlist {
     match &mut module.body {
         Some(module::Body::Netlist(netlist)) => netlist,
         _ => panic!("a module of a netlist"),
@@ -58,18 +65,30 @@ fn netlist_of(module: &mut Module) -> &mut Netlist {
 
 /// What a report measures of `tree` given `sizes` and `coverage`, as the
 /// program measures it.
-fn measured_of(
+pub(super) fn measured_of(
     tree: &Tree,
     package: &Package,
     pdk: &Pdk,
     sizes: Option<Sizes>,
     coverage: Coverage<'_>,
 ) -> Measurement {
+    measured_estimated(tree, package, pdk, sizes, Vec::new(), coverage)
+}
+
+/// `measured_of`, the report resting on Ledare's estimates `estimated`.
+pub(super) fn measured_estimated(
+    tree: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    sizes: Option<Sizes>,
+    estimated: Vec<EstimatedFigure>,
+    coverage: Coverage<'_>,
+) -> Measurement {
     let given = Given {
         package,
         pdk,
         sizes,
-        estimated: Vec::new(),
+        estimated,
         tested: HashSet::new(),
         foreign: None,
         coverage,
@@ -96,11 +115,26 @@ fn refusal_of(tree: &Tree, package: &Package, pdk: &Pdk, coverage: Coverage<'_>)
 /// The evidence that the own report of the target `name`, whose cell of
 /// `tree` is named alike, writes given `sizes` and its children's
 /// evidence, in `scope`, as `own_evidence` makes it.
-fn evidence_of(
+pub(super) fn evidence_of(
     tree: &Tree,
     package: &Package,
     pdk: &Pdk,
     sizes: Option<Sizes>,
+    scope: &Scope,
+    name: &str,
+    children: Vec<Imported>,
+) -> Imported {
+    evidence_estimated(tree, package, pdk, sizes, Vec::new(), scope, name, children)
+}
+
+/// `evidence_of`, the report resting on Ledare's estimates `estimated`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn evidence_estimated(
+    tree: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    sizes: Option<Sizes>,
+    estimated: Vec<EstimatedFigure>,
     scope: &Scope,
     name: &str,
     children: Vec<Imported>,
@@ -113,7 +147,7 @@ fn evidence_of(
         package: &package,
         pdk,
         sizes,
-        estimated: Vec::new(),
+        estimated,
         tested: HashSet::new(),
         foreign: None,
         coverage: Coverage::Scoped(Scoped {
@@ -145,7 +179,7 @@ fn evidence_of(
 /// The scope of the targets `targets`, each by its name, the name of its
 /// cell in `tree` (None of a target without a layout) and its children,
 /// the first the report's.
-fn scope_of(tree: &Tree, targets: &[(&str, Option<&str>, &[&str])]) -> Scope {
+pub(super) fn scope_of(tree: &Tree, targets: &[(&str, Option<&str>, &[&str])]) -> Scope {
     let prints = fingerprints(tree).unwrap();
     let indices: Vec<matching_scope::Given> = (targets.iter())
         .map(|(name, cell, children)| {
@@ -157,7 +191,7 @@ fn scope_of(tree: &Tree, targets: &[(&str, Option<&str>, &[&str])]) -> Scope {
 }
 
 /// The report's coverage of `scope`, its target `top`, given `evidence`.
-fn scoped<'s>(scope: &'s Scope, top: &str, evidence: Vec<Imported>) -> Coverage<'s> {
+pub(super) fn scoped<'s>(scope: &'s Scope, top: &str, evidence: Vec<Imported>) -> Coverage<'s> {
     Coverage::Scoped(Scoped {
         scope,
         target: label_of(top),
@@ -167,14 +201,18 @@ fn scoped<'s>(scope: &'s Scope, top: &str, evidence: Vec<Imported>) -> Coverage<
 }
 
 /// `found`'s group `path` of `members`.
-fn group_of<'m>(found: &'m Measurement, path: &str, members: &[&str]) -> &'m GroupResult {
+pub(super) fn group_of<'m>(
+    found: &'m Measurement,
+    path: &str,
+    members: &[&str],
+) -> &'m GroupResult {
     (found.groups.iter())
         .find(|g| g.path == path && g.members == members)
         .unwrap_or_else(|| panic!("no {path}/{members:?}"))
 }
 
 /// `group`'s rule `rule`.
-fn rule_in<'g>(group: &'g GroupResult, rule: &str) -> &'g RuleResult {
+pub(super) fn rule_in<'g>(group: &'g GroupResult, rule: &str) -> &'g RuleResult {
     (group.rules.iter())
         .find(|r| r.measured.rule == rule)
         .unwrap_or_else(|| panic!("no {rule}"))
@@ -190,7 +228,7 @@ fn amount_bits(part: &Part) -> (bool, u64) {
 
 /// What a rule's verdict says, to the bit: its value, limit, verdict,
 /// parts and crossings, its crossings' drawings placed at `head`.
-type Facts = (
+pub(super) type Facts = (
     u64,
     u64,
     bool,
@@ -198,7 +236,7 @@ type Facts = (
     Vec<(String, u64)>,
 );
 
-fn facts(found: &MeasuredRule) -> Facts {
+pub(super) fn facts(found: &MeasuredRule) -> Facts {
     (
         found.value.to_bits(),
         found.limit.to_bits(),
@@ -212,7 +250,7 @@ fn facts(found: &MeasuredRule) -> Facts {
     )
 }
 
-fn evidence_facts(found: &MatchingRuleEvidence, head: &str) -> Facts {
+pub(super) fn evidence_facts(found: &MatchingRuleEvidence, head: &str) -> Facts {
     (
         found.value.to_bits(),
         found.limit.to_bits(),
@@ -393,7 +431,14 @@ fn a_placed_block_alone_keeps_its_own_measurement_under_every_turn() {
 
 /// A MIM capacitor's plate `w` by `h` at (x, y), its top plate on `a` and
 /// its bottom plate on `b`.
-fn plate(a: &str, b: &str, x: i64, y: i64, w: i64, h: i64) -> Vec<cell_rust_proto::ledare::Shape> {
+pub(super) fn plate(
+    a: &str,
+    b: &str,
+    x: i64,
+    y: i64,
+    w: i64,
+    h: i64,
+) -> Vec<cell_rust_proto::ledare::Shape> {
     vec![
         shape_msg("capm", a, x, y, x + w, y + h),
         shape_msg("cap_mk", "", x, y, x + w, y + h),
@@ -403,7 +448,7 @@ fn plate(a: &str, b: &str, x: i64, y: i64, w: i64, h: i64) -> Vec<cell_rust_prot
 
 /// A MIM capacitor `name` from `a` to `b` of `multiplier` plates, each `w`
 /// by `h`.
-fn mim(name: &str, a: &str, b: &str, w: i64, h: i64, multiplier: i32) -> Device {
+pub(super) fn mim(name: &str, a: &str, b: &str, w: i64, h: i64, multiplier: i32) -> Device {
     Device {
         name: name.to_string(),
         kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
