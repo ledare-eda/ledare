@@ -523,7 +523,19 @@ pub fn inlets_holding_with_modules(
         flat,
         poly,
         held_heads,
-        found.as_deref(),
+        found.map(|items| {
+            items
+                .into_iter()
+                .map(|f| Finger {
+                    path: f.path,
+                    device: f.device,
+                    channel: f.channel,
+                    source_diffusion: f.source_diffusion,
+                    drain_diffusion: f.drain_diffusion,
+                    dummy: f.dummy,
+                })
+                .collect()
+        }),
     )
 }
 
@@ -550,7 +562,17 @@ pub fn inlets_holding_with_fingers(
         flat,
         poly,
         held_heads,
-        Ok(fingers),
+        Ok(fingers
+            .iter()
+            .map(|f| Finger {
+                path: f.path.clone(),
+                device: f.device.clone(),
+                channel: f.channel,
+                source_diffusion: f.source_diffusion,
+                drain_diffusion: f.drain_diffusion,
+                dummy: f.dummy,
+            })
+            .collect()),
     )
 }
 
@@ -565,7 +587,7 @@ fn inlets_of_found(
     flat: &Flat,
     poly: bool,
     held_heads: bool,
-    found: Result<&[tree_fingers::Found], &tree_fingers::Refused>,
+    found: Result<Vec<Finger>, tree_fingers::Refused>,
 ) -> Result<Inlets, Failure> {
     let walk: Vec<(String, String)> = (tree.walk(0, ""))
         .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
@@ -589,21 +611,7 @@ fn inlets_of_found(
         }
     }
     let (fingers, refused) = match found {
-        Ok(found) => (
-            Some(
-                (found.iter())
-                    .map(|f| Finger {
-                        path: f.path.clone(),
-                        device: f.device.clone(),
-                        channel: f.channel,
-                        source_diffusion: f.source_diffusion,
-                        drain_diffusion: f.drain_diffusion,
-                        dummy: f.dummy,
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            None,
-        ),
+        Ok(found) => (Some(found), None),
         Err(refused) => (None, Some(refused)),
     };
     let holds: Vec<(String, bool)> = (pdk.resistor_classes.iter())

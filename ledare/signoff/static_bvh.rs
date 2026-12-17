@@ -4,11 +4,10 @@
 //! A static `D_4`-symmetric 2D rank-partition bounding volume hierarchy,
 //! [`StaticBvh`], with caller-defined node summaries and leaf payloads: the
 //! electromigration check's meshing and drawn-shape indices (the crate
-//! `em_network`) and the matching check's measures share it, so that a tree's
-//! shape, and the order in which a query meets its leaves, are the same under
-//! every rotation and reflection of the items it holds; and a tree of a
-//! list's rectangles that is built once its queries pay for it
-//! ([`LazyRectBvh`]), which both checks' shape lists keep.
+//! `em_network`) and the matching check's measures share it. Rotation and reflection
+//! preserve the partition structure and leaf groups. Traversal order can change.
+//! Both checks use [`LazyRectBvh`] to build a rectangle index once the
+//! queries on a list justify its cost.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
