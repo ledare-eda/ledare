@@ -343,6 +343,7 @@ rust_library(
         "report.rs",
         "report_contract_tests.rs",
         "report_frames_tests.rs",
+        "report_hierarchy_tests.rs",
         "report_interference_tests.rs",
         "report_tests.rs",
         "reuse.rs",
@@ -384,25 +385,45 @@ rust_library(
     ],
 )
 
+# Medium: 8.5 s to 9.3 s alone at a 1-minute load of 11 to 13 on 18 cores, of
+# which 3.6 s is the hierarchy's test (report_hierarchy_tests.rs), its parent
+# measured twice in process in fastbuild and its children's evidence made by the
+# optimized program; a run alone being a half to two thirds of a full run's,
+# four times a full run's estimated 13 s to 19 s, 51 s to 74 s, can exceed
+# small's 60 s and fits medium's 300 s (decisions/netlists_and_simulation.md,
+# "Test sizes").
 rust_test(
     name = "matching_check_rust_test",
-    size = "small",
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_check_rust",
     # The differential test reads gf180mcuD's descriptor for passives and
-    # same wiring (report_tests.rs).
-    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    # same wiring (report_tests.rs); the hierarchy's test makes its children's
+    # evidence with the optimized program, of the descriptor and the matching
+    # configuration (report_hierarchy_tests.rs).
+    data = [
+        ":matching_report_program",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:matching_config",
+    ],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_MATCHING_CONFIG": "$(rlocationpath //pdks/gf180mcuD:matching_config)",
+        "MATCHING_PROGRAM": "$(rlocationpath :matching_report_program)",
+    },
     deps = [
         # A parent's report taken with its target's estimates, as a test
         # takes it (report_contract_tests.rs).
         ":matching_reading_rust",
         "//ledare:listing_rust",
+        ":matching_config_rust_proto",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/signoff:mim_array_fixtures_rust",
         "//ledare/signoff:passive_units_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
         "//ledare/signoff/electromigration:check_rust",

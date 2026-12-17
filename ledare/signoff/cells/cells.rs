@@ -63,7 +63,9 @@ mod holders;
 
 #[path = "matched.rs"]
 mod matched;
-pub use matched::{MatchedCut, StripError, passive_units_of, passive_units_with_modules};
+pub use matched::{
+    MatchedCut, StripError, passive_units_of, passive_units_with_modules, recorded_units_of,
+};
 pub use sources::Source;
 
 #[path = "rings.rs"]

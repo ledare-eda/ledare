@@ -4,7 +4,11 @@
 //! Reproducible synthetic 1,024-unit GF180MCU MIM array scaling test verifying
 //! emitted mesh cell counts (`top` net `< 250,000`, full cell `< 500,000`),
 //! production `electromigration_report` peak RSS (`< 1 GiB`), and production
-//! `matching_report` peak RSS (`< 1 GiB`).
+//! `matching_report` peak RSS (`< 1 GiB`); and `matching_report`'s
+//! benchmarks, of a flat cell of the array beside matched and unmatched
+//! transistors, and of a parent of no group that places the array and such
+//! transistors as tested blocks, with their tested indices and evidence,
+//! whose peak RSS is held to `< 256 MiB`.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -13,33 +17,23 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use buffa::{DecodeOptions, Message, MessageField};
-use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, Pin as CellPin, Rect as CellRect, Shape as CellShape,
-    cell::Body as CellBody,
-};
-use circuit_rust_proto::ledare::{
-    Device, Intent, MatchGroup, Module, Netlist, Package, PdkCapacitor, Port, device, intent,
-    match_group, module, port,
-};
+use buffa::{DecodeOptions, Message};
+use cell_rust_proto::ledare::{Library, cell::Body as CellBody};
+use circuit_rust_proto::ledare::{Package, match_group, module};
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use matching_report_rust_proto::ledare::MatchingReport;
-use readings_rust_proto::ledare::{
-    PoolReadings,
-    pool_readings::{
-        Activity, Condition, Cycled, CycledDevice, CycledTerminal, Declared, Reading, Use,
-        reading::Measured,
-    },
+use mim_array_fixtures::{
+    BENCH_FINGERS, HIER_LOGIC, HIER_PAIRS, INHERITED_PAIR_SHORTFALLS, PLATE_W, bench_finger,
+    bench_group, bench_mosfet, build_mim_array_fixture, cell_shape, hier_logic_block,
+    hier_mim_block, hier_pairs_block, hier_parent,
 };
 
-const COLS: i64 = 16;
-const ROWS: i64 = 64;
-const PITCH: i64 = 12_000;
-const PLATE_W: i64 = 10_075;
-const PLATE_H: i64 = 10_390;
 const TOP_CELL_LIMIT: usize = 250_000;
 const TOTAL_CELL_LIMIT: usize = 500_000;
 const PEAK_RSS_LIMIT_BYTES: u64 = 1 << 30; // 1 GiB
+/// The parent of tested blocks given their evidence
+/// (proposals/hierarchical_matching.md, step 4).
+const PARENT_PEAK_RSS_LIMIT_BYTES: u64 = 256 << 20; // 256 MiB
 
 fn runfile(var: &str) -> PathBuf {
     let files = runfiles::Runfiles::create().expect("test runfiles");
@@ -55,281 +49,6 @@ fn scratch_dir(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     dir
-}
-
-fn cell_rect(x0: i64, y0: i64, x1: i64, y1: i64) -> CellRect {
-    CellRect {
-        x0,
-        y0,
-        x1,
-        y1,
-        ..Default::default()
-    }
-}
-
-fn cell_shape(layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> CellShape {
-    CellShape {
-        layer: layer.to_string(),
-        net: net.to_string(),
-        rect: cell_rect(x0, y0, x1, y1).into(),
-        ..Default::default()
-    }
-}
-
-fn cell_pin(layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> CellPin {
-    CellPin {
-        layer: layer.to_string(),
-        net: net.to_string(),
-        rect: cell_rect(x0, y0, x1, y1).into(),
-        ..Default::default()
-    }
-}
-
-/// Builds the 16 × 64 (1,024-unit) GF180MCU MIM array layout (`Library`),
-/// matching circuit (`Package` with 16 `m = 64` `cap_mim_2f0fF` devices and a
-/// matched group requiring `EQUAL_WIRING`), and switching `PoolReadings`.
-fn build_mim_array_fixture() -> (Library, Package, PoolReadings) {
-    let mut shapes = Vec::with_capacity(170_000);
-    let mut pins = Vec::with_capacity(17);
-
-    // Shared `top` net: 64 horizontal `m5` row bars + `10,000 nm` left spine
-    // and `10,000 × 10,000 nm` pin.
-    let array_right = (COLS - 1) * PITCH + PLATE_W; // 190,075
-    let array_top = (ROWS - 1) * PITCH + PLATE_H; // 766,390
-    for row in 0..ROWS {
-        let y0 = row * PITCH;
-        shapes.push(cell_shape("m5", "top", 0, y0, array_right, y0 + PLATE_H));
-    }
-    shapes.push(cell_shape("m5", "top", -10_000, 0, 0, array_top));
-    pins.push(cell_pin("m5", "top", -10_000, 0, 0, 10_000));
-
-    // 16 bottom-plate column nets (`col0..col15`) on `m4` + `m3`, and 1,024
-    // `capm` top plates with 156 `capm_via` cuts each.
-    let mut col_names = Vec::with_capacity(COLS as usize);
-    for col in 0..COLS {
-        let col_net = format!("col{col}");
-        let x0 = col * PITCH;
-        // Vertical `m3` bus (`2,400 × 767,590 nm`) + `2,400 × 2,400 nm` pin.
-        shapes.push(cell_shape(
-            "m3",
-            &col_net,
-            x0 + 3_838,
-            -1_200,
-            x0 + 6_238,
-            array_top,
-        ));
-        pins.push(cell_pin(
-            "m3",
-            &col_net,
-            x0 + 3_838,
-            -1_200,
-            x0 + 6_238,
-            1_200,
-        ));
-
-        for row in 0..ROWS {
-            let y0 = row * PITCH;
-            // Top plate (`capm`), marker (`cap_mk`), and bottom plate (`m4`).
-            shapes.push(cell_shape(
-                "capm",
-                "top",
-                x0,
-                y0,
-                x0 + PLATE_W,
-                y0 + PLATE_H,
-            ));
-            shapes.push(cell_shape("cap_mk", "", x0, y0, x0 + PLATE_W, y0 + PLATE_H));
-            shapes.push(cell_shape(
-                "m4",
-                &col_net,
-                x0,
-                y0,
-                x0 + PLATE_W,
-                y0 + PLATE_H,
-            ));
-            // `1,000 × 1,200 nm` escape tab on the bottom edge of the `m4` plate.
-            shapes.push(cell_shape(
-                "m4",
-                &col_net,
-                x0 + 4_538,
-                y0 - 1_200,
-                x0 + 5_538,
-                y0,
-            ));
-            // Centered `2 × 2` `via3` array (`260 nm` size, `260 nm` space).
-            for vx in 0..2i64 {
-                for vy in 0..2i64 {
-                    let cx0 = x0 + 4_648 + vx * 520;
-                    let cy0 = y0 - 990 + vy * 520;
-                    shapes.push(cell_shape("via3", &col_net, cx0, cy0, cx0 + 260, cy0 + 260));
-                }
-            }
-            // Centered `12 × 13` `capm_via` array (`260 nm` size, `500 nm` space).
-            for vx in 0..12i64 {
-                for vy in 0..13i64 {
-                    let cx0 = x0 + 728 + vx * 760;
-                    let cy0 = y0 + 505 + vy * 760;
-                    shapes.push(cell_shape(
-                        "capm_via",
-                        "top",
-                        cx0,
-                        cy0,
-                        cx0 + 260,
-                        cy0 + 260,
-                    ));
-                }
-            }
-        }
-        col_names.push(col_net);
-    }
-
-    let library = Library {
-        top: "mim1024".to_string(),
-        pdk: "gf180mcuD".to_string(),
-        cells: vec![CellMessage {
-            name: "mim1024".to_string(),
-            body: Some(CellBody::Geometry(Box::new(Geometry {
-                shapes,
-                pins,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    let mut nets: Vec<String> = col_names.clone();
-    nets.push("top".to_string());
-    nets.sort();
-    let ports: Vec<Port> = nets
-        .iter()
-        .map(|name| Port {
-            name: name.clone(),
-            direction: port::Direction::INOUT.into(),
-            role: port::Role::SIGNAL.into(),
-            ..Default::default()
-        })
-        .collect();
-    let mut devices: Vec<Device> = (0..COLS as usize)
-        .map(|col| Device {
-            name: format!("C{col:02}"),
-            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
-                a: "top".to_string(),
-                b: col_names[col].clone(),
-                cell: "cap_mim_2f0fF".to_string(),
-                device_class: "mim".to_string(),
-                width_nm: PLATE_W,
-                length_nm: PLATE_H,
-                multiplier: ROWS as i32,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        })
-        .collect();
-    devices.sort_by(|a, b| a.name.cmp(&b.name));
-    let members: Vec<String> = devices.iter().map(|d| d.name.clone()).collect();
-    let package = Package {
-        top: "mim1024".to_string(),
-        modules: vec![Module {
-            name: "mim1024".to_string(),
-            kind: module::Kind::MANUFACTURABLE.into(),
-            ports,
-            body: Some(module::Body::Netlist(Box::new(Netlist {
-                nets,
-                devices,
-                intents: vec![Intent {
-                    kind: Some(intent::Kind::Match(Box::new(MatchGroup {
-                        members,
-                        geometry: vec![
-                            match_group::Geometry::UNIT_DEVICES.into(),
-                            match_group::Geometry::PROXIMITY.into(),
-                            match_group::Geometry::EQUAL_WIRING.into(),
-                        ],
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }))),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    // 32-point switching activity period with balanced capacitor charging and
-    // discharging current across all 16 column banks (1,024 units total).
-    let steps = 32usize;
-    let times: Vec<f64> = (0..=steps).map(|i| i as f64 * 1e-9).collect();
-    let cycled_devices: Vec<CycledDevice> = (0..COLS as usize)
-        .map(|col| {
-            let angle_offset = (col as f64) * std::f64::consts::TAU / (COLS as f64);
-            let amp = 2.0e-4; // 0.2 mA peak per 64-unit column bank
-            let a_vals: Vec<f64> = (0..=steps)
-                .map(|i| {
-                    let theta = (i as f64) * std::f64::consts::TAU / (steps as f64);
-                    amp * (theta + angle_offset).sin()
-                })
-                .collect();
-            let b_vals: Vec<f64> = a_vals.iter().map(|v| -*v).collect();
-            CycledDevice {
-                name: format!("C{col:02}"),
-                terminals: vec![
-                    CycledTerminal {
-                        name: "a".to_string(),
-                        values: a_vals,
-                        ..Default::default()
-                    },
-                    CycledTerminal {
-                        name: "b".to_string(),
-                        values: b_vals,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }
-        })
-        .collect();
-    let cond_desc = "typical, passives typical, 125 °C, vdd 3.3 V".to_string();
-    let readings = PoolReadings {
-        kind: "electromigration".to_string(),
-        spec: true,
-        declared: MessageField::some(Declared {
-            activities: vec![Activity {
-                name: "switching".to_string(),
-                ..Default::default()
-            }],
-            no_operating_point: Some("capacitive array has no DC path".to_string()),
-            ..Default::default()
-        }),
-        r#use: MessageField::some(Use {
-            temperature_c: 125.0,
-            conditions: vec![Condition {
-                corner: "typical".to_string(),
-                passive_corner: "typical".to_string(),
-                temperature_c: 125.0,
-                supply_scale: 1.0,
-                supply_class: "core".to_string(),
-                vdd: 3.3,
-                described: cond_desc.clone(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
-        read: true,
-        currents: vec![Reading {
-            state: "switching".to_string(),
-            condition: cond_desc,
-            measured: Some(Measured::Cycled(Box::new(Cycled {
-                times,
-                devices: cycled_devices,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-
-    (library, package, readings)
 }
 
 struct MeasuredRun {
@@ -598,67 +317,15 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
 }
 
 /// Matched MOSFET groups beside the MIM array in `matching_report`'s
-/// benchmark, and their fingers per member, and the unmatched transistors
-/// around them, as a converter's logic stands beside its array; the groups
-/// and the transistors each times `MATCHING_BENCHMARK_SCALE`, 1 unless the
-/// run sets it (`--test_env`).
+/// benchmark (their fingers per member are `BENCH_FINGERS`), and the
+/// unmatched transistors around them, as a converter's logic stands beside
+/// its array; the groups and the transistors each times
+/// `MATCHING_BENCHMARK_SCALE`, 1 unless the run sets it (`--test_env`).
 const BENCH_GROUPS: i64 = 32;
-const BENCH_FINGERS: i64 = 8;
 const BENCH_LOGIC: i64 = 8_000;
 
 fn bench_scale() -> i64 {
     std::env::var("MATCHING_BENCHMARK_SCALE").map_or(1, |n| n.parse().expect("a whole number"))
-}
-
-/// One n-channel finger at (x, y): its source, channel and drain diffusion
-/// side by side along x, its gate's poly across them, and a contact on its
-/// source and on its drain.
-fn bench_finger(shapes: &mut Vec<CellShape>, x: i64, y: i64, s: &str, g: &str, d: &str) {
-    shapes.push(cell_shape("diff", s, x, y, x + 500, y + 1000));
-    shapes.push(cell_shape("diff", "", x + 500, y, x + 780, y + 1000));
-    shapes.push(cell_shape("diff", d, x + 780, y, x + 1280, y + 1000));
-    shapes.push(cell_shape("poly", g, x + 500, y - 300, x + 780, y + 1300));
-    shapes.push(cell_shape("contact", s, x + 140, y + 390, x + 360, y + 610));
-    shapes.push(cell_shape(
-        "contact",
-        d,
-        x + 920,
-        y + 390,
-        x + 1140,
-        y + 610,
-    ));
-}
-
-fn bench_mosfet(name: &str, s: &str, g: &str, d: &str, fingers: i32) -> Device {
-    use circuit_rust_proto::ledare::{Mosfet, Polarity};
-    Device {
-        name: name.to_string(),
-        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
-            d: d.to_string(),
-            g: g.to_string(),
-            s: s.to_string(),
-            b: "vss".to_string(),
-            device_class: "core".to_string(),
-            polarity: Polarity::NMOS.into(),
-            finger_width_nm: 1000,
-            length_nm: 280,
-            fingers,
-            multiplier: 1,
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-fn bench_group(members: Vec<String>, geometry: &[match_group::Geometry]) -> Intent {
-    Intent {
-        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
-            members,
-            geometry: geometry.iter().map(|&g| g.into()).collect(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
 }
 
 /// The 1,024-unit MIM array, its group asking every geometric rule that a
@@ -863,5 +530,318 @@ fn matching_report_measures_a_mim_array_beside_mosfet_groups() {
         "matching_report peak RSS {} bytes (limit {PEAK_RSS_LIMIT_BYTES})",
         this.peak_rss_bytes
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The labels of the hierarchical benchmark's targets: its children, the
+/// MIM array (`hier_mim_block`), the logic (`hier_logic_block`) and the
+/// pairs (`hier_pairs_block`), and their parent (`hier_parent`).
+const HIER_MIM: &str = "@@//bench:mim1024";
+const HIER_LOGIC_TARGET: &str = "@@//bench:logic";
+const HIER_PAIRS_TARGET: &str = "@@//bench:pairs";
+const HIER_PARENT: &str = "@@//bench:hier";
+
+/// One target's matching report, measured by `matching_report` with the
+/// scoped indices, and the evidence that it writes beside it.
+struct Scoped {
+    run: MeasuredRun,
+    report: MatchingReport,
+    evidence: Vec<u8>,
+}
+
+fn decoded_report(bytes: &[u8]) -> MatchingReport {
+    DecodeOptions::new()
+        .with_unknown_field_limit(usize::MAX)
+        .decode_from_slice(bytes)
+        .expect("decode matching report")
+}
+
+/// `matching_report`'s benchmark of a hierarchy
+/// (proposals/hierarchical_matching.md, step 4): a parent of no group of
+/// its own places the 1,024-unit MIM array, whose group asks the unrelated
+/// conductors, a block of 2,000 unmatched transistors and a block of
+/// matched pairs that shares the parent's `vss` with it. Each child's
+/// report and evidence are made with its own tested index, as its action
+/// makes them, and the parent's with its index, the children's and their
+/// evidence (`--child-evidence`): once with the parent's `clk` clear of
+/// every child, where no shortfall is the parent's, and once across the
+/// MIM array, where the array's unrelated conductors fall short in the
+/// parent alone. It writes each run's time and peak RSS and each evidence
+/// file's bytes.
+#[test]
+fn matching_report_measures_a_parent_of_tested_blocks() {
+    let dir = scratch_dir("matching_hierarchy");
+    let descriptor = runfile("GF180MCUD_DESCRIPTOR");
+    let config = runfile("GF180MCUD_MATCHING_CONFIG");
+    let program = runfile("MATCHING_PROGRAM");
+    let index_program = runfile("MATCHING_INDEX_PROGRAM");
+    let write = |name: &str, bytes: Vec<u8>| -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).expect("write a fixture file");
+        path
+    };
+    let index = |tag: &str, target: &str, cells: &Path, children: &[&str]| -> PathBuf {
+        let path = dir.join(format!("{tag}_index.binpb"));
+        let mut cmd = Command::new(&index_program);
+        cmd.arg("--pdk=gf180mcuD")
+            .arg(format!("--target={target}"))
+            .arg(format!("--cells={}", cells.display()));
+        for child in children {
+            cmd.arg(format!("--child={child}"));
+        }
+        cmd.arg(format!("--index={}", path.display()));
+        let ran = run_measured(&mut cmd, &dir, &format!("{tag}_index"));
+        assert!(
+            ran.status.success(),
+            "matching_index of {target} failed ({}): {}",
+            ran.status,
+            ran.stderr
+        );
+        path
+    };
+    let report = |tag: &str, cells: &Path, circuit: &Path, scope: &[String]| -> Scoped {
+        let report = dir.join(format!("{tag}_report.binpb"));
+        let evidence = dir.join(format!("{tag}_evidence.binpb"));
+        let mut cmd = Command::new(&program);
+        cmd.arg("report")
+            .arg("--pdk=gf180mcuD")
+            .arg(format!("--descriptor={}", descriptor.display()))
+            .arg(format!("--cells={}", cells.display()))
+            .arg(format!("--circuit={}", circuit.display()))
+            .arg(format!("--config={}", config.display()))
+            .args(scope)
+            .arg(format!("--evidence={}", evidence.display()))
+            .arg(format!("--report={}", report.display()));
+        let run = run_measured(&mut cmd, &dir, tag);
+        assert!(
+            run.status.success(),
+            "{tag} matching_report failed ({}): {}",
+            run.status,
+            run.stderr
+        );
+        let found = decoded_report(&std::fs::read(&report).expect("read the report"));
+        assert!(found.error.is_empty(), "{tag}: {}", found.error);
+        Scoped {
+            run,
+            report: found,
+            evidence: std::fs::read(&evidence).expect("read the evidence"),
+        }
+    };
+
+    // Each child as its own block: its cells, circuit, index, report and
+    // evidence.
+    let blocks = [
+        ("mim1024", HIER_MIM, hier_mim_block()),
+        ("logic", HIER_LOGIC_TARGET, hier_logic_block()),
+        ("pairs", HIER_PAIRS_TARGET, hier_pairs_block()),
+    ];
+    let mut indices = Vec::new();
+    let mut evidence = Vec::new();
+    let mut measured = Vec::new();
+    for (tag, target, (library, package)) in &blocks {
+        let cells = write(&format!("{tag}_cells.binpb"), library.encode_to_vec());
+        let circuit = write(&format!("{tag}_circuit.binpb"), package.encode_to_vec());
+        let own = index(tag, target, &cells, &[]);
+        let found = report(
+            tag,
+            &cells,
+            &circuit,
+            &[format!("--self-index={}", own.display())],
+        );
+        indices.push(format!("--tested-index={}", own.display()));
+        evidence.push(format!(
+            "--child-evidence={}",
+            write(&format!("{tag}_given.binpb"), found.evidence.clone()).display()
+        ));
+        measured.push((*tag, found));
+    }
+    let child =
+        |tag: &str| -> &Scoped { &(measured.iter().find(|(t, _)| *t == tag).expect("a child")).1 };
+    // The children's own results: the array's group passes its unrelated
+    // conductors and measures its wiring on `top` to its pin, unevenly
+    // enough to fall short; the logic has no group; each pair's group
+    // measures most of its rules and its wiring on `vss` to its pin, and,
+    // interdigitated ABAB without dummies, falls short of the common
+    // centroid and the end dummies, which its parent inherits.
+    let mim = &child("mim1024").report;
+    assert_eq!(mim.groups.len(), 1);
+    let mim_group = &mim.groups[0];
+    assert!(mim_group.unchecked.is_empty(), "{}", mim_group.unchecked);
+    let rule_of = |group: &matching_report_rust_proto::ledare::MatchingGroup, rule: &str| {
+        let found = (group.rules.iter()).find(|r| r.rule == rule).cloned();
+        found.unwrap_or_else(|| panic!("{} measures {rule}", group.name))
+    };
+    let conductors = rule_of(mim_group, "no_unrelated_conductors");
+    assert!(
+        conductors.passed && conductors.inapplicable.is_empty(),
+        "the array by itself has no unrelated conductor: {conductors:?}"
+    );
+    let wiring = rule_of(mim_group, "equal_wiring");
+    assert!(
+        wiring.inapplicable.is_empty()
+            && !wiring.passed
+            && wiring.value.is_finite()
+            && wiring.value > 0.0
+            && wiring
+                .detail
+                .starts_with("each member's wiring on top to its pin"),
+        "the array's wiring is measured: {wiring:?}"
+    );
+    assert!(child("logic").report.groups.is_empty());
+    let pairs = &child("pairs").report;
+    assert_eq!(pairs.groups.len(), HIER_PAIRS as usize);
+    for group in &pairs.groups {
+        assert!(
+            group.unchecked.is_empty(),
+            "{}: {}",
+            group.name,
+            group.unchecked
+        );
+        let applied = (group.rules.iter()).filter(|r| r.inapplicable.is_empty());
+        assert!(
+            applied.count() >= 7,
+            "{} measured too few rules",
+            group.name
+        );
+        let wiring = rule_of(group, "equal_wiring");
+        assert!(
+            wiring.inapplicable.is_empty()
+                && wiring.value > 0.0
+                && wiring
+                    .detail
+                    .starts_with("each member's wiring on vss to its pin"),
+            "{}'s wiring on vss is measured: {wiring:?}",
+            group.name
+        );
+        for rule in INHERITED_PAIR_SHORTFALLS {
+            assert!(
+                !rule_of(group, rule).passed,
+                "{} falls short of {rule}",
+                group.name
+            );
+        }
+    }
+
+    // The parent, clear of its children and crossing the array.
+    let children: Vec<&(Library, Package)> = blocks.iter().map(|(_, _, b)| b).collect();
+    let labels = [HIER_MIM, HIER_LOGIC_TARGET, HIER_PAIRS_TARGET];
+    let mut parents = Vec::new();
+    for crossing in [false, true] {
+        let tag = if crossing { "crossed" } else { "clear" };
+        let (library, package) = hier_parent(&children, crossing);
+        let cells = write(&format!("{tag}_cells.binpb"), library.encode_to_vec());
+        let circuit = write(&format!("{tag}_circuit.binpb"), package.encode_to_vec());
+        let own = index(tag, HIER_PARENT, &cells, &labels);
+        let mut scope = vec![format!("--self-index={}", own.display())];
+        scope.extend(indices.iter().cloned());
+        scope.extend(evidence.iter().cloned());
+        let found = report(tag, &cells, &circuit, &scope);
+        assert_eq!(
+            found.report.groups.len(),
+            1 + HIER_PAIRS as usize,
+            "{tag}: the parent reports its children's groups"
+        );
+        // Each shortfall that the parent owns, by its group and rule.
+        let owned: Vec<(String, String)> = (found.report.groups.iter())
+            .flat_map(|g| {
+                (g.rules.iter())
+                    .filter(|r| !r.passed && !r.inner)
+                    .map(|r| (g.name.clone(), r.rule.clone()))
+            })
+            .collect();
+        // The pairs' own shortfalls stay theirs, the parent's clk being far
+        // from them.
+        for group in (found.report.groups.iter()).filter(|g| g.name.starts_with("XA/")) {
+            for rule in INHERITED_PAIR_SHORTFALLS {
+                let r = rule_of(group, rule);
+                assert!(
+                    !r.passed && r.inner,
+                    "{tag}: {}'s {rule} is inherited: {r:?}",
+                    group.name
+                );
+            }
+        }
+        let group = (found.report.groups.iter()).find(|g| g.name.starts_with("XM/"));
+        let group = group.expect("the array's group in the parent");
+        let crossed = rule_of(group, "no_unrelated_conductors");
+        assert!(crossed.inapplicable.is_empty(), "{tag}: {crossed:?}");
+        if crossing {
+            // The parent's 500 nm wire covers the full height of every
+            // plate in C07. Its share is the ratio of their widths.
+            let expected = 100.0 * 500.0 / PLATE_W as f64;
+            assert_eq!(crossed.crossings.len(), 1);
+            let clk = &crossed.crossings[0];
+            assert_eq!(clk.drawing, "");
+            assert!((clk.percent - expected).abs() < 1e-8, "{clk:?}");
+            assert!((crossed.value - expected).abs() < 1e-8, "{crossed:?}");
+            assert!(
+                !crossed.passed && !crossed.inner,
+                "the parent's clk across the array is the parent's shortfall: {crossed:?}"
+            );
+            assert_eq!(
+                owned,
+                vec![(group.name.clone(), "no_unrelated_conductors".to_string())],
+                "the crossing is the parent's only shortfall"
+            );
+        } else {
+            assert!(
+                crossed.passed && crossed.crossings.is_empty(),
+                "{crossed:?}"
+            );
+            assert!(owned.is_empty(), "the parent owns no shortfall: {owned:?}");
+        }
+        parents.push((tag, found));
+    }
+
+    let mib = |run: &MeasuredRun| run.peak_rss_bytes as f64 / (1024.0 * 1024.0);
+    let mut lines = vec![format!(
+        "matching_report of a parent of no group placing the 1,024-unit MIM array, \
+         {HIER_LOGIC} unmatched transistors and {HIER_PAIRS} matched pairs:"
+    )];
+    for (tag, found) in measured.iter().chain(parents.iter()) {
+        lines.push(format!(
+            "  {tag}: cpu {:.2} s (wall {:.2} s), peak RSS {:.1} MiB, evidence {} bytes",
+            found.run.cpu.as_secs_f64(),
+            found.run.wall.as_secs_f64(),
+            mib(&found.run),
+            found.evidence.len(),
+        ));
+    }
+    // The same wiring of the children's groups as each parent reports it
+    // is the child's own measurement's, inherited from its evidence: value
+    // and verdict, its shortfall the child's.
+    for (tag, found) in &parents {
+        for (prefix, own) in [("XM", "mim1024"), ("XA", "pairs")] {
+            let report = &child(own).report;
+            for original in &report.groups {
+                let name = format!("{prefix}/{}", original.name);
+                let group = found
+                    .report
+                    .groups
+                    .iter()
+                    .find(|g| g.name == name)
+                    .unwrap_or_else(|| panic!("missing group {name}"));
+                let alone = rule_of(original, "equal_wiring");
+                let here = rule_of(group, "equal_wiring");
+                assert!(
+                    here.value == alone.value
+                        && here.passed == alone.passed
+                        && here.inner == !alone.passed,
+                    "{tag}: {}'s same wiring {here:?} is {own}'s by itself {alone:?}",
+                    group.name
+                );
+            }
+        }
+    }
+    eprintln!("{}", lines.join("\n"));
+    // Step 4's gate: with the children's evidence given, the parent reads
+    // no child's shapes but those its surroundings reach.
+    for (tag, found) in &parents {
+        assert!(
+            found.run.peak_rss_bytes < PARENT_PEAK_RSS_LIMIT_BYTES,
+            "{tag} matching_report peak RSS {} bytes (limit {PARENT_PEAK_RSS_LIMIT_BYTES})",
+            found.run.peak_rss_bytes
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
