@@ -79,6 +79,20 @@ fn measured_of(
     found
 }
 
+/// Why a report of `tree` refuses `coverage`, as the program says it.
+fn refusal_of(tree: &Tree, package: &Package, pdk: &Pdk, coverage: Coverage<'_>) -> String {
+    let given = Given {
+        package,
+        pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested: HashSet::new(),
+        foreign: None,
+        coverage,
+    };
+    measurement(tree, &given, None, || Ok(Some(10.0))).expect_err("refused")
+}
+
 /// The evidence that the own report of the target `name`, whose cell of
 /// `tree` is named alike, writes given `sizes` and its children's
 /// evidence, in `scope`, as `own_evidence` makes it.
@@ -493,6 +507,16 @@ fn a_tested_block_s_tested_child_is_measured_along_the_child_s_axes() {
     assert_eq!((own.value, own.passed), (1.0, true));
     let held = &holder_evidence.evidence.groups[0];
     assert_eq!(held.frame, "XG");
+    // Evidence that leaves out the tested array's frame, which would have
+    // the top measure the plates along the holder's axes, two in a row 7 um
+    // apart, is refused.
+    let mut cleared = holder_evidence.clone();
+    cleared.evidence.groups[0].frame.clear();
+    assert_eq!(
+        refusal_of(&tree, &package, &pdk, scoped(&scope, "top", vec![cleared])),
+        "ValueError: holder_evidence.binpb measures XG/C1+C2 of arr along the axes of its \
+         cell, where its block's own test measures it along those of XG"
+    );
     for coverage in [
         scoped(&scope, "top", vec![holder_evidence.clone()]),
         scoped(&scope, "top", Vec::new()),
@@ -595,6 +619,16 @@ fn a_tested_child_below_an_untested_helper_is_measured_along_the_block_s_axes() 
             "compact_placement",
         );
         assert_eq!((own.value, own.passed), (7.0, false));
+        // Evidence that carries the frame on through the helper, to the
+        // array that its block's own test doesn't take for a child of its
+        // own, is refused, whatever the top declares.
+        let mut extended = holder_evidence.clone();
+        extended.evidence.groups[0].frame = "XU/XG".to_string();
+        assert_eq!(
+            refusal_of(&tree, &package, &pdk, scoped(&scope, "top", vec![extended])),
+            "ValueError: holder_evidence.binpb measures XU/XG/C1+C2 of arr along the axes of \
+             XU/XG, where its block's own test measures it along those of its cell"
+        );
         let found = measured_of(
             &tree,
             &package,

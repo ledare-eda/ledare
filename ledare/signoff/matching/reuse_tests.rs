@@ -185,7 +185,8 @@ fn a_detail_of_a_placed_cell_s_names_is_labelled_by_its_path() {
 /// frame is turned a quarter in the cell measured: a gate's direction, a
 /// source's side, the centroids' axes, and a plate's sizes and rows, not a
 /// finger's or a strip's, which are along its own gate or current. Of a
-/// frame that isn't turned, or of a rule that names no axis, it isn't.
+/// frame that isn't turned, or of a rule that names no axis or doesn't
+/// apply, it isn't.
 #[test]
 fn a_detail_that_names_a_turned_frame_s_axes_is_labelled_by_it() {
     let gates = rule("gate_direction", "every gate along y", "X1");
@@ -212,6 +213,18 @@ fn a_detail_that_names_a_turned_frame_s_axes_is_labelled_by_it() {
     }
     for word in ["end_dummies", "equal_metal_coverage", "equal_wiring"] {
         assert_eq!(axes_of(&rule(word, "", ""), PLATES, "X1", true), "");
+    }
+    // A rule that doesn't apply to plates says why, naming no axis.
+    for word in ["gate_direction", "current_direction"] {
+        let inapplicable = MeasuredRule {
+            inapplicable: "a plate carries no current along it".to_string(),
+            ..rule(
+                word,
+                "doesn't apply: a plate carries no current along it",
+                "",
+            )
+        };
+        assert_eq!(axes_of(&inapplicable, PLATES, "X1", true), "", "{word}");
     }
     // Both labels, the names' first.
     let mut compact = rule("compact_placement", "X3/C1's plates in the array", "X1");
