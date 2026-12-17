@@ -2208,6 +2208,7 @@ fn ref_same_wiring(
     cells: &mut RefCells<'_>,
     at: &str,
     path: &str,
+    module: &Module,
     members: &[(String, Terminals)],
     unit: &str,
 ) -> Result<(MatchingRule, Parts), Fault> {
@@ -2220,14 +2221,22 @@ fn ref_same_wiring(
     let flat: Vec<(String, String)> = (members.iter())
         .map(|(member, _)| (flat_name(path, member), member.clone()))
         .collect();
+    let prefix = flat_name(path, "");
+    let ports: Vec<String> = module.ports.iter().map(|p| p.name.clone()).collect();
+    let placed = Placed {
+        prefix: &prefix,
+        ports: &ports,
+    };
+    let placed = (!path.is_empty()).then_some(&placed);
     let wiring = if shared.is_empty() {
         None
     } else {
         Some(cells.crossed(at)?)
     };
-    let (verdict, spreads) =
-        matching_measures::wiring::same_wiring(wiring, &flat, members, &shared, &named, unit)
-            .map_err(wiring_fault)?;
+    let (verdict, spreads) = matching_measures::wiring::same_wiring(
+        wiring, &flat, members, &shared, &named, placed, unit,
+    )
+    .map_err(wiring_fault)?;
     let rule = MatchingRule {
         rule: SAME_WIRING.to_string(),
         value: verdict.value.unwrap_or_default(),
@@ -2318,7 +2327,8 @@ fn ref_measure(
     let mut parts: HashMap<String, Parts> = HashMap::new();
     for (k, &rule) in rules.iter().enumerate() {
         if rule == SAME_WIRING {
-            let (result, spreads) = ref_same_wiring(cells, at, path, &found_members.wired, unit)?;
+            let (result, spreads) =
+                ref_same_wiring(cells, at, path, group.module, &found_members.wired, unit)?;
             out.insert(rule.to_string(), result);
             parts.insert(rule.to_string(), spreads);
         } else if let Some(Outcome::Measured(result, own)) = found.outcomes.get(k) {
@@ -4993,5 +5003,152 @@ fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
     assert!(
         same_wiring.detail.contains("out"),
         "expected same wiring detail to name net out, got {same_wiring:?}"
+    );
+}
+
+/// A placed block's port that its parent joins to an internal net with
+/// nothing else on it, no pin and no device outside the block, leaves the
+/// same wiring of the block's group nothing to compare on it, as on an
+/// unconnected port, rather than measure the members to the block's own
+/// filler resistor (`RS`) on the port, near one member.
+#[test]
+fn same_wiring_of_a_placed_port_joined_by_nothing_outside_is_the_members_alone() {
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement};
+    use circuit_rust_proto::ledare::{
+        Connection, Instance, Intent, MatchGroup, PdkResistor, Port, match_group,
+    };
+
+    let pdk = gf180_pdk();
+    let res_rule = &pdk.layout.resistors[0];
+    let res_class = &pdk.resistor_classes[0].name;
+    let rdev = |name: &str, a: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.to_string(),
+            b: "mid".to_string(),
+            body: "vss".to_string(),
+            device_class: res_class.clone(),
+            cell: res_rule.cell.clone(),
+            width_nm: 1000,
+            length_nm: 4000,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let ports = |names: &[&str]| {
+        (names.iter())
+            .map(|n| Port {
+                name: (*n).to_string(),
+                ..Default::default()
+            })
+            .collect()
+    };
+    let child_mod = Module {
+        name: "sub".to_string(),
+        ports: ports(&["p1", "p2", "mid", "vss"]),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["p1".into(), "p2".into(), "mid".into(), "vss".into()],
+            devices: vec![rdev("R0", "p1"), rdev("R1", "p2"), rdev("RS", "vss")],
+            intents: vec![Intent {
+                kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                    members: vec!["R0".into(), "R1".into()],
+                    geometry: vec![match_group::Geometry::EQUAL_WIRING.into()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let conn = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let top_mod = Module {
+        name: "top".to_string(),
+        ports: ports(&["a", "b", "vss"]),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "b".into(), "n".into(), "vss".into()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "sub".to_string(),
+                connections: vec![
+                    conn("p1", "a"),
+                    conn("p2", "b"),
+                    conn("mid", "n"),
+                    conn("vss", "vss"),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // R0 at x=0, R1 at x=40000 and the filler RS beside R1 at x=44000,
+    // their `mid` heads joined by one m1 wire: to RS, R1 is near and R0 far.
+    let mut child_shapes = Vec::new();
+    for (x, a) in [(0, "p1"), (40000, "p2"), (44000, "vss")] {
+        child_shapes.extend([
+            shape_msg(&res_rule.body, "", x, 0, x + 1000, 4000),
+            shape_msg(&res_rule.head, a, x, -600, x + 1000, 0),
+            shape_msg(&res_rule.head, "mid", x, 4000, x + 1000, 4600),
+            shape_msg("contact", "mid", x + 390, 4190, x + 610, 4410),
+        ]);
+    }
+    child_shapes.push(shape_msg("m1", "mid", 0, 4150, 45000, 4450));
+    let child_cell = CellMessage {
+        name: "sub".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            shapes: child_shapes,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_cell = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "sub".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let library = Library {
+        cells: vec![child_cell, top_cell],
+        top: "top".to_string(),
+        pdk: pdk.name.clone(),
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
+    let package = Package {
+        modules: vec![top_mod, child_mod],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let given = Given {
+        package: &package,
+        pdk: &pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested: HashSet::new(),
+        coverage: Coverage::Flat,
+        foreign: None,
+    };
+    let found = report(&tree, &given, || Ok(Some(10.0))).expect("matching report");
+    let group = (found.groups.iter())
+        .find(|g| g.name == "X1/R0+R1")
+        .expect("child matched group");
+    let same_wiring = (group.rules.iter())
+        .find(|r| r.rule == "equal_wiring")
+        .expect("same wiring rule");
+    assert!(
+        same_wiring.passed && same_wiring.detail == "nothing but the members on n",
+        "X1's mid is joined by nothing outside X1, so RS is no node: {same_wiring:?}"
     );
 }

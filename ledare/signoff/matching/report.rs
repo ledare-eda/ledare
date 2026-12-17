@@ -51,7 +51,7 @@ use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, inten
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
 use matching_cell::{Asked, Failure as CellFailure, Read};
-use matching_measures::wiring::{Failure as WiringFailure, Terminals};
+use matching_measures::wiring::{Failure as WiringFailure, Placed, Terminals};
 use matching_measures::{Devices, Kind, Member, Outcome, Part, Parts, Raised as Measuring, Sizes};
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
@@ -1106,7 +1106,7 @@ fn measure(
     let mut out: Measures = HashMap::new();
     for (k, &rule) in rules.iter().enumerate() {
         if rule == SAME_WIRING {
-            let result = same_wiring(cells, path, &found_members.wired, unit)?;
+            let result = same_wiring(cells, path, group.module, &found_members.wired, unit)?;
             out.insert(rule.to_string(), result);
         } else if let Some(Outcome::Measured(result, own)) = found.outcomes.get(k) {
             out.insert(rule.to_string(), MeasuredRule::of(result, own.as_ref()));
@@ -1125,6 +1125,7 @@ fn measure(
 fn same_wiring(
     cells: &mut Cells<'_>,
     path: &str,
+    module: &Module,
     members: &[(String, Terminals)],
     unit: &str,
 ) -> Result<MeasuredRule, Fault> {
@@ -1137,14 +1138,22 @@ fn same_wiring(
     let flat: Vec<(String, String)> = (members.iter())
         .map(|(member, _)| (flat_name(path, member), member.clone()))
         .collect();
+    let prefix = flat_name(path, "");
+    let ports: Vec<String> = module.ports.iter().map(|p| p.name.clone()).collect();
+    let placed = Placed {
+        prefix: &prefix,
+        ports: &ports,
+    };
+    let placed = (!path.is_empty()).then_some(&placed);
     let wiring = if shared.is_empty() {
         None
     } else {
         Some(cells.crossed()?)
     };
-    let (verdict, spreads) =
-        matching_measures::wiring::same_wiring(wiring, &flat, members, &shared, &named, unit)
-            .map_err(wiring_fault)?;
+    let (verdict, spreads) = matching_measures::wiring::same_wiring(
+        wiring, &flat, members, &shared, &named, placed, unit,
+    )
+    .map_err(wiring_fault)?;
     Ok(MeasuredRule {
         rule: SAME_WIRING.to_string(),
         value: verdict.value.unwrap_or_default(),

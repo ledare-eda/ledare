@@ -6004,6 +6004,30 @@ places, the first is named, ..."):
   which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
 
+- A placed block's group, on a net that is a port of its block's module and that
+  has no pin in the measured cell, as a parent's internal net, is measured to
+  the terminals outside the block, where the parent joins the port, as its own
+  test measures it to the port's pin. The block's other devices on the net, as a
+  filler capacitor beside the members or a second group's members, and the
+  members' own other terminals, are no node. They are the devices whose flat
+  names begin with the block's path's (`cell_tree::flat_name(path, "")`,
+  `XX1.XX3.`, its dot keeping `XX1.XX30.`'s out). They still enter their
+  regions: a region that a member shares with them is shared as before, its
+  share theirs, which joins no node, and a head that its model holds stays one
+  node. A port that nothing outside the block joins has nothing but the members
+  on it, as an unconnected port, and isn't compared. The block's internal nets,
+  as a differential pair's tail, and the top's own groups keep every other
+  terminal for the node (`wiring.rs`'s `Placed`). *Rejected:* every other
+  terminal for the node on such a net, as before (a parent that hid a block's
+  port, as an ADC hides its capacitor array's `top`, made the array's filler and
+  its other groups' plates the node: the array's least plates were measured to
+  1,023 plates above them, and a test's two resistors 48 % apart to a filler
+  beside one, a failure that no wire of the parent's made); the block's devices
+  left out of their regions (a member's share of a region that it shares with
+  them would grow, and the region's contacts change hands, where only the node
+  is wrong); the block's pins for the node (a parent's wire to the port is the
+  members' wiring too, which the block's own test doesn't see).
+
 - Resistance stands in for the widths and lengths that MP.6 names, and doesn't
   establish them: a wire twice as wide and twice as long has the same resistance
   and twice the area, and so another capacitance, and a contact's or a via's
