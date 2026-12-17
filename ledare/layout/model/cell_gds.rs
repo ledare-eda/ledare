@@ -3,12 +3,11 @@
 
 //! A layout's cells as a GDS file, from the cells' `Library` message
 //! (cell.proto), as ledare/layout/gds.py wrote them through gdstk, the same
-//! records in the same order, each number as gdstk made it, but the unions
-//! of relaxed strips, whose polygons are the crate `outlines`', which
-//! cover what gdstk's covered, in a form of their own. It reads of each
-//! cell its name, its shapes (layer, net, rectangle and whether a relaxed
-//! strip), its placements and its pins, whether it is a subcell's, and of
-//! the PDK each layer's GDS layers ([`Rules`]).
+//! records in the same order, each number as gdstk made it, every drawn shape
+//! written as a rectangle (including G13's relaxed strips). It reads of each
+//! cell its name, its shapes (layer, net and rectangle), its placements and
+//! its pins, whether it is a subcell's, and of the PDK each layer's GDS
+//! layers ([`Rules`]).
 //!
 //! The cells drawn elsewhere (`external_gds`) are read from their GDS by
 //! the crate `gds` and written as gdstk held them, with the cells that
@@ -25,16 +24,11 @@
 //!   top, depth first, in the order placed, each once;
 //! - in a cell, its polygons, then its labels, then its references, each
 //!   in the order made: each shape a rectangle, from its lower left corner
-//!   counterclockwise, closed, but that the shapes of a net on a layer
-//!   that has a relaxed strip are their union, where the first of them
-//!   stood, a polygon of each region that they cover (`outlines::union`),
-//!   one of more than the caller's most points cut into pieces
-//!   (`outlines::fractured`), as gdstk cut one of more than 199;
-//!   each pin its rectangle on the layer's pin layer and its
-//!   net's label at its centre, rounded down, on its label layer; each
-//!   other net on metal a label at the centre, snapped down to the grid,
-//!   of its lowest-left shape on its lowest metal, and each other net
-//!   without metal but on diffusion one at a grid point strictly inside
+//!   counterclockwise, closed; each pin its rectangle on the layer's pin
+//!   layer and its net's label at its centre, rounded down, on its label
+//!   layer; each other net on metal a label at the centre, snapped down to
+//!   the grid, of its lowest-left shape on its lowest metal, and each other
+//!   net without metal but on diffusion one at a grid point strictly inside
 //!   the first of its diffusion's shapes, lowest-left first, shrunk to the
 //!   grid, and off the cell's poly (`on_diffusion`), each on its shape's
 //!   drawing layer, with GDS property 1, "net", sorted by net, and a net
@@ -110,9 +104,8 @@ pub trait Rules {
 
 /// The most vertices that a polygon of a layout's GDS is written with,
 /// gdstk's limit: the classic format's 200 points, its first repeated. A
-/// union of more is cut into pieces of at most as many, and a cell drawn
-/// elsewhere with a polygon of more refused, as gds.py's `FRACTURED` asks;
-/// ledare.layout._core's `gds_file` and the drawing program write with it.
+/// cell drawn elsewhere with a polygon of more is refused when writing
+/// with this limit; Ledare's own cells write only rectangles.
 pub const FRACTURED: usize = 199;
 
 /// A PDK's layout rules as the file asks them, their refusals the rules'
@@ -182,10 +175,9 @@ pub fn read(library: &[u8]) -> Result<Library, buffa::DecodeError> {
 /// The GDS file of `library`'s cells, as ledare/layout/gds.py wrote it.
 /// The cells drawn elsewhere, with the cells that they place, are read
 /// after the library's subcells are refused and before any of Ledare's
-/// cells is. A union of more than `most` vertices is cut into pieces of at
-/// most `most` (`outlines::fractured`), as a GDS of the classic format
-/// holds, and a cell drawn elsewhere with a polygon of more is refused;
-/// `most` 0 for none cut nor refused.
+/// cells is. A cell drawn elsewhere with a polygon of more than `most`
+/// vertices is refused, as a GDS of the classic format holds; `most` 0
+/// refuses none. Ledare's own cells write each shape as a rectangle.
 ///
 /// # Errors
 ///
@@ -228,51 +220,10 @@ pub fn write<R: Rules>(
         cells: &cells,
         rules,
         made: HashSet::new(),
-        groups: Vec::new(),
         structures: Vec::new(),
     };
     writer.make(&library.top)?;
-    let Writer {
-        groups,
-        structures: made,
-        ..
-    } = writer;
-    for cell in made {
-        let mut elements = Vec::with_capacity(cell.elements.len());
-        for out in cell.elements {
-            match out {
-                Out::Element(element) => elements.push(element),
-                Out::Union(index) => {
-                    let (layer, datatype) = groups[index].layer;
-                    for outline in outlines::fractured(&groups[index].rects, most) {
-                        let first = outline[0];
-                        // Each coordinate a corner's of the union's
-                        // rectangles, each checked with its shape.
-                        let held = |nm: i64| coordinate(nm).expect("a shape's coordinate, checked");
-                        let points = outline
-                            .into_iter()
-                            .chain([first])
-                            .map(|(x, y)| Point {
-                                x: held(x),
-                                y: held(y),
-                            })
-                            .collect();
-                        elements.push(element(ElementKind::Boundary(Boundary {
-                            layer,
-                            datatype,
-                            points,
-                        })));
-                    }
-                }
-            }
-        }
-        structures.push(Structure {
-            name: cell.name,
-            dates: DATES,
-            class: None,
-            elements,
-        });
-    }
+    structures.extend(writer.structures);
     let file = gds::Library {
         version: 600,
         dates: DATES,
@@ -363,32 +314,12 @@ fn middle(low: i64, high: i64) -> i64 {
     (i128::from(low) + i128::from(high)).div_euclid(2) as i64
 }
 
-/// A union of relaxed strips: its rectangles, each its x0, y0, x1 and y1
-/// in nm, in the cell's order, and the GDS layer that it is written on.
-struct Union {
-    rects: Vec<[i64; 4]>,
-    layer: (u16, u16),
-}
-
-/// An element of a cell as written, or the place of a union, by its index.
-enum Out {
-    Element(Element),
-    Union(usize),
-}
-
-/// A cell made, its elements in the order written.
-struct Made {
-    name: String,
-    elements: Vec<Out>,
-}
-
 struct Writer<'a, R: Rules> {
     cells: &'a HashMap<&'a str, &'a Cell>,
     rules: &'a R,
     /// The cells met, as gds.py's `made` held them before they were made.
     made: HashSet<&'a str>,
-    groups: Vec<Union>,
-    structures: Vec<Made>,
+    structures: Vec<Structure>,
 }
 
 /// A cell being made, as gds.py's `make` held it while it made the cells
@@ -397,7 +328,7 @@ struct Writer<'a, R: Rules> {
 struct Frame<'a> {
     name: &'a str,
     geometry: &'a cell_rust_proto::ledare::Geometry,
-    polygons: Vec<Out>,
+    polygons: Vec<Element>,
     labels: Vec<Element>,
     references: Vec<Element>,
     next: usize,
@@ -423,10 +354,12 @@ impl<'a, R: Rules> Writer<'a, R> {
                     references,
                     ..
                 } = stack.pop().expect("a cell being made");
-                polygons.extend(labels.into_iter().map(Out::Element));
-                polygons.extend(references.into_iter().map(Out::Element));
-                self.structures.push(Made {
+                polygons.extend(labels);
+                polygons.extend(references);
+                self.structures.push(Structure {
                     name: name.to_owned(),
+                    dates: DATES,
+                    class: None,
                     elements: polygons,
                 });
                 continue;
@@ -496,39 +429,19 @@ impl<'a, R: Rules> Writer<'a, R> {
         };
         let rules = self.rules;
         let raised = Refusal::Raised;
-        let mut polygons: Vec<Out> = Vec::new();
+        let mut polygons: Vec<Element> = Vec::new();
         let mut labels: Vec<Element> = Vec::new();
-        // The nets on a layer, a metal or poly, that G13 added a relaxed
-        // strip to, each written as the union of its shapes there, where
-        // its first shape stood.
-        let mut united: HashMap<(&str, &str), Option<usize>> = HashMap::new();
-        for shape in &geometry.shapes {
-            if shape.relaxed_strip && (rules.metal(&shape.layer).is_some() || shape.layer == POLY) {
-                united.insert((shape.layer.as_str(), shape.net.as_str()), None);
-            }
-        }
         let name = cell.name.as_str();
         for shape in &geometry.shapes {
             let layer = rules.layer(&shape.layer).map_err(raised)?.drawing;
             let rect = shape.rect.as_option().cloned().unwrap_or_default();
             let what = || format!("a shape on {}", shape.layer);
             let points = rectangle(name, what, &rect)?;
-            match united.get_mut(&(shape.layer.as_str(), shape.net.as_str())) {
-                Some(Some(index)) => self.groups[*index].rects.push(corners(&rect)),
-                Some(slot @ None) => {
-                    *slot = Some(self.groups.len());
-                    polygons.push(Out::Union(self.groups.len()));
-                    self.groups.push(Union {
-                        rects: vec![corners(&rect)],
-                        layer,
-                    });
-                }
-                None => polygons.push(Out::Element(element(ElementKind::Boundary(Boundary {
-                    layer: layer.0,
-                    datatype: layer.1,
-                    points,
-                })))),
-            }
+            polygons.push(element(ElementKind::Boundary(Boundary {
+                layer: layer.0,
+                datatype: layer.1,
+                points,
+            })));
         }
         for pin in &geometry.pins {
             let layer = rules.layer(&pin.layer).map_err(raised)?;
@@ -541,11 +454,11 @@ impl<'a, R: Rules> Writer<'a, R> {
             };
             let rect = pin.rect.as_option().cloned().unwrap_or_default();
             let what = || format!("pin {} on {}", pin.net, pin.layer);
-            polygons.push(Out::Element(element(ElementKind::Boundary(Boundary {
+            polygons.push(element(ElementKind::Boundary(Boundary {
                 layer: pins.0,
                 datatype: pins.1,
                 points: rectangle(name, what, &rect)?,
-            }))));
+            })));
             let centre = point(
                 name,
                 what,
@@ -611,10 +524,6 @@ impl<'a, R: Rules> Writer<'a, R> {
     }
 }
 
-fn corners(r: &Rect) -> [i64; 4] {
-    [r.x0, r.y0, r.x1, r.y1]
-}
-
 /// A label of `string` at `position`, anchored at its centre, as gdstk's
 /// `Label` writes it.
 fn text(layer: (u16, u16), position: Point, string: String) -> Text {
@@ -645,7 +554,7 @@ fn angle(rotation: i32) -> Real {
 const DIFFUSION: &str = "diff";
 
 /// Ledare's layer of poly: the gates, over the channels' diffusion, which
-/// carries no net; and a layer whose relaxed strips are united.
+/// carries no net.
 const POLY: &str = "poly";
 
 /// The rectangle that `r`'s boundary covers, its corners in either order,

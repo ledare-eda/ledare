@@ -13619,8 +13619,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "dccbb0cb7baa31b2bd873a3bece2ec37a4b09355b06f73f7b3e2932eb1ac8c00"
-    size: 2768
+    sha256: "99b5f10c0909c1b2e6a414aac0bca4cac987b667db01d06e57a2b80412c01b4a"
+    size: 6144
   }
   written {
     flag: "--cells"
@@ -13894,8 +13894,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "b3a034872c7d3c51bea50aa17a66fac84199ae7c4227ac7f6c754df00c46f3b0"
-    size: 2768
+    sha256: "2a389483042d6b9eef8883b2760d1a83b8efb3765af6043f85a23a179808e58a"
+    size: 6144
   }
   written {
     flag: "--cells"
@@ -14009,8 +14009,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "b3a034872c7d3c51bea50aa17a66fac84199ae7c4227ac7f6c754df00c46f3b0"
-    size: 2768
+    sha256: "2a389483042d6b9eef8883b2760d1a83b8efb3765af6043f85a23a179808e58a"
+    size: 6144
   }
   written {
     flag: "--cells"
@@ -14163,8 +14163,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "612d59ee76e074a726696dfc4de38cf46096626228f20c12387955703a89e058"
-    size: 9162
+    sha256: "a9e4340a8d5c7a35c5de9d80c1eb3adc89b32b4dd2984f55ea0cc6ff426095c6"
+    size: 18154
   }
   written {
     flag: "--cells"
@@ -16124,8 +16124,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "dccbb0cb7baa31b2bd873a3bece2ec37a4b09355b06f73f7b3e2932eb1ac8c00"
-    size: 2768
+    sha256: "99b5f10c0909c1b2e6a414aac0bca4cac987b667db01d06e57a2b80412c01b4a"
+    size: 6144
   }
   written {
     flag: "--cells"
@@ -16298,8 +16298,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "dccbb0cb7baa31b2bd873a3bece2ec37a4b09355b06f73f7b3e2932eb1ac8c00"
-    size: 2768
+    sha256: "99b5f10c0909c1b2e6a414aac0bca4cac987b667db01d06e57a2b80412c01b4a"
+    size: 6144
   }
   written {
     flag: "--cells"
@@ -16369,8 +16369,8 @@ cases {
   written {
     flag: "--gds"
     left: FILE
-    sha256: "b3a034872c7d3c51bea50aa17a66fac84199ae7c4227ac7f6c754df00c46f3b0"
-    size: 2768
+    sha256: "2a389483042d6b9eef8883b2760d1a83b8efb3765af6043f85a23a179808e58a"
+    size: 6144
   }
   written {
     flag: "--cells"

@@ -4,16 +4,14 @@
 """Tests writing cells to GDS, by reading the files back with gdstk, and
 by what gdstk wrote of them, gds.py's writer before the crate `cell_gds`
 kept here as the oracle (`_gdstk_library`): of the cells below and of seeded
-random cells, the same bytes where no net has a relaxed strip, and where one
-has, the same labels and references and on each layer the same region, the
-crate's unions being polygons of their own form (`outlines`); and of cells
-drawn elsewhere, seeded files of every unit among them, what each cell holds
-(`assert_same_content`), as gdstk held it. The comparisons with gdstk's
-files run on x86-64 alone, whose gdstk wrote the files that the crate writes
-on every machine: an Apple-silicon Mac's gdstk rounds 76 of them otherwise,
-where the crate's 498 are the same bytes there (2026-11-27). On every
-machine, the crate's files of each case are held to a digest of them
-(`WRITTEN`), which the comparisons hold on x86-64."""
+random cells (with and without relaxed strips), the same bytes as gdstk;
+and of cells drawn elsewhere, seeded files of every unit among them, what
+each cell holds (`assert_same_content`), as gdstk held it. The comparisons
+with gdstk's files run on x86-64 alone, whose gdstk wrote the files that
+the crate writes on every machine: an Apple-silicon Mac's gdstk rounds 76
+of them otherwise, where the crate's 498 are the same bytes there
+(2026-11-27). On every machine, the crate's files of each case are held to
+a digest of them (`WRITTEN`), which the comparisons hold on x86-64."""
 
 from __future__ import annotations
 
@@ -161,42 +159,8 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
             return known
         out = gdstk.Cell(cell.name)
         made[cell.name] = out
-        by_net: dict[tuple[str, str], list[Shape]] = {}
-        merged_keys = {
-            (shape.layer, shape.net)
-            for shape in cell.shapes
-            if shape.relaxed_strip and shape.layer in (*tech.metals, "poly")
-        }
-        for shape in cell.shapes:
-            key = (shape.layer, shape.net)
-            if key in merged_keys:
-                by_net.setdefault(key, []).append(shape)
-        emitted: set[tuple[str, str]] = set()
         for shape in cell.shapes:
             gds = tech.layer(shape.layer).gds
-            key = (shape.layer, shape.net)
-            if key in merged_keys:
-                if key in emitted:
-                    continue
-                emitted.add(key)
-                rectangles = [
-                    gdstk.rectangle(
-                        (_gdstk_um(part.rect.x0), _gdstk_um(part.rect.y0)),
-                        (_gdstk_um(part.rect.x1), _gdstk_um(part.rect.y1)),
-                    )
-                    for part in by_net[key]
-                ]
-                out.add(
-                    *gdstk.boolean(
-                        rectangles,
-                        [],
-                        "or",
-                        precision=0.001,
-                        layer=gds.layer,
-                        datatype=gds.datatype,
-                    )
-                )
-                continue
             r = shape.rect
             out.add(
                 gdstk.rectangle(
@@ -843,10 +807,8 @@ def _seeded_external(rng: random.Random, metres: bytes) -> bytes:
 
 
 class RelaxedStripTest(unittest.TestCase):
-    """Where G13 added metal to a net on a layer, its shapes there are one
-    polygon each where they touch, so that a polygon deck sees the wider
-    line as one conductor; other nets' and layers' shapes stay
-    rectangles."""
+    """G13's relaxed strips are written as rectangles like every other shape,
+    without merging the net's shapes on a layer into a multi-vertex polygon."""
 
     @staticmethod
     def relaxed() -> Cell:
@@ -862,38 +824,27 @@ class RelaxedStripTest(unittest.TestCase):
         cell.freeze()
         return cell
 
-    def test_a_nets_strips_and_lines_are_written_as_their_union(self) -> None:
+    def test_a_nets_strips_and_lines_are_written_as_rectangles(self) -> None:
         tech = Tech(pdk_testing.load("gf180mcuD"))
         cell = self.relaxed()
         path = Path(tempfile.mkdtemp()) / "relaxed.gds"
         gds.write(cell, tech, path)
         written = _cells(gdstk.read_gds(str(path), unit=1e-9))["relaxed"]
         m3 = tech.layer("m3").gds
-        poly = tech.layer("poly").gds
-        a = sorted(
-            (round(p.area()), p.size)
-            for p in written.polygons
-            if (p.layer, p.datatype) == (m3.layer, m3.datatype)
-            and p.bounding_box()[0][0] < 1500
-        )
-        # The union's outline: 8 corners, around the line and both strips.
-        self.assertEqual(a, [(280 * 2000, 4), (280 * 2000 + 30 * 2000 + 15 * 1000, 8)])
-        self.assertIn(
-            (m3.layer, m3.datatype, 2000, 0, 2280, 2000),
-            {_box(p) for p in written.polygons if p.size == 4},
-        )
-        self.assertEqual(
-            sorted(
-                p.size
-                for p in written.polygons
-                if (p.layer, p.datatype) == (poly.layer, poly.datatype)
-            ),
-            [8],
-        )
         m2 = tech.layer("m2").gds
-        self.assertIn(
-            (m2.layer, m2.datatype, 0, 0, 280, 2000),
-            {_box(p) for p in written.polygons if p.size == 4},
+        poly = tech.layer("poly").gds
+        self.assertEqual(
+            [_box(p) for p in written.polygons],
+            [
+                (m3.layer, m3.datatype, 0, 0, 280, 2000),
+                (m3.layer, m3.datatype, 280, 0, 310, 2000),
+                (m3.layer, m3.datatype, -15, 500, 0, 1500),
+                (m3.layer, m3.datatype, 1000, 0, 1280, 2000),
+                (m3.layer, m3.datatype, 2000, 0, 2280, 2000),
+                (m2.layer, m2.datatype, 0, 0, 280, 2000),
+                (poly.layer, poly.datatype, 0, 0, 180, 1000),
+                (poly.layer, poly.datatype, -40, 800, 220, 1100),
+            ],
         )
 
 
@@ -1236,20 +1187,11 @@ WRITTEN = {
     "test_a_coordinate_past_32_bits_is_refused": (
         "70d5ef2f94ab26d4af4aa3ee66d3ba15513bf381626d1ad4c3107a2f433c9149"
     ),
-    "test_a_missing_rectangle_under_a_union_is_found": (
-        "3addb7f420e79a0351ed3876295f28fca16b27f6e079cd1ce9a281bc2c060ef1"
-    ),
     "test_a_name_is_its_last_structures": (
         "c5111eee690e21b3b42f1967d120d6994cd3debc8c79215e35fd758bb9f93313"
     ),
     "test_a_propertys_padding_is_no_part_of_its_value": (
         "1b084060a3528f5e30cb7f144e69505a2b32c05359f673459cc0163570e28354"
-    ),
-    "test_a_rectangle_split_in_two_is_found": (
-        "9fcc865c4f26ee21cac0df66cd8b91b0cc5f8435ba520636f70daf5d14a16bfd"
-    ),
-    "test_a_union_of_many_vertices_is_cut_in_the_file": (
-        "bad287bf4d54658bef23cfe49621ec64a6017be824342bd5a273f7c6247f003c"
     ),
     "test_an_array_off_the_origin_is_as_the_format_places_it": (
         "d6c75104d7be9f7d3234706ac021326372f6de625e875dfdf42a23eb997bf645"
@@ -1264,13 +1206,13 @@ WRITTEN = {
         "219caddc782901076b73c8771f5250738ea9fd700917656c69470d7ead699692"
     ),
     "test_random_cells": (
-        "c62cfb3c388c3cca4b5aac895d1f66cc4b8f4a06badeac27a29dcde77b6ae53a"
+        "5332c1c27605773080c513cb795bd67724af0b84752422018bd54e8a190d5e54"
     ),
     "test_seeded_cells_drawn_elsewhere_in_every_unit": (
         "83caea43471163d0c9ee614fc77800dbb314b66822d3d8789e74ea77b8e1c499"
     ),
     "test_the_cells_here": (
-        "b220b6da815a883185d20455d9f3c58f6d6a3521bd13a6c3ce0425128cbe7035"
+        "1b43ceefe9f8b0b4698520ed9a57f607f010d8ab2e523c4875c2b303e48bac13"
     ),
     "test_the_content_is_compared": (
         "e98c917cef0c6e558c34b2191d534791427d00a286f5c54cda43cb9718fc4368"
@@ -1280,8 +1222,7 @@ WRITTEN = {
 
 class GdstkTest(unittest.TestCase):
     """The crate's file is the bytes that gdstk wrote of the same cells,
-    but the unions of relaxed strips, which cover what gdstk's covered, and
-    the cells drawn elsewhere, which hold what gdstk's held: on x86-64,
+    and for cells drawn elsewhere holds what gdstk's held: on x86-64,
     whose gdstk wrote the files that the crate writes on every machine; and
     on every machine, the crate's files are those of `WRITTEN`'s digests."""
 
@@ -1392,116 +1333,16 @@ class GdstkTest(unittest.TestCase):
             self.assertEqual(labels(cell), labels(theirs), name)
             self.assertEqual(_placements(cell), _placements(theirs), name)
 
-    def assert_alike(self, top: Cell, tech: Tech, new: bytes, old: bytes) -> None:
-        """The same cells in the same order, and in each every record the
-        same and in the same order, its labels and references too, but a
-        relaxed strips' union's polygons, which cover, union by union, what
-        the union's shapes cover, as commit 73cc0bf44's gate held every block's."""
-        mine, gdstks = _read(new), _read(old)
-        self.assertEqual(list(mine), list(gdstks))
-        cells = top.cells()
-        united_layers = {*tech.metals, "poly"}
-        for name, cell in mine.items():
-            theirs = gdstks[name]
-
-            def labels(c: gdstk.Cell) -> list[tuple[object, ...]]:
-                return [
-                    (lb.text, tuple(lb.origin), lb.layer, lb.texttype, lb.anchor)
-                    + (_property(lb, names.NET_LABEL_PROPERTY),)
-                    for lb in c.labels
-                ]
-
-            def references(c: gdstk.Cell) -> list[tuple[object, ...]]:
-                return [
-                    (
-                        r.cell.name if isinstance(r.cell, gdstk.Cell) else r.cell,
-                        tuple(r.origin),
-                        r.rotation,
-                        r.x_reflection,
-                    )
-                    + (_property(r, names.INSTANCE_NAME_PROPERTY),)
-                    for r in c.references
-                ]
-
-            self.assertEqual(labels(cell), labels(theirs))
-            self.assertEqual(references(cell), references(theirs))
-            drawn = cells.get(name)
-            if drawn is None or drawn.external is not None:
-                self.assertEqual(
-                    [[tuple(q) for q in p.points] for p in cell.polygons],
-                    [[tuple(q) for q in p.points] for p in theirs.polygons],
-                )
-                continue
-            # What the cell writes, in order: a rectangle of each shape but
-            # the union's, where the union's first shape stood, then each
-            # pin's rectangle.
-            united = {
-                (s.layer, s.net)
-                for s in drawn.shapes
-                if s.relaxed_strip and s.layer in united_layers
-            }
-            # Each entry its GDS layer, its rectangles and whether it is a
-            # union's, of which only the region is held.
-            plan: list[tuple[tuple[int, int], list[Rect], bool]] = []
-            seen: set[tuple[str, str]] = set()
-            for shape in drawn.shapes:
-                key = (shape.layer, shape.net)
-                gds_layer = tech.layer(shape.layer).gds
-                pair = (gds_layer.layer, gds_layer.datatype)
-                if key not in united:
-                    plan.append((pair, [shape.rect], False))
-                elif key not in seen:
-                    seen.add(key)
-                    rects = [s.rect for s in drawn.shapes if (s.layer, s.net) == key]
-                    plan.append((pair, rects, True))
-            for pin in drawn.pins:
-                pin_layer = tech.layer(pin.layer).pin
-                plan.append(((pin_layer.layer, pin_layer.datatype), [pin.rect], False))
-            at = [0, 0]
-            for pair, rects, union in plan:
-                if not union:
-                    # An ordinary shape's or a pin's rectangle: one polygon,
-                    # this rectangle, on this layer.
-                    (r,) = rects
-                    for k, polygons in enumerate((cell.polygons, theirs.polygons)):
-                        self.assertLess(at[k], len(polygons), (name, r))
-                        self.assertEqual(
-                            _box(polygons[at[k]]),
-                            (*pair, r.x0, r.y0, r.x1, r.y1),
-                            f"{name}: an ordinary rectangle",
-                        )
-                        at[k] += 1
-                    continue
-                region = gdstk.boolean(
-                    [gdstk.rectangle((r.x0, r.y0), (r.x1, r.y1)) for r in rects],
-                    [],
-                    "or",
-                )
-                area = sum(p.area() for p in region)
-                for k, polygons in enumerate((cell.polygons, theirs.polygons)):
-                    taken: list[gdstk.Polygon] = []
-                    while sum(p.area() for p in taken) < area - 0.5:
-                        self.assertLess(at[k], len(polygons), (name, rects))
-                        polygon = polygons[at[k]]
-                        self.assertEqual((polygon.layer, polygon.datatype), pair)
-                        taken.append(polygon)
-                        at[k] += 1
-                    self.assertEqual(
-                        gdstk.boolean(taken, region, "xor"), [], (name, rects)
-                    )
-            self.assertEqual(at, [len(cell.polygons), len(theirs.polygons)], name)
-
     def test_the_cells_here(self) -> None:
         sky = Tech(pdk_testing.load("sky130A"))
         gf = Tech(pdk_testing.load("gf180mcuD"))
         top = _top(_child())
         plain = self.ours(top, sky)
         relaxed = RelaxedStripTest.relaxed()
-        united = self.ours(relaxed, gf)
+        strips = self.ours(relaxed, gf)
         if X86:
             self.assertEqual(plain, _gdstk_bytes(top, sky))
-            self.assertNotEqual(united, _gdstk_bytes(relaxed, gf))
-            self.assert_alike(relaxed, gf, united, _gdstk_bytes(relaxed, gf))
+        self.assertEqual(strips, _gdstk_bytes(relaxed, gf))
         self.assert_written()
 
     def test_random_cells(self) -> None:
@@ -1516,7 +1357,7 @@ class GdstkTest(unittest.TestCase):
                     top = _random_cells(random.Random(seed), tech, relaxed=True)
                     written = self.ours(top, tech)
                     if X86:
-                        self.assert_alike(top, tech, written, _gdstk_bytes(top, tech))
+                        self.assertEqual(written, _gdstk_bytes(top, tech))
         self.assert_written()
 
     def test_cells_drawn_elsewhere(self) -> None:
@@ -1767,42 +1608,6 @@ class GdstkTest(unittest.TestCase):
                 self.assert_same_content(written, edited(change))
         self.assert_written()
 
-    def test_a_union_of_many_vertices_is_cut_in_the_file(self) -> None:
-        """A comb's union, of some 400 vertices: one polygon in `library`,
-        as gdstk held it, and pieces of 199 vertices at most in the file, as
-        gdstk cut it, covering what gdstk's covered."""
-        tech = Tech(pdk_testing.load("gf180mcuD"))
-        comb = Cell("comb")
-        comb.add("m1", Rect(0, 0, 20_000, 280), "a")
-        for k in range(100):
-            comb.add(
-                "m1", Rect(200 * k, 280, 200 * k + 100, 1000), "a", relaxed_strip=True
-            )
-        comb.freeze()
-        m1 = tech.layer("m1").gds
-
-        def sizes(library: gdstk.Library) -> list[int]:
-            (cell,) = _cells(library).values()
-            return sorted(
-                p.size
-                for p in cell.polygons
-                if (p.layer, p.datatype) == (m1.layer, m1.datatype)
-            )
-
-        if X86:
-            self.assertEqual(
-                sizes(gds.library(comb, tech)), sizes(_gdstk_library(comb, tech))
-            )
-        (size,) = sizes(gds.library(comb, tech))
-        self.assertGreater(size, 199)
-        data = self.ours(comb, tech)
-        written = _read(data)["comb"].polygons
-        self.assertGreater(len(written), 1)
-        self.assertLessEqual(max(p.size for p in written), 199)
-        if X86:
-            self.assert_alike(comb, tech, data, _gdstk_bytes(comb, tech))
-        self.assert_written()
-
     def test_a_propertys_padding_is_no_part_of_its_value(self) -> None:
         """A property's value padded with two NULs, which gdstk kept as its
         bytes, is its text: it is written without them, and compared so."""
@@ -1846,67 +1651,6 @@ class GdstkTest(unittest.TestCase):
         edge.freeze()
         boxes = {_box(p) for p in _read(self.ours(edge, tech))["edge"].polygons}
         self.assertIn((68, 20, -(2**31), 0, 2**31 - 1, 10), boxes)
-        self.assert_written()
-
-    def test_a_missing_rectangle_under_a_union_is_found(self) -> None:
-        """A rectangle of another net, under a union on its layer: a file
-        without it covers the same region on that layer, and is still
-        found to differ, as each record is held in its order."""
-        tech = Tech(pdk_testing.load("gf180mcuD"))
-
-        def cell(under: bool) -> Cell:
-            drawn = Cell("under")
-            drawn.add("m1", Rect(0, 0, 2000, 2000), "a")
-            drawn.add("m1", Rect(2000, 0, 2100, 2000), "a", relaxed_strip=True)
-            if under:
-                drawn.add("m1", Rect(500, 500, 600, 600), "b")
-            drawn.freeze()
-            return drawn
-
-        under, bare = self.ours(cell(True), tech), self.ours(cell(False), tech)
-        if X86:
-            self.assert_alike(cell(True), tech, under, _gdstk_bytes(cell(True), tech))
-        with self.assertRaises(AssertionError):
-            self.assert_alike(cell(True), tech, under, bare)
-        self.assert_written()
-
-    def test_a_rectangle_split_in_two_is_found(self) -> None:
-        """A file whose one ordinary rectangle is written as two halves
-        that cover it, its every other record as written, is found to
-        differ by that rectangle: each ordinary shape is one polygon, held
-        to its box, where an oracle of regions alone took the halves."""
-        tech = Tech(pdk_testing.load("gf180mcuD"))
-        whole = Cell("split")
-        whole.add("m1", Rect(0, 0, 2000, 2000), "a", relaxed_strip=True)
-        whole.add("m2", Rect(0, 0, 1000, 1000), "b")
-        whole.freeze()
-        written = self.ours(whole, tech)
-        if X86:
-            self.assert_alike(whole, tech, written, _gdstk_bytes(whole, tech))
-        # The same file, but that b's rectangle, its last polygon, is two
-        # halves, written in its place.
-        path = Path(tempfile.mkdtemp()) / "split.gds"
-        path.write_bytes(written)
-        library = gdstk.read_gds(str(path), unit=1e-9)
-        (split,) = library.cells
-        assert isinstance(split, gdstk.Cell)
-        last = split.polygons[-1]
-        self.assertEqual(_box(last)[2:], (0, 0, 1000, 1000))
-        split.remove(last)
-        for x0, x1 in ((0, 500), (500, 1000)):
-            split.add(
-                gdstk.rectangle(
-                    (x0, 0), (x1, 1000), layer=last.layer, datatype=last.datatype
-                )
-            )
-        library.write_gds(str(path), timestamp=gds.TIMESTAMP)
-        halves = path.read_bytes()
-        self.assertEqual(
-            [lb.text for lb in _read(halves)["split"].labels],
-            [lb.text for lb in _read(written)["split"].labels],
-        )
-        with self.assertRaisesRegex(AssertionError, "split: an ordinary rectangle"):
-            self.assert_alike(whole, tech, written, halves)
         self.assert_written()
 
     def test_a_hierarchy_of_any_depth_on_a_small_stack(self) -> None:

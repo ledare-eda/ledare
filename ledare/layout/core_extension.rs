@@ -7870,10 +7870,10 @@ mod _core {
     // gds.py calls with its `Tech`.
 
     /// The cells' `Library`, its bytes, as the GDS file that gds.py writes
-    /// (`cell_gds::write`): `fractured`, whether a relaxed strips' union of
-    /// more than 199 vertices is cut into pieces, and a cell drawn
-    /// elsewhere with a polygon of more refused, as `write`'s file has
-    /// them, or each whole, as `library` gives it. `library` must be
+    /// (`cell_gds::write`): `fractured`, whether a cell drawn elsewhere with
+    /// a polygon of more than 199 vertices is refused, as `write`'s file
+    /// enforces, or accepted whole, as `library` gives it (Ledare's own cells
+    /// write only rectangles). `library` must be
     /// exactly bytes, then `tech` a `Tech`, then `fractured` exactly a
     /// bool, read in that order, any other a TypeError that names its type;
     /// the rules' refusals are the `Tech`'s, gds.py's ValueErrors, and a

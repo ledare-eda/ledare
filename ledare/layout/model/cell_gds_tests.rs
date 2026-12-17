@@ -4,9 +4,9 @@
 //! The file's records and numbers as gdstk wrote them: the units' reals,
 //! the coordinates of Python's micrometres scaled, rounded and held in 32
 //! bits, a cell's elements in gdstk's order, the cells after those that
-//! they place, the unions where their first shapes stood, and the
-//! refusals in gds.py's order. ledare/layout/gds_test.py holds whole files
-//! to the bytes that gdstk writes.
+//! they place, every drawn shape as a rectangle, and the refusals in
+//! gds.py's order. ledare/layout/gds_test.py holds whole files to the bytes
+//! that gdstk writes.
 
 use super::*;
 use cell_rust_proto::ledare::{Geometry, Pin, Placement, Shape};
@@ -273,7 +273,7 @@ fn each_cell_after_those_that_it_places_once() {
 }
 
 #[test]
-fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
+fn a_nets_relaxed_strips_are_written_as_rectangles_in_order() {
     let cell = geometry_cell(
         "relaxed",
         Geometry {
@@ -283,7 +283,6 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
                 shape("m1", rect(280, 0, 310, 2000), "a", true),
                 shape("m1", rect(2000, 0, 2280, 2000), "b", false),
                 shape("m1", rect(-15, 500, 0, 1500), "a", true),
-                // Not a metal's, and on a layer that has no relaxed strip.
                 shape("nwell", rect(0, 0, 5, 5), "a", true),
                 shape("m2", rect(0, 20, 10, 30), "a", false),
             ],
@@ -305,24 +304,10 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
         found,
         [
             (69, 20, rectangle(0, 0, 10, 10)),
-            // a's m1, one polygon from its lowest vertex, the leftmost of
-            // those, counterclockwise, closed.
-            (
-                68,
-                20,
-                vec![
-                    p(0, 0),
-                    p(310, 0),
-                    p(310, 2000),
-                    p(0, 2000),
-                    p(0, 1500),
-                    p(-15, 1500),
-                    p(-15, 500),
-                    p(0, 500),
-                    p(0, 0)
-                ]
-            ),
+            (68, 20, rectangle(0, 0, 280, 2000)),
+            (68, 20, rectangle(280, 0, 310, 2000)),
             (68, 20, rectangle(2000, 0, 2280, 2000)),
+            (68, 20, rectangle(-15, 500, 0, 1500)),
             (64, 20, rectangle(0, 0, 5, 5)),
             (69, 20, rectangle(0, 20, 10, 30)),
         ]
@@ -864,41 +849,6 @@ fn a_coordinate_past_32_bits_is_refused() {
             vec![],
         )],
     ));
-}
-
-#[test]
-fn a_union_of_more_than_199_vertices_is_cut() {
-    // A comb of 60 teeth on a spine, of relaxed strips: 242 vertices.
-    let mut shapes = vec![shape("m1", rect(0, 0, 12_000, 280), "a", false)];
-    shapes.extend((0..60).map(|k| shape("m1", rect(200 * k, 280, 200 * k + 100, 1000), "a", true)));
-    let comb = || {
-        library(
-            "comb",
-            vec![geometry_cell(
-                "comb",
-                Geometry {
-                    shapes: shapes.clone(),
-                    ..Default::default()
-                },
-            )],
-        )
-    };
-    let sizes = |most: usize| -> Vec<usize> {
-        let bytes = write(&comb(), &Pdk, most).expect("written");
-        let file = gds::read(&bytes).expect("a GDS");
-        file.structures[0]
-            .elements
-            .iter()
-            .filter_map(|e| match &e.kind {
-                // Its points, the first not repeated.
-                ElementKind::Boundary(b) => Some(b.points.len() - 1),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(sizes(0), [242]);
-    let cut = sizes(199);
-    assert!(cut.len() > 1 && cut.iter().all(|&n| n <= 199), "{cut:?}");
 }
 
 #[test]

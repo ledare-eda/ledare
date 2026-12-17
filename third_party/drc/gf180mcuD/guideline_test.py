@@ -559,6 +559,33 @@ class GuidelineTest(unittest.TestCase):
                 )
             )
             self.assert_finding(notch, name, False)
+            # Same-polygon notch drawn as abutting rectangles merges into one
+            # body and stays excluded rather than reading as two parallel lines.
+            rect_notch = gdstk.Cell("rect_notch")
+            f.box(rect_notch, layer, (0, 0, 2 * width + gap, 0.5))
+            f.box(rect_notch, layer, (0, 0.5, width, 2.5))
+            f.box(rect_notch, layer, (width + gap, 0.5, 2 * width + gap, 2.5))
+            self.assert_finding(rect_notch, name, False)
+            # Lines widened by abutting or overlapping strips merge before width
+            # and outside-clearance checks.
+            for overlap in (0.0, 0.005):
+                widened = gdstk.Cell("widened_strips")
+                f.box(widened, layer, (0, 0, width, 2))
+                f.box(widened, layer, (-0.005, 0, overlap, 2))
+                f.box(widened, layer, (width + gap, 0, 2 * width + gap, 2))
+                f.box(
+                    widened,
+                    layer,
+                    (2 * width + gap - overlap, 0, 2 * width + gap + 0.005, 2),
+                )
+                self.assert_finding(widened, name, False)
+            # One widened line (with an abutting outside strip) beside one
+            # minimum-width line still reports when both outsides have room.
+            one_widened = gdstk.Cell("one_widened_strip")
+            f.box(one_widened, layer, (0, 0, width, 2))
+            f.box(one_widened, layer, (-0.005, 0, 0, 2))
+            f.box(one_widened, layer, (width + gap, 0, 2 * width + gap, 2))
+            self.assert_finding(one_widened, name, True)
 
 
 if __name__ == "__main__":

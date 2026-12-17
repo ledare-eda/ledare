@@ -21,13 +21,12 @@ their instance's name as property `names.INSTANCE_NAME_PROPERTY`, which
 Magic reads as the instance's name.
 
 The file is written in Rust, by the crate `cell_gds`, of the cells'
-`Library` message, through ledare.layout._core, as gdstk wrote it, but the
-union of a net's shapes on a layer where G13 added a relaxed strip, which
-the crate `outlines` makes, a polygon of each region, in a form of its own
-(proposals/done/layout_in_rust.md). The cells drawn elsewhere are read from their
-GDS by the crate `gds` and written as gdstk held them, their content
-gdstk's but not their bytes (decisions/layout_library.md, "Cells drawn
-elsewhere are read and written on gds/, ...").
+`Library` message, through ledare.layout._core, as gdstk wrote it, with every
+drawn shape written as a rectangle (proposals/done/layout_in_rust.md). The
+cells drawn elsewhere are read from their GDS by the crate `gds` and written
+as gdstk held them, their content gdstk's but not their bytes
+(decisions/layout_library.md, "Cells drawn elsewhere are read and written on
+gds/, ...").
 """
 
 from __future__ import annotations
@@ -55,19 +54,18 @@ TIMESTAMP = datetime.datetime(2000, 1, 1)
 
 
 def _gds(cells: cell_pb2.Library, tech: Tech, cut: bool) -> bytes:
-    """The file of `cells`, its polygons of more vertices than the crate
-    `cell_gds`'s limit (`FRACTURED`, gdstk's 199) cut into pieces where
-    `cut`, and a cell drawn elsewhere with one refused; else every polygon
-    whole."""
+    """The file of `cells`: a cell drawn elsewhere with a polygon of more
+    vertices than the crate `cell_gds`'s limit (`FRACTURED`, gdstk's 199) is
+    refused where `cut`, and accepted whole otherwise; Ledare's own cells
+    write only rectangles."""
     return _core.gds_file(cells.SerializeToString(deterministic=True), tech._core, cut)
 
 
 def library(top: Cell, tech: Tech) -> gdstk.Library:
     """`top` and the cells it places, as a gdstk library: a ValueError where
     one is a subcell's (`Cell.subcell`), or where a net without metal has no
-    place for its label on its diffusion. Its polygons are whole: the unions
-    of relaxed strips, which `write` cuts into pieces at `cell_gds`'s limit,
-    and the cells drawn elsewhere's, which `write` refuses past it."""
+    place for its label on its diffusion. Its external cells' polygons are
+    whole, where `write` refuses polygons past `cell_gds`'s limit."""
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "library.gds"
         path.write_bytes(_gds(top.library(tech.name), tech, cut=False))
@@ -81,8 +79,7 @@ def write(top: Cell, tech: Tech, path: Path | str) -> None:
 
 def write_library(cells: cell_pb2.Library, tech: Tech, path: Path | str) -> None:
     """Writes the cells of `cells`, a cell's `library`, to a GDS file, as
-    `write` writes the cell, its unions cut at `cell_gds`'s limit: a
-    ValueError where one is a subcell's, a cell drawn elsewhere with a
-    polygon of more vertices than the limit, or a net without metal has no
-    place for its label on its diffusion."""
+    `write` writes the cell: a ValueError where one is a subcell's, a cell
+    drawn elsewhere with a polygon of more vertices than `cell_gds`'s limit,
+    or a net without metal has no place for its label on its diffusion."""
     Path(path).write_bytes(_gds(cells, tech, cut=True))

@@ -29,7 +29,7 @@ end
  ["Metal3", metal3, 280, 280], ["Metal4", metal4, 280, 280],
  ["Metal5", metal5, 440, 460]].each do |name, metal, min_width, min_gap|
   minimum_metal_pairs = polygon_layer
-  all_bodies = metal.data.each.to_a
+  all_bodies = metal.merged.data.each.to_a
   bodies = all_bodies.select { |body| body.area == body.bbox.area }
   [true, false].each do |vertical|
     lines = bodies.select do |body|
