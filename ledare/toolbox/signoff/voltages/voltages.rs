@@ -67,7 +67,7 @@ pub const PASSIVE: [(&str, &str); 1] = [("V_AB", "across")];
 pub const DIODE: [(&str, &str); 1] = [("V_AC", "across")];
 
 /// A class's item of part 1: its figures against the use's highest supply.
-pub const SUPPLY: &str = "supply";
+pub const SUPPLY: &str = signoff_checks::item_keys::VOLTAGE_SUPPLY;
 
 /// The field of a MOSFET's figures that holds a body junction's forward
 /// bias.
@@ -140,7 +140,7 @@ fn no_pdk_device(name: &str) -> Fault {
 /// How `known_violations` names a quantity of a device or of a class: "M3:
 /// V_GS", "core: supply".
 pub fn item(name: &str, quantity: &str) -> String {
-    format!("{name}: {quantity}")
+    signoff_checks::item_keys::format_voltage_item(name, quantity)
 }
 
 /// "nmos", "pmos", "resistor", "capacitor" or "diode".

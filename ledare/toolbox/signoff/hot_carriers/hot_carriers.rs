@@ -50,9 +50,9 @@ pub use channels::{Channels, Values};
 pub const HAZARD: &str = "hot_carriers";
 
 /// The findings, as an item names each after its device, "M3: V_DS".
-pub const DRAIN: &str = "V_DS";
-pub const BIDIRECTIONAL: &str = "bidirectional";
-pub const AGING_CRITICAL: &str = "aging-critical";
+pub const DRAIN: &str = signoff_checks::item_keys::HOT_CARRIER_DRAIN;
+pub const BIDIRECTIONAL: &str = signoff_checks::item_keys::HOT_CARRIER_BIDIRECTIONAL;
+pub const AGING_CRITICAL: &str = signoff_checks::item_keys::HOT_CARRIER_AGING_CRITICAL;
 
 /// The figures, by their fields of `HotCarrierFigures`, as an estimate's
 /// fill names them.
@@ -1245,7 +1245,7 @@ fn populate_findings<E>(
         named.push(AGING_CRITICAL);
     }
     for name in named {
-        let words = format!("{item}: {name}");
+        let words = signoff_checks::item_keys::format_hot_carrier_item(&item, name);
         let finding = if !reasons.is_empty() {
             HotCarrierFinding {
                 item: words,

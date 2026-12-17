@@ -90,6 +90,7 @@ rust_library(
         "//ledare/signoff:passive_units_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/butted_taps:butted_taps_rust",
+        "//ledare/signoff/checks:checks_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",

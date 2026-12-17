@@ -54,8 +54,8 @@ use signoff_rust_proto::ledare::TapContacts;
 pub const HAZARD: &str = "tap_contacts";
 
 /// How the item of the substrate reads, and how an n-well's begins.
-pub const SUBSTRATE: &str = "substrate";
-pub const N_WELL: &str = "n-well of ";
+pub const SUBSTRATE: &str = signoff_checks::item_keys::TAP_SUBSTRATE;
+pub const N_WELL: &str = signoff_checks::item_keys::TAP_N_WELL_PREFIX;
 
 /// A finger as the check reads it: the path of the instances that place
 /// its cell, as `Cell.flat` joins them, its device, its channel, and the
@@ -531,12 +531,11 @@ fn names_of(
         });
         let count = keys.len();
         for (k, (key, _)) in keys.into_iter().enumerate() {
-            let suffix = if count > 1 {
-                format!(" ({} of {count})", k + 1)
-            } else {
-                String::new()
-            };
-            names.insert(key, format!("{N_WELL}{first}{suffix}"));
+            let ordinal = (count > 1).then_some((k + 1, count));
+            names.insert(
+                key,
+                signoff_checks::item_keys::format_tap_n_well(first, ordinal),
+            );
         }
     }
     names

@@ -33,6 +33,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/checks:checks_rust",
         "//third_party/cpython:math",
         "@crates//:num-bigint",
     ],

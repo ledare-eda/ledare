@@ -271,7 +271,10 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
 /// rule.
 pub(crate) fn normal_item(item: &str) -> Option<String> {
     let (group, rule) = item.rsplit_once(": ")?;
-    Some(format!("{}: {rule}", normal_name(group)))
+    Some(signoff_checks::item_keys::format_group_rule(
+        &normal_name(group),
+        rule,
+    ))
 }
 
 /// A rule's ratio to its figure, as signoff_table.proto's `Item.ratio`

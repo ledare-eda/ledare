@@ -45,9 +45,9 @@ pub const SUBJECT: &str = "MOSFET";
 pub const CURRENT_FIELD: &str = "current";
 
 /// The findings, as an item names each after its device.
-pub const DRAIN: &str = "V_DS";
-pub const BIDIRECTIONAL: &str = "bidirectional";
-pub const AGING_CRITICAL: &str = "aging-critical";
+pub const DRAIN: &str = signoff_checks::item_keys::HOT_CARRIER_DRAIN;
+pub const BIDIRECTIONAL: &str = signoff_checks::item_keys::HOT_CARRIER_BIDIRECTIONAL;
+pub const AGING_CRITICAL: &str = signoff_checks::item_keys::HOT_CARRIER_AGING_CRITICAL;
 
 /// What Python's float division by zero raises, a ZeroDivisionError's
 /// words.

@@ -1349,7 +1349,9 @@ pub fn voltages_lines_with_inheritance(
                     Some(parts) if !parts.is_empty() => parts.clone(),
                     _ => {
                         let node = node_entry(name);
-                        let part = if node.is_some_and(|(_, what)| what != "overshoot") {
+                        let part = if node.is_some_and(|(_, what)| {
+                            what != signoff_checks::item_keys::VOLTAGE_CAUSE_OVERSHOOT
+                        }) {
                             "junctions"
                         } else {
                             voltage_part(name.rsplit_once(": ").map_or(name.as_str(), |(_, q)| q))

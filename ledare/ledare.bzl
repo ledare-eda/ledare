@@ -6031,7 +6031,7 @@ which every target has, of no file where it names none. See each PDK's
 `ledare/exceptions/`.
 
 An `estimate_decline` names one of Ledare's estimates of what a PDK
-doesn't publish (`ESTIMATES`, as "estimated_resistor_mismatch") that
+doesn't publish (in the PDK's compiled `PdkList`, as "estimated_resistor_mismatch") that
 the target declines, with why, on the processes that it names, or
 on each that has it: its checks hold it to none of the estimate, as
 its spec checks' Monte Carlo samples leave a mismatch's units at
@@ -8937,7 +8937,7 @@ _symmetry_report = rule(
     },
 )
 
-# The checks that the symmetry test reads (`CHECKS` in ledare/listing.bzl):
+# The checks that the symmetry test reads (in `INVARIANT_CHECKS`):
 # the parasitics and the groups' parasitic rules but the drops, and the drops.
 _SYMMETRY_CHECKS = ["symmetry", "drops"]
 

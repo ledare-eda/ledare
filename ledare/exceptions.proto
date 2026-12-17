@@ -44,7 +44,7 @@ message Exceptions {
 // One reason and the items (or deck guideline outputs) that it covers.
 message ExceptionEntry {
   oneof subject {
-    // Check key from CHECKS in ledare/listing.bzl.
+    // Check key from `ledare.PdkList` or `signoff_checks::INVARIANT_CHECKS`.
     string check = 1;
     // Package deck's guideline ID (only in `guideline_decline`, mutually
     // exclusive with `check`).

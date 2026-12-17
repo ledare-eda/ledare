@@ -64,7 +64,7 @@ use signoff_rust_proto::ledare::MosCapacitorArea;
 pub const HAZARD: &str = "mos_capacitor_area";
 
 /// The one item, as a block lists it.
-pub const ITEM: &str = "MOS capacitors";
+pub const ITEM: &str = signoff_checks::item_keys::MOS_CAPACITORS_ITEM;
 
 /// The dummies that each module's cell draws, by the module's name
 /// (`Geometry.dummies`).

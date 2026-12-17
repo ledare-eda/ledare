@@ -2372,3 +2372,21 @@ fn shorted_child_ports_preserve_both_local_causes_on_shared_parent_net() {
         assert!((lc.beyond_v - 0.9).abs() < 1e-12);
     }
 }
+
+/// Every voltage quantity emitted by this producer matches the shared
+/// vocabulary in `signoff_checks::item_keys::VOLTAGE_QUANTITIES` so exceptions
+/// validation cannot drift behind newly added device quantities (like `V_AC`).
+#[test]
+fn emitted_quantities_match_shared_vocabulary() {
+    let produced: Vec<&str> = MOSFET
+        .iter()
+        .chain(PASSIVE.iter())
+        .chain(DIODE.iter())
+        .map(|&(quantity, _)| quantity)
+        .chain(std::iter::once(SUPPLY))
+        .collect();
+    assert_eq!(
+        produced.as_slice(),
+        signoff_checks::item_keys::VOLTAGE_QUANTITIES
+    );
+}

@@ -7,10 +7,12 @@
 //! `opt_out_follows`, `basis`, `purposes`, `reads_layout`, `reads_spec`, etc.)
 //! lives in each PDK's compiled `ledare.PdkList`. This crate holds only the
 //! intrinsic traits of Ledare's own invariants and built-in checks (counted
-//! bound nouns, fill sensitivity for inheritance) so `ledare/exceptions`,
+//! bound nouns, fill sensitivity for inheritance) and shared item-string
+//! codecs (`item_keys`, `symmetry_items`) so producers, `ledare/exceptions`,
 //! check judges, and `ledare/signoff/table` share one source of truth without
 //! pulling in measuring code, judging code, or PDK data.
 
+pub mod item_keys;
 pub mod registry;
 pub mod symmetry_items;
 
