@@ -14,10 +14,10 @@ questions. Implementation is pending.
 
 You still declare matching on the schematic and place a child's declared target.
 No new annotation is required. Today the parent measures every rule again on the
-assembled layout. Under this proposal **the child's matching report establishes
-what holds in isolation. Each parent checks what its assembly can change.** A
-tested child is one whose own test covers the exact cell placed. It can have
-shortfalls.
+assembled layout. Under this proposal **the child's matching measurement
+establishes what holds in isolation. Each parent checks what its assembly can
+change.** A tested child is one whose own test covers the exact cell placed. It
+can have shortfalls.
 
 Suppose you place the same amplifier twice, turn one copy a quarter turn and
 route a clock across just that copy's input pair.
@@ -93,17 +93,12 @@ independently shippable steps:
    iteration/deduplication semantics for bit-exact outputs), and pass
    `matching_cell`'s already-recognized fingers into
    `inlets_holding_with_modules` instead of running `tree_fingers` twice.
-2. **Carry child matching baselines on `LedareChildBaselinesInfo` and record
-   multi-component `parts` and `cell_fingerprint` on `MatchingReport` (baseline
-   transport with differential parity).** Store each rule's multi-component
-   comparison values (`MatchingRule.parts`, covering the multi-part geometric
-   rules and closing `same_contact_positions`'s contact-count blind spot) and
-   top-cell fingerprint (`MatchingReport.cell_fingerprint`) in the report. Pass
-   laid-out direct children's `matching_report.binpb` files to the parent's
-   `_matching_report` action via `--child-report=<path>` (through same-package
-   `LedareChildBaselinesInfo`), eliminating eager `subtree()` re-reads while
-   keeping `--tested`-only direct callers semantically identical via a lazy
-   standalone fallback.
+
+2. **Build a physical interface, then produce matching evidence alongside the
+   report.** Parents consume the child interface and matching evidence. Retain
+   the existing report for inspection and judgment. Keep the `--tested` fallback
+   for callers without generated artifacts.
+
 3. **Scope `equal_wiring` to own and untested/parent-owned groups, and fix the
    pinless-port `others` bug.** Verified tested direct children inherit
    `equal_wiring` from their own baseline—matching
@@ -115,15 +110,17 @@ independently shippable steps:
    (matched by `cell_tree::flat_name(path, "")`) from `others` (ground) while
    keeping them in `entering` so contact-sharing and region contraction remain
    intact.
+
 4. **Inherit intrinsic rules and run interference-scoped local-frame checks on
    verified tested direct children.** Compute bottom-up per-cell and per-layer
    bounding boxes over `Tree` without flattening, and index level-1 placement
    boxes in a 2D `StaticBvh`. For each verified tested direct child placement
    `H`:
+
    - Inherit all 8 intrinsic rules (`unit_devices`, `gate_direction`,
      `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`,
      `common_centroid`, `equal_second_moments`) and `equal_wiring` directly from
-     `H`'s baseline report.
+     `H`'s baseline evidence.
    - For the 9 surroundings-sensitive geometric rules, test exact non-`H`
      geometric interference (parent shapes, sibling placements overlapping `H`'s
      trigger box or +20 µm n-well halo, and port aliasing). Inherit untouched
@@ -280,14 +277,13 @@ exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
 
 ### In scope
 
-- `ledare/signoff/matching/matching_report.proto` (add `MatchingPart`,
-  `MatchingRule.parts`, and `MatchingReport.cell_fingerprint`).
-- `ledare/signoff/matching/matching_report.rs` (add `--child-report=<path>`
-  option, validate and index child report baselines).
+- A layout-owned `physical_interface.proto`, generator and query library.
+- A matching-owned `matching_evidence.proto` and an additional output of
+  `matching_report.rs`. Keep the report schema and its existing consumers.
 - `ledare/signoff/matching/report.rs` (hierarchical inheritance, bottom-up
   `Tree` bbox/layer summary with `StaticBvh` over level-1 placements, exact
   non-`H` interference detection, canonical-frame local evaluation with safe
-  flat fallbacks, `--child-report` baseline reuse with semantically identical
+  flat fallbacks, `--child-evidence` baseline reuse with semantically identical
   `--tested` lazy fallback).
 - `ledare/signoff/matching/cell.rs` (single-pass `tree_fingers` sharing with
   `inlets_holding`, scoped local-frame reading of an interfered child + non-`H`
@@ -305,8 +301,8 @@ exercise (that test builds a single flat cell with only `UNIT_DEVICES`,
   `ledare/signoff/electromigration/mesh/strip_bvh.rs` for reuse by
   `matching_measures` and `matching_check`.
 - `ledare/block_info.bzl`, `ledare/block_info_test.bzl`, and `ledare/ledare.bzl`
-  (add `matching_report` to `LedareChildBaselinesInfo`, wire `base_baselines` /
-  `child_baselines` into `_matching_check` -> `_matching_report` without
+  (add `matching_evidence` to `LedareChildBaselinesInfo`, wire `base_baselines`
+  / `child_baselines` into `_matching_check` -> `_matching_report` without
   widening `_matching_report`'s own visibility).
 - `ledare/signoff/matching/matching_program.py`,
   `ledare/signoff/matching/testdata/*.txtpb`, `ledare/signoff/matching/*tests*`,
@@ -434,22 +430,21 @@ index `at` is a **verified tested direct child** if and only if:
 1. `H`'s cell fingerprint `prints[at]` is in `given.tested` (a child placed
    inside a parent-owned subcell such as `UNIT/X1` is not level-1 and stays
    parent-owned as today).
-2. When `--child-report` baselines are supplied:
-   - **Pre-indexing checks (on every passed `--child-report`):**
-     1. Reject judged reports (`!baseline.unknown.is_empty()` or any rule with
-        `!rule.known.is_empty()`), empty `baseline.cell_fingerprint`, or wrong
-        PDK (`baseline.pdk != given.pdk.name`) with `ValueError`—
-        `--child-report` must be an unjudged action output for the same PDK.
+2. When `--child-evidence` baselines are supplied:
+   - **Pre-indexing checks (on every passed `--child-evidence`):**
+     1. Reject an unknown evidence format, missing cell identity, empty
+        fingerprint or wrong PDK. Require an explicit success or error outcome.
+        A report is never a valid evidence input.
      2. Deduplicate by `(baseline.cell, baseline.cell_fingerprint)`; if two
-        supplied reports share the same key and disagree, refuse with
+        supplied evidence files share the same key and disagree, refuse with
         `ValueError`.
-     3. Distinguish unused declared children from stale reports for placed
-        cells: a `--child-report` whose `baseline.cell` is not placed as a
+     3. Distinguish unused declared children from stale evidence for placed
+        cells: a `--child-evidence` whose `baseline.cell` is not placed as a
         level-1 verified tested instance in `tree` (for example, an unused
         declared child or a child instantiated only inside an untested helper)
-        is ignored. Conversely, if a `--child-report`'s `baseline.cell` matches
-        a level-1 verified tested instance `at` in `tree` with a different
-        `cell_fingerprint` and no other `--child-report` matches
+        is ignored. Conversely, if a `--child-evidence`'s `baseline.cell`
+        matches a level-1 verified tested instance `at` in `tree` with a
+        different `cell_fingerprint` and no other `--child-evidence` matches
         `(tree.name(at), prints[at])`, refuse it with `ValueError` as a stale
         baseline rather than silently falling back.
    - **Per-child validation order (error before schema) for a matched
@@ -477,11 +472,11 @@ index `at` is a **verified tested direct child** if and only if:
      resistance configuration and tested descendants. For each, identify the
      action input or validation that selects a fresh baseline or rejects the
      mismatch. If neither owns a dependency, bind it explicitly before reuse.
-     Direct CLI callers must supply reports from the same circuit and
+     Direct CLI callers must supply evidence from the same circuit and
      configuration, including descendant coverage. Document this precondition in
-     the CLI help. For these callers, `--child-report` vs. `--tested` parity is
-     defined for equivalent `(pdk, descriptor, config, tested)` inputs.
-3. If `prints[at]` is in `given.tested` but no `--child-report` was provided
+     the CLI help. For these callers, `--child-evidence` vs. `--tested` parity
+     is defined for equivalent `(pdk, descriptor, config, tested)` inputs.
+3. If `prints[at]` is in `given.tested` but no `--child-evidence` was provided
    (direct API callers such as `matching_program.report(..., tested=[...])` or
    Rust unit tests), `report` computes `H`'s standalone baseline lazily once per
    unique cell index `at` by running `measured` on `subtree(tree, at)` with the
@@ -491,7 +486,7 @@ index `at` is a **verified tested direct child** if and only if:
    shortfall or `inner` from a grandchild) is a failing baseline for the parent
    (`inner = true` unless the parent worsens it, matching
    `test_one_level_down`). This guarantees identical semantics whether a caller
-   supplies `--child-report` or only `--tested` under equivalent inputs.
+   supplies `--child-evidence` or only `--tested` under equivalent inputs.
 
 #### Canonical evaluation frame across nested rotated hierarchies
 
@@ -598,8 +593,8 @@ bboxes):
   Aliasing two ports of `H` to the same parent net can only grow `own` (possibly
   turning a child shortfall into a pass); checking port aliasing in
   `O(|ports(H)|)` when `H`'s baseline has non-zero unrelated coverage keeps
-  verdicts exact. When inherited untouched, `detail` keeps the child baseline's
-  text (consistent with canonical-frame inherited wording), each
+  verdicts exact. When inherited untouched, render `detail` from the baseline's
+  structured facts (consistent with canonical-frame inherited wording), each
   `MatchingCrossing.drawing` in `H`'s baseline is prefixed with `H` via
   `matching_cell::drawing(H, &crossing.drawing)` (`""` -> `"H"`, `"sub"` ->
   `"H/sub"`), and `MatchingGroup.waivers` is still gathered from all enclosing
@@ -729,41 +724,80 @@ For untested/parent-owned subcells (and direct `--tested`-free callers) where
   before rule measurement, matching `report.rs`'s deterministic child error
   precedence.
 
-### 2. Proto and CLI contract
+### 2. Artifacts and CLI contract
 
-#### `ledare/signoff/matching/matching_report.proto`
+Each drawn target on a PDK has three distinct products. No author maintains a
+second copy of a schematic intent or writes a new kind of source file.
 
-Add two backwards-compatible proto3 fields and one helper message:
+| Product | Producer | Consumers |
+| -- | -- | -- |
+| `physical_interface.binpb` | Physical interface generation from the drawn block | Parent assembly queries and matching, with layout and inspection as future consumers |
+| `matching_evidence.binpb` | Matching measurement | Matching measurement one level up |
+| `matching_report.binpb` | The same matching measurement | Existing judgment, tests, tables and viewers |
 
-```protobuf
-message MatchingReport {
-  // ... existing fields 1..7 ...
-  // Fingerprint of the report's top cell (`cell_fingerprint::fingerprints`),
-  // binding this report to the exact drawn cell bytes when reused as a direct
-  // child baseline (`--child-report`). Empty in synthetic reports that carry no
-  // cell tree.
-  string cell_fingerprint = 8;
-}
+#### Physical interface
 
-// One named comparison component that `adds` checks when attributing a failing
-// rule on a placed child (`equal_metal_coverage` per layer, `no_mim_above` and
-// `no_unrelated_conductors` per member, `compact_placement` gap and count,
-// `same_contact_positions` distance and contact-count spread).
-message MatchingPart {
-  string name = 1;
-  oneof amount {
-    double float_value = 2;
-    int64 int_value = 3;
-  }
-}
+Build the interface from the block's schematic, drawn cell library, PDK and
+child interfaces. It must build even if no verification has run or matching
+fails. It describes **what is there and what the design requires**. It makes no
+assertion that the requirements hold.
 
-message MatchingRule {
-  // ... existing fields 1..11 ...
-  // Component quantities for multi-part rules (`adds`); empty for single-scalar
-  // rules whose `adds` compares `value`.
-  repeated MatchingPart parts = 12;
-}
-```
+Start with these fields in a layout-owned `PhysicalInterface` protobuf.
+
+- Identity and format version, PDK, cell name and drawing fingerprint.
+- Per locally owned cell, the extent, occupied layer bounds and device bounds
+  described by [the summary below](#bottom-up-tree-summary-no-flattening).
+  Include these even for cells with no matching intent. A digital sibling's well
+  can affect an amplifier.
+- Local group and member identities, references to the affected devices and
+  nets, and the declared requirements on surroundings resolved from schematic
+  intent. Reference exact geometry in the cell library. Preserve enough identity
+  to resolve related nets after port aliasing.
+- Direct placements, their transforms and port bindings, referencing child
+  interfaces by identity. Include local helper cells even without a child
+  target. Store each definition once. Keep requirements in the declaring frame
+  and expose descendants through placement paths.
+
+A shared query library resolves paths, geometry references, transforms and net
+mappings. For example, an ADC route can cross a preamp's protected gates through
+a comparator. A caller can ask which gates and nets a restriction concerns
+without reading matching results. Summaries accelerate those queries. Use the
+drawn geometry when bounds alone cannot answer them. Do not copy all descendant
+polygons or requirements into every ancestor.
+
+A well within 20 µm can prompt a matching measurement. That search distance does
+not impose a keep-out on a parent router. Matching owns its dependency tests,
+search radii, indices and fallback strategy. Keep those, measured values and
+exception judgments out of the interface. Defer new pin access, routing and
+supply constraints until a consumer needs them.
+
+#### Matching evidence and report
+
+Compute each measurement once. Serialize two projections of the same result.
+Keep `matching_report.proto` for the report. Define a separate matching-owned
+`MatchingEvidence` with a versioned identity, the cell fingerprint, PDK and an
+explicit outcome. On measurement error carry the failure even if the group list
+is incomplete. A failed rule with a measurement is a successful measurement,
+available for comparison.
+
+For each group record its relative path, module, level, ordered members,
+unchecked status and canonical frame. For each rule record its identity,
+applicability, value, unit, limit, estimate, raw pass flag, named comparison
+parts, relative crossings and the structured facts needed to render details
+(such as gate axis). Keep human-readable formatting, waivers, exceptions and
+table ratings in the reporting path. Use the same renderer for local and
+inherited measurements. Reconstruct the assembled report with placement paths,
+current waivers and freshly attributed shortfalls. Never parse child prose.
+
+Publish the resulting measurements of the **whole subtree in this assembly** as
+the next baseline, including unchanged groups. If the comparator changes the
+preamp's coverage, the ADC compares against the comparator's measurement. The
+ADC need not read the preamp's evidence directly. This initial design accepts
+one record per reported group per ancestor. Track serialized size separately
+from geometric work.
+
+`MatchingRuleEvidence.parts` is a repeated `MatchingPart` with a unique name and
+a typed amount (double or int64). A scalar rule uses its value.
 
 - `parts` is populated for the five multi-part geometric rules:
   - `equal_metal_coverage`: one `float_value` per measured metal layer (≤ 7).
@@ -779,90 +813,58 @@ message MatchingRule {
     achieves bit-exact differential parity with `--tested`-only `alone` reads;
     Step 3 can either keep recording them (1–3 floats per group, harmless) or
     omit them once `equal_wiring` is no longer compared across tested children.
-- `parts` adds a few dozen bytes per group to `matching_report.binpb` and is
-  ignored by `matching_reading.rs`, `table/matching.rs`, and `view/signoff/`.
-- `cell_fingerprint` is populated unconditionally by `matching_check::report`
-  from `fingerprints(tree)?[0]`.
 
-#### `ledare/signoff/matching/matching_report.rs` CLI
+#### CLI and compatibility
 
-Add one repeatable path option:
+The layout tool writes an interface for its own cell library using the
+transitive set of child interface files. The matching invocation becomes
 
 ```text
 matching_report report --pdk=<pdk> --descriptor=<path>
     --cells=<path> --circuit=<path> [--tested=<path> ...]
-    [--child-report=<path> ...] [--origins=<path>] [--config=<path>]
-    --report=<path>
+    [--interface=<path> ...] [--child-evidence=<path> ...]
+    [--origins=<path>] [--config=<path>] [--evidence=<path>] --report=<path>
 ```
 
-- Each `--child-report=<path>` is a plain OS path
-  (`Option_::appended("--child-report").path()`), preserving arbitrary non-UTF-8
-  path bytes with no delimiter ambiguity.
-- `matching_report.rs` decodes each `--child-report` via `build_decode::decode`,
-  validates `report.pdk == given.pdk`, non-empty `report.cell_fingerprint`, and
-  unjudged status (`unknown` and `known` empty), and checks that duplicate
-  `(report.cell, report.cell_fingerprint)` inputs agree (otherwise
-  `ValueError`). Reports whose `report.cell` is not placed as a level-1 verified
-  tested instance in `tree` (such as an unused declared child) are ignored; a
-  report whose `report.cell` matches a level-1 verified tested instance `at`
-  with a mismatched `cell_fingerprint` (and no matching report for
-  `(tree.name(at), prints[at])`) is refused with `ValueError` as stale.
-- `matching_check::Given` gains
-  `pub child_reports: HashMap<(String, String), MatchingReport>` (keyed by
-  `(cell_name, cell_fingerprint)`).
+Use repeatable plain paths and the build decoder. Index interfaces and evidence
+separately. Validate the root and every referenced interface against the
+corresponding cell, PDK and source obligations. Reject missing, conflicting or
+stale records in a supplied interface graph. A drawing fingerprint alone cannot
+establish circuit identity. Bind references to the relevant schematic and PDK
+inputs as well. If no interfaces are supplied, construct the same model in
+memory. Apply the baseline validation above to evidence. Preserve report-only
+CLI calls and lazy standalone measurements.
 
 ### 3. Bazel build graph wiring
 
-Reuse the existing `LedareChildBaselinesInfo` plumbing from
-[inherited_shortfalls.md](done/inherited_shortfalls.md) with no new user-facing
-target names and no visibility widening of `_matching_report`:
-
-1. **`ledare/block_info.bzl`:** Add field `matching_report` to
-   `LedareChildBaselinesInfo`: the `File` of `<name>_<pdk>_matching_report` when
-   `has_layout` is `True`, or `None` when `has_layout` is `False`. Preserve
-   `DefaultInfo` on `_child_baselines`, and update `ledare/block_info_test.bzl`
-   (`child_baselines_test`, `fake_child_baselines`) accordingly.
-2. **`ledare/ledare.bzl`:**
-   - Keep `_matching_report` at `visibility = private`: only the same-package
-     `<name>_<pdk>_child_baselines` target (which already carries
-     `visibility = cells_visibility` and `<name>_library_<pdk>_child_baselines`
-     aliases for unfinished blocks) references `:<name>_<pdk>_matching_report`
-     and exposes its `File` via `LedareChildBaselinesInfo.matching_report`.
-   - In `_signoff_baselines_and_tree` (`ledare/ledare.bzl:10164`), pass
-     `matching_report = ":%s_matching_report" % prefix if draws else None` to
-     `_child_baselines`.
-   - In `_layout_checks` (`ledare/ledare.bzl:9746`), pass `base_baselines` and
-     `child_baselines` into `_matching_check` -> `_matching_report`.
-   - In `_matching_report_impl` (`ledare/ledare.bzl:9034`), resolve effective
-     direct children via
-     `effective_child_baselines(ctx.label, info, ctx.attr.base_baselines, ctx.attr.child_baselines, pdk)`.
-     For each direct child with `has_layout` (`matching_report != None`), add
-     its `matching_report` `File` to `inputs` and `--child-report=<path>` to
-     `args` (deduplicated in deterministic order).
-   - Keep `--tested=<path>` from `_tested_cells(info.children, pdk)` so
-     `untested` verification still accepts tested cells at any depth inside
-     parent-owned subcells.
-3. **Acyclicity and build-graph cost:**
-   - Dependencies strictly follow the block DAG: `parent_matching_report` ->
-     `child_child_baselines` -> `child_matching_report`.
-     `parent_child_baselines` depends on `parent_matching_report`, never the
-     reverse.
-   - `_matching_report_impl` adds *only* `child_baseline.matching_report` to its
-     action `inputs`—never `child_baseline.reports` or
-     `child_baseline.arguments`—so building `<parent>_<pdk>_matching_report`
-     triggers **zero** child simulations, extractions, DRC, LVS, or
-     electromigration actions.
-   - Editing a child's exceptions file (`why` or `known_violations`) never
-     reruns `<child>_<pdk>_matching_report`, hence never reruns
-     `<parent>_<pdk>_matching_report`.
-   - Editing only a parent's layout (`sar_adc.stk.star`) reuses every child's
-     cached `matching_report.binpb` from Bazel's cache.
+- Give each drawn variant a physical interface target depending on the drawn
+  cells, circuit, PDK and effective children's physical interface targets. Carry
+  its file and a deduplicated transitive depset of interface files in a
+  dedicated provider. Keep this path independent of `_child_baselines`, matching
+  and all sign-off actions. Layoutless targets have no interface.
+- Keep `_matching_report` private and its report as the existing default output.
+  Declare the evidence file in the same action and expose it via a provider. The
+  same-package `<name>_<pdk>_child_baselines` target forwards just that file as
+  `LedareChildBaselinesInfo.matching_evidence` for matching (None without
+  layout). Preserve the provider's other fields and aliases.
+- Pass base and child baselines through `_layout_checks` and `_matching_check`.
+  In `_matching_report_impl`, use `effective_child_baselines` for the actual
+  variants. Supply the root interface closure and only direct children's
+  evidence in deterministic order. Retain `_tested_cells(info.children, pdk)`
+  for tested cells at any depth. No child reports, exceptions, simulations,
+  extraction, DRC, LVS or EM actions are required by parent matching.
+- Assert these boundaries on action inputs. A parent layout edit reuses child
+  interfaces and evidence. Editing an exception explanation leaves both
+  measurement actions cached. A change to a child's report text alone cannot
+  propagate through a report input to parent measurement. Keep evidence specific
+  to each check. No aggregate verification file is required.
 
 ### 4. Bottom-up bounding boxes and interference-scoped evaluation
 
 #### Bottom-up `Tree` summary (no flattening)
 
-In `O(|cells| + |direct_shapes| + |direct_placements|)` time, compute a
+During interface generation, in
+`O(|cells| + |direct_shapes| + |direct_placements|)` time, compute a
 `CellSummary` per unique cell index `c` in `tree` (children before parents):
 
 - `bbox: Option<Rect>` — union bounding box of all shapes in `c`'s subtree.
@@ -902,7 +904,7 @@ all level-1 verified tested children runs in expected
 If a verified tested direct child `H` has **no** triggered rules on any of its
 groups:
 
-- Copy every group from `H`'s baseline report (prefixing `group.name`,
+- Reconstruct each group from `H`'s baseline evidence (prefixing `group.name`,
   `group.members`, and `rule.crossings[].drawing` with `H`, gathering `waivers`
   from enclosing cell headers, setting `inner = !passed` on every failing rule,
   and recomputing `meets`).
@@ -970,11 +972,11 @@ in full):
        applicable groups of `H` without a group-bbox pre-filter (avoiding false
        skips from nearby wells, well bridges, or net aliases).
    - For each triggered rule that fails, compare `here`'s `Parts` against `H`'s
-     baseline `MatchingRule.parts` (or `[("value", baseline.value)]` when
-     `parts` is empty) using `adds()`, setting
+     baseline `MatchingRuleEvidence.parts` (or `[("value", baseline.value)]`
+     when `parts` is empty) using `adds()`, setting
      `inner = !baseline.passed && !adds(...)`.
 3. **Non-triggered rules on `H`:** Inherited directly from `H`'s baseline
-   report.
+   evidence.
 
 When the parent **does** have own groups (`path == ""`) or untested/parent-owned
 subcells, those groups still run in the top frame—and `em_network` (`Flat` +
@@ -1057,28 +1059,20 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      and existing blocks; benchmark `matching_report` on a multi-group MOSFET +
      1,024-unit MIM fixture.
 
-2. **Step 2 — `MatchingRule.parts`, `MatchingReport.cell_fingerprint`, and
-   `--child-report` baseline transport (with differential parity).**
+2. **Step 2 — Physical interfaces and matching evidence.**
 
-   - Add `MatchingPart`, `MatchingRule.parts` (including
-     `same_contact_positions`'s `("count", int_value)` and, until Step 3,
-     `equal_wiring`'s per-net spreads), and `MatchingReport.cell_fingerprint` to
-     `matching_report.proto`; populate them in `report.rs`.
-   - Add `matching_report` to `LedareChildBaselinesInfo` (keeping
-     `_matching_report` visibility private), wire `--child-report=<path>`
-     through `_child_baselines` -> `_matching_report`, and update
-     `ledare/block_info_test.bzl`, `other_repository_test`, and
-     `_matching_report` analysis tests (`known_failure_test:2693`,
-     `stick_block_test:945`, `script_layout_test:818`).
-   - Validate and consume `--child-report` baselines in `matching_report.rs` and
-     `report.rs` (error check before group-schema validation, rejecting judged
-     reports, stale reports for placed cells, mismatched
-     `MatchingGroup.members`, and malformed/duplicate `parts`, while ignoring
-     unused declared children), replacing eager `subtree()` `alone` reads while
-     keeping `--tested`-only lazy fallback semantically identical.
-   - Update the 6 golden `.txtpb` files in `ledare/signoff/matching/testdata/`.
+   - Land interface generation, hierarchical queries and the independent
+     provider first. Test nested rotated placements, port aliasing, a sibling
+     with no groups and changed intent on identical geometry. Build an interface
+     for a failing block with verification actions excluded.
+   - Add the dual outputs, transport and validate direct child evidence,
+     including contact-count spread and per-net wiring spreads. Check that
+     inherited details can be rendered from structured facts. Test a three-level
+     worsening against the immediate child's assembled result.
+   - Update provider fixtures, cross-repository and variant analysis tests.
+     Check existing report goldens before any intentional semantic changes.
    - *Verification:* Differential parity tests asserting identical
-     `MatchingReport`s between `--child-report` and `--tested` fallback across
+     `MatchingReport`s between `--child-evidence` and `--tested` fallback across
      passing, inner, parent-worsened, multi-level (`test_one_level_down`),
      errored-child (including partial group lists), unfinished-alias,
      layoutless-child, variant-override, and cross-repository-alias cases; Bazel
@@ -1089,7 +1083,7 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
    fix.**
 
    - In `report.rs`, inherit `equal_wiring` from the verified tested direct
-     child baseline (`--child-report` or `--tested` lazy standalone baseline),
+     child baseline (`--child-evidence` or `--tested` lazy standalone baseline),
      and omit `em_network` (`Flat` + `inlets`) construction whenever no
      unverified group asks for `equal_wiring`.
    - In `wiring.rs`, when `has_pins == false`, `!path.is_empty()`, and `local`
@@ -1105,7 +1099,7 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      unconnected port returning `alone`, plus verifying `shares` /
      `whole_regions` preservation), (b) a parent placing a tested analog child
      sharing `vss`/`avdd` with a large digital sibling verifying zero
-     `em_network` builds when `--child-report` is supplied, (c) Bazel sweep
+     `em_network` builds when `--child-evidence` is supplied, (c) Bazel sweep
      variant inheritance consistency with `counts.rs`, and (d) existing
      `//blocks/...` and `//framework_tests/...` passing with zero exception
      changes.
@@ -1113,8 +1107,8 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
 4. **Step 4 — Intrinsic-rule inheritance and interference-scoped canonical-frame
    evaluation.**
 
-   - Implement bottom-up `CellSummary` bbox/layer summarization on `Tree`,
-     level-1 placement `StaticBvh`, and exact non-`H` interference detection
+   - Use the interface’s bottom-up `CellSummary` bounds to build the level-1
+     placement `StaticBvh` and perform exact non-`H` interference detection
      (including port aliasing and `active_fallback`).
    - Inherit all 8 intrinsic rules and all non-triggered surroundings rules from
      each verified tested direct child's baseline; run the active-fallback
@@ -1130,7 +1124,7 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
    - Add a hierarchical parent scaling test to
      `ledare/signoff/mim_array_scaling_test.rs`: a parent with zero own groups
      placing the 1,024-unit MIM array (adding `NO_UNRELATED_CONDUCTORS` to its
-     group, tested via `--child-report`), a 2,000-transistor digital sibling,
+     group, tested via `--child-evidence`), a 2,000-transistor digital sibling,
      and a matched-MOSFET analog sibling sharing `vss`—tested both untouched and
      with a parent `m2` wire crossing the MIM array (distinct from GF180MCU's
      `m4` bottom plate)—verifying parent shortfall detection, deterministic work
@@ -1153,8 +1147,8 @@ separately with small examples with known answers. The old flat report is a
 reference only where semantics are unchanged.
 
 **Exercise repeated placements.** Place one verified amplifier 1, 10 and 100
-times, well separated, with no parent groups. Produce one child report per
-unique target. With that report supplied, require zero parent wiring network
+times, well separated, with no parent groups. Produce one child evidence file
+per unique target. With that report supplied, require zero parent wiring network
 builds, zero child baseline reconstructions and zero detailed recognition passes
 over untouched placements. Count placement visits and output groups to
 distinguish unavoidable reporting work from remeasurement. Route one unrelated
@@ -1184,15 +1178,15 @@ gates and record time and memory separately.
     compactness changes in the top frame) and large-translation (`~2^60 nm`)
     active-fallback invariance on `same_contact_positions`.
   - Baseline validation tests: unused declared child ignored, stale
-    `--child-report` for a placed cell refused, judged report refused,
-    mismatched `MatchingGroup.members` refused, and errored child with partial
-    group list surfaced before schema validation.
+    `--child-evidence` for a placed cell refused, report supplied as evidence
+    refused, mismatched `MatchingGroup.members` refused, and errored child with
+    partial group list surfaced before schema validation.
   - Parent estimate tests (`as_taken`) with stricter, looser, and declined
     `estimated_matched_sizes` overrides on inherited `non_minimum_size` rules.
   - Exact parity between full-cell and interference-scoped evaluation under all
     8 D4 placement transforms for all 9 surroundings-sensitive rules (within the
     explicit non-healing `end_dummies` and canonical-frame contracts).
-  - Exact parity between `--child-report` and `--tested`-only fallback under
+  - Exact parity between `--child-evidence` and `--tested`-only fallback under
     equivalent inputs.
 - **Scaling gate:** `bazel test //ledare/signoff:mim_array_scaling_test`
   (covering both the flat 1,024-unit array and the new hierarchical parent
@@ -1211,7 +1205,7 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   - Revises the rule for **verified tested direct children** (whose cell
     fingerprint matches `--tested`): the 8 intrinsic rules and `equal_wiring`
     are inherited directly from the child's own measurement (via
-    `--child-report` on `LedareChildBaselinesInfo`, with a lazy standalone
+    `--child-evidence` on `LedareChildBaselinesInfo`, with a lazy standalone
     fallback when only `--tested` is passed); only surroundings-sensitive rules
     triggered by external geometry or net aliasing are re-measured, in the
     group's canonical frame (with an independent flat fallback branch for MOSFET
@@ -1232,11 +1226,18 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
     `cell_tree::flat_name(path, "")` while keeping them in `entering`.
 - ***"A layout's matched groups are measured by a check per block and PDK, from
   the drawn cell"***:
-  - Records `MatchingReport.cell_fingerprint`, `MatchingRule.parts` (including
-    `same_contact_positions`'s contact-count spread), lazy `StaticBvh` indexing
-    on `Measured`, and single-pass `tree_fingers` reuse.
+  - Records `MatchingEvidence.cell_fingerprint`, `MatchingRuleEvidence.parts`
+    (including `same_contact_positions`'s contact-count spread), lazy
+    `StaticBvh` indexing on `Measured`, and single-pass `tree_fingers` reuse.
 
 ## Not chosen and deferred
+
+- **Child reports as the parent protocol.** This would expose presentation
+  fields to the measurement algorithm. Separate outputs let the schema enforce
+  the boundary. Keep shared facts consistent by deriving both from one result.
+
+- **One evidence file for all checks.** This would make matching depend on
+  unrelated work. Other checks can introduce their own evidence when needed.
 
 - **Dropping child groups from a parent's `MatchingReport` altogether.**
   Rejected: `ledare/signoff/table/matching.rs` needs `inner` rules to emit
@@ -1245,8 +1246,9 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   rule in [inherited_shortfalls.md](done/inherited_shortfalls.md)),
   `view/signoff/` uses `MatchingGroup.members` to place child groups, and
   `matching_reading.rs` needs the group present to tell users *"list it in X1,
-  not here"* rather than *"no such group"*. Inheriting from `--child-report`
+  not here"* rather than *"no such group"*. Inheriting from `--child-evidence`
   preserves all of that at near-zero runtime cost.
+
 - **Boundary-only `equal_wiring` on tested children's pins.** Grounding a
   child's own network only where parent metal touches its pins avoids meshing
   the parent and avoids the `others` bug, but still meshes and solves `cdac`'s
@@ -1255,6 +1257,7 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   wires leading to two separate pins. Leaving child `equal_wiring` to the
   child's own test (as `symmetry` and `drops` already do) is simpler, faster,
   and consistent.
+
 - **Checking only `equal_metal_coverage` and `no_unrelated_conductors` on tested
   children.** Rejected: a parent can also place a MIM cap over a child's
   transistors (`no_mim_above`), place an n-well within 20 µm of a child's
@@ -1262,17 +1265,20 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   hollow child array (`compact_placement`), or overlap active layers
   (`active_fallback`). Bbox-pruned interference checks keep all of these checked
   at zero cost when no non-child shape approaches the child.
+
 - **Bounded-box approximation for transitive diffusion/contact overlap.**
   Rejected: `SA`/`SB`, MOSFET `end_dummies`, and contactless
   `same_contact_positions` depend on transitively joined diffusion runs and
   same-net components that can extend outside `B_H`. Falling back conservatively
   to full flat measurement on `active_fallback(H)` is simple, exact, and never
   triggered by ordinary hierarchical routing.
+
 - **Healing a tested child's `end_dummies` via non-overlapping sibling passives
   outside `B_H`.** Rejected: a sibling strictly outside `B_H` can never cause a
   parent-owned `end_dummies` failure; leaving `end_dummies` inherited as `inner`
   keeps the parent's table consistent with the child's own test and avoids
   cross-child passive scans.
+
 - **Macromodeling `em_network` for hierarchical `equal_wiring`.** Deferred (and
   unnecessary for `matching_report` once verified tested children inherit
   `equal_wiring`; hierarchical macromodeling remains tracked in
