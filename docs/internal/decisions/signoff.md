@@ -5757,7 +5757,13 @@ places, the first is named, ..."):
   (`em_network::networks_without_sections`, skipping electromigration
   cross-sections while keeping all graph, contact and pin fields bit-for-bit
   identical), apart from what that check simulates, so that the matching check
-  holds no simulator. To bound memory and runtime on large multi-group nets
+  holds no simulator. Its inlets read the fingers that the check recognised when
+  it read the cell (`signoff_electromigration::inlets_holding_with_fingers`),
+  whose diffusions are indices of the same tree's flat shapes, rather than
+  recognising them again: a second recognition of the same tree finds the same
+  fingers, at the cost of another flat pass over the whole cell. *Rejected:* an
+  optional fingers argument on `inlets_holding_with_modules` (its other callers
+  would each pass none). To bound memory and runtime on large multi-group nets
   (such as a capacitor array's shared top-plate bus),
   `matching_measures::wiring` applies three measures:
 
@@ -6826,37 +6832,40 @@ and 270° concave corners) under explicit pre-allocation budgets
   `Point2dBvh`, `LocalRectBvh`, `WorldRectBvh`, `LocalCellBvh`, `SpecialTree`,
   `SourcedTree`, `RectBvh`, `ExactPointBvh`, cell-implant `Index`, and per-layer
   `Drawn` shape indices) share one generic `StaticBvh<S, I>` implementation in
-  `mesh/strip_bvh.rs` using `D_4`-symmetric rank-partition splitting (2-way or
-  3-way rank buckets along the wider centroid-spread axis, simultaneous up to
-  9-way splits on equal spreads, extent-based fallback when centroids coincide,
-  and multi-item leaves for identical boxes) together with piece-centered `f64`
-  coordinates (including midpoint-anchored `LocalDiagLine` predicates) and
-  order-independent sort work accounting, keeping tree structure, passing
-  meshes, currents, and verdicts symmetric across rotations and reflections.
-  Refusal budgets bound memory and work cleanly against blowup without carrying
-  error-only `D_4` tie-breaking post-scans between distinct refusal kinds.
-  `build_piece_union` runs both horizontal and transposed vertical union sweeps,
-  single-sort boundary-edge extraction, and smaller-axis concave-corner
-  extraction against the caller's single `DiagonalBudget` (never exceeding `1x`
-  caller work, charging event endpoint lookups before reserving event storage,
-  debiting the transposed copy pass before allocating the transposed copy and
-  charging post-sweep strip scans, normalizing step exhaustion across
-  orientations, and returning an empty union for degenerate zero-area inputs so
-  standalone `meshed` returns an empty zero-cell mesh after size and aspect
-  validation while deduplicating and metering standalone cut-to-cell attachment
-  against `MOST_ENTRIES` visit and contact caps), merging each `y`-level's `+1`
-  and `-1` intervals into disjoint query spans, querying exact uncovered-run
-  counts in `O(log N)` from segment-tree run summaries and charging their
-  emission cost before traversing subtrees or growing flip buffers, so buried
-  shapes and bridged comb teeth perform zero unpaid traversal. Diagonal
-  candidate discovery (`find_diagonals_from_union`) exits in `O(1)` when
-  `PieceUnion::concave` contains no opposing corner pair and otherwise selects a
-  canonical `D_4` orientation via stack-only zero-allocation lockstep
-  `O(log E)`-metered boundary-edge comparison before running a single discovery
-  pass against the caller's `DiagonalBudget`. Feature preparation
-  (`build_piece_features`) charges `D_4`-invariant full rank-partitioned BVH
-  construction (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs),
-  edge, `O(N log N)` bottom-up-merged range-index construction, and
+  the crate `static_bvh` (`signoff/static_bvh.rs`, apart from `em_network` so
+  that the matching check's measures index their shapes with the same tree
+  rather than a copy or a tree of their own) using `D_4`-symmetric
+  rank-partition splitting (2-way or 3-way rank buckets along the wider
+  centroid-spread axis, simultaneous up to 9-way splits on equal spreads,
+  extent-based fallback when centroids coincide, and multi-item leaves for
+  identical boxes) together with piece-centered `f64` coordinates (including
+  midpoint-anchored `LocalDiagLine` predicates) and order-independent sort work
+  accounting, keeping tree structure, passing meshes, currents, and verdicts
+  symmetric across rotations and reflections. Refusal budgets bound memory and
+  work cleanly against blowup without carrying error-only `D_4` tie-breaking
+  post-scans between distinct refusal kinds. `build_piece_union` runs both
+  horizontal and transposed vertical union sweeps, single-sort boundary-edge
+  extraction, and smaller-axis concave-corner extraction against the caller's
+  single `DiagonalBudget` (never exceeding `1x` caller work, charging event
+  endpoint lookups before reserving event storage, debiting the transposed copy
+  pass before allocating the transposed copy and charging post-sweep strip
+  scans, normalizing step exhaustion across orientations, and returning an empty
+  union for degenerate zero-area inputs so standalone `meshed` returns an empty
+  zero-cell mesh after size and aspect validation while deduplicating and
+  metering standalone cut-to-cell attachment against `MOST_ENTRIES` visit and
+  contact caps), merging each `y`-level's `+1` and `-1` intervals into disjoint
+  query spans, querying exact uncovered-run counts in `O(log N)` from
+  segment-tree run summaries and charging their emission cost before traversing
+  subtrees or growing flip buffers, so buried shapes and bridged comb teeth
+  perform zero unpaid traversal. Diagonal candidate discovery
+  (`find_diagonals_from_union`) exits in `O(1)` when `PieceUnion::concave`
+  contains no opposing corner pair and otherwise selects a canonical `D_4`
+  orientation via stack-only zero-allocation lockstep `O(log E)`-metered
+  boundary-edge comparison before running a single discovery pass against the
+  caller's `DiagonalBudget`. Feature preparation (`build_piece_features`)
+  charges `D_4`-invariant full rank-partitioned BVH construction
+  (`symmetric_bvh_build_steps` for strip, concave, and pin BVHs), edge,
+  `O(N log N)` bottom-up-merged range-index construction, and
   critical-coordinate sort work against `MOST_FEATURE_WORK` (`1 << 29`,
   reporting `MeshMemoryError::FeatureWork` on exhaustion) before allocating,
   deduplicates piece-overlapping cuts, faces, and pin exits before querying

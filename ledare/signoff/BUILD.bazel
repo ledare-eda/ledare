@@ -850,6 +850,31 @@ rust_library(
     ],
 )
 
+# A static D4-symmetric 2D tree of boxes (static_bvh.rs), with summaries and
+# leaves of its callers' own, which the electromigration check's meshing and
+# shape indices (em_network) and the matching check's measures share
+# (decisions/signoff.md, "Each connected metal piece is meshed by a sparse,
+# ...").
+rust_library(
+    name = "static_bvh_rust",
+    srcs = [
+        "static_bvh.rs",
+        "static_bvh_tests.rs",
+    ],
+    crate_name = "static_bvh",
+    crate_root = "static_bvh.rs",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = ["//ledare/layout/model:geometry_rust"],
+)
+
+rust_test(
+    name = "static_bvh_rust_test",
+    size = "small",
+    crate = ":static_bvh_rust",
+    edition = RUST_EDITION,
+)
+
 # Rectangles packed once into a tree of boxes, which many queries read one
 # at a time (boxes.rs): the source's taps' and the records' index.
 rust_library(

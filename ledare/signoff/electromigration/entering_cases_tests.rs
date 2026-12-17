@@ -31,8 +31,8 @@ use em_network::{MESH_ASPECT, MESH_SIZE, Raised as Built, Shape, networks, regio
 use geometry::Rect;
 use pdk_rust_proto::ledare::{CapacitorLayout, Marker, Pdk};
 use signoff_electromigration::{
-    Flat, Measured, cell_of, entering_of, inlets, inlets_holding, inlets_holding_with_modules,
-    rules,
+    Flat, Measured, cell_of, entering_of, inlets, inlets_holding, inlets_holding_with_fingers,
+    inlets_holding_with_modules, rules,
 };
 use signoff_readings::{At, Failure};
 use tech::Tech;
@@ -1497,6 +1497,33 @@ fn flat_and_inlets_with_modules_match_package_path() {
         inlets_holding_with_modules(&f.tree, &pkg, &by_name, &f.pdk, &actual_flat, true, true)
             .expect("inlets with modules");
     assert_eq!(actual_inlets, expected_inlets);
+}
+
+/// `inlets_holding_with_fingers`, of the fingers that the matching check
+/// found already, has the inlets that `inlets_holding_with_modules` finds
+/// with its own: a placed block's fingers by their path, with their flat
+/// diffusions' indices and their dummies.
+#[test]
+fn inlets_of_fingers_found_already_match_finding_them() {
+    for name in ["inverter", "placed_finger", "chain"] {
+        let f = fixture(name);
+        let by_name: HashMap<&str, &Module> = (f.package.modules.iter())
+            .map(|m| (m.name.as_str(), m))
+            .collect();
+        let flat = Flat::of_with_modules(&f.tree, &by_name).expect("flat");
+        let found = tree_fingers::of_tree_with_modules(&f.tree, &by_name).expect("fingers");
+        for (poly, held_heads) in [(true, true), (false, false)] {
+            let expected = inlets_holding_with_modules(
+                &f.tree, &f.package, &by_name, &f.pdk, &flat, poly, held_heads,
+            )
+            .expect("inlets");
+            let actual = inlets_holding_with_fingers(
+                &f.tree, &f.package, &by_name, &f.pdk, &flat, poly, held_heads, &found,
+            )
+            .expect("inlets of the fingers found");
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
 }
 
 fn sized_resistor(

@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 
 use geometry::Rect;
+use static_bvh::StaticBvh;
 
 use super::coords::{ExactCoord, LineKey, LocalDiagLine};
 use super::discovery::DiagonalCut;
@@ -28,7 +29,6 @@ use super::ortho::{
 };
 use super::pruning::MAX_PRUNE_INDEX_FACES;
 use super::quadtree::PieceFeatures;
-use super::strip_bvh::StaticBvh;
 use super::{Axis, MOST_RAW_DIAGONALS, Mesh, SpecialNode};
 use crate::Raised;
 use crate::exact::{next_up_pos, sign_side_doubled};

@@ -9,8 +9,9 @@
 //! distance cover.
 
 use geometry::Rect;
+use static_bvh::{StaticBvh, world_rect_sym_key};
 
-use crate::mesh::{LocalIRect, StaticBvh, world_rect_sym_key};
+use crate::mesh::LocalIRect;
 use crate::{PAST_64_BITS, Raised, Sets};
 
 /// A planned cut or compact cut array recorded in exact `Builder::cuts()`

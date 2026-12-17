@@ -11,8 +11,8 @@ use std::cmp::Ordering;
 use std::num::NonZeroU64;
 
 use geometry::Rect;
+use static_bvh::StaticBvh;
 
-use super::strip_bvh::StaticBvh;
 use crate::exact::{S384, U384};
 use crate::{Amount, Raised};
 

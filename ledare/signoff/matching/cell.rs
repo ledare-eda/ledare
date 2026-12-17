@@ -376,8 +376,10 @@ pub fn read_with_modules(
         Some(pdk) => {
             let flat = signoff_electromigration::Flat::of_with_modules(tree, modules)
                 .map_err(electromigration)?;
-            let inlets = signoff_electromigration::inlets_holding_with_modules(
-                tree, package, modules, pdk, &flat, true, true,
+            // The fingers found above, so that the inlets don't find them
+            // again.
+            let inlets = signoff_electromigration::inlets_holding_with_fingers(
+                tree, package, modules, pdk, &flat, true, true, &fingers,
             )
             .map_err(electromigration)?;
             Some(Pending {

@@ -436,13 +436,14 @@ pub(crate) fn bvh_build_steps(n: usize) -> usize {
 }
 
 /// Conservative upper bound on item visits and partition work performed by the
-/// `D_4`-symmetric rank-partitioned BVH builder (`partition_symmetric_*` plus
-/// `group_by_bucket`) over `n` items: `n` initial item setups, `2n` leaf
-/// visits, and `14` item operations per internal visit (`bbox`, spread scan,
-/// up to two axis coordinate extractions, introselect + even-half max scan,
-/// bucket count, scratch copy, and redistribution) across all halving levels
-/// (`bvh_build_steps(n) - n`) plus up to three non-halving coordinate-collapse
-/// levels (`3n` when `n >= 2`).
+/// `D_4`-symmetric rank-partitioned BVH builder (the crate `static_bvh`'s
+/// `partition_symmetric_*` plus `group_by_bucket`) over `n` items: `n`
+/// initial item setups, `2n` leaf visits, and `14` item operations per
+/// internal visit (`bbox`, spread scan, up to two axis coordinate
+/// extractions, introselect + even-half max scan, bucket count, scratch copy,
+/// and redistribution) across all halving levels (`bvh_build_steps(n) - n`)
+/// plus up to three non-halving coordinate-collapse levels (`3n` when
+/// `n >= 2`).
 pub(crate) fn symmetric_bvh_build_steps(n: usize) -> usize {
     if n == 0 {
         return 0;

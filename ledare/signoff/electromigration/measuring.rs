@@ -43,6 +43,7 @@ use electromigration_report_rust_proto::ledare::{
 use geometry::{Rect, Transform};
 use placement_transform_rust_proto::ledare::PlacementTransform;
 use signoff_numpy::{sum, sum_sparse};
+use static_bvh::{StaticBvh, rect_bvh};
 use tech::{Resistances, Reversing, Tech};
 
 #[cfg(test)]
@@ -57,7 +58,7 @@ use crate::figures::{
     SUPER_PRUNE_SCALE_MARGIN, SuperPeriodSink, SuperPeriodSpec, SuperPeriodStatus, SuperRecord,
     compact_super_records, period_carried, period_carried_indexed, period_carried_weighted,
 };
-use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
+use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names, RowKept};
 use crate::{
@@ -649,22 +650,13 @@ struct DrawnLayer {
 impl DrawnLayer {
     fn ensure_bvh(&self) -> &StaticBvh<Rect, usize> {
         self.bvh.get_or_init(|| {
-            StaticBvh::build_i128(
+            rect_bvh(
                 self.rects
                     .iter()
                     .copied()
                     .enumerate()
                     .map(|(i, r)| (r, i))
                     .collect(),
-                |slice| {
-                    let mut bbox = slice[0].0;
-                    for &(r, _) in &slice[1..] {
-                        bbox = bbox.union(&r);
-                    }
-                    bbox
-                },
-                |it| world_rect_sym_key(&it.0),
-                |it| it.1,
             )
         })
     }
