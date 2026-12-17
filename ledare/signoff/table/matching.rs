@@ -354,7 +354,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
             waivers.set(&waiver.drawing, waiver.why.clone());
         }
         for rule in &group.rules {
-            let item = format!("{}: {}", group.name, rule.rule);
+            let item = signoff_checks::item_keys::format_group_rule(&group.name, &rule.rule);
             let held = holds(&rule.rule, rule.limit, &rule.inapplicable);
             let least = rule.rule == SIZE_RULE;
             let accepted = !rule.known.is_empty();

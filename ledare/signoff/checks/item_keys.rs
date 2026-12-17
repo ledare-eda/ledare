@@ -80,10 +80,17 @@ pub fn format_expectation(test: &str, label: &str) -> String {
     format!("{test}: {label}")
 }
 
+/// Splits a spec expectation item (`"delay: energy"`) on its separator without
+/// validating `test` or `label` (used by table readers that tolerate arbitrary
+/// labels in synthetic fixtures).
+pub fn split_expectation_raw(item: &str) -> Option<(&str, &str)> {
+    item.split_once(": ")
+}
+
 /// Splits a spec expectation item (`"delay: energy"`), checking that `test`
 /// is non-empty without spaces or colons and `label` is non-empty and trimmed.
 pub fn split_expectation(item: &str) -> Option<(&str, &str)> {
-    let (test, label) = item.split_once(": ")?;
+    let (test, label) = split_expectation_raw(item)?;
     if test.is_empty()
         || test.contains(' ')
         || test.contains(':')

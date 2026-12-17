@@ -1299,7 +1299,9 @@ pub fn voltages_lines_with_inheritance(
                         let what = cause(finding)
                             .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
                         let node = &voltages_reading::list(&residual_report, l)[k].causes[c].node;
-                        names.push(format!("{node}: {what}"));
+                        names.push(signoff_checks::item_keys::format_voltage_node_cause(
+                            node, what,
+                        ));
                     }
                     if names.is_empty() {
                         names.push(finding.item.clone());
@@ -1316,7 +1318,9 @@ pub fn voltages_lines_with_inheritance(
                         let what = cause(finding)
                             .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
                         let node = &voltages_reading::list(&held, l)[k].causes[c].node;
-                        names.push(format!("{node}: {what}"));
+                        names.push(signoff_checks::item_keys::format_voltage_node_cause(
+                            node, what,
+                        ));
                     }
                     if names.is_empty() {
                         names.push(finding.item.clone());

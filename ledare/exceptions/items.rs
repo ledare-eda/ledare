@@ -51,7 +51,7 @@ pub fn counted_noun(check: &str) -> Option<&'static str> {
     signoff_checks::counted(check).map(|c| c.plural)
 }
 
-pub(crate) use signoff_checks::item_keys::{is_py_whitespace, py_trim};
+pub(crate) use signoff_checks::item_keys::py_trim;
 
 /// What is wrong with `item` as a net's layer, `"vdd: m3"`, or `None`.
 fn net_and_layer(item: &str) -> Option<String> {

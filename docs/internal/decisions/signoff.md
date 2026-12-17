@@ -1919,31 +1919,32 @@ its parents would push an author to lower the intent instead, which blocks.md's
 listing marking it (a listed DRC violation or post-layout shortfall would reach
 a parent and a chip).
 
-**Per-PDK check policy lives solely in `ledare.PdkList` (`ledare_check`), not in
-Starlark or Rust lookup tables.** Every per-PDK check attribute —
-`shortfall_uses_figure`, `purposes`, `unfinished`, `opt_out`, `opt_out_follows`,
-`basis`, `reads_layout`, `reads_spec`, `guideline_matching_rules`, and
-`spec_held_checks` — is authored once on `ledare_check` in each PDK package and
-compiled into `ledare.PdkList` (`ledare/pdk/list.proto`). Consumers read the
-compiled `PdkList` directly: `ledare/listing.bzl`'s retired `CHECKS` table,
-`ledare/signoff/table/accepts.rs`'s hardcoded `FIGURE_CHECKS`, and
-`ledare/signoff/table/lines.rs`'s hardcoded guideline `PURPOSES` array are gone.
-Pool-check Starlark metadata (`POOL_CHECK_SPECS` in `ledare/pdk_checks.bzl`)
-serves both `ledare.bzl` and fixture pools without duplicating parallel dicts.
-In the sign-off table, each `Line` records its resolved `Bound`
-(`signoff_table.proto`, populated by `accepts::link_for` from `PdkList` and
-`signoff_checks::counted`) and `consistency_main` validates every table line's
-bound against each PDK's decoded `PdkList` (`gate::consistent_with_lists`).
-*Rejected:* keeping parallel Starlark (`listing.bzl::CHECKS`) or Rust
-(`FIGURE_CHECKS`, `PURPOSES`) tables beside `ledare_check` (every new check or
-custom PDK had to update multiple distant lists and silently drifted when any
-was missed); leaving guideline `purposes` hardcoded in `signoff_table` (hides
-per-PDK guideline intent from the PDK package that declares the check).
+**Per-PDK check policy lives solely in `ledare.PdkList` (`ledare_check` and
+`ledare_pdk`), not in Starlark or Rust lookup tables.** Every per-PDK check
+attribute (`shortfall_uses_figure`, `purposes`, `unfinished`, `opt_out`,
+`opt_out_follows`, `basis`, `reads_layout`, `reads_spec` on `ledare_check`, plus
+`guideline_matching_rules` and `spec_held` on `ledare_pdk`) is authored once in
+each PDK package and compiled into `ledare.PdkList` (`ledare/pdk/list.proto`).
+Consumers read the compiled `PdkList` directly: `ledare/listing.bzl`'s retired
+`CHECKS` table, `ledare/signoff/table/accepts.rs`'s hardcoded `FIGURE_CHECKS`,
+and `ledare/signoff/table/lines.rs`'s hardcoded guideline `PURPOSES` array are
+gone. Pool-check Starlark metadata (`POOL_CHECK_SPECS` in
+`ledare/pdk_checks.bzl`) serves both `ledare.bzl` and fixture pools without
+duplicating parallel dicts. In the sign-off table, each `Line` records its
+resolved `Bound` (`signoff_table.proto`, populated by `accepts::link_for` from
+`PdkList` and `signoff_checks::counted`) and `consistency_main` validates every
+table line's bound against each PDK's decoded `PdkList`
+(`gate::consistent_with_lists`). *Rejected:* keeping parallel Starlark
+(`listing.bzl::CHECKS`) or Rust (`FIGURE_CHECKS`, `PURPOSES`) tables beside
+`ledare_check` (every new check or custom PDK had to update multiple distant
+lists and silently drifted when any was missed); leaving guideline `purposes`
+hardcoded in `signoff_table` (hides per-PDK guideline intent from the PDK
+package that declares the check).
 
 **Intrinsic built-in check traits and shared item-string codecs live in the pure
 leaf crate `//ledare/signoff/checks:checks_rust` (`signoff_checks`).** What is
 intrinsic to Ledare's own invariants and built-in checks — rather than per-PDK
-policy — lives in one dependency-free leaf crate (`ledare/signoff/checks/`):
+policy — lives in one pure leaf crate (`ledare/signoff/checks/`):
 
 - `registry`: `INVARIANT_CHECKS`, `INVARIANT_CHECK_KEYS`,
   `INVARIANT_UNFINISHING`, `CountedKind`/`CountedNoun` (`counted`,
