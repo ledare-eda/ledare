@@ -6,22 +6,29 @@ device of its module, as fingers.py recognises its MOSFETs' fingers.
 
 passive_shapes.py finds the strips and plates among each placed cell's
 shapes, as the descriptor's layout rules draw them, for the matching
-test and the electromigration check alike. A strip's device is the
-resistor of the cell's module between its heads' nets; a plate's, the
-capacitor of the module from the top plate's net to its bottom plate's.
-`units` finds every unit of a cell and of the cells placed in it, flat,
-where it is in the cell, from the cell as drawn, not from what the code
-that drew it says it drew, so that the matching test, which measures them
-(ledare/signoff/matching/report.rs), doesn't trust the code it checks.
+test and the electromigration check alike. `units` finds every unit of a
+cell and of the cells placed in it, flat, where it is in the cell, from
+the cell as drawn, so that the matching test, which measures them
+(ledare/signoff/matching/report.rs), doesn't trust the code it checks for
+what it drew.
 
-A unit is an error if no device of its module is on its nets, or more
-than one is: parallel devices on the same nets can't be told apart, but
-for dummies, devices whose two ends are one net, which are told apart by
-their size, and pooled where they are of one size, as which of them a
-unit is matters to nothing. So is a device, or a pool of dummies, of
-which the cell has other than its multipliers of units. The shapes of
-cells drawn elsewhere (external GDS) aren't known, so neither are their
-units.
+A placed cell that records the strips and plates that it draws, each with
+its device (`Cell.passives`), gives each unit the device that it records
+at the unit's rectangle, and that alone: the unit's nets, layers, and its
+size and markers where the devices on its nets differ in them, are held
+to the device, and a record that names a unit twice, names one that
+isn't drawn, or leaves one out is an error. A placed cell that records
+none, drawn before the record or built by hand, gives a strip's device by
+its nets, the resistor of the cell's module between its heads' nets, and
+a plate's, the capacitor of the module from the top plate's net to its
+bottom plate's: a unit is an error if no device of its module is on its
+nets, or more than one is, as parallel devices on the same nets can't be
+told apart, but for dummies, devices whose two ends are one net, which
+are told apart by their size, and pooled where they are of one size, as
+which of them a unit is matters to nothing. Either way, so is a device,
+or a pool of dummies, of which the cell has other than its multipliers of
+units. The shapes of cells drawn elsewhere (external GDS) aren't known,
+so neither are their units.
 
 The units are the crate `passive_units`' (passive_units.rs), which `units`
 calls through an extension of its own, `ledare.signoff._passive_units`,
@@ -74,7 +81,7 @@ class Unit:
     # The module of the unit's cell, which the cell is named after.
     module: str
     # The device, a resistor or a capacitor of `module`; of a pool of
-    # dummies, the first of them by name.
+    # dummies of a cell that records no units, the first of them by name.
     device: str
     kind: Kind
     # A strip's body, between its heads, or a capacitor's top plate.
@@ -127,8 +134,9 @@ def units(
     left; `package` has the modules of the circuit, which the cells are
     named after, and `rules` the PDK's layout rules, which say how its
     passives are drawn. Raises a UnitError listing every shape that isn't a
-    unit of exactly one device or pool of dummies, and every device or pool
-    of a cell whose units there are other than its multipliers. The crate
+    unit of exactly one device or pool of dummies, every way in which a
+    cell's record of its units falls short, and every device or pool of a
+    cell whose units there are other than its multipliers. The crate
     `passive_units` finds them (passive_units.rs), of what `placed` reads
     of the cell."""
     circuit = serialized(package, circuit_pb2.Package, "modules")
@@ -172,7 +180,14 @@ def units(
 
 
 _Box = tuple[int, int, int, int]
-Placed = tuple[str, str, bool, list[tuple[_Box, str]], list[tuple[str, _Box, str]]]
+Placed = tuple[
+    str,
+    str,
+    bool,
+    list[tuple[_Box, str]],
+    list[tuple[_Box, str]],
+    list[tuple[str, _Box, str]],
+]
 
 
 def placed(
@@ -181,10 +196,11 @@ def placed(
     """What the crate reads of finished `cell` and the cells placed in it,
     at every level, as `Cell.walk` names them, but those drawn elsewhere:
     each one's path, its name, whether its placement turns it a quarter,
-    the plates whose turn it records (`Cell.turned`), each where it is in
+    the plates whose turn it records (`Cell.turned`) and the strips and
+    plates that it records drawing (`Cell.passives`), each where it is in
     `cell` with its device, and its shapes, flat, where they are in `cell`
     (`Cell.flat`); and the n-wells of them all. Of a cell whose name isn't
-    among `modules`, where given, no plates nor shapes, which the crate
+    among `modules`, where given, no records nor shapes, which the crate
     never reads, as the Python before it read none of them. Paths and names
     cross as UTF-8 text."""
     flat = list(cell.flat())
@@ -199,17 +215,22 @@ def placed(
             continue
         placement = placements[path]
         read = modules is None or part.name in modules
-        recorded = [
+        turned = [
             (rect(placement.rect(p)), r.device)
             for r in (part.turned if read else ())
             for p in r.plates
+        ]
+        passives = [
+            (rect(placement.rect(u.rect)), u.device)
+            for u in (part.passives if read else ())
         ]
         held.append(
             (
                 path,
                 part.name,
                 placement.rotation % 180 != 0,
-                recorded,
+                turned,
+                passives,
                 by_path.get(path, []) if read else [],
             )
         )

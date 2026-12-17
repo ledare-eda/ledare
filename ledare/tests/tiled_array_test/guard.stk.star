@@ -7,6 +7,10 @@ step 3a), each case a layout of guard_test.py's, which rewrites `CASE`:
 - "rows", "rows_pinned": two tiles, CA's and CB's units in unequal shares,
   in two rows of cells across a gap that the lowering derives, or pinned,
   the block's own layout waiving the group's keep-off where it is pinned;
+- "split": two tiles across a pinned gap, all of C7_0's units and half of
+  C6's in one and all of C7_2's and the rest of C6's in the other, C7_0 and
+  C7_2 in parallel from top to b7, each tile's columns those of top, b6 and
+  b7, waived as "rows_pinned" waives its group;
 - "tile": a tile of CA's units over CB's, two rows across a derived gap;
 - "outer": a subcell `outer` that places two tiles of all of CA's units,
   across a derived gap, beside a tile of CB's;
@@ -48,9 +52,11 @@ TILES = {
     7: ["CA CA"],
     8: ["CA CA CB CB"],
     9: ["CB CB CA CA"],
+    10: ["C7_0 C6 C6 C7_0"],
+    11: ["C7_2 C6 C6 C7_2"],
 }
 
-BOTTOMS = {"CA": "ba", "CB": "bb", "CT": "bt"}
+BOTTOMS = {"C6": "b6", "C7_0": "b7", "C7_2": "b7", "CA": "ba", "CB": "bb", "CT": "bt"}
 
 def _bottoms(patterns):
     """The bottom plates' nets of `patterns`' capacitors, sorted."""
@@ -242,6 +248,8 @@ def layout():
     """The case's rows over a tie, their columns joined where they draw."""
     if CASE in ("rows", "rows_pinned", "waive_tile"):
         rows = [("t0", subcell(tile, 0)), ("t1", subcell(tile, 1))]
+    elif CASE == "split":
+        rows = [("t0", subcell(tile, 10)), ("t1", subcell(tile, 11))]
     elif CASE == "waive_outer":
         rows = [("g", whole_group)]
     elif CASE == "tile":
@@ -274,8 +282,9 @@ def layout():
         ]
         gaps = [exact_gap("bottom", "tie", 10000)]
     place_rows(declared + [rail("tie", "vss")], gaps = gaps)
-    if CASE in ("rows", "rows_pinned"):
-        for net in ("top", "ba", "bb"):
+    if CASE in ("rows", "rows_pinned", "split"):
+        nets = ("top", "b6", "b7") if CASE == "split" else ("top", "ba", "bb")
+        for net in nets:
             [upper] = contacts("t0", net)
             [lower] = contacts("t1", net)
             segment(net + ".join", upper, lower, layer = column, direction = "down")
@@ -283,3 +292,5 @@ def layout():
         export("vss", terminal("tie.pin", source = "tie.rail"))
     if CASE == "rows_pinned":
         allow_unrelated_conductors(["CA", "CB"], why = "the tiles' columns")
+    if CASE == "split":
+        allow_unrelated_conductors(["C6", "C7_0", "C7_2"], why = "the tiles' columns")

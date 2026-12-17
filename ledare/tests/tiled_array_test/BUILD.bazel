@@ -165,9 +165,11 @@ py_test(
 # a tile, a waiver of the group in a tile and in a subcell of all of its
 # tiles, and a precise pair of MOSFETs, across a derived gap in a subcell of
 # one or between a row of cells of one and rows of the other, each refused; tiles across a pinned gap, drawn
-# with the block's waiver. Small, its timeout moderate: it draws some twenty
-# subcells of a few units or a transistor and one block, each by the host and
-# the drawing program, seconds warm and under a minute cold.
+# with the block's waiver; and two capacitors in parallel, each whole in a
+# tile, read apart by the passives' units and measured by the matching test.
+# Small, its timeout moderate: it draws some twenty subcells of a few units or
+# a transistor and two blocks, each by the host and the drawing program,
+# seconds warm and under a minute cold.
 py_test(
     name = "guard_test",
     size = "small",
@@ -190,6 +192,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":tiled_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
@@ -197,7 +201,10 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:passive_units",
+        "//ledare/signoff/matching:matching_program",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "@rules_python//python/runfiles",
     ],
 )

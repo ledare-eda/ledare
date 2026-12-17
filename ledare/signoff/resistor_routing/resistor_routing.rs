@@ -17,8 +17,9 @@
 //! The check reads
 //! the cell flat, its children's shapes with its own, each resistor's strips as
 //! signoff/passive_units.py recognises them, as the matching test does, a
-//! strip's body between its heads, of every resistor of a class that the PDK's
-//! answer names (`limits.classes`):
+//! strip's body between its heads, the resistor that its cell records it of,
+//! or, of a cell that records none, the one on its heads' nets, of every
+//! resistor of a class that the PDK's answer names (`limits.classes`):
 //!
 //! - a conductor over or under a body is a shape of a net on a layer that cuts
 //!   join, its metals, a MIM capacitor's top plate, and diffusion, taps and

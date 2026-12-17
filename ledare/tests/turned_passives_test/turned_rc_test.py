@@ -9,7 +9,10 @@ capacitor turned 270 (`turned_rc_drawn_270`, `turned_rc_script_270`), on
 both PDKs.
 
 Its cell records the devices that it turns a quarter: C1, 90 or 270, R1
-turned 90 and R2 270 (`Geometry.turned`). The capacitor's bottom plate's
+turned 90 and R2 270 (`Geometry.turned`); and each strip and top plate that
+it draws with its device (`Geometry.passives`), C1's plate where its turn
+records it, and R1's and R2's strips' bodies laid across. The capacitor's
+bottom plate's
 cuts, terminal b, on the left of its top plates as drawn, stand below them
 turned 90 and above them turned 270, on the metal of its terminals, above
 its bottom plate, as each path's row declaration states its turn. Magic reads a MIM capacitor's width along x, so
@@ -112,6 +115,30 @@ def _capacitor(pdk: str, cell: str, spice: str) -> tuple[float, float]:
 
 
 class TurnedRcTest(unittest.TestCase):
+    def _records(self, top: cell_pb2.Cell) -> None:
+        """`top` records C1's one plate, where it records C1's turn, its
+        one capm shape, and R1's and R2's one strip each, a body of its
+        resistor layer laid across, its length along x."""
+        geometry = top.geometry
+
+        def box(r: cell_pb2.Rect) -> tuple[int, int, int, int]:
+            return r.x0, r.y0, r.x1, r.y1
+
+        recorded = {u.device: box(u.rect) for u in geometry.passives}
+        self.assertEqual(len(geometry.passives), 3)
+        self.assertEqual(sorted(recorded), ["C1", "R1", "R2"])
+        (turned,) = [t for t in geometry.turned if t.device == "C1"]
+        self.assertEqual([box(p) for p in turned.plates], [recorded["C1"]])
+        self.assertEqual(
+            [box(s.rect) for s in geometry.shapes if s.layer == _PLATE],
+            [recorded["C1"]],
+        )
+        bodies = {box(s.rect) for s in geometry.shapes if s.layer == "resistor"}
+        for device in ("R1", "R2"):
+            x0, y0, x1, y1 = recorded[device]
+            self.assertIn(recorded[device], bodies)
+            self.assertGreater(x1 - x0, y1 - y0)
+
     def test_lvs_compares_the_turn_and_the_extraction_keeps_the_figures(
         self,
     ) -> None:
@@ -127,6 +154,7 @@ class TurnedRcTest(unittest.TestCase):
                     sorted((t.device, t.rotation) for t in top.geometry.turned),
                     [("C1", turn), ("R1", 90), ("R2", 270)],
                 )
+                self._records(top)
                 a, b = _terminals(pdk, top)
                 if turn == 90:
                     self.assertLess(b, a)

@@ -41,24 +41,30 @@ mod _passive_units {
 
     /// A cell placed in the top cell as passive_units.py gives it: its
     /// path, its name, whether its placement turns it a quarter, the plates
-    /// whose turn it records with their devices, and its shapes, flat.
+    /// whose turn it records and the strips and plates that it records
+    /// drawing, each with its device, and its shapes, flat.
     type PlacedCell = (
         String,
         String,
         bool,
         Vec<(Box4, String)>,
+        Vec<(Box4, String)>,
         Vec<(String, Box4, String)>,
     );
 
     fn placed_cells(given: Vec<PlacedCell>) -> Vec<passive_units::Placed> {
+        let moved = |units: Vec<(Box4, String)>| -> Vec<(geometry::Rect, String)> {
+            units.into_iter().map(|(r, d)| (rect(r), d)).collect()
+        };
         given
             .into_iter()
             .map(
-                |(path, name, quarter, recorded, shapes)| passive_units::Placed {
+                |(path, name, quarter, turned, passives, shapes)| passive_units::Placed {
                     path,
                     name,
                     quarter,
-                    recorded: recorded.into_iter().map(|(r, d)| (rect(r), d)).collect(),
+                    turned: moved(turned),
+                    passives: moved(passives),
                     shapes: shapes
                         .into_iter()
                         .map(|(layer, r, net)| passive_units::Shape {

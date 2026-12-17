@@ -15,7 +15,7 @@ from collections.abc import Collection, Sequence
 
 from ledare import units
 from ledare.layout import subcells
-from ledare.layout.cell import Cell, Shape
+from ledare.layout.cell import Cell, PassiveUnitRecord, Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import inputs as rows_inputs
@@ -26,7 +26,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.signoff import reports_pb2
+from ledare.signoff import passive_units, reports_pb2
 from ledare.signoff.matching import judged_testing, matching_program
 
 # The same wiring, and a MIM capacitor's top plate.
@@ -839,6 +839,101 @@ class CapacitorsTest(unittest.TestCase):
         rule = _rules(block, cell, self.pdk)["compact_placement"]
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 6)
+
+    def test_members_in_parallel_that_their_cell_records(self) -> None:
+        """C7_0 and C7_2, of one plate and of three, in parallel from top
+        to b7, and C6, of four plates from top to b6, one precise group,
+        each plate recorded with its device (`Cell.passives`): each
+        member's plates are its own, as the record names them, and
+        compactness finds CX, a capacitor on b7's nets outside the group,
+        by its own record, in the group's array, and not where it stands
+        beside it. Without the record, the report refuses the cell's
+        passives whole, as their nets can't tell C7_0's plates from
+        C7_2's."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        for name, bottom, multiplier in (
+            ("C6", "b6", 4),
+            ("C7_0", "b7", 1),
+            ("C7_2", "b7", 3),
+            ("CX", "b7", 1),
+        ):
+            unit = mim.capacitor(w=10000, l=10000, multiplier=multiplier)
+            netlist.add(name, unit, a="top", b=bottom)
+        netlist.add_intents(*precise_match(("C6", "C7_0", "C7_2")))
+        block = netlist.build("split", [inout(n) for n in ("top", "b6", "b7")])
+        rows = (("C7_0", "C6", "C7_2", "C6"), ("C6", "C7_2", "C6", "C7_2"))
+
+        def drawn(cx: Rect, recorded: bool) -> Cell:
+            """The rows of 10 um plates, `PITCH` apart, the first row at
+            the bottom, and CX's plate at `cx`, over a bottom plate of its
+            own 0.1 um beyond it."""
+            cell = Cell(block.name)
+            records = []
+            for r, names in enumerate(rows):
+                for c, name in enumerate(names):
+                    x, y = c * PITCH, r * PITCH
+                    plate = Rect(x, y, x + 10000, y + 10000)
+                    bottom = "b6" if name == "C6" else "b7"
+                    cell.add("capm", plate, "top")
+                    cell.add("m4", Rect(x - 600, y - 600, x + 10600, y + 10600), bottom)
+                    records.append(PassiveUnitRecord(name, plate))
+            cell.add("capm", cx, "top")
+            cell.add(
+                "m4", Rect(cx.x0 - 100, cx.y0 - 100, cx.x1 + 100, cx.y1 + 100), "b7"
+            )
+            records.append(PassiveUnitRecord("CX", cx))
+            if recorded:
+                cell.passives = records
+            cell.freeze()
+            return cell
+
+        # In the gap at the array's centre, its bottom plate clear of the
+        # others'; and 30 um right of the array.
+        inside = Rect(10800, 10800, 11200, 11200)
+        beside = Rect(4 * PITCH + 30000, 0, 4 * PITCH + 30400, 400)
+        for cx, passed, others in ((inside, False, "CX's plates"), (beside, True, "")):
+            with self.subTest(cx=cx):
+                cell = drawn(cx, True)
+                counted: dict[str, int] = {}
+                for u in passive_units.units(
+                    cell, block.package, self.pdk.descriptor.layout
+                ):
+                    counted[u.device] = counted.get(u.device, 0) + 1
+                self.assertEqual(counted, {"C6": 4, "C7_0": 1, "C7_2": 3, "CX": 1})
+                group = _group(block, cell, self.pdk)
+                self.assertEqual(group.name, "C6+C7_0+C7_2")
+                self.assertEqual(group.unchecked, "")
+                rules = {r.rule: r for r in group.rules}
+                # Each member's own plates' centres: C7_0's at x = 5 um,
+                # C7_2's at 17, 29 and 41 um and C6's at 5, 17, 29 and 41
+                # um, 29 and 23 um on average, 24 um apart at most; along y
+                # 5, 13 and 11 um, 8 um apart. Moving C7_0's plate to one of
+                # C7_2's places would move both centroids.
+                centred = rules["common_centroid"]
+                self.assertEqual(
+                    (centred.passed, centred.value, centred.detail),
+                    (False, 24.0, "centroids 24 um apart along x"),
+                )
+                rule = rules["compact_placement"]
+                # Plates 10 um square 12 um apart: 2 um between them in a
+                # row and between the rows.
+                self.assertEqual(
+                    (rule.passed, rule.value, rule.limit, rule.detail),
+                    (
+                        passed,
+                        2.0,
+                        5.0,
+                        f"{others or 'nothing else'} in the group's array; its "
+                        "widest gaps 2 um in a row and 2 um between rows",
+                    ),
+                )
+        report = matching_program.report(drawn(inside, False), block.package, self.pdk)
+        self.assertIn(
+            "(from top to b7) is C7_0 or C7_2 or CX, which are on the same nets: "
+            "the units of parallel capacitors can't be told apart",
+            report.error,
+        )
 
     def test_no_unrelated_conductors(self) -> None:
         """Another net's metal above a plate, but not the top plate's own

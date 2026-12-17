@@ -158,12 +158,32 @@ for the same properties, which the matching test measures on its strips and
 plates; one that its kind can't break, such as a plate's current direction,
 passes, and its report says why.
 
-In one module, the matching test's passive recognition fails whole (whenever any
+The matching test, and the routing over resistors, give each strip and top plate
+the device that the block's cell records drawing it: native rows record every
+strip and plate that they draw, dummies too, whether a stick diagram or a
+procedural layout places them, and a subcell's or a tile's records move into the
+block's cell. So two resistors on the same two end nets, or two capacitors on
+the same plates' nets the same way round, are each measured as their own device,
+members of one group or not. The record names the device alone: each unit's nets
+and layers, and its size and its class's markers where those tell the devices on
+its nets apart, must still be its device's, and every device has its own
+multiplier of units. A record that names a unit twice, names one that the cell
+doesn't draw, leaves one out or contradicts it fails the test; draw the cell
+again. A cell that records no units, drawn before the record or built by hand,
+is read by its units' nets: there the recognition fails whole (whenever any
 group is checked, whether the parallel passives are in a group or not) on two
 capacitors on the same plates' nets the same way round (whatever their sizes or
 cells) or two resistors on the same two end nets (whatever their sizes, cells or
 body nets); two capacitors back to back are recognised, and tied-end dummies
-(both ends on one net) are told apart by size and pooled where of one size.
+(both ends on one net) are told apart by size and pooled where of one size. The
+checks that share a current over a device's units share it equally, whichever
+device each unit is: the electromigration and poly current checks and
+`equal_wiring` over the strips or plates in parallel of one cell and size on a
+cell's same local nets, and the symmetry test's drops over the extracted cards
+of one cell and size on the flat netlist's same nets. A capacitor pools only
+with those whose top and bottom plates are on its nets the same way round, so
+two back to back are two pools.
+
 Separately, the block's post-layout spec check, when it builds the shared
 fixture for its tests, maps each extracted passive whose cell the PDK lists for
 mismatch or has a loaded Ledare mismatch estimate for (even if the block
@@ -186,10 +206,10 @@ on the same plates' nets the same way round, or two resistors of one cell, size
 and body net on the same two nets, as one device with a multiplier; replace the
 two names with the merged device in any matched group that still has two or more
 distinct members, and drop any group left with only the merged device
-(validation requires at least two distinct members in a matched group). The
-recognition's refusal of two capacitors of one cell and size says so, and a
-layout draws such a capacitor in several subcells and fill exclusions where it
-needs to, as a large array's tiles do
+(validation requires at least two distinct members in a matched group). In a
+cell that records no units, the recognition's refusal of two capacitors of one
+cell and size says so, and a layout draws such a capacitor in several subcells
+and fill exclusions where it needs to, as a large array's tiles do
 ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 
 ## Electrical scope and sign-off

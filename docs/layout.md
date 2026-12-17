@@ -2832,11 +2832,12 @@ own figure. A block that states no net shows the line OK, "No net stated
 speed-critical", as one without a matched group shows the matching test's.
 
 The routing over resistors reads the cell flat: each strip of a resistor of a
-class that the PDK names, matched or not, its body between its heads, and every
-other net's conductor over or under it, metal, a MIM's top plate, poly,
-diffusion or a tap, as SKY130's rcx.rst asks that "Routing and placement of
-devices over or under Precision resistors (xhrpoly_X_X) should be avoided", of
-every res_high_po, its `poly_high`, a guideline. It accepts none of a body's
+class that the PDK names, matched or not, its body between its heads, the
+resistor that the matching test reads it of, of resistors in parallel each its
+own, and every other net's conductor over or under it, metal, a MIM's top plate,
+poly, diffusion or a tap, as SKY130's rcx.rst asks that "Routing and placement
+of devices over or under Precision resistors (xhrpoly_X_X) should be avoided",
+of every res_high_po, its `poly_high`, a guideline. It accepts none of a body's
 area, with no figure; gf180mcuD answers it unchecked, as GF180MCU asks it of
 matched resistors alone, which the matching test's no unrelated conductors
 holds. An item is a resistor:
@@ -2943,10 +2944,18 @@ identical strip beside them for its dummies, as a plate's four sides do, its
 heads' cuts are part of its unit, and the well under it is held as a channel's
 is; a rule that its kind can't break, a poly strip's diffusion lengths or a
 plate's current direction or well, passes, saying why, and the block can't list
-it. Any group's compactness counts another device's strip or plate in its array
-as it counts a finger. Groups of instances are listed as not checked; their
-rules are to come. The test prints each rule that a group falls short of, with
-what it measured and the limit, for example
+it. Each strip or plate is the device that the cell's rows recorded drawing it,
+so that resistors or capacitors in parallel on the same nets are each their own;
+its nets and layers, and its size and its class's markers where they tell the
+devices on its nets apart, must still be that device's, and a cell whose record
+misses, repeats or contradicts a unit fails the test until it is drawn again. A
+cell that records no units, drawn before the record or built by hand, is read by
+its units' nets, which can't tell passives in parallel apart and refuse them
+([Intents](intents.md#matching-helpers-and-overrides)). Any group's compactness
+counts another device's strip or plate in its array as it counts a finger.
+Groups of instances are listed as not checked; their rules are to come. The test
+prints each rule that a group falls short of, with what it measured and the
+limit, for example
 `@ledare//ledare/tests/known_failure_test:mismatched_gf180mcuD_matching`, a pair
 drawn side by side that is to match precisely:
 

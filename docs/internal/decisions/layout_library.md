@@ -2078,28 +2078,28 @@ and where it stands; a placement carries the record into its placer's frame.**
 An extracted passive is a card a unit, and devices of one cell, size and nets
 are cards that differ in nothing but their names: a post-layout reader that keys
 them so has a pool and no way to tell whose card is whose
-(proposals/done/parallel_passives.md), and the checks, which find a strip's or a
-plate's device by its ends' nets (signoff/passive_units.rs), can't tell them
-apart either. The rows know each unit's device as they draw it, so the passive
-drawing records each resistor's strip, its body between its heads, and each MIM
-capacitor's top plate, with its device's name (devices/passives.rs's `Unit`);
-every move of the rows moves it as it moves the drawing's shapes, the
-placement's result carries it (placement.proto's `Placed.passives`), and
-`finish` writes it in the cell (cell.proto's `Geometry.passives`), in the cell's
-frame. Each flatten moves a subcell's record into its placer's frame, whatever
-the placement's turn and mirror, so that a block's cell holds its own drawing's
-and its subcells' (finishing_records.rs's `passives_moved`; subcells.py). A
-block that a cell places keeps its own record, as it keeps its fingers: a reader
-carries it through the placements into the top cell's frame, each device by its
-block's path, `X1/R1`, written by the references' crate
-(model/placed_passives.rs). The record is no shape: the GDS and every check's
-geometry are as they were; the canonical cell sorts it by its bytes, and a
-golden's hash of what a drawing records holds it. Python's `Drawing` carries
-none, so a cell that Python builds by hand from the devices' drawings
-(sign-off's fixtures) records no unit, as a cell drawn before the record records
-none. A post-layout reader gives an extracted passive's card its device by the
-unit that holds the card's point, and a card that no unit holds no device by its
-place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
+(proposals/done/parallel_passives.md), and a check that finds a strip's or a
+plate's device by its ends' nets can't tell them apart either. The rows know
+each unit's device as they draw it, so the passive drawing records each
+resistor's strip, its body between its heads, and each MIM capacitor's top
+plate, with its device's name (devices/passives.rs's `Unit`); every move of the
+rows moves it as it moves the drawing's shapes, the placement's result carries
+it (placement.proto's `Placed.passives`), and `finish` writes it in the cell
+(cell.proto's `Geometry.passives`), in the cell's frame. Each flatten moves a
+subcell's record into its placer's frame, whatever the placement's turn and
+mirror, so that a block's cell holds its own drawing's and its subcells'
+(finishing_records.rs's `passives_moved`; subcells.py). A block that a cell
+places keeps its own record, as it keeps its fingers: a reader carries it
+through the placements into the top cell's frame, each device by its block's
+path, `X1/R1`, written by the references' crate (model/placed_passives.rs). The
+record is no shape: the GDS and every check's geometry are as they were; the
+canonical cell sorts it by its bytes, and a golden's hash of what a drawing
+records holds it. Python's `Drawing` carries none, so a cell that Python builds
+by hand from the devices' drawings (sign-off's fixtures) records no unit, as a
+cell drawn before the record records none. A post-layout reader gives an
+extracted passive's card its device by the unit that holds the card's point, and
+a card that no unit holds no device by its place (spec/dut/places/places.rs's
+`place_cards`, compile.proto's `Pool.placed`;
 proposals/done/names_and_terminals.md, "Whose card a passive's is"). The walk of
 the units and the lookup are the model's (model/placed_passives.rs's `Drawn`): a
 point's unit is the one of the whole drawing that holds it, as a rectangle holds
@@ -2110,7 +2110,14 @@ doesn't allow is kept apart from a missing point, with the units that it names
 reads the index of rectangles that finger recognition reads
 (model/rect_index.rs), so that it visits a few of its nodes, not every unit. The
 symmetry check reads and binds the same walk's units (signoff.md, "The symmetry
-check reads the cells that its extraction was extracted from, ...").
+check reads the cells that its extraction was extracted from, ..."). The
+sign-off's units of a cell's passives (signoff/passive_units.rs), which the
+matching test and the routing over resistors read, give each strip and plate
+recognised in a placed cell the device that the cell records at its rectangle,
+each placed cell's record moved into the top's frame by its placement, as its
+turned plates are, and hold the record to the drawing; a cell that records none
+is read by its units' nets (signoff.md, "A group of resistors or of capacitors
+is measured by the same rules, ...").
 
 *Rejected:* finding a unit's device at `finish` from the terminal pads that the
 rows name by device, as the turned record finds a capacitor unit's (a resistor's

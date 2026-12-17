@@ -24,9 +24,11 @@ use circuit_rust_proto::ledare::{
     Device, Module, Package, PdkCapacitor, PdkDiode, PdkResistor, device, module,
 };
 use geometry::Rect;
-use pdk_rust_proto::ledare::{
-    CapacitorLayout, LayoutRules, ResistorLayout, diode_class::Junction, marker,
+use passive_shapes::{
+    capacitor_markers, distinguishing_markers, markers_match, present_markers,
+    resistor_body_markers,
 };
+use pdk_rust_proto::ledare::{CapacitorLayout, LayoutRules, ResistorLayout, diode_class::Junction};
 
 use crate::{Amount, Name, Raised, Shape, regions};
 
@@ -411,27 +413,6 @@ type CapacitorSpec<'a> = (&'a str, (i128, i128));
 /// competing passive classes that share drawn layers.
 type MarkerDistinction<'b> = (Vec<(&'b str, BTreeSet<&'b str>)>, BTreeSet<&'b str>);
 
-/// Marker layers that cover a resistor layout's body rectangle (BODY and STRIP
-/// markers; HEADS markers stop at the body's ends).
-fn resistor_body_markers(layout: &ResistorLayout) -> BTreeSet<&str> {
-    layout
-        .markers
-        .iter()
-        .filter(|m| {
-            matches!(
-                m.part.as_known(),
-                Some(marker::Part::BODY | marker::Part::STRIP)
-            )
-        })
-        .map(|m| m.layer.as_str())
-        .collect()
-}
-
-/// Marker layers declared on a capacitor layout.
-fn capacitor_markers(layout: &CapacitorLayout) -> BTreeSet<&str> {
-    layout.markers.iter().map(|m| m.layer.as_str()).collect()
-}
-
 /// Groups flat shape indices by their cell path once, in flat shape order.
 fn group_shapes_by_path(paths: &[String]) -> BTreeMap<&str, Vec<usize>> {
     let mut by_path: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -457,62 +438,6 @@ fn marker_rects_by_layer<'a>(
         }
     }
     by_layer
-}
-
-/// Whether `rects` on one marker layer completely cover `rect`.
-fn layer_covers(rects: &[Rect], rect: &Rect) -> bool {
-    let mut overlapping = Vec::new();
-    for &r in rects {
-        if r.contains(rect) {
-            return true;
-        }
-        if r.overlaps(rect) {
-            overlapping.push(r);
-        }
-    }
-    if overlapping.is_empty() {
-        return false;
-    }
-    geometry::covered::<()>(rect, overlapping.into_iter().map(Ok)).unwrap_or(false)
-}
-
-/// Marker layers that differ across `competing` entries (present in some,
-/// absent in others).
-fn distinguishing_markers<'a, T>(competing: &[(T, BTreeSet<&'a str>)]) -> BTreeSet<&'a str> {
-    let mut all: BTreeSet<&str> = BTreeSet::new();
-    for (_, markers) in competing {
-        all.extend(markers.iter().copied());
-    }
-    all.into_iter()
-        .filter(|layer| !competing.iter().all(|(_, m)| m.contains(layer)))
-        .collect()
-}
-
-/// Marker layers in `diff` that completely cover `rect`.
-fn present_markers<'a>(
-    diff: &BTreeSet<&'a str>,
-    by_layer: &HashMap<&str, Vec<Rect>>,
-    rect: &Rect,
-) -> BTreeSet<&'a str> {
-    diff.iter()
-        .copied()
-        .filter(|layer| {
-            by_layer
-                .get(layer)
-                .is_some_and(|rects| layer_covers(rects, rect))
-        })
-        .collect()
-}
-
-/// Whether `markers` agrees with `present` on every distinguishing layer in
-/// `diff`.
-fn markers_match(
-    markers: &BTreeSet<&str>,
-    diff: &BTreeSet<&str>,
-    present: &BTreeSet<&str>,
-) -> bool {
-    diff.iter()
-        .all(|layer| markers.contains(layer) == present.contains(layer))
 }
 
 /// Tells apart competing PDK cells that share drawn layers and size by their

@@ -1183,7 +1183,8 @@ fn reference_of_tree(
 /// Independent pre-4b passive-unit reading kept as reference: scans
 /// `package.modules` anew via `circuit::modules::Modules::of` and runs the
 /// pre-4b unit recognition without calling `signoff_cells::passive_units*`
-/// or `passive_units::units*`.
+/// or `passive_units::units*`, by the units' nets alone, reading no cell's
+/// record of its units.
 fn reference_passive_units(
     tree: &Tree,
     package: &Package,
@@ -1233,14 +1234,14 @@ fn reference_passive_units(
         let placement = placements.get(&*path).copied().unwrap_or(identity);
         let name = tree.name(at);
         let read = names.contains(name);
-        let mut recorded = Vec::new();
+        let mut turned_plates = Vec::new();
         if read {
             for turned in &tree.geometry(at).turned {
                 for plate in &turned.plates {
                     let r = placement
                         .checked_rect(&cell_tree::rect(Some(plate)))
                         .ok_or(signoff_cells::Failure::Overflow)?;
-                    recorded.push((r, turned.device.clone()));
+                    turned_plates.push((r, turned.device.clone()));
                 }
             }
         }
@@ -1248,7 +1249,11 @@ fn reference_passive_units(
             path: path.to_string(),
             name: name.to_owned(),
             quarter: placement.rotation % 180 != 0,
-            recorded,
+            turned: turned_plates,
+            // The reference reads no record of the units (`Geometry.passives`),
+            // as the recognition read none before it: every placed cell gives
+            // its units' devices by their nets.
+            passives: Vec::new(),
             shapes: if read {
                 by_path.get(&*path).cloned().unwrap_or_default()
             } else {
@@ -1368,7 +1373,7 @@ fn reference_passive_units(
             format!("{} ({})", at.path, at.name)
         };
         let recorded: HashMap<Rect, &str> =
-            at.recorded.iter().map(|(r, d)| (*r, d.as_str())).collect();
+            at.turned.iter().map(|(r, d)| (*r, d.as_str())).collect();
         let Some(module) = modules.get(at.name.as_str()) else {
             problems.push(problem(
                 &where_,

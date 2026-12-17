@@ -13,7 +13,7 @@ import unittest
 
 from ledare import units
 from ledare.layout import subcells
-from ledare.layout.cell import Cell, TurnedDeviceRecord
+from ledare.layout.cell import Cell, PassiveUnitRecord, TurnedDeviceRecord
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
@@ -21,7 +21,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.schematic.testing import fragment
-from ledare.signoff.passive_units import Unit, UnitError
+from ledare.signoff.passive_units import Unit, UnitError, placed
 from ledare.signoff.passive_units import units as found_units
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -97,12 +97,21 @@ def strip(
             )
 
 
-def plate(cell: Cell, x: int, y: int, top: str, bottom: str, size: int = 6000) -> None:
-    """A MIM drawn with gf180mcuD's layers: its top plate `size` square at
-    (x, y) on "capm", of net `top`, over a bottom plate of `bottom` on
-    "m4" 0.6 um beyond it."""
-    cell.add("capm", Rect(x, y, x + size, y + size), top)
-    cell.add("m4", Rect(x - 600, y - 600, x + size + 600, y + size + 600), bottom)
+def plate(
+    cell: Cell,
+    x: int,
+    y: int,
+    top: str,
+    bottom: str,
+    size: int = 6000,
+    height: int | None = None,
+) -> None:
+    """A MIM drawn with gf180mcuD's layers: its top plate `size` wide and
+    `height` high, square where not given, at (x, y) on "capm", of net
+    `top`, over a bottom plate of `bottom` on "m4" 0.6 um beyond it."""
+    high = size if height is None else height
+    cell.add("capm", Rect(x, y, x + size, y + high), top)
+    cell.add("m4", Rect(x - 600, y - 600, x + size + 600, y + high + 600), bottom)
 
 
 class DrawnTest(unittest.TestCase):
@@ -418,6 +427,122 @@ class ShapesTest(unittest.TestCase):
         self.assertIn("(from t to x) is no capacitor of the module", problems[2])
         self.assertIn("is C1 or C2, which are on the same nets", problems[3])
         self.assertEqual(len(problems), 7, problems)
+
+
+class RecordTest(unittest.TestCase):
+    """Units that their cells record, each with its device
+    (`Cell.passives`), carried where each cell stands."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_testing.load("gf180mcuD")
+
+    def test_parallel_resistors_recorded_in_a_nested_block(self) -> None:
+        """R1 and R2 in parallel, R2 the other way round, each a strip
+        that their block's cell records, placed in a block that a parent
+        places by each of the eight turns and mirrors: each strip is its
+        recorded device's where the placements compose to put it, its
+        terminal a on the side of its own device's a, where `placed` moves
+        the record. Without the record, the strips are refused as parallel
+        resistors'."""
+        child = _resistors(self.pdk, ("R1", "a", "b", 1), ("R2", "b", "a", 1))
+        bodies = {"R1": Rect(0, 0, 1000, 5000), "R2": Rect(3000, 0, 4000, 5000)}
+
+        def drawn(recorded: bool) -> Cell:
+            cell = Cell(child.name)
+            for rect in bodies.values():
+                strip(cell, rect.x0, "a", "b")
+            if recorded:
+                cell.passives = [PassiveUnitRecord(d, r) for d, r in bodies.items()]
+            cell.freeze()
+            return cell
+
+        netlist = Netlist()
+        netlist.add("X2", child, a="p", b="q", vss="vss")
+        middle = netlist.build("middle", [inout("p"), inout("q"), ground("vss")])
+        netlist = Netlist()
+        netlist.add("X1", middle, p="p", q="q", vss="vss")
+        top = netlist.build("top", [inout("p"), inout("q"), ground("vss")])
+        inner = Transform(3000, 7000)
+        for rotation in (0, 90, 180, 270):
+            for mirror in (False, True):
+                outer = Transform(-20000, 9000, rotation, mirror)
+                with self.subTest(rotation=rotation, mirror=mirror):
+                    held = Cell(middle.name)
+                    held.place("X2", drawn(True)).transform = inner
+                    held.freeze()
+                    cell = Cell(top.name)
+                    cell.place("X1", held).transform = outer
+                    found = _units(top, cell, self.pdk)
+                    moved = inner.then(outer)
+                    self.assertEqual(
+                        {(u.name, u.body) for u in found},
+                        {(f"X1/X2/{d}", moved.rect(r)) for d, r in bodies.items()},
+                    )
+                    sides = {u.device: u.a_side for u in found}
+                    self.assertNotEqual(sides["R1"], sides["R2"])
+                    (at,) = [p for p in placed(cell)[0] if p[0] == "X1/X2"]
+                    self.assertEqual(
+                        sorted(at[4]),
+                        sorted(
+                            ((u.body.x0, u.body.y0, u.body.x1, u.body.y1), u.device)
+                            for u in found
+                        ),
+                    )
+        held = Cell(middle.name)
+        held.place("X2", drawn(False)).transform = inner
+        held.freeze()
+        cell = Cell(top.name)
+        cell.place("X1", held)
+        with self.assertRaisesRegex(
+            UnitError, "is R1 or R2, which are on the same nets"
+        ):
+            _units(top, cell, self.pdk)
+
+    def test_rectangular_plates_recorded_and_turned_by_a_subcell(self) -> None:
+        """C1 and C2 in parallel, each 5 um wide and 8 um long, drawn
+        upright by a subcell of the block's stick diagram, which records
+        each plate with its device and its turn, flattened into the block's
+        cell turned a quarter, mirrored or not: each plate is its recorded
+        device's, read 5 by 8 in its own frame, standing 8 by 5. Without
+        the record of the units, the nets can't tell them apart."""
+        netlist = Netlist()
+        unit = self.pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(8))
+        for name in ("C1", "C2"):
+            netlist.add(name, unit, a="t", b="b")
+        block = netlist.build("pair", [inout("t"), inout("b")])
+        plates = {"C1": Rect(0, 0, 5000, 8000), "C2": Rect(7000, 0, 12000, 8000)}
+
+        def flattened(turn: Transform, recorded: bool) -> Cell:
+            sub = Cell("pair/first")
+            for rect in plates.values():
+                plate(sub, rect.x0, rect.y0, "t", "b", rect.width, rect.height)
+            sub.turned = [
+                TurnedDeviceRecord(name, 0, False, (rect,))
+                for name, rect in plates.items()
+            ]
+            if recorded:
+                sub.passives = [PassiveUnitRecord(d, r) for d, r in plates.items()]
+            sub.subcell = True
+            sub.freeze()
+            cell = Cell(block.name)
+            cell.place("first", sub).transform = turn
+            subcells.flatten(cell, block.module)
+            return cell
+
+        for turn in (Transform(0, 0, 90), Transform(0, 0, 270, True)):
+            with self.subTest(turn=turn):
+                found = _units(block, flattened(turn, True), self.pdk)
+                self.assertEqual(
+                    {(u.device, u.body) for u in found},
+                    {(d, turn.rect(r)) for d, r in plates.items()},
+                )
+                self.assertEqual(
+                    {(u.body.width, u.body.height) for u in found}, {(8000, 5000)}
+                )
+                with self.assertRaisesRegex(
+                    UnitError, "is C1 or C2, which are on the same nets"
+                ):
+                    _units(block, flattened(turn, False), self.pdk)
 
 
 class NamesTest(unittest.TestCase):

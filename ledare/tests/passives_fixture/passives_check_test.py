@@ -38,7 +38,7 @@ from ledare.layout import (
     magic_testing,
     names,
 )
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.stick import diagram
@@ -173,17 +173,25 @@ class PassivesCheckTest(unittest.TestCase):
     def _verify(self, name: str, block: Block, cell: Cell) -> Path:
         """Checks that `cell`, the layout of `block`, records each strip
         and plate that it draws with the device that the sign-off's
-        recognition finds of it by its nets (`passive_units`), each once, and
-        passes DRC and LVS. Returns the GDS."""
-        found = passive_units.units(cell, block.package, self.pdk.descriptor.layout)
-        self.assertEqual(
-            _recorded(cell),
-            sorted(
-                ((u.name, u.body) for u in found if not u.dummy),
-                key=lambda u: (u[0], u[1].x0, u[1].y0, u[1].x1, u[1].y1),
-            ),
-            name,
-        )
+        recognition finds of it (`passive_units`), each once, both by the
+        record and by its nets alone, of a copy of its library that records
+        no unit, so that the record is held to the drawing, not to itself;
+        and passes DRC and LVS. Returns the GDS."""
+        layout = self.pdk.descriptor.layout
+        bare = cell.library(self.pdk.name)
+        for each in bare.cells:
+            if each.WhichOneof("body") == "geometry":
+                del each.geometry.passives[:]
+        for read in (cell, from_library(bare)):
+            found = passive_units.units(read, block.package, layout)
+            self.assertEqual(
+                _recorded(cell),
+                sorted(
+                    ((u.name, u.body) for u in found if not u.dummy),
+                    key=lambda u: (u[0], u[1].x0, u[1].y0, u[1].x1, u[1].y1),
+                ),
+                name,
+            )
         directory = self.outputs / name
         directory.mkdir(parents=True)
         path = directory / f"{name}.gds"

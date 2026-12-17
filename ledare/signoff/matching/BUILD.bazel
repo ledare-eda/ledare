@@ -670,6 +670,7 @@ py_test(
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/signoff:passive_units",
         "//ledare/signoff:reports_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/gf180mcuD:gf180mcuD_signoff",

@@ -1937,3 +1937,272 @@ fn routing_over_resistors_provenance_orientations_and_parent_metal_clearing() {
     normalized_f2.transform = MessageField::none();
     assert_eq!(normalized_f2, standalone_part);
 }
+
+/// The routing over resistors' answer of the class `poly_high`.
+fn poly_high_routing() -> RoutingOverResistors {
+    use signoff_rust_proto::ledare::{ResistorClasses, routing_over_resistors};
+    RoutingOverResistors {
+        answer: Some(routing_over_resistors::Answer::Limits(Box::new(
+            ResistorClasses {
+                classes: vec!["poly_high".to_string()],
+                ..Default::default()
+            },
+        ))),
+        source: "resistor routing test".to_string(),
+        guideline: true,
+        ..Default::default()
+    }
+}
+
+/// Two `ppolyf_u_1k` in parallel between a and b, 1 um by 5 um each, R1
+/// at x = 0 on the body net vss and R2 at x = 5 um the other way round, on
+/// a body net of its own, nb; and the strips that their cell records, each
+/// with its device, by `record` of R1's and of R2's.
+fn parallel_pair(
+    record: [&str; 2],
+) -> (
+    Vec<cell_rust_proto::ledare::Shape>,
+    Vec<circuit_rust_proto::ledare::Device>,
+    Vec<cell_rust_proto::ledare::PassiveUnit>,
+) {
+    let (mut shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 120, &["res_mk"], true);
+    shapes.extend(draw_strip(5000, 1000, 5000, "a", "b", 120, &["res_mk"], true).0);
+    let mut r2 = resistor_device("R2", "ppolyf_u_1k", "b", "a", 1000, 5000, 1);
+    if let Some(device::Kind::PdkResistor(r)) = &mut r2.kind {
+        r.body = "nb".to_string();
+    }
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        r2,
+    ];
+    let passives = [(record[0], 0), (record[1], 5000)]
+        .into_iter()
+        .map(|(device, x)| cell_rust_proto::ledare::PassiveUnit {
+            device: device.to_string(),
+            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: x,
+                y0: 0,
+                x1: x + 1000,
+                y1: 5000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    (shapes, devices, passives)
+}
+
+/// A library of one cell, "top", of `shapes` and the record `passives`,
+/// and the circuit of its module of `devices`, as their bytes.
+fn recorded_top(
+    shapes: Vec<cell_rust_proto::ledare::Shape>,
+    passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+    devices: Vec<circuit_rust_proto::ledare::Device>,
+) -> (Vec<u8>, Vec<u8>) {
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, cell};
+    let library = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes,
+                passives,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(
+                circuit_rust_proto::ledare::Netlist {
+                    devices,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    (library.encode_to_vec(), circuit.encode_to_vec())
+}
+
+/// R1 and R2 in parallel, each strip recorded: the routing over resistors
+/// holds a conductor of vss, R1's body net, over R2's strip alone to R2,
+/// whose own nets are a, b and nb, and none of nb over it; and a conductor
+/// of nb over R1's strip to R1. Without the record, the units are refused
+/// whole, as before.
+#[test]
+fn routing_over_recorded_parallel_resistors_reads_each_its_own() {
+    use buffa::Message;
+    let pdk = gf180();
+    let (mut shapes, devices, passives) = parallel_pair(["R1", "R2"]);
+    shapes.push(shape_msg("m1", rect(4800, 1000, 6200, 2000), "vss"));
+    shapes.push(shape_msg("m1", rect(4800, 3000, 6200, 4000), "nb"));
+    shapes.push(shape_msg("m1", rect(-200, 3000, 1200, 4000), "nb"));
+    let (library, circuit) = recorded_top(shapes.clone(), passives, devices.clone());
+    let cells = Cells::read(library, circuit, &pdk.encode_to_vec()).expect("the cells read");
+    let found = cells.resistor_routing(&poly_high_routing()).unwrap();
+    let crossed: Vec<(&str, Vec<(String, Rect)>)> = (found.iter())
+        .map(|f| {
+            let Some(finding_part::Detail::ResistorRouting(part)) = &f.parts[0].detail else {
+                panic!("a resistor routing part");
+            };
+            let crossings = (part.crossings.iter())
+                .map(|c| (c.layer.clone(), cell_tree::rect(c.rect.as_option())))
+                .collect();
+            (f.item.as_str(), crossings)
+        })
+        .collect();
+    assert_eq!(
+        crossed,
+        [
+            ("R1", vec![("m1".to_string(), rect(-200, 3000, 1200, 4000))]),
+            ("R2", vec![("m1".to_string(), rect(4800, 1000, 6200, 2000))]),
+        ]
+    );
+    let (library, circuit) = recorded_top(shapes, Vec::new(), devices);
+    let cells = Cells::read(library, circuit, &pdk.encode_to_vec()).expect("the cells read");
+    match cells.resistor_routing(&poly_high_routing()) {
+        Err(Failure::Units(error)) => assert!(
+            error.problems[0].ends_with(
+                "(between a and b) is R1 or R2, which are on the same nets: the units of \
+                 parallel resistors can't be told apart"
+            ),
+            "{error:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// R1 and R2 in parallel in a child placed by its parent at X1, each strip
+/// recorded in the child's cell: the child's own conductor over R2's strip
+/// is X1/R2's finding, held by X1 as R2, and the parent's over R1's strip
+/// X1/R1's, the parent's own.
+#[test]
+fn routing_over_a_placed_childs_recorded_parallel_resistors() {
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+    let pdk = gf180();
+    let (mut shapes, devices, passives) = parallel_pair(["R1", "R2"]);
+    shapes.push(shape_msg("m1", rect(4800, 1000, 6200, 2000), "vss"));
+    let library = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("m2", rect(19_800, 2500, 21_200, 3500), "sig")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 20_000,
+                        y: 0,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes,
+                    passives,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let connections = ["a", "b"]
+        .into_iter()
+        .map(|port| Connection {
+            port: port.to_string(),
+            net: format!("n{port}"),
+            ..Default::default()
+        })
+        .collect();
+    let circuit = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "child".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let cells = Cells::read(
+        library.encode_to_vec(),
+        circuit.encode_to_vec(),
+        &pdk.encode_to_vec(),
+    )
+    .expect("the cells read");
+    let found = cells.resistor_routing(&poly_high_routing()).unwrap();
+    let held: Vec<(&str, &str, &str)> = (found.iter())
+        .map(|f| {
+            let part = &f.parts[0];
+            (
+                f.item.as_str(),
+                part.instance.as_str(),
+                part.local_item.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(held, [("X1/R1", "", "X1/R1"), ("X1/R2", "X1", "R2")]);
+}
+
+/// A record that names R1's strip twice and leaves R2's out is refused
+/// alike by both readers of the units of a cell's tree, the routing over
+/// resistors' and the matching test's, whole, naming each problem.
+#[test]
+fn both_readers_refuse_an_inconsistent_record() {
+    use buffa::Message;
+    let pdk = gf180();
+    let (shapes, devices, mut passives) = parallel_pair(["R1", "R1"]);
+    passives[1] = passives[0].clone();
+    let (library, circuit) = recorded_top(shapes, passives, devices);
+    let expected = [
+        "top: the cell records the strip at (0, 0)-(1, 5) um twice, of R1 and of R1",
+        "top: resistor body at (5, 0)-(6, 5) um is no strip that the cell records",
+        "top: R2 has 1 unit in the schematic but 0 in the cell",
+    ];
+    let cells = Cells::read(library.clone(), circuit.clone(), &pdk.encode_to_vec())
+        .expect("the cells read");
+    match cells.resistor_routing(&poly_high_routing()) {
+        Err(Failure::Units(error)) => assert_eq!(error.problems, expected),
+        other => panic!("{other:?}"),
+    }
+    let tree = Tree::read(library).expect("the cells read");
+    let package = Package::decode_from_slice(&circuit).expect("the circuit decodes");
+    match passive_units_of(&tree, &package, &pdk.layout) {
+        Err(Failure::Units(error)) => assert_eq!(error.problems, expected),
+        other => panic!("{other:?}"),
+    }
+}
