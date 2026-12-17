@@ -5886,7 +5886,9 @@ build action that writes its report, ...").
   the cell its own matching test checks has by itself is that test's;
   the check knows those cells from the tested indices of the block
   (`name_<pdk>_matching_index`) and of every target below it, from its
-  children's `name_<pdk>_matching_evidence`. The test fails for a cell placed
+  children's `name_<pdk>_matching_evidence`, and compares a direct child's
+  placed groups with that child's own evidence, which it reads of its
+  direct children alone. The test fails for a cell placed
   that another block's code made and that no test of its own checks,
   which only a module of the block's own code may be, the check knowing
   whose code each is from those blocks, as the children test does.
@@ -9261,6 +9263,17 @@ def _matching_report_impl(ctx):
     if own.label != info.label or own.pdk != pdk:
         fail("%s: the matching index is %s's on %s, not %s's on %s" % (ctx.label, own.label, own.pdk, info.label, pdk))
     tested = depset(transitive = [child.indices for child in own.children.values()]).to_list()
+
+    # The evidence of its effective direct children with a layout, each
+    # once, as two fields can name one target: what their own reports
+    # measured of their cells, which the check compares the placed cells'
+    # groups with rather than measuring them again. Not of the targets
+    # further down, which a child's own report compared its placements with.
+    children_evidence = depset([
+        child.evidence
+        for child in own.children.values()
+        if child.evidence
+    ]).to_list()
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
 
     # The target's matching evidence, of the same measurement, which its
@@ -9280,6 +9293,9 @@ def _matching_report_impl(ctx):
             "--tested-index=" + file.path
             for file in tested
         ] + [
+            "--child-evidence=" + file.path
+            for file in children_evidence
+        ] + [
             "--evidence=" + evidence.path,
         ] + [
             "--origins=" + ctx.file.origins.path,
@@ -9289,7 +9305,7 @@ def _matching_report_impl(ctx):
         ] + [
             "--report=" + report.path,
         ],
-        inputs = depset([descriptor, drawn.cells, drawn.circuit, own.index, ctx.file.origins] + config + tested).to_list(),
+        inputs = depset([descriptor, drawn.cells, drawn.circuit, own.index, ctx.file.origins] + config + tested + children_evidence).to_list(),
         outputs = [report, evidence],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -9313,7 +9329,10 @@ def _matching_report_impl(ctx):
 # targets below it, at any depth, from its children's
 # `name_<pdk>_matching_evidence`, which say which cells placed blocks' own
 # tests check, by their fingerprints, rather than the check reading each
-# child's cells again; and as `--origins`, whose
+# child's cells again; as `--child-evidence`, the matching evidence of its
+# effective direct children with a layout, of no target further down,
+# which the check compares a placed child's groups with rather than
+# measuring the child's cell by itself again; and as `--origins`, whose
 # code each module that it places is (`_matching_origins`), so that a cell
 # that another block's code made and that no test of its own checks fails
 # it. Not what the block lists, which its test reads. Beside the report, its

@@ -327,10 +327,14 @@ buffa_rust_library(
 # The matching check's report of a cell in Rust, the crate `matching_check`
 # (report.rs): the groups, why each isn't checked, its waivers and its
 # rules, the untested cells and the estimates, which the program writes;
-# and the target's evidence of the same measurement (evidence.rs).
+# the target's evidence of the same measurement (evidence.rs); and the
+# children's evidence that it reads, checks and compares with
+# (baselines.rs).
 rust_library(
     name = "matching_check_rust",
     srcs = [
+        "baselines.rs",
+        "baselines_tests.rs",
         "evidence.rs",
         "evidence_tests.rs",
         "report.rs",
@@ -345,6 +349,7 @@ rust_library(
         ":matching_measures_rust",
         ":matching_report_rust_proto",
         ":matching_rules_rust",
+        ":matching_scope_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",

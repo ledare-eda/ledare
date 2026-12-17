@@ -42,8 +42,10 @@ mod tests;
 pub const FORMAT: u32 = 1;
 
 /// What a measurement was made of beside the cell, each a SHA-256 digest in
-/// lowercase hex (`MatchingProvenance`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// lowercase hex (`MatchingProvenance`); each "" of a measurement that a
+/// parent's report made again of a child's cell, which it checks against
+/// nothing (report.rs's `reconstructed`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Provenance {
     /// The circuit of the cell's module and of each module that it places
     /// (`circuit`).

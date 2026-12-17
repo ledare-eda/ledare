@@ -2337,21 +2337,60 @@ fn ref_measure(
     Ok((out, parts))
 }
 
-/// Independent pre-4b copy of `measured` (from `e4769012e`'s `report.rs`):
-/// builds its own module maps for `reference_groups`, `untested` and `placed`,
-/// and runs `reference_per_sibling_read` fresh on the top cell and every
-/// tested sibling, sharing no function that 4b changed.
+/// Each rule of a group, by rule, as a reference measured it: whether it
+/// passed and the quantities that its verdict depends on; none of an
+/// unchecked group.
+type RefRules = HashMap<String, (bool, Parts)>;
+
+/// The reference's circuit of the block of `top`: `top` and the modules
+/// below it, by their netlists' instances and by `cell`'s cells, each name
+/// as often as `package` holds it.
+fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
+    let modules: HashMap<&str, &Module> = (package.modules.iter())
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let mut names: HashSet<String> = HashSet::new();
+    let mut stack: Vec<String> = vec![top.to_string()];
+    stack.extend((0..cell.cells().len()).map(|at| cell.name(at).to_string()));
+    while let Some(name) = stack.pop() {
+        if names.contains(&name) {
+            continue;
+        }
+        if let Some(Some(module::Body::Netlist(n))) = modules.get(name.as_str()).map(|m| &m.body) {
+            stack.extend(n.instances.iter().map(|i| i.module.clone()));
+        }
+        names.insert(name);
+    }
+    Package {
+        modules: (package.modules.iter())
+            .filter(|m| names.contains(&m.name))
+            .cloned()
+            .collect(),
+        top: top.to_string(),
+        ..Default::default()
+    }
+}
+
+/// Independent copy of `measured` with the evidence's semantics, of
+/// `Coverage::Flat` (the pre-4b copy from `e4769012e`'s `report.rs`, its
+/// child reads replaced): builds its own module maps for
+/// `reference_groups`, `untested` and `placed`, runs
+/// `reference_per_sibling_read` fresh on the top cell, and measures each
+/// verified child's cell by itself again by itself, recursively, before
+/// it, comparing a failing rule with that, sharing no orchestration with
+/// `measured`. Its groups' rules beside the report.
 fn reference_measured(
     tree: &Tree,
     given: &Given<'_>,
-    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
-) -> Result<MatchingReport, Fault> {
+    poly: &dyn Fn() -> Result<Option<f64>, Fault>,
+) -> Result<(MatchingReport, Vec<RefRules>), Fault> {
     let package = given.package;
     let mut out = MatchingReport {
         cell: tree.name(0).to_string(),
         pdk: given.pdk.name.clone(),
         ..Default::default()
     };
+    let mut measured_rules: Vec<RefRules> = Vec::new();
     let every = reference_groups(tree, package)?;
     let default_layout = LayoutRules::default();
     let layout = given.pdk.layout.as_option().unwrap_or(&default_layout);
@@ -2398,7 +2437,7 @@ fn reference_measured(
     let wiring = checked
         .iter()
         .any(|&k| every[k].rules.contains(&SAME_WIRING));
-    let poly = if wiring { poly()? } else { None };
+    let poly_ohms = if wiring { poly()? } else { None };
     let wired = wiring.then_some(given.pdk);
     let contacts: Vec<String> = (layout.cuts.iter())
         .filter(|c| c.below.iter().any(|b| b == DIFFUSION))
@@ -2410,72 +2449,89 @@ fn reference_measured(
             None => (group.path.clone(), String::new()),
         }
     };
-    let asked = |indices: &[usize], placed: bool| -> Vec<Asked> {
-        (indices.iter())
+    if !checked.is_empty() {
+        sources(tree)?;
+    }
+    // Each verified child's cell measured by itself, its first instance by
+    // name first, with the same tested cells below it.
+    let mut alone: HashMap<usize, Vec<RefRules>> = HashMap::new();
+    for head in &own {
+        let at = children[head];
+        if alone.contains_key(&at) {
+            continue;
+        }
+        let cell = subtree(tree, at)?;
+        let circuit = ref_below(package, tree.name(at), &cell);
+        let by_itself = Given {
+            package: &circuit,
+            pdk: given.pdk,
+            sizes: given.sizes.clone(),
+            estimated: given.estimated.clone(),
+            tested: given.tested.clone(),
+            foreign: None,
+            coverage: Coverage::Flat,
+        };
+        let (report, rules) = reference_measured(&cell, &by_itself, poly)?;
+        if !report.error.is_empty() {
+            out.error = format!(
+                "{head} ({}), whose cell its block's own test checks, can't be measured by \
+                 itself: {}",
+                tree.name(at),
+                report.error
+            );
+            return Ok((out, measured_rules));
+        }
+        alone.insert(at, rules);
+    }
+    let mut cells = RefCells {
+        pdk: &given.pdk.name,
+        poly: poly_ohms,
+        read: HashMap::new(),
+    };
+    if !checked.is_empty() {
+        let groups: Vec<Asked> = (checked.iter())
             .map(|&k| {
                 let g = &every[k];
                 Asked {
-                    path: if placed { head_of(g).1 } else { g.path.clone() },
+                    path: g.path.clone(),
                     kind: kind_of(g),
                     members: g.members.clone(),
                     rules: g.rules.iter().map(|r| r.to_string()).collect(),
                 }
             })
-            .collect()
-    };
-    let mut cells = RefCells {
-        pdk: &given.pdk.name,
-        poly,
-        read: HashMap::new(),
-    };
-    let read = |cell: &Tree, groups: Vec<Asked>| {
-        reference_per_sibling_read(cell, package, recognised, wired, &contacts, &groups)
+            .collect();
+        match reference_per_sibling_read(tree, package, recognised, wired, &contacts, &groups)
             .map_err(read_fault)
-    };
-    let mut held: HashMap<String, Vec<usize>> = HashMap::new();
-    for &k in &checked {
-        held.entry(head_of(&every[k]).0).or_default().push(k);
-    }
-    let first: Result<(), Fault> = (|| {
-        if !checked.is_empty() {
-            sources(tree)?;
-            let found = read(tree, asked(&checked, false))?;
-            cells.read.insert(String::new(), found);
+        {
+            Err(Fault::Reported(words)) => {
+                out.error = words;
+                return Ok((out, measured_rules));
+            }
+            Err(raised) => return Err(raised),
+            Ok(found) => {
+                cells.read.insert(String::new(), found);
+            }
         }
-        for head in &own {
-            let mine = held.get(*head).map(Vec::as_slice).unwrap_or_default();
-            let cell = subtree(tree, children[head])?;
-            let found = read(&cell, asked(mine, true))?;
-            cells.read.insert(head.to_string(), found);
-        }
-        Ok(())
-    })();
-    match first {
-        Err(Fault::Reported(words)) => {
-            out.error = words;
-            return Ok(out);
-        }
-        Err(raised) => return Err(raised),
-        Ok(()) => {}
     }
     let holders: HashMap<String, usize> = (placed(tree, &modules).into_iter())
         .map(|(path, at, _)| (path, at))
         .collect();
     let sizes = given.sizes.as_ref();
-    let mut ends: HashMap<usize, Vec<String>> = HashMap::new();
-    if let Some(&k) = checked.last() {
-        ends.entry(k).or_default().push(String::new());
-    }
-    for head in &own {
-        if let Some(&k) = held.get(*head).and_then(|mine| mine.last()) {
-            ends.entry(k).or_default().push(head.to_string());
-        }
-    }
     let mut by_path: HashMap<&str, Vec<&Group<'_>>> = HashMap::new();
     for group in &every {
         by_path.entry(group.path.as_str()).or_default().push(group);
     }
+    // Each placed group's place among the groups below its instance.
+    let mut seen_below: HashMap<String, usize> = HashMap::new();
     for (k, group) in every.iter().enumerate() {
+        let (head, _) = head_of(group);
+        let place = if group.path.is_empty() {
+            0
+        } else {
+            let count = seen_below.entry(head.clone()).or_default();
+            *count += 1;
+            *count - 1
+        };
         let mut entry = MatchingGroup {
             name: group.name.clone(),
             module: group.module.name.clone(),
@@ -2498,55 +2554,50 @@ fn reference_measured(
         };
         if !entry.unchecked.is_empty() {
             out.groups.push(entry);
+            measured_rules.push(RefRules::new());
             continue;
         }
         let near = related(group, &by_path[group.path.as_str()]);
         let rules: Vec<&'static str> = (group.rules.iter().copied())
             .filter(|&r| r != NON_MINIMUM || sizes.is_some())
             .collect();
-        let (head, rest) = head_of(group);
         let kind = kind_of(group);
-        let mine = own.contains(head.as_str());
-        let found: Result<(RefMeasures, Option<RefMeasures>, Vec<&'static str>), Fault> = (|| {
-            let (results, parts) = ref_measure(
-                &mut cells,
-                "",
-                &group.path,
-                group,
-                &kind,
-                &rules,
-                &near,
-                sizes,
-            )?;
-            let failing: Vec<&'static str> = (rules.iter().copied())
-                .filter(|r| !results[*r].passed)
-                .collect();
-            let alone = if mine && !failing.is_empty() {
-                Some(ref_measure(
-                    &mut cells, &head, &rest, group, &kind, &failing, &near, sizes,
-                )?)
-            } else {
-                None
-            };
-            Ok(((results, parts), alone, failing))
-        })(
-        );
-        let ((mut results, parts), alone, failing) = match found {
+        let (mut results, parts) = match ref_measure(
+            &mut cells,
+            "",
+            &group.path,
+            group,
+            &kind,
+            &rules,
+            &near,
+            sizes,
+        ) {
             Err(Fault::Reported(words)) => {
                 out.groups.push(entry);
+                measured_rules.push(RefRules::new());
                 out.error = words;
-                return Ok(out);
+                return Ok((out, measured_rules));
             }
             Err(raised) => return Err(raised),
             Ok(found) => found,
         };
-        if let Some((alone, alone_parts)) = &alone {
-            for rule in &failing {
-                let inner = !alone[*rule].passed && !adds(&parts[*rule], &alone_parts[*rule]);
-                results.get_mut(*rule).expect("measured").inner = inner;
+        if own.contains(head.as_str()) {
+            let by_itself = &alone[&children[head.as_str()]][place];
+            for rule in &rules {
+                let here = results.get_mut(*rule).expect("measured");
+                if here.passed {
+                    continue;
+                }
+                let (passed, alone_parts) = &by_itself[*rule];
+                here.inner = !passed && !adds(&parts[*rule], alone_parts);
             }
         }
         entry.rules = rules.iter().map(|r| results[*r].clone()).collect();
+        measured_rules.push(
+            (rules.iter())
+                .map(|r| (r.to_string(), (results[*r].passed, parts[*r].clone())))
+                .collect(),
+        );
         let passed: Vec<(&str, bool)> = {
             let mut found: Vec<(&str, bool)> = Vec::new();
             for r in &entry.rules {
@@ -2560,9 +2611,6 @@ fn reference_measured(
         let unmeasured: &[&str] = if sizes.is_some() { &[] } else { &[NON_MINIMUM] };
         entry.meets = matching_rules::meets(&passed, &group.level, unmeasured);
         out.groups.push(entry);
-        for at in ends.remove(&k).unwrap_or_default() {
-            cells.read.remove(&at);
-        }
     }
     let held = (out.groups.iter())
         .filter(|g| g.rules.iter().any(|r| r.rule == NON_MINIMUM))
@@ -2581,18 +2629,17 @@ fn reference_measured(
         }
         out.estimated.push(words);
     }
-    Ok(out)
+    Ok((out, measured_rules))
 }
 
-/// Independent pre-4b report kept as reference: runs `reference_measured`
-/// without sharing any orchestration or sibling-reading code changed by 4b.
+/// The reference's report: `reference_measured`'s, without its rules.
 fn reference_report(
     tree: &Tree,
     given: &Given<'_>,
-    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+    poly: impl Fn() -> Result<Option<f64>, Fault>,
 ) -> Result<MatchingReport, String> {
-    match reference_measured(tree, given, poly) {
-        Ok(out) => Ok(out),
+    match reference_measured(tree, given, &poly) {
+        Ok((out, _)) => Ok(out),
         Err(Fault::Raised(line)) => Err(line),
         Err(Fault::Reported(words)) => Err(line("ValueError", &words)),
     }
@@ -2714,6 +2761,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         mut with_inner_shortfall,
         mut placed_members,
     ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    let mut with_given_evidence = 0usize;
 
     for seed in 0..200usize {
         let n_sibs = 1 + (next() % 5);
@@ -3202,12 +3250,69 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
             estimated: Vec::new(),
             tested,
             foreign: (!foreign.is_empty()).then_some(foreign),
+            coverage: Coverage::Flat,
         };
 
         let poly_val = || Ok(Some(10.0));
         let expected = reference_report(&tree, &given, poly_val);
         let actual = report(&tree, &given, poly_val);
         assert_eq!(actual, expected, "seed {seed} diverged");
+
+        // The same parent of scoped indices, each tested sibling a direct
+        // child without children of its own, the same coverage: its report
+        // is the flat one, whether each child's measurement by itself is
+        // made again or given as the evidence that the child's own report
+        // writes (where every child's report is written at all).
+        let siblings: Vec<usize> = (0..tree.cells().len())
+            .filter(|&at| tested_cell_names.contains(tree.name(at)))
+            .collect();
+        let child_indices: Vec<matching_scope::Given> = (siblings.iter())
+            .map(|&at| index_of(tree.name(at), Some((tree.name(at), &prints[at])), &[]))
+            .collect();
+        let names: Vec<&str> = siblings.iter().map(|&at| tree.name(at)).collect();
+        let scope = Scope::of(
+            &pdk.name,
+            &index_of("top", Some(("top", &prints[0])), &names),
+            &child_indices,
+        )
+        .expect("the seed's scope");
+        let mut given_evidence: Vec<Imported> = Vec::new();
+        let mut whole = true;
+        for &at in &siblings {
+            let cell = subtree(&tree, at).expect("the sibling's cells");
+            let own = below(&package, tree.name(at), &cell);
+            match own_evidence(&cell, &own, &pdk, &scope, tree.name(at), Vec::new()) {
+                Ok(found) => given_evidence.push(found),
+                Err(_) => whole = false,
+            }
+        }
+        let scoped = |evidence: Vec<Imported>| Given {
+            package: &package,
+            pdk: &pdk,
+            sizes: None,
+            estimated: Vec::new(),
+            tested: given.tested.clone(),
+            foreign: given.foreign.clone(),
+            coverage: Coverage::Scoped(Scoped {
+                scope: &scope,
+                target: label_of("top"),
+                evidence,
+                inputs: Some(digested_inputs()),
+            }),
+        };
+        assert_eq!(
+            report(&tree, &scoped(Vec::new()), poly_val),
+            actual,
+            "seed {seed}: the children measured again"
+        );
+        if whole {
+            with_given_evidence += 1;
+            assert_eq!(
+                report(&tree, &scoped(given_evidence), poly_val),
+                actual,
+                "seed {seed}: the children's evidence"
+            );
+        }
 
         if let Ok(rep) = &actual {
             // Each group's members, as the table's places name devices:
@@ -3277,12 +3382,718 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         "with_inner_shortfall={with_inner_shortfall}"
     );
     assert!(placed_members >= 100, "placed_members={placed_members}");
+    assert!(
+        with_given_evidence >= 150,
+        "with_given_evidence={with_given_evidence}"
+    );
+}
+
+/// The label of a test's target `name`.
+fn label_of(name: &str) -> String {
+    format!("@@//t:{name}")
+}
+
+/// The tested index of the test's target `name` on gf180mcuD, drawing
+/// `cell` (its name and fingerprint), of `children`, targets by name.
+fn index_of(name: &str, cell: Option<(&str, &str)>, children: &[&str]) -> matching_scope::Given {
+    let children: Vec<String> = children.iter().map(|c| label_of(c)).collect();
+    matching_scope::Given {
+        source: format!("{name}_index.binpb"),
+        index: matching_scope::index(
+            &label_of(name),
+            "gf180mcuD",
+            cell.map(|(name, fingerprint)| matching_scope::Drawn {
+                name: name.to_string(),
+                fingerprint: fingerprint.to_string(),
+            }),
+            &children,
+        ),
+    }
+}
+
+/// The digests of a test's descriptor and configuration.
+fn digested_inputs() -> Inputs {
+    Inputs {
+        descriptor: "descriptor".to_string(),
+        configuration: "configuration".to_string(),
+    }
+}
+
+/// The evidence that the own report of the test's target `name` writes of
+/// `cell`, its cells, with `package`, its own circuit, in `scope`, given its
+/// children's evidence `children`, as matching_report.rs writes it: its
+/// provenance of `package`, `digested_inputs` and its coverage. What the
+/// report refused where it did.
+fn own_evidence(
+    cell: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    scope: &Scope,
+    name: &str,
+    children: Vec<Imported>,
+) -> Result<Imported, String> {
+    let label = label_of(name);
+    let prints = fingerprints(cell).map_err(|_| "fingerprints".to_string())?;
+    let given = Given {
+        package,
+        pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested: HashSet::new(),
+        foreign: None,
+        coverage: Coverage::Scoped(Scoped {
+            scope,
+            target: label.clone(),
+            evidence: children,
+            inputs: Some(digested_inputs()),
+        }),
+    };
+    let found = measurement(cell, &given, Some(prints.clone()), || Ok(Some(10.0)))?;
+    let inputs = digested_inputs();
+    let identity = Identity {
+        target: label.clone(),
+        fingerprint: prints[0].clone(),
+        provenance: Provenance {
+            circuit: evidence::circuit(package, cell.name(0)).expect("a circuit"),
+            descriptor: inputs.descriptor,
+            configuration: inputs.configuration,
+            coverage: scope.coverage(&label).expect("its coverage").to_string(),
+        },
+    };
+    Ok(Imported {
+        source: format!("{name}_evidence.binpb"),
+        evidence: found.evidence(&identity),
+    })
+}
+
+/// The leaf of `three_levels`: a pair M0 and M1 far apart, of which a group
+/// asks for the unit devices, proximity (failing), the same metal, no
+/// unrelated conductors, the same wiring (failing: M1's source is wired
+/// far from the pin on `s`) and the same contact positions.
+fn leaf_of(contact_cut: &str) -> (CellMessage, Module) {
+    use cell_rust_proto::ledare::{Geometry, Pin as CellPin};
+    use circuit_rust_proto::ledare::{Intent, MatchGroup, match_group};
+    let shapes = vec![
+        shape_msg("diff", "s", 0, 0, 500, 1000),
+        shape_msg("diff", "", 500, 0, 780, 1000),
+        shape_msg("diff", "d0", 780, 0, 1280, 1000),
+        shape_msg("poly", "g0", 500, -300, 780, 1300),
+        shape_msg("diff", "s", 25000, 0, 25500, 1000),
+        shape_msg("diff", "", 25500, 0, 25780, 1000),
+        shape_msg("diff", "d1", 25780, 0, 26280, 1000),
+        shape_msg("poly", "g1", 25500, -300, 25780, 1300),
+        shape_msg("nplus", "", -100, -100, 26380, 1100),
+        shape_msg(contact_cut, "s", 140, 390, 360, 610),
+        shape_msg(contact_cut, "s", 25140, 390, 25360, 610),
+        shape_msg("m1", "s", 0, 200, 25500, 800),
+        shape_msg("tap", "b", 0, -1200, 500, -700),
+        shape_msg(contact_cut, "b", 140, -1060, 360, -840),
+        shape_msg("m1", "b", 0, -1200, 500, -700),
+    ];
+    let cell = CellMessage {
+        name: "leaf".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            shapes,
+            pins: vec![CellPin {
+                net: "s".to_string(),
+                layer: "m1".to_string(),
+                rect: buffa::MessageField::some(CellRect {
+                    x0: 0,
+                    y0: 200,
+                    x1: 200,
+                    y1: 800,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let module = Module {
+        name: "leaf".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["b", "d0", "d1", "g0", "g1", "s"]
+                .map(String::from)
+                .to_vec(),
+            devices: vec![
+                mosfet_dev("M0", "g0", "s", "d0", false, 1),
+                mosfet_dev("M1", "g1", "s", "d1", false, 1),
+            ],
+            intents: vec![Intent {
+                kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                    members: vec!["M0".into(), "M1".into()],
+                    geometry: vec![
+                        match_group::Geometry::UNIT_DEVICES.into(),
+                        match_group::Geometry::PROXIMITY.into(),
+                        match_group::Geometry::EQUAL_METAL_COVERAGE.into(),
+                        match_group::Geometry::NO_UNRELATED_CONDUCTORS.into(),
+                        match_group::Geometry::EQUAL_WIRING.into(),
+                        match_group::Geometry::SAME_CONTACT_POSITIONS.into(),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    (cell, module)
+}
+
+/// A conductor of `net` on `layer`, a square of 4 um around (x, y).
+fn square(layer: &str, net: &str, x: i64, y: i64) -> cell_rust_proto::ledare::Shape {
+    shape_msg(layer, net, x - 2000, y - 2000, x + 2000, y + 2000)
+}
+
+/// Three levels, each turned a quarter: `mid` places the leaf at XG, with
+/// m2 of its own over M0's gate where `mid_over`; `top` places `mid` at XH,
+/// with m3 of its own over XH/XG/M1's gate where `top_over`, and, where
+/// `direct`, the leaf itself at XD, unturned, with its two drains on one
+/// net of the top's where `tied`.
+fn three_levels(
+    contact_cut: &str,
+    mid_over: bool,
+    top_over: bool,
+    direct: bool,
+    tied: bool,
+) -> (Tree, Package) {
+    use cell_rust_proto::ledare::{Geometry, Library, Pin as CellPin, Placement};
+    use circuit_rust_proto::ledare::{Connection, Instance};
+    let pin = |net: &str, x0: i64, y0: i64, x1: i64, y1: i64| CellPin {
+        net: net.to_string(),
+        layer: "m1".to_string(),
+        rect: buffa::MessageField::some(CellRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let placement = |name: &str, cell: &str, x: i64, rotation: i32| Placement {
+        name: name.to_string(),
+        cell: cell.to_string(),
+        x,
+        y: 0,
+        rotation,
+        ..Default::default()
+    };
+    let instance = |name: &str, module: &str, port: &str, net: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![Connection {
+            port: port.to_string(),
+            net: net.to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let (leaf, leaf_module) = leaf_of(contact_cut);
+    // The leaf turned a quarter, (x, y) to (-y, x): its pin at (-800, 0) to
+    // (-200, 200), M0 by the origin and M1 25 um up.
+    let mid = CellMessage {
+        name: "mid".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            shapes: if mid_over {
+                vec![square("m2", "mid_over", 0, 640)]
+            } else {
+                Vec::new()
+            },
+            placements: vec![placement("XG", "leaf", 0, 90)],
+            pins: vec![pin("hs", -800, 0, -200, 200)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid_module = Module {
+        name: "mid".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["hs".into(), "mid_over".into()],
+            instances: vec![instance("XG", "leaf", "s", "hs")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // `mid` turned a quarter and moved 100 um, (x, y) to (100 um - y, x):
+    // the leaf turned a half, its M1 by (74.4 um, -0.5 um).
+    let mut shapes = Vec::new();
+    if top_over {
+        shapes.push(square("m3", "top_over", 74_360, -500));
+    }
+    let mut placements = vec![placement("XH", "mid", 100_000, 90)];
+    let mut instances = vec![instance("XH", "mid", "hs", "ps")];
+    let mut pins = vec![pin("ps", 99_800, -800, 100_000, -200)];
+    if direct {
+        placements.push(placement("XD", "leaf", 200_000, 0));
+        let mut placed = instance("XD", "leaf", "s", "pd");
+        if tied {
+            // Its drains, two ports, on one net of the top's.
+            for port in ["d0", "d1"] {
+                placed.connections.push(Connection {
+                    port: port.to_string(),
+                    net: "pd_tied".to_string(),
+                    ..Default::default()
+                });
+            }
+        }
+        instances.push(placed);
+        pins.push(pin("pd", 200_000, 200, 200_200, 800));
+    }
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            shapes,
+            placements,
+            pins,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_module = Module {
+        name: "top".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "ps".into(),
+                "pd".into(),
+                "pd_tied".into(),
+                "top_over".into(),
+            ],
+            instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let library = Library {
+        cells: vec![leaf, mid, top],
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
+    let package = Package {
+        modules: vec![leaf_module, mid_module, top_module],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    (tree, package)
+}
+
+fn contact_cut_of(pdk: &Pdk) -> String {
+    (pdk.layout.cuts.iter())
+        .find(|c| c.below.iter().any(|b| b == "diff"))
+        .map(|c| c.name.clone())
+        .expect("a contact")
+}
+
+/// Whose each rule's shortfall of `group` is in `found`: the rules that
+/// fall short, each with whether it is a placed block's.
+fn shortfalls(found: &MatchingReport, group: &str) -> Vec<(String, bool)> {
+    let group = (found.groups.iter())
+        .find(|g| g.name == group)
+        .unwrap_or_else(|| panic!("no group {group}"));
+    (group.rules.iter())
+        .filter(|r| !r.passed)
+        .map(|r| (r.rule.clone(), r.inner))
+        .collect()
+}
+
+/// Three levels, each turned: a shortfall is the leaf's where its
+/// own measurement falls as far short, the middle block's where the
+/// middle block's wire adds to it and the top's doesn't, and the top's
+/// where its own wire adds to it, a directly placed leaf's drains tied by
+/// the top or not; the same report whether each child's
+/// measurement by itself is the evidence that its own report wrote (each
+/// level comparing with its direct children's alone), made again of the
+/// scoped indices, or made again of the flat tested cells. With the
+/// evidence given, no child is measured again and only the top cell is
+/// read.
+#[test]
+fn three_levels_compare_with_their_direct_children_s_evidence() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    for (top_over, direct, tied) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let (tree, package) = three_levels(&cut, true, top_over, direct, tied);
+        let prints = fingerprints(&tree).unwrap();
+        let at = |name: &str| {
+            (0..tree.cells().len())
+                .find(|&k| tree.name(k) == name)
+                .unwrap()
+        };
+        let (leaf, mid) = (at("leaf"), at("mid"));
+        let mut top_children = vec!["mid"];
+        if direct {
+            top_children.insert(0, "leaf");
+        }
+        let scope = Scope::of(
+            "gf180mcuD",
+            &index_of("top", Some(("top", &prints[0])), &top_children),
+            &[
+                index_of("mid", Some(("mid", &prints[mid])), &["leaf"]),
+                index_of("leaf", Some(("leaf", &prints[leaf])), &[]),
+            ],
+        )
+        .unwrap();
+        // Each level's own report, bottom up, of its direct children's
+        // evidence.
+        let leaf_cells = subtree(&tree, leaf).unwrap();
+        let mid_cells = subtree(&tree, mid).unwrap();
+        let leaf_evidence = own_evidence(
+            &leaf_cells,
+            &below(&package, "leaf", &leaf_cells),
+            &pdk,
+            &scope,
+            "leaf",
+            Vec::new(),
+        )
+        .unwrap();
+        let mid_evidence = own_evidence(
+            &mid_cells,
+            &below(&package, "mid", &mid_cells),
+            &pdk,
+            &scope,
+            "mid",
+            vec![leaf_evidence.clone()],
+        )
+        .unwrap();
+        let mut children = vec![mid_evidence.clone()];
+        if direct {
+            children.push(leaf_evidence.clone());
+        }
+        let tested: HashSet<String> = [prints[leaf].clone(), prints[mid].clone()].into();
+        let given = |coverage: Coverage<'_>| {
+            let given = Given {
+                package: &package,
+                pdk: &pdk,
+                sizes: None,
+                estimated: Vec::new(),
+                tested: tested.clone(),
+                foreign: None,
+                coverage,
+            };
+            REPORT_STATS.with(|s| *s.borrow_mut() = Some(ReportStats::default()));
+            let found = report(&tree, &given, || Ok(Some(10.0))).unwrap();
+            let stats = REPORT_STATS.with(|s| s.borrow_mut().take().unwrap());
+            (found, stats)
+        };
+        let scoped = |evidence: Vec<Imported>| {
+            Coverage::Scoped(Scoped {
+                scope: &scope,
+                target: label_of("top"),
+                evidence,
+                inputs: Some(digested_inputs()),
+            })
+        };
+        let (imported, imported_stats) = given(scoped(children));
+        let (again, again_stats) = given(scoped(Vec::new()));
+        let (flat, flat_stats) = given(Coverage::Flat);
+        let case = format!("top_over={top_over} direct={direct} tied={tied}");
+        assert!(imported.error.is_empty(), "{case}: {}", imported.error);
+        assert_eq!(imported, again, "{case}");
+        assert_eq!(imported, flat, "{case}");
+        assert_eq!(
+            imported_stats,
+            ReportStats {
+                reads: 1,
+                reconstructed: 0
+            },
+            "{case}"
+        );
+        // `mid` and the leaf, each once however often placed.
+        let made = ReportStats {
+            reads: 3,
+            reconstructed: 2,
+        };
+        assert_eq!(again_stats, made, "{case}");
+        assert_eq!(flat_stats, made, "{case}");
+        // The middle block's wire over M0 is its own shortfall, as are the
+        // leaf's own; the top's m3 over M1 adds a layer and a member's
+        // share.
+        let mut want = vec![
+            ("proximity".to_string(), true),
+            ("equal_metal_coverage".to_string(), true),
+            ("no_unrelated_conductors".to_string(), true),
+            ("equal_wiring".to_string(), true),
+        ];
+        if top_over {
+            want[1].1 = false;
+            want[2].1 = false;
+        }
+        assert_eq!(shortfalls(&imported, "XH/XG/M0+M1"), want, "{case}");
+        if direct {
+            // The leaf's own strap on `s` crosses M0's gate alone.
+            assert_eq!(
+                shortfalls(&imported, "XD/M0+M1"),
+                [
+                    ("proximity".to_string(), true),
+                    ("equal_metal_coverage".to_string(), true),
+                    ("equal_wiring".to_string(), true)
+                ],
+                "{case}"
+            );
+        }
+        // The middle block's own evidence: its wire's shortfalls are its
+        // own, which it compared with the leaf's.
+        let mid_alone = (mid_evidence.evidence.groups.iter())
+            .find(|g| g.path == "XG")
+            .unwrap();
+        let failing: Vec<&str> = (mid_alone.rules.iter())
+            .filter(|r| !r.passed)
+            .map(|r| r.rule.as_str())
+            .collect();
+        assert_eq!(
+            failing,
+            [
+                "proximity",
+                "equal_metal_coverage",
+                "no_unrelated_conductors",
+                "equal_wiring"
+            ]
+        );
+        let detail = |found: &MatchingReport, group: &str, rule: &str| {
+            let g = found.groups.iter().find(|g| g.name == group).unwrap();
+            g.rules
+                .iter()
+                .find(|r| r.rule == rule)
+                .unwrap()
+                .detail
+                .clone()
+        };
+        let child_detail = |rule: &str| {
+            mid_alone
+                .rules
+                .iter()
+                .find(|r| r.rule == rule)
+                .unwrap()
+                .detail
+                .clone()
+        };
+        // What each says in words, of its own names: the middle block's
+        // evidence names its own nets, the top's report its own names of
+        // them, which the comparison never reads.
+        assert_eq!(
+            child_detail("no_unrelated_conductors"),
+            "100 % of M0's gate area under m2 of mid_over"
+        );
+        assert_eq!(
+            detail(&imported, "XH/XG/M0+M1", "no_unrelated_conductors"),
+            if top_over {
+                detail(&flat, "XH/XG/M0+M1", "no_unrelated_conductors")
+            } else {
+                "100 % of M0's gate area under m2 of XH/mid_over".to_string()
+            }
+        );
+        assert!(child_detail("equal_wiring").starts_with("each member's wiring on hs to its pin"));
+        assert!(
+            detail(&imported, "XH/XG/M0+M1", "equal_wiring")
+                .starts_with("each member's wiring on ps to its pin")
+        );
+    }
+}
+
+/// P -> L -> G, L without a layout: the leaf placed in the top directly is
+/// tested (not untested) but no child of the top's, so its shortfalls are
+/// the top's and its evidence is refused; with a direct edge, they are the
+/// leaf's. Two children that draw the leaf alike are one where their own
+/// tests take the same cells below them for their children's, and refused
+/// where not.
+#[test]
+fn a_leaf_below_a_target_without_a_layout_is_no_child() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (tree, package) = three_levels(&cut, false, false, true, false);
+    let prints = fingerprints(&tree).unwrap();
+    let at = |name: &str| {
+        (0..tree.cells().len())
+            .find(|&k| tree.name(k) == name)
+            .unwrap()
+    };
+    let (leaf, mid) = (at("leaf"), at("mid"));
+    let leaf_index = index_of("leaf", Some(("leaf", &prints[leaf])), &[]);
+    let mid_index = index_of("mid", Some(("mid", &prints[mid])), &["leaf"]);
+    let foreign: HashMap<String, String> = [
+        ("leaf".to_string(), "//t:leaf".to_string()),
+        ("mid".to_string(), "//t:mid".to_string()),
+    ]
+    .into();
+    let tested: HashSet<String> = [prints[leaf].clone(), prints[mid].clone()].into();
+    let run = |scope: Option<&Scope>, evidence: Vec<Imported>| {
+        let given = Given {
+            package: &package,
+            pdk: &pdk,
+            sizes: None,
+            estimated: Vec::new(),
+            tested: tested.clone(),
+            foreign: Some(foreign.clone()),
+            coverage: match scope {
+                None => Coverage::Flat,
+                Some(scope) => Coverage::Scoped(Scoped {
+                    scope,
+                    target: label_of("top"),
+                    evidence,
+                    inputs: Some(digested_inputs()),
+                }),
+            },
+        };
+        report(&tree, &given, || Ok(Some(10.0)))
+    };
+    let flat = run(None, Vec::new()).unwrap();
+    let through = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &["l", "mid"]),
+        &[
+            leaf_index.clone(),
+            mid_index.clone(),
+            index_of("l", None, &["leaf"]),
+        ],
+    )
+    .unwrap();
+    let found = run(Some(&through), Vec::new()).unwrap();
+    assert!(found.untested.is_empty());
+    let mut want = flat.clone();
+    for group in &mut want.groups {
+        if group.name.starts_with("XD/") {
+            for rule in &mut group.rules {
+                rule.inner = false;
+            }
+        }
+    }
+    assert_ne!(found, flat);
+    assert_eq!(found, want);
+    let leaf_cells = subtree(&tree, leaf).unwrap();
+    let leaf_evidence = own_evidence(
+        &leaf_cells,
+        &below(&package, "leaf", &leaf_cells),
+        &pdk,
+        &through,
+        "leaf",
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        run(Some(&through), vec![leaf_evidence]),
+        Err(
+            "ValueError: leaf_evidence.binpb is the matching evidence of @@//t:leaf, which \
+             isn't a direct child of @@//t:top"
+                .to_string()
+        )
+    );
+    // A direct edge beside: the leaf is the top's child.
+    let direct = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &["l", "leaf", "mid"]),
+        &[
+            leaf_index.clone(),
+            mid_index.clone(),
+            index_of("l", None, &["leaf"]),
+        ],
+    )
+    .unwrap();
+    assert_eq!(run(Some(&direct), Vec::new()).unwrap(), flat);
+
+    // Two children that draw the leaf alike.
+    let twins = |b_children: &[&str], more: Vec<matching_scope::Given>| {
+        let mut below = vec![
+            mid_index.clone(),
+            leaf_index.clone(),
+            index_of("a", Some(("leaf", &prints[leaf])), &[]),
+            index_of("b", Some(("leaf", &prints[leaf])), b_children),
+        ];
+        below.extend(more);
+        Scope::of(
+            "gf180mcuD",
+            &index_of("top", Some(("top", &prints[0])), &["a", "b", "mid"]),
+            &below,
+        )
+        .unwrap()
+    };
+    let alike = twins(&["l"], vec![index_of("l", None, &["leaf"])]);
+    assert_eq!(run(Some(&alike), Vec::new()).unwrap(), flat);
+    let unlike = twins(&["x"], vec![index_of("x", Some(("x", "fx")), &[])]);
+    assert_eq!(
+        run(Some(&unlike), Vec::new()),
+        Err(
+            "ValueError: XD is the cell that both @@//t:a and @@//t:b draw, whose own tests \
+             take other cells below them for their children's, so that which of them it is \
+             would change what its groups are compared with"
+                .to_string()
+        )
+    );
+}
+
+/// A child's evidence of the same drawing but another intent, or another
+/// source and drain, is stale: its circuit isn't the parent's.
+#[test]
+fn a_child_s_evidence_of_another_circuit_is_stale() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (tree, package) = three_levels(&cut, false, false, true, false);
+    let prints = fingerprints(&tree).unwrap();
+    let leaf = (0..tree.cells().len())
+        .find(|&k| tree.name(k) == "leaf")
+        .unwrap();
+    let scope = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &["leaf"]),
+        &[index_of("leaf", Some(("leaf", &prints[leaf])), &[])],
+    )
+    .unwrap();
+    let leaf_cells = subtree(&tree, leaf).unwrap();
+    type Change = Box<dyn Fn(&mut Netlist)>;
+    let changed: [Change; 2] = [
+        Box::new(|n| {
+            if let Some(intent::Kind::Match(group)) = &mut n.intents[0].kind {
+                group.geometry.pop();
+            }
+        }),
+        Box::new(|n| {
+            if let Some(device::Kind::Mosfet(m)) = &mut n.devices[0].kind {
+                (m.s, m.d) = (m.d.clone(), m.s.clone());
+            }
+        }),
+    ];
+    for change in changed {
+        let mut own = below(&package, "leaf", &leaf_cells);
+        if let Some(module::Body::Netlist(netlist)) = &mut own.modules[0].body {
+            change(netlist);
+        }
+        let found = own_evidence(&leaf_cells, &own, &pdk, &scope, "leaf", Vec::new()).unwrap();
+        let given = Given {
+            package: &package,
+            pdk: &pdk,
+            sizes: None,
+            estimated: Vec::new(),
+            tested: HashSet::new(),
+            foreign: None,
+            coverage: Coverage::Scoped(Scoped {
+                scope: &scope,
+                target: label_of("top"),
+                evidence: vec![found],
+                inputs: Some(digested_inputs()),
+            }),
+        };
+        assert_eq!(
+            report(&tree, &given, || Ok(Some(10.0))),
+            Err(
+                "ValueError: leaf_evidence.binpb is stale: @@//t:leaf's matching evidence was \
+                 measured of another circuit than this report's"
+                    .to_string()
+            )
+        );
+    }
 }
 
 /// Repeated placements of a tested child cell with failing rules (including
 /// `same wiring` and mixed parent-added failures across instances) match
-/// `reference_report` identically while reading the child cell once and
-/// measuring each unique `(cell, rest, group, rule)` in `alone` at most once.
+/// `reference_report` identically while measuring the child cell by itself
+/// once, however often it is placed.
 #[test]
 fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
     use cell_rust_proto::ledare::{Geometry, Library, Pin as CellPin, Placement};
@@ -3468,6 +4279,7 @@ fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
         estimated: Vec::new(),
         tested,
         foreign: None,
+        coverage: Coverage::Flat,
     };
 
     let expected = reference_report(&tree, &given, || Ok(Some(10.0)));
@@ -3504,17 +4316,17 @@ fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
             && !rule_of(3, "no_unrelated_conductors").inner
     );
 
-    // 4 placements of `leaf`, but read ONCE and each of the 4 distinct failing
-    // rules (`distance`, `same wiring`, `same metal`, `no unrelated conductors`)
-    // measured in `alone` ONCE (4 total, instead of 2 + 4 + 2 + 4 = 12).
-    assert_eq!(stats.child_reads, 1);
-    assert_eq!(stats.alone_rule_measures, 4);
+    // 4 placements of `leaf`, whose measurement by itself is made ONCE and
+    // read once, beside the top cell's reading.
+    assert_eq!(stats.reconstructed, 1);
+    assert_eq!(stats.reads, 2);
 }
 
 /// Repeated placements of multiple distinct tested child cells (including
-/// cells whose `alone` wiring refuses because of an off-metal child pin)
-/// read each unique tested child cell only once in deterministic
-/// first-instance-name order and match `reference_report` identically.
+/// cells whose own wiring refuses because of an off-metal child pin) are
+/// measured by themselves once each, in deterministic first-instance-name
+/// order, the first that stops being the report's error, and match
+/// `reference_report` identically.
 #[test]
 fn deduplicated_child_reads_preserve_first_instance_error_order() {
     use cell_rust_proto::ledare::{Geometry, Library, Pin as CellPin, Placement};
@@ -3692,6 +4504,7 @@ fn deduplicated_child_reads_preserve_first_instance_error_order() {
         estimated: Vec::new(),
         tested,
         foreign: None,
+        coverage: Coverage::Flat,
     };
 
     let expected = reference_report(&tree, &given, || Ok(Some(10.0)));
@@ -3705,16 +4518,25 @@ fn deduplicated_child_reads_preserve_first_instance_error_order() {
         "expected bad_b's off-metal pin error, got: {}",
         rep.error
     );
-    // 5 placements across 3 unique cells -> 3 reads (not 5); `ok_cell`'s
-    // `alone` wiring measured once (cached for X1), then `bad_b` fails on X2.
-    assert_eq!(stats.child_reads, 3);
-    assert_eq!(stats.alone_rule_measures, 2);
+    // `ok_cell` is measured by itself once (for both X0 and X1), then
+    // `bad_b`'s own measurement stops at its wiring, which is the report's
+    // error before the top cell is read or `bad_c` measured.
+    assert!(
+        rep.error.starts_with(
+            "X2 (bad_b), whose cell its block's own test checks, can't be measured by itself: "
+        ),
+        "{}",
+        rep.error
+    );
+    assert!(rep.groups.is_empty());
+    assert_eq!(stats.reconstructed, 2);
+    assert_eq!(stats.reads, 2);
 }
 
-/// Eager child-read errors (during the upfront `for &at in &unique_own` read
-/// loop, before any group rule is measured) preserve deterministic
-/// first-instance-name precedence across distinct failing tested child cells
-/// and match `reference_report` identically.
+/// Child-read errors of the children's measurements by themselves, made
+/// before any group rule is measured or the top cell read, preserve
+/// deterministic first-instance-name precedence across distinct failing
+/// tested child cells and match `reference_report` identically.
 #[test]
 fn eager_child_read_errors_preserve_first_instance_order() {
     use cell_rust_proto::ledare::{Geometry, Library, Pin as CellPin, Placement};
@@ -3973,6 +4795,7 @@ fn eager_child_read_errors_preserve_first_instance_order() {
             estimated: Vec::new(),
             tested,
             foreign: None,
+            coverage: Coverage::Flat,
         };
 
         let expected = reference_report(&tree, &given, || Ok(Some(10.0)));
@@ -3986,11 +4809,11 @@ fn eager_child_read_errors_preserve_first_instance_order() {
             "{order_label}: expected {want_fragment:?}, got {:?}",
             rep.error
         );
-        // Read `ok_cell` once (for both X0 and X1), then fail eagerly on the
-        // first failing child cell without reading the second failing child or
-        // measuring any group rules.
-        assert_eq!(stats.child_reads, 2, "{order_label}");
-        assert_eq!(stats.alone_rule_measures, 0, "{order_label}");
+        // Measure `ok_cell` by itself once (for both X0 and X1), then fail
+        // on the first failing child cell's own reading without measuring the
+        // second failing child or reading the top cell.
+        assert_eq!(stats.reconstructed, 2, "{order_label}");
+        assert_eq!(stats.reads, 2, "{order_label}");
     }
 }
 
@@ -4146,6 +4969,7 @@ fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
         estimated: Vec::new(),
         tested: HashSet::new(),
         foreign: None,
+        coverage: Coverage::Flat,
     };
     let found = report(&tree, &given, || Ok(Some(10.0))).expect("matching report");
     let group = found

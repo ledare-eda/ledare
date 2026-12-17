@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Implementation is pending.
+questions. Steps 1 and 2 have landed (2026-12-17); steps 3 and 4 are pending.
 
 ## What changes for a block author
 
@@ -1067,10 +1067,21 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      circuit (bottom up by module), descriptor, configuration and coverage
      (evidence.rs); every laid-out target's
      `LedareMatchingEvidenceInfo.evidence` carries its report's evidence. The
-     483 reports were unchanged. Next: `--child-evidence`, import validation
-     (format, identity, provenance against the parent's own inputs, error before
-     schema, group schema), the recursive reconstruction of a child's evidence
-     where none is given, and the differential tests between the two.
+     483 reports were unchanged. So has its import: the action passes its
+     effective direct children's evidence as `--child-evidence`, of no target
+     further down; the program checks each file, binds it to a direct child of
+     the scope whose index names its cell, refuses stale provenance against its
+     own inputs before the outcome, stops at a failed child, and holds the
+     evidence to the groups placed (baselines.rs); a direct placement is
+     verified by the scope's direct children alone, so that P -> L -> G leaves G
+     tested but no child of P's, two children that draw alike are one only if
+     equivalent (`Scope::equivalence`), and a child's measurement that isn't
+     given is made again by the same routine with the child's own coverage
+     (`--tested`: the flat set), once per cell and coverage. All 483 reports and
+     their evidence were unchanged, and the 128 that read children's evidence
+     were the same made again (decisions/signoff.md, "A parent compares a placed
+     block's groups with the block's own matching evidence, ..."). Step 2 is
+     done; next is step 3.
    - *Verification:* Differential parity tests asserting identical
      `MatchingReport`s between imported and reconstructed evidence under
      equivalent coverage across passing, inner, parent-worsened, multi-level

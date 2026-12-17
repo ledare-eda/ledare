@@ -20,6 +20,12 @@
 //! evidence leaves out (decisions/signoff.md, "A matching report's action
 //! writes the target's matching evidence beside its report, ...").
 //!
+//! A shortfall of a group of a placed block's cell is the block's where its
+//! own test checks the cell placed and the block's own measurement of the
+//! cell by itself falls as far short (`inner`): that measurement is the
+//! child's matching evidence where the report is given it, else it is made
+//! again here, as the child's own report made it (baselines.rs; `Coverage`).
+//!
 //! What it refuses, it refuses as the Python did: what the report's error
 //! said (`Fault::Reported`), fingers that aren't the circuit's, passives
 //! that aren't, and a net that the same wiring can't build, in their words;
@@ -35,6 +41,7 @@
 //! refused, is reported.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 pub use cell_fingerprint::rebuilt;
 use cell_tree::{Nets, Tree, flat_name};
@@ -50,8 +57,13 @@ use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
 use matching_rules::{group_name, in_words};
+pub use matching_scope::Scope;
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 
+use baselines::Imported;
+use evidence::{Identity, Provenance};
+
+pub mod baselines;
 pub mod evidence;
 
 /// A placed block's group, measured in its parent and in its cell by
@@ -677,19 +689,15 @@ fn adds(here: &Parts, alone: &Parts) -> bool {
     })
 }
 
-/// Which cell's reading in [`Cells`]: the report's top cell, or one unique
-/// tested child cell by its index in the cell tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum ReadKey {
-    Top,
-    Child(usize),
-}
-
+/// What a test counts of a report's work, at any depth.
 #[cfg(test)]
 #[derive(Default, Debug, PartialEq, Eq)]
 struct ReportStats {
-    child_reads: usize,
-    alone_rule_measures: usize,
+    /// The cells read for their groups (`matching_cell::read_with_modules`).
+    reads: usize,
+    /// The measurements by themselves of tested children's cells made
+    /// again (`reconstructed`).
+    reconstructed: usize,
 }
 
 #[cfg(test)]
@@ -698,22 +706,31 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// The cell placed at a group's head (deduplicated by child cell index), or
-/// the report's own (`ReadKey::Top`), as the rules see it, and poly's
-/// resistance per square, by which the same wiring meshes its poly, None where
-/// the PDK gives none.
+/// `count` of the report's work, where a test counts it.
+#[cfg(test)]
+fn counted(count: impl FnOnce(&mut ReportStats)) {
+    REPORT_STATS.with(|s| {
+        if let Some(stats) = s.borrow_mut().as_mut() {
+            count(stats);
+        }
+    });
+}
+
+/// The cell as the rules see it, once read for its groups, and poly's
+/// resistance per square, by which the same wiring meshes its poly, None
+/// where the PDK gives none.
 struct Cells<'p> {
     pdk: &'p str,
     poly: Option<f64>,
-    read: HashMap<ReadKey, Read>,
+    read: Option<Read>,
 }
 
 impl Cells<'_> {
-    /// The cell at `at`'s nets, crossed to the wiring's crate the first time
+    /// The cell's nets, crossed to the wiring's crate the first time
     /// (matching_wiring.py's `Wiring.crossed`): its ElectromigrationError,
     /// reported, where the PDK gives no resistance of poly; then the cell
     /// and its rules, then the crossing.
-    fn crossed(&mut self, at: ReadKey) -> Result<&mut matching_measures::wiring::Wiring, Fault> {
+    fn crossed(&mut self) -> Result<&mut matching_measures::wiring::Wiring, Fault> {
         let Some(poly) = self.poly else {
             return Err(Fault::Reported(format!(
                 "{}'s sign-off file gives no resistance of poly (signoff.poly_resistance), by \
@@ -721,7 +738,7 @@ impl Cells<'_> {
                 self.pdk
             )));
         };
-        let read = self.read.get_mut(&at).expect("a cell read for its groups");
+        let read = self.read.as_mut().expect("the cell read for its groups");
         let pending = read
             .wiring
             .as_mut()
@@ -1038,15 +1055,13 @@ impl Measurement {
 /// Each rule as measured, by rule, the last of a rule.
 type Measures = HashMap<String, MeasuredRule>;
 
-/// `rules` of `group`, of `kind`, measured where the cell read at `at`
-/// holds it, at `path` in it (matching_measures.py's `by_the_crate`): the
-/// crate's, each rule but the same wiring, which wiring.rs measures in its
-/// place; an error that the crate met raised at its rule, after the same
-/// wiring of a rule before it, or before every rule where it was met first.
-#[allow(clippy::too_many_arguments)]
+/// `rules` of `group`, of `kind`, measured where the cell read holds it, at
+/// `path` in it (matching_measures.py's `by_the_crate`): the crate's, each
+/// rule but the same wiring, which wiring.rs measures in its place; an error
+/// that the crate met raised at its rule, after the same wiring of a rule
+/// before it, or before every rule where it was met first.
 fn measure(
     cells: &mut Cells<'_>,
-    at: ReadKey,
     path: &str,
     group: &Group<'_>,
     kind: &str,
@@ -1064,7 +1079,7 @@ fn measure(
         "capacitor" => "plate",
         _ => "finger",
     };
-    let read = cells.read.get(&at).expect("a cell read for its groups");
+    let read = cells.read.as_ref().expect("the cell read for its groups");
     let found_members = members(group.module, &group.members, kind, &read.nets, path)?;
     let measured = read.measured.as_ref().ok_or_else(|| {
         raised(
@@ -1091,7 +1106,7 @@ fn measure(
     let mut out: Measures = HashMap::new();
     for (k, &rule) in rules.iter().enumerate() {
         if rule == SAME_WIRING {
-            let result = same_wiring(cells, at, path, &found_members.wired, unit)?;
+            let result = same_wiring(cells, path, &found_members.wired, unit)?;
             out.insert(rule.to_string(), result);
         } else if let Some(Outcome::Measured(result, own)) = found.outcomes.get(k) {
             out.insert(rule.to_string(), MeasuredRule::of(result, own.as_ref()));
@@ -1104,19 +1119,18 @@ fn measure(
 
 /// The same wiring of a group whose members' terminals are on the nets
 /// that `members` gives, by their module's names, of the cell placed at
-/// `path` in the cell read at `at` (matching_wiring.py's `same_wiring`),
-/// its parts how far apart the members' wiring is on each net that they
-/// share, by the module's name of the net, none where they share none.
+/// `path` in the cell read (matching_wiring.py's `same_wiring`), its parts
+/// how far apart the members' wiring is on each net that they share, by the
+/// module's name of the net, none where they share none.
 fn same_wiring(
     cells: &mut Cells<'_>,
-    at: ReadKey,
     path: &str,
     members: &[(String, Terminals)],
     unit: &str,
 ) -> Result<MeasuredRule, Fault> {
     let shared = matching_measures::wiring::shared(members)
         .ok_or_else(|| raised("IndexError", "list index out of range"))?;
-    let read = cells.read.get(&at).expect("a cell read for its groups");
+    let read = cells.read.as_ref().expect("the cell read for its groups");
     let named: HashMap<String, String> = (shared.iter())
         .map(|(local, _)| (local.clone(), read.nets.net(path, local)))
         .collect();
@@ -1126,7 +1140,7 @@ fn same_wiring(
     let wiring = if shared.is_empty() {
         None
     } else {
-        Some(cells.crossed(at)?)
+        Some(cells.crossed()?)
     };
     let (verdict, spreads) =
         matching_measures::wiring::same_wiring(wiring, &flat, members, &shared, &named, unit)
@@ -1194,9 +1208,12 @@ pub fn sizes_of(pdk: &Pdk, least_multiple: Option<f64>) -> Option<Sizes> {
 /// None where it states no multiple, so that a group's rule of it isn't
 /// measured or reported; `estimated`, Ledare's estimates that it rests on,
 /// each as an answers file keeps it; `tested`, the fingerprints of the
-/// placed cells that their blocks' own matching tests check; `foreign`, the
-/// modules that other blocks' code made, by name, with whose code each is,
-/// None where the report isn't told (a sweep's).
+/// placed cells, at any depth, that their blocks' own matching tests check,
+/// so that a cell of another block's code among them isn't untested;
+/// `foreign`, the modules that other blocks' code made, by name, with whose
+/// code each is, None where the report isn't told (a sweep's); `coverage`,
+/// which of the cell's direct placements are such cells, whose shortfalls
+/// are compared with their blocks' own measurements of them.
 pub struct Given<'a> {
     pub package: &'a Package,
     pub pdk: &'a Pdk,
@@ -1204,6 +1221,49 @@ pub struct Given<'a> {
     pub estimated: Vec<EstimatedFigure>,
     pub tested: HashSet<String>,
     pub foreign: Option<HashMap<String, String>>,
+    pub coverage: Coverage<'a>,
+}
+
+/// How a report knows which of its cell's direct placements are cells that
+/// their blocks' own tests check, its verified children, and what each
+/// block measured of its cell by itself.
+pub enum Coverage<'a> {
+    /// By `Given::tested` alone, one set at every depth (`--tested`, a
+    /// direct caller's, which can't say which descendants each child's own
+    /// test covered): a direct placement whose cell is among them is
+    /// verified, and its measurement by itself is made again with the same
+    /// set below it. Without `tested`, none is.
+    Flat,
+    /// By the graph of targets (`--self-index`, `--tested-index`).
+    Scoped(Scoped<'a>),
+}
+
+/// The targets of a report given scoped indices: a direct placement is
+/// verified where its cell is the drawn cell of one of `target`'s
+/// effective direct children, by name and fingerprint, not of a target
+/// further down, which a child without a layout forwards for the untested
+/// check alone.
+pub struct Scoped<'a> {
+    /// The graph of the report's target and the targets below it.
+    pub scope: &'a Scope,
+    /// The label of the target whose cell is measured.
+    pub target: String,
+    /// The direct children's matching evidence as given
+    /// (`--child-evidence`); a verified child's measurement by itself that
+    /// isn't given is made again with its own target's children.
+    pub evidence: Vec<Imported>,
+    /// The digests of the PDK's descriptor and matching configuration that
+    /// the report read, which the evidence is to have been measured of;
+    /// None where no evidence is given.
+    pub inputs: Option<Inputs>,
+}
+
+/// The digests of the files that a report read beside the cells and the
+/// circuit (`evidence::digest`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inputs {
+    pub descriptor: String,
+    pub configuration: String,
 }
 
 /// The tree of the cell made at `at` of `tree`, as its own library's top,
@@ -1257,10 +1317,10 @@ fn sources(tree: &Tree) -> Result<(), Fault> {
 /// poly's typical resistance per square, None where the PDK gives none,
 /// asked where a checked group asks for the same wiring. The report, or
 /// what the Python raised.
-pub fn report(
+pub fn report<'f>(
     tree: &Tree,
     given: &Given<'_>,
-    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+    poly: impl FnOnce() -> Result<Option<f64>, Fault> + 'f,
 ) -> Result<MatchingReport, String> {
     measurement(tree, given, None, poly).map(|found| found.report())
 }
@@ -1269,16 +1329,253 @@ pub fn report(
 /// projections (`Measurement::report`, `Measurement::evidence`); or what the
 /// Python raised. Reuse the fingerprints of `tree` if the caller has
 /// already computed them to validate the scoped index.
-pub fn measurement(
+pub fn measurement<'f>(
     tree: &Tree,
     given: &Given<'_>,
     prints: Option<Vec<String>>,
-    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+    poly: impl FnOnce() -> Result<Option<f64>, Fault> + 'f,
 ) -> Result<Measurement, String> {
-    match measured(tree, given, prints, poly) {
+    let mut poly = Poly::of(poly);
+    let mut made = Made::new();
+    match measured(tree, given, prints, &mut poly, &mut made) {
         Ok(out) => Ok(out),
         Err(Fault::Raised(line)) => Err(line),
         Err(Fault::Reported(words)) => Err(line("ValueError", &words)),
+    }
+}
+
+/// How poly's resistance per square is asked: None where the PDK gives
+/// none.
+type AskPoly<'f> = Box<dyn FnOnce() -> Result<Option<f64>, Fault> + 'f>;
+
+/// Poly's resistance per square, asked the first time that a cell measured,
+/// the report's or a child's by itself, asks for the same wiring, and known
+/// from then on.
+struct Poly<'f> {
+    ask: Option<AskPoly<'f>>,
+    found: Option<Result<Option<f64>, Fault>>,
+}
+
+impl<'f> Poly<'f> {
+    fn of(ask: impl FnOnce() -> Result<Option<f64>, Fault> + 'f) -> Poly<'f> {
+        Poly {
+            ask: Some(Box::new(ask)),
+            found: None,
+        }
+    }
+
+    fn get(&mut self) -> Result<Option<f64>, Fault> {
+        if let Some(ask) = self.ask.take() {
+            self.found = Some(ask());
+        }
+        self.found.clone().expect("poly asked")
+    }
+}
+
+/// The measurements by themselves of verified children's cells that a
+/// report made again, as their evidence, by the cell's fingerprint and the
+/// coverage that it was measured with, its target's label ("" of
+/// `Coverage::Flat`): each made once, however often and at whatever depth
+/// its cell is placed.
+type Made = HashMap<(String, String), Rc<Imported>>;
+
+/// A direct placement whose cell its block's own test checks: its
+/// instance's name, its cell, and the target whose cell it is, by its
+/// label (None of `Coverage::Flat`).
+struct Verified<'t> {
+    head: &'t str,
+    at: usize,
+    target: Option<String>,
+}
+
+/// The direct placements of `tree`'s top whose cells their blocks' own
+/// tests check, in the order of their instances' names, by `given`'s
+/// coverage, of `prints`, the fingerprint of each cell of `tree`: by
+/// `Given::tested`, or as the drawn cell, by name and fingerprint, of a
+/// direct child of the report's target. Where two children draw it, the
+/// first by its label is taken, as both are measured alike, unless their
+/// equivalences differ (matching_scope.rs's `Scope::equivalence`), which
+/// is refused: their own tests take other cells below them for their
+/// children's, so which of them the placement is would change what it is
+/// compared with.
+fn verified<'t>(
+    tree: &'t Tree,
+    given: &Given<'_>,
+    prints: &[String],
+) -> Result<Vec<Verified<'t>>, Fault> {
+    let mut instances: Vec<(&str, usize)> = (tree.cells()[0].instances.iter())
+        .map(|i| (i.name.as_str(), i.cell))
+        .collect();
+    instances.sort();
+    let mut found = Vec::new();
+    match &given.coverage {
+        Coverage::Flat => {
+            for (head, at) in instances {
+                if given.tested.contains(&prints[at]) {
+                    found.push(Verified {
+                        head,
+                        at,
+                        target: None,
+                    });
+                }
+            }
+        }
+        Coverage::Scoped(scoped) => {
+            let scope = scoped.scope;
+            let own = scope.target(&scoped.target).ok_or_else(|| {
+                raised(
+                    "ValueError",
+                    &format!("{} has no matching index", scoped.target),
+                )
+            })?;
+            let drawn: Vec<&matching_scope::Target> =
+                scope.children(own).filter(|c| c.cell.is_some()).collect();
+            for (head, at) in instances {
+                let candidates: Vec<&matching_scope::Target> = (drawn.iter().copied())
+                    .filter(|child| {
+                        child.cell.as_ref().is_some_and(|cell| {
+                            cell.name == tree.name(at) && cell.fingerprint == prints[at]
+                        })
+                    })
+                    .collect();
+                let Some(first) = candidates.first() else {
+                    continue;
+                };
+                let alike = scope.equivalence(&first.label);
+                if let Some(other) =
+                    (candidates.iter()).find(|c| scope.equivalence(&c.label) != alike)
+                {
+                    return Err(raised(
+                        "ValueError",
+                        &format!(
+                            "{head} is the cell that both {} and {} draw, whose own tests take \
+                             other cells below them for their children's, so that which of them \
+                             it is would change what its groups are compared with",
+                            first.label, other.label
+                        ),
+                    ));
+                }
+                found.push(Verified {
+                    head,
+                    at,
+                    target: Some(first.label.clone()),
+                });
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The circuit that the block of `top`, a module of `package`, holds of
+/// itself: `top` and the modules below it, by their netlists' instances and
+/// by the cells of `cell`, its cells, as many of each name and in the order
+/// that `package` holds them, so that a module of a name is the last, as
+/// the check reads it.
+fn below(package: &Package, top: &str, cell: &Tree) -> Package {
+    let modules = modules_of(package);
+    let mut names: HashSet<&str> = HashSet::new();
+    let mut stack: Vec<&str> = vec![top];
+    stack.extend((0..cell.cells().len()).map(|at| cell.name(at)));
+    while let Some(name) = stack.pop() {
+        if !names.insert(name) {
+            continue;
+        }
+        if let Some(netlist) = modules.get(name).and_then(|m| netlist(m)) {
+            stack.extend(netlist.instances.iter().map(|i| i.module.as_str()));
+        }
+    }
+    Package {
+        modules: (package.modules.iter())
+            .filter(|m| names.contains(m.name.as_str()))
+            .cloned()
+            .collect(),
+        top: top.to_string(),
+        ..Default::default()
+    }
+}
+
+/// The measurement by itself of `child`'s cell, a verified direct
+/// placement of `tree`, as its own block's report measures it, as its
+/// evidence: of the cell's own hierarchy (`subtree`), its circuit
+/// (`below`), the report's PDK, figures and estimates, and the child's
+/// coverage, `tested` again (`Coverage::Flat`) or its target's own children
+/// (`Coverage::Scoped`), whose cells' measurements by themselves are made
+/// again in turn; once per cell and coverage (`made`). `prints` are the
+/// fingerprints of `tree`'s cells, one cell to a name, as its cells' are.
+fn reconstructed(
+    tree: &Tree,
+    child: &Verified<'_>,
+    given: &Given<'_>,
+    prints: &[String],
+    poly: &mut Poly<'_>,
+    made: &mut Made,
+) -> Result<Rc<Imported>, Fault> {
+    let at = child.at;
+    let label = child.target.clone().unwrap_or_default();
+    let key = (prints[at].clone(), label.clone());
+    if let Some(found) = made.get(&key) {
+        return Ok(found.clone());
+    }
+    let cell = subtree(tree, at)?;
+    let by_name: HashMap<&str, usize> =
+        (0..tree.cells().len()).map(|k| (tree.name(k), k)).collect();
+    let cell_prints: Vec<String> = (0..cell.cells().len())
+        .map(|k| prints[by_name[cell.name(k)]].clone())
+        .collect();
+    let package = below(given.package, tree.name(at), &cell);
+    let (tested, coverage) = match &given.coverage {
+        Coverage::Flat => (given.tested.clone(), Coverage::Flat),
+        Coverage::Scoped(scoped) => (
+            HashSet::new(),
+            Coverage::Scoped(Scoped {
+                scope: scoped.scope,
+                target: label.clone(),
+                evidence: Vec::new(),
+                inputs: None,
+            }),
+        ),
+    };
+    let alone = Given {
+        package: &package,
+        pdk: given.pdk,
+        sizes: given.sizes.clone(),
+        estimated: given.estimated.clone(),
+        tested,
+        foreign: None,
+        coverage,
+    };
+    #[cfg(test)]
+    counted(|stats| stats.reconstructed += 1);
+    let found = measured(&cell, &alone, Some(cell_prints), poly, made)?;
+    let identity = Identity {
+        target: label,
+        fingerprint: prints[at].clone(),
+        provenance: Provenance::default(),
+    };
+    let made_again = Rc::new(Imported {
+        source: format!("{}'s matching measurement by itself", tree.name(at)),
+        evidence: found.evidence(&identity),
+    });
+    made.insert(key, made_again.clone());
+    Ok(made_again)
+}
+
+/// The estimate whose figure is the non-minimum size's limit, of
+/// `estimated`, "" where none: the last that fills the sizes, as the report
+/// names it.
+fn sizes_estimate(estimated: &[EstimatedFigure]) -> &str {
+    (estimated.iter())
+        .rfind(|fill| fill.field == "sizes")
+        .map(|fill| fill.estimate.as_str())
+        .unwrap_or("")
+}
+
+/// The rules that don't apply to `kind`'s devices, as `kind_of` names them.
+fn inapplicable_of(kind: &str) -> Vec<&'static str> {
+    match kind {
+        "resistor" => matching_measures::inapplicable_rules(Kind::Resistor),
+        "capacitor" => matching_measures::inapplicable_rules(Kind::Capacitor),
+        _ => Vec::new(),
     }
 }
 
@@ -1286,7 +1583,8 @@ fn measured(
     tree: &Tree,
     given: &Given<'_>,
     prints: Option<Vec<String>>,
-    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+    poly: &mut Poly<'_>,
+    made: &mut Made,
 ) -> Result<Measurement, Fault> {
     let package = given.package;
     let mut out = Measurement {
@@ -1296,6 +1594,18 @@ fn measured(
         error: String::new(),
         untested: Vec::new(),
         estimated: Vec::new(),
+    };
+    // The direct children's evidence as given, each checked by itself and
+    // bound to its target, before anything is read of the cells.
+    let imported: HashMap<String, Rc<Imported>> = match &given.coverage {
+        Coverage::Scoped(scoped) if !scoped.evidence.is_empty() => baselines::bound(
+            &given.pdk.name,
+            scoped.scope,
+            &scoped.target,
+            &scoped.evidence,
+        )
+        .map_err(|words| raised("ValueError", &words))?,
+        Coverage::Scoped(_) | Coverage::Flat => HashMap::new(),
     };
     let modules = modules_of(package);
     let every = groups_with_modules(tree, &modules)?;
@@ -1313,9 +1623,15 @@ fn measured(
         .filter(|path| !path.is_empty())
         .map(|path| path.split('/').next().unwrap_or_default())
         .collect();
+    // Whether a direct placement can be a verified child's.
+    let verifying = match &given.coverage {
+        Coverage::Flat => !given.tested.is_empty(),
+        Coverage::Scoped(scoped) => (scoped.scope.target(&scoped.target))
+            .is_some_and(|own| scoped.scope.children(own).any(|c| c.cell.is_some())),
+    };
     let prints = if let Some(prints) = prints {
         prints
-    } else if foreign.is_some() || (!given.tested.is_empty() && !heads.is_empty()) {
+    } else if foreign.is_some() || (verifying && (!heads.is_empty() || !imported.is_empty())) {
         fingerprints(tree)?
     } else {
         Vec::new()
@@ -1328,19 +1644,61 @@ fn measured(
     if let Some(missing) = heads.iter().find(|head| !children.contains_key(*head)) {
         return Err(key_error(missing));
     }
-    // The instances of this cell whose cells a block's own test checks,
-    // which hold groups, in the order of their names.
-    let own: BTreeSet<&str> = if given.tested.is_empty() {
-        BTreeSet::new()
+    let verified = if verifying && !prints.is_empty() {
+        verified(tree, given, &prints)?
     } else {
-        (heads.iter().copied())
-            .filter(|head| {
-                children
-                    .get(head)
-                    .is_some_and(|&at| given.tested.contains(&prints[at]))
-            })
-            .collect()
+        Vec::new()
     };
+    // The verified instances that hold checked groups, in the order of
+    // their names.
+    let own: BTreeSet<&str> = (verified.iter())
+        .map(|v| v.head)
+        .filter(|head| heads.contains(head))
+        .collect();
+    // What each given evidence whose target's cell is placed here was
+    // measured of, against what this report derives of its own inputs for
+    // that cell, before its outcome is read: stale evidence is refused even
+    // where it failed. Evidence of a child whose cell isn't placed here is
+    // left alone.
+    if let Coverage::Scoped(scoped) = &given.coverage
+        && !imported.is_empty()
+    {
+        let inputs = scoped.inputs.as_ref().ok_or_else(|| {
+            raised(
+                "ValueError",
+                "child evidence is given without the descriptor and configuration that it is \
+                 to have been measured of",
+            )
+        })?;
+        let scope = scoped.scope;
+        let own_target = scope.target(&scoped.target).expect("the bound target");
+        let mut instances: Vec<(&str, usize)> = (tree.cells()[0].instances.iter())
+            .map(|i| (i.name.as_str(), i.cell))
+            .collect();
+        instances.sort();
+        let mut fresh: HashSet<&str> = HashSet::new();
+        for (_, at) in instances {
+            for child in scope.children(own_target) {
+                let placed = child.cell.as_ref().is_some_and(|cell| {
+                    cell.name == tree.name(at) && cell.fingerprint == prints[at]
+                });
+                let Some(found) = imported.get(&child.label) else {
+                    continue;
+                };
+                if !placed || !fresh.insert(child.label.as_str()) {
+                    continue;
+                }
+                let expected = Provenance {
+                    circuit: evidence::circuit(package, tree.name(at))
+                        .map_err(|words| raised("ValueError", &words))?,
+                    descriptor: inputs.descriptor.clone(),
+                    configuration: inputs.configuration.clone(),
+                    coverage: scope.coverage(&child.label).unwrap_or_default().to_string(),
+                };
+                baselines::fresh(found, &expected).map_err(|words| raised("ValueError", &words))?;
+            }
+        }
+    }
     // The passives' units are recognised where a group is checked and the
     // circuit has passives.
     let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
@@ -1349,7 +1707,7 @@ fn measured(
     let wiring = checked
         .iter()
         .any(|&k| every[k].rules.contains(&SAME_WIRING));
-    let poly = if wiring { poly()? } else { None };
+    let poly_ohms = if wiring { poly.get()? } else { None };
     let wired = wiring.then_some(given.pdk);
     // The cuts to the sources' and drains' diffusion, whose places the same
     // contact positions compares.
@@ -1363,12 +1721,101 @@ fn measured(
             None => (group.path.clone(), String::new()),
         }
     };
-    let asked = |indices: &[usize], placed: bool| -> Vec<Asked> {
+    if !checked.is_empty() {
+        sources(tree)?;
+    }
+    // The measurement by itself of each verified instance's cell, the
+    // first instance of each cell by name first: its evidence where given,
+    // else, where it holds a checked group, made again. Where one stopped,
+    // so does this report, with its error, before anything is measured
+    // here: a broken child never passes in its parent.
+    let mut first_of: Vec<&Verified<'_>> = Vec::new();
+    {
+        let mut seen: HashSet<usize> = HashSet::new();
+        for child in &verified {
+            if seen.insert(child.at) {
+                first_of.push(child);
+            }
+        }
+    }
+    let own_cells: HashSet<usize> = (verified.iter())
+        .filter(|v| own.contains(v.head))
+        .map(|v| v.at)
+        .collect();
+    let mut alone_of: HashMap<usize, Rc<Imported>> = HashMap::new();
+    for child in &first_of {
+        let given_evidence = (child.target.as_ref()).and_then(|label| imported.get(label));
+        let found = match given_evidence {
+            Some(found) => found.clone(),
+            None if own_cells.contains(&child.at) => {
+                reconstructed(tree, child, given, &prints, poly, made)?
+            }
+            None => continue,
+        };
+        if let Some(error) = baselines::failed(&found.evidence) {
+            out.error = format!(
+                "{} ({}), whose cell its block's own test checks, can't be measured by itself: \
+                 {error}",
+                child.head,
+                tree.name(child.at)
+            );
+            return Ok(out);
+        }
+        alone_of.insert(child.at, found);
+    }
+    // The groups below each instance, all of them, in their order, and
+    // each group's place among them, by which it is found in its cell's
+    // measurement by itself.
+    let mut below_head: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut place: Vec<usize> = vec![0; every.len()];
+    for (k, group) in every.iter().enumerate() {
+        if group.path.is_empty() {
+            continue;
+        }
+        let list = below_head.entry(head_of(group).0).or_default();
+        place[k] = list.len();
+        list.push(k);
+    }
+    // Each measurement by itself holds the groups found below its cell's
+    // first instance, as they are found: else it is refused.
+    let unmeasured_size = given.sizes.is_none();
+    let estimate = sizes_estimate(&given.estimated);
+    let mut compared: HashMap<usize, Vec<baselines::Group>> = HashMap::new();
+    for child in &first_of {
+        let Some(found) = alone_of.get(&child.at) else {
+            continue;
+        };
+        let held = below_head
+            .get(child.head)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let expected: Vec<baselines::Expected<'_>> = (held.iter())
+            .map(|&k| {
+                let group = &every[k];
+                baselines::Expected {
+                    path: head_of(group).1,
+                    module: &group.module.name,
+                    level: &group.level,
+                    members: &group.members,
+                    unchecked: &why[k],
+                    rules: (group.rules.iter().copied())
+                        .filter(|&r| r != NON_MINIMUM || !unmeasured_size)
+                        .collect(),
+                    inapplicable: inapplicable_of(&kind_of(group)),
+                    estimate,
+                }
+            })
+            .collect();
+        let groups = baselines::baseline(&found.source, &found.evidence, &expected)
+            .map_err(|words| raised("ValueError", &words))?;
+        compared.insert(child.at, groups);
+    }
+    let asked = |indices: &[usize]| -> Vec<Asked> {
         (indices.iter())
             .map(|&k| {
                 let g = &every[k];
                 Asked {
-                    path: if placed { head_of(g).1 } else { g.path.clone() },
+                    path: g.path.clone(),
                     kind: kind_of(g),
                     members: g.members.clone(),
                     rules: g.rules.iter().map(|r| r.to_string()).collect(),
@@ -1378,116 +1825,40 @@ fn measured(
     };
     let mut cells = Cells {
         pdk: &given.pdk.name,
-        poly,
-        read: HashMap::new(),
+        poly: poly_ohms,
+        read: None,
     };
-    let read = |cell: &Tree, groups: Vec<Asked>| {
-        matching_cell::read_with_modules(
-            cell,
+    if !checked.is_empty() {
+        #[cfg(test)]
+        counted(|stats| stats.reads += 1);
+        let found = matching_cell::read_with_modules(
+            tree,
             package,
             &modules,
             recognised,
             wired,
             &contacts,
-            Some(&groups),
+            Some(&asked(&checked)),
         )
-        .map_err(read_fault)
-    };
-    // The checked groups that each head's cell holds, found once.
-    let mut held: HashMap<String, Vec<usize>> = HashMap::new();
-    for &k in &checked {
-        held.entry(head_of(&every[k]).0).or_default().push(k);
-    }
-    // Unique tested child cell indices in the deterministic order of each
-    // cell's first instance name in `own`, so each unique child cell is read
-    // once and error-reporting order across distinct child cells is preserved.
-    let mut unique_own: Vec<usize> = Vec::new();
-    let mut own_heads_by_cell: HashMap<usize, Vec<&str>> = HashMap::new();
-    for &head in &own {
-        let at = children[head];
-        own_heads_by_cell
-            .entry(at)
-            .or_insert_with(|| {
-                unique_own.push(at);
-                Vec::new()
-            })
-            .push(head);
-    }
-    let first: Result<(), Fault> = (|| {
-        if !checked.is_empty() {
-            sources(tree)?;
-            let found = read(tree, asked(&checked, false))?;
-            cells.read.insert(ReadKey::Top, found);
-        }
-        for &at in &unique_own {
-            let mut asked_child: Vec<Asked> = Vec::new();
-            let mut seen_asked: HashSet<(String, String, Vec<String>, Vec<String>)> =
-                HashSet::new();
-            for &head in &own_heads_by_cell[&at] {
-                let mine = held.get(head).map(Vec::as_slice).unwrap_or_default();
-                for item in asked(mine, true) {
-                    let key = (
-                        item.path.clone(),
-                        item.kind.clone(),
-                        item.members.clone(),
-                        item.rules.clone(),
-                    );
-                    if seen_asked.insert(key) {
-                        asked_child.push(item);
-                    }
-                }
+        .map_err(read_fault);
+        match found {
+            Err(Fault::Reported(words)) => {
+                out.error = words;
+                return Ok(out);
             }
-            let cell = subtree(tree, at)?;
-            #[cfg(test)]
-            REPORT_STATS.with(|s| {
-                if let Some(stats) = s.borrow_mut().as_mut() {
-                    stats.child_reads += 1;
-                }
-            });
-            let found = read(&cell, asked_child)?;
-            cells.read.insert(ReadKey::Child(at), found);
+            Err(raised) => return Err(raised),
+            Ok(found) => cells.read = Some(found),
         }
-        Ok(())
-    })();
-    match first {
-        Err(Fault::Reported(words)) => {
-            out.error = words;
-            return Ok(out);
-        }
-        Err(raised) => return Err(raised),
-        Ok(()) => {}
     }
     let holders: HashMap<String, usize> = (placed(tree, &modules).into_iter())
         .map(|(path, at, _)| (path, at))
         .collect();
     let sizes = given.sizes.as_ref();
-    // Each cell's last group, after which its reading is dropped, its
-    // crate's copy, its nets and its wiring with it, as the Python dropped
-    // its `Measured`.
-    let mut ends: HashMap<usize, Vec<ReadKey>> = HashMap::new();
-    if let Some(&k) = checked.last() {
-        ends.entry(k).or_default().push(ReadKey::Top);
-    }
-    for &at in &unique_own {
-        let last = own_heads_by_cell[&at]
-            .iter()
-            .filter_map(|&head| held.get(head).and_then(|mine| mine.last().copied()))
-            .max();
-        if let Some(k) = last {
-            ends.entry(k).or_default().push(ReadKey::Child(at));
-        }
-    }
     // Each cell's groups, by path, among which a group's related ones are.
     let mut by_path: HashMap<&str, Vec<&Group<'_>>> = HashMap::new();
     for group in &every {
         by_path.entry(group.path.as_str()).or_default().push(group);
     }
-    // Cached `alone` rule measurements keyed by unique child cell index,
-    // relative path inside that cell, group members, and sorted related
-    // members, storing each measured rule so repeated placements reuse
-    // earlier `alone` measurements.
-    type AloneKey = (usize, String, Vec<String>, Vec<String>);
-    let mut alone_cache: HashMap<AloneKey, HashMap<&'static str, MeasuredRule>> = HashMap::new();
     for (k, group) in every.iter().enumerate() {
         let mut entry = GroupResult {
             path: group.path.clone(),
@@ -1508,72 +1879,16 @@ fn measured(
         let rules: Vec<&'static str> = (group.rules.iter().copied())
             .filter(|&r| r != NON_MINIMUM || sizes.is_some())
             .collect();
-        let (head, rest) = head_of(group);
+        let head = head_of(group).0;
         let kind = kind_of(group);
-        let child_at = own.contains(head.as_str()).then(|| children[head.as_str()]);
-        let found: Result<(Measures, Option<AloneKey>, Vec<&'static str>), Fault> = (|| {
-            let results = measure(
-                &mut cells,
-                ReadKey::Top,
-                &group.path,
-                group,
-                &kind,
-                &rules,
-                &near,
-                sizes,
-            )?;
-            let failing: Vec<&'static str> = (rules.iter().copied())
-                .filter(|r| !results[*r].passed)
-                .collect();
-            // The rules that fall short here, measured in the cell of the
-            // instance that holds the group, by itself, reusing cached rule
-            // measurements across placements of the same tested child cell.
-            let alone_key = if let Some(at) = child_at
-                && !failing.is_empty()
-            {
-                let mut near_key: Vec<String> = near.iter().cloned().collect();
-                near_key.sort();
-                let key: AloneKey = (at, rest.clone(), group.members.clone(), near_key);
-                let mut missing: Vec<&'static str> = Vec::new();
-                {
-                    let cached = alone_cache.get(&key);
-                    for &rule in &failing {
-                        if cached.is_none_or(|c| !c.contains_key(rule)) && !missing.contains(&rule)
-                        {
-                            missing.push(rule);
-                        }
-                    }
-                }
-                if !missing.is_empty() {
-                    #[cfg(test)]
-                    REPORT_STATS.with(|s| {
-                        if let Some(stats) = s.borrow_mut().as_mut() {
-                            stats.alone_rule_measures += missing.len();
-                        }
-                    });
-                    let mut alone_results = measure(
-                        &mut cells,
-                        ReadKey::Child(at),
-                        &rest,
-                        group,
-                        &kind,
-                        &missing,
-                        &near,
-                        sizes,
-                    )?;
-                    let cached = alone_cache.entry(key.clone()).or_default();
-                    for &rule in &missing {
-                        let alone = alone_results.remove(rule).expect("measured rule");
-                        cached.insert(rule, alone);
-                    }
-                }
-                Some(key)
-            } else {
-                None
-            };
-            Ok((results, alone_key, failing))
-        })();
-        let (results, alone_key, failing) = match found {
+        // The group as its block measured its cell by itself, where the
+        // instance that holds it is verified.
+        let alone: Option<&baselines::Group> = if own.contains(head.as_str()) {
+            (compared.get(&children[head.as_str()])).map(|groups| &groups[place[k]])
+        } else {
+            None
+        };
+        let results = match measure(&mut cells, &group.path, group, &kind, &rules, &near, sizes) {
             Err(Fault::Reported(words)) => {
                 // A net's network that the same wiring can't build.
                 out.groups.push(entry);
@@ -1586,14 +1901,10 @@ fn measured(
         // Whose each shortfall is: the placed block's where its cell falls
         // as far short by itself.
         let inner = |rule: &str| -> bool {
-            let Some(key) = &alone_key else {
-                return false;
-            };
-            if !failing.contains(&rule) {
-                return false;
-            }
-            let alone = &alone_cache[key][rule];
-            !alone.passed && !adds(&results[rule].parts, &alone.parts)
+            let here = &results[rule];
+            !here.passed
+                && (alone.and_then(|group| group.rules.get(rule)))
+                    .is_some_and(|alone| !alone.passed && !adds(&here.parts, &alone.parts))
         };
         entry.rules = (rules.iter())
             .map(|&rule| RuleResult {
@@ -1615,11 +1926,11 @@ fn measured(
         let unmeasured: &[&str] = if sizes.is_some() { &[] } else { &[NON_MINIMUM] };
         entry.meets = matching_rules::meets(&passed, &group.level, unmeasured);
         out.groups.push(entry);
-        for key in ends.remove(&k).unwrap_or_default() {
-            cells.read.remove(&key);
-            if let ReadKey::Child(at) = key {
-                alone_cache.retain(|(cell_idx, _, _, _), _| *cell_idx != at);
-            }
+        // The cell's reading is dropped after its last group, its crate's
+        // copy, its nets and its wiring with it, as the Python dropped its
+        // `Measured`.
+        if checked.last() == Some(&k) {
+            cells.read = None;
         }
     }
     let held = (out.groups.iter())

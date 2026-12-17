@@ -9,8 +9,8 @@
 //!     matching_report report --pdk=<pdk> --descriptor=<path>
 //!         --cells=<path> --circuit=<path> [--tested=<path> ...]
 //!         [--self-index=<path> [--tested-index=<path> ...]
-//!         [--evidence=<path>]] [--origins=<path>] [--config=<path>]
-//!         --report=<path>
+//!         [--child-evidence=<path> ...] [--evidence=<path>]]
+//!         [--origins=<path>] [--config=<path>] --report=<path>
 //!
 //! It reads the PDK's descriptor, which its action gives, so that the
 //! program, which every block's action of every PDK runs, carries none; the
@@ -20,7 +20,12 @@
 //! placed block's own layout action drew, or, as its action gives them, as
 //! the block's own tested index, `--self-index`, and each `--tested-index`,
 //! those of the targets below it, at any depth (matching_index.proto,
-//! matching_scope.rs), but not both; `--origins`, whose code each module
+//! matching_scope.rs), but not both; only with the indices, each
+//! `--child-evidence`, the matching evidence of one of the block's direct
+//! children, what its own report measured of its cell by itself, which the
+//! report compares a placed child's groups with rather than measuring the
+//! child's cell again (baselines.rs; a verified child's that isn't given
+//! is measured again); `--origins`, whose code each module
 //! that the block places is (matching_origins.proto); and `--config`, the
 //! PDK's matching configuration (matching_config.proto, `PdkInfo.matching`):
 //! its figures filled from Ledare's estimates, whose `matching.sizes` the
@@ -45,10 +50,10 @@
 //! its traceback's name, and exits 1, for ledare/signoff/programs.py to
 //! raise again. Its command line is read by the sign-off programs' parser
 //! (`signoff_command`): each option exactly `--option=value`, once, but
-//! `--tested` and `--tested-index`, a path as the system gives it and the
-//! PDK's name UTF-8 and not empty; a line that it doesn't read, `--tested`
-//! with the indices among it, ends it with its usage and why,
-//! `matching_report report: error: ...`, and status 2.
+//! `--tested`, `--tested-index` and `--child-evidence`, a path as the
+//! system gives it and the PDK's name UTF-8 and not empty; a line that it
+//! doesn't read, `--tested` with the indices among it, ends it with its
+//! usage and why, `matching_report report: error: ...`, and status 2.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -57,9 +62,11 @@ use std::path::PathBuf;
 use buffa::Message;
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Package;
+use matching_check::baselines::Imported;
 use matching_check::evidence::{CONFIGURATION, DESCRIPTOR, Identity, Provenance, circuit, digest};
-use matching_check::{Fault, Given, line, measurement, sizes_of};
+use matching_check::{Coverage, Fault, Given, Inputs, Scoped, line, measurement, sizes_of};
 use matching_config_rust_proto::ledare::MatchingConfig;
+use matching_evidence_rust_proto::ledare::MatchingEvidence;
 use matching_index_rust_proto::ledare::MatchingIndex;
 use matching_origins_rust_proto::ledare::MatchingOrigins;
 use matching_scope::Scope;
@@ -76,8 +83,9 @@ const MATCHING: Program = Program {
     options,
 };
 
-/// No help; each stored option once (`--tested` and `--tested-index`,
-/// appended, once for each tested cell or index).
+/// No help; each stored option once (`--tested`, `--tested-index` and
+/// `--child-evidence`, appended, once for each tested cell, index or
+/// child's evidence).
 const STYLE: Style = Style {
     help: Help::None,
     stored: Stored::Once,
@@ -85,9 +93,9 @@ const STYLE: Style = Style {
 
 /// `report`'s options: the PDK by its name, a text, not empty, and its
 /// descriptor; the cells and the circuit; each `--tested`; the block's own
-/// index and, only with it, each `--tested-index` and where the evidence
-/// goes; `--origins`; the PDK's matching configuration and where the
-/// report goes; the files paths.
+/// index and, only with it, each `--tested-index`, each `--child-evidence`
+/// and where the evidence goes; `--origins`; the PDK's matching
+/// configuration and where the report goes; the files paths.
 fn options(_: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
     vec![
@@ -98,6 +106,9 @@ fn options(_: &str) -> Vec<Option_> {
         Option_::appended("--tested").path(),
         path("--self-index", false).together("scoped"),
         Option_::appended("--tested-index").path().within("scoped"),
+        Option_::appended("--child-evidence")
+            .path()
+            .within("scoped"),
         path("--evidence", false).within("scoped"),
         path("--origins", false),
         path("--config", false),
@@ -115,6 +126,7 @@ struct Arguments {
     tested: Vec<PathBuf>,
     self_index: Option<PathBuf>,
     tested_index: Vec<PathBuf>,
+    child_evidence: Vec<PathBuf>,
     evidence: Option<PathBuf>,
     origins: Option<PathBuf>,
     config: Option<PathBuf>,
@@ -148,6 +160,7 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
         tested: paths("--tested"),
         self_index: given.path("--self-index").map(PathBuf::from),
         tested_index: paths("--tested-index"),
+        child_evidence: paths("--child-evidence"),
         evidence: given.path("--evidence").map(PathBuf::from),
         origins: given.path("--origins").map(PathBuf::from),
         config: given.path("--config").map(PathBuf::from),
@@ -306,6 +319,21 @@ fn run(given: &Arguments) -> Result<(), String> {
             )
         }
     };
+    // What the report read beside the cells and the circuit, of which its
+    // evidence is, and its children's is to be.
+    let inputs = Inputs {
+        descriptor: digest(DESCRIPTOR, &descriptor_bytes),
+        configuration: digest(CONFIGURATION, &config_bytes),
+    };
+    let coverage = match &scope {
+        None => Coverage::Flat,
+        Some(scope) => Coverage::Scoped(Scoped {
+            scope,
+            target: scope.root().label.clone(),
+            evidence: imported(&given.child_evidence)?,
+            inputs: Some(inputs.clone()),
+        }),
+    };
     let made = Given {
         package: &package,
         pdk: &pdk,
@@ -313,6 +341,7 @@ fn run(given: &Arguments) -> Result<(), String> {
         estimated,
         tested,
         foreign,
+        coverage,
     };
     let found = measurement(&tree, &made, prints, || poly_ohms(&config))?;
     write(&given.report, &found.report().encode_to_vec()).map_err(raised)?;
@@ -327,12 +356,27 @@ fn run(given: &Arguments) -> Result<(), String> {
         fingerprint: cell.fingerprint.clone(),
         provenance: Provenance {
             circuit: circuit(&package, &package.top).map_err(|words| line("ValueError", &words))?,
-            descriptor: digest(DESCRIPTOR, &descriptor_bytes),
-            configuration: digest(CONFIGURATION, &config_bytes),
+            descriptor: inputs.descriptor,
+            configuration: inputs.configuration,
             coverage: scope.coverage(&root.label).unwrap_or_default().to_string(),
         },
     };
     write(path, &found.evidence(&identity).encode_to_vec()).map_err(raised)
+}
+
+/// The children's matching evidence at `paths`, each decoded, with its path
+/// as the report's refusals name it: a DecodeError of a file that is no
+/// evidence. What it says is checked where it is bound to its target
+/// (matching_check's baselines.rs).
+fn imported(paths: &[PathBuf]) -> Result<Vec<Imported>, String> {
+    (paths.iter())
+        .map(|path| {
+            Ok(Imported {
+                source: path.display().to_string(),
+                evidence: message::<MatchingEvidence>(path)?,
+            })
+        })
+        .collect()
 }
 
 /// The fingerprints of the cells placed in `tree`, at any depth, that their
@@ -393,8 +437,12 @@ fn scope(own: &std::path::Path, below: &[PathBuf], pdk: &Pdk) -> Result<Scope, S
 /// The fingerprints of the cells that `scope`'s targets below its root
 /// drew, of those whose names are placed in `tree`, as `tested` reads them
 /// of `--tested`: the same set where both are given the same targets'
-/// cells. The root's own index is to name `tree`'s top, by its name and its
-/// fingerprint: a ValueError of one without a layout or of another cell.
+/// cells, which says, at any depth, that a placed cell of another block's
+/// code isn't untested. Which placements are the report's verified
+/// children is the scope's to say, of its root's direct children alone
+/// (matching_check's `Coverage::Scoped`). The root's own index is to name
+/// `tree`'s top, by its name and its fingerprint: a ValueError of one
+/// without a layout or of another cell.
 fn scoped(scope: &Scope, tree: &Tree, fingerprint: &str) -> Result<HashSet<String>, String> {
     let top = tree.name(0);
     let root = scope.root();
@@ -439,8 +487,8 @@ mod tests {
     const USAGE: &str = "usage: matching_report report --pdk=PDK --descriptor=DESCRIPTOR \
                          --cells=CELLS --circuit=CIRCUIT [--tested=TESTED] \
                          [--self-index=SELF_INDEX [--tested-index=TESTED_INDEX] \
-                         [--evidence=EVIDENCE]] [--origins=ORIGINS] [--config=CONFIG] \
-                         --report=REPORT\n";
+                         [--child-evidence=CHILD_EVIDENCE] [--evidence=EVIDENCE]] \
+                         [--origins=ORIGINS] [--config=CONFIG] --report=REPORT\n";
 
     fn refused(words: &[&str]) -> String {
         arguments(&argv(words)).unwrap_err().printed()
@@ -490,6 +538,10 @@ mod tests {
             (
                 [&given[..], &["--evidence=e"]].concat(),
                 "--evidence goes with --self-index",
+            ),
+            (
+                [&given[..], &["--child-evidence=c"]].concat(),
+                "--child-evidence goes with --self-index",
             ),
             (
                 [&given[..], &["--self-index=s"]].concat(),
@@ -542,6 +594,8 @@ mod tests {
                 bytes(b"--self-index=s\xfa"),
                 bytes(b"--tested-index=x\xf9"),
                 bytes(b"--tested-index=y\xf8"),
+                bytes(b"--child-evidence=c\xf6"),
+                bytes(b"--child-evidence=d\xf5"),
                 bytes(b"--evidence=e\xf7"),
                 bytes(b"--report=r"),
             ],
@@ -553,6 +607,10 @@ mod tests {
         assert_eq!(
             found.tested_index.iter().map(raw).collect::<Vec<_>>(),
             [b"x\xf9".to_vec(), b"y\xf8".to_vec()]
+        );
+        assert_eq!(
+            found.child_evidence.iter().map(raw).collect::<Vec<_>>(),
+            [b"c\xf6".to_vec(), b"d\xf5".to_vec()]
         );
         assert_eq!(raw(found.evidence.as_ref().unwrap()), b"e\xf7");
         let mut text = words.to_vec();

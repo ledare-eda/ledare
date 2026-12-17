@@ -2941,33 +2941,36 @@ named by their instance's path and their members (`X1/M1+M2`), under the
 parent's metal and beside its transistors, diffusion and wells, and at the sizes
 that the parent gives the block. A rule that such a group falls short of is the
 placed block's, not the parent's, only if the cell of the parent's instance that
-holds the group, one level down (X1's, for `X1/X3/M1+M2`), is the cell that its
-block's own matching test checks, and the group falls short there, by itself, by
-as much: that test reports it then. Otherwise it counts against the parent: its
-shapes added to it, or the cell is of the parent's own code, such as an array's
-unit cell, which no test of its own checks. A cell that another block's code
-made must be one that a block's own test checks, of the blocks that the block
-depends on, and the children test holds its module to a child's parameters: the
-matching test fails for one that no test draws, naming the instance and whose
-code it is. `ledare_block` tells the test which cells blocks' own tests draw,
-and whose code each module is, from every block that the block's library depends
-on. A sweep tells it neither, so a variant that places a child at other sizes
-(the buffer with its second stage wider) is measured with every shortfall the
-parent's, not refused. A group of resistors or of MIM capacitors is measured by
-the same rules, from its strips and top plates, which the test recognises in the
-cell's shapes by the layers of the PDK's layouts of them: a strip's current and
-terminal a give its gate and current directions, its two long sides need an
-identical strip beside them for its dummies, as a plate's four sides do, its
-heads' cuts are part of its unit, and the well under it is held as a channel's
-is; a rule that its kind can't break, a poly strip's diffusion lengths or a
-plate's current direction or well, passes, saying why, and the block can't list
-it. Each strip or plate is the device that the cell's rows recorded drawing it,
-so that resistors or capacitors in parallel on the same nets are each their own;
-its nets and layers, and its size and its class's markers where they tell the
-devices on its nets apart, must still be that device's, and a cell whose record
-misses, repeats or contradicts a unit fails the test until it is drawn again. A
-cell that records no units, drawn before the record or built by hand, is read by
-its units' nets, which can't tell passives in parallel apart and refuse them
+holds the group, one level down (X1's, for `X1/X3/M1+M2`), is the cell that the
+own matching test of one of the block's `children` checks, and the group falls
+short there, by itself, by as much as that child's own check measured: that test
+reports it then. A block that a child without a layout names counts as tested
+but is no child of the parent's for this. Otherwise it counts against the
+parent: its shapes added to it, or the cell is of the parent's own code, such as
+an array's unit cell, which no test of its own checks. A cell that another
+block's code made must be one that a block's own test checks, of the blocks that
+the block depends on, and the children test holds its module to a child's
+parameters: the matching test fails for one that no test draws, naming the
+instance and whose code it is. `ledare_block` tells the test which cells blocks'
+own tests draw, and whose code each module is, from every block that the block's
+library depends on. A sweep tells it neither, so a variant that places a child
+at other sizes (the buffer with its second stage wider) is measured with every
+shortfall the parent's, not refused. A group of resistors or of MIM capacitors
+is measured by the same rules, from its strips and top plates, which the test
+recognises in the cell's shapes by the layers of the PDK's layouts of them: a
+strip's current and terminal a give its gate and current directions, its two
+long sides need an identical strip beside them for its dummies, as a plate's
+four sides do, its heads' cuts are part of its unit, and the well under it is
+held as a channel's is; a rule that its kind can't break, a poly strip's
+diffusion lengths or a plate's current direction or well, passes, saying why,
+and the block can't list it. Each strip or plate is the device that the cell's
+rows recorded drawing it, so that resistors or capacitors in parallel on the
+same nets are each their own; its nets and layers, and its size and its class's
+markers where they tell the devices on its nets apart, must still be that
+device's, and a cell whose record misses, repeats or contradicts a unit fails
+the test until it is drawn again. A cell that records no units, drawn before the
+record or built by hand, is read by its units' nets, which can't tell passives
+in parallel apart and refuse them
 ([Intents](intents.md#matching-helpers-and-overrides)). Any group's compactness
 counts another device's strip or plate in its array as it counts a finger.
 Groups of instances are listed as not checked; their rules are to come. The test

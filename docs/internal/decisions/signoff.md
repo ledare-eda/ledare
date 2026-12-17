@@ -5396,14 +5396,13 @@ the cell that its target's layout action drew at its target's parameters by its
 fingerprint, the cells that its own layout action placed (layout_library.md, "A
 placed block's cell is the one that its own layout drew, ..."; "A matching
 report knows which cells blocks' own tests check from a tested index of each
-target, ...", below); of those whose cell is placed in the cell it takes the
-fingerprints, drawing no block, and compares cells by them. Where a tested child
-cell is placed repeatedly in a parent (as an array's leaves),
-`matching_check::report` reads each unique tested child cell index once—in the
-deterministic order of its first instance name, dropping the reading after the
-last checked group across all its placements—and caches each failing rule's
-`alone` measurement by `(child_cell, relative_path, members, related)` so later
-instances reuse it instead of re-reading or re-solving the child's rules. It
+target, ...", below): a direct placement is the cell that a block's own test
+checks where its cell, by name and fingerprint, is the drawn cell of one of the
+target's effective direct children, drawing no block. What that cell falls short
+of by itself is the child's own measurement of it, its matching evidence, given
+to the action, or made again in the parent's process where a direct caller gives
+none, once per cell and coverage however often it is placed ("A parent compares
+a placed block's groups with the block's own matching evidence, ...", below). It
 decides whose a shortfall is one level down only: it finds the cells that
 blocks' own tests check at any depth only for the next entry's check, that a
 cell of another block's code is one of them. So a child's tested cell placed
@@ -5462,21 +5461,27 @@ once; two indices of one target that disagree; a target that its index reaches
 without an index given, or that is below itself; and an index of its own that
 names a cell other than the cells' top, by name or fingerprint. Of the cells
 that the targets below the root drew, it takes the fingerprints of those placed
-in the cell, the set that the children's cells gave as `--tested`, so its
-reports are the same byte for byte: on 2026-12-17, the 128 reports of the blocks
-and fixtures that are given tested indices, against the same binary given their
-children's cells. A target's index names its own children alone, so a layoutless
-target forwards the drawn targets below it to its parents' reports without
-making them their children, and two targets that draw alike stay two. Each
-target has a coverage (`Scope::coverage`), a SHA-256 digest of its label,
-process, drawn cell and its children's labels and coverages, which a change of
-any target below it changes, as does another path to one: what matching evidence
-is bound to (below). `--tested`, of the cells themselves, stays for direct
-callers (matching_program.py's `report`) and the program's tests; the program
-refuses it beside the indices. The matching path depends on no target's
-sign-off, simulations, extraction, DRC, LVS or judgment, which
-known_failure_test's `matching_graph_test` holds of the configured targets, and
-its actions read neither the children's cells nor any exceptions, which its
+in the cell, the set that the children's cells gave as `--tested`, by which a
+placed cell of another block's code isn't untested at any depth; which direct
+placements are the cells that a block's own test checks, whose shortfalls are
+compared with that block's own measurement, it takes of the root's direct
+children alone. So its reports are the same byte for byte where every tested
+cell placed directly is a direct child's: on 2026-12-17, the 128 reports of the
+blocks and fixtures that are given tested indices, against the same binary given
+their children's cells. A target's index names its own children alone, so a
+layoutless target forwards the drawn targets below it to its parents' untested
+check without making them their children (P -> L -> G: G's cell placed in P is
+tested, and its shortfalls are P's, where `--tested`, of one flat set, made them
+G's), and two targets that draw alike stay two. Each target has a coverage
+(`Scope::coverage`), a SHA-256 digest of its label, process, drawn cell and its
+children's labels and coverages, which a change of any target below it changes,
+as does another path to one: what matching evidence is bound to (below).
+`--tested`, of the cells themselves, stays for direct callers
+(matching_program.py's `report`) and the program's tests; the program refuses it
+beside the indices. The matching path depends on no target's sign-off,
+simulations, extraction, DRC, LVS or judgment, which known_failure_test's
+`matching_graph_test` holds of the configured targets, and its actions read
+neither the children's cells nor any exceptions, which its
 `mismatched_parent_matching_report_test` holds. *Rejected:* `--tested` of every
 descendant's cells, as before (each ancestor's action decoded and fingerprinted
 every descendant's cells again, and a flat set of cells can't say which
@@ -5549,9 +5554,9 @@ its index and its evidence. No target depends on itself: the report depends on
 the target's index and its children's evidence, the evidence target on the
 report and the index. The evidence is written for every laid-out block and
 variant, a sweep's, an unfinished block's behind its library's alias and an
-external repository's too; no parent reads it yet (its import, validation and
-the reconstruction of a child's evidence where none is given are step 2's next
-part), and the matching path still reaches none of a child's sign-off
+external repository's too; its direct parents' reports read it ("A parent
+compares a placed block's groups with the block's own matching evidence, ...",
+below), and the matching path still reaches none of a child's sign-off
 (`matching_graph_test`). The evidence added at most 2 ms to the DAC comparator's
 action, of 70 ms, and is a fifth to two fifths larger than the report.
 known_failure_test's `matching_evidence_test` holds both outputs of a block and
@@ -5568,6 +5573,88 @@ child's modules among its own, so it couldn't derive the child's); evidence of a
 target without a layout (it measures nothing, and its parents reach the drawn
 targets below it through its index); the evidence as a default output of the
 report's target (its test's arguments read one file).
+
+**A parent compares a placed block's groups with the block's own matching
+evidence, which its direct children alone give, checked against the parent's own
+inputs before anything is read of it, and made again by the same measurement
+where it isn't given (proposals/hierarchical_matching.md, step 2).** The
+report's action gives the program, as `--child-evidence`, the evidence of each
+of the target's effective direct children with a layout, each once
+(`LedareMatchingEvidenceInfo.evidence`), and of no target further down: a
+child's own report compared its placements with its children's. The program
+reads each (matching_check's baselines.rs) and refuses, in this order: a file
+that is no evidence by itself (of another format, a report among them; of no
+target, cell or fingerprint; of another process; of no outcome, `MEASURED` with
+an error or `FAILED` without one; without its four digests); two of one target
+that disagree; evidence of a target that isn't a direct child of the report's (P
+-> L -> G, L without a layout: G's), of a child without a layout, or of another
+cell than the one that its target's index names (stale). Of a child whose cell
+is placed directly, it then derives what the evidence is to have been measured
+of from its own inputs, the circuit of the cell's module of its own circuit
+(bottom up by module), the descriptor and the configuration that it read and the
+child's coverage in its scope, and refuses evidence of another, naming the
+input, before its outcome: a child that failed with a stale input is stale. A
+child whose cell isn't placed directly, an unused child's or one placed only
+inside a cell of the parent's own code, is left alone. A verified placement's
+evidence that failed stops the report, its error
+`X1 (<cell>), whose cell its block's own test checks, can't be measured by itself: <error>`,
+in the order of the instances' names, before the cell is read or a group
+measured, so that a broken child never passes in its parent whatever its partial
+groups. Last, the evidence is to hold the groups that the report finds below the
+placement, in their order: each group's path in the cell, module, level, members
+in their order, why it isn't checked, a frame and each rule's namespace that
+hold its path, its rules in their order (the non-minimum size where the PDK
+states it), the estimate of the non-minimum size's limit, which rules don't
+apply to its kind of device, and each rule's parts, each named once with an
+amount; anything else is refused. A rule that the group falls short of where the
+parent places it is then the child's (`inner`) where the child's rule fell short
+too and no part is larger in the parent beyond rounding (`adds`), as before.
+Which direct placements are verified is the scope's: a placement whose cell, by
+name and fingerprint, is the drawn cell of a direct child; where two children
+draw it alike, the first by its label, if their equivalences agree
+(matching_scope.rs's `Scope::equivalence`, the coverage's digest without labels
+and of the drawn children alone, which says that their own reports take the same
+placed cells for their children's), else the placement is refused. Where no
+evidence is given, a direct caller's, the child's measurement by itself is made
+again by the same routine (report.rs's `reconstructed`): of the cell's own
+hierarchy, the circuit of its module and those below it, the parent's PDK,
+figures and estimates, and the child's own coverage, its target's children of
+the scope, whose evidence is made again in turn, or, given `--tested`, the same
+flat set at every level, which can't say which descendants each child's test
+covered, so that it agrees only where the coverage is the same. It is made once
+per cell's fingerprint and coverage (its target's label), however often and at
+whatever depth the cell is placed, and only of a verified child that holds a
+checked group, as a child without one measures nothing that can fail. On
+2026-12-17 all 483 reports and their evidence were the same byte for byte before
+and after; the 128 reports that read their children's evidence, run again
+without it, gave the same report and evidence; and the DAC comparator's program
+took 0.72 s given its children's evidence, reading no child's cell, and 1.03 s
+measuring them again (fastbuild). The parent still measures each group's every
+rule in its own frame; inheriting rules, and the frames and namespaces that
+evidence then carries, are steps 3 and 4. matching_test.py's program test holds
+the given and the made again alike, and alike to `--tested`, and each refusal
+above with a failed and a stale child; report_tests.rs holds the 200 seeded
+parents' reports alike given their siblings' evidence, made again of a scope and
+of `--tested`, and three levels each turned a quarter, with the middle block's
+and the top's wires worsening a shortfall and a directly placed leaf's drains
+tied, alike in the three, with the evidence's words in the child's names and the
+report's in the parent's; baselines_tests.rs each refusal;
+`grandparent_drawn_matching_report_test` that a report reads its direct child's
+evidence and not its grandchild's, and `chain_replaced_matching_report_test` a
+variant's replacement's and not the replaced child's. *Rejected:* the children's
+reports as what a parent compares with (their judgments and display would become
+its input); the evidence of every target below (a grandchild's placements are
+its parent's comparison, and a child's evidence already measures them as its
+child places them); making a child's measurement again only where a rule falls
+short, as the parent's `alone` reading did (given evidence's failure is known
+before anything is measured, so the two would part on a broken child; and that
+reading, in the parent's process, took the parent's passive recognition, wiring
+and groups, not the child's own); ignoring stale evidence and measuring again (a
+stale input would pass unseen); ambiguity judged by the coverage itself (two
+targets' coverages always differ, by their labels); and a target below a child
+without a layout taken for the parent's child, as `--tested` takes it (the
+parent declares no such child, and its index can't name what that target's test
+covered).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's
