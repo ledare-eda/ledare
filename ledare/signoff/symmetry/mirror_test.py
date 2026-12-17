@@ -31,6 +31,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.intents import (
+    EqualCouplingPerUnit,
     Mirrored,
     ParasiticSymmetry,
     Symmetric,
@@ -1739,6 +1740,70 @@ class PassiveGroupsTest(unittest.TestCase):
         self.assertAlmostEqual(shortfall.value, 0.3)
         self.assertAlmostEqual(shortfall.other_value, 0.1)
         self.assertAlmostEqual(shortfall.limit, 0.1 * 0.01 * 50 * math.sqrt(0.75))
+
+    def _split(
+        self, bit: tuple[tuple[str, int, str, str], ...], b7: float
+    ) -> group_comparisons.Rule:
+        """The coupling of a DAC's bits on one top plate, C6 of 2 units on
+        b6 and `bit`'s members, each its name, units and plates, b7's
+        wiring `b7` fF to the top plate and b6's 0.2 fF, a group that asks
+        for the coupling alone, of units of 50 fF two of which are 1 %
+        apart at one sigma."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        members = [("C6", 2, "top", "b6"), *bit]
+        for name, count, a, b in members:
+            part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=count)
+            netlist.add(name, part, a=a, b=b)
+        netlist.add_intents(
+            *precise_match(
+                tuple(name for name, _, _, _ in members),
+                electrical=(EqualCouplingPerUnit(),),
+            )
+        )
+        block = netlist.build("dac", [out("top"), inp("b6"), inp("b7")])
+        spice = _Extracted(block)
+        for name, count, a, b in members:
+            for _ in range(count):
+                spice.passive(name, a, b)
+        spice.capacitor("b7", "top", b7)
+        spice.capacitor("b6", "top", 0.2)
+        (group,) = _grouped(
+            spice.text(), block.package, units=lambda unit: _spread(0.01, 50e-15)
+        )
+        self.assertEqual(group.not_checked, "")
+        return _rule(group, mirror_rules.COUPLING)
+
+    def test_a_bit_split_in_parallel_is_one_element(self) -> None:
+        """A bit of 4 units split into C7_0 of 1 and C7_2 of 3, in parallel
+        on top and b7, one of them the other way round, is one element of 4
+        units, compared with C6's 2: b7's 0.4 fF over 4 and b6's 0.2 fF
+        over 2, within a tenth of 1 % of 50 fF times sqrt(3/8), the same
+        figures as of the bit unsplit; 0.6 fF over 4 falls short."""
+        split = (("C7_0", 1, "top", "b7"), ("C7_2", 3, "b7", "top"))
+        coupling = self._split(split, 0.4)
+        (comparison,) = coupling.comparisons
+        self.assertEqual(
+            (
+                comparison.member,
+                comparison.other,
+                comparison.member_devices,
+                comparison.other_devices,
+            ),
+            ("C6", "{C7_0+C7_2}", ("C6",), ("C7_0", "C7_2")),
+        )
+        self.assertAlmostEqual(comparison.value, 0.1)
+        self.assertAlmostEqual(comparison.other_value, 0.1)
+        self.assertAlmostEqual(comparison.limit, 0.1 * 0.01 * 50 * math.sqrt(3 / 8))
+        whole = self._split((("C7", 4, "top", "b7"),), 0.4)
+        (unsplit,) = whole.comparisons
+        self.assertEqual(
+            (unsplit.value, unsplit.other_value, unsplit.limit),
+            (comparison.value, comparison.other_value, comparison.limit),
+        )
+        self.assertEqual((unsplit.other, unsplit.other_devices), ("C7", ()))
+        (shortfall,) = self._split(split, 0.6).shortfalls
+        self.assertEqual(shortfall.other, "{C7_0+C7_2}")
 
     def test_capacitors_drops(self) -> None:
         """A capacitor carries no DC current: its drops are its nets'

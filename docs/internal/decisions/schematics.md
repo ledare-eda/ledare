@@ -574,7 +574,11 @@ capacitors, or instances of one module. MOSFET members have the same polarity,
 cell, finger width and length; passives the same cell, width and length. Members
 may have different whole numbers of units (a MOSFET's fingers times its
 multiplier, or a passive's multiplier), so a group states a ratio as well as a
-match. Checks compare members per unit. Properties on identical member sets
+match. Checks compare members per unit; the symmetry test's coupling compares a
+passive group's members on the same two nets together, one electrical element of
+their units summed, as the capacitance between the nets is theirs at once
+(signoff.md, "The symmetry test's coupling of a group of resistors or capacitors
+compares its electrical elements, ..."). Properties on identical member sets
 merge; overlapping groups can impose independent requirements. Validation also
 rejects a group with no properties, which says nothing that a check can act on
 (the merge leaves it out, so that validation sees it), a property value that the

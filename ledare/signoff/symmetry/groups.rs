@@ -8,9 +8,10 @@
 //! device's current at the operating point flowing into the net) and
 //! coupling (each drain's capacitance to the net, per unit finger);
 //! resistors' and capacitors' drops (the share of each member's voltage
-//! that its wiring takes) and coupling (each other end's capacitance to the
-//! net, per unit). See mirror.py's docstring for what each rule means and
-//! why its limits are what they are.
+//! that its wiring takes) and coupling (each electrical element's other
+//! end's capacitance to the net, per unit, the members on the same two nets
+//! one element). See mirror.py's docstring for what each rule means and why
+//! its limits are what they are.
 //!
 //! Every name, count, order, limit's expression and refusal is the one that
 //! mirror.py's comparison of the groups gave, which this crate replaced
@@ -18,6 +19,7 @@
 //! (`networks`), on sign-off's sparse LU, and their means are NumPy's
 //! (`signoff_numpy::sum`).
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -32,7 +34,7 @@ use crate::Raised;
 use crate::allocation::{self, Evidence, Sizing};
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
-use crate::compare::{self, Mirrors};
+use crate::compare::{self, MirroredCapacitances, Mirrors};
 use crate::networks::{self, MIRROR_ERROR, Resistor};
 use crate::parasitics;
 use net_names as names;
@@ -66,14 +68,33 @@ const NO_UNITS: &str = "no spread of two of its units was measured";
 /// tolerance plus the relative of the larger: capacitances in fF.
 const CAPACITANCE_TOLERANCE: (f64, f64) = compare::CAPACITANCE_TOLERANCE;
 
-/// Two members of a matched group compared on a net that they share
-/// (`MemberComparison`).
+/// A side of a comparison: a member, or the members of a passive group's
+/// electrical element (`Element`), by their names, in the order of their
+/// names' letters and numbers (`circuit::names::in_order`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Side(pub Vec<String>);
+
+impl Side {
+    /// A side of the member `name` alone.
+    pub fn one(name: &str) -> Side {
+        Side(vec![name.to_string()])
+    }
+
+    /// Its name in the report: a member's, "C6", or an element's of several
+    /// members, "{C7_0+C7_2}" (`signoff_items::element`).
+    pub fn label(&self) -> String {
+        signoff_items::element(&self.0)
+    }
+}
+
+/// Two members of a matched group compared on a net that they share, or
+/// two of a passive group's electrical elements (`MemberComparison`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberComparison {
     pub net: String,
-    pub member: String,
+    pub member: Side,
     pub value: f64,
-    pub other: String,
+    pub other: Side,
     pub other_value: f64,
     pub limit: f64,
     /// "V" for the drops, "fF" for the coupling, "" for a passive's shares.
@@ -81,6 +102,17 @@ pub struct MemberComparison {
 }
 
 impl MemberComparison {
+    /// Each side's members as the report lists them
+    /// (`MemberComparison.member_devices`, `other_devices`): both where
+    /// either side is an element of several members, none where each is
+    /// one, whose label is its name.
+    pub fn devices(&self) -> (Vec<String>, Vec<String>) {
+        if self.member.0.len() == 1 && self.other.0.len() == 1 {
+            return (Vec::new(), Vec::new());
+        }
+        (self.member.0.clone(), self.other.0.clone())
+    }
+
     pub fn difference(&self) -> f64 {
         (self.value - self.other_value).abs()
     }
@@ -211,11 +243,31 @@ pub fn geometric_grade(properties: &[i32]) -> String {
 }
 
 /// The kinds of device whose groups the check compares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Compared {
     Mosfet,
     Resistor,
     Capacitor,
+}
+
+impl Compared {
+    /// The kind that the check compares of a device of `kind`, if any.
+    fn of(kind: Kind) -> Option<Compared> {
+        match kind {
+            Kind::Mosfet => Some(Compared::Mosfet),
+            Kind::PdkResistor => Some(Compared::Resistor),
+            Kind::PdkCapacitor => Some(Compared::Capacitor),
+            Kind::PdkDiode
+            | Kind::IdealResistor
+            | Kind::IdealCapacitor
+            | Kind::IdealInductor
+            | Kind::VoltageSource
+            | Kind::CurrentSource
+            | Kind::Vcvs
+            | Kind::Vccs
+            | Kind::Switch => None,
+        }
+    }
 }
 
 /// The kind of `group`'s members and the members, where each is a device of
@@ -232,20 +284,7 @@ fn members<'a>(
     if found.len() != group.members.len() || found.is_empty() {
         return None;
     }
-    let kind = match devices::kind(found[0])? {
-        Kind::Mosfet => Compared::Mosfet,
-        Kind::PdkResistor => Compared::Resistor,
-        Kind::PdkCapacitor => Compared::Capacitor,
-        Kind::PdkDiode
-        | Kind::IdealResistor
-        | Kind::IdealCapacitor
-        | Kind::IdealInductor
-        | Kind::VoltageSource
-        | Kind::CurrentSource
-        | Kind::Vcvs
-        | Kind::Vccs
-        | Kind::Switch => return None,
-    };
+    let kind = Compared::of(devices::kind(found[0])?)?;
     let first = devices::kind(found[0]);
     found
         .iter()
@@ -436,18 +475,6 @@ impl<'a, V: Copy> Dict<'a, V> {
     fn items(&self) -> impl Iterator<Item = (&'a str, V)> + '_ {
         self.order.iter().map(|k| (*k, self.values[k]))
     }
-
-    /// Those items whose values `keep`, in their order.
-    fn retain(&mut self, keep: impl Fn(V) -> bool) {
-        let values = &mut self.values;
-        self.order.retain(|k| {
-            let kept = keep(values[k]);
-            if !kept {
-                values.remove(k);
-            }
-            kept
-        });
-    }
 }
 
 /// NumPy's mean of `values`: its pairwise sum over their count, NaN of
@@ -558,9 +585,59 @@ struct Context<'a> {
     capacitances: HashMap<BTreeSet<String>, f64>,
     networks: HashMap<String, Vec<Resistor>>,
     calibrated: &'a Calibrated,
+    /// What only an electrical element asks for, found the first time that
+    /// one does (`Context::passives`, `Context::compared_pairs`).
+    passives: OnceCell<Passives>,
+    compared_pairs: OnceCell<BTreeSet<MirroredCapacitances>>,
+}
+
+/// The resistors and the capacitors of the flat schematic, the top module's
+/// and its placed blocks', each by its path ("C9", "X1/C1"), by their kind
+/// and their two ends' flat nets, either way round, in the walk's order
+/// (`net_names::schematic_devices_with_paths`).
+type Passives = HashMap<(Compared, BTreeSet<String>), Vec<String>>;
+
+/// The resistors and the capacitors of `package`'s flat schematic
+/// (`Passives`).
+fn passives(package: &Package) -> Result<Passives, Raised> {
+    let mut found = Passives::new();
+    for device in names::schematic_devices_with_paths(package)? {
+        let kind = devices::kind(device.message).and_then(Compared::of);
+        let (Some(kind @ (Compared::Resistor | Compared::Capacitor)), [a, b, ..]) =
+            (kind, device.device.nets.as_slice())
+        else {
+            continue;
+        };
+        let ends: BTreeSet<String> = [a.clone(), b.clone()].into();
+        found.entry((kind, ends)).or_default().push(device.path);
+    }
+    Ok(found)
 }
 
 impl Context<'_> {
+    /// The resistors and the capacitors of the flat schematic (`Passives`),
+    /// walked the first time that a passive group's coupling has two
+    /// elements to compare.
+    fn passives(&self) -> Result<&Passives, Raised> {
+        if let Some(found) = self.passives.get() {
+            return Ok(found);
+        }
+        let found = passives(self.package)?;
+        Ok(self.passives.get_or_init(|| found))
+    }
+
+    /// The capacitances that the pairs compare with their mirror images'
+    /// (`compare::compared_capacitances`), found the first time that an
+    /// element of several members asks.
+    fn compared_pairs(&self) -> Result<&BTreeSet<MirroredCapacitances>, Raised> {
+        if let Some(found) = self.compared_pairs.get() {
+            return Ok(found);
+        }
+        let found =
+            compare::compared_capacitances(self.package, &self.mirrors, &self.capacitances)?;
+        Ok(self.compared_pairs.get_or_init(|| found))
+    }
+
     /// The capacitance between `a` and `b`, in fF; 0 where there is none.
     fn capacitance(&self, a: &str, b: &str) -> f64 {
         let pair: BTreeSet<String> = [a.to_string(), b.to_string()].into();
@@ -568,16 +645,91 @@ impl Context<'_> {
     }
 
     /// Whether the pairs' comparison compares the capacitances between the
-    /// two net pairs of members `a` and `b` (`covered`).
-    fn covered(&self, a: &str, b: &str, pair: [&str; 2], image: [&str; 2]) -> Result<bool, Raised> {
+    /// two net pairs of sides `a` and `b` (`covered`): where the mirror
+    /// images of `a`'s members are `b`'s, one each; of two members, where an
+    /// explicit intent asks for the comparison, as it did; of an element of
+    /// several members, where the pairs' own selection compares the two
+    /// capacitances (`compare::compared_capacitances`), which also asks for
+    /// a card of either in the extracted netlist. The nets' images are their
+    /// devices' (`symmetry::partial`), so those of `pair` are `image`.
+    fn covered(
+        &self,
+        a: &Side,
+        b: &Side,
+        pair: [&str; 2],
+        image: [&str; 2],
+    ) -> Result<bool, Raised> {
         let Some(mirrored) = self
             .mirrors
             .through(&[pair[0], pair[1], image[0], image[1]])
         else {
             return Ok(false);
         };
-        Ok(mirrored.devices.get(a).is_some_and(|m| m == b)
-            && compare::required(self.package, Quantity::Capacitance, &pair, &image)?)
+        let images: HashSet<&str> = (a.0.iter())
+            .filter_map(|m| mirrored.devices.get(m).map(String::as_str))
+            .collect();
+        let onto = images.len() == a.0.len()
+            && b.0.len() == a.0.len()
+            && b.0.iter().all(|m| images.contains(m.as_str()));
+        if !onto {
+            return Ok(false);
+        }
+        if a.0.len() == 1 {
+            return compare::required(self.package, Quantity::Capacitance, &pair, &image);
+        }
+        let [first, second]: [BTreeSet<String>; 2] =
+            [pair, image].map(|nets| nets.iter().map(|net| net.to_string()).collect());
+        let canonical = if second < first {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        Ok(self.compared_pairs()?.contains(&canonical))
+    }
+
+    /// Why the coupling of a group of `kind` whose members are `members`
+    /// can't be compared, of its `elements` on each net that its members
+    /// share: each element compared with another whose two nets another
+    /// device of its kind is on, outside the group, a placed block's too,
+    /// whatever its cell, size, body or way round, and those devices; the
+    /// capacitance between the nets is then of their units too, which the
+    /// element's alone can't divide. None where every such element is
+    /// whole.
+    fn partial(
+        &self,
+        kind: Compared,
+        members: &[&Device],
+        elements: &[(&str, Vec<Element<'_>>)],
+    ) -> Result<Option<String>, Raised> {
+        let names: HashSet<&str> = members.iter().map(|m| m.name.as_str()).collect();
+        let mut found = Vec::new();
+        let compared = (elements.iter())
+            .filter(|(_, of)| of.len() >= 2)
+            .flat_map(|(net, of)| of.iter().map(move |e| (*net, e)));
+        for (net, element) in compared {
+            let ends: BTreeSet<String> = [net.to_string(), element.other.to_string()].into();
+            let outside: Vec<String> = (self.passives()?.get(&(kind, ends)).into_iter().flatten())
+                .filter(|path| !names.contains(path.as_str()))
+                .cloned()
+                .collect();
+            if outside.is_empty() {
+                continue;
+            }
+            let (are, its) = if outside.len() == 1 {
+                ("is", "its")
+            } else {
+                ("are", "their")
+            };
+            found.push(format!(
+                "{} {are} on {net} and {} too, outside the group: the capacitance between those \
+                 nets is of {its} units as well as {}'s, so it gives no coupling per unit of the \
+                 group's",
+                listed(&outside),
+                element.other,
+                listed(&element.side().0)
+            ));
+        }
+        Ok((!found.is_empty()).then(|| found.join("; ")))
     }
 
     /// The terminals on `net` and each one's node's potential, in volts,
@@ -743,9 +895,9 @@ fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised
             let spread = sqrt((ratio(1, ua)? + ratio(1, ub)?) / 2.0)?;
             comparisons.push(MemberComparison {
                 net: net.to_string(),
-                member: a.to_string(),
+                member: Side::one(a),
                 value: means[a],
-                other: b.to_string(),
+                other: Side::one(b),
                 other_value: means[b],
                 limit: MISMATCH_FRACTION * sigma * spread,
                 unit: "V",
@@ -790,15 +942,16 @@ fn coupling(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Rai
         }
         let drain_of = |name: &str| drains.get(name).unwrap_or("");
         for ((a, va), (b, vb)) in combinations(&values) {
-            if cx.covered(a, b, [net, drain_of(a)], [net, drain_of(b)])? {
+            let (member, other) = (Side::one(a), Side::one(b));
+            if cx.covered(&member, &other, [net, drain_of(a)], [net, drain_of(b)])? {
                 covered += 1;
                 continue;
             }
             comparisons.push(MemberComparison {
                 net: net.to_string(),
-                member: a.to_string(),
+                member,
                 value: va,
-                other: b.to_string(),
+                other,
                 other_value: vb,
                 limit: absolute + relative * python_max(va, vb),
                 unit: "fF",
@@ -940,9 +1093,9 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
         let spread = sqrt((ratio(1, na)? + ratio(1, nb)?) / 2.0)?;
         comparisons.push(MemberComparison {
             net: String::new(),
-            member: a.name.clone(),
+            member: Side::one(&a.name),
             value: share_of(&a.name),
-            other: b.name.clone(),
+            other: Side::one(&b.name),
             other_value: share_of(&b.name),
             limit: MISMATCH_FRACTION * unit.spread * spread,
             unit: "",
@@ -957,20 +1110,53 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
     })
 }
 
+/// An electrical element of a passive group, on a net that its members
+/// share: the members whose other ends are on one net too, `other`, in
+/// parallel between the two nets whatever each one's way round or body, as
+/// the capacitance between the nets is of all their units at once. Its
+/// units are its members' multipliers summed.
+struct Element<'a> {
+    other: &'a str,
+    /// Its members, in the group's order.
+    members: Vec<&'a Device>,
+    units: i64,
+}
+
+impl Element<'_> {
+    /// Its side in a comparison: its members' names in the order of their
+    /// names' letters and numbers, as a group's name orders them
+    /// (`circuit::names::in_order`).
+    fn side(&self) -> Side {
+        let names: Vec<&str> = self.members.iter().map(|m| m.name.as_str()).collect();
+        Side(
+            (circuit::names::in_order(&names).into_iter())
+                .map(str::to_string)
+                .collect(),
+        )
+    }
+}
+
+/// `names` for people, "C9", "C9 and X1/C1", "C9, X1/C1 and X2/C1".
+fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 /// The same coupling of a group of resistors or capacitors
-/// (`passive_coupling`).
+/// (`passive_coupling`), of its electrical elements (`Element`) on each net
+/// that its members share, each per unit of all its members: a member alone
+/// where no other is on its two nets.
 fn passive_coupling(
     cx: &Context<'_>,
     kind: Compared,
     members: &[&Device],
 ) -> Result<RuleComparison, Raised> {
-    let mut ends: Dict<'_, (&str, &str)> = Dict::new();
-    for m in members {
-        ends.set(m.name.as_str(), passive(m).0);
-    }
-    let ends_of = |name: &str| ends.get(name).expect("a member");
     let mut shared: Option<HashSet<&str>> = None;
-    for (_, (a, b)) in ends.items() {
+    for m in members {
+        let (a, b) = passive(m).0;
         let pair: HashSet<&str> = [a, b].into();
         shared = Some(match shared {
             None => pair,
@@ -980,22 +1166,40 @@ fn passive_coupling(
     let shared = shared.unwrap_or_default();
     let mut sorted: Vec<&str> = shared.iter().copied().collect();
     sorted.sort_unstable();
-    // On each net that the members all share, each member by its other end,
-    // unless that is on such a net too: the pairs to compare are each two of
-    // a net's, found before the units' spread is asked for, as Python's
-    // list of them was, and walked after it, never held whole.
-    let mut others_of: Vec<(&str, Dict<'_, &str>)> = Vec::new();
+    // On each net that the members all share, the elements of the members
+    // by their other ends, in the order first met, unless that end is on
+    // such a net too: the pairs to compare are each two of a net's, found
+    // before the units' spread is asked for, as Python's list of them was,
+    // and walked after it, never held whole.
+    let mut elements: Vec<(&str, Vec<Element<'_>>)> = Vec::new();
     for net in sorted {
-        let mut others: Dict<'_, &str> = Dict::new();
+        let mut of: Vec<Element<'_>> = Vec::new();
         for m in members {
-            let (a, b) = ends_of(&m.name);
+            let ((a, b), units) = passive(m);
             let other = [a, b].into_iter().find(|end| *end != net).unwrap_or(net);
-            others.set(m.name.as_str(), other);
+            if shared.contains(other) {
+                continue;
+            }
+            // Whole multipliers of 32 bits, which no number of members sums
+            // past 64.
+            match of.iter_mut().find(|element| element.other == other) {
+                Some(element) => {
+                    element.members.push(m);
+                    element.units += i64::from(units);
+                }
+                None => of.push(Element {
+                    other,
+                    members: vec![m],
+                    units: i64::from(units),
+                }),
+            }
         }
-        others.retain(|end| !shared.contains(end));
-        others_of.push((net, others));
+        elements.push((net, of));
     }
-    let any_pair = others_of.iter().any(|(_, others)| others.order.len() >= 2);
+    if let Some(why) = cx.partial(kind, members, &elements)? {
+        return Ok(RuleComparison::unchecked(COUPLING, why));
+    }
+    let any_pair = elements.iter().any(|(_, of)| of.len() >= 2);
     let mut unit: Option<PassiveUnit> = None;
     if kind == Compared::Capacitor && any_pair {
         match spread_of(cx, members, COUPLING)? {
@@ -1011,45 +1215,39 @@ fn passive_coupling(
     let (absolute, relative) = CAPACITANCE_TOLERANCE;
     let mut comparisons = Vec::new();
     let mut covered = 0;
-    let pairs = others_of.iter().flat_map(|(net, others)| {
-        combinations(&others.order).map(move |(a, b)| (*net, a, b, others))
-    });
-    for (net, a, b, others) in pairs {
-        let other_of = |name: &str| others.get(name).unwrap_or("");
-        let totals = [
-            cx.capacitance(other_of(a), net),
-            cx.capacitance(other_of(b), net),
-        ];
-        let (n_a, n_b) = (
-            i64::from(passive(cx.devices[a]).1),
-            i64::from(passive(cx.devices[b]).1),
-        );
-        let values = (per(totals[0], n_a)?, per(totals[1], n_b)?);
-        let limit = match &unit {
-            None => absolute + relative * python_max(values.0, values.1),
-            Some(unit) => {
-                let spread = sqrt((ratio(1, n_a)? + ratio(1, n_b)?) / 2.0)?;
-                MISMATCH_FRACTION * unit.spread * unit.value / 1e-15 * spread
+    for (net, of) in &elements {
+        let of: Vec<&Element<'_>> = of.iter().collect();
+        for (a, b) in combinations(&of) {
+            let totals = [cx.capacitance(a.other, net), cx.capacitance(b.other, net)];
+            let (n_a, n_b) = (a.units, b.units);
+            let values = (per(totals[0], n_a)?, per(totals[1], n_b)?);
+            let limit = match &unit {
+                None => absolute + relative * python_max(values.0, values.1),
+                Some(unit) => {
+                    let spread = sqrt((ratio(1, n_a)? + ratio(1, n_b)?) / 2.0)?;
+                    MISMATCH_FRACTION * unit.spread * unit.value / 1e-15 * spread
+                }
+            };
+            let (member, other) = (a.side(), b.side());
+            if cx.covered(&member, &other, [net, a.other], [net, b.other])?
+                && per(
+                    absolute + relative * python_max(totals[0], totals[1]),
+                    n_a.min(n_b),
+                )? <= limit
+            {
+                covered += 1;
+                continue;
             }
-        };
-        if cx.covered(a, b, [net, other_of(a)], [net, other_of(b)])?
-            && per(
-                absolute + relative * python_max(totals[0], totals[1]),
-                n_a.min(n_b),
-            )? <= limit
-        {
-            covered += 1;
-            continue;
+            comparisons.push(MemberComparison {
+                net: net.to_string(),
+                member,
+                value: values.0,
+                other,
+                other_value: values.1,
+                limit,
+                unit: "fF",
+            });
         }
-        comparisons.push(MemberComparison {
-            net: net.to_string(),
-            member: a.to_string(),
-            value: values.0,
-            other: b.to_string(),
-            other_value: values.1,
-            limit,
-            unit: "fF",
-        });
     }
     Ok(RuleComparison {
         comparisons,
@@ -1140,6 +1338,8 @@ pub fn compare_groups(
         capacitances,
         networks,
         calibrated,
+        passives: OnceCell::new(),
+        compared_pairs: OnceCell::new(),
     };
     let mut results = Vec::new();
     for group in found {
@@ -1178,13 +1378,22 @@ pub fn compare_groups(
             ));
             continue;
         };
+        // A member in parallel with another device, on the same nets, leaves
+        // the group not compared where a rule reads each member's own cards,
+        // the drops, or of MOSFETs, whose coupling would take the whole
+        // capacitance between the nets that they share as each one's; a
+        // passive group's coupling compares its elements, the members on the
+        // same two nets together (`passive_coupling`).
+        let drops_asked = electrical.contains(&(Electrical::WIRING_DROP_MATCH as i32));
         let wanted: HashSet<&str> = group.members.iter().map(String::as_str).collect();
         let mut parallel: Vec<&String> = order
             .iter()
             .filter(|name| name.contains('+') && name.split('+').any(|n| wanted.contains(n)))
             .collect();
         parallel.sort();
-        if let Some(first) = parallel.first() {
+        if (kind == Compared::Mosfet || drops_asked)
+            && let Some(first) = parallel.first()
+        {
             results.push(result(
                 Vec::new(),
                 format!(
@@ -1195,7 +1404,7 @@ pub fn compare_groups(
             continue;
         }
         let mut rules = Vec::new();
-        if electrical.contains(&(Electrical::WIRING_DROP_MATCH as i32)) {
+        if drops_asked {
             rules.push(match kind {
                 Compared::Mosfet => drops(&cx, &members)?,
                 Compared::Resistor | Compared::Capacitor => passive_drops(&cx, &members)?,

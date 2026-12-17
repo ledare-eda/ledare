@@ -40,10 +40,12 @@ LINES = ledare_runfiles.own_path("ledare/signoff/symmetry/group_lines")
 
 @dataclass(frozen=True)
 class Member:
-    """Two members of a matched group compared on a net that they share:
-    each one's value, and the most by which the two may differ; "V" for
-    the drops, "fF" for the coupling, "" for a passive's share of its
-    voltage."""
+    """Two members of a matched group compared on a net that they share,
+    or two of a passive group's electrical elements: each one's value, and
+    the most by which the two may differ; "V" for the drops, "fF" for the
+    coupling, "" for a passive's share of its voltage; and each side's
+    members where either is an element of several, none where each side is
+    one member."""
 
     net: str
     member: str
@@ -52,6 +54,8 @@ class Member:
     other_value: float
     limit: float
     unit: str
+    member_devices: tuple[str, ...] = ()
+    other_devices: tuple[str, ...] = ()
 
     @property
     def difference(self) -> float:
@@ -105,6 +109,13 @@ def _figure(text: str) -> float:
     return value
 
 
+def _counted(words: list[str]) -> tuple[tuple[str, ...], list[str]]:
+    """The names that group_lines.rs's line counts first of `words`, and
+    the words after them."""
+    count = int(words[0])
+    return tuple(_unhexed(w) for w in words[1 : 1 + count]), words[1 + count :]
+
+
 def _parsed(lines: list[str]) -> list[Group]:
     """group_lines.rs's lines as groups."""
     groups: list[Group] = []
@@ -133,6 +144,9 @@ def _parsed(lines: list[str]) -> list[Group]:
             )
         else:
             assert words[0] == "MC", line
+            member_devices, rest = _counted(words[8:])
+            other_devices, rest = _counted(rest)
+            assert not rest, line
             groups[-1].rules[-1].comparisons.append(
                 Member(
                     net=_unhexed(words[1]),
@@ -142,6 +156,8 @@ def _parsed(lines: list[str]) -> list[Group]:
                     other_value=_figure(words[6]),
                     limit=_figure(words[7]),
                     unit=_unhexed(words[4]),
+                    member_devices=member_devices,
+                    other_devices=other_devices,
                 )
             )
     return groups
@@ -156,6 +172,8 @@ def _member(found: symmetry_report_pb2.MemberComparison) -> Member:
         found.other_value,
         found.limit,
         found.unit,
+        tuple(found.member_devices),
+        tuple(found.other_devices),
     )
 
 

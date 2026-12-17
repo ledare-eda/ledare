@@ -608,52 +608,186 @@ pub fn measured_rules(group: &Group) -> Vec<usize> {
         .collect()
 }
 
-/// Two members compared, for people (`_describe`): MOSFETs, or resistors
-/// or capacitors (`passive`).
-pub fn describe(c: &Comparison, passive: bool) -> String {
-    let apart = (c.value - c.other_value).abs();
-    if c.unit.is_empty() {
-        return format!(
-            "{}'s wiring moves its voltage by {} % and {}'s by {} %, {} % apart (limit {} %)",
-            c.member,
-            format_general(c.value * 100.0, 4),
-            c.other,
-            format_general(c.other_value * 100.0, 4),
-            format_general(apart * 100.0, 3),
-            format_general(c.limit * 100.0, 3)
+/// A part of a comparison's words (`describe`): words of their own, its
+/// sides' labels, its net, its unit, or one of its figures.
+#[derive(Clone, Copy)]
+enum Part {
+    Words(&'static str),
+    Member,
+    Other,
+    Net,
+    Unit,
+    Figure(Figure),
+}
+
+/// A figure of a comparison's words, each a word of `format_general`'s,
+/// which holds no space.
+#[derive(Clone, Copy)]
+enum Figure {
+    Value,
+    OtherValue,
+    Apart,
+    Limit,
+}
+
+/// The words of a comparison of `unit`, of resistors or capacitors
+/// (`passive`), and the scale of its figures: a passive's shares in %, the
+/// drops in uV, the coupling in its unit.
+fn words(unit: &str, passive: bool) -> (f64, Vec<Part>) {
+    use Figure::{Apart, Limit, OtherValue, Value};
+    use Part::{Figure as F, Member, Net, Other, Unit, Words};
+    if unit.is_empty() {
+        return (
+            100.0,
+            vec![
+                Member,
+                Words("'s wiring moves its voltage by "),
+                F(Value),
+                Words(" % and "),
+                Other,
+                Words("'s by "),
+                F(OtherValue),
+                Words(" %, "),
+                F(Apart),
+                Words(" % apart (limit "),
+                F(Limit),
+                Words(" %)"),
+            ],
         );
     }
-    if c.unit == "V" {
-        return format!(
-            "{} at {} uV and {} at {} uV on {}, {} uV apart (limit {} uV)",
-            c.member,
-            format_general(c.value * 1e6, 4),
-            c.other,
-            format_general(c.other_value * 1e6, 4),
-            c.net,
-            format_general(apart * 1e6, 3),
-            format_general(c.limit * 1e6, 3)
+    if unit == "V" {
+        return (
+            1e6,
+            vec![
+                Member,
+                Words(" at "),
+                F(Value),
+                Words(" uV and "),
+                Other,
+                Words(" at "),
+                F(OtherValue),
+                Words(" uV on "),
+                Net,
+                Words(", "),
+                F(Apart),
+                Words(" uV apart (limit "),
+                F(Limit),
+                Words(" uV)"),
+            ],
         );
     }
     let (end, per) = if passive {
-        ("other end", "unit")
+        ("'s other end ", " per unit to ")
     } else {
-        ("drain", "finger")
+        ("'s drain ", " per finger to ")
     };
-    format!(
-        "{}'s {end} {} {} and {}'s {} {} per {per} to {}, {} {} apart (limit {} {})",
-        c.member,
-        format_general(c.value, 4),
-        c.unit,
-        c.other,
-        format_general(c.other_value, 4),
-        c.unit,
-        c.net,
-        format_general(apart, 3),
-        c.unit,
-        format_general(c.limit, 3),
-        c.unit
+    (
+        1.0,
+        vec![
+            Member,
+            Words(end),
+            F(Value),
+            Words(" "),
+            Unit,
+            Words(" and "),
+            Other,
+            Words("'s "),
+            F(OtherValue),
+            Words(" "),
+            Unit,
+            Words(per),
+            Net,
+            Words(", "),
+            F(Apart),
+            Words(" "),
+            Unit,
+            Words(" apart (limit "),
+            F(Limit),
+            Words(" "),
+            Unit,
+            Words(")"),
+        ],
     )
+}
+
+/// Two members compared, or two electrical elements, for people
+/// (`_describe`): MOSFETs, or resistors or capacitors (`passive`).
+pub fn describe(c: &Comparison, passive: bool) -> String {
+    let (scale, parts) = words(&c.unit, passive);
+    let apart = (c.value - c.other_value).abs();
+    parts
+        .iter()
+        .map(|part| match part {
+            Part::Words(words) => (*words).to_string(),
+            Part::Member => c.member.clone(),
+            Part::Other => c.other.clone(),
+            Part::Net => c.net.clone(),
+            Part::Unit => c.unit.clone(),
+            Part::Figure(figure) => {
+                let (value, digits) = match figure {
+                    Figure::Value => (c.value, 4),
+                    Figure::OtherValue => (c.other_value, 4),
+                    Figure::Apart => (apart, 3),
+                    Figure::Limit => (c.limit, 3),
+                };
+                format_general(value * scale, digits)
+            }
+        })
+        .collect()
+}
+
+/// Whether `detail`, a comparison's words of `unit` (`describe`), names
+/// the sides `member` and `other` by those labels and `net` as its net,
+/// each whole, where its words put them, of resistors or capacitors or
+/// not; of a passive's shares, which name no net, where `net` is empty.
+pub fn names_sides(detail: &str, unit: &str, member: &str, other: &str, net: &str) -> bool {
+    [false, true].into_iter().any(|passive| {
+        let (_, parts) = words(unit, passive);
+        let has_net = parts.iter().any(|part| matches!(part, Part::Net));
+        if has_net == net.is_empty() {
+            return false;
+        }
+        let mut rest = detail;
+        for part in &parts {
+            let text = match part {
+                Part::Words(words) => *words,
+                Part::Member => member,
+                Part::Other => other,
+                Part::Net => net,
+                Part::Unit => unit,
+                Part::Figure(_) => {
+                    let figure = rest.find(' ').unwrap_or(rest.len());
+                    if figure == 0 {
+                        return false;
+                    }
+                    rest = &rest[figure..];
+                    continue;
+                }
+            };
+            match rest.strip_prefix(text) {
+                Some(after) => rest = after,
+                None => return false,
+            }
+        }
+        rest.is_empty()
+    })
+}
+
+/// Why a passive group's coupling, measured, compared nothing and left
+/// nothing to the pairs: no net that the members share has two electrical
+/// elements, as of a group that is one element, or of members that share no
+/// net (groups.rs's `Element`); None of every other rule, whose words are
+/// as they were.
+pub fn no_two_elements(rule: &Rule) -> Option<&'static str> {
+    (rule.passive
+        && rule.rule == COUPLING
+        && rule.not_checked.is_empty()
+        && rule.compared == 0
+        && rule.covered == 0)
+        .then_some(
+            "no net that the members share has two elements, the members on the same two nets \
+             being one",
+        )
 }
 
 fn describe_rule(rule: &Rule, no_drops: &str) -> String {
@@ -676,10 +810,9 @@ fn describe_rule(rule: &Rule, no_drops: &str) -> String {
         );
     }
     if rule.compared == 0 {
-        return format!(
-            "{}: nothing to compare, no net that the members share has two that it compares",
-            rule.rule
-        );
+        let why = no_two_elements(rule)
+            .unwrap_or("no net that the members share has two that it compares");
+        return format!("{}: nothing to compare, {why}", rule.rule);
     }
     let mut text = format!("{}: ", rule.rule);
     if rule.shortfalls.is_empty() {

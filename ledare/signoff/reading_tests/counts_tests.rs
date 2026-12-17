@@ -624,6 +624,32 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
         keys("symmetry", &report.encode_to_vec(), &none).unwrap(),
         ["M1+M2: equal_coupling_per_unit"]
     );
+    // A split bit's coupling, short where it compares an electrical element
+    // of two members, counts once, by its group's rule.
+    let element = MemberComparison {
+        member: "{C7_0+C7_2}".into(),
+        other: "C6".into(),
+        member_devices: vec!["C7_0".into(), "C7_2".into()],
+        other_devices: vec!["C6".into()],
+        ..Default::default()
+    };
+    let mut split = report.clone();
+    split.groups[1] = GroupParasitics {
+        group: "C6+C7_0+C7_2".into(),
+        rules: vec![ParasiticRule {
+            shortfalls: vec![element.clone(), element],
+            ..rule("equal_coupling_per_unit", 2, 0, "")
+        }],
+        ..Default::default()
+    };
+    let found = counted("symmetry", &split.encode_to_vec(), &none).unwrap();
+    assert_eq!(
+        (found.keys, found.compared),
+        (
+            vec!["C6+C7_0+C7_2: equal_coupling_per_unit".to_string()],
+            true
+        )
+    );
 }
 
 /// The matching report's rules that its measured groups fall short of, by

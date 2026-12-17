@@ -1331,6 +1331,324 @@ fn every_item_is_the_reports() {
 
 /// A rule that isn't measured keeps why on its own item, and a group's
 /// level its own, as the report gives them.
+/// A DAC's split bit: C6 on b6 and C7_0 and C7_2 in parallel on b7, a
+/// group whose coupling compares C6 with the element `{C7_0+C7_2}`, a
+/// label that is no device's; and C7_0 and C7_2 alone, one element, which
+/// has nothing to compare.
+fn split_bit() -> SymmetryReport {
+    let short = MemberComparison {
+        net: "top".into(),
+        member: "{C7_0+C7_2}".into(),
+        value: 0.15,
+        other: "C6".into(),
+        other_value: 0.1,
+        limit: 0.0306,
+        unit: "fF".into(),
+        member_devices: names(&["C7_0", "C7_2"]),
+        other_devices: names(&["C6"]),
+        ..MemberComparison::default()
+    };
+    SymmetryReport {
+        cell: "dac".into(),
+        pdk: "gf180mcuD".into(),
+        groups: vec![
+            GroupParasitics {
+                group: "C6+C7_0+C7_2".into(),
+                members: names(&["C6", "C7_0", "C7_2"]),
+                level: "precise".into(),
+                rules: vec![ParasiticRule {
+                    compared: 1,
+                    worst: MessageField::some(short.clone()),
+                    shortfalls: vec![short],
+                    unit_spread: 0.01,
+                    passive: true,
+                    ..rule("equal_coupling_per_unit")
+                }],
+                ..GroupParasitics::default()
+            },
+            GroupParasitics {
+                group: "C7_0+C7_2".into(),
+                members: names(&["C7_0", "C7_2"]),
+                level: "precise".into(),
+                rules: vec![ParasiticRule {
+                    passive: true,
+                    ..rule("equal_coupling_per_unit")
+                }],
+                ..GroupParasitics::default()
+            },
+        ],
+        ..SymmetryReport::default()
+    }
+}
+
+/// A comparison of two elements is placed on each one's members, by its
+/// role, with the net that they share; it is the group's rule's item, which
+/// the block accepts by its members in any order, as no listing names an
+/// element; and a passive group's coupling that has nothing to compare
+/// says so, in the reading's words, rather than "0 compared".
+#[test]
+fn a_split_bit_s_comparison_is_placed_on_both_elements() {
+    let accepted = listed(
+        &["symmetry|C7_2+C6+C7_0: equal_coupling_per_unit||the split bit's tiles differ"],
+        &[],
+    );
+    let (symmetry, _) = lines_of(&split_bit(), &accepted);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    assert_eq!(symmetry.rating, Rating::NOT_OK);
+    let comparison = &symmetry.items[2];
+    assert_eq!(
+        (
+            comparison.role.as_str(),
+            comparison.item.as_str(),
+            comparison.accepted.as_str(),
+            comparison.accepted_as.as_str()
+        ),
+        (
+            COMPARISON,
+            "C6+C7_0+C7_2: equal_coupling_per_unit",
+            "the split bit's tiles differ",
+            "C7_2+C6+C7_0: equal_coupling_per_unit"
+        )
+    );
+    assert_eq!(
+        comparison.places,
+        [
+            Place {
+                role: ELEMENT.into(),
+                devices: names(&["C7_0", "C7_2"]),
+                nets: names(&["top"]),
+                ..Place::default()
+            },
+            Place {
+                role: OTHER_ELEMENT.into(),
+                devices: names(&["C6"]),
+                nets: names(&["top"]),
+                ..Place::default()
+            },
+        ]
+    );
+    assert_eq!(
+        comparison.detail,
+        "{C7_0+C7_2}'s other end 0.15 fF and C6's 0.1 fF per unit to top, 0.05 fF apart \
+         (limit 0.0306 fF)"
+    );
+    let nothing = &symmetry.items[4];
+    assert_eq!(
+        (
+            nothing.role.as_str(),
+            nothing.item.as_str(),
+            nothing.detail.as_str()
+        ),
+        (
+            RULE,
+            "C7_0+C7_2: equal_coupling_per_unit",
+            "nothing to compare, no net that the members share has two elements, the members on \
+             the same two nets being one"
+        )
+    );
+    // The coupling left unchecked for a capacitor beside an element, which
+    // the block accepts by the same rule: nothing measured falls short, so
+    // the line is Unsupported.
+    let mut outside = split_bit();
+    outside.groups.truncate(1);
+    outside.groups[0].rules[0] = ParasiticRule {
+        not_checked: "C9 is on top and b7 too, outside the group: the capacitance between those \
+                      nets is of its units as well as C7_0 and C7_2's, so it gives no coupling \
+                      per unit of the group's"
+            .into(),
+        ..rule("equal_coupling_per_unit")
+    };
+    let (unchecked, _) = lines_of(&outside, &accepted);
+    assert_eq!(problems_of_line(&unchecked), Vec::<String>::new());
+    assert_eq!(unchecked.rating, Rating::UNSUPPORTED);
+    assert_eq!(unchecked.items[1].accepted, "the split bit's tiles differ");
+}
+
+/// The gate holds a comparison's places to the sides that its detail
+/// names, of its group's members: it refuses an element placed on another
+/// bit's member, even one of the group, or on a member outside it, a side
+/// left empty, a member twice, the places' roles swapped or their nets
+/// apart, the elements' shape on another rule's comparison, and two
+/// members placed as elements.
+#[test]
+fn a_comparison_s_places_are_the_sides_that_it_names() {
+    let mut report = split_bit();
+    report.groups[0].group = "C6+C7_0+C7_2+C8".into();
+    report.groups[0].members.push("C8".into());
+    let (symmetry, _) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    let refused = |mutate: &dyn Fn(&mut Vec<Place>)| {
+        let mut line = symmetry.clone();
+        mutate(&mut line.items[2].places);
+        refuses(
+            problems_of_line(&line),
+            "isn't placed by the members that it compares",
+        );
+    };
+    refused(&|places| places[0].devices = names(&["C7_0", "C8"]));
+    refused(&|places| places[0].devices = names(&["C7_0", "C9"]));
+    refused(&|places| places[1].devices.clear());
+    refused(&|places| places[1].devices = names(&["C7_0"]));
+    refused(&|places| places.swap(0, 1));
+    refused(&|places| places[1].nets = names(&["b6"]));
+    // Both places on a net that the detail doesn't name, or on two nets.
+    refused(&|places| {
+        for place in places.iter_mut() {
+            place.nets = names(&["b6"]);
+        }
+    });
+    refused(&|places| {
+        for place in places.iter_mut() {
+            place.nets = names(&["top", "b6"]);
+        }
+    });
+    // An element's members out of the group's order.
+    refused(&|places| places[0].devices = names(&["C7_2", "C7_0"]));
+    refused(&|places| {
+        *places = vec![Place {
+            devices: names(&["C7_0", "C7_2", "C6"]),
+            nets: names(&["top"]),
+            ..Place::default()
+        }]
+    });
+    let mut drops = symmetry.clone();
+    drops.items[2].quantity = "wiring_drop_match".into();
+    refuses(
+        problems_of_line(&drops),
+        "isn't placed by the members that it compares",
+    );
+    // Words that name C60 where the place links C6, which a label that
+    // only begins another's doesn't name; and an element's members and
+    // words both out of the group's order.
+    let mut named = symmetry.clone();
+    named.items[2].detail = named.items[2].detail.replace("and C6's", "and C60's");
+    refuses(
+        problems_of_line(&named),
+        "isn't placed by the members that it compares",
+    );
+    let mut reversed = symmetry.clone();
+    reversed.items[2].detail = reversed.items[2]
+        .detail
+        .replace("{C7_0+C7_2}", "{C7_2+C7_0}");
+    reversed.items[2].places[0].devices = names(&["C7_2", "C7_0"]);
+    refuses(
+        problems_of_line(&reversed),
+        "isn't placed by the members that it compares",
+    );
+    // Two elements' places are a coupling's in fF on one named net alone:
+    // not of another unit, and not on no net.
+    let mut unitless = symmetry.clone();
+    unitless.items[2].unit = String::new();
+    refuses(
+        problems_of_line(&unitless),
+        "isn't placed by the members that it compares",
+    );
+    let mut netless = symmetry.clone();
+    for place in &mut netless.items[2].places {
+        place.nets.clear();
+    }
+    refuses(
+        problems_of_line(&netless),
+        "isn't placed by the members that it compares",
+    );
+    // Two members, M1 and M2, placed as two elements.
+    let (toyed, _) = lines_of(&everything(), &everything_listed());
+    let at = (toyed.items.iter())
+        .position(|i| i.role == COMPARISON && i.quantity == "equal_coupling_per_unit")
+        .expect("a coupling's comparison");
+    // Of two members too, words that name another than the place's.
+    let mut other = toyed.clone();
+    other.items[at].detail = other.items[at].detail.replacen("M1", "M10", 1);
+    refuses(
+        problems_of_line(&other),
+        "isn't placed by the members that it compares",
+    );
+    let mut line = toyed.clone();
+    line.items[at].places = ["M1", "M2"]
+        .iter()
+        .zip([ELEMENT, OTHER_ELEMENT])
+        .map(|(device, role)| Place {
+            role: role.into(),
+            devices: names(&[device]),
+            nets: names(&["s"]),
+            ..Place::default()
+        })
+        .collect();
+    refuses(
+        problems_of_line(&line),
+        "isn't placed by the members that it compares",
+    );
+}
+
+/// The table refuses a report whose comparison's sides aren't two of its
+/// group's members or electrical elements: a side of a member outside the
+/// group or of none, a member on both sides, a label that isn't its
+/// members', two elements of one member each, and elements of another
+/// rule.
+#[test]
+fn a_report_s_comparison_of_other_sides_is_refused() {
+    let refused = |mutate: &dyn Fn(&mut MemberComparison, &mut ParasiticRule)| {
+        let mut report = split_bit();
+        let rule = &mut report.groups[0].rules[0];
+        let mut worst = rule.worst.as_option().cloned().expect("a worst");
+        mutate(&mut worst, rule);
+        let refusal = format!(
+            "the symmetry report's `C6+C7_0+C7_2: {}` compares {} with {}, which are no two of \
+             its members or of its electrical elements",
+            rule.rule, worst.member, worst.other
+        );
+        rule.worst = MessageField::some(worst.clone());
+        rule.shortfalls = vec![worst];
+        assert_eq!(
+            symmetry_lines(&report, &listed(&[], &[])).map(|_| ()),
+            Err(refusal)
+        );
+    };
+    refused(&|c, _| {
+        c.member = "{C7_0+C9}".into();
+        c.member_devices = names(&["C7_0", "C9"]);
+    });
+    refused(&|c, _| {
+        c.other = String::new();
+        c.other_devices.clear();
+    });
+    refused(&|c, _| {
+        c.other = "C7_0".into();
+        c.other_devices = names(&["C7_0"]);
+    });
+    refused(&|c, _| c.member = "{C7_2+C7_0}".into());
+    // An element's members, and its label, out of the group's order.
+    refused(&|c, _| {
+        c.member = "{C7_2+C7_0}".into();
+        c.member_devices = names(&["C7_2", "C7_0"]);
+    });
+    refused(&|c, _| {
+        c.member = "C7_0".into();
+        c.member_devices = names(&["C7_0"]);
+    });
+    refused(&|_, rule| rule.rule = "wiring_drop_match".into());
+    refused(&|c, _| {
+        c.member = "C9".into();
+        c.member_devices.clear();
+        c.other_devices.clear();
+    });
+}
+
+/// A group of MOSFETs whose coupling compares nothing and leaves nothing to
+/// the pairs keeps its words, "0 compared, 0 left to the mirrored pairs",
+/// as the low-offset and the Miller OTAs' loads have them.
+#[test]
+fn a_mosfet_group_s_coupling_that_compares_nothing_keeps_its_count() {
+    let mut report = toy();
+    report.groups[0].rules[1].covered = 0;
+    let (symmetry, _) = lines_of(&report, &listed(&[], &[]));
+    let coupling = (symmetry.items.iter())
+        .find(|i| i.role == RULE && i.quantity == "equal_coupling_per_unit")
+        .expect("the coupling's rule");
+    assert_eq!(coupling.detail, "0 compared, 0 left to the mirrored pairs");
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+}
+
 #[test]
 fn a_rule_not_measured_keeps_why() {
     let mut report = toy();
@@ -1512,7 +1830,7 @@ fn a_role_misstated_is_refused() {
 fn a_comparison_without_its_members_is_refused() {
     refuses(
         reviewed_mutated(true, |l| l.items[2].places.clear()),
-        "hasn't its two members as its one place",
+        "isn't placed by the members that it compares",
     );
     refuses(
         reviewed_mutated(true, |l| l.items[1].places = l.items[2].places.clone()),
@@ -1893,28 +2211,37 @@ fn the_contract_on_edge_inputs() {
     let bounded = std::cell::Cell::new(0);
     let mut passing = 0;
     for special in [f64::NAN, -0.0, 0.0, f64::INFINITY] {
-        let comparison = MemberComparison {
-            net: "s".into(),
-            member: "M1".into(),
-            other: "M2".into(),
-            value: special,
-            other_value: 1.0,
-            limit: special,
-            unit: "V".into(),
-            ..MemberComparison::default()
-        };
-        let asked = |name: &str| ParasiticRule {
-            compared: 1,
-            worst: MessageField::some(comparison.clone()),
-            shortfalls: vec![comparison.clone()],
-            ..rule(name)
+        // Each group's two members compared.
+        let asked = |name: &str, members: &[String]| {
+            let comparison = MemberComparison {
+                net: "s".into(),
+                member: members[0].clone(),
+                other: members[1].clone(),
+                value: special,
+                other_value: 1.0,
+                limit: special,
+                unit: "V".into(),
+                ..MemberComparison::default()
+            };
+            ParasiticRule {
+                compared: 1,
+                worst: MessageField::some(comparison.clone()),
+                shortfalls: vec![comparison],
+                ..rule(name)
+            }
         };
         let mut report = toy();
-        let group = |name: &str| GroupParasitics {
-            group: name.into(),
-            members: name.split('+').map(String::from).collect(),
-            rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
-            ..report.groups[0].clone()
+        let group = |name: &str| {
+            let members: Vec<String> = name.split('+').map(String::from).collect();
+            GroupParasitics {
+                group: name.into(),
+                rules: vec![
+                    asked("wiring_drop_match", &members),
+                    asked("equal_coupling_per_unit", &members),
+                ],
+                members,
+                ..report.groups[0].clone()
+            }
         };
         report.groups = vec![group("M1+M2"), group("M1+M2"), group("M1+M22")];
         for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
@@ -1945,8 +2272,10 @@ fn the_contract_on_edge_inputs() {
 }
 
 /// The items' contract on names and reasons that a sentence's words could
-/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): groups named so and of a name that begins with one, at a DC state named so; entries of them of such reasons.
-/// Each composed line passes the whole gate.
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): groups
+/// of M2 and a member named so, of a name that begins with one, at a DC
+/// state named so, each comparing its two members; entries of them of such
+/// reasons. Each composed line passes the whole gate.
 #[test]
 fn the_contract_on_hostile_names() {
     let holds = |line: &Line, what: &str| {
@@ -1960,38 +2289,41 @@ fn the_contract_on_hostile_names() {
     let mut passing = 0;
     for name in crate::gate::HOSTILE {
         for why in crate::gate::HOSTILE {
-            let comparison = MemberComparison {
-                net: name.into(),
-                member: "M1".into(),
-                other: "M2".into(),
-                value: 2.0,
-                other_value: 1.0,
-                limit: 0.5,
-                unit: "V".into(),
-                ..MemberComparison::default()
-            };
-            let asked = |rule_name: &str| ParasiticRule {
-                compared: 1,
-                worst: MessageField::some(comparison.clone()),
-                shortfalls: vec![comparison.clone()],
-                ..rule(rule_name)
-            };
             let mut report = toy();
             report.typical_state = format!("the DC state {name}");
-            let group = |group: &str| GroupParasitics {
-                group: group.into(),
-                members: vec![group.into()],
-                rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
-                ..report.groups[0].clone()
+            // A group of M2 and `member`, which it compares.
+            let group = |member: &str| {
+                let comparison = MemberComparison {
+                    net: name.into(),
+                    member: "M2".into(),
+                    other: member.into(),
+                    value: 2.0,
+                    other_value: 1.0,
+                    limit: 0.5,
+                    unit: "V".into(),
+                    ..MemberComparison::default()
+                };
+                let asked = |rule_name: &str| ParasiticRule {
+                    compared: 1,
+                    worst: MessageField::some(comparison.clone()),
+                    shortfalls: vec![comparison.clone()],
+                    ..rule(rule_name)
+                };
+                GroupParasitics {
+                    group: format!("M2+{member}"),
+                    members: vec!["M2".into(), member.into()],
+                    rules: vec![asked("wiring_drop_match"), asked("equal_coupling_per_unit")],
+                    ..report.groups[0].clone()
+                }
             };
             report.groups = vec![group(name), group(&format!("{name}1")), group("X11")];
             let known = [
-                format!("symmetry|{name}: equal_coupling_per_unit||{why}"),
-                format!("symmetry|{name}1: equal_coupling_per_unit||{why}"),
-                format!("symmetry|X11: equal_coupling_per_unit||{name}"),
-                format!("drops|{name}||{why}"),
-                format!("drops|{name}1||{why}"),
-                format!("drops|X11||{name}"),
+                format!("symmetry|M2+{name}: equal_coupling_per_unit||{why}"),
+                format!("symmetry|M2+{name}1: equal_coupling_per_unit||{why}"),
+                format!("symmetry|M2+X11: equal_coupling_per_unit||{name}"),
+                format!("drops|M2+{name}||{why}"),
+                format!("drops|M2+{name}1||{why}"),
+                format!("drops|M2+X11||{name}"),
             ];
             let known: Vec<&str> = known.iter().map(String::as_str).collect();
             let Ok((symmetry, drops)) = symmetry_lines(&report, &listed(&known, &[])) else {

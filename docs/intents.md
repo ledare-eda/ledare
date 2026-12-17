@@ -242,21 +242,34 @@ shared nets. The tolerances and comparisons are unchanged. A group of resistors
 or capacitors is compared by each member's own ends: the share of its voltage
 that its wiring takes, and per unit the coupling of its end that the members
 don't share to the net that they share, each to a tenth of two units' random
-spread, a resistor's coupling to the capacitances' tolerance. A geometric preset
-label in a report describes geometry only; the listed electrical rules state
-what was actually requested. Where the spec declares no DC state, the drops have
-nothing to read, and the block's target says so once, in its exceptions file:
+spread, a resistor's coupling to the capacitances' tolerance. For the coupling,
+members on the same two nets, in parallel whatever their way round or body, are
+one electrical element: the capacitance between the two nets is per unit of all
+their units, the members of one element are never compared with each other, and
+the report names the element `{C7_0+C7_2}`. A bit split into two members so
+compares as the bit unsplit. The group must hold the whole element: a device of
+the same kind as the members on a compared pair of nets, outside the group (a
+resistor for a group of resistors, a capacitor for a group of capacitors),
+whatever its cell, size or way round, a placed block's too, leaves the coupling
+unchecked, as the capacitance is of its units too. A group of one element has
+nothing to compare and needs no listing. A geometric preset label in a report
+describes geometry only; the listed electrical rules state what was actually
+requested. Where the spec declares no DC state, the drops have nothing to read,
+and the block's target says so once, in its exceptions file:
 `unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
 whose members are off at the typical state, is listed by group under `drops` in
-its `known_violation` entries, and a shortfall of the coupling as
-`M1+M2: equal_coupling_per_unit` under `symmetry`.
+its `known_violation` entries, and a shortfall of the coupling, or the coupling
+unchecked, as `M1+M2: equal_coupling_per_unit` under `symmetry`, by the whole
+group's members even where the shortfall is an element's:
+`C6+C7_0+C7_2: equal_coupling_per_unit`. No listing names an element.
 
 The symmetry test doesn't compare every group yet. It leaves a group of
-instances uncompared, and a group with a member in parallel with another device
-on the same nets, which the extracted netlist can't tell apart. Its report says
-why. Such a group fails the symmetry test unless the target's exceptions file
-lists the group alone under `symmetry`, by its members in any order, with why
-the block accepts it unchecked:
+instances uncompared, and a group of MOSFETs, or of resistors or capacitors that
+asks for the drops, with a member in parallel with another device on the same
+nets, which the extracted netlist can't tell apart. Its report says why. Such a
+group fails the symmetry test unless the target's exceptions file lists the
+group alone under `symmetry`, by its members in any order, with why the block
+accepts it unchecked:
 
 ```textproto
 known_violation {

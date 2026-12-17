@@ -115,14 +115,17 @@ Checks used below:
   exception where drops are unchecked. Structural `Symmetric`/`Mirrored`
   declarations alone do not request electrical equality. [Intent scope][intents]
   explains the distinction. Groups of resistors and capacitors are compared by
-  each member's share of its voltage that its wiring takes and its other end's
-  coupling to the net that they share, held to a fraction of two units' spread.
-  Groups of instances aren't compared, nor is a group whose members are in
-  parallel on the same nets, which the extracted netlist can't tell apart: the
-  report names each as not compared, and the symmetry test fails unless the
-  block's exceptions file lists the group alone, with why. A sweep's symmetry
-  column counts rules alone, so it can show `-` for a block whose only group is
-  listed so.
+  each member's share of its voltage that its wiring takes, held to a fraction
+  of two units' spread, and by its other end's coupling to the net that they
+  share, the members on the same two nets as one element, per unit of all their
+  units, held to the same fraction for capacitors and to 0.01 fF plus 1 % of the
+  larger value per unit for resistors. Groups of instances aren't compared, nor
+  is a group of MOSFETs, or of passives that asks for the drops, whose members
+  are in parallel on the same nets, which the extracted netlist can't tell
+  apart: the report names each as not compared, and the symmetry test fails
+  unless the block's exceptions file lists the group alone, with why. A sweep's
+  symmetry column counts rules alone, so it can show `-` for a block whose only
+  group is listed so.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
   children and their surroundings. When any group is checked and the circuit has

@@ -36,6 +36,24 @@ pub fn group<S: AsRef<str>, M: AsRef<str>>(instances: &[S], members: &[M]) -> St
     )
 }
 
+/// An electrical element of a matched group of resistors or capacitors, the
+/// members on the same two nets, `members` in their order, as the symmetry
+/// check names a side of its coupling's comparisons: a member alone by its
+/// name, "C6", and several by their names joined as a group's are, in
+/// braces, "{C7_0+C7_2}", a label that no reference can be, so that no
+/// listing names it (decisions/signoff.md, "The symmetry test's coupling of
+/// a group of resistors or capacitors compares its electrical elements,
+/// ...").
+pub fn element<M: AsRef<str>>(members: &[M]) -> String {
+    match members {
+        [member] => member.as_ref().to_string(),
+        _ => format!(
+            "{{{}}}",
+            circuit_references::group(members.iter().map(AsRef::as_ref))
+        ),
+    }
+}
+
 /// A part of a name in natural order: non-digit runs (`Text`) before ASCII
 /// digit runs (`Number`), with numbers ordered by numeric value and no digit
 /// cap.
@@ -251,6 +269,13 @@ mod tests {
         assert_eq!(group::<&str, _>(&[], &["M1", "M2"]), "M1+M2");
         assert_eq!(group(&["X1"], &["M1", "M2"]), "X1/M1+M2");
         assert_eq!(group(&["X1", "X3"], &["M1", "M2", "M3"]), "X1/X3/M1+M2+M3");
+    }
+
+    #[test]
+    fn an_element_of_one_member_and_of_several() {
+        assert_eq!(element(&["C6"]), "C6");
+        assert_eq!(element(&["C7_0", "C7_2"]), "{C7_0+C7_2}");
+        assert_eq!(element(&["R1", "R2", "R3"]), "{R1+R2+R3}");
     }
 
     #[test]

@@ -29,7 +29,9 @@ use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::{Line, SignoffTable, sentence};
 use signoff_view::model::{CellBoxSpec, PageModel, RowModel, StripMark, build, build_with_layout};
-use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
+use symmetry_report_rust_proto::ledare::{
+    GroupParasitics, MemberComparison, ParasiticRule, SymmetryReport,
+};
 use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
 
 const PDK: &str = "sky130A";
@@ -666,6 +668,76 @@ fn a_group_not_compared_shows_why_and_the_block_s_acceptance() {
         "each instance's own block matches it"
     );
     assert_eq!(group.places, ["devices X1, X2"]);
+}
+
+#[test]
+fn a_split_bit_s_comparison_links_every_member_of_both_elements() {
+    // A DAC's split bit, whose coupling compares C6 with the element of
+    // C7_0 and C7_2 in parallel, short of it, which the block lists by the
+    // group's rule: the comparison's item linked to every member of each
+    // element, by its role, and the net that they share, never to the
+    // element's label.
+    let short = MemberComparison {
+        net: "top".into(),
+        member: "{C7_0+C7_2}".into(),
+        value: 0.15,
+        other: "C6".into(),
+        other_value: 0.1,
+        limit: 0.0306,
+        unit: "fF".into(),
+        member_devices: vec!["C7_0".into(), "C7_2".into()],
+        other_devices: vec!["C6".into()],
+        ..MemberComparison::default()
+    };
+    let report = SymmetryReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        groups: vec![GroupParasitics {
+            group: "C6+C7_0+C7_2".into(),
+            members: vec!["C6".into(), "C7_0".into(), "C7_2".into()],
+            level: "precise".into(),
+            rules: vec![ParasiticRule {
+                rule: "equal_coupling_per_unit".into(),
+                compared: 1,
+                worst: Some(short.clone()).into(),
+                shortfalls: vec![short],
+                unit_spread: 0.01,
+                passive: true,
+                ..ParasiticRule::default()
+            }],
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    };
+    let mut entries: Dict<Dict<Entry>> = Dict::new();
+    entries.entry("symmetry", Dict::new).set(
+        "C7_2+C6+C7_0: equal_coupling_per_unit",
+        Entry {
+            why: "the split bit's tiles are wired apart".into(),
+            at_most: None,
+        },
+    );
+    let listed = Listed {
+        listed_entries: entries,
+        ..Listed::default()
+    };
+    let (symmetry, _) = symmetry_lines(&report, &listed).expect("symmetry_lines");
+    let (_, model) = build_gated_model(vec![symmetry]);
+    let row = find_row(&model, "Symmetry");
+    assert_eq!(row.rating, "Not OK");
+    let comparison = row
+        .items
+        .iter()
+        .find(|i| i.detail.plain().starts_with("{C7_0+C7_2}"))
+        .expect("the comparison's item");
+    assert!(comparison.accepted_flag);
+    assert_eq!(
+        comparison.places,
+        [
+            "element: devices C7_0, C7_2, net top",
+            "other element: device C6, net top"
+        ]
+    );
 }
 
 #[test]
