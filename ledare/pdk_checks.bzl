@@ -349,6 +349,7 @@ PdkCheckInfo = provider(
         "left_out": "List of `struct(what = <str>, reason = <str>, guideline = <bool>)` omissions shown in the sign-off table.",
         "opt_out": "Whether a block may opt out of this check in `unchecked`.",
         "opt_out_follows": "Key of the check or pool opt-out whose `unchecked` entry opts out of this check too, or empty string.",
+        "purposes": "Guideline purposes for a `tool` check (`SPEC_HELD_PURPOSES`, in display order), or empty list.",
         "reads_layout": "Whether this check reads a layout.",
         "reads_spec": "Whether this check reads the spec's reports.",
         "shortfall_uses_figure": "Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.",
@@ -1004,6 +1005,7 @@ def _ledare_check_impl(ctx):
     ledger_key = _check_text(ctx.label, "ledger_key", ctx.attr.ledger_key, allow_empty = True)
     stated_purposes = ctx.attr.spec_held_stated_purposes
     reading_purposes = ctx.attr.spec_held_reading_purposes
+    check_purposes = ctx.attr.purposes
 
     if has_tool:
         tool_info = ctx.attr.tool[PdkCheckToolInfo]
@@ -1012,6 +1014,23 @@ def _ledare_check_impl(ctx):
                 ctx.label,
                 key,
             ))
+        if check_purposes:
+            if basis != "guideline":
+                fail("%s: check %r sets `purposes` without `basis = \"guideline\"`" % (
+                    ctx.label,
+                    key,
+                ))
+            seen_check_purposes = {}
+            for purpose in check_purposes:
+                if purpose not in SPEC_HELD_PURPOSES:
+                    fail("%s: purposes names unknown purpose %r (allowed: %s)" % (
+                        ctx.label,
+                        purpose,
+                        ", ".join(SPEC_HELD_PURPOSES),
+                    ))
+                if purpose in seen_check_purposes:
+                    fail("%s: purposes names %r more than once" % (ctx.label, purpose))
+                seen_check_purposes[purpose] = True
         opt_out_follows = _check_text(ctx.label, "opt_out_follows", ctx.attr.opt_out_follows, allow_empty = True)
         if opt_out_follows:
             _validate_check_key(ctx.label, "opt_out_follows", opt_out_follows)
@@ -1041,6 +1060,7 @@ def _ledare_check_impl(ctx):
                 left_out = left_out,
                 opt_out = ctx.attr.opt_out,
                 opt_out_follows = opt_out_follows,
+                purposes = list(check_purposes),
                 reads_layout = ctx.attr.reads_layout,
                 reads_spec = ctx.attr.reads_spec,
                 shortfall_uses_figure = ctx.attr.shortfall_uses_figure,
@@ -1067,8 +1087,8 @@ def _ledare_check_impl(ctx):
             fail("%s: unimplemented check %r cannot set `item_basis`" % (ctx.label, key))
         if left_out:
             fail("%s: unimplemented check %r cannot set `left_out` or `left_out_guidelines`" % (ctx.label, key))
-        if ledger_key or stated_purposes or reading_purposes:
-            fail("%s: unimplemented check %r cannot set spec-held attributes" % (ctx.label, key))
+        if ledger_key or stated_purposes or reading_purposes or check_purposes:
+            fail("%s: unimplemented check %r cannot set spec-held attributes or `purposes`" % (ctx.label, key))
         return [
             DefaultInfo(),
             PdkCheckInfo(
@@ -1081,6 +1101,7 @@ def _ledare_check_impl(ctx):
                 left_out = [],
                 opt_out = False,
                 opt_out_follows = "",
+                purposes = [],
                 reads_layout = ctx.attr.reads_layout,
                 reads_spec = ctx.attr.reads_spec,
                 shortfall_uses_figure = False,
@@ -1111,6 +1132,11 @@ def _ledare_check_impl(ctx):
     if left_out:
         fail("%s: spec-held check %r cannot set `left_out` or `left_out_guidelines`" % (ctx.label, key))
 
+    if check_purposes:
+        fail("%s: `spec_held` check %r uses `spec_held_stated_purposes` / `spec_held_reading_purposes`, not `purposes`" % (
+            ctx.label,
+            key,
+        ))
     purposes = []
     seen_purposes = {}
     for purpose, manual_words in sorted(stated_purposes.items()):
@@ -1161,6 +1187,7 @@ def _ledare_check_impl(ctx):
             left_out = [],
             opt_out = False,
             opt_out_follows = "",
+            purposes = [],
             reads_layout = False,
             reads_spec = True,
             shortfall_uses_figure = False,
@@ -1224,6 +1251,9 @@ one of:
         ),
         "opt_out_follows": attr.string(
             doc = "Key of the check or pool opt-out whose `unchecked` entry opts out of this check too (requires `opt_out = True`).",
+        ),
+        "purposes": attr.string_list(
+            doc = "Guideline purposes for a `tool` check with `basis = \"guideline\"` (`SPEC_HELD_PURPOSES`, in display order), shown in the sign-off table's Guidelines part.",
         ),
         "reads_layout": attr.bool(
             default = True,
@@ -1745,6 +1775,8 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
             lines.append("  }")
         if check.source:
             lines.append("  source: " + _textproto_str(check.source))
+        for purpose in check.purposes:
+            lines.append("  purposes: " + _PURPOSE_PROTO[purpose])
         _append_omissions(lines, "  ", check.left_out)
         if check.kind == "tool":
             tool = check.tool

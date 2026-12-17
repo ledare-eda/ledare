@@ -856,7 +856,15 @@ fn fixture_contact_coverage_line(
         block,
     )
     .expect("contact_coverage");
-    as_guideline("contact_coverage", &answers.tool, line).expect("as_guideline")
+    as_guideline(
+        &list_rust_proto::ledare::CheckEntry {
+            key: "contact_coverage".into(),
+            ..Default::default()
+        },
+        &answers.tool,
+        line,
+    )
+    .expect("as_guideline")
 }
 
 fn fixture_redundant_cuts_line(
@@ -910,7 +918,20 @@ fn fixture_redundant_cuts_line(
         block,
     )
     .expect("redundant_cuts");
-    as_guideline("redundant_cuts", &answers.tool, line).expect("as_guideline")
+    as_guideline(
+        &list_rust_proto::ledare::CheckEntry {
+            key: "redundant_cuts".into(),
+            purposes: vec![
+                list_rust_proto::ledare::SpecHeldPurposeKind::SPEC_HELD_PURPOSE_MANUFACTURING_YIELD
+                    .into(),
+                list_rust_proto::ledare::SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RELIABILITY.into(),
+            ],
+            ..Default::default()
+        },
+        &answers.tool,
+        line,
+    )
+    .expect("as_guideline")
 }
 
 fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {

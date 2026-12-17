@@ -585,9 +585,10 @@ fn what_table_py_raises_is_refused() {
 #[test]
 fn a_guidelines_line_names_its_purposes() {
     let answers = signoff_tool_rust_proto::ledare::SignoffToolConfig::default();
+    let narrow_entry = crate::pool_shared::testing::entry("sky130A", NARROW);
     let made = |found: &PolyCurrentsReport| {
         crate::lines::as_guideline(
-            NARROW,
+            &narrow_entry,
             &answers,
             line_of(
                 found,

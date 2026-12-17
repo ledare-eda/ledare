@@ -1891,6 +1891,70 @@ fails_to_build_test(
 )
 
 ledare_check(
+    name = "check_purposes_on_rule",
+    basis = "rule",
+    purposes = ["reliability"],
+    tags = ["manual"],
+    title = "Purposes on rule",
+    tool = ":fixture_drc_tool",
+)
+
+fails_to_build_test(
+    name = "check_purposes_on_rule_refused_test",
+    message = "sets `purposes` without `basis = \"guideline\"`",
+    target_under_test = ":check_purposes_on_rule",
+)
+
+ledare_check(
+    name = "check_purposes_unknown",
+    basis = "guideline",
+    purposes = ["made_up"],
+    tags = ["manual"],
+    title = "Unknown purpose",
+    tool = ":fixture_drc_tool",
+)
+
+fails_to_build_test(
+    name = "check_purposes_unknown_refused_test",
+    message = "purposes names unknown purpose",
+    target_under_test = ":check_purposes_unknown",
+)
+
+ledare_check(
+    name = "check_purposes_duplicate",
+    basis = "guideline",
+    purposes = [
+        "reliability",
+        "reliability",
+    ],
+    tags = ["manual"],
+    title = "Duplicate purpose",
+    tool = ":fixture_drc_tool",
+)
+
+fails_to_build_test(
+    name = "check_purposes_duplicate_refused_test",
+    message = "more than once",
+    target_under_test = ":check_purposes_duplicate",
+)
+
+ledare_check(
+    name = "check_purposes_on_spec_held",
+    basis = "guideline",
+    purposes = ["reliability"],
+    source = "Manual 1.2",
+    spec_held = "SUPPLY_WIRING",
+    tags = ["manual"],
+    title = "Purposes on spec held",
+)
+
+fails_to_build_test(
+    name = "check_purposes_on_spec_held_refused_test",
+    message = "uses `spec_held_stated_purposes` / `spec_held_reading_purposes`, not `purposes`",
+    target_under_test = ":check_purposes_on_spec_held",
+)
+
+ledare_check(
     name = "check_circuit_mode_without_tool_support",
     circuit_mode = True,
     tags = ["manual"],

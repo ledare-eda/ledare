@@ -762,14 +762,15 @@ pub(crate) mod testing {
     /// `hazard`'s line as the hazard loop takes it (table.py's `lines`): a
     /// guideline's basis and purposes, and its Not OK Not followed.
     pub fn as_listed(pdk: &str, hazard: &str, line: Line) -> Line {
-        let guideline =
-            entry(pdk, hazard).basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+        let check_entry = entry(pdk, hazard);
+        let guideline = check_entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
         let line = if guideline {
-            crate::lines::as_guideline(hazard, &signoff_tool(pdk), line).expect("a guideline's")
+            crate::lines::as_guideline(&check_entry, &signoff_tool(pdk), line)
+                .expect("a guideline's")
         } else {
             line
         };
-        crate::lines::Slot::line(line)
+        crate::lines::Slot::line_for(line, Some(&check_entry), true)
             .listed()
             .cloned()
             .expect("listed")

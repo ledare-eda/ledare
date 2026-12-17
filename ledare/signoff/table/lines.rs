@@ -61,7 +61,9 @@ use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::{coupling_placement_line, symmetry_lines};
 use crate::voltages::voltages_lines_with_inheritance;
-use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
+use crate::words::{
+    UNLISTED, and, capitalize, failing, note, purpose_name, purposes, single, title,
+};
 
 #[cfg(test)]
 #[path = "lines_tests.rs"]
@@ -439,65 +441,53 @@ fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Lin
     }))
 }
 
-/// The purposes that `lines` names after the "What checked it" of a hazard
-/// that the PDK's answer makes a guideline (`lines`' `purposes`), each in
-/// words.
-const PURPOSES: [(&str, &[&str]); 14] = [
-    ("well_bias", &["reliability"]),
-    ("tap_contacts", &["reliability"]),
-    (
-        "preferred_resistor_currents",
-        &["reliability", "electrical performance"],
-    ),
-    ("narrow_poly", &["electrical performance"]),
-    ("hot_carriers", &["reliability"]),
-    ("redundant_cuts", &["manufacturing yield", "reliability"]),
-    (
-        "matched_cuts",
-        &["matching variation", "electrical performance"],
-    ),
-    ("mos_capacitor_area", &["manufacturing yield"]),
-    ("speed_critical_fanout", &["reliability"]),
-    ("butted_taps", &["reliability"]),
-    ("source_tap_distance", &["reliability"]),
-    ("guard_rings", &["reliability"]),
-    ("u_shaped_diffusion", &["manufacturing yield"]),
-    ("routing_over_resistors", &["electrical performance"]),
-];
-
-/// The line of `hazard`, whose basis in the PDK's list is a guideline, as
+/// The line of `entry`, whose basis in the PDK's list is a guideline, as
 /// table.py's `lines` makes every hazard's line so, whichever family
 /// composed it: in the Guidelines part, and its purposes after its "What
 /// checked it", "<by>; for <purposes>", or "For <purposes>" capitalized as
 /// Python's `str.capitalize` writes it where it has none, a purpose not
 /// stated as it is; its purposes the sign-off tool's configuration's own of
 /// contact coverage, `config`'s, where it gives any (`_purposes`), else
-/// `PURPOSES`'. Its Not OK is made Not followed by `Slot::line`, which takes
-/// every guideline's so. Refused where `_purposes` raises, or of words that
-/// `capitalize` doesn't write.
+/// `entry.purposes` from `PdkList` in declaration order. Its Not OK is made
+/// Not followed by `Slot::line_for`, which takes every guideline's so.
+/// Refused where `_purposes` raises, an unknown/unspecified purpose enum
+/// appears on `entry.purposes`, or `capitalize` refuses the words.
 pub fn as_guideline(
-    hazard: &str,
+    entry: &CheckEntry,
     config: &SignoffToolConfig,
     mut line: Line,
 ) -> Result<Line, String> {
     let (purpose, structure) = match config.contact_coverage.as_option() {
-        Some(coverage) if hazard == "contact_coverage" && !coverage.purposes.is_empty() => {
+        Some(coverage) if entry.key == "contact_coverage" && !coverage.purposes.is_empty() => {
             purposes(&coverage.purposes)?
         }
-        _ => PURPOSES
-            .iter()
-            .find(|(key, _)| *key == hazard)
-            .map(|(_, names)| {
-                let structure = names
-                    .iter()
-                    .map(|name| Purpose {
-                        words: (*name).to_string(),
-                        ..Purpose::default()
-                    })
-                    .collect();
-                (and(names), structure)
-            })
-            .unwrap_or_default(),
+        _ if !entry.purposes.is_empty() => {
+            let mut names: Vec<&'static str> = Vec::with_capacity(entry.purposes.len());
+            let mut structure: Vec<Purpose> = Vec::with_capacity(entry.purposes.len());
+            for raw in &entry.purposes {
+                let kind = raw.as_known().ok_or_else(|| {
+                    format!(
+                        "Enum SpecHeldPurposeKind has no name defined for value {}",
+                        raw.to_i32()
+                    )
+                })?;
+                let gp = purpose_kind_from_list(Some(kind));
+                if gp == GuidelinePurpose::purpose_unspecified {
+                    return Err(format!(
+                        "{}: CheckEntry.purposes contains SPEC_HELD_PURPOSE_UNSPECIFIED",
+                        entry.key
+                    ));
+                }
+                let words = purpose_name(gp);
+                names.push(words);
+                structure.push(Purpose {
+                    words: words.to_string(),
+                    ..Purpose::default()
+                });
+            }
+            (and(&names), structure)
+        }
+        _ => (String::new(), Vec::new()),
     };
     if !purpose.is_empty() {
         let suffix = if purpose.starts_with("purpose not stated") {
@@ -573,7 +563,7 @@ fn finish_listed_slot(
         |i: &Item| i.over && (family != Some(Family::VOLTAGES) || crate::voltages::rated(i));
     let mut preserve_not_ok = false;
     if is_guideline {
-        line = as_guideline(&entry.key, signoff_tool, line)?;
+        line = as_guideline(entry, signoff_tool, line)?;
         if supports_item_basis_rating(family)
             && line.rating.as_known() == Some(Rating::NOT_OK)
             && line
