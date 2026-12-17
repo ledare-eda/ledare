@@ -198,9 +198,9 @@ pub enum Request {
     Unit { device: Vec<u8> },
 }
 
-/// The spread that a request collected answers, which chooses no request:
-/// which the comparison asks for depends on the currents and the circuit
-/// alone (calibration.py's `plan`, whose `request` answered 1.0).
+/// The spread that a request collected answers, which selects no request:
+/// the comparison's rules choose its requests before it reads a spread
+/// (calibration.py's `plan`, whose `request` answered 1.0).
 const COLLECTED_SIGMA: f64 = 1.0;
 
 /// A calibration that the planner collects in one pass of the comparison

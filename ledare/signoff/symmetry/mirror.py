@@ -112,7 +112,14 @@ models don't draw:
   a divider's legs are then off by a tenth of their random error, a
   resistor whose wiring carries other devices' currents too, as a load on
   a supply's strap, by as much. A member whose ends are less than 1 mV
-  apart is off: the share is of nothing.
+  apart is off: the share is of nothing. A member's units are its own
+  cards: of members in parallel on the same nets, of one size and, of
+  capacitors, plates the same way round, each card the member whose
+  strip or plate in the layout's cells holds the card's point, while each
+  card's current is an equal share of its pool's. Where that evidence is
+  missing (a card without a point, cells not given, a cell drawn before
+  the record), the drops alone are unchecked, with why; where it
+  contradicts itself, the report is refused.
 * The same coupling: the capacitance per unit of each electrical element's
   end that isn't on a net that the members share to the net, which is in
   parallel with a capacitor: an element is the members on the same two
@@ -137,9 +144,9 @@ models don't draw:
   coupling unchecked, with why, as the capacitance is of its units too,
   before the units' spread is asked for.
 
-Groups of instances aren't compared yet, nor groups of MOSFETs, or of
-resistors or capacitors that ask for the drops, whose members are in
-parallel, which the extracted netlist can't tell apart: the report says why
+Groups of instances aren't compared yet, nor groups of MOSFETs whose
+members are in parallel, which no record of the drawing tells apart: the
+report says why
 (`GroupParasitics.not_checked`), and the symmetry test fails each such group
 unless the target's exceptions file lists the group alone under `symmetry`,
 its members joined by "+" in any order, with why.

@@ -17,8 +17,8 @@
 //! program refuses them. With `--cells`, the layout's cells that the
 //! extraction was extracted from, the comparison's input holds their units
 //! as the report program's does (`signoff_symmetry::Evidence`), the cells
-//! held to the PDK of `--descriptor`, and the comparison reads the passives'
-//! sizes alone: the positional
+//! held to the PDK of `--descriptor`, which tell the cards of passives in
+//! parallel apart where a group's drops read them: the positional
 //! `<extracted cell>=<cell>` aliases, which stand for a descriptor's
 //! capacitor classes, are no PDK that cells are drawn on.
 //!

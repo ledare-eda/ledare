@@ -22,8 +22,9 @@
 //! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
 //! `extracted`), and of a block the cells that it was extracted from
 //! (`--cells`), whose units the comparison's input holds
-//! (`signoff_symmetry::Evidence`) and the pool's identity binds, the
-//! comparison reading the passives' sizes alone. It plans a stage of the
+//! (`signoff_symmetry::Evidence`) and the pool's identity binds, which tell
+//! the cards of passives in parallel apart where a group's drops read them.
+//! It plans a stage of the
 //! calibration
 //! of the drops at the typical DC state that the block's spec of data
 //! declares, and of the passive units of its groups of resistors and

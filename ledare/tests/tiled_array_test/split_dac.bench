@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+biased = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (6, 12)),
+        "RS": resistor(q("1 kohm"), at = (18, 10), turn = 90),
+        "VIN": vsource(q("1 V"), ac = q("1 V"), at = (28, 14)),
+    },
+    wires = [
+        wire("top", ["DUT.top", "RS.a"]),
+        wire("in", ["RS.b", "VIN.p"]),
+    ],
+    labels = [
+        label("top", at = (12, 10), side = "top"),
+        label("in", at = (24, 10), side = "top"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.b6"),
+        label("vss", at = "DUT.b7"),
+        label("vss", at = "DUT.vss"),
+    ],
+    doc = """
+        The array's top plates held at 1 V through an ideal 1 kohm resistor from a source that also
+        drives them with 1 V AC, both bits' bottom plates and the substrate grounded, so that each
+        capacitor stands 1 V across at the DC state.
+    """,
+)
+
+bench(
+    measurements = {
+        "response": low_pass_response(
+            biased,
+            output = "top",
+            source = "VIN",
+            start = q("100 kHz"),
+            stop = q("10 GHz"),
+            per_decade = 20,
+            doc = """
+                The RC response at top, from 100 kHz in the passband to 10 GHz above the cutoff of
+                the array's 27 units against 1 kohm.
+            """,
+        ),
+    },
+)

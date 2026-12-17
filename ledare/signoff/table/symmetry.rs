@@ -682,8 +682,14 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     symmetry.checked_by.get_or_insert_default().groups = groups;
     (symmetry.resting, symmetry.rests_on) = units_rest(report, false);
 
-    let mut drops = drops_line(report, listed, &drops_problems, no_drops)?;
     let (items, groups) = group_items(report, true, &marks, &Bounds::of(listed, true));
+    let mut drops = drops_line(
+        report,
+        listed,
+        &drops_problems,
+        no_drops,
+        passed_rating(&items),
+    )?;
     drops.items = items;
     let by = drops.checked_by.get_or_insert_default();
     by.groups = groups;
@@ -870,13 +876,15 @@ fn symmetry_by(compared: &str, symmetric: bool) -> String {
     first_upper(&compared)
 }
 
-/// The rating of a Symmetry line that its test passes, by what its items
-/// say that the block accepts (`Item.accepted_by`): Not OK where it accepts
-/// a shortfall that the check measured, a parasitic or a group's rule that
-/// it compared; else Unsupported where it accepts what the check didn't
-/// measure, a group alone or a rule that it left unchecked; else OK, as
-/// nothing falls short and nothing is left out. The composer rates the line
-/// by it, and the gate holds the line to it (`problems_of_line`).
+/// The rating of a Symmetry line that its test passes, or of a Drops line
+/// that it passes with groups that ask for the drops, by what its items say
+/// that the block accepts (`Item.accepted_by`): Not OK where it accepts a
+/// shortfall that the check measured, a parasitic or a group's rule that it
+/// compared; else Unsupported where it accepts what the check didn't
+/// measure, a group alone or a rule that it left unchecked, as drops whose
+/// members' cards no point tells apart; else OK, as nothing falls short and
+/// nothing is left out. The composer rates the line by it, and the gate
+/// holds the line to it (`problems_of_line`).
 fn passed_rating(items: &[Item]) -> Rating {
     let mut unmeasured = false;
     for item in items.iter().filter(|item| !item.accepted_by.is_empty()) {
@@ -981,13 +989,15 @@ fn drops_by(asking: &[String], state: &str) -> String {
 /// The drops' line (`_drops_line`): Not OK where its test fails,
 /// `problems`; the block's opt-out, `no_drops`, where it names one;
 /// Unsupported where no compared group asks for them and one that Ledare
-/// can't compare might, OK where none asks; else within their limits, OK,
-/// or every other group, Not OK, where the block lists what it accepts.
+/// can't compare might, OK where none asks; else within their limits, or
+/// every other group, where the block lists what it accepts, `rating`, of
+/// what it accepts of its items (`passed_rating`).
 fn drops_line(
     report: &SymmetryReport,
     listed: &Listed,
     problems: &[String],
     no_drops: &str,
+    rating: Rating,
 ) -> Result<Line, String> {
     let asking: Vec<String> = report
         .groups
@@ -1025,11 +1035,6 @@ fn drops_line(
             let mut sentences = vec![note(lead)];
             sentences.extend(listing(DROPS_CHECK, listed, &HashMap::new(), false)?);
             sentences.extend(uncompared);
-            let rating = if entries.is_empty() {
-                Rating::OK
-            } else {
-                Rating::NOT_OK
-            };
             line("Drops", &by, sentences, rating)
         }
     };
@@ -1580,12 +1585,13 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
     }
 }
 
-/// What is wrong with a Symmetry line's rating, where its test passes: any
-/// rating but the one that its items' acceptances make it (`passed_rating`),
-/// as the composer rated it.
+/// What is wrong with a Symmetry line's rating, or a Drops line's that
+/// accepts an item, where its test passes: any rating but the one that its
+/// items' acceptances make it (`passed_rating`), as the composer rated it.
 fn rating_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
     let failing = (line.sentences.iter()).any(|s| matches!(s.of, Some(Says::Failure(_))));
-    if drops || failing {
+    let accepts = (line.items.iter()).any(|item| !item.accepted_by.is_empty());
+    if failing || (drops && !accepts) {
         return;
     }
     if line.rating.as_known() != Some(passed_rating(&line.items)) {

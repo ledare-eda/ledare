@@ -276,20 +276,28 @@ nothing to compare and needs no listing. A geometric preset label in a report
 describes geometry only; the listed electrical rules state what was actually
 requested. Where the spec declares no DC state, the drops have nothing to read,
 and the block's target says so once, in its exceptions file:
-`unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
-whose members are off at the typical state, is listed by group under `drops` in
-its `known_violation` entries, and a shortfall of the coupling, or the coupling
+`unchecked { check: "drops" why: "..." }`. The drops are a DC check: of a
+capacitor group, the wiring's share of its bias at the typical state, never its
+settling or switching. A member's drops are of its own cards: where members are
+in parallel on the same nets, of one size and, of capacitors, their plates the
+same way round, the layout's cells tell the cards apart, each card the member
+whose drawn strip or plate holds the point that the extraction gives it. Where
+that evidence is missing, a card without a point or a cell drawn before the
+cells recorded their units, the drops alone are left unchecked; where it
+contradicts itself, the symmetry check fails. A group whose drops fall short,
+whose members are off at the typical state, or whose members' cards can't be
+told apart for want of evidence, is listed by group under `drops` in its
+`known_violation` entries, and a shortfall of the coupling, or the coupling
 unchecked, as `M1+M2: equal_coupling_per_unit` under `symmetry`, by the whole
 group's members even where the shortfall is an element's:
 `C6+C7_0+C7_2: equal_coupling_per_unit`. No listing names an element.
 
 The symmetry test doesn't compare every group yet. It leaves a group of
-instances uncompared, and a group of MOSFETs, or of resistors or capacitors that
-asks for the drops, with a member in parallel with another device on the same
-nets, which the extracted netlist can't tell apart. Its report says why. Such a
-group fails the symmetry test unless the target's exceptions file lists the
-group alone under `symmetry`, by its members in any order, with why the block
-accepts it unchecked:
+instances uncompared, and a group of MOSFETs with a member in parallel with
+another device on the same nets, which no record of the drawing tells apart. Its
+report says why. Such a group fails the symmetry test unless the target's
+exceptions file lists the group alone under `symmetry`, by its members in any
+order, with why the block accepts it unchecked:
 
 ```textproto
 known_violation {

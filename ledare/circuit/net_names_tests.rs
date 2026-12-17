@@ -208,6 +208,15 @@ fn the_schematic_s_devices_are_flat_as_names_py_flattens_them() {
     let mut sorted: Vec<&String> = nets.iter().collect();
     sorted.sort();
     assert_eq!(sorted, ["XX1.q", "XX1.vss", "a", "b", "g", "inner", "vss"]);
+    // The same nets of a walk with paths, which a caller already holds.
+    let package = package();
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .unwrap();
+    let walked = schematic_devices_with_paths(&package).unwrap();
+    assert_eq!(flat_nets_of(top, walked.iter().map(|d| &d.device)), nets);
 }
 
 #[test]

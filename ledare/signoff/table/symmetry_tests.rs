@@ -1668,6 +1668,50 @@ fn a_rule_not_measured_keeps_why() {
     assert_eq!(problems_of_line(&drops), Vec::<String>::new());
 }
 
+/// A Drops line that passes is rated by what the block accepts of it
+/// (`passed_rating`): drops left unchecked, as no point tells the cards of
+/// C7_0 and C7_2 apart, and listed, Unsupported; drops that fall short and
+/// are listed, Not OK; and the gate refuses any other rating of either.
+#[test]
+fn accepted_drops_are_rated_by_whether_they_were_measured() {
+    let mut report = toy();
+    report.groups[0].rules[0].not_checked = "the cards of C7_0 and C7_2, in parallel on the \
+        same nets, can't be told apart, as the extraction gives the card XC7 no point"
+        .into();
+    let (_, drops) = lines_of(&report, &listed(&["drops|M1+M2||no points"], &[]));
+    assert_eq!(drops.rating, Rating::UNSUPPORTED);
+    assert_eq!(drops.items[1].accepted, "no points");
+    assert_eq!(problems_of_line(&drops), Vec::<String>::new());
+    let mut tampered = drops.clone();
+    tampered.rating = Rating::NOT_OK.into();
+    assert_eq!(
+        problems_of_line(&tampered),
+        ["its rating isn't what the block's acceptances of its items make it"]
+    );
+
+    let mut short = toy();
+    short.groups[0].rules[0].worst = MessageField::some(MemberComparison {
+        net: "tail".into(),
+        member: "M1".into(),
+        value: 0.2,
+        other: "M2".into(),
+        other_value: 0.1,
+        limit: 0.05,
+        unit: "V".into(),
+        ..MemberComparison::default()
+    });
+    short.groups[0].rules[0].shortfalls = vec![short.groups[0].rules[0].worst.clone().unwrap()];
+    let (_, drops) = lines_of(&short, &listed(&["drops|M1+M2||the layout's choice"], &[]));
+    assert_eq!(drops.rating, Rating::NOT_OK);
+    assert_eq!(problems_of_line(&drops), Vec::<String>::new());
+    let mut tampered = drops.clone();
+    tampered.rating = Rating::UNSUPPORTED.into();
+    assert_eq!(
+        problems_of_line(&tampered),
+        ["its rating isn't what the block's acceptances of its items make it"]
+    );
+}
+
 /// A rule's name is any words that the report gives: one named "" or
 /// "mirror image", as no rule of Ledare's is, is told from a group's own
 /// item and from a mirror image's by its role, and its line, whose words

@@ -2128,24 +2128,26 @@ of a device that the caller doesn't allow is kept apart from a missing point,
 with the units that it names (`Drawn::holding`), which the annotation collapses
 to no device. The lookup reads the index of rectangles that finger recognition
 reads (model/rect_index.rs), so that it visits a few of its nodes, not every
-unit. The symmetry check reads and binds the same walk's units (signoff.md, "The
-symmetry check reads the cells that its extraction was extracted from, ...").
-The sign-off's units of a cell's passives (signoff/passive_units.rs), which the
-matching test and the routing over resistors read, give each strip and plate
-recognised in a placed cell the device that the cell records at its rectangle,
-each placed cell's record and turned plates moved to where its path's last
-placement stands, looked up for every placement, each device by its name in the
-cell's module, and hold the record to the drawing; a cell that records none is
-read by its units' nets (signoff.md, "A group of resistors or of capacitors is
-measured by the same rules, ..."). The matched cuts (signoff/cells/matched.rs)
-read the same record, in the placements and of the strips that their own rule
-names (signoff.md, "The matched cuts hold each matched device's contacts, ..."),
-moved as the units' are, looked up only for a placement whose record they read.
-The electromigration check's turned plates and quarter-turned cells
-(signoff/electromigration/check.rs's `Flat`), which the matching test's same
-wiring reads too, are those of the units' rule: each placement's path's last,
-looked up for every placement, once the check has refused the cells drawn
-elsewhere that the walk lists (`Walk::externals`), whose shapes it doesn't know.
+unit. The symmetry check reads and binds the same walk's units, and its drops
+give the cards of passives in parallel their devices by the same lookup
+(signoff.md, "The symmetry check reads the cells that its extraction was
+extracted from, ..."). The sign-off's units of a cell's passives
+(signoff/passive_units.rs), which the matching test and the routing over
+resistors read, give each strip and plate recognised in a placed cell the device
+that the cell records at its rectangle, each placed cell's record and turned
+plates moved to where its path's last placement stands, looked up for every
+placement, each device by its name in the cell's module, and hold the record to
+the drawing; a cell that records none is read by its units' nets (signoff.md, "A
+group of resistors or of capacitors is measured by the same rules, ..."). The
+matched cuts (signoff/cells/matched.rs) read the same record, in the placements
+and of the strips that their own rule names (signoff.md, "The matched cuts hold
+each matched device's contacts, ..."), moved as the units' are, looked up only
+for a placement whose record they read. The electromigration check's turned
+plates and quarter-turned cells (signoff/electromigration/check.rs's `Flat`),
+which the matching test's same wiring reads too, are those of the units' rule:
+each placement's path's last, looked up for every placement, once the check has
+refused the cells drawn elsewhere that the walk lists (`Walk::externals`), whose
+shapes it doesn't know.
 
 *Rejected:* a walk of each reader's own (the drawn units, the sign-off's units,
 the matched cuts and the electromigration check each had one, which composed the

@@ -8,7 +8,8 @@
 //! device's current at the operating point flowing into the net) and
 //! coupling (each drain's capacitance to the net, per unit finger);
 //! resistors' and capacitors' drops (the share of each member's voltage
-//! that its wiring takes) and coupling (each electrical element's other
+//! that its wiring takes, at the cards that it owns, `allocation::Owner`)
+//! and coupling (each electrical element's other
 //! end's capacitance to the net, per unit, the members on the same two nets
 //! one element). See mirror.py's docstring for what each rule means and why
 //! its limits are what they are.
@@ -31,7 +32,7 @@ use circuit_rust_proto::ledare::{
 use pdk_rust_proto::ledare::Pdk;
 
 use crate::Raised;
-use crate::allocation::{self, Evidence, Sizing};
+use crate::allocation::{self, Evidence, Owner, Sizing, Unowned};
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
 use crate::compare::{self, MirroredCapacitances, Mirrors};
@@ -556,21 +557,33 @@ fn unspread(unit: &PassiveUnit) -> String {
 }
 
 /// Attributed schematic device terminals and identical card count sharing their
-/// combined current (`amperes / copies`) for one extracted card terminal on a net.
+/// combined current (`amperes / copies`) for one extracted card terminal on a net,
+/// and whose terminal it is: its card's owner's (`allocation::Owner`), by its
+/// flat name, with that device's own label on this pin; none of MOSFETs' or
+/// diodes' cards in parallel; or why its sub-pool's cards aren't told apart.
 struct TerminalAllocation {
     members: Vec<(String, &'static str)>,
     copies: usize,
+    owner: Result<Option<(String, &'static str)>, Rc<Unowned>>,
 }
 
-/// A terminal on a net of the extracted netlist: the schematic device's
-/// name, `M1a+M1b` for devices in parallel, its representative label, its
-/// attributed schematic device(s) and share of their current (or the reason
-/// attribution failed, raised when drops solve this net), and its node.
+/// A terminal on a net of the extracted netlist: its attributed schematic
+/// device(s) and share of their current, whose terminal it is, and its node.
+/// A card whose attribution failed has none, its reason the error of each
+/// net that it is on (`Context::net_errors`).
 struct OnNet {
-    name: String,
-    label: &'static str,
-    allocation: Result<TerminalAllocation, Rc<str>>,
+    allocation: TerminalAllocation,
     node: String,
+}
+
+impl OnNet {
+    /// Its owner's flat name and label, where its card has one.
+    fn owner(&self) -> Option<(&str, &str)> {
+        match &self.allocation.owner {
+            Ok(Some((device, label))) => Some((device, label)),
+            Ok(None) | Err(_) => None,
+        }
+    }
 }
 
 /// What the comparison of a package's groups reads, once (the setup of
@@ -579,15 +592,18 @@ struct Context<'a> {
     package: &'a Package,
     devices: HashMap<&'a str, &'a Device>,
     ports: HashSet<&'a str>,
-    mirrors: Mirrors,
+    mirrors: &'a Mirrors,
     terminals: HashMap<String, Vec<OnNet>>,
+    /// Why a net can't be solved: a parallel passive group of no extracted
+    /// card on it, or the attribution of a card on it that failed, the
+    /// first of each net's.
     net_errors: HashMap<String, Rc<str>>,
     capacitances: HashMap<BTreeSet<String>, f64>,
     networks: HashMap<String, Vec<Resistor>>,
     calibrated: &'a Calibrated,
-    /// What only an electrical element asks for, found the first time that
-    /// one does (`Context::passives`, `Context::compared_pairs`).
-    passives: OnceCell<Passives>,
+    passives: Passives,
+    /// What only an element of several members asks for, found the first
+    /// time that one does.
     compared_pairs: OnceCell<BTreeSet<MirroredCapacitances>>,
 }
 
@@ -597,11 +613,11 @@ struct Context<'a> {
 /// (`net_names::schematic_devices_with_paths`).
 type Passives = HashMap<(Compared, BTreeSet<String>), Vec<String>>;
 
-/// The resistors and the capacitors of `package`'s flat schematic
-/// (`Passives`).
-fn passives(package: &Package) -> Result<Passives, Raised> {
+/// The resistors and the capacitors of `schematic`, the flat schematic's
+/// walk (`Passives`).
+fn passives(schematic: &[names::SchematicDevice<'_>]) -> Passives {
     let mut found = Passives::new();
-    for device in names::schematic_devices_with_paths(package)? {
+    for device in schematic {
         let kind = devices::kind(device.message).and_then(Compared::of);
         let (Some(kind @ (Compared::Resistor | Compared::Capacitor)), [a, b, ..]) =
             (kind, device.device.nets.as_slice())
@@ -609,23 +625,15 @@ fn passives(package: &Package) -> Result<Passives, Raised> {
             continue;
         };
         let ends: BTreeSet<String> = [a.clone(), b.clone()].into();
-        found.entry((kind, ends)).or_default().push(device.path);
+        found
+            .entry((kind, ends))
+            .or_default()
+            .push(device.path.clone());
     }
-    Ok(found)
+    found
 }
 
 impl Context<'_> {
-    /// The resistors and the capacitors of the flat schematic (`Passives`),
-    /// walked the first time that a passive group's coupling has two
-    /// elements to compare.
-    fn passives(&self) -> Result<&Passives, Raised> {
-        if let Some(found) = self.passives.get() {
-            return Ok(found);
-        }
-        let found = passives(self.package)?;
-        Ok(self.passives.get_or_init(|| found))
-    }
-
     /// The capacitances that the pairs compare with their mirror images'
     /// (`compare::compared_capacitances`), found the first time that an
     /// element of several members asks.
@@ -633,8 +641,7 @@ impl Context<'_> {
         if let Some(found) = self.compared_pairs.get() {
             return Ok(found);
         }
-        let found =
-            compare::compared_capacitances(self.package, &self.mirrors, &self.capacitances)?;
+        let found = compare::compared_capacitances(self.package, self.mirrors, &self.capacitances)?;
         Ok(self.compared_pairs.get_or_init(|| found))
     }
 
@@ -700,7 +707,7 @@ impl Context<'_> {
         kind: Compared,
         members: &[&Device],
         elements: &[(&str, Vec<Element<'_>>)],
-    ) -> Result<Option<String>, Raised> {
+    ) -> Option<String> {
         let names: HashSet<&str> = members.iter().map(|m| m.name.as_str()).collect();
         let mut found = Vec::new();
         let compared = (elements.iter())
@@ -708,7 +715,7 @@ impl Context<'_> {
             .flat_map(|(net, of)| of.iter().map(move |e| (*net, e)));
         for (net, element) in compared {
             let ends: BTreeSet<String> = [net.to_string(), element.other.to_string()].into();
-            let outside: Vec<String> = (self.passives()?.get(&(kind, ends)).into_iter().flatten())
+            let outside: Vec<String> = (self.passives.get(&(kind, ends)).into_iter().flatten())
                 .filter(|path| !names.contains(path.as_str()))
                 .cloned()
                 .collect();
@@ -729,7 +736,25 @@ impl Context<'_> {
                 listed(&element.side().0)
             ));
         }
-        Ok((!found.is_empty()).then(|| found.join("; ")))
+        (!found.is_empty()).then(|| found.join("; "))
+    }
+
+    /// The terminals on `net`, which a solve of it reads: refused where it
+    /// can't be solved (`net_errors`) or has none.
+    fn on(&self, net: &str) -> Result<&[OnNet], Raised> {
+        if let Some(why) = self.net_errors.get(net) {
+            return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}")));
+        }
+        self.terminals
+            .get(net)
+            .map(Vec::as_slice)
+            .filter(|on| !on.is_empty())
+            .ok_or_else(|| {
+                Raised::new(
+                    MIRROR_ERROR,
+                    format!("{net} has no terminals in the extracted netlist"),
+                )
+            })
     }
 
     /// The terminals on `net` and each one's node's potential, in volts,
@@ -741,29 +766,14 @@ impl Context<'_> {
         net: &str,
         at: &OperatingPoint,
     ) -> Result<(&[OnNet], HashMap<String, f64>), Raised> {
-        if let Some(why) = self.net_errors.get(net) {
-            return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}")));
-        }
-        let on_net = self
-            .terminals
-            .get(net)
-            .filter(|on| !on.is_empty())
-            .ok_or_else(|| {
-                Raised::new(
-                    MIRROR_ERROR,
-                    format!("{net} has no terminals in the extracted netlist"),
-                )
-            })?;
+        let on_net = self.on(net)?;
         // The current into the net at each node, in the order first met:
         // what the devices' terminals there draw, each card taking an equal
         // share of its own attributed schematic device(s)' simulated current.
         let mut injected: Vec<(&str, f64)> = Vec::new();
         let mut at_node: HashMap<&str, usize> = HashMap::new();
         for terminal in on_net {
-            let allocated = match &terminal.allocation {
-                Ok(allocated) => allocated,
-                Err(why) => return Err(Raised::new(MIRROR_ERROR, format!("{net}: {why}"))),
-            };
+            let allocated = &terminal.allocation;
             let amperes = builtin_sum(allocated.members.iter().map(|(device, label)| {
                 at.currents
                     .get(device)
@@ -796,10 +806,79 @@ impl Context<'_> {
             .collect();
         Ok((on_net, found))
     }
+
+    /// Why the drops of a passive group of `members`, whose ends are on
+    /// `nets`, can't read each member's own cards, where evidence that
+    /// tells them apart is missing; none where each card that may be a
+    /// member's, its sub-pool holding one, has its owner. A member whose
+    /// cards on its end `a` all have their owners has as many as its
+    /// multiplier, whatever another's evidence lacks.
+    ///
+    /// # Errors
+    ///
+    /// A MirrorError, of the group, where a net can't be solved
+    /// (`Context::on`), its cards' evidence contradicts itself, or a member
+    /// whose cards all have their owners has other than its multiplier of
+    /// them: every contradiction, across every net, before a missing owner.
+    fn unowned(
+        &self,
+        group: &str,
+        members: &[&Device],
+        nets: &[&str],
+    ) -> Result<Option<String>, Raised> {
+        let names: HashSet<&str> = members.iter().map(|m| m.name.as_str()).collect();
+        let mut missing = None;
+        for net in nets {
+            for terminal in self.on(net)? {
+                let allocated = &terminal.allocation;
+                if !(allocated.members.iter()).any(|(device, _)| names.contains(device.as_str())) {
+                    continue;
+                }
+                match allocated.owner.as_ref().map_err(|why| &**why) {
+                    Ok(_) => {}
+                    Err(Unowned::Missing(why)) => {
+                        missing.get_or_insert_with(|| why.clone());
+                    }
+                    Err(Unowned::Contradicted(why)) => {
+                        return Err(Raised::new(MIRROR_ERROR, format!("{group}: {why}")));
+                    }
+                }
+            }
+        }
+        for m in members {
+            let ((a, _), multiplier) = passive(m);
+            let pooled: Vec<&OnNet> = (self.on(a)?.iter())
+                .filter(|terminal| {
+                    (terminal.allocation.members.iter()).any(|(device, _)| *device == m.name)
+                })
+                .collect();
+            // Its count waits on the evidence that its pool's cards lack.
+            if pooled
+                .iter()
+                .any(|terminal| terminal.allocation.owner.is_err())
+            {
+                continue;
+            }
+            let cards = (pooled.iter())
+                .filter(|terminal| terminal.owner() == Some((&m.name, "a")))
+                .count();
+            if i64::try_from(cards) != Ok(i64::from(multiplier)) {
+                return Err(Raised::new(
+                    MIRROR_ERROR,
+                    format!(
+                        "{group}: {}'s cards in the extracted netlist are {cards}, of its \
+                         multiplier {multiplier}",
+                        m.name
+                    ),
+                ));
+            }
+        }
+        Ok(missing)
+    }
 }
 
 /// The mean potential of `member`'s terminal `label` on `net`, over its
-/// copies (`mean`).
+/// copies, the terminals of the cards that it owns (`mean`).
 fn mean_of(
     on_net: &[OnNet],
     at: &HashMap<String, f64>,
@@ -809,7 +888,7 @@ fn mean_of(
 ) -> Result<f64, Raised> {
     let values: Vec<f64> = on_net
         .iter()
-        .filter(|terminal| terminal.name == member && terminal.label == label)
+        .filter(|terminal| terminal.owner() == Some((member, label)))
         .map(|terminal| at[&terminal.node])
         .collect();
     if values.is_empty() {
@@ -990,8 +1069,16 @@ fn share(a: f64, b: f64, across: f64) -> f64 {
     signoff_numpy::divide(signoff_numpy::subtract(a, b), across)
 }
 
-/// The same drops of a group of resistors or capacitors (`passive_drops`).
-fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised> {
+/// The same drops of a group of resistors or capacitors (`passive_drops`),
+/// `group`, each member's of the cards that it owns: of members in
+/// parallel, the cards whose points its drawn units hold
+/// (`allocation::Owner`), which leaves the drops unchecked where evidence
+/// that tells them apart is missing (`Context::unowned`).
+fn passive_drops(
+    cx: &Context<'_>,
+    group: &str,
+    members: &[&Device],
+) -> Result<RuleComparison, Raised> {
     let Some(operating) = &cx.calibrated.operating else {
         return Ok(RuleComparison::unchecked(
             DROPS,
@@ -1027,12 +1114,8 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
             ),
         ));
     }
-    let unit = match spread_of(cx, members, DROPS)? {
-        Ok(unit) => unit,
-        Err(unchecked) => return Ok(unchecked),
-    };
     let names_of: HashSet<&str> = members.iter().map(|m| m.name.as_str()).collect();
-    let mut nets: Vec<&str> = members
+    let nets: Vec<&str> = members
         .iter()
         .flat_map(|m| {
             let (ends, _) = passive(m);
@@ -1041,27 +1124,38 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
         .collect::<BTreeSet<&str>>()
         .into_iter()
         .collect();
-    nets.sort_unstable();
+    // Whose each card is depends on the extraction, the cells and the DC
+    // state alone, never on a spread, so that the planner asks for the
+    // units that the report reads.
+    if let Some(why) = cx.unowned(group, members, &nets)? {
+        return Ok(RuleComparison::unchecked(DROPS, why));
+    }
+    let unit = match spread_of(cx, members, DROPS)? {
+        Ok(unit) => unit,
+        Err(unchecked) => return Ok(unchecked),
+    };
+    // A terminal that is a member's own end, of the cards that it owns.
+    let own_end = |terminal: &OnNet| {
+        terminal.owner().is_some_and(|(device, label)| {
+            names_of.contains(device) && (label == end_a || label == end_b)
+        })
+    };
     // Each end's potential, from its net's pin; on a net without one, from
-    // the mean of what else connects to it, or of the group's ends alone.
+    // the mean of what else connects to it, outsiders' ends and bodies
+    // among it, or of the group's ends alone.
     let mut on: HashMap<&str, &[OnNet]> = HashMap::new();
     let mut at: HashMap<&str, HashMap<String, f64>> = HashMap::new();
     for net in nets {
         let (on_net, mut found) = cx.potentials(net, operating)?;
         if !cx.ports.contains(net) {
-            let others: Vec<f64> = on_net
-                .iter()
-                .filter(|terminal| {
-                    !names_of.contains(terminal.name.as_str())
-                        || (terminal.label != end_a && terminal.label != end_b)
-                })
-                .map(|terminal| found[&terminal.node])
-                .collect();
-            let group: Vec<f64> = on_net
-                .iter()
-                .filter(|terminal| names_of.contains(terminal.name.as_str()))
-                .map(|terminal| found[&terminal.node])
-                .collect();
+            let (group, others): (Vec<&OnNet>, Vec<&OnNet>) =
+                on_net.iter().partition(|terminal| own_end(terminal));
+            let at_node = |terminals: Vec<&OnNet>| -> Vec<f64> {
+                (terminals.into_iter())
+                    .map(|terminal| found[&terminal.node])
+                    .collect()
+            };
+            let (group, others) = (at_node(group), at_node(others));
             let middle = mean(if others.is_empty() { &group } else { &others });
             for value in found.values_mut() {
                 *value = signoff_numpy::subtract(*value, middle);
@@ -1137,7 +1231,7 @@ impl Element<'_> {
 }
 
 /// `names` for people, "C9", "C9 and X1/C1", "C9, X1/C1 and X2/C1".
-fn listed(names: &[String]) -> String {
+pub(crate) fn listed(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
@@ -1196,7 +1290,7 @@ fn passive_coupling(
         }
         elements.push((net, of));
     }
-    if let Some(why) = cx.partial(kind, members, &elements)? {
+    if let Some(why) = cx.partial(kind, members, &elements) {
         return Ok(RuleComparison::unchecked(COUPLING, why));
     }
     let any_pair = elements.iter().any(|(_, of)| of.len() >= 2);
@@ -1263,13 +1357,28 @@ fn passive_coupling(
 /// its explicit electrical intents, in the extracted netlist's `cards`, on
 /// the nets that they share, at the readings' calibration `calibrated`,
 /// reading the extracted passives' sizes of `evidence`, the extraction's
-/// typed result's, and cell mappings from `pdk`.
+/// typed result's, and cell mappings from `pdk`; of its flat schematic, its
+/// own (`compare::Schematic`), found where a group asks.
 pub fn compare_groups(
     cards: &[Card<'_>],
     package: &Package,
     pdk: &Pdk,
     evidence: &Evidence,
     calibrated: &Calibrated,
+) -> Result<Vec<GroupComparison>, Raised> {
+    compare_groups_of(cards, package, pdk, evidence, calibrated, None)
+}
+
+/// `compare_groups`, of the flat schematic `schematic`, a report's that the
+/// pairs' comparison read first, where it is given, else found where a
+/// group asks, after what the groups read before it.
+pub fn compare_groups_of(
+    cards: &[Card<'_>],
+    package: &Package,
+    pdk: &Pdk,
+    evidence: &Evidence,
+    calibrated: &Calibrated,
+    schematic: Option<&compare::Schematic<'_>>,
 ) -> Result<Vec<GroupComparison>, Raised> {
     let found = groups(package)?;
     if found.is_empty() {
@@ -1288,57 +1397,86 @@ pub fn compare_groups(
         _ => (HashMap::new(), HashSet::new()),
     };
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
-    let mirrors = Mirrors::of(package)?;
-    let known = names::flat_nets(package)?;
-    let sizing = Sizing::of(pdk, evidence.sizes());
-    let extracted = compare::extracted_cards(cards, package, &sizing.extracted_cells)?;
-    let allocated = allocation::allocate_cards(&extracted, package, &sizing)?;
+    // The flat schematic's mirror images and its one walk, with its
+    // devices' paths, which the cards' candidates, the flat nets, the
+    // attribution, the cards' owners and the coupling's index of passives
+    // read.
+    let own;
+    let schematic = match schematic {
+        Some(given) => given,
+        None => {
+            own = compare::Schematic::of(package)?;
+            &own
+        }
+    };
+    let sizing = Sizing::of(pdk, evidence);
+    let extracted = schematic.extracted(cards, &sizing.extracted_cells)?;
+    let mut allocated = allocation::allocate_cards(extracted, schematic, &sizing)?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut order: Vec<String> = Vec::new();
     let mut terminals: HashMap<String, Vec<OnNet>> = HashMap::new();
-    for (card, card_alloc) in extracted.into_iter().zip(allocated.cards) {
+    for (card, card_alloc) in extracted.iter().zip(allocated.cards) {
         if seen.insert(card.name.clone()) {
             order.push(card.name.clone());
         }
-        for terminal in card.terminals {
-            let allocation = match &card_alloc {
-                Ok(alloc) => {
-                    let members = terminal
-                        .members
-                        .into_iter()
-                        .filter(|(device, _)| alloc.members.contains(device))
-                        .collect();
-                    Ok(TerminalAllocation {
+        let alloc = match card_alloc {
+            Ok(alloc) => alloc,
+            Err(why) => {
+                for terminal in &card.terminals {
+                    (allocated.net_errors.entry(terminal.net.clone()))
+                        .or_insert_with(|| Rc::clone(&why));
+                }
+                continue;
+            }
+        };
+        for terminal in &card.terminals {
+            // The owner's own label on this pin, kept before the terminal's
+            // devices are filtered to those that supply its current.
+            let owner = match &alloc.owner {
+                Owner::Member(device) => match terminal.members.iter().find(|(d, _)| d == device) {
+                    Some(&(_, label)) => Ok(Some((device.clone(), label))),
+                    None => Err(Rc::new(Unowned::Contradicted(format!(
+                        "the card {} of {} has no pin of its owner, {device}, on {}",
+                        card.extracted.name, card.name, terminal.net
+                    )))),
+                },
+                Owner::Pooled => Ok(None),
+                Owner::Unowned(why) => Err(Rc::clone(why)),
+            };
+            let members = (terminal.members.iter())
+                .filter(|(device, _)| alloc.members.contains(device))
+                .cloned()
+                .collect();
+            terminals
+                .entry(terminal.net.clone())
+                .or_default()
+                .push(OnNet {
+                    allocation: TerminalAllocation {
                         members,
                         copies: alloc.copies,
-                    })
-                }
-                Err(why) => Err(Rc::clone(why)),
-            };
-            terminals.entry(terminal.net).or_default().push(OnNet {
-                name: card.name.clone(),
-                label: terminal.label,
-                allocation,
-                node: terminal.node,
-            });
+                        owner,
+                    },
+                    node: terminal.node.clone(),
+                });
         }
     }
-    let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, &known)?
-        .into_iter()
-        .map(|(pair, farads)| (pair, farads / 1e-15))
-        .collect();
-    let networks = networks::networks(cards, &known)?;
+    let capacitances: HashMap<BTreeSet<String>, f64> =
+        parasitics::capacitances(cards, &schematic.nets)?
+            .into_iter()
+            .map(|(pair, farads)| (pair, farads / 1e-15))
+            .collect();
+    let networks = networks::networks(cards, &schematic.nets)?;
     let cx = Context {
         package,
         devices,
         ports,
-        mirrors,
+        mirrors: &schematic.mirrors,
         terminals,
         net_errors: allocated.net_errors,
         capacitances,
         networks,
         calibrated,
-        passives: OnceCell::new(),
+        passives: passives(&schematic.walk),
         compared_pairs: OnceCell::new(),
     };
     let mut results = Vec::new();
@@ -1378,36 +1516,37 @@ pub fn compare_groups(
             ));
             continue;
         };
-        // A member in parallel with another device, on the same nets, leaves
-        // the group not compared where a rule reads each member's own cards,
-        // the drops, or of MOSFETs, whose coupling would take the whole
-        // capacitance between the nets that they share as each one's; a
-        // passive group's coupling compares its elements, the members on the
-        // same two nets together (`passive_coupling`).
-        let drops_asked = electrical.contains(&(Electrical::WIRING_DROP_MATCH as i32));
-        let wanted: HashSet<&str> = group.members.iter().map(String::as_str).collect();
-        let mut parallel: Vec<&String> = order
-            .iter()
-            .filter(|name| name.contains('+') && name.split('+').any(|n| wanted.contains(n)))
-            .collect();
-        parallel.sort();
-        if (kind == Compared::Mosfet || drops_asked)
-            && let Some(first) = parallel.first()
-        {
-            results.push(result(
-                Vec::new(),
-                format!(
-                    "{} are in parallel, on the same nets, which the extracted netlist can't tell apart",
-                    first.replace('+', " and ")
-                ),
-            ));
-            continue;
+        // A MOSFET in parallel with another device, on the same nets, leaves
+        // a group of MOSFETs not compared: no record of the drawing tells
+        // their fingers' cards apart, which the drops read, and the
+        // coupling would take the whole capacitance between the nets that
+        // they share as each one's. A passive group's drops read each
+        // member's own cards, its owner's (`allocation::Owner`), and its
+        // coupling compares its elements, the members on the same two nets
+        // together (`passive_coupling`).
+        if kind == Compared::Mosfet {
+            let wanted: HashSet<&str> = group.members.iter().map(String::as_str).collect();
+            let mut parallel: Vec<&String> = order
+                .iter()
+                .filter(|name| name.contains('+') && name.split('+').any(|n| wanted.contains(n)))
+                .collect();
+            parallel.sort();
+            if let Some(first) = parallel.first() {
+                results.push(result(
+                    Vec::new(),
+                    format!(
+                        "{} are in parallel, on the same nets, which the extracted netlist can't tell apart",
+                        first.replace('+', " and ")
+                    ),
+                ));
+                continue;
+            }
         }
         let mut rules = Vec::new();
-        if drops_asked {
+        if electrical.contains(&(Electrical::WIRING_DROP_MATCH as i32)) {
             rules.push(match kind {
                 Compared::Mosfet => drops(&cx, &members)?,
-                Compared::Resistor | Compared::Capacitor => passive_drops(&cx, &members)?,
+                Compared::Resistor | Compared::Capacitor => passive_drops(&cx, &label, &members)?,
             });
         }
         if electrical.contains(&(Electrical::EQUAL_COUPLING_PER_UNIT as i32)) {

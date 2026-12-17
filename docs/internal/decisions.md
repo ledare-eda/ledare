@@ -896,20 +896,21 @@ nanometres, read by the post-layout block under test — which turns it into a
 module of typed `Cards` with no SPICE text — deck compiler, runner, and symmetry
 check; the block under test's annotation gives a passive's card the drawn unit
 that holds its point, and the symmetry check reads the layout's cells beside the
-extraction and binds a block's pool to them, its comparison reading the
-passives' sizes alone). Benches probe the circuit alike before and after layout;
-extraction retains coupling capacitance and wire resistance. A bench breaks a
-loop inside the block alike too, at a MOSFET's terminal (`ledare.Terminal`):
-before layout the device's terminal, and after it every finger's that the
-extracted block's places name, split from its net at the exact cut nearest them,
-or refused where no such cut exists. A net that its parent draws nothing of, as
-a block's pin left open with `no_connect()`, is named at the block's pin. Each
-placed block's pin is recorded beside the netlist, which doesn't change for it,
-at points of its net's network, each a weighted mean of the netlist's nodes
-(`Extraction.pins`; Magic is patched to carry them), and so is a point of each
-passive's card, its device's corner, a resistor's joined to its card by its size
-as ext2spice prints it, of the terms that the PDK's descriptor states
-(`Extraction.passives`). [Details](decisions/signoff.md#net-names);
+extraction and binds a block's pool to them, its drops telling passives in
+parallel apart by the same lookup). Benches probe the circuit alike before and
+after layout; extraction retains coupling capacitance and wire resistance. A
+bench breaks a loop inside the block alike too, at a MOSFET's terminal
+(`ledare.Terminal`): before layout the device's terminal, and after it every
+finger's that the extracted block's places name, split from its net at the exact
+cut nearest them, or refused where no such cut exists. A net that its parent
+draws nothing of, as a block's pin left open with `no_connect()`, is named at
+the block's pin. Each placed block's pin is recorded beside the netlist, which
+doesn't change for it, at points of its net's network, each a weighted mean of
+the netlist's nodes (`Extraction.pins`; Magic is patched to carry them), and so
+is a point of each passive's card, its device's corner, a resistor's joined to
+its card by its size as ext2spice prints it, of the terms that the PDK's
+descriptor states (`Extraction.passives`).
+[Details](decisions/signoff.md#net-names);
 [extraction](decisions/signoff.md#extraction);
 [a break](decisions/netlists_and_simulation.md#the-simulator), "A break moves a
 device's terminal onto a node of its own, ...".

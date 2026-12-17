@@ -86,7 +86,11 @@ fn the_capacitances_are_parasitics_py_s() {
 /// A cell `name` that records `units`, each a device and its plate's
 /// corners, and places `placements`, each an instance, its cell and its
 /// offset.
-fn drawn_cell(name: &str, units: &[(&str, i64, i64)], placements: &[(&str, &str, i64)]) -> Cell {
+pub(crate) fn drawn_cell(
+    name: &str,
+    units: &[(&str, i64, i64)],
+    placements: &[(&str, &str, i64)],
+) -> Cell {
     Cell {
         name: name.to_string(),
         body: Some(cell::Body::Geometry(Box::new(Geometry {
@@ -118,7 +122,7 @@ fn drawn_cell(name: &str, units: &[(&str, i64, i64)], placements: &[(&str, &str,
 }
 
 /// The bytes of a library of `cells`, its top `top`, drawn on `pdk`.
-fn library(top: &str, pdk: &str, cells: Vec<Cell>) -> Vec<u8> {
+pub(crate) fn library(top: &str, pdk: &str, cells: Vec<Cell>) -> Vec<u8> {
     Library {
         top: top.to_string(),
         pdk: pdk.to_string(),

@@ -8,11 +8,13 @@ part and names those that it draws whole; each tile's cell records the top
 plates that its `finish` counted, as many as its part counts; the block's
 cell counts none, records each of its 256 top plates with its bit's
 capacitor, as its tiles' flattens moved them, and has four fill exclusions,
-each under DE.3's area and 20 um from the next; and the matching report
-measures the whole group across the tiles at the precise level, its
-compactness short by the gaps between them.
+each under DE.3's area and 20 um from the next; the extraction gives each of
+the 256 cards one point, in one recorded plate of its bit, each plate one
+card's; and the matching report measures the whole group across the tiles at
+the precise level, its compactness short by the gaps between them.
 
-    tiled_test --cells=<rlocation> --matching=<rlocation> <rlocation> ...
+    tiled_test --cells=<rlocation> --extraction=<rlocation> --matching=<rlocation>
+        <rlocation> ...
 
 the last the files that the script's layout steps wrote.
 """
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import extraction_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.model import part_pb2
 from ledare.signoff.matching import matching_report_pb2
@@ -37,6 +40,7 @@ class _Files:
     subcells: Path
     level_cells: Path
     cells: Path
+    extraction: Path
     matching: Path
 
 
@@ -121,6 +125,41 @@ class TiledTest(unittest.TestCase):
         for lower, upper in zip(exclusions, exclusions[1:]):
             self.assertGreaterEqual(upper.y0 - lower.y1, 20_000)
 
+    def test_each_card_has_one_point_in_one_plate_of_its_bit(self) -> None:
+        """Magic gives each of the 256 cards one point, which one plate that
+        the block's cell records holds, of the bit whose bottom plate's net
+        the card is on, each plate one card's."""
+        top = _top(cell_pb2.Library.FromString(_Files.cells.read_bytes()))
+        extraction = extraction_pb2.Extraction.FromString(
+            _Files.extraction.read_bytes()
+        )
+        points: dict[str, list[tuple[int, int]]] = {}
+        for point in extraction.passives:
+            points.setdefault(point.device, []).append((point.x_nm, point.y_nm))
+        cards = [
+            card
+            for card in extraction.cards
+            if card.WhichOneof("element") == "device"
+            and card.device.cell.startswith("cap_mim")
+        ]
+        self.assertEqual(len(cards), 256)
+        bits = {f"b{k}": f"C{k}" for k in range(8)} | {"bd": "CD"}
+        taken: set[int] = set()
+        for card in cards:
+            (point,) = points[card.name]
+            holding = [
+                k
+                for k, u in enumerate(top.passives)
+                if u.rect.x0 <= point[0] < u.rect.x1
+                and u.rect.y0 <= point[1] < u.rect.y1
+            ]
+            self.assertEqual(len(holding), 1, (card.name, point))
+            # The bottom plate's node, of its net and a node of it, `b7.t68`.
+            bottom = card.device.nets[1].partition(".")[0]
+            self.assertEqual(top.passives[holding[0]].device, bits[bottom])
+            self.assertNotIn(holding[0], taken, card.name)
+            taken.add(holding[0])
+
     def test_matching_measures_the_whole_group_across_the_tiles(self) -> None:
         report = matching_report_pb2.MatchingReport.FromString(
             _Files.matching.read_bytes()
@@ -157,11 +196,13 @@ def _directory(paths: list[str], suffix: str) -> Path:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cells", required=True)
+    parser.add_argument("--extraction", required=True)
     parser.add_argument("--matching", required=True)
     parser.add_argument("script", nargs="+")
     parsed, rest = parser.parse_known_args(sys.argv[1:])
     _Files.subcells = _directory(parsed.script, "_layout_script_subcells")
     _Files.level_cells = _directory(parsed.script, "_layout_script_level_1_cells")
     _Files.cells = _runfile(parsed.cells)
+    _Files.extraction = _runfile(parsed.extraction)
     _Files.matching = _runfile(parsed.matching)
     unittest.main(argv=[sys.argv[0], *rest])
