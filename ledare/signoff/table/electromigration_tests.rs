@@ -7,8 +7,6 @@
 //! make it, against sky130A's limits of its tool's configuration; then what its
 //! structure holds, of a known report and of mutations of a composed line.
 
-use std::collections::BTreeSet;
-
 use electromigration_report_rust_proto::ledare::{NetCurrent, WireCurrent};
 use listing::{Dict, Taken};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -24,7 +22,6 @@ const BLOCK: &str = "//blocks/toy:toy";
 const DECLARED: &str = "the DC state midway";
 const CONDITIONS: &str = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V";
 const NO_ACTIVITY: &str = "biased at DC";
-const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
 
 /// sky130A's electromigration limits, of its tool's configuration, whose
 /// source and basis the line names.
@@ -37,10 +34,8 @@ pub(crate) fn sky130a() -> pdk_rust_proto::ledare::Electromigration {
 /// estimates.
 pub(crate) fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed {
     let mut found = Listed {
-        unfinishing: UNFINISHING
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<BTreeSet<_>>(),
+        unfinishing: crate::pool_shared::testing::unfinishing_from_pdks(),
+        figure_checks: crate::pool_shared::testing::figure_checks_from_pdks(),
         taken,
         ..Listed::default()
     };

@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use answers_reading::COUNTED;
+use list_rust_proto::ledare::{CheckEntry, PdkList};
 use listing::{Dict, Entry};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -104,25 +105,6 @@ pub fn of_entries(family: Option<Family>, acceptance: &Acceptance) -> bool {
         || family == Some(Family::SIGNOFF) && acceptance.statement == GUIDELINE_DECLINE
 }
 
-/// The checks that hold a PDK's figure, whose entries bound the ratio to
-/// it (ledare/listing.bzl's `CHECKS`, `figure = True`), which a test of
-/// this crate holds to it.
-pub const FIGURE_CHECKS: [&str; 13] = [
-    "contact_coverage",
-    "electromigration",
-    "hot_carriers",
-    "matched_cuts",
-    "mos_capacitor_area",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
-    "speed_critical_fanout",
-    "tap_contacts",
-    "tap_distance",
-    "voltages",
-];
-
 /// The checks whose entries pin the exact count of what their items name,
 /// with one of what they count as the words name it (ledare/exceptions's
 /// `COUNTED`, of its plural, which a test of this crate holds it to).
@@ -131,17 +113,32 @@ pub const COUNTS: [(&str, &str); 2] = [
     ("u_shaped_diffusion", "U"),
 ];
 
+/// What a counted check counts in the singular, or `None` if `check` doesn't
+/// pin an exact count.
+pub fn counted_singular(check: &str) -> Option<&'static str> {
+    COUNTS
+        .iter()
+        .find_map(|&(key, noun)| (key == check).then_some(noun))
+}
+
 /// What an entry of `check` bounds (signoff_table.proto's `Bound`), and of
-/// a count what it counts: a ratio of a check that holds a figure, a count
-/// of one that pins one, else nothing that a test reads.
-pub fn bound_of(check: &str) -> (Bound, &'static str) {
-    if let Some((_, counts)) = COUNTS.iter().find(|(key, _)| *key == check) {
+/// a count what it counts: a count of a check that pins one (`COUNTS`), a
+/// ratio of one whose PDK list entry states `shortfall_uses_figure`, else
+/// nothing that a test reads.
+pub fn bound_for(check: &str, entry: Option<&CheckEntry>) -> (Bound, &'static str) {
+    if let Some(counts) = counted_singular(check) {
         return (Bound::COUNT, counts);
     }
-    if FIGURE_CHECKS.contains(&check) {
+    if entry.is_some_and(|e| e.shortfall_uses_figure) {
         return (Bound::RATIO, "");
     }
     (Bound::UNREAD, "")
+}
+
+/// Like [`bound_for`], looking up `check` in `list.checks`.
+pub fn bound_of_in(check: &str, list: &PdkList) -> (Bound, &'static str) {
+    let entry = list.checks.iter().find(|e| e.key == check);
+    bound_for(check, entry)
 }
 
 /// The check whose entries accept `line`'s items: its key's, but of the
@@ -515,12 +512,32 @@ pub fn accepting(line: &Line, item: &Item) -> Option<u32> {
 /// `line` with each item naming the sentence that accepts it
 /// (`Item.acceptance`) and its item there (`Item.accepted_item`), with the
 /// bound in that item's words (`Item.bound_words`), and each bound, of the
-/// items and of the acceptances' items, saying what it bounds (`Bound`,
-/// `counts`, by the line's check, `bound_of`), as a family composes its
-/// items and its sentences apart: the one place that sets them, which the
-/// dispatcher calls of every line (`lines::Slot::line`).
-pub fn link(mut line: Line) -> Line {
-    let (kind, counts) = bound_of(check_of(&line));
+/// line, its items, and its acceptances' items, saying what it bounds
+/// (`Bound`, `counts`, from `entry`'s `shortfall_uses_figure` and `COUNTS`).
+pub fn link_for(line: Line, entry: Option<&CheckEntry>) -> Line {
+    let (kind, counts) = bound_for(check_of(&line), entry);
+    link_with_bound(line, kind, counts)
+}
+
+/// Like [`link_for`], using the `Bound` already set on `line` when present
+/// (for standalone family lines and fixtures without a `PdkList`), or
+/// `Bound::COUNT` for counted checks, else `Bound::UNREAD`.
+pub fn link(line: Line) -> Line {
+    let check = check_of(&line);
+    let (kind, counts) = if let Some(counts) = counted_singular(check) {
+        (Bound::COUNT, counts)
+    } else {
+        match line.bound.as_known() {
+            Some(Bound::RATIO) => (Bound::RATIO, ""),
+            Some(Bound::UNREAD) => (Bound::UNREAD, ""),
+            _ => (Bound::UNREAD, ""),
+        }
+    };
+    link_with_bound(line, kind, counts)
+}
+
+fn link_with_bound(mut line: Line, kind: Bound, counts: &str) -> Line {
+    line.bound = kind.into();
     let bounding = |at_most: Option<f64>| match at_most {
         Some(_) => (kind, counts.to_string()),
         None => (Bound::BOUND_UNSPECIFIED, String::new()),

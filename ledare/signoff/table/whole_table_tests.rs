@@ -14,8 +14,6 @@
 //! (`unfilled`), and where table_test.py read the catalogue filled
 //! (`answers_of`), the configurations as the build fills them.
 
-use std::collections::BTreeSet;
-
 use circuit_rust_proto::ledare::__buffa::oneof::module::Body;
 use circuit_rust_proto::ledare::{Instance, Module, Netlist as CircuitNetlist, Package, Port};
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
@@ -51,13 +49,14 @@ use super::*;
 use crate::arguments::Estimate;
 use crate::heading::{heading, summary};
 use crate::inputs::{Listed, ProcessInputs};
-use crate::pool_shared::testing::{configured, pdk_list, read, signoff_unchecked};
+use crate::pool_shared::testing::{
+    configured, figure_checks_from_pdks, pdk_list, read, signoff_unchecked, unfinishing_from_pdks,
+};
 
 const BLOCK: &str = "//blocks/toy:toy";
 const DECLARED: &str = "the DC state midway";
 const CONDITIONS: &str = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V";
 const NO_ACTIVITY: &str = "biased at DC";
-const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
 
 /// What sky130A's matching line says of the non-minimum size, which it
 /// answers unchecked (`_SIZES`).
@@ -308,10 +307,8 @@ fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed {
         opted_out.set(check, why.to_string());
     }
     Listed {
-        unfinishing: UNFINISHING
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<BTreeSet<_>>(),
+        unfinishing: unfinishing_from_pdks(),
+        figure_checks: figure_checks_from_pdks(),
         taken,
         listed_entries: entries,
         listed_unchecked: opted_out,

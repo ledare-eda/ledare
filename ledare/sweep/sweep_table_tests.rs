@@ -2450,3 +2450,30 @@ fn a_column_of_a_reduction_over_conditions_counts_groups() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(split(lines[1]).last(), Some(&"0!2"));
 }
+
+#[test]
+fn pool_check_parse_accepts_two_and_three_part_forms() {
+    assert_eq!(
+        PoolCheck::parse("voltages|").unwrap(),
+        PoolCheck {
+            check: "voltages".to_owned(),
+            cells: false,
+        }
+    );
+    assert_eq!(
+        PoolCheck::parse("poly_currents|cells").unwrap(),
+        PoolCheck {
+            check: "poly_currents".to_owned(),
+            cells: true,
+        }
+    );
+    assert_eq!(
+        PoolCheck::parse("voltages|legacy.module|").unwrap(),
+        PoolCheck {
+            check: "voltages".to_owned(),
+            cells: false,
+        }
+    );
+    assert!(PoolCheck::parse("voltages|other").is_err());
+    assert!(PoolCheck::parse("|cells").is_err());
+}

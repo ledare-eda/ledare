@@ -34,8 +34,8 @@ use pool_inheritance::{
 };
 use python_format::{format_g, splitlines};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
-    estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
+    Bound, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting,
+    Sentence, estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
 };
 
 use crate::accepts::{INHERITED, KNOWN_VIOLATION, listing, opted_out};
@@ -440,6 +440,7 @@ pub fn electromigration_line_with_inheritance(
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
         family: Family::ELECTROMIGRATION.into(),
         key: CHECK.to_string(),
+        bound: Bound::RATIO.into(),
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),
@@ -461,6 +462,7 @@ pub fn electromigration_line_with_inheritance(
         let line = opted_out(&name, CHECK, listed, &report.unchecked);
         return Ok(Line {
             family: Family::ELECTROMIGRATION.into(),
+            bound: Bound::RATIO.into(),
             items: line_items,
             ..line
         });

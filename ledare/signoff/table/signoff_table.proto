@@ -196,6 +196,10 @@ message Line {
   // Every item of the check that the line rates, in the report's order: not
   // only those at the worst ratio.
   repeated Item items = 17;
+  // What an entry of this line's check bounds (`Bound`): `RATIO` of a check
+  // whose PDK list entry states `shortfall_uses_figure`, `COUNT` of a check
+  // that pins an exact count, or `UNREAD` otherwise (`accepts::link_for`).
+  Bound bound = 18;
 }
 
 // A clause of what a line's rating rests on.

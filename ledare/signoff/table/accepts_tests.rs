@@ -329,41 +329,12 @@ fn a_bound_is_of_a_least_where_its_words_say_so() {
     );
 }
 
-/// What each check's entries bound (`bound_of`) is ledare/listing.bzl's
-/// `CHECKS`' and the exceptions file's validation's: a ratio of each check
-/// whose `figure` is True, a count of each that ledare/exceptions's
-/// `COUNTED` pins, its noun one of what it counts there, and nothing that a
-/// test reads of every other check that listing.bzl names.
+/// What each check's entries bound (`bound_of_in`) comes from `PdkList`
+/// (`shortfall_uses_figure`) and `COUNTS` (held in sync with
+/// `ledare_exceptions::COUNTED`), including custom PDK checks that no
+/// hardcoded table knows about.
 #[test]
-fn what_each_check_bounds_is_the_listings() {
-    let rlocation = std::env::var("LISTING_BZL").expect("set");
-    let path = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let text = std::fs::read_to_string(path).expect("read");
-    let checks = &text[text.find("CHECKS = {").expect("CHECKS")..];
-    let checks = &checks[..checks.find("\n}\n").expect("its end")];
-    // Each check, `    "name": struct(`, and its `figure = ...`.
-    let mut found: Vec<(String, bool)> = Vec::new();
-    for line in checks.lines() {
-        let line = line.trim_start_matches(' ');
-        if let Some(name) = line
-            .strip_prefix('"')
-            .and_then(|rest| rest.strip_suffix("\": struct("))
-        {
-            found.push((name.to_string(), false));
-        } else if line == "figure = True," {
-            found.last_mut().expect("a check").1 = true;
-        }
-    }
-    assert!(found.len() > 20, "{found:?}");
-    let figures: Vec<&str> = found
-        .iter()
-        .filter(|(_, f)| *f)
-        .map(|(n, _)| n.as_str())
-        .collect();
-    assert_eq!(figures, FIGURE_CHECKS);
+fn what_each_check_bounds_comes_from_pdk_list() {
     let counted: Vec<(&str, String)> = ledare_exceptions::COUNTED
         .iter()
         .map(|(check, noun)| (*check, noun.to_string()))
@@ -373,18 +344,59 @@ fn what_each_check_bounds_is_the_listings() {
         .map(|(check, noun)| (*check, format!("{noun}s")))
         .collect();
     assert_eq!(ours, counted);
-    for (check, figure) in &found {
-        let (bound, counts) = bound_of(check);
-        let expected = if COUNTS.iter().any(|(c, _)| c == check) {
-            Bound::COUNT
-        } else if *figure {
-            Bound::RATIO
-        } else {
-            Bound::UNREAD
-        };
-        assert_eq!(bound, expected, "{check}");
-        assert_eq!(counts.is_empty(), expected != Bound::COUNT, "{check}");
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let list = crate::pool_shared::testing::pdk_list(pdk);
+        assert!(list.checks.len() > 20, "{pdk}: {}", list.checks.len());
+        for entry in &list.checks {
+            let (bound, counts) = bound_of_in(&entry.key, &list);
+            let expected = if COUNTS.iter().any(|(c, _)| *c == entry.key) {
+                Bound::COUNT
+            } else if entry.shortfall_uses_figure {
+                Bound::RATIO
+            } else {
+                Bound::UNREAD
+            };
+            assert_eq!(bound, expected, "{pdk} {}", entry.key);
+            assert_eq!(
+                counts.is_empty(),
+                expected != Bound::COUNT,
+                "{pdk} {}",
+                entry.key
+            );
+        }
+        // Ledare's invariant checks never state a figure ratio or count.
+        for invariant in crate::inputs::INVARIANT_CHECKS {
+            assert_eq!(bound_of_in(invariant, &list), (Bound::UNREAD, ""));
+        }
     }
+
+    // A custom PDK check declared with `shortfall_uses_figure = true` gets
+    // `Bound::RATIO` from `PdkList` without needing any hardcoded list entry.
+    let custom = list_rust_proto::ledare::PdkList {
+        name: "custom".into(),
+        checks: vec![
+            list_rust_proto::ledare::CheckEntry {
+                key: "custom_figure_check".into(),
+                shortfall_uses_figure: true,
+                ..Default::default()
+            },
+            list_rust_proto::ledare::CheckEntry {
+                key: "custom_rule_check".into(),
+                shortfall_uses_figure: false,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        bound_of_in("custom_figure_check", &custom),
+        (Bound::RATIO, "")
+    );
+    assert_eq!(
+        bound_of_in("custom_rule_check", &custom),
+        (Bound::UNREAD, "")
+    );
 }
 
 /// An item's bound and its acceptance's alike by their bits: a NaN with

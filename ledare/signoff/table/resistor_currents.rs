@@ -26,7 +26,7 @@ use resistor_currents_report_rust_proto::ledare::{
     ResistorCurrentFinding as Finding, ResistorCurrentsReport as Report,
 };
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Item, LeftOut, Line, Place, Rating, Sentence, left_out::Whose,
+    Bound, CheckedBy, Family, Item, LeftOut, Line, Place, Rating, Sentence, left_out::Whose,
     sentence::Of as Says,
 };
 
@@ -261,6 +261,7 @@ pub fn resistor_currents_line_with_inheritance(
     let made = |line: Line| Line {
         family: Family::RESISTOR_CURRENTS.into(),
         key: check.to_string(),
+        bound: Bound::RATIO.into(),
         checked_by: if line.checked_by.is_set() {
             line.checked_by.clone()
         } else {

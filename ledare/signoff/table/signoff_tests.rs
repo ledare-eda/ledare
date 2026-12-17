@@ -8,8 +8,6 @@
 //! that makes it; one that reads `lines`, as the hazard loop takes it: a
 //! guideline's through `as_guideline`, then `Slot::line`.
 
-use std::collections::BTreeSet;
-
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use report_rust_proto::ledare::{
@@ -24,11 +22,10 @@ use super::*;
 use crate::arguments::{Block, Estimate};
 use crate::inputs::ProcessInputs;
 use crate::lines::{Composed, Slot, as_guideline, slots};
-use crate::pool_shared::testing::{configured, entry, pdk_list, signoff_tool, signoff_unchecked};
-
-/// The checks whose listed shortfall marks the block unfinished
-/// (`_UNFINISHING`).
-const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
+use crate::pool_shared::testing::{
+    configured, entry, figure_checks_from_pdks, pdk_list, signoff_tool, signoff_unchecked,
+    unfinishing_from_pdks,
+};
 
 /// A hazard's answer on `pdk`: how it answers, its source, whether it is a
 /// guideline, and its reason where it is unchecked: of the sign-off tool's
@@ -65,10 +62,8 @@ fn answer(pdk: &str, hazard: &str) -> (String, String, bool, String) {
 /// what it takes of the estimates and whether it draws from a diagram.
 fn listed(known: &[&str], diagram: bool, taken: Taken) -> Listed {
     let mut found = Listed {
-        unfinishing: UNFINISHING
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<BTreeSet<_>>(),
+        unfinishing: unfinishing_from_pdks(),
+        figure_checks: figure_checks_from_pdks(),
         diagram,
         taken,
         ..Listed::default()

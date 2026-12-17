@@ -564,18 +564,32 @@ pub(crate) mod testing {
     use crate::arguments::{Block, Estimate};
     use crate::inputs::{Listed, ProcessInputs};
 
-    /// The checks whose listed shortfall marks the block unfinished
-    /// (`_UNFINISHING`).
-    const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
+    /// Every check key whose listed shortfall marks a block unfinished across
+    /// the test PDKs, derived from their `PdkList`s (`unfinishing_keys`).
+    pub fn unfinishing_from_pdks() -> BTreeSet<String> {
+        let mut keys = BTreeSet::new();
+        for pdk in ["gf180mcuD", "sky130A"] {
+            keys.extend(crate::inputs::unfinishing_keys(&pdk_list(pdk)));
+        }
+        keys
+    }
+
+    /// Every check key whose accepted shortfalls state a ratio to a PDK figure
+    /// across the test PDKs, derived from their `PdkList`s (`figure_check_keys`).
+    pub fn figure_checks_from_pdks() -> BTreeSet<String> {
+        let mut keys = BTreeSet::new();
+        for pdk in ["gf180mcuD", "sky130A"] {
+            keys.extend(crate::inputs::figure_check_keys(&pdk_list(pdk)));
+        }
+        keys
+    }
 
     /// What a block lists, `<check>|<item>|<at_most>|<why>`, and opts out
     /// of, `<check>|<why>` (`_listed`), with what it takes of the estimates.
     pub fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed {
         let mut found = Listed {
-            unfinishing: UNFINISHING
-                .iter()
-                .map(|s| s.to_string())
-                .collect::<BTreeSet<_>>(),
+            unfinishing: unfinishing_from_pdks(),
+            figure_checks: figure_checks_from_pdks(),
             taken,
             ..Listed::default()
         };

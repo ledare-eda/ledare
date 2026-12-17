@@ -1106,3 +1106,62 @@ fn gate_enforces_inherited_item_contract_for_package_guidelines_and_g13() {
     let no_child = consistent_changed(&pkg_line, |l| l.items[0].places[0].child.clear());
     assert!(!no_child.is_empty());
 }
+
+#[test]
+fn consistent_with_lists_checks_line_bound_against_pdk_list() {
+    use list_rust_proto::ledare::{CheckEntry, PdkList};
+
+    let custom_list = PdkList {
+        name: "sky130A".into(),
+        checks: vec![CheckEntry {
+            key: "custom_figure_check".into(),
+            shortfall_uses_figure: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let line = Line {
+        family: Family::SIGNOFF.into(),
+        key: "custom_figure_check".into(),
+        check: "Custom figure check".into(),
+        basis: signoff_table_rust_proto::ledare::signoff::table::Basis::RULE.into(),
+        rating: signoff_table_rust_proto::ledare::signoff::table::Rating::OK.into(),
+        result: "None falls short".into(),
+        sentences: vec![signoff_table_rust_proto::ledare::signoff::table::Sentence {
+            words: "None falls short".into(),
+            of: Some(Says::Note(Box::new(
+                signoff_table_rust_proto::ledare::signoff::table::Note::default(),
+            ))),
+            ..Default::default()
+        }],
+        joined: true,
+        by: "Custom rule".into(),
+        checked_by: CheckedBy {
+            sources: vec![signoff_table_rust_proto::ledare::signoff::table::Source {
+                words: "Custom rule".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let good_slot = Slot::line_for(line.clone(), Some(&custom_list.checks[0]), true);
+    let mut lists = HashMap::new();
+    lists.insert("sky130A".to_string(), custom_list);
+    assert_eq!(
+        consistent_with_lists(&table_of(&[good_slot]), &lists),
+        Vec::<String>::new()
+    );
+
+    // Without the PdkList entry, Slot::line defaults to UNREAD, which
+    // consistent_with_lists catches against the PDK list.
+    let wrong_slot = Slot::line(line);
+    let found = consistent_with_lists(&table_of(&[wrong_slot]), &lists);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("doesn't match its check (RATIO) in the PDK list")),
+        "{found:?}"
+    );
+}

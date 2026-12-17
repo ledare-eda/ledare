@@ -34,7 +34,7 @@ use pool_inheritance::{
 use pool_reading::first_upper;
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Figure, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
+    Bound, CheckedBy, Family, Figure, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
     estimate_note, held_estimate, left_out::Whose, sentence::Of as Says,
 };
 
@@ -439,6 +439,7 @@ pub fn poly_currents_line_with_inheritance(
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
         family: Family::POLY_CURRENTS.into(),
         key: check.to_string(),
+        bound: Bound::RATIO.into(),
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),
@@ -461,6 +462,7 @@ pub fn poly_currents_line_with_inheritance(
         let line = opted_out(&name, check, listed, &report.unchecked);
         return Ok(Line {
             family: Family::POLY_CURRENTS.into(),
+            bound: Bound::RATIO.into(),
             items,
             ..line
         });
@@ -469,6 +471,7 @@ pub fn poly_currents_line_with_inheritance(
         return Ok(Line {
             family: Family::POLY_CURRENTS.into(),
             key: check.to_string(),
+            bound: Bound::RATIO.into(),
             items,
             ..absent(&name, INVENTORY, NO_POLY)
         });

@@ -9,7 +9,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load(
     "//ledare/tests:pdks.bzl",
@@ -725,9 +724,8 @@ rust_test(
 # Every PDK's DRC judge configuration held to the decks that the DRC package
 # runs on it, as `pdk_catalogues_test` held the catalogue's deck answers until
 # step 2's 2.18: a deck that the package runs, with the rules that report the
-# hazard, no rule claimed twice, and the hazards the keys of `CHECKS` marked
-# `deck` but drc, which reach the test by its environment, as Starlark can't
-# read the configuration.
+# hazard, no rule claimed twice, and its hazards equal to the DRC-tool entries
+# of that PDK's `PdkList` other than `drc`.
 rust_test(
     name = "judge_configs_test",
     size = "small",
@@ -740,19 +738,18 @@ rust_test(
         for pdk in PDKS
         for target in (
             PDK_TARGETS[pdk].drc_judge,
+            PDK_TARGETS[pdk].list,
             "//third_party/drc/%s:decks" % pdk,
         )
     ],
     edition = RUST_EDITION,
     env = {
-        "DECK_KEYS": " ".join([
-            check
-            for check, rules in CHECKS.items()
-            if rules.deck and check != "drc"
-        ]),
         "PDKS": " ".join(PDKS),
     } | {
         pdk.upper() + "_JUDGE": "$(rlocationpath %s)" % PDK_TARGETS[pdk].drc_judge
+        for pdk in PDKS
+    } | {
+        pdk.upper() + "_LIST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].list
         for pdk in PDKS
     } | {
         pdk.upper() + "_DECKS": "$(rlocationpath //third_party/drc/%s:decks)" % pdk
@@ -760,6 +757,7 @@ rust_test(
     },
     deps = [
         ":configs_rust",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/signoff/drc:judge_config_rust_proto",
         "//third_party/drc:decks_rust_proto",
         "@crates//:buffa",

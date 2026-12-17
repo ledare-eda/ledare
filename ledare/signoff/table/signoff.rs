@@ -31,12 +31,14 @@ use pool_reading::first_upper;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Inherited, Item, Line,
-    Place, Rating, Resting, Sentence, estimate_note, held_estimate, resting, sentence::Of as Says,
+    Acceptance, AcceptedItem, Bound, Box as BoxNm, CheckedBy, Family, Figure, Inherited, Item,
+    Line, Place, Rating, Resting, Sentence, estimate_note, held_estimate, resting,
+    sentence::Of as Says,
 };
 
 use crate::accepts::{
-    ENTRIES, GUIDELINE_DECLINE, INHERITED, KNOWN_VIOLATION, listing_as, same_bound,
+    ENTRIES, GUIDELINE_DECLINE, INHERITED, KNOWN_VIOLATION, counted_singular, listing_as,
+    same_bound,
 };
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
@@ -840,9 +842,17 @@ pub fn signoff_line_with_inheritance_and_problems(
         .collect();
     let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
     let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
+    let line_bound = if counted_singular(hazard).is_some() {
+        Bound::COUNT
+    } else if listed.figure_checks.contains(hazard) {
+        Bound::RATIO
+    } else {
+        Bound::UNREAD
+    };
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
         family: Family::SIGNOFF.into(),
         key: hazard.to_string(),
+        bound: line_bound.into(),
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),

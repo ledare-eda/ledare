@@ -99,17 +99,24 @@ impl Slot {
     /// item names the sentence that accepts it (`accepts::link`), here alone
     /// too.
     pub fn line(line: Line) -> Slot {
-        Self::from_line(line, true)
+        Self::from_line(line, None, true)
     }
 
-    /// Like [`Slot::line`], keeping `Rating::NOT_OK` intact on a
-    /// `Basis::GUIDELINE` line when an `item_basis` override gives an over
-    /// item rule basis (`Section::KnownViolations`).
-    fn line_keeping_rating(line: Line) -> Slot {
-        Self::from_line(line, false)
+    /// Like [`Slot::line`], setting the line's bound kind authoritatively from
+    /// its `PdkList` `entry`.
+    pub fn line_for(
+        line: Line,
+        entry: Option<&CheckEntry>,
+        convert_guideline_not_ok: bool,
+    ) -> Slot {
+        Self::from_line(line, entry, convert_guideline_not_ok)
     }
 
-    fn from_line(mut line: Line, convert_guideline_not_ok: bool) -> Slot {
+    fn from_line(
+        mut line: Line,
+        entry: Option<&CheckEntry>,
+        convert_guideline_not_ok: bool,
+    ) -> Slot {
         let basis = line.basis.as_known().unwrap_or_default();
         if convert_guideline_not_ok
             && basis == Basis::GUIDELINE
@@ -119,7 +126,10 @@ impl Slot {
         }
         marked(&mut line);
         // Each item names the sentence that accepts it.
-        let line = crate::accepts::link(line);
+        let line = match entry {
+            Some(_) => crate::accepts::link_for(line, entry),
+            None => crate::accepts::link(line),
+        };
         Slot {
             family: line.family.as_known().unwrap_or_default(),
             key: line.key.clone(),
@@ -595,11 +605,7 @@ fn finish_listed_slot(
     {
         line.rating = Rating::NOT_FOLLOWED.into();
     }
-    Ok(if preserve_not_ok {
-        Slot::line_keeping_rating(line)
-    } else {
-        Slot::line(line)
-    })
+    Ok(Slot::line_for(line, Some(entry), !preserve_not_ok))
 }
 
 /// Every place of the table's lines on a process, in the PDK list's order.

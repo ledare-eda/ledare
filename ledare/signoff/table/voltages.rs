@@ -33,9 +33,9 @@ use pool_inheritance::{
 use pool_reading::{Declared, OptOut, opt_out_verdict};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Note,
-    Place, Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate, left_out::Whose,
-    note::Kind as NoteKind, resting, sentence::Of as Says,
+    Acceptance, AcceptedItem, Bound, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line,
+    Note, Place, Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate,
+    left_out::Whose, note::Kind as NoteKind, resting, sentence::Of as Says,
 };
 use voltages_reading::{
     CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, applied_figure,
@@ -639,6 +639,7 @@ fn voltages_line_with_inherited(
         Line {
             family: Family::VOLTAGES.into(),
             key: CHECK.to_string(),
+            bound: Bound::RATIO.into(),
             part: part.to_string(),
             resting,
             rests_on,
@@ -667,6 +668,7 @@ fn voltages_line_with_inherited(
         let line = opted_out(&name, CHECK, listed, &report.unchecked);
         return Ok(Line {
             family: Family::VOLTAGES.into(),
+            bound: Bound::RATIO.into(),
             part: part.to_string(),
             items: row_items,
             ..line
@@ -677,6 +679,7 @@ fn voltages_line_with_inherited(
         return Ok(Line {
             family: Family::VOLTAGES.into(),
             key: CHECK.to_string(),
+            bound: Bound::RATIO.into(),
             part: part.to_string(),
             items: row_items,
             ..line
@@ -1464,6 +1467,7 @@ pub fn voltages_lines_with_inheritance(
             found.push(Line {
                 family: Family::VOLTAGES.into(),
                 key: CHECK.to_string(),
+                bound: Bound::RATIO.into(),
                 part: part.to_string(),
                 check: format!("Voltages: {part}"),
                 rating: UNLISTED.into(),

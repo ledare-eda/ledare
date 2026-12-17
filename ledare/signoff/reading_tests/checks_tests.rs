@@ -1672,32 +1672,53 @@ fn the_diode_bias_test_marks_its_opt_out() {
     );
 }
 
-/// Every check that follows another's opt-out in `CHECKS` (ledare/listing.bzl)
-/// follows `pool_reading::OPT_OUT`, and those that do are the checks that read
-/// its pool beside it (pool_reading_test.py's
+/// Every check that follows another's opt-out in each PDK's `PdkList`
+/// follows `pool_reading::OPT_OUT`, and across the PDKs those that do are
+/// the checks that read its pool beside it (pool_reading_test.py's
 /// `FollowsTest.test_the_checks_of_the_pool_follow_the_electromigration_opt_out`).
 #[test]
 fn the_checks_of_the_pool_follow_the_electromigration_opt_out() {
-    let raw = std::env::var("POOL_OPT_OUT_FOLLOWS").expect("POOL_OPT_OUT_FOLLOWS");
-    let mut checks: Vec<&str> = Vec::new();
-    for line in raw.lines() {
-        let (check, followed) = line.split_once('|').expect("check|followed");
-        assert_eq!(followed, pool_reading::OPT_OUT, "{line}");
-        checks.push(check);
+    use list_rust_proto::ledare::PdkList;
+
+    let pdks = std::env::var("PDKS").expect("PDKS");
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let mut union: Vec<String> = Vec::new();
+    for pdk in pdks.split(' ').filter(|s| !s.is_empty()) {
+        let var = format!("{}_LIST", pdk.to_uppercase());
+        let rloc = std::env::var(&var).unwrap_or_else(|_| panic!("{var} not set"));
+        let path = runfiles
+            .rlocation(&rloc)
+            .unwrap_or_else(|| panic!("{rloc} not in runfiles"));
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{rloc}: {e}"));
+        let list = PdkList::decode_from_slice(&bytes)
+            .unwrap_or_else(|e| panic!("{pdk}'s list doesn't decode: {e}"));
+        for entry in &list.checks {
+            if !entry.opt_out_follows.is_empty() {
+                assert_eq!(
+                    entry.opt_out_follows,
+                    pool_reading::OPT_OUT,
+                    "{pdk} {}",
+                    entry.key
+                );
+                if !union.contains(&entry.key) {
+                    union.push(entry.key.clone());
+                }
+            }
+        }
     }
-    checks.sort_unstable();
+    union.sort_unstable();
     let mut expected = vec![
-        diode_bias_reading::CHECK,
-        high_voltage_wells_reading::CHECK,
-        hot_carriers_reading::CHECK,
-        poly_currents_reading::CHECK,
-        poly_currents_reading::NARROW,
-        resistor_currents_reading::CHECK,
-        resistor_currents_reading::PREFERRED,
-        voltages_reading::CHECK,
+        diode_bias_reading::CHECK.to_string(),
+        high_voltage_wells_reading::CHECK.to_string(),
+        hot_carriers_reading::CHECK.to_string(),
+        poly_currents_reading::CHECK.to_string(),
+        poly_currents_reading::NARROW.to_string(),
+        resistor_currents_reading::CHECK.to_string(),
+        resistor_currents_reading::PREFERRED.to_string(),
+        voltages_reading::CHECK.to_string(),
     ];
     expected.sort_unstable();
-    assert_eq!(checks, expected);
+    assert_eq!(union, expected);
 }
 
 /// Holds a pool check whose subject a block may lack to pool_reading_test.py's
