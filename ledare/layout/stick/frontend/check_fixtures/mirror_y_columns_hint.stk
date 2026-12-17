@@ -10,7 +10,7 @@ layout(
                 vss_c := column("vss"),
                 on_c := column("outn", to = "top"),
                 op_c := column("outp", to = "bottom"),
-                wide_u := column("tail", width = 900, to = "top"),
+                wide_u := column("tail", min_width = 900, to = "top"),
                 wide_l := column("tail", to = "bottom"),
                 tr_a := column("vss"),
                 tr_mid := column("vss"),

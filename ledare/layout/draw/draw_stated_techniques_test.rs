@@ -2389,18 +2389,18 @@ fn a_layer_that_no_width_sizes_is_refused() {
     let cases = [
         (
             "m1",
-            "switch: width(\"out\", 1000, layers=\"m1\"): m1 is no layer that a width sizes: its \
+            "switch: min_width(\"out\", 1000, layers=\"m1\"): m1 is no layer that a width sizes: its \
              wires are the contacts' stubs and straps, which keep their least, and a rail's \
              height is place_rows's rail_widths",
         ),
         (
             "via2",
-            "switch: width(\"out\", 1000, layers=\"via2\"): via2 is a cut, not a metal; a width \
+            "switch: min_width(\"out\", 1000, layers=\"via2\"): via2 is a cut, not a metal; a width \
              sizes m2, m3, m4, m5",
         ),
         (
             "m9",
-            "switch: width(\"out\", 1000, layers=\"m9\"): m9 is no metal of gf180mcuD; a width \
+            "switch: min_width(\"out\", 1000, layers=\"m9\"): m9 is no metal of gf180mcuD; a width \
              sizes m2, m3, m4, m5",
         ),
     ];
@@ -2431,8 +2431,8 @@ fn the_layout_refuses_a_net_sized_on_other_layers() {
     ));
     assert_eq!(
         err,
-        "switch: width(\"out\", 1000, layers=\"m3\"): out is already sized on every metal from \
-         m2 up (width(\"out\", 1000)): one statement sizes a net's wires"
+        "switch: min_width(\"out\", 1000, layers=\"m3\"): out is already sized on every metal from \
+         m2 up (min_width(\"out\", 1000)): one statement sizes a net's wires"
     );
     // The same statement again is the one statement.
     state_on(
@@ -2454,7 +2454,7 @@ fn the_layout_refuses_a_net_it_lacks_or_a_second_width() {
     ));
     assert_eq!(
         err,
-        "switch: width(\"nothing\", 1000): switch has no net 'nothing'"
+        "switch: min_width(\"nothing\", 1000): switch has no net 'nothing'"
     );
 
     state_on(
@@ -2470,7 +2470,7 @@ fn the_layout_refuses_a_net_it_lacks_or_a_second_width() {
     ));
     assert_eq!(
         err,
-        "switch: width((\"out\", \"vss\"), 2000): out is already 1 um wide (width(\"out\", \
+        "switch: min_width((\"out\", \"vss\"), 2000): out is already 1 um wide (min_width(\"out\", \
          1000)): a net's wires are one width"
     );
 }
@@ -2504,7 +2504,9 @@ fn finish_checks_narrow_wires() {
     );
     assert_eq!(
         check_narrow(&tech, &[wide.clone(), narrow], &stated),
-        vec!["width(\"a\", 1000): a's m2 at (0, 5)-(10, 5.28) um is 0.28 um wide, less than 1 um"]
+        vec![
+            "min_width(\"a\", 1000): a's m2 at (0, 5)-(10, 5.28) um is 0.28 um wide, less than 1 um"
+        ]
     );
     assert_eq!(
         check_narrow(
@@ -2512,7 +2514,7 @@ fn finish_checks_narrow_wires() {
             &[shape_msg("m1", Rect::new(0, 0, 9_000, 230), "a")],
             &stated,
         ),
-        vec!["width(\"a\", 1000): a has no metal on m2, m3, m4, m5 to size"]
+        vec!["min_width(\"a\", 1000): a has no metal on m2, m3, m4, m5 to size"]
     );
 
     // A track of the least width with a via at each end: two groups, which no pad spans.
@@ -2528,7 +2530,7 @@ fn finish_checks_narrow_wires() {
             &stated,
         ),
         vec![
-            "width(\"a\", 1000): a's m2 at (0, 0)-(19.5, 0.28) um is 0.28 um wide, less than 1 um"
+            "min_width(\"a\", 1000): a's m2 at (0, 0)-(19.5, 0.28) um is 0.28 um wide, less than 1 um"
         ]
     );
 
@@ -2575,7 +2577,7 @@ fn a_stacks_pad_grown_to_its_least_area_is_no_wire() {
     assert_eq!(
         check_narrow(&tech, &longer_shapes, &stated),
         vec![
-            "width(\"a\", 4000, layers=(\"m2\", \"m3\")): a's m2 at (-0.13, -0.22)-(0.39, 1.58) \
+            "min_width(\"a\", 4000, layers=(\"m2\", \"m3\")): a's m2 at (-0.13, -0.22)-(0.39, 1.58) \
              um is 0.52 um wide, less than 4 um"
         ]
     );
@@ -2599,7 +2601,7 @@ fn finish_checks_the_named_layers_alone() {
     assert_eq!(
         check_narrow(&tech, &[wide.clone(), narrow_m3], &stated),
         vec![
-            "width(\"a\", 1000, layers=\"m3\"): a's m3 at (5, 0)-(5.28, 10) um is 0.28 um wide, \
+            "min_width(\"a\", 1000, layers=\"m3\"): a's m3 at (5, 0)-(5.28, 10) um is 0.28 um wide, \
              less than 1 um"
         ]
     );
@@ -2615,8 +2617,8 @@ fn finish_checks_the_named_layers_alone() {
             }],
         ),
         vec![
-            "width(\"a\", 1000, layers=(\"m2\", \"m3\")): a has no metal on m3 to size",
-            "width(\"a\", 1000, layers=(\"m2\", \"m3\")): a's m2 at (0, 5)-(10, 5.28) um is 0.28 \
+            "min_width(\"a\", 1000, layers=(\"m2\", \"m3\")): a has no metal on m3 to size",
+            "min_width(\"a\", 1000, layers=(\"m2\", \"m3\")): a's m2 at (0, 5)-(10, 5.28) um is 0.28 \
              um wide, less than 1 um",
         ]
     );
@@ -2625,7 +2627,7 @@ fn finish_checks_the_named_layers_alone() {
     let cut = shape_msg("via2", Rect::new(60, 60, 320, 320), "a");
     assert_eq!(
         check_narrow(&tech, &[pad.clone(), cut.clone(), narrow_m2], &stated),
-        vec!["width(\"a\", 1000, layers=\"m3\"): a has no wire on m3 to size"]
+        vec!["min_width(\"a\", 1000, layers=\"m3\"): a has no wire on m3 to size"]
     );
     assert_eq!(
         check_narrow(&tech, &[pad, cut, wide], &stated),

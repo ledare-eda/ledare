@@ -8,8 +8,8 @@ layout(
                 left_end(pair),
                 a := column("inp", to = "bottom"),
                 b := column("inn", to = "bottom"),
-                w := column("inn", width = 500, to = "bottom"),
-                m := column("inn", layer = "m4", width = 20000, to = "bottom"),
+                w := column("inn", min_width = 500, to = "bottom"),
+                m := column("inn", layer = "m4", min_width = 20000, to = "bottom"),
                 right_end(pair),
             ],
             rows = [

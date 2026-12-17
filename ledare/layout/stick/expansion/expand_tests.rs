@@ -487,8 +487,8 @@ fn a_columns_width_is_each_of_its_segments_and_none_leaves_the_least() {
         .replace(
             "                right_end(pair, tail, ground),",
             "                right_end(pair, tail, ground),
-                outn_col := column(\"outn\", width = 330, to = \"top\"),
-                least_col := column(\"outn\", width = None, to = \"bottom\"),",
+                outn_col := column(\"outn\", min_width = 330, to = \"top\"),
+                least_col := column(\"outn\", min_width = None, to = \"bottom\"),",
         ),
     )
     .unwrap();
@@ -524,7 +524,7 @@ fn a_column_under_its_layers_least_width_is_refused() {
         .replace(
             "                right_end(pair, tail, ground),",
             "                right_end(pair, tail, ground),
-                outn_col := column(\"outn\", width = 100, to = \"top\"),",
+                outn_col := column(\"outn\", min_width = 100, to = \"top\"),",
         ),
     );
     let Err(messages) = found else {
@@ -556,7 +556,7 @@ fn a_column_an_odd_number_of_grid_steps_wide_is_refused() {
         .replace(
             "                right_end(pair, tail, ground),",
             "                right_end(pair, tail, ground),
-                outn_col := column(\"outn\", width = 281, to = \"top\"),",
+                outn_col := column(\"outn\", min_width = 281, to = \"top\"),",
         ),
     );
     let Err(messages) = found else {
@@ -1839,7 +1839,7 @@ fn a_column_that_stands_on_an_upright_rail_pin_alone_is_refused() {
 #[test]
 fn a_column_of_its_own_width_that_continues_an_upright_rail_pin_is_refused() {
     let found = expanded(&upright(
-        "column(\"vss\", layer = \"m1\", width = 600, to = [\"top\"])",
+        "column(\"vss\", layer = \"m1\", min_width = 600, to = [\"top\"])",
         "",
     ))
     .unwrap_err();

@@ -32,7 +32,7 @@ layout(
         ),
     ],
     statements = [
-        width(["topp"], 400),
-        width(["bp0"], 400),
+        min_width(["topp"], 400),
+        min_width(["bp0"], 400),
     ],
 )

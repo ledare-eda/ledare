@@ -26,7 +26,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vss"], 1000 // (p().count - 2), when = three),
+        min_width(["vss"], 1000 // (p().count - 2), when = three),
         require(p().count == 3, why = "three units on sky130A", when = not gf180),
     ],
 )

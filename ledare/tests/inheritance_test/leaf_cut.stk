@@ -14,7 +14,7 @@ layout(
                 left_end(ground, m1),
                 d_col := column(
                     "d",
-                    width = 1000,
+                    min_width = 1000,
                     to = "top",
                     pin = "top",
                     why = """
@@ -22,9 +22,9 @@ layout(
                         parent_adds_second_cut fixture
                     """,
                 ),
-                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+                s_col := column("s", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 ground := rail("s", contacts(m1, "s"), s_col),

@@ -266,7 +266,7 @@ fn a_variant_of_another_block_is_refused() {
 fn values_are_typed_by_their_positions() {
     let text = file(
         "gf180 = pdk() == \"gf180mcuD\"\n",
-        "        width([\"vss\"], p().width, layers = [\"m2\"] if gf180 else None),\n        \
+        "        min_width([\"vss\"], p().width, layers = [\"m2\"] if gf180 else None),\n        \
          least_gap(top, top, p().count * 10, when = gf180),\n",
     );
     let document = read(&text, &schema()).unwrap();
@@ -5527,7 +5527,7 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
     );
     // Unequal column widths.
     check_no_hint(
-        "                on_c := column(\"outn\", width = 900, to = \"top\"),
+        "                on_c := column(\"outn\", min_width = 900, to = \"top\"),
                 op_c := column(\"outp\", to = \"bottom\"),
 ",
         "on_c",
@@ -5853,9 +5853,9 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
                 left_end(upper, lower),
                 right_end(upper, lower),
                 a := column(\"outn\"),
-                x_u := column(\"outn\", width = 900),
+                x_u := column(\"outn\", min_width = 900),
                 c := column(\"tail\"),
-                z_u := column(\"tail\", width = 900),
+                z_u := column(\"tail\", min_width = 900),
                 d := column(\"vss\"),
                 z_l := column(\"vss\"),
                 b := column(\"outp\"),
@@ -5896,9 +5896,9 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
                 right_end(upper, lower),
                 vss_c := column(\"inp\"),
                 a := column(\"outn\"),
-                x_u := column(\"outn\", width = 900),
+                x_u := column(\"outn\", min_width = 900),
                 c := column(\"tail\"),
-                z_u := column(\"tail\", width = 900),
+                z_u := column(\"tail\", min_width = 900),
                 d := column(\"vss\"),
                 z_l := column(\"vss\"),
                 b := column(\"outp\"),

@@ -18,8 +18,8 @@ layout(
                 ground := rail("vss"),
             ],
             straps = [
-                strap("vss", a, b, ground, layer = "m2", width = 1000),
-                strap("vss", ground, c, d, layer = "m2", width = 800),
+                strap("vss", a, b, ground, layer = "m2", min_width = 1000),
+                strap("vss", ground, c, d, layer = "m2", min_width = 800),
             ],
             symmetry = [
                 mirror_x(columns = {a: d, b: c}),

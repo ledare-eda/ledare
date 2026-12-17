@@ -39,7 +39,7 @@ def _column(name, start, side):
         edge,
         layer = "m3",
         direction = "up" if side == "top" else "down",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
 
 def _unit(device, gate_net, drain_net):

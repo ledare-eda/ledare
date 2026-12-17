@@ -21,12 +21,12 @@ def stack():
         frames = [
             frame(
                 columns = [
-                    vss_col := column("vss", width = pin_width, to = "bottom", pin = "bottom"),
+                    vss_col := column("vss", min_width = pin_width, to = "bottom", pin = "bottom"),
                     left_end(nmos, taps),
-                    a_col := column("a", width = pin_width, to = "top", pin = "top"),
-                    b_col := column("b", width = pin_width, to = "top", pin = "top"),
+                    a_col := column("a", min_width = pin_width, to = "top", pin = "top"),
+                    b_col := column("b", min_width = pin_width, to = "top", pin = "top"),
                     right_end(nmos, taps),
-                    y_col := column("y", width = pin_width, to = "top", pin = "top"),
+                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),
                 ],
                 rows = [
                     nmos := row(

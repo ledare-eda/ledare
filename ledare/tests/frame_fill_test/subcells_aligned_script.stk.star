@@ -64,17 +64,17 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         v_bot,
         layer = "m3",
         direction = "up",
-        width = _PIN_WIDTH,
+        min_width = _PIN_WIDTH,
     )
-    vl_lo = segment("vl.lo", v_bot, v_tie, layer = "m3", direction = "up", width = _PIN_WIDTH)
-    vl_hi = segment("vl.hi", v_tie, v_top, layer = "m3", direction = "up", width = _PIN_WIDTH)
+    vl_lo = segment("vl.lo", v_bot, v_tie, layer = "m3", direction = "up", min_width = _PIN_WIDTH)
+    vl_hi = segment("vl.hi", v_tie, v_top, layer = "m3", direction = "up", min_width = _PIN_WIDTH)
     vl_t = segment(
         "vl.t",
         v_top,
         b_vl_top,
         layer = "m3",
         direction = "up",
-        width = _PIN_WIDTH,
+        min_width = _PIN_WIDTH,
     )
     vl_parts = [v_bot, v_tie, v_top, r_bot, r_tie, r_top, b_vl_bot, b_vl_top, vl_b, vl_lo, vl_hi, vl_t]
     for rname in ("top", "upper", "tie", "lower", "bottom"):

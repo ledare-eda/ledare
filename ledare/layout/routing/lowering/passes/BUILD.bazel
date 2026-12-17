@@ -18,8 +18,8 @@ package(
     default_visibility = [":users"],
 )
 
-# A technique, the widths (decisions/routing.md, "A width is a
-# statement on nets, `width(nets, nm)`, ..."): the segments that widths
+# A technique, the widths (decisions/routing.md, "A wire width is a
+# minimum-width statement on nets, `min_width(nets, nm)`, ..."): the segments that widths
 # size, their refusals, a width's name and a via's arrays, by the landings'
 # tracks (graph_rows' `Track`), on graph.proto's messages, the crate
 # `widths`.

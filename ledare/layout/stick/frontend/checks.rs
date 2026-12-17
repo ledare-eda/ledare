@@ -4576,9 +4576,10 @@ impl<'a> Checker<'a> {
             self.fail(
                 strap.range,
                 format!(
-                    "this strap is {width} nm wide, where a `width` statement sizes {:?}'s every \
-                     wire on {layer} {stated} nm wide: a net's wires on a layer that a `width` \
-                     sizes are one width, so leave the strap's width out, or the net's on {layer}",
+                    "this strap is {width} nm wide, where a `min_width` statement sizes {:?}'s \
+                     every wire on {layer} {stated} nm wide: a net's wires on a layer that a \
+                     `min_width` sizes are one width, so leave the strap's `min_width` out, or \
+                     the net's on {layer}",
                     strap.net
                 ),
             );
@@ -4810,7 +4811,7 @@ impl<'a> Checker<'a> {
                     layers,
                 } => {
                     if nets.is_empty() {
-                        self.fail(range, "this `width` names no net");
+                        self.fail(range, "this `min_width` names no net");
                     }
                     if *value <= 0 {
                         self.fail(
@@ -4843,7 +4844,8 @@ impl<'a> Checker<'a> {
                             self.fail(
                                 range,
                                 format!(
-                                    "{net:?} is sized by another `width` too, where one sizes a net"
+                                    "{net:?} is sized by another `min_width` too, where one sizes \
+                                     a net"
                                 ),
                             );
                         }
@@ -4873,7 +4875,7 @@ impl<'a> Checker<'a> {
                                     range,
                                     format!(
                                         "{net:?}'s partner under {}, {partner:?}, isn't sized alike: \
-                                         state a `width` of it of the same value and layers",
+                                         state a `min_width` of it of the same value and layers",
                                         symmetry.kind.word()
                                     ),
                                 );
@@ -5052,6 +5054,53 @@ impl<'a> Checker<'a> {
                                 format!(
                                     "{net:?}'s image under the schematic's pairs, {image:?}, needs \
                                      the same `least_spaces` on the same layers"
+                                ),
+                            );
+                        }
+                    }
+                }
+                StatementKind::LeastWidths { nets, layers } => {
+                    for layer in layers {
+                        if !metals.contains(layer) {
+                            self.fail(range, format!("{layer:?} is none of the PDK's metals"));
+                        }
+                    }
+                    for o in statements {
+                        if std::ptr::eq(o, s) {
+                            break;
+                        }
+                        let StatementKind::LeastWidths { nets: n, layers: l } = &o.kind else {
+                            continue;
+                        };
+                        let nets_meet =
+                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
+                        let layers_meet = layers.is_empty()
+                            || l.is_empty()
+                            || layers.iter().any(|x| l.contains(x));
+                        if nets_meet && layers_meet {
+                            self.fail(
+                                range,
+                                "another `least_widths` covers some of the same nets on the same \
+                                 layers: a line is kept at the least by one statement",
+                            );
+                        }
+                    }
+                    for net in nets {
+                        let image = self.facts.image(net);
+                        if image == net {
+                            continue;
+                        }
+                        let covered = statements.iter().any(|o| {
+                            matches!(&o.kind, StatementKind::LeastWidths { nets: n, layers: l }
+                                if same_layers(l) == same_layers(layers)
+                                    && (n.is_empty() || n.iter().any(|x| x == image)))
+                        });
+                        if !covered {
+                            self.fail(
+                                range,
+                                format!(
+                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
+                                     the same `least_widths` on the same layers"
                                 ),
                             );
                         }

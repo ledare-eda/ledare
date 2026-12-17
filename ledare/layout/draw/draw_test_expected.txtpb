@@ -16628,7 +16628,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "7a1bbe7a053ae963d0e9c42bdc24ed30a6d541ac21d35a058414f09e5b33d8e0"
+    sha256: "0cd5832adf324ea40dcb5093cc1d5716c010fdd3aeca130d9d341961fa28140d"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16673,7 +16673,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "widened" count: 1 }
     checked { name: "unstated_partials" }
-    refusal: "drawn_a3a6ccc40c40:\n  width(\"d\", 800): d\'s m3 at (0.07, 0.485)-(0.37, 1.305) um is 0.3 um wide, less than 0.8 um\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
+    refusal: "drawn_a3a6ccc40c40:\n  min_width(\"d\", 800): d\'s m3 at (0.07, 0.485)-(0.37, 1.305) um is 0.3 um wide, less than 0.8 um\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
   requests: "1be8d8d09ac58854dd2c58c533d7a2d5b83ad83279d0325d7793927ea0a47634"

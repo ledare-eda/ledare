@@ -13,7 +13,7 @@ def _column(name, start, width):
         boundary(name + "_top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
-        width = width,
+        min_width = width,
     )
 
 def layout():

@@ -10,11 +10,11 @@ layout(
     frames = [
         frame(
             columns = [
-                d_col := column("d", width = 1000, to = "top", pin = "top"),
+                d_col := column("d", min_width = 1000, to = "top", pin = "top"),
                 left_end(x1, ground, m_own),
                 right_end(x1, ground, m_own),
-                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
-                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
+                s_col := column("s", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 x1 := cells(

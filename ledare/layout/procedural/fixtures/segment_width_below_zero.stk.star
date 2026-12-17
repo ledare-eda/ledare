@@ -13,4 +13,4 @@ def layout():
     ])
 
     a = junction("a", layer = "m2")
-    segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)
+    segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", min_width = -10)

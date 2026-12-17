@@ -32,7 +32,7 @@ def _gate(net, terminal):
         top,
         layer = "m3",
         direction = "up",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
     return reach, column
 
@@ -59,7 +59,7 @@ def _drain(net, drains):
         bottom,
         layer = "m3",
         direction = "down",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
     return made + [column], foot, column
 
@@ -113,7 +113,7 @@ def layout():
         boundary("vss_top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
 
     export("inp", gate_column)

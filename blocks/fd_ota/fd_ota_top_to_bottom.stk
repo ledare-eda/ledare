@@ -34,25 +34,30 @@ def input_stage():
                 columns = [
                     cmfb_c := column(
                         "cmfb",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         when = not gf180,
                     ),
                     tail_p := column(
                         "tail",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         when = gf180,
                     ),
                     ib_c := column(
                         "ibias",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
-                    vdd_l := column("vdd", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vdd_l := column(
+                        "vdd",
+                        min_width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                    ),
                     tail_l := column("tail"),
                     inp_l := column("inp"),
                     inn_l := column("inn"),
@@ -74,8 +79,13 @@ def input_stage():
                     ),
                     inp_p := column("inp", to = "top", pin = "top"),
                     inn_p := column("inn", to = "bottom", pin = "bottom"),
-                    xa_p := column("xa", width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_p := column("xb", width = two_cut_pin_width, to = "bottom", pin = "bottom"),
+                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
+                    xb_p := column(
+                        "xb",
+                        min_width = two_cut_pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
                     right_end(
                         top_i,
                         tail5_u,
@@ -95,11 +105,11 @@ def input_stage():
                     inp_r := column("inp"),
                     inn_r := column("inn"),
                     tail_r := column("tail"),
-                    vdd_r := column("vdd", width = pin_width, to = ["top", "bottom"]),
-                    ib_r := column("ibias", width = two_cut_pin_width, to = ["top", "bottom"]),
+                    vdd_r := column("vdd", min_width = pin_width, to = ["top", "bottom"]),
+                    ib_r := column("ibias", min_width = two_cut_pin_width, to = ["top", "bottom"]),
                     cmfb_r := column(
                         "cmfb",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         when = not gf180,
                     ),
@@ -265,25 +275,30 @@ def loads_stage():
         frames = [
             frame(
                 columns = [
-                    nb_l := column("nbias", width = two_cut_pin_width, to = ["top", "bottom"]),
-                    vss_l := column("vss", width = two_cut_pin_width, to = ["top", "bottom"]),
+                    nb_l := column("nbias", min_width = two_cut_pin_width, to = ["top", "bottom"]),
+                    vss_l := column("vss", min_width = two_cut_pin_width, to = ["top", "bottom"]),
                     xa_l := column("xa"),
                     xb_l := column("xb"),
                     left_end(top_l, load1, tie_l, load2, bot_l),
-                    xa_p := column("xa", width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_p := column("xb", width = two_cut_pin_width, to = "bottom", pin = "bottom"),
+                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
+                    xb_p := column(
+                        "xb",
+                        min_width = two_cut_pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
                     right_end(top_l, load1, tie_l, load2, bot_l),
                     xa_r := column("xa"),
                     xb_r := column("xb"),
                     vss_r := column(
                         "vss",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
                     nb_r := column(
                         "nbias",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
@@ -327,18 +342,18 @@ def output_stage():
         frames = [
             frame(
                 columns = [
-                    xa_p := column("xa", width = pin_width, to = "top", pin = "top"),
-                    xb_p := column("xb", width = pin_width, to = "bottom", pin = "bottom"),
+                    xa_p := column("xa", min_width = pin_width, to = "top", pin = "top"),
+                    xb_p := column("xb", min_width = pin_width, to = "bottom", pin = "bottom"),
                     vdd_l := column(
                         "vdd",
-                        width = 1200 if gf180 else pin_width,
+                        min_width = 1200 if gf180 else pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
                     vss_l := column(
                         "vss",
                         layer = "m4",
-                        width = 1200 if gf180 else None,
+                        min_width = 1200 if gf180 else None,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
@@ -381,13 +396,13 @@ def output_stage():
                     vss_r := column("vss"),
                     outp_o := column(
                         "outp",
-                        width = 600 if gf180 else pin_width,
+                        min_width = 600 if gf180 else pin_width,
                         to = "top",
                         pin = "top",
                     ),
                     outn_o := column(
                         "outn",
-                        width = 600 if gf180 else pin_width,
+                        min_width = 600 if gf180 else pin_width,
                         to = "bottom",
                         pin = "bottom",
                     ),
@@ -453,7 +468,7 @@ def output_stage():
             ),
         ],
         statements = [
-            width(["outp", "outn"], 600, layers = ["m2"], when = gf180),
+            min_width(["outp", "outn"], 600, layers = ["m2"], when = gf180),
         ],
     )
 
@@ -468,15 +483,25 @@ def resistors_stage():
         frames = [
             frame(
                 columns = [
-                    outp_r := column("outp", width = two_cut_pin_width, to = "top", pin = "top"),
+                    outp_r := column(
+                        "outp",
+                        min_width = two_cut_pin_width,
+                        to = "top",
+                        pin = "top",
+                    ),
                     outn_r := column(
                         "outn",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = "bottom",
                         pin = "bottom",
                     ),
-                    xa_r := column("xa", width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_r := column("xb", width = two_cut_pin_width, to = "bottom", pin = "bottom"),
+                    xa_r := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
+                    xb_r := column(
+                        "xb",
+                        min_width = two_cut_pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
                     vss_l := column("vss", layer = "m4", to = ["top", "bottom"], pin = True),
                     left_end(
                         cs_a,
@@ -537,12 +562,17 @@ def resistors_stage():
                     cm_r := column(
                         "cm",
                         layer = "m4",
-                        width = 1000 if gf180 else None,
+                        min_width = 1000 if gf180 else None,
                         to = ["top", "bottom"],
                         pin = True,
                     ),
-                    na_r := column("na", width = two_cut_pin_width, to = "top", pin = "top"),
-                    nb_r := column("nb", width = two_cut_pin_width, to = "bottom", pin = "bottom"),
+                    na_r := column("na", min_width = two_cut_pin_width, to = "top", pin = "top"),
+                    nb_r := column(
+                        "nb",
+                        min_width = two_cut_pin_width,
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
                 ],
                 rows = [
                     cs_a := capacitors("CSa", contacts = "right", when = gf180),
@@ -733,10 +763,15 @@ def cmfb_stage():
                     vcm_r := column("vcm"),
                     ct_r := column("ct"),
                     vss_r := column("vss"),
-                    cmfb_p := column("cmfb", width = two_cut_pin_width, to = "top", pin = "top"),
+                    cmfb_p := column(
+                        "cmfb",
+                        min_width = two_cut_pin_width,
+                        to = "top",
+                        pin = "top",
+                    ),
                     cmr_p := column(
                         "cmr",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = "bottom",
                         pin = "bottom",
                     ),
@@ -837,10 +872,15 @@ def cmfb_loads_stage():
         frames = [
             frame(
                 columns = [
-                    cmfb_o := column("cmfb", width = two_cut_pin_width, to = "top", pin = "top"),
+                    cmfb_o := column(
+                        "cmfb",
+                        min_width = two_cut_pin_width,
+                        to = "top",
+                        pin = "top",
+                    ),
                     cmr_o := column(
                         "cmr",
-                        width = two_cut_pin_width,
+                        min_width = two_cut_pin_width,
                         to = "bottom",
                         pin = "bottom",
                     ),
@@ -870,7 +910,12 @@ def cmfb_loads_stage():
                         bot2_cl,
                         when = not gf180,
                     ),
-                    vdd_cl := column("vdd", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vdd_cl := column(
+                        "vdd",
+                        min_width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                    ),
                 ],
                 rows = [
                     top2_cl := rail("vdd", vdd_cl, when = not gf180),
@@ -928,14 +973,14 @@ layout(
             columns = [
                 vdd_pin := column(
                     "vdd",
-                    width = 1600 if gf180 else None,
+                    min_width = 1600 if gf180 else None,
                     to = ["top", "bottom"],
                     pin = True,
                 ),
                 vss_pin := column(
                     "vss",
                     layer = "m4",
-                    width = 1600 if gf180 else None,
+                    min_width = 1600 if gf180 else None,
                     to = ["top", "bottom"],
                     pin = True,
                 ),
@@ -1233,12 +1278,12 @@ layout(
                 xa_o_c := column("xa"),
                 xb_o_c := column("xb"),
                 left_end(output_c),
-                vdd_o_c := column("vdd", width = 1200 if gf180 else None),
-                vss_o_c := column("vss", layer = "m4", width = 1200 if gf180 else None),
+                vdd_o_c := column("vdd", min_width = 1200 if gf180 else None),
+                vss_o_c := column("vss", layer = "m4", min_width = 1200 if gf180 else None),
                 ib_o_c := column("ibias", layer = "m4"),
                 right_end(output_c),
-                outp_o_c := column("outp", width = 600 if gf180 else None),
-                outn_o_c := column("outn", width = 600 if gf180 else None),
+                outp_o_c := column("outp", min_width = 600 if gf180 else None),
+                outn_o_c := column("outn", min_width = 600 if gf180 else None),
             ],
             rows = [
                 output_c := cells(
@@ -1532,8 +1577,8 @@ layout(
     statements = [
         align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation),
         pass_through(input_c, cmfb_c),
-        width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
-        width(["outp", "outn"], 600 if gf180 else 300, layers = ["m2"]),
+        min_width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
+        min_width(["outp", "outn"], 600 if gf180 else 300, layers = ["m2"]),
         least_gap(bias, input, 7500 if gf180 else 6000),
         least_gap(input, loads, 2000),
         least_gap(loads, output, 2000),

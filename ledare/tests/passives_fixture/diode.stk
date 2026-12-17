@@ -17,7 +17,7 @@ layout(
                 right_end(guard, body),
                 vss_pin := column(
                     "vss",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = True,
                     why = """
@@ -27,7 +27,7 @@ layout(
                         least
                     """,
                 ),
-                g_pin := column("g", width = pin_width, to = ["top", "bottom"], pin = True),
+                g_pin := column("g", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 guard := diodes("D", body := rail("vss", vss_pin)),

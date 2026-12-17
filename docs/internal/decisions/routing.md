@@ -1260,7 +1260,7 @@ bounded by statements (`spacing`, `width`, `least_spaces`, `at_least`,
 matched group's gates under a statement of the same metal is such a coordinate,
 which the statement and the keep-off bound. A gap between rows is a relative
 dimension of the placement, not a coordinate, so a pinned gap states a dimension
-as `width(nets, nm)` states a wire's; a lockfile holds no dimension, either
+as `min_width(nets, nm)` states a wire's; a lockfile holds no dimension, either
 (proposals/done/lowering.md, "Not chosen"). Four rules restrict the set, written
 down so, which no statement changes: the vias of a group choose alike; between
 frames side by side, an implant's edge that meets its neighbour's halfway
@@ -7350,47 +7350,58 @@ before raised to the array's (stricter than the decks where no array stands, and
 the proof would ask it of every such pair, most of which only a chain of
 differences proves apart, the more by the larger gap).
 
-**A width is a statement on nets, `width(nets, nm)`, which the lowering draws
-exactly, with arrays of cuts where wide wires meet; `layers=` limits it to the
-metals that it names.** A designer sizes a path that carries current, so a
-layout states a width of nets beside its other techniques (the graph's `Width`),
-rather than of a layer for every net: their routed wires from `m2` up are that
-wide, `m1`'s, in the contacts' lanes, their least. The width is an exact nm,
-from the block's parameters, and the lowering never chooses one; a via that no
-stated width meets has no array, as before widths, so a width changes no other
-via (a contact's via is the next entry's). A net's images under the layout's
-symmetry are stated as wide, and `finish` checks the drawn cell. How the
-lowering draws it is lowering.md's ("Wire widths").
+**A wire width is a minimum-width statement on nets, `min_width(nets, nm)`,
+which the lowering draws deterministically at `nm` (with arrays of cuts where
+wide wires meet), while G13 may still widen lines below the PDK's relaxed width
+up to that figure unless `least_widths(..., why = ...)` opts them out; `layers=`
+limits it to the metals that it names.** A designer sizes a path that carries
+current, so a layout states a minimum width of nets beside its other techniques
+(the graph's `Width`), rather than of a layer for every net: their routed wires
+from `m2` up are lowered at `nm` wide, `m1`'s, in the contacts' lanes, their
+least. The value is a fixed nm, from the block's parameters, and the lowering
+never chooses an arbitrary width of its own; a via that no stated width meets
+has no array, as before widths, so a width changes no other via (a contact's via
+is the next entry's). A net's images under the layout's symmetry are stated
+alike, and `finish` checks that every wire on the sized metals is at least `nm`
+wide (`narrow_wires`). Naming the statement and segment/column/strap keyword
+`min_width` (rather than `width`) reflects what `finish` checks and what G13
+finishing does by default: Ledare helps layouts follow DFM guidelines without
+failing sweeps when a computed floor (`max(min_width, via_pad)`) lands at or
+below the relaxed width, while requiring an explicit
+`least_widths(..., why = ...)` opt-out (available in both `.stk` and
+`.stk.star`) when a circuit wants to forgo G13 widening. How the lowering draws
+it is lowering.md's ("Wire widths").
 
 With `layers` (decided on commit c6f0367c9; the pads by the user's decision of
-2026-10-30, on commit 2b321a94c), `width(nets, nm, layers = [...])` sizes the
-nets' wires on those metals, each from `m2` up, and leaves their other metals at
-their least, a via's pad there included, which stays one cut's, as do the cuts
-beside it: the Miller OTA's `out` on gf180mcuD carries the second stage's 0.377
-mA on its `m2` drain tracks and `m3` strap, whose landings need 0.9 µm both ways
-for 2 x 2 cuts of `via2`, but runs onto the capacitor's bottom-plate terminal on
-`m5`, within the plate's 0.44 µm window, which a whole-net width would widen
-past, as the lowering refuses. One statement still sizes a net, on the layers
-that it names. A layer that it names may hold a net's vias' pads alone, as a
-landing's `m2` below a column on `m3`: the lowering sizes such a pad as the
-array that the sized wires meeting it hold, as it does without `layers=`, and
-leaves one that no sized wire meets one cut's. So a column that carries nothing
-stands at its least on a metal that the width leaves out, while the net's sized
-column keeps its landing's arrays: the power switch's W, which joins the tap
-rows beyond its rows' gates, stands on `m4` at its least under
-`width(["vdd", "vvdd"], 1500, layers = ["m2", "m3"])`, which until then refused
-`m2`, where `vdd` has only pads, so that W was 1.5 µm wide for no current and
-its cells 23 and 20 µm² larger on sky130A and gf180mcuD (commit 2b321a94c's
-description and the switch's README give the figures; blocks.md, "Where one
-construction draws a block on both PDKs, its tap rows go on both, ..."). `m1`, a
-cut, a layer that isn't the PDK's metal, an empty collection, which would read
-as the default, and an image stated on other layers are refused, naming the
-statement, its nets and the layer, not ignored. As a layer on which one lowering
-draws no segment of a net may be another lowering's, `finish`, not the front
-end, refuses a named layer on which the cell has no metal of a net, neither a
-wire nor a pad, and a net with no wire on any named layer, whose pads no sized
-wire meets, which the width sizes nothing of. It names nets and layers, no place
-in the routing, so no edit of the routing changes what it sizes.
+2026-10-30, on commit 2b321a94c), `min_width(nets, nm, layers = [...])` sizes
+the nets' wires on those metals, each from `m2` up, and leaves their other
+metals at their least, a via's pad there included, which stays one cut's, as do
+the cuts beside it: the Miller OTA's `out` on gf180mcuD carries the second
+stage's 0.377 mA on its `m2` drain tracks and `m3` strap, whose landings need
+0.9 µm both ways for 2 x 2 cuts of `via2`, but runs onto the capacitor's
+bottom-plate terminal on `m5`, within the plate's 0.44 µm window, which a
+whole-net width would widen past, as the lowering refuses. One statement still
+sizes a net, on the layers that it names. A layer that it names may hold a net's
+vias' pads alone, as a landing's `m2` below a column on `m3`: the lowering sizes
+such a pad as the array that the sized wires meeting it hold, as it does without
+`layers=`, and leaves one that no sized wire meets one cut's. So a column that
+carries nothing stands at its least on a metal that the width leaves out, while
+the net's sized column keeps its landing's arrays: the power switch's W, which
+joins the tap rows beyond its rows' gates, stands on `m4` at its least under
+`min_width(["vdd", "vvdd"], 1500, layers = ["m2", "m3"])`, which until then
+refused `m2`, where `vdd` has only pads, so that W was 1.5 µm wide for no
+current and its cells 23 and 20 µm² larger on sky130A and gf180mcuD (commit
+2b321a94c's description and the switch's README give the figures; blocks.md,
+"Where one construction draws a block on both PDKs, its tap rows go on both,
+..."). `m1`, a cut, a layer that isn't the PDK's metal, an empty collection,
+which would read as the default, and an image stated on other layers are
+refused, naming the statement, its nets and the layer, not ignored. As a layer
+on which one lowering draws no segment of a net may be another lowering's,
+`finish`, not the front end, refuses a named layer on which the cell has no
+metal of a net, neither a wire nor a pad, and a net with no wire on any named
+layer, whose pads no sized wire meets, which the width sizes nothing of. It
+names nets and layers, no place in the routing, so no edit of the routing
+changes what it sizes.
 
 A wire that carries less than its width is for is drawn on a layer that the
 width leaves out, where the routing can stand it there: the Miller OTA's lane to
@@ -7407,24 +7418,30 @@ set where W is on `m4` (commit 2b321a94c's description). Neither pays for its
 code, as no block would gain from them but by those 11 µm² on one and about 7
 µm² on another.
 
-A segment's own width (`Segment.width`), a Stick column's or strap's, sizes that
-wire alone, so that one strap may be wider than its net's tracks; on a metal
-that a net's `width` sizes, the two agree, as the lowering refuses a segment
-whose own width differs (widths.rs). *Rejected:* a width per layer, in `parse`
-or `draw`, which the audit proposed (gap 10: it widens every net's wires on the
-layer, costing every channel room and coupling for nets that carry nothing); a
-mark per run in the text (a cell has no room for a number, columns aren't to
-scale, and an image would need it twice); a multiple of the least width (`m3`'s
-least is twice `m2`'s on sky130A, and a current needs an absolute width); a
-width derived from a current and the PDK's electromigration limits (the lowering
-would choose a size that is the block's to state; the electromigration test
-holds the stated width to the limits instead, signoff.md, "A layout's wires and
-cuts are held to the PDK's electromigration limits ..."); "at least" a width
-(the lowering would choose); arrays wherever a via's pads have room, without a
-stated width (every layout would change, and the routing wouldn't say it; a
-via's second cut, which the lowering makes room for, is the next entry's); for
-`layers=`, a width over a region of the layout (its edges would cut runs, and
-moving a column across one would change what it sizes, which the edit tools,
+A segment's own `min_width` (`Segment.width`), a Stick column's or strap's,
+sizes that wire alone, so that one strap may be wider than its net's tracks; on
+a metal that a net's `min_width` sizes, the two agree, as the lowering refuses a
+segment whose own width differs (widths.rs). *Rejected:* keeping the name
+`width` while G13 silently widens lines below the PDK's relaxed width (reads as
+an exact width that is overridden without notice); refusing
+`width = min_width_nm` hard in the front end or lowering (breaks computed floors
+like `cdac`'s `max(r.width(layer), via_pad)` and penalizes sweeps that vary
+widths); letting the lowering itself pick arbitrary widths past `nm` (only G13
+up to the PDK's relaxed width and via pads exceed `nm`, keeping lowering
+deterministic); a width per layer, in `parse` or `draw`, which the audit
+proposed (gap 10: it widens every net's wires on the layer, costing every
+channel room and coupling for nets that carry nothing); a mark per run in the
+text (a cell has no room for a number, columns aren't to scale, and an image
+would need it twice); a multiple of the least width (`m3`'s least is twice
+`m2`'s on sky130A, and a current needs an absolute width); a width derived from
+a current and the PDK's electromigration limits (the lowering would choose a
+size that is the block's to state; the electromigration test holds the stated
+width to the limits instead, signoff.md, "A layout's wires and cuts are held to
+the PDK's electromigration limits ..."); arrays wherever a via's pads have room,
+without a stated width (every layout would change, and the routing wouldn't say
+it; a via's second cut, which the lowering makes room for, is the next entry's);
+for `layers=`, a width over a region of the layout (its edges would cut runs,
+and moving a column across one would change what it sizes, which the edit tools,
 which don't read statements, can't refuse); a width within a frame (the Miller
 OTA's lane stands in a gap between frames, and its feed crosses the second
 stage's edge); a width per column or row, and arrays over the overlap of a wide
@@ -10485,112 +10502,113 @@ rather than what the circuit needs); Stick's own parsing of a pattern (it split
 at Rust's whitespace, not Python's, and left the marks and the halves to a
 placement that a diagram doesn't reach yet).
 
-**A block whose pins a parent lands on draws its pin columns a via's pad wide,
-by `column(..., width = ...)`: the greater of the layer's least width and the
-widest pad, measured across the pin, of a via that lands on it; the lowering
-holds each exported pin piece that is a pad wide a pad long, with no statement
-of the child's.** The lowering holds a via's pad on a terminal's layer within
-the terminal, and a parent's via on a child's pin is no exception. A pad's width
-across the pin is its cut and the enclosure on the two sides along the pin, with
-the cut's end enclosure along it. On sky130A m3's least width is 300 nm; the
-buffer and inverter_x3 land on the inverter's m3 pins from m4, by via3, whose
-pad on m3 is 320 nm across, and a via2 from m2 below has a pad of 330 nm on m3,
-so the inverter states its pin columns 330 nm wide there
+**A block whose pins a parent lands on draws its pin columns at least a via's
+pad wide, by `column(..., min_width = ...)`: the greater of the layer's least
+width and the widest pad, measured across the pin, of a via that lands on it;
+the lowering holds each exported pin piece that is a pad wide a pad long, with
+no statement of the child's.** The lowering holds a via's pad on a terminal's
+layer within the terminal, and a parent's via on a child's pin is no exception.
+A pad's width across the pin is its cut and the enclosure on the two sides along
+the pin, with the cut's end enclosure along it. On sky130A m3's least width is
+300 nm; the buffer and inverter_x3 land on the inverter's m3 pins from m4, by
+via3, whose pad on m3 is 320 nm across, and a via2 from m2 below has a pad of
+330 nm on m3, so the inverter states its pin columns 330 nm wide there
 (proposals/done/stick_hierarchy.md, "The pad on a pin"). On gf180mcuD a via2 or
 via3 pad on m3, a 260 nm cut and 10 nm each side, is 280 nm across, m3's least
 width, and fits exactly, its 60 nm end enclosures along the pin; the column
 states nothing there. The width is a length, a formula, so a PDK table writes
 it. The front end refuses one under the layer's least width, and one that isn't
-a multiple of twice the PDK's grid, as the lowering refuses a `width`
+a multiple of twice the PDK's grid, as the lowering refuses a `min_width`
 statement's: a wire centred on its points is drawn a whole even number of grid
 steps wide, and another width would be drawn wider than the room that the
 lowering keeps for its end pads. It refuses two columns that a symmetry
-statement pairs and that are drawn at different widths, each its `width`, else
-that of a `width` statement that sizes its net on its layer, else its layer's
-least. The expansion gives the width to the column's segments as
-`Segment.width`. A net's `width` statement on the column's layer must agree with
-it: the lowering refuses a segment whose own width differs from its net's
+statement pairs and that are lowered at different widths, each its `min_width`,
+else that of a `min_width` statement that sizes its net on its layer, else its
+layer's least. The expansion gives the width to the column's segments as
+`Segment.width`. A net's `min_width` statement on the column's layer must agree
+with it: the lowering refuses a segment whose own width differs from its net's
 (widths.rs); the statement also lets the lowering stand vias in arrays, which
-the column's `width` doesn't change. A strap's `width`
-(`strap(..., width = ...)`) is the same choice for a strap's pieces, by the same
-checks on the layer that its pieces stand on, so that a supply strap is wider
-than its net's tracks without a `width` statement that would widen every wire of
-the net on that layer; paired straps, found by their points' images, are as wide
-as each other; a diode, whose m1 stands on its row's windows, takes none, nor
-does a strap on a terminal alone, which draws no piece. The lowering's cases
-space columns at the widest pad so (draw/lowering_cases' segment_cases.rs's
-`column_pitch` and `column_width`), and native placement a row of resistors'
-terminals ("A row of resistors' terminals hold a via's pad either way"). A
-quarter turn lays a child's pin column across its layer's direction, and a pad
-on a layer runs as the layer does (`primitives::default_horizontal`): on sky130A
-a via3's pad on m3 is 380 nm along m3, taller than a turned 330 nm pin. So the
-lowering lays a via's pads on a pin's layer along the pin where they fit only
-so, each of its ways alike, one cut and two along either axis, as the solve
-chooses among them: where that way's pad on the pin's layer, as its layer runs,
-is wider or taller than the pin and the pad turned a quarter isn't
-(graph_footprints.rs, `fits_pin`, its spans in 128 bits, as a pin's edges within
-64 bits may span past them), and `pads_drawable` reads the way that it chose;
-else as its layer runs, so that no pad that fits its pin today turns, and the
-pin's width across, which the column states, holds it either way. So a gf180mcuD
-m3 pin 380 nm wide and 800 nm tall holds a via3's one cut as m3 runs and its two
-cuts along y turned, 380 by 800 where m3's way is 280 by 900. `quartered`,
-Ledare's fixture of children turned a quarter, lands so on sky130A. The child
-writes no length: the lowering holds each exported pin piece, a column's or a
-wire's, the export's segment or with `run` its straight run, at least as long
-along it as the pad on its layer of a via of one cut from the conductor next
-above, wherever the piece is wide enough to hold that pad across, laid along it,
-and as long as the pad is wide where the piece is as wide as the pad is long,
-which it then holds either way round (graph_footprints.rs, `pin_length`,
-`pin_lengths`). The length is the PDK's figure, as the pad is, which the
-lowering reads; the expansion and `stick_check` read none of it. It is one
-difference between the piece's two ends along it, the pad's length less the
-piece's width, as the wire stands half its width past each end, stated in every
-pass, the discovery problem's, the single-cut pass's, the decide pass's and the
-drawing request's, whose check holds it as any row: a row of the model, with no
-level and no tie. Each piece's own width says whether it applies, so two pins
-that a symmetry statement pairs are held alike. An export with `parts`, a rail's
-pin and its continuations, is held whole, as the one rectangle that it draws:
-its outer ends along the rail, each the far edge of the last member segment that
-goes that way, or the rail's own end, which moves with the rail's row and frame,
-at least the pad's length apart wherever the rail is a pad wide across
-(`rail_pin_length`), as commit 0a1bfd2bd found a gf180mcuD m2 rail 285 nm long,
-continued 5 nm, drawn a pin 290 nm long that no parent's via2 lands on. A pin of
-the rows alone, a terminal or a rail that no segment continues, takes none, as
-the lowering draws none of it. Where the piece lacks length, its join or the
-cell's edge moves a nm for each nm: on gf180mcuD, where m2's least width is a
-via2 pad's width across, the input pins' m2 stubs of the OTA, the fast OTA and
-the double tail, 285 nm from the cell's edge to their joins, grew 95 nm, to 380
-nm; no column's pin piece moved, nor anything on sky130A, where no pin at its
-layer's least width holds a pad across (proposals/done/stick_column_places.md,
-step 6). On sky130A Ledare's fixture `drawn` took its `g` pin column across the
-cell, beyond the row, as its piece below its gate's track was 335 nm, shorter
-than a via3's pad; at its 330 nm the rule holds that piece 380 nm long, so the
-fixture writes it `pin = "bottom"`, within the row's ends as on gf180mcuD, which
-leaves its cell 0.63 um narrower and as tall: the parents that place it unturned
-narrower with it, and those that turn it a quarter shorter. *Rejected:* a length
-that the diagram states (each child's tables gain a figure of the PDK's via
-rules, which the lowering knows, and a lack shows only in the parent's lowering,
-as a conflict); every exported pin piece held a pad long, whatever its width (it
-asks 1.18 um of every sky130A m4 pin for a via4 whose pad a 300 nm pin can't
-hold across, and moves the input stubs of the three blocks on both PDKs and a
-fixture's m4 pins, where no parent's via could land on them); a parent's pad
-that overhangs the child's pin, which the lowering proves apart from what faces
-it (the entry on resistors' terminals rejects it for the same proof; Python's
-`Layout.connect`, until stick_hierarchy.md's step 9 deleted it, landed such a
-pad on the inverter's pin: the buffer's middle node's via on the first
-inverter's output pin stood 0.195 µm above the pad of the via that the pin
-starts at, both 15 nm wider than the pin, a notch between them that failed
-met3.2; the overhang would also stand over the child's own fill, which the
-child's fill gives way to on `m1` to `m5` (proposals/done/fill_under_parents.md,
-step 2), where `over_reserved` refused it before); every `pin` column at least a
-pad wide, as Python's are (it would move the sky130A goldens of ten blocks and
-two framework diagrams that no parent lands on); the `width` statement on the
-pins' nets (it sizes all of a net's metal on a layer, and is the lowering's
-technique, where this is a pin's drawn width); a pad always along its pin's
-longer side (resistors' heads and other pins that hold today's pads would turn
-theirs, and their blocks' goldens move); a child's pin drawn a pad's length
-across too (a column then is wider than a parent needs while upright, and every
-turned child's column a parameter of its turn).
+the column's `min_width` doesn't change. A strap's `min_width`
+(`strap(..., min_width = ...)`) is the same choice for a strap's pieces, by the
+same checks on the layer that its pieces stand on, so that a supply strap is
+wider than its net's tracks without a `width` statement that would widen every
+wire of the net on that layer; paired straps, found by their points' images, are
+as wide as each other; a diode, whose m1 stands on its row's windows, takes
+none, nor does a strap on a terminal alone, which draws no piece. The lowering's
+cases space columns at the widest pad so (draw/lowering_cases'
+segment_cases.rs's `column_pitch` and `column_width`), and native placement a
+row of resistors' terminals ("A row of resistors' terminals hold a via's pad
+either way"). A quarter turn lays a child's pin column across its layer's
+direction, and a pad on a layer runs as the layer does
+(`primitives::default_horizontal`): on sky130A a via3's pad on m3 is 380 nm
+along m3, taller than a turned 330 nm pin. So the lowering lays a via's pads on
+a pin's layer along the pin where they fit only so, each of its ways alike, one
+cut and two along either axis, as the solve chooses among them: where that way's
+pad on the pin's layer, as its layer runs, is wider or taller than the pin and
+the pad turned a quarter isn't (graph_footprints.rs, `fits_pin`, its spans in
+128 bits, as a pin's edges within 64 bits may span past them), and
+`pads_drawable` reads the way that it chose; else as its layer runs, so that no
+pad that fits its pin today turns, and the pin's width across, which the column
+states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and 800 nm tall
+holds a via3's one cut as m3 runs and its two cuts along y turned, 380 by 800
+where m3's way is 280 by 900. `quartered`, Ledare's fixture of children turned a
+quarter, lands so on sky130A. The child writes no length: the lowering holds
+each exported pin piece, a column's or a wire's, the export's segment or with
+`run` its straight run, at least as long along it as the pad on its layer of a
+via of one cut from the conductor next above, wherever the piece is wide enough
+to hold that pad across, laid along it, and as long as the pad is wide where the
+piece is as wide as the pad is long, which it then holds either way round
+(graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the PDK's
+figure, as the pad is, which the lowering reads; the expansion and `stick_check`
+read none of it. It is one difference between the piece's two ends along it, the
+pad's length less the piece's width, as the wire stands half its width past each
+end, stated in every pass, the discovery problem's, the single-cut pass's, the
+decide pass's and the drawing request's, whose check holds it as any row: a row
+of the model, with no level and no tie. Each piece's own width says whether it
+applies, so two pins that a symmetry statement pairs are held alike. An export
+with `parts`, a rail's pin and its continuations, is held whole, as the one
+rectangle that it draws: its outer ends along the rail, each the far edge of the
+last member segment that goes that way, or the rail's own end, which moves with
+the rail's row and frame, at least the pad's length apart wherever the rail is a
+pad wide across (`rail_pin_length`), as commit 0a1bfd2bd found a gf180mcuD m2
+rail 285 nm long, continued 5 nm, drawn a pin 290 nm long that no parent's via2
+lands on. A pin of the rows alone, a terminal or a rail that no segment
+continues, takes none, as the lowering draws none of it. Where the piece lacks
+length, its join or the cell's edge moves a nm for each nm: on gf180mcuD, where
+m2's least width is a via2 pad's width across, the input pins' m2 stubs of the
+OTA, the fast OTA and the double tail, 285 nm from the cell's edge to their
+joins, grew 95 nm, to 380 nm; no column's pin piece moved, nor anything on
+sky130A, where no pin at its layer's least width holds a pad across
+(proposals/done/stick_column_places.md, step 6). On sky130A Ledare's fixture
+`drawn` took its `g` pin column across the cell, beyond the row, as its piece
+below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
+rule holds that piece 380 nm long, so the fixture writes it `pin = "bottom"`,
+within the row's ends as on gf180mcuD, which leaves its cell 0.63 um narrower
+and as tall: the parents that place it unturned narrower with it, and those that
+turn it a quarter shorter. *Rejected:* a length that the diagram states (each
+child's tables gain a figure of the PDK's via rules, which the lowering knows,
+and a lack shows only in the parent's lowering, as a conflict); every exported
+pin piece held a pad long, whatever its width (it asks 1.18 um of every sky130A
+m4 pin for a via4 whose pad a 300 nm pin can't hold across, and moves the input
+stubs of the three blocks on both PDKs and a fixture's m4 pins, where no
+parent's via could land on them); a parent's pad that overhangs the child's pin,
+which the lowering proves apart from what faces it (the entry on resistors'
+terminals rejects it for the same proof; Python's `Layout.connect`, until
+stick_hierarchy.md's step 9 deleted it, landed such a pad on the inverter's pin:
+the buffer's middle node's via on the first inverter's output pin stood 0.195 µm
+above the pad of the via that the pin starts at, both 15 nm wider than the pin,
+a notch between them that failed met3.2; the overhang would also stand over the
+child's own fill, which the child's fill gives way to on `m1` to `m5`
+(proposals/done/fill_under_parents.md, step 2), where `over_reserved` refused it
+before); every `pin` column at least a pad wide, as Python's are (it would move
+the sky130A goldens of ten blocks and two framework diagrams that no parent
+lands on); the `width` statement on the pins' nets (it sizes all of a net's
+metal on a layer, and is the lowering's technique, where this is a pin's drawn
+width); a pad always along its pin's longer side (resistors' heads and other
+pins that hold today's pads would turn theirs, and their blocks' goldens move);
+a child's pin drawn a pad's length across too (a column then is wider than a
+parent needs while upright, and every turned child's column a parameter of its
+turn).
 
 **A column's `pin` says which of its metal is the pin: all of it, end to end,
 the piece from an edge to its nearest join, or the piece between two joins;

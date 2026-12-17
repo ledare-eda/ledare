@@ -159,7 +159,7 @@ layout(
     ],
     statements = [
         clear(tap3, tap0),
-        width(["vss"], p().vss_width),
+        min_width(["vss"], p().vss_width),
         require(
             p().unit.fingers * p().unit.multiplier * p().reference_units == 4,
             why = "the current DAC's diagram is written for four reference fingers, one a place",

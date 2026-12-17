@@ -31,8 +31,8 @@ actions draw it
 ## What a stick diagram does not say
 
 - No coordinates. The lowering finds them. A distance is written only in a
-  statement (`least_gap`, `exact_gap`, `most_gap`, `width`) and as a rail's
-  `width`.
+  statement (`least_gap`, `exact_gap`, `most_gap`, `min_width`), on a column or
+  strap (`min_width`), and as a rail's `width`.
 - How many fingers a transistor has and where each contact stands. That comes
   from the schematic and the parameters.
 - The shape of a via. The lowering draws one at every join of two things on
@@ -797,7 +797,8 @@ so it stands there once.
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
-  `no_end_pads`, `allow_unrelated_conductors`, `require` and `exclude_fill`.
+  `least_widths`, `no_end_pads`, `allow_unrelated_conductors`, `require` and
+  `exclude_fill`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
   `row`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `rail`,
   `track`, `wire`, `strap`, and every statement. Joins and the layout take
@@ -816,7 +817,7 @@ so it stands there once.
   with `when`, and a wire whose joins differ by variant is written as two wires,
   each with its `when`.
 - A statement whose argument of type `F<T?>` is `None` doesn't exist in that
-  variant: `width(["vss"], p().vss_width)` with `vss_width` unset.
+  variant: `min_width(["vss"], p().vss_width)` with `vss_width` unset.
 
 ## Signatures
 
@@ -1344,7 +1345,7 @@ whether a pin of a net stands where a join takes it, and on which layer, is
 checked where the cells are, in the rows' placement and the expansion, at the
 diagram's place. A wire or a strap that lands on a cell's pins has metal on its
 own layer for certain, and maybe on the layers below it, down to the pin's, as
-the via from a pin rises to the route: a `width`'s checks read the route's
+the via from a pin rises to the route: a `min_width`'s checks read the route's
 layers, which settle them, and a `spacing` between lists that share a layer only
 maybe isn't refused (see [Each variant checks](#each-variant-checks)).
 
@@ -1466,10 +1467,10 @@ and `pin = True` makes each of the two sides a pin. The column continues the
 rail only where it stands on it at one join alone and no wire's piece meets it
 there: where a wire crosses the rail at the column's join, the column stands on
 the pin at its own width, as on any pin. A column that stands on such a rail
-alone, with nothing above or below it, is refused, and so is one with a `width`
-of its own that continues one, as the rail sets its width. Each run of such a
-column stands at its own rail's middle, so an order takes each run, and a
-`most_gap` of the column, or of its join on the rail, is refused.
+alone, with nothing above or below it, is refused, and so is one with a
+`min_width` of its own that continues one, as the rail sets its width. Each run
+of such a column stands at its own rail's middle, so an order takes each run,
+and a `most_gap` of the column, or of its join on the rail, is refused.
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
@@ -2012,7 +2013,7 @@ column(
     *,
     over: ContactSet? = None,
     layer: F<Layer>? = "m3",
-    width: F<Int>? = None,          # None: the layer's least
+    min_width: F<Int>? = None,      # None: the layer's least
     unordered: [Ref<Band>] = [],
     to: F<VEdges>? = None,
     pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
@@ -2074,16 +2075,17 @@ say.
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
 
-`width` is the column's width in nm, the layer's least without it; the front end
-refuses one under the layer's least width, one that isn't a multiple of twice
-the PDK's grid (a wire centred on its points is drawn an even number of grid
-steps wide, so the drawing would widen it past the room that the lowering keeps
-for its end pads), and two columns that a symmetry statement pairs that are
-drawn at different widths, each its `width`, else that of a `width` statement
-that sizes its net on its layer, else its layer's least. The column's segments
-are drawn exactly that wide; G13's finishing may still widen a line where the
-finished cell has room, as gf180mcuD's relaxed line width widens one on m3 from
-280 to 310 nm.
+`min_width` is the column's minimum width in nm, the layer's least without it;
+the front end refuses one under the layer's least width, one that isn't a
+multiple of twice the PDK's grid (a wire centred on its points is drawn an even
+number of grid steps wide, so the drawing would widen it past the room that the
+lowering keeps for its end pads), and two columns that a symmetry statement
+pairs that are lowered at different widths, each its `min_width`, else that of a
+`min_width` statement that sizes its net on its layer, else its layer's least.
+The lowering draws the column's segments at that width; G13's finishing may
+still widen any line narrower than the PDK's relaxed line width up to that
+figure where the finished cell has room (for example, gf180mcuD widens m3 below
+310 nm up to 310 nm) unless `least_widths(..., why = ...)` opts it out.
 
 A pin column that a parent lands on is the greater of its layer's least width
 and the widest pad, measured across the pin, of a via that lands on it: the cut
@@ -2092,16 +2094,17 @@ lowering holds a parent's pad within the pin. The buffer lands on the inverter's
 m3 pins from m4, by via3, whose pad on m3 is 320 nm across on sky130A, and a
 via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
 both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
-`width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`. Its length the column
+`min_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`. Its length the column
 doesn't write: the lowering holds each exported pin piece that is a pad wide a
 pad long, the piece from a `pin = "bottom"` column's edge to its nearest join
 too, moving the join or the cell's edge as far as it lacks
 ([the lowering](lowering.md#the-graphs-things)).
 
-The `width` statement sizes a net's metal on a layer, its columns' too, and lets
-the lowering stand its vias in arrays; a column's `width` sizes that column
-alone, and leaves the vias' cuts as they are. Where both size a column, they
-agree: the lowering refuses a segment whose own width differs from its net's.
+The `min_width` statement sets the minimum width of a net's metal on a layer,
+its columns' too, and lets the lowering stand its vias in arrays; a column's
+`min_width` sizes that column alone, and leaves the vias' cuts as they are.
+Where both size a column, they agree: the lowering refuses a segment whose own
+`min_width` differs from its net's.
 
 #### Row ends
 
@@ -2336,7 +2339,7 @@ strap(
     *joins: Ref<Column | Rail> | Via | contacts(...) | gate(...) | [ ... ],
     layer: F<Layer>? = "m1",
     cuts: F<Cuts>? = None,
-    width: F<Int>? = None,          # None: its net's on its layer
+    min_width: F<Int>? = None,      # None: its net's on its layer
     pin: F<Bool>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Strap
 
@@ -2417,25 +2420,25 @@ the strap rather than the rail, as
 `ground_o := rail("vss", ...)` listing no `vss_ol`, or take the rail on to no
 column beyond that end.
 
-A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
-segments, apart from its net's other wires on the layer: a supply strap wider
-than the net's tracks, which a `width` statement would widen too. Without it,
-the strap is its net's width on its layer, the layer's least where no `width`
-statement sizes the net there. The front end refuses one of 0 nm or less, one
-under the least width of the layer that its pieces stand on, one that isn't a
-multiple of twice the PDK's grid, as a column's, and one unlike a `width`
-statement that sizes its net on that layer, as the lowering holds a segment's
-own width to its net's. A strap's pieces all stand on its layer, so the width
-has one meaning; a diode's stand on m1 on its row's contacts and gate straps,
-whose windows hold no wider metal, and a diode takes no width. Two straps that a
-symmetry statement pairs, whose points are each other's images, are as wide as
-each other, each its `width`, else its net's on its layer, else the layer's
-least, as two paired columns are. A strap that is a pin is a pin as wide as its
-pieces; one on a terminal alone, whose pin is the terminal's own metal, draws no
-piece and takes no width. A piece that continues a cell's rail pin is as wide as
-the rail, and a width on a strap with one is refused. Where a piece stands on a
-terminal's own metal, the lowering holds it within the terminal's window, as any
-wire's.
+A strap's `min_width` sets the minimum width of its pieces in nm, as a column's
+`min_width` sizes its segments, apart from its net's other wires on the layer: a
+supply strap wider than the net's tracks, which a `min_width` statement would
+widen too. Without it, the strap takes its net's `min_width` on its layer, or
+the layer's least where no `min_width` statement sizes the net there. The front
+end refuses one of 0 nm or less, one under the least width of the layer that its
+pieces stand on, one that isn't a multiple of twice the PDK's grid, as a
+column's, and one unlike a `min_width` statement that sizes its net on that
+layer, as the lowering holds a segment's own `min_width` to its net's. A strap's
+pieces all stand on its layer, so the width has one meaning; a diode's stand on
+m1 on its row's contacts and gate straps, whose windows hold no wider metal, and
+a diode takes no `min_width`. Two straps that a symmetry statement pairs, whose
+points are each other's images, are as wide as each other, each its `min_width`,
+else its net's on its layer, else the layer's least, as two paired columns are.
+A strap that is a pin is a pin as wide as its pieces; one on a terminal alone,
+whose pin is the terminal's own metal, draws no piece and takes no `min_width`.
+A piece that continues a cell's rail pin is as wide as the rail, and a
+`min_width` on a strap with one is refused. Where a piece stands on a terminal's
+own metal, the lowering holds it within the terminal's window, as any wire's.
 
 A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
 (see [Edges and pins](#edges-and-pins)): `pin = True` all of it, each straight
@@ -2849,6 +2852,7 @@ What follows from the statements:
 ```
 spacing(a: F<List[Net]>, b: F<List[Net]>, *, times: F<Int>) -> Statement
 least_spaces(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+least_widths(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
 no_end_pads(
     *,
     nets: F<List[Net]>? = [],
@@ -2858,7 +2862,7 @@ no_end_pads(
 ) -> Statement
 clear(first: Ref<Band>, last: Ref<Band>? = None) -> Statement
 same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
-width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
+min_width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
 shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
 abut(*edges: F<Edge>) -> Statement
@@ -2875,11 +2879,12 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: the layout's technique of that name. |
 | `least_spaces(nets = [...], layers = [...], why = "...")` | The layout's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
+| `least_widths(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and metals: G13 does not widen lines of those nets on those metals below the PDK's relaxed width, keeping them as lowered; every net, or every metal, where either is left out. |
 | `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one. |
 | `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, the layout's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
-| `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
+| `min_width(nets, value, layers = [...])` | Wires, columns and straps of those nets are at least that wide, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them; G13 may still widen lines below the PDK's relaxed width unless `least_widths` opts them out. |
 | `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
@@ -3177,7 +3182,7 @@ of the layout's statement of its name, and is checked at three places:
 3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
    checks each statement that the layout states against the cell's shapes: the
    rows' own metal and what is drawn after the routing, and for `shield`,
-   `clear`, `spacing` and `same_metal` the blocks placed in it too; `width`
+   `clear`, `spacing` and `same_metal` the blocks placed in it too; `min_width`
    reads the cell's own shapes alone. DRC, LVS, the matching test, the symmetry
    test, the redundant cuts' check and the sign-off table read the finished cell
    and its extraction.
@@ -3219,17 +3224,19 @@ rows or the drawn cell, as below.
   (`techniques::stated_metal::unspaced_nets`). It keeps apart what it names, not
   partners: the correspondences carry the distance across the axis, but `finish`
   checks only what is stated.
-- **`width(nets, value, layers = [...])`.** `resolve`: the value and the layers,
-  one width for a net, each net's metal from m2 up, and partners sized alike.
-  The lowering: the IR's `Width`; it sizes the nets' segments, fills a via
-  between two sized wires with an array of cuts, and places the rows further
-  apart where a gap allows. It refuses a layer that isn't one of the PDK's
-  metals from m2 up, a value of an odd number of grid steps, one under a layer's
-  least width where it sizes a segment there, and a width that sizes no segment;
-  an `exact_gap` that can't hold the wider wires is a conflict. `finish`: on
-  each metal that it sizes, every wire of each net is at least that wide, each
-  net has metal there, and with `layers`, metal on each and a wire on one
-  (`techniques::stated_metal::narrow_wires`).
+- **`min_width(nets, value, layers = [...])`.** `resolve`: the value and the
+  layers, one `min_width` for a net, each net's metal from m2 up, and partners
+  sized alike. The lowering: the IR's `Width`; it lowers the nets' segments at
+  `value`, fills a via between two sized wires with an array of cuts, and places
+  the rows further apart where a gap allows. It refuses a layer that isn't one
+  of the PDK's metals from m2 up, a value of an odd number of grid steps, one
+  under a layer's least width where it sizes a segment there, and a `min_width`
+  that sizes no segment; an `exact_gap` that can't hold the wider wires is a
+  conflict. G13 may still widen any line narrower than the PDK's relaxed width
+  up to that figure where room allows unless `least_widths` opts it out.
+  `finish`: on each metal that it sizes, every wire of each net is at least that
+  wide, each net has metal there, and with `layers`, metal on each and a wire on
+  one (`techniques::stated_metal::narrow_wires`).
 - **`same_metal(devices, coverage = c)`.** `resolve`: the devices are one
   matched group that asks for the same metal, in rows of transistors: the
   block's own layout's or any subcell's of its call tree, at any depth, where
@@ -3278,6 +3285,11 @@ rows or the drawn cell, as below.
   such pair, and Not followed with each statement's count and `why` where there
   are some. A statement of `"poly"` or `"diff"` is rated Not followed on a line
   of its own, with its cells and `why`.
+- **`least_widths(nets = [...], layers = [...], why = ...)`.** `resolve`: the
+  layers (metals only), two statements over one line, and images. G13: leaves
+  covered lines below the PDK's relaxed width as lowered (along with their
+  mirror pair or matched group). Sign-off: G13 findings covered by the statement
+  show as `Accepts least_widths (count): <why>`.
 - **`no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.**
   `resolve`: the layers, two statements over one line, and images, of the
   schematic's pairs and, of the joins that `at` names, of the symmetry
@@ -3640,22 +3652,23 @@ schematic; a row of cells that calls a subcell places no instance, and its
   port of the block's schematic has a pin of the diagram's own (`pin = ...`) or
   is passed through from a row of cells (`pass_through`), so an unpinned port
   fails before lowering rather than in `Layout.finish`.
-- **Widths:** a `width`'s `nets` name a net at least; its value is more than 0
-  nm, and its `layers` are metals from m2 up, at least one where it is written
-  (`layers = []` would read as every metal, so it is refused); one `width` sizes
-  a net; each net that it sizes has metal from m2 up in the diagram; a net's
-  partner under a symmetry statement that has metal there is sized by a `width`
-  of the same value and layers, its list of layers read as a set. A net's metal
-  includes the layers that its landings pass through: a column's, from what it
-  lands on to its own, and a wire's or strap's contacts and gate straps, from m1
-  to its layer; a landing on a row of cells' pins, the wire's or the strap's own
-  layer for certain, and maybe the layers below it, down to a pin's, which is
-  its child's and on a layer that the front end doesn't know: the expansion
-  lands a route on a pin by a via up from the pin's metal, never down, so such a
-  landing never gives a net metal above its route's layer, and the route's
-  layers settle what a `width` checks. A column's `width` is more than 0 nm, at
-  least its layer's least width and a multiple of twice the PDK's grid; two
-  columns that a symmetry statement pairs are drawn as wide as each other.
+- **Widths:** a `min_width`'s `nets` name a net at least; its value is more than
+  0 nm, and its `layers` are metals from m2 up, at least one where it is written
+  (`layers = []` would read as every metal, so it is refused); one `min_width`
+  sizes a net; each net that it sizes has metal from m2 up in the diagram; a
+  net's partner under a symmetry statement that has metal there is sized by a
+  `min_width` of the same value and layers, its list of layers read as a set. A
+  net's metal includes the layers that its landings pass through: a column's,
+  from what it lands on to its own, and a wire's or strap's contacts and gate
+  straps, from m1 to its layer; a landing on a row of cells' pins, the wire's or
+  the strap's own layer for certain, and maybe the layers below it, down to a
+  pin's, which is its child's and on a layer that the front end doesn't know:
+  the expansion lands a route on a pin by a via up from the pin's metal, never
+  down, so such a landing never gives a net metal above its route's layer, and
+  the route's layers settle what a `min_width` checks. A column's `min_width` is
+  more than 0 nm, at least its layer's least width and a multiple of twice the
+  PDK's grid; two columns that a symmetry statement pairs are lowered as wide as
+  each other.
 - **Gaps:** `a` and `b` are neighbours. A `most_gap` names two columns, of one
   frame, or two joins, of any frames, never one of each nor one thing twice, nor
   two joins of one column on one line, a wire's track, a rail or the line that a
@@ -3853,6 +3866,10 @@ schematic; a row of cells that calls a subcell places no instance, and its
   them cover one net on one layer, two identical ones too, which the statements'
   check lets pass; a list of layers is read as a set; a net's image under the
   schematic's pairs is covered on the same layers.
+- **Least widths:** a `least_widths`' `layers` are the PDK's metals; no two of
+  them cover one net on one layer, two identical ones too; a list of layers is
+  read as a set; a net's image under the schematic's pairs is covered on the
+  same layers.
 - **No end pads:** a `no_end_pads`' `layers` are the PDK's metals; no two of
   them cover one net on one layer, or with `at` one join, or one that names
   joins and one of nets a join's net; a net's image under the schematic's pairs

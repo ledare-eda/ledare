@@ -8,11 +8,11 @@ layout(
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
-                in_pin := column("in", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                in_pin := column("in", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 left_end(cap, r, body),
                 right_end(cap, r, body),
-                out_pin := column("out", width = pin_width, to = ["top", "bottom"], pin = True),
+                out_pin := column("out", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 cap := capacitors("C", contacts = "left"),

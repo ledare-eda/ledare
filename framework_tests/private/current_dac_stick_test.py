@@ -209,7 +209,7 @@ class DacTechniquesTest(unittest.TestCase):
 
     def test_vss_wires_are_as_wide_as_stated(self) -> None:
         # The parameters' vss_width, 0.5 um on both PDKs, which the
-        # diagram's `width(["vss"], p().vss_width)` states: vss's wires
+        # diagram's `min_width(["vss"], p().vss_width)` states: vss's wires
         # from m2 up, its tracks over the source rows on m2 and its
         # columns beside the array on m3, are as wide, their pads where
         # they meet at a via aside.

@@ -57,7 +57,7 @@ def layout():
             boundary("g_top", layer = "m4", side = "top"),
             layer = "m4",
             direction = "up",
-            width = {"gf180mcuD": 500, "sky130A": 400}[pdk()],
+            min_width = {"gf180mcuD": 500, "sky130A": 400}[pdk()],
         )
         export("g", g_column)
         a_column = _column("a")

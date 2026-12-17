@@ -8,7 +8,7 @@ power_switch.stk: the counterparts on Stick of what its picture's test held
 test's process as a tool draws the block (ledare/layout/drawers/diagram_drawer.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory:
 
-- the parameters' widths, the diagram's `width(["vdd", "vvdd"], ...)`, a
+- the parameters' widths, the diagram's `min_width(["vdd", "vvdd"], ...)`, a
   width in the graph and nothing else of it, which a sweep that clears
   them leaves out;
 - what the lowering draws of them: arrays of cuts where the wide wires

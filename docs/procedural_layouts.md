@@ -1096,7 +1096,7 @@ its ties by:
 | `boundary` | its name | `layer`, `side` | a point at the cell's edge |
 | `via` | its name | `bottom`, `top`, `at = None`, `on = None`, `cuts = None` | a via, or a landing between two vias |
 | `land` | its name, a collector or a cell's pin | `top`, `cuts = None` | a via on the collector's track, or up from the pin |
-| `segment` | its name, its start, its end | `layer`, `direction`, `width = 0`, `continues = False` | a straight segment |
+| `segment` | its name, its start, its end | `layer`, `direction`, `min_width = 0`, `continues = False` | a straight segment |
 | `access` | its name, a terminal | `layer`, `side`, `cuts = None`, `landing = None`, `envelope = []` | `landing`, its via, and `escape` |
 | `reach` | its name, a terminal | `landing`, `side` | `turn`, `escape` and `piece`, to `landing` |
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
@@ -1167,8 +1167,8 @@ its ties by:
   track, between its first tap and its last, and `on` on any. A landing stands
   at no node, so `on` beside `at` is refused; and once the script has run, so is
   one between two vias that no straight run of `bottom` joins, segments right or
-  left end to end of one width, each sized by its net's `width` statement, by
-  the lowering's own rule, which the two share (the crate `straight_runs`'s
+  left end to end of one width, each sized by its net's `min_width` statement,
+  by the lowering's own rule, which the two share (the crate `straight_runs`'s
   `track`), in its words.
 
 - **`access(name, terminal, side =, landing = via)`** escapes to a via made
@@ -1385,10 +1385,11 @@ what its diagram, `over_precise`, draws.
 
 A script states the layout's other statements with Stick's words, each checked
 at its call by the statements' check (`statements::stating`): `spacing`,
-`width`, `same_metal`, `least_spaces`, `no_end_pads` (below), `clear`, `shield`,
-`allow_unrelated_conductors`, `abut` and `pins_at` (`pins_at(p().pins)`, the
-parameters' `ledare.EdgePin`s); and the values of choices that the lowering
-leaves open, `order(first, second, relation, layers = [])` and
+`min_width`, `same_metal`, `least_spaces`, `least_widths`, `no_end_pads`
+(below), `clear`, `shield`, `allow_unrelated_conductors`, `abut` and `pins_at`
+(`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s); and the values of
+choices that the lowering leaves open,
+`order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
 segment or a rows' object, as an order's. A statement's nets, a `shield`'s net
 and its `by` among them, are the schematic's: the check refuses any other,

@@ -9,7 +9,7 @@ layout(
                 a := column("mid", to = "bottom"),
                 b := column("mid", to = "bottom"),
                 right_end(chain, body),
-                vss_col := column("vss", width = 600, to = "bottom", pin = "bottom"),
+                vss_col := column("vss", min_width = 600, to = "bottom", pin = "bottom"),
             ],
             rows = [
                 chain := resistors("R1 R2 R3", body := rail("vss"), tap = "down", turned = ["R1"]),
@@ -20,7 +20,7 @@ layout(
                     "mid",
                     [contacts(chain, "mid"), a, b],
                     layer = "m2",
-                    width = 3000,
+                    min_width = 3000,
                     pin = [a, b],
                 ),
                 strap("vss", contacts(chain, "vss"), vss_col, layer = "m2"),

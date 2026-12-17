@@ -11,10 +11,10 @@ layout(
         frame(
             columns = [
                 left_end(vss_rail, m1),
-                d_col := column("d", width = 1000, to = "top", pin = "top"),
-                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                d_col := column("d", min_width = 1000, to = "top", pin = "top"),
+                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
                 right_end(vss_rail, m1),
-                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 vss_rail := rail("vss", contacts(m1, "vss"), vss_col),

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A technique, the widths (decisions/routing.md, "A width is a
-//! statement on nets, `width(nets, nm)`, ..."): the segments that a width
+//! A technique, the widths (decisions/routing.md, "A wire width is a
+//! minimum-width statement on nets, `min_width(nets, nm)`, ..."): the segments that a width
 //! sizes, its refusals in the lowering's own words, the width that sizes a
 //! net as a message names it, and the regions that a via's cuts fill with
 //! arrays where segments of a stated width meet it, by the landings' tracks

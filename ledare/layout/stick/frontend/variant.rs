@@ -1067,6 +1067,14 @@ pub enum StatementKind {
         /// The layers; every metal where empty.
         layers: Vec<String>,
     },
+    /// `least_widths(nets = [...], layers = [...])`: an empty list is none
+    /// written.
+    LeastWidths {
+        /// The nets; every net where empty.
+        nets: Vec<String>,
+        /// The metals; every metal where empty.
+        layers: Vec<String>,
+    },
     /// `no_end_pads(nets = [...], layers = [...], at = [...])`: an empty
     /// list is none written.
     NoEndPads {
@@ -1093,7 +1101,7 @@ pub enum StatementKind {
         /// The coverage.
         coverage: Coverage,
     },
-    /// `width(nets, value, layers = [...])`.
+    /// `min_width(nets, value, layers = [...])`.
     Width {
         /// The nets.
         nets: Vec<String>,

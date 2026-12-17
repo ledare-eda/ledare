@@ -9,8 +9,8 @@ layout(
         frame(
             columns = [
                 left_end(wide, pair, ground),
-                outp_step := column("outp", layer = "m2", width = out_width, to = "top"),
-                outn_step := column("outn", layer = "m2", width = out_width, to = "top"),
+                outp_step := column("outp", layer = "m2", min_width = out_width, to = "top"),
+                outn_step := column("outn", layer = "m2", min_width = out_width, to = "top"),
                 inp_step := column("inp", layer = "m2", to = "bottom"),
                 inn_step := column("inn", layer = "m2", to = "bottom"),
                 right_end(wide, pair, ground),

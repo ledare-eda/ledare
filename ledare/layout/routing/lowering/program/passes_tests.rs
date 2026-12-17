@@ -4575,7 +4575,7 @@ mod program_wiring {
             .metals
             .clear();
         let words =
-            "width wide: width(\"x\", 400, layers=\"m2\"): sky130A's descriptor has no metals";
+            "width wide: min_width(\"x\", 400, layers=\"m2\"): sky130A's descriptor has no metals";
         for rows in [false, true] {
             if rows {
                 native(&mut m).rows.push(placed::Row {
@@ -4618,7 +4618,7 @@ mod program_wiring {
         // (decisions/routing.md, "A room's search and its builds go
         // on only past a conflict of the constraints, ...").
         m.placed.get_or_insert_default().frozen = true;
-        let finished = "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished";
+        let finished = "width wide: min_width(\"x\", 400, layers=\"m2\"): wire is finished";
         refused(first_of(&m), finished);
         refused(
             needed_room(&request(&m), Limits::DEFAULT, &mut Vec::new()),

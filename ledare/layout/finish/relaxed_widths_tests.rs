@@ -2099,3 +2099,102 @@ fn width_competition_and_mirror_checks_preserve_earlier_round_bridge_connectivit
         );
     }
 }
+
+/// Lines narrower than the layer's relaxed width — not only those at exact
+/// `min_width_nm` — widen monotonically up to the relaxed width unless a
+/// `least_widths` statement opts them out, and report their actual drawn width
+/// in `room_findings`.
+#[test]
+fn lines_between_least_and_relaxed_width_widen_monotonically() {
+    let tech = gf();
+    // On gf180mcuD, m5's least width is 440 nm and relaxed width is 485 nm.
+    // A 450 nm line widens by 35 nm (split 15 + 20 nm) to 485 nm, with no
+    // STEP outcome and no remaining room_findings.
+    let mid = vec![drawn("m5", 0, 0, 450, 20_000, "a")];
+    let scene = Scene::of(mid.clone(), r(-5_000, -5_000, 10_000, 25_000));
+    let found = scene.widths(&tech);
+    assert_eq!(found.widened.len(), 1);
+    assert_eq!(found.widened[0].nm, 35);
+    assert!(!found.widened[0].partial);
+    assert!(found.outcomes.is_empty(), "{:?}", found.outcomes);
+    let end = finished(&mid, &found);
+    let mut near = Near::new();
+    for s in &end {
+        near.add(s.clone());
+    }
+    let findings = room_findings(
+        &tech,
+        &tech,
+        &scene.room,
+        &least_lines(&mid, &found),
+        &widened_of(&mid, &found),
+        &outcomes_of(&mid, &found),
+        &near,
+        &[],
+    )
+    .expect("room_findings");
+    assert!(findings.is_empty(), "{findings:?}");
+
+    // With `least_widths`, the 450 nm line stays at 450 nm and `room_findings`
+    // reports `drawn = 450`, `target = 485`, explained by `least_widths`.
+    let mut opted_out = Scene::of(mid.clone(), r(-5_000, -5_000, 10_000, 25_000));
+    opted_out.least_widths = vec![stated_widths(&["a"], &["m5"], "capacitance")];
+    let found = opted_out.widths(&tech);
+    assert!(found.widened.is_empty());
+    assert_eq!(found.outcomes, [(0, STATED.to_string())]);
+    let end = finished(&mid, &found);
+    let mut near = Near::new();
+    for s in &end {
+        near.add(s.clone());
+    }
+    let findings = room_findings(
+        &tech,
+        &tech,
+        &opted_out.room,
+        &least_lines(&mid, &found),
+        &widened_of(&mid, &found),
+        &outcomes_of(&mid, &found),
+        &near,
+        &opted_out.least_widths,
+    )
+    .expect("room_findings");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].drawn, 450);
+    assert_eq!(findings[0].target, 485);
+    assert_eq!(
+        findings[0].explained,
+        Explained::Stated("capacitance".into())
+    );
+
+    // A line already at the relaxed width (485 nm on m5) is not selected.
+    let relaxed = [drawn("m5", 0, 0, 485, 20_000, "a")];
+    let plain: Vec<Shape> = relaxed.iter().map(|d| d.shape.clone()).collect();
+    assert!(least_width_lines(&tech, &plain).expect("ok").is_empty());
+
+    // A mirror pair of 450 nm lines widens identically to 485 nm.
+    let pair_shapes = vec![
+        drawn("m5", -2_000, 0, -1_550, 20_000, "a"),
+        drawn("m5", 1_550, 0, 2_000, 20_000, "b"),
+    ];
+    let mut paired = Scene::of(pair_shapes, r(-5_000, -5_000, 5_000, 25_000));
+    paired.images = HashMap::from([("a".into(), "b".into()), ("b".into(), "a".into())]);
+    let found = paired.widths(&tech);
+    assert_eq!(found.widened.len(), 2);
+    assert_eq!(found.widened[0].nm, 35);
+    assert_eq!(found.widened[1].nm, 35);
+    assert!(found.outcomes.is_empty());
+
+    // A 290 nm m3 wire overlapping a 280 nm m3 via pad on the same net widens
+    // both to 310 nm without contesting each other's strips.
+    let wire_and_pad = vec![
+        drawn("m3", 255, 1095, 545, 2475, "d"),
+        drawn("m3", 260, 790, 540, 1690, "d"),
+    ];
+    let overlap_scene = Scene::of(wire_and_pad, r(-2_000, -2_000, 3_000, 5_000));
+    let found = overlap_scene.widths(&tech);
+    assert_eq!(found.widened.len(), 2, "{found:?}");
+    assert!(found.outcomes.is_empty(), "{:?}", found.outcomes);
+    let deltas: HashMap<usize, i64> = found.widened.iter().map(|w| (w.line, w.nm)).collect();
+    assert_eq!(deltas.get(&0), Some(&20));
+    assert_eq!(deltas.get(&1), Some(&30));
+}

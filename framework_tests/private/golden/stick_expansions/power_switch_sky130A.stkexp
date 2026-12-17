@@ -550,7 +550,7 @@ orders:
   above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: native.mid.rail above lower_sleep.sleep/lower.sleep.gate.0.via, own, labelled above(mid, lower_sleep)
   above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: lower_sleep.sleep/lower.sleep.gate.0.via above native.vdd_lower.rail, own, labelled above(lower_sleep, vdd_lower)
 widths:
-  width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): [vdd, vvdd] 1500 nm on m2, m3, labelled width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
+  min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): [vdd, vvdd] 1500 nm on m2, m3, labelled min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
 withins:
   left_end(vss_tie), G, right_end(vss_tie)/G/upper_sleep-top: G/upper_sleep-top within row.vss_tie, by its points, labelled left_end(vss_tie), G, right_end(vss_tie)
   left_end(vdd_upper), G, right_end(vdd_upper)/G/upper_sleep-top: G/upper_sleep-top within row.vdd_upper, by its points, labelled left_end(vdd_upper), G, right_end(vdd_upper)
@@ -1111,7 +1111,7 @@ provenance:
   above(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/row.lower: power_switch.stk:32:17: the order of `lower_vvdd` above `lower`, the nearest band below it in `rows`
   above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:30: the order of `lower_sleep` below `mid`, the nearest band above its row `lower`
   above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: power_switch.stk:35:30: the order of `lower_sleep` above `vdd_lower`, the nearest band below its row `lower`
-  width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): power_switch.stk:43:9: the statement width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
+  min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): power_switch.stk:43:9: the statement min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
   left_end(vss_tie), G, right_end(vss_tie)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `vss_tie`, as `columns` writes it between the band's ends
   left_end(vdd_upper), G, right_end(vdd_upper)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `vdd_upper`, as `columns` writes it between the band's ends
   left_end(upper), G, right_end(upper)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `upper`, as `columns` writes it between the band's ends

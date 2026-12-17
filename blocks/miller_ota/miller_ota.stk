@@ -497,8 +497,8 @@ layout(
         least_gap(core, compensation, p().compensation_gap, when = not gf180),
         clear(quad1, quad2),
         clear(load1, load2),
-        width(["vdd", "vss"], p().wire_width),
-        width(["out"], p().wire_width, layers = ["m2", "m3"]),
+        min_width(["vdd", "vss"], p().wire_width),
+        min_width(["out"], p().wire_width, layers = ["m2", "m3"]),
         same_metal(["M1", "M2"], coverage = "equal"),
         same_metal(["M3", "M4"], coverage = "equal", when = not gf180),
         require(

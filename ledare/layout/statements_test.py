@@ -268,9 +268,7 @@ class StatedProblemTest(unittest.TestCase):
     def test_a_cyclic_or_deep_field_is_read_as_python_reads_it(self) -> None:
         cyclic: list[object] = []
         cyclic.append(cyclic)
-        words = (
-            'width("a", [[...]]): [[...]]: a width is a whole number of nm, more than 0'
-        )
+        words = 'min_width("a", [[...]]): [[...]]: a width is a whole number of nm, more than 0'
         self.assertEqual(
             self.answer_of(lambda: Widened(("a",), cast(int, cyclic))),
             ("answered", words),
@@ -308,7 +306,7 @@ class StatedProblemTest(unittest.TestCase):
             self.answer_of(lambda: Widened(("a",), cast(int, value))),
             (
                 "answered",
-                'width("a", [g, 1, 7]): [g, 1, 7]: a width is a whole number of nm, '
+                'min_width("a", [g, 1, 7]): [g, 1, 7]: a width is a whole number of nm, '
                 "more than 0",
             ),
         )
@@ -381,7 +379,7 @@ class StatedProblemTest(unittest.TestCase):
             found,
             (
                 "answered",
-                'width("a", OddWidth): OddWidth: a width is a whole number of nm, more '
+                'min_width("a", OddWidth): OddWidth: a width is a whole number of nm, more '
                 "than 0",
             ),
         )
@@ -792,7 +790,7 @@ class BindingRulesTest(unittest.TestCase):
         # its repr, whose cycle marker gives a finite refusal.
         self.assertEqual(
             stated_problem(Widened(cast(Any, cyclic), 1)),
-            "width([[...]], 1): name a net, or nets",
+            "min_width([[...]], 1): name a net, or nets",
         )
         deep: list[object] = []
         for _ in range(100_000):

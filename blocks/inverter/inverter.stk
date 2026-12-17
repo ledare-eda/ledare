@@ -12,7 +12,7 @@ layout(
             columns = [
                 a_pin := column(
                     "a",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = True,
                     why = """
@@ -25,7 +25,7 @@ layout(
                 ),
                 vdd_pin := column(
                     "vdd",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = True,
                     when = sky130,
@@ -33,14 +33,14 @@ layout(
                 left_end(vdd, pmos, well, nmos, vss),
                 vdd_pin := column(
                     "vdd",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = True,
                     when = gf180,
                 ),
-                y_pin := column("y", width = pin_width, to = "top", pin = True),
+                y_pin := column("y", min_width = pin_width, to = "top", pin = True),
                 right_end(vdd, pmos, well, nmos, vss),
-                vss_pin := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),

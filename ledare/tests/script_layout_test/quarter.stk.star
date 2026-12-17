@@ -28,7 +28,7 @@ def _drain(drains):
     else:
         foot = access("d_reach", drains[0], layer = "m3", side = "down").landing
     bottom = boundary("d_bottom", layer = "m3", side = "bottom")
-    column = segment("d_column", foot, bottom, layer = "m3", direction = "down", width = PIN_WIDTH)
+    column = segment("d_column", foot, bottom, layer = "m3", direction = "down", min_width = PIN_WIDTH)
     return foot, column
 
 def one():
@@ -48,7 +48,7 @@ def one():
         boundary("g_top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
     foot, drain_column = _drain(contacts("m", "d"))
 
@@ -74,7 +74,7 @@ def one():
         boundary("vss_top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
-        width = PIN_WIDTH,
+        min_width = PIN_WIDTH,
     )
 
     export("g", gate_column)

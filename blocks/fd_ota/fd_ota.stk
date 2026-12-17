@@ -125,7 +125,7 @@ def input_stage():
                     ib_p := column(
                         "ibias",
                         layer = "m4",
-                        width = 400 if gf180 else 1200,
+                        min_width = 400 if gf180 else 1200,
                         to = "top",
                         pin = "top",
                     ),
@@ -379,7 +379,7 @@ def input_stage():
             same_metal(["M1", "M2"], coverage = "equal"),
             same_metal(["M3", "M4"], coverage = "equal"),
             most_gap(xa_p, xb_p, x_pin_gap),
-            width(["vdd"], 1600 if gf180 else 600, layers = ["m2"]),
+            min_width(["vdd"], 1600 if gf180 else 600, layers = ["m2"]),
         ],
     )
 
@@ -392,7 +392,7 @@ def output_stage():
                 columns = [
                     vss_l := column("vss"),
                     vdd_l := column("vdd"),
-                    outp_o := column("outp", width = 600 if gf180 else None),
+                    outp_o := column("outp", min_width = 600 if gf180 else None),
                     left_end(
                         top_o,
                         src1,
@@ -414,21 +414,21 @@ def output_stage():
                     xa_p := column("xa", to = "bottom", pin = "bottom"),
                     vdd_p := column(
                         "vdd",
-                        width = 1200 if gf180 else None,
+                        min_width = 1200 if gf180 else None,
                         to = "top",
                         pin = "top",
                     ),
                     ib_mid := column(
                         "ibias",
                         layer = "m4",
-                        width = 400 if gf180 else 1200,
+                        min_width = 400 if gf180 else 1200,
                         to = "top",
                         pin = "top",
                     ),
                     vss_p := column(
                         "vss",
                         layer = "m4",
-                        width = 1200 if gf180 else None,
+                        min_width = 1200 if gf180 else None,
                         to = "bottom",
                         pin = "bottom",
                     ),
@@ -451,7 +451,7 @@ def output_stage():
                         drv2,
                         ground_o,
                     ),
-                    outn_o := column("outn", width = 600 if gf180 else None),
+                    outn_o := column("outn", min_width = 600 if gf180 else None),
                     vdd_r := column("vdd"),
                     vss_r := column("vss"),
                 ],
@@ -1017,11 +1017,16 @@ layout(
     frames = [
         bias := frame(
             columns = [
-                vdd_pin := column("vdd", width = 1600 if gf180 else None, to = "top", pin = "top"),
+                vdd_pin := column(
+                    "vdd",
+                    min_width = 1600 if gf180 else None,
+                    to = "top",
+                    pin = "top",
+                ),
                 vss_pin := column(
                     "vss",
                     layer = "m4",
-                    width = 1600 if gf180 else None,
+                    min_width = 1600 if gf180 else None,
                     to = "bottom",
                     pin = "bottom",
                 ),
@@ -1150,9 +1155,9 @@ layout(
                 left_end(output_c),
                 outp_o_c := column("outp"),
                 xa_o_c := column("xa"),
-                vdd_o_c := column("vdd", width = 1200 if gf180 else None),
+                vdd_o_c := column("vdd", min_width = 1200 if gf180 else None),
                 ib_o_c := column("ibias", layer = "m5"),
-                vss_o_c := column("vss", layer = "m4", width = 1200 if gf180 else None),
+                vss_o_c := column("vss", layer = "m4", min_width = 1200 if gf180 else None),
                 xb_o_c := column("xb"),
                 outn_o_c := column("outn"),
                 right_end(output_c),
@@ -1265,7 +1270,7 @@ layout(
     ],
     align = "top",
     statements = [
-        width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
+        min_width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
         least_gap(bias, input, 3000),
         least_gap(input, output, 5500 if gf180 else 4500),
         least_gap(output, compensation, 5000 if gf180 else 4500),

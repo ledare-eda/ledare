@@ -49,7 +49,7 @@ orders:
   left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: vin_pin/chain-top left of row.chain, own, labelled left_of(vin_pin, chain)
   left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: row.chain left of vss_pin/chain-top, own, labelled left_of(chain, vss_pin)
 widths:
-  width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): [out, top1, vin, vss] 460 nm, labelled width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
+  min_width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): [out, top1, vin, vss] 460 nm, labelled min_width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
 withins:
   right_end(body)/strap.vss.body-vss_pin/body: strap.vss.body-vss_pin/body within native.chain.rail, at its right end on m1, labelled right_end(body)
   left_end(chain), out_pin, right_end(chain)/out_pin/chain-top: out_pin/chain-top within row.chain, by its points, labelled left_end(chain), out_pin, right_end(chain)
@@ -96,7 +96,7 @@ provenance:
   left_of(out_pin, vss_pin)/out_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:24:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:15:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
   left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:24:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
-  width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): voltage_divider.stk:64:9: the statement width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
+  min_width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180): voltage_divider.stk:64:9: the statement min_width(["bottom1", "out", "top1", "vin", "vss"] if two_below else ["out", "top1", "vin", "vss"], p().wire_width, when = gf180)
   right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:59:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
   left_end(chain), out_pin, right_end(chain)/out_pin/chain-top: voltage_divider.stk:17:17: the hold of `out_pin` within the width of `chain`, as `columns` writes it between the band's ends
   native.chain.R0.a: voltage_divider.stk:27:17: the support of one of `chain`'s terminals of "vin", as the rows place it

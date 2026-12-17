@@ -40,7 +40,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]),
+        min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]),
         require(
             p().wire_width == None or p().wire_width > 0,
             why = "wire_width is the least where it is unset, and more than 0 where it is set",

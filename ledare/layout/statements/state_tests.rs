@@ -614,7 +614,7 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
             std::slice::from_ref(&wider)
         ),
         format!(
-            "blk: {wider}: o1 is already 0.4 um wide (width(\"o1\", 400)): a net's wires are one \
+            "blk: {wider}: o1 is already 0.4 um wide (min_width(\"o1\", 400)): a net's wires are one \
              width"
         )
     );
@@ -622,7 +622,7 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
     assert_eq!(
         problem(&at, &[], &[wider.clone(), width(&["o1"], 400, &[])]),
         format!(
-            "blk: {wider}: o1 is already 0.4 um wide (width(\"o1\", 400)): a net's wires are one \
+            "blk: {wider}: o1 is already 0.4 um wide (min_width(\"o1\", 400)): a net's wires are one \
              width"
         )
     );

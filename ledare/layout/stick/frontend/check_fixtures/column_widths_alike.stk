@@ -5,12 +5,12 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("vss", width = 330),
+                a := column("vss", min_width = 330),
                 vdd_a := column("vdd"),
                 left_end(top, pair, ground),
                 right_end(top, pair, ground),
-                vdd_b := column("vdd", width = 300),
-                b := column("vss", width = 400),
+                vdd_b := column("vdd", min_width = 300),
+                b := column("vss", min_width = 400),
             ],
             rows = [
                 top := rail("vdd"),

@@ -460,6 +460,7 @@ impl Walker<'_, '_> {
                 self.formula(times);
             }
             StatementKind::LeastSpaces { nets, layers }
+            | StatementKind::LeastWidths { nets, layers }
             | StatementKind::NoEndPads { nets, layers, .. } => {
                 self.optional(nets);
                 self.optional(layers);

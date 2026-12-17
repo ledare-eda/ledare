@@ -5,12 +5,12 @@ layout(
     frames = [
         frame(
             columns = [
-                a_pin := column("a", width = 330, to = ["top", "bottom"], pin = True),
-                vdd_pin := column("vdd", width = 330, to = ["top", "bottom"], pin = True),
+                a_pin := column("a", min_width = 330, to = ["top", "bottom"], pin = True),
+                vdd_pin := column("vdd", min_width = 330, to = ["top", "bottom"], pin = True),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", width = 330, to = "top", pin = "top"),
+                y_pin := column("y", min_width = 330, to = "top", pin = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", width = 330, to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", min_width = 330, to = ["top", "bottom"], pin = True),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),

@@ -11,8 +11,8 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("inp", layer = "m3", width = 5000000000000000000, to = "bottom"),
-                b := column("inn", layer = "m3", width = 5000000000000000000, to = "bottom"),
+                a := column("inp", layer = "m3", min_width = 5000000000000000000, to = "bottom"),
+                b := column("inn", layer = "m3", min_width = 5000000000000000000, to = "bottom"),
                 right_end(pair),
             ],
             rows = [

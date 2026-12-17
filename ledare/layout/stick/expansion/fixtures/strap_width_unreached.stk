@@ -18,7 +18,7 @@ layout(
                     contacts(cc, "outp"),
                     contacts(chain, "outp"),
                     layer = "m2",
-                    width = 1000,
+                    min_width = 1000,
                 ),
             ],
         ),

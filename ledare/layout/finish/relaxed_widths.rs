@@ -74,18 +74,24 @@ pub enum Axis {
     Y,
 }
 
-/// The axis along which `rect`, `width` wide one way, runs the other, if
-/// it does (the old relaxed_rules.py's `_axis`): "x" for a vertical line, as the
-/// Python names it, whose width is along x.
-fn axis(rect: &Rect, width: i64) -> Option<Axis> {
+/// The axis along which `rect`, narrower than the layer's relaxed width (or at
+/// its least width where the PDK states no relaxed figure), runs the other way,
+/// together with that narrower width in nm: "x" for a vertical line, whose
+/// width is along x.
+fn line_axis(tech: &Tech, layer: &str, rect: &Rect) -> Result<Option<(Axis, i64)>, Failure> {
+    let least = i128::from(tech.width(layer)?);
+    let target = tech.relaxed_width(layer)?.map(i128::from);
     let (w, h) = rect.spans();
-    let width = i128::from(width);
-    if w == width && h > width {
-        Some(Axis::X)
-    } else if h == width && w > width {
-        Some(Axis::Y)
+    let narrow = |span: i128| match target {
+        Some(t) if t > least => least <= span && span < t,
+        _ => span == least,
+    };
+    if narrow(w) && h > w {
+        Ok(Some((Axis::X, edge(w)?)))
+    } else if narrow(h) && w > h {
+        Ok(Some((Axis::Y, edge(h)?)))
     } else {
-        None
+        Ok(None)
     }
 }
 
@@ -114,17 +120,18 @@ pub fn mirror_axes(bbox: &Rect) -> [(Axis, i64); 3] {
     [(Axis::X, 0), (Axis::X, bbox.cx()), (Axis::Y, bbox.cy())]
 }
 
-/// The least-width lines among `shapes`, by their places there, in the
-/// order of `_shape_key`, of two that tie the first given
-/// (the old relaxed_rules.py's `least_width_lines`): the metal lines at exactly
-/// their layer's least width, longer than wide, none of G13's own strips.
+/// The metal lines among `shapes` below their layer's relaxed width (or at its
+/// least width where the PDK states no relaxed figure), by their places there,
+/// in the order of `_shape_key`, of two that tie the first given
+/// (the old relaxed_rules.py's `least_width_lines`): longer than wide, none of
+/// G13's own strips.
 pub fn least_width_lines(tech: &Tech, shapes: &[Shape]) -> Result<Vec<usize>, Failure> {
     let metals = &tech.pdk().layout.metals;
     let mut found = Vec::new();
     for (i, s) in shapes.iter().enumerate() {
         if metals.contains(&s.layer)
             && !s.relaxed_strip
-            && axis(&s.rect, tech.width(&s.layer)?).is_some()
+            && line_axis(tech, &s.layer, &s.rect)?.is_some()
         {
             found.push(i);
         }
@@ -146,7 +153,7 @@ fn floor_div(a: i128, b: i128) -> i128 {
 /// Symmetric splitting first, then a free edge on either side
 /// (the old relaxed_rules.py's `_options`): the ways to add `amount` beside `line`.
 fn options(tech: &Tech, line: &Shape, bbox: &Rect, amount: i64) -> Result<Vec<Vec<Rect>>, Failure> {
-    let Some(along) = axis(&line.rect, tech.width(&line.layer)?) else {
+    let Some((along, _)) = line_axis(tech, &line.layer, &line.rect)? else {
         return Ok(Vec::new());
     };
     let (low, high) = match along {
@@ -299,10 +306,10 @@ fn related(tech: &Tech, a: &Shape, b: &Shape) -> Result<bool, Failure> {
     if a.net == b.net || a.layer != b.layer {
         return Ok(false);
     }
-    let Some(along) = axis(&a.rect, tech.width(&a.layer)?) else {
+    let Some((along, width)) = line_axis(tech, &a.layer, &a.rect)? else {
         return Ok(false);
     };
-    if axis(&b.rect, tech.width(&b.layer)?) != Some(along) {
+    if line_axis(tech, &b.layer, &b.rect)? != Some((along, width)) {
         return Ok(false);
     }
     let (ar, br) = (&a.rect, &b.rect);
@@ -346,7 +353,7 @@ fn parallel_partner(
     matched: &HashSet<String>,
 ) -> Result<Option<(usize, Axis, i64)>, Failure> {
     let shape = &lines[line].shape;
-    let Some(along) = axis(&shape.rect, tech.width(&shape.layer)?) else {
+    let Some((along, _)) = line_axis(tech, &shape.layer, &shape.rect)? else {
         return Ok(None);
     };
     let mut matches: Vec<(u128, usize)> = Vec::new();
@@ -452,7 +459,7 @@ fn pitch_neighbor(tech: &Tech, line: &Shape, originals: &[Drawn]) -> Result<bool
     if !metals.iter().take(5).any(|m| *m == line.layer) {
         return Ok(false);
     }
-    let Some(along) = axis(&line.rect, tech.width(&line.layer)?) else {
+    let Some((along, _)) = line_axis(tech, &line.layer, &line.rect)? else {
         return Ok(false);
     };
     let gap = i128::from(tech.space(&line.layer, None)?);
@@ -558,6 +565,7 @@ fn partial_widening(
     line: &Drawn,
     near: &Near,
     amount: i64,
+    clearance: i128,
 ) -> Result<Vec<Rect>, Failure> {
     let shape = &line.shape;
     let vertical = shape.rect.spans().1 > shape.rect.spans().0;
@@ -587,8 +595,6 @@ fn partial_widening(
                     i128::from(shape.rect.y1),
                 )?
             };
-            // Python's sum, which may pass 64 bits.
-            let clearance = i128::from(tech.space(&shape.layer, None)?) + i128::from(amount);
             let metal = Metal {
                 layer: &shape.layer,
                 rect: local,
@@ -688,8 +694,12 @@ fn attempts(
     let target = tech
         .relaxed_width(&lead.layer)?
         .expect("a least-width line's layer has the relaxed figure");
-    let width = tech.width(&lead.layer)?;
+    let least = tech.width(&lead.layer)?;
+    let Some((along, width)) = line_axis(tech, &lead.layer, &lead.rect)? else {
+        return Ok(Vec::new());
+    };
     let delta = target - width;
+    let full_relax = i128::from(target) - i128::from(least);
     let mut beside = true;
     for &line in &unit.lines {
         if !pitch_neighbor(tech, &lines[line].shape, originals)? {
@@ -702,10 +712,9 @@ fn attempts(
     } else {
         vec![delta]
     };
-    let along = axis(&lead.rect, width);
     let on_center = match along {
-        Some(Axis::X) => lead.rect.cx() == bbox.cx(),
-        _ => lead.rect.cy() == bbox.cy(),
+        Axis::X => lead.rect.cx() == bbox.cx(),
+        Axis::Y => lead.rect.cy() == bbox.cy(),
     };
     let mut result = Vec::new();
     for addition in additions {
@@ -714,11 +723,7 @@ fn attempts(
         // asks. Only the whole figure claims that density is free, and so
         // keeps the relaxed space too.
         let clearance = i128::from(tech.space(&lead.layer, None)?)
-            + if addition == delta {
-                i128::from(delta)
-            } else {
-                0
-            };
+            + if addition == delta { full_relax } else { 0 };
         if unit.group {
             let mut strips = Vec::new();
             for &line in &unit.lines {
@@ -781,7 +786,7 @@ fn attempts(
     if unit.lines.len() == 1 && !beside {
         result.push(Attempt {
             addition: delta,
-            clearance: i128::from(tech.space(&lead.layer, None)?) + i128::from(delta),
+            clearance: i128::from(tech.space(&lead.layer, None)?) + full_relax,
             strips: Vec::new(),
             either: None,
             partial: true,
@@ -790,8 +795,34 @@ fn attempts(
     Ok(result)
 }
 
-/// The index of `shapes`' strips as the room reads them, each of a member
-/// of `unit` but those of `left_out`, on that member's layer and net.
+/// The metal rectangle covering `line` and its widening `strips` along the
+/// strips' extent: the full widened line for a whole-line attempt, or the
+/// widened stretch of `line` beside a partial strip. Representing an addition
+/// as one continuous rectangle keeps overlapping same-net lines of different
+/// starting widths (such as a 290 nm wire landing on a 280 nm via pad) from
+/// seeing a bogus gap between one line and the other's outer strip.
+fn widened_rect(line: &Rect, strips: &[Rect]) -> Option<Rect> {
+    let added = Rect::bounding(strips.iter().copied())?;
+    let (w, h) = line.spans();
+    Some(if h > w {
+        Rect::new(
+            line.x0.min(added.x0),
+            added.y0,
+            line.x1.max(added.x1),
+            added.y1,
+        )
+    } else {
+        Rect::new(
+            added.x0,
+            line.y0.min(added.y0),
+            added.x1,
+            line.y1.max(added.y1),
+        )
+    })
+}
+
+/// The index of `shapes`' widened rectangles as the room reads them, each of a
+/// member of `unit` but those of `left_out`, on that member's layer and net.
 fn index_of(
     lines: &[Drawn],
     members: &[usize],
@@ -804,10 +835,10 @@ fn index_of(
             continue;
         }
         let shape = &lines[line].shape;
-        for s in extra {
+        if let Some(rect) = widened_rect(&shape.rect, extra) {
             near.add(Kept {
                 layer: shape.layer.clone(),
-                rect: *s,
+                rect,
                 net: shape.net.clone(),
                 relaxed_strip: false,
             });
@@ -831,7 +862,14 @@ fn attempt_room(
     near: &Near,
 ) -> Result<Tried, Failure> {
     if attempt.partial {
-        let strips = partial_widening(tech, room, &lines[unit.lines[0]], near, attempt.addition)?;
+        let strips = partial_widening(
+            tech,
+            room,
+            &lines[unit.lines[0]],
+            near,
+            attempt.addition,
+            attempt.clearance,
+        )?;
         return Ok(if strips.is_empty() {
             (None, "no supported stretch".into())
         } else {
@@ -1321,11 +1359,12 @@ pub fn widen_lines(
             pending[u] = None;
             for (&line, strips) in units[u].lines.iter().zip(&choice.strips) {
                 let shape = &originals[line].shape;
-                for s in strips {
-                    // A relaxed strip, as the Python added it.
+                if let Some(rect) = widened_rect(&shape.rect, strips) {
+                    // The widened line (or stretch), so overlapping same-net
+                    // lines settled in a later round see continuous metal.
                     near.add(Kept {
                         layer: shape.layer.clone(),
-                        rect: *s,
+                        rect,
                         net: shape.net.clone(),
                         relaxed_strip: true,
                     });
@@ -1401,9 +1440,11 @@ pub fn widen_lines(
             let target = tech
                 .relaxed_width(layer)?
                 .expect("a least-width line's layer has the relaxed figure");
+            let width = line_axis(tech, layer, &originals[line].shape.rect)?
+                .map_or(tech.width(layer)?, |(_, w)| w);
             if attempt.partial {
                 reasons.insert(originals[line].shape.clone(), PARTIAL.into());
-            } else if attempt.addition < target - tech.width(layer)? {
+            } else if attempt.addition < target - width {
                 reasons.insert(originals[line].shape.clone(), STEP.into());
             }
         }
@@ -1434,11 +1475,11 @@ pub fn full_width_room(
     let Some(target) = tech.relaxed_width(&line.layer)? else {
         return Ok(false);
     };
-    let width = tech.width(&line.layer)?;
-    if axis(&line.rect, width).is_none() {
+    let Some((_, width)) = line_axis(tech, &line.layer, &line.rect)? else {
         return Ok(false);
-    }
+    };
     let delta = target - width;
+    let least = tech.width(&line.layer)?;
     let metal = Metal {
         layer: &line.layer,
         rect: line.rect,
@@ -1446,7 +1487,8 @@ pub fn full_width_room(
     };
     for strips in options(tech, line, &room.bbox, delta)? {
         // Python's sum, which may pass 64 bits.
-        let clearance = i128::from(tech.space(&line.layer, None)?) + i128::from(delta);
+        let clearance =
+            i128::from(tech.space(&line.layer, None)?) + (i128::from(target) - i128::from(least));
         if blocker(room_tech, room, metal, &strips, near, clearance, true)?.is_empty() {
             return Ok(true);
         }
@@ -1505,7 +1547,9 @@ pub fn room_findings(
             continue;
         }
         let target = tech.relaxed_width(&line.layer)?.unwrap_or(0);
-        if i128::from(*nm) >= i128::from(target) - i128::from(tech.width(&line.layer)?) {
+        let width =
+            line_axis(tech, &line.layer, &line.rect)?.map_or(tech.width(&line.layer)?, |(_, w)| w);
+        if i128::from(*nm) >= i128::from(target) - i128::from(width) {
             completed.insert(line);
         }
     }
@@ -1541,7 +1585,9 @@ pub fn room_findings(
             .map(|(_, nm, _)| *nm)
             .max()
             .unwrap_or(0);
-        let drawn = tech.width(&shape.layer)? + most;
+        let width = line_axis(tech, &shape.layer, &shape.rect)?
+            .map_or(tech.width(&shape.layer)?, |(_, w)| w);
+        let drawn = width + most;
         let explained = match (statement, answers.get(&(shape, line.scope.as_str()))) {
             (Some(s), _) => Explained::Stated(s.why.clone()),
             (None, Some(why)) => Explained::Outcome((*why).into()),

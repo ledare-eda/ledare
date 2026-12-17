@@ -41,7 +41,7 @@ layout(
                 g_col := column(
                     "g",
                     layer = "m4",
-                    width = g_width,
+                    min_width = g_width,
                     to = "top",
                     pin = "top",
                     when = crossed,

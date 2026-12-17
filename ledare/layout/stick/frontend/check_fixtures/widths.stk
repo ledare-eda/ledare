@@ -26,10 +26,10 @@ layout(
         ),
     ],
     statements = [
-        width([], 500),
-        width(["outn"], 0, layers = ["m1", "m3"]),
-        width(["outn"], 500, layers = []),
-        width(["vdd"], 500),
-        width(["outp"], 700),
+        min_width([], 500),
+        min_width(["outn"], 0, layers = ["m1", "m3"]),
+        min_width(["outn"], 500, layers = []),
+        min_width(["vdd"], 500),
+        min_width(["outp"], 700),
     ],
 )

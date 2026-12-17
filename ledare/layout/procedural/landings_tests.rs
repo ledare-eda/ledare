@@ -51,7 +51,7 @@ fn a_landing_between_vias_that_wires_of_two_widths_join_is_refused() {
             "p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
              j = junction(\"j\", layer = \"m2\")\n\
              segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
-             segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\", width = 600)\n\
+             segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\", min_width = 600)\n\
              via(\"lift\", bottom = \"m2\", top = \"m3\", on = (n.landing, p.landing))"
         ),
         "lift: lands on a track of m2 from n.via to p.via, but no straight run of m2 joins them, \
@@ -67,8 +67,8 @@ fn a_landing_between_vias_that_wires_of_two_widths_join_is_refused() {
          p = access(\"p\", g, layer = \"m2\", side = \"down\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
          segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
-         segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\", width = 600)\n\
-         width([\"outn\"], 400, layers = [\"m2\"])\n\
+         segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\", min_width = 600)\n\
+         min_width([\"outn\"], 400, layers = [\"m2\"])\n\
          via(\"lift\", bottom = \"m2\", top = \"m3\", on = (n.landing, p.landing))\n"
     )));
     assert!(!shown.contains("lands on a track"), "{shown}");

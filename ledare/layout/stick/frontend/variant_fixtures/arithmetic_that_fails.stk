@@ -22,7 +22,7 @@ layout(
     ],
     statements = [
         spacing(["out"], ["vss"], times = half),
-        width(["vss"], big),
+        min_width(["vss"], big),
         least_gap(top, top, small + odd + flipped),
     ],
 )

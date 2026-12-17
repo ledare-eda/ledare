@@ -19,6 +19,6 @@ layout(
         ),
     ],
     statements = [
-        width(["tail"], 600, layers = ["m2"]),
+        min_width(["tail"], 600, layers = ["m2"]),
     ],
 )

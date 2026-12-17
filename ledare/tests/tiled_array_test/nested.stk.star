@@ -56,7 +56,7 @@ def _column(net, stops):
             points[k + 1],
             layer = column,
             direction = "up",
-            width = PIN_WIDTH,
+            min_width = PIN_WIDTH,
         )
     export(net, piece, run = True)
     return piece

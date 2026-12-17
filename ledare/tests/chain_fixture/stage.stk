@@ -9,7 +9,7 @@ layout(
             columns = [
                 a_pin := column(
                     "a",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = "bottom",
                     pin = True,
                     why = """
@@ -22,7 +22,7 @@ layout(
                 left_end(pair, ground),
                 x_col := column("x"),
                 right_end(pair, ground),
-                y_pin := column("y", width = pin_width, to = "top", pin = True),
+                y_pin := column("y", min_width = pin_width, to = "top", pin = True),
             ],
             rows = [
                 t_x := track(wire("x", gate(pair, "x"), x_col)),

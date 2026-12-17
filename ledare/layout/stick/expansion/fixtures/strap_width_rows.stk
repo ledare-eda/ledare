@@ -18,7 +18,7 @@ layout(
                     contacts(cc, "outp"),
                     contacts(chain, "outp"),
                     layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
-                    width = 1000,
+                    min_width = 1000,
                 ),
             ],
         ),

@@ -468,7 +468,7 @@ fn column(column: &Column) -> P {
         Keywords::new()
             .p("over", column.over.as_ref().map(contact_set))
             .formula("layer", &column.layer)
-            .formula("width", &column.width)
+            .formula("min_width", &column.width)
             .entries(
                 "unordered",
                 column.unordered.iter().map(name).collect(),
@@ -747,7 +747,7 @@ fn strap(strap: &Strap) -> P {
         Keywords::new()
             .formula("layer", &strap.layer)
             .formula("cuts", &strap.cuts)
-            .formula("width", &strap.width)
+            .formula("min_width", &strap.width)
             .p("pin", pin(&strap.pin))
             .entry(&strap.entry),
     )
@@ -865,6 +865,11 @@ fn statement(statement: &Statement) -> P {
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
+        StatementKind::LeastWidths { nets, layers } => (
+            "least_widths",
+            Vec::new(),
+            k.formula("nets", nets).formula("layers", layers),
+        ),
         StatementKind::NoEndPads { nets, layers, at } => (
             "no_end_pads",
             Vec::new(),
@@ -889,7 +894,7 @@ fn statement(statement: &Statement) -> P {
             value,
             layers,
         } => (
-            "width",
+            "min_width",
             vec![f(nets), f(value)],
             k.formula("layers", layers),
         ),

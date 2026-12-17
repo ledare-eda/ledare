@@ -25,7 +25,7 @@ layout(
         ),
     ],
     statements = [
-        width(["vss"], p().width),
+        min_width(["vss"], p().width),
         exact_gap(sw, taps, p().width + 1000),
     ],
 )

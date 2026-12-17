@@ -2703,9 +2703,9 @@ orders:
   above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: native.ringtop.rail above t_ng_nrow.ng/nrow.ng.gate.0.via, own, labelled above(ringtop, t_ng_nrow)
   above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: t_ng_nrow.ng/nrow.ng.gate.0.via above native.ringbot.rail, own, labelled above(t_ng_nrow, ringbot)
 widths:
-  width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 1500 nm on m2, m3, m4, labelled width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
-  width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 1500 nm on m2, m3, labelled width(["vss"], p().wire_width, layers = ["m2", "m3"])
-  width(["lx"], p().lx_width, layers = ["m2", "m3"]): [lx] 1500 nm on m2, m3, labelled width(["lx"], p().lx_width, layers = ["m2", "m3"])
+  min_width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 1500 nm on m2, m3, m4, labelled min_width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
+  min_width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 1500 nm on m2, m3, labelled min_width(["vss"], p().wire_width, layers = ["m2", "m3"])
+  min_width(["lx"], p().lx_width, layers = ["m2", "m3"]): [lx] 1500 nm on m2, m3, labelled min_width(["lx"], p().lx_width, layers = ["m2", "m3"])
 withins:
   left_end(vdd_upper), pg, right_end(vdd_upper)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.vdd_upper, by its points, labelled left_end(vdd_upper), pg, right_end(vdd_upper)
   left_end(upper), pg, right_end(upper)/pg/t_pg_upper-top: pg/t_pg_upper-top within row.upper, by its points, labelled left_end(upper), pg, right_end(upper)
@@ -5425,9 +5425,9 @@ provenance:
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: buck_stage.stk:74:17: the order of `t_lx_nrow` above `nrow`, the nearest band below it in `rows`
   above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:77:30: the order of `t_ng_nrow` below `ringtop`, the nearest band above its row `nrow`
   above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: buck_stage.stk:77:30: the order of `t_ng_nrow` above `ringbot`, the nearest band below its row `nrow`
-  width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:87:9: the statement width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
-  width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:88:9: the statement width(["vss"], p().wire_width, layers = ["m2", "m3"])
-  width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:89:9: the statement width(["lx"], p().lx_width, layers = ["m2", "m3"])
+  min_width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:87:9: the statement min_width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
+  min_width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:88:9: the statement min_width(["vss"], p().wire_width, layers = ["m2", "m3"])
+  min_width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:89:9: the statement min_width(["lx"], p().lx_width, layers = ["m2", "m3"])
   left_end(vdd_upper), pg, right_end(vdd_upper)/pg/t_pg_upper-top: buck_stage.stk:22:17: the hold of `pg` within the width of `vdd_upper`, as `columns` writes it between the band's ends
   left_end(upper), pg, right_end(upper)/pg/t_pg_upper-top: buck_stage.stk:22:17: the hold of `pg` within the width of `upper`, as `columns` writes it between the band's ends
   left_end(mid), pg, right_end(mid)/pg/t_pg_upper-top: buck_stage.stk:22:17: the hold of `pg` within the width of `mid`, as `columns` writes it between the band's ends

@@ -125,8 +125,8 @@ layout(
             ],
             straps = [
                 strap("vdd", vdd_left, contacts(loads, "vdd"), vdd_right, layer = "m2"),
-                strap("outn", outn_left, contacts(loads, "outn"), layer = "m2", width = 170),
-                strap("outp", contacts(loads, "outp"), outp_right, layer = "m2", width = 170),
+                strap("outn", outn_left, contacts(loads, "outn"), layer = "m2", min_width = 170),
+                strap("outp", contacts(loads, "outp"), outp_right, layer = "m2", min_width = 170),
                 strap("vss", vss_left, body, layer = "m2"),
                 strap("vss", body, vss_right, layer = "m2"),
             ],
@@ -172,7 +172,7 @@ layout(
     ],
     statements = [
         clear(quad1, quad2),
-        width(["vdd"], p().vdd_width),
+        min_width(["vdd"], p().vdd_width),
         single_cuts(["vss"]),
         require(
             (

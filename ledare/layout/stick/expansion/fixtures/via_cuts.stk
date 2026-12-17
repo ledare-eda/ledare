@@ -19,7 +19,7 @@ layout(
         ),
     ],
     statements = [
-        width(["tail"], 500),
+        min_width(["tail"], 500),
         left_of(tail_col, vss_col),
     ],
 )

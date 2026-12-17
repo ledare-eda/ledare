@@ -608,6 +608,14 @@ pub fn statement_text(st: &Statement) -> String {
                 r.why
             )
         }
+        Some(statement::Kind::LeastWidths(r)) => {
+            format!(
+                "least widths of {} on {}: {}",
+                list(&r.nets),
+                list(&r.layers),
+                r.why
+            )
+        }
         Some(statement::Kind::NoEndPads(r)) => {
             let at = if r.at.is_empty() {
                 String::new()

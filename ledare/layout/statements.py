@@ -112,8 +112,8 @@ class Spaced:
 @dataclass(frozen=True)
 class Widened:
     """Nets whose routed wires, on each metal from "m2" up, or on the
-    metals `layers` names, are `nm` wide, as a routing picture's
-    `width(nets, nm)` or `width(nets, nm, layers=...)` states it
+    metals `layers` names, are at least `nm` wide, as a layout's
+    `min_width(nets, nm)` or `min_width(nets, nm, layers=...)` states it
     (`techniques::stated_metal::narrow_wires`). `widened` writes the nets
     and the layers sorted, so
     that a statement reads one way whatever order it names them in."""
@@ -124,7 +124,7 @@ class Widened:
 
     def __str__(self) -> str:
         layers = f", layers={_side_text(self.layers)}" if self.layers else ""
-        return f"width({_side_text(self.nets)}, {spelled(self.nm)}{layers})"
+        return f"min_width({_side_text(self.nets)}, {spelled(self.nm)}{layers})"
 
 
 # The matching test's tolerance of the same metal: the members' shares of

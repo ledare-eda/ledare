@@ -12,7 +12,7 @@ layout(
                 left_end(ground, m1),
                 d_col := column(
                     "d",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = "top",
                     pin = "top",
                     why = """
@@ -22,11 +22,11 @@ layout(
                         280 nm across, m3's least
                     """,
                 ),
-                g_col := column("g", width = pin_width, to = "bottom", pin = "bottom"),
+                g_col := column("g", min_width = pin_width, to = "bottom", pin = "bottom"),
                 right_end(ground, m1),
                 s_col := column(
                     "s",
-                    width = pin_width,
+                    min_width = pin_width,
                     to = ["top", "bottom"],
                     pin = not railed and not tapped,
                 ),

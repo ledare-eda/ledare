@@ -1260,7 +1260,7 @@ segments:
   t_vss.vss/stages.X6.vss-stages.X2.vss on m2: stages.X6.vss right to t_vss.vss/stages.X2.vss.via
 accesses:
 widths:
-  width(["vss"], 400, layers = ["m2"]): [vss] 400 nm on m2, labelled width(["vss"], 400, layers = ["m2"])
+  min_width(["vss"], 400, layers = ["m2"]): [vss] 400 nm on m2, labelled min_width(["vss"], 400, layers = ["m2"])
 withins:
   left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: lift/bottom-t_vss within row.stages, by its points, labelled left_end(stages), lift, right_end(stages)
 statements:
@@ -1278,7 +1278,7 @@ provenance:
   t_vss.vss/top.X4.vss.right_end-stages.X1.vss: cells_landing_straddle_wide.stk:18:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
   t_vss.vss/stages.X1.vss-stages.X6.vss: cells_landing_straddle_wide.stk:18:29: a piece of the wire of "vss" on `t_vss`, which continues one of `top`'s pins of "vss" rightward
   t_vss.vss/stages.X6.vss-stages.X2.vss: cells_landing_straddle_wide.stk:18:29: a piece of the wire of "vss" on `t_vss`
-  width(["vss"], 400, layers = ["m2"]): cells_landing_straddle_wide.stk:26:9: the statement width(["vss"], 400, layers = ["m2"])
+  min_width(["vss"], 400, layers = ["m2"]): cells_landing_straddle_wide.stk:26:9: the statement min_width(["vss"], 400, layers = ["m2"])
   left_end(stages), lift, right_end(stages)/lift/bottom-t_vss: cells_landing_straddle_wide.stk:9:17: the hold of `lift` within the width of `stages`, as `columns` writes it between the band's ends
   native.top.X4.vss: cells_landing_straddle_wide.stk:13:17: the support of one of `top`'s pins of "vss", as the rows place it
   native.top.X5.p.0: cells_landing_straddle_wide.stk:13:17: the support of one of `top`'s pins of "bias", as the rows place it
@@ -2639,8 +2639,8 @@ provenance:
 
 == cells_strap_width_rail.stk
 refused: cells_strap_width_rail.stk:15:17: the strap strap.vss.stages is 600 nm wide by its own width, but its piece strap.vss.stages/stages.X1.vss.right_end-stages.X3.vss continues a cell's rail pin, which it takes on as wide as the rail is across: leave the width out, or join the rail by a column
-                strap("vss", contacts(stages, "vss"), layer = "m1", width = 600),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("vss", contacts(stages, "vss"), layer = "m1", min_width = 600),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_through.stk
 nodes:
@@ -3908,7 +3908,7 @@ orders:
   above(tail, t_bias)/row.tail/t_bias.bias/tail.bias.gate.0.via: row.tail above t_bias.bias/tail.bias.gate.0.via, own, labelled above(tail, t_bias)
   above(t_bias, ground)/t_bias.bias/tail.bias.gate.0.via/native.ground.rail: t_bias.bias/tail.bias.gate.0.via above native.ground.rail, own, labelled above(t_bias, ground)
 widths:
-  width(["bias"], 5000, layers = ["m4"]): [bias] 5000 nm on m4, labelled width(["bias"], 5000, layers = ["m4"])
+  min_width(["bias"], 5000, layers = ["m4"]): [bias] 5000 nm on m4, labelled min_width(["bias"], 5000, layers = ["m4"])
 withins:
   left_end(pair), outn_col, right_end(pair)/outn_col/bottom-t_outn: outn_col/bottom-t_outn within row.pair, by its points, labelled left_end(pair), outn_col, right_end(pair)
   left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_outn: outn_col/bottom-t_outn within row.ground, by its points, labelled left_end(ground), outn_col, right_end(ground)
@@ -3938,7 +3938,7 @@ provenance:
   above(t_outn, pair)/t_outn.outn/outn_col-pair.outn.sd.2/row.pair: column_within.stk:15:17: the order of `t_outn` above `pair`, the nearest band below it in `rows`
   above(tail, t_bias)/row.tail/t_bias.bias/tail.bias.gate.0.via: column_within.stk:18:17: the order of `t_bias` below `tail`, the nearest band above it in `rows`
   above(t_bias, ground)/t_bias.bias/tail.bias.gate.0.via/native.ground.rail: column_within.stk:18:17: the order of `t_bias` above `ground`, the nearest band below it in `rows`
-  width(["bias"], 5000, layers = ["m4"]): column_within.stk:24:9: the statement width(["bias"], 5000, layers = ["m4"])
+  min_width(["bias"], 5000, layers = ["m4"]): column_within.stk:24:9: the statement min_width(["bias"], 5000, layers = ["m4"])
   left_end(pair), outn_col, right_end(pair)/outn_col/bottom-t_outn: column_within.stk:9:17: the hold of `outn_col` within the width of `pair`, as `columns` writes it between the band's ends
   left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_outn: column_within.stk:9:17: the hold of `outn_col` within the width of `ground`, as `columns` writes it between the band's ends
   left_end(pair), bias_col, right_end(pair)/bias_col/t_bias-top: column_within.stk:11:17: the hold of `bias_col` within the width of `pair`, as `columns` writes it between the band's ends
@@ -11260,7 +11260,7 @@ orders:
   above(body, t)/row.chain/t.outn/a-b: row.chain above t.outn/a-b, own, labelled above(body, t)
   above(t, pair)/t.outn/a-b/row.pair: t.outn/a-b above row.pair, own, labelled above(t, pair)
 widths:
-  width(["vss"], 1500, layers = ["m2"]): [vss] 1500 nm on m2, labelled width(["vss"], 1500, layers = ["m2"])
+  min_width(["vss"], 1500, layers = ["m2"]): [vss] 1500 nm on m2, labelled min_width(["vss"], 1500, layers = ["m2"])
 withins:
   right_end(body)/strap.vss.body-vss/body: strap.vss.body-vss/body within native.chain.rail, at its right end on m1, labelled right_end(body)
 statements:
@@ -11295,7 +11295,7 @@ provenance:
   above(body, t)/strap.vss.body-vss/body-vss/t.outn/a-b: order_strap_body.stk:16:17: the order of `t` below the strap strap.vss.body-vss, which stands at the height of `body`, of `chain`, the nearest band above it in `rows`
   above(body, t)/row.chain/t.outn/a-b: order_strap_body.stk:16:17: the order of `t` below `body`, the nearest band above it in `rows`
   above(t, pair)/t.outn/a-b/row.pair: order_strap_body.stk:16:17: the order of `t` above `pair`, the nearest band below it in `rows`
-  width(["vss"], 1500, layers = ["m2"]): order_strap_body.stk:26:9: the statement width(["vss"], 1500, layers = ["m2"])
+  min_width(["vss"], 1500, layers = ["m2"]): order_strap_body.stk:26:9: the statement min_width(["vss"], 1500, layers = ["m2"])
   right_end(body)/strap.vss.body-vss/body: order_strap_body.stk:21:17: the landing strap.vss.body-vss/body held at `body`'s right end, as the rows place it
   native.chain.R1.a: order_strap_body.stk:15:17: the support of one of `chain`'s terminals of "outp", as the rows place it
   native.chain.R1.b: order_strap_body.stk:15:17: the support of one of `chain`'s terminals of "mid", as the rows place it
@@ -15426,8 +15426,8 @@ provenance:
 
 == strap_width_lone.stk
 refused: strap_width_lone.stk:15:17: the strap strap.mid.chain takes one terminal alone as its pin, and its pin is the terminal's own metal, which it draws no piece of, so its width, 500 nm, sizes nothing: leave it out
-                strap("mid", contacts(chain, "mid"), width = 500, pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("mid", contacts(chain, "mid"), min_width = 500, pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == strap_width_span.stk
 nodes:
@@ -15483,8 +15483,8 @@ refused: strap_width_unreached.stk:18:21: `cc`'s terminals of "outp" are on m5, 
 
 == strap_width_vias.stk
 refused: strap_width_vias.stk:16:17: the strap strap.mid.chain-mid_col is 1000 nm wide, but makes no piece that its width sizes: its joins meet at vias alone, so leave its width out
-                strap("mid", [contacts(chain, "mid"), mid_col], layer = "m2", width = 1000),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                strap("mid", [contacts(chain, "mid"), mid_col], layer = "m2", min_width = 1000),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == straps.stk
 nodes:
@@ -16467,50 +16467,50 @@ orders:
   above(t_inp, tail)/t_inp.inp/pair.inp.gate.2.via/row.tail: t_inp.inp/pair.inp.gate.2.via above row.tail, own, labelled above(t_inp, tail)
 provenance:
   inp_col.bottom: unordered.stk:9:17: the end of `inp_col` at the cell's bottom edge
-  pair.inp.gate.2: unordered.stk:14:45: one of `pair`'s gate straps of "inp"
-  t_inp.inp/pair.inp.gate.2.via: unordered.stk:14:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp"
-  inp_col@t_inp: unordered.stk:14:64: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
+  pair.inp.gate.2: unordered.stk:19:45: one of `pair`'s gate straps of "inp"
+  t_inp.inp/pair.inp.gate.2.via: unordered.stk:19:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp"
+  inp_col@t_inp: unordered.stk:19:64: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
   inp_col/bottom-t_inp: unordered.stk:9:17: a piece of `inp_col`
-  t_inp.inp/pair.inp.gate.2.escape: unordered.stk:14:45: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inp`
-  t_inp.inp/pair.inp.gate.2: unordered.stk:14:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp"
-  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.2.via: unordered.stk:14:17: the order of `t_inp` below `pair`, the nearest band above it in `rows`
-  above(t_inp, tail)/t_inp.inp/pair.inp.gate.2.via/row.tail: unordered.stk:14:17: the order of `t_inp` above `tail`, the nearest band below it in `rows`
-  native.pair.bias.gate.0: unordered.stk:13:17: the support of one of `pair`'s gate straps of "bias", as the rows place it
-  native.pair.inn.gate.1: unordered.stk:13:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
-  native.pair.inp.gate.2: unordered.stk:13:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
-  native.pair.outn.sd.3: unordered.stk:13:17: the support of one of `pair`'s contacts of "outn", as the rows place it
-  native.pair.outn.sd.4: unordered.stk:13:17: the support of one of `pair`'s contacts of "outn", as the rows place it
-  native.pair.outp.sd.5: unordered.stk:13:17: the support of one of `pair`'s contacts of "outp", as the rows place it
-  native.pair.outp.sd.6: unordered.stk:13:17: the support of one of `pair`'s contacts of "outp", as the rows place it
-  native.pair.tail.sd.7: unordered.stk:13:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.8: unordered.stk:13:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.9: unordered.stk:13:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.10: unordered.stk:13:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.vss.sd.11: unordered.stk:13:17: the support of one of `pair`'s contacts of "vss", as the rows place it
-  native.pair.vss.sd.12: unordered.stk:13:17: the support of one of `pair`'s contacts of "vss", as the rows place it
-  native.pair.vss.sd.13: unordered.stk:13:17: the support of one of `pair`'s contacts of "vss", as the rows place it
-  row.pair: unordered.stk:13:17: the bound of `pair`, as the rows place it
-  metal.pair.bias: unordered.stk:13:17: the metal on "bias" of `pair`, as the rows place it
-  metal.pair.inn: unordered.stk:13:17: the metal on "inn" of `pair`, as the rows place it
-  metal.pair.inp: unordered.stk:13:17: the metal on "inp" of `pair`, as the rows place it
-  metal.pair.outn: unordered.stk:13:17: the metal on "outn" of `pair`, as the rows place it
-  metal.pair.outp: unordered.stk:13:17: the metal on "outp" of `pair`, as the rows place it
-  metal.pair.tail: unordered.stk:13:17: the metal on "tail" of `pair`, as the rows place it
-  metal.pair.vss: unordered.stk:13:17: the metal on "vss" of `pair`, as the rows place it
-  native.tail.bias.gate.0: unordered.stk:15:17: the support of one of `tail`'s gate straps of "bias", as the rows place it
-  native.tail.outn.sd.1: unordered.stk:15:17: the support of one of `tail`'s contacts of "outn", as the rows place it
-  native.tail.outp.sd.2: unordered.stk:15:17: the support of one of `tail`'s contacts of "outp", as the rows place it
-  native.tail.vss.sd.3: unordered.stk:15:17: the support of one of `tail`'s contacts of "vss", as the rows place it
-  native.tail.vss.sd.4: unordered.stk:15:17: the support of one of `tail`'s contacts of "vss", as the rows place it
-  native.tail.vss.sd.5: unordered.stk:15:17: the support of one of `tail`'s contacts of "vss", as the rows place it
-  row.tail: unordered.stk:15:17: the bound of `tail`, as the rows place it
-  metal.tail.bias: unordered.stk:15:17: the metal on "bias" of `tail`, as the rows place it
-  metal.tail.outn: unordered.stk:15:17: the metal on "outn" of `tail`, as the rows place it
-  metal.tail.outp: unordered.stk:15:17: the metal on "outp" of `tail`, as the rows place it
-  metal.tail.vss: unordered.stk:15:17: the metal on "vss" of `tail`, as the rows place it
-  native.ground.rail: unordered.stk:16:17: the rail of `ground`, as the rows place it
-  row.ground: unordered.stk:16:17: the bound of `ground`, as the rows place it
-  metal.ground.vss: unordered.stk:16:17: the metal on "vss" of `ground`, as the rows place it
+  t_inp.inp/pair.inp.gate.2.escape: unordered.stk:19:45: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inp`
+  t_inp.inp/pair.inp.gate.2: unordered.stk:19:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp"
+  above(pair, t_inp)/row.pair/t_inp.inp/pair.inp.gate.2.via: unordered.stk:19:17: the order of `t_inp` below `pair`, the nearest band above it in `rows`
+  above(t_inp, tail)/t_inp.inp/pair.inp.gate.2.via/row.tail: unordered.stk:19:17: the order of `t_inp` above `tail`, the nearest band below it in `rows`
+  native.pair.bias.gate.0: unordered.stk:18:17: the support of one of `pair`'s gate straps of "bias", as the rows place it
+  native.pair.inn.gate.1: unordered.stk:18:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.2: unordered.stk:18:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.3: unordered.stk:18:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outn.sd.4: unordered.stk:18:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.5: unordered.stk:18:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.outp.sd.6: unordered.stk:18:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.7: unordered.stk:18:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.8: unordered.stk:18:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.9: unordered.stk:18:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.10: unordered.stk:18:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.vss.sd.11: unordered.stk:18:17: the support of one of `pair`'s contacts of "vss", as the rows place it
+  native.pair.vss.sd.12: unordered.stk:18:17: the support of one of `pair`'s contacts of "vss", as the rows place it
+  native.pair.vss.sd.13: unordered.stk:18:17: the support of one of `pair`'s contacts of "vss", as the rows place it
+  row.pair: unordered.stk:18:17: the bound of `pair`, as the rows place it
+  metal.pair.bias: unordered.stk:18:17: the metal on "bias" of `pair`, as the rows place it
+  metal.pair.inn: unordered.stk:18:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: unordered.stk:18:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: unordered.stk:18:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: unordered.stk:18:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: unordered.stk:18:17: the metal on "tail" of `pair`, as the rows place it
+  metal.pair.vss: unordered.stk:18:17: the metal on "vss" of `pair`, as the rows place it
+  native.tail.bias.gate.0: unordered.stk:20:17: the support of one of `tail`'s gate straps of "bias", as the rows place it
+  native.tail.outn.sd.1: unordered.stk:20:17: the support of one of `tail`'s contacts of "outn", as the rows place it
+  native.tail.outp.sd.2: unordered.stk:20:17: the support of one of `tail`'s contacts of "outp", as the rows place it
+  native.tail.vss.sd.3: unordered.stk:20:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.4: unordered.stk:20:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.5: unordered.stk:20:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  row.tail: unordered.stk:20:17: the bound of `tail`, as the rows place it
+  metal.tail.bias: unordered.stk:20:17: the metal on "bias" of `tail`, as the rows place it
+  metal.tail.outn: unordered.stk:20:17: the metal on "outn" of `tail`, as the rows place it
+  metal.tail.outp: unordered.stk:20:17: the metal on "outp" of `tail`, as the rows place it
+  metal.tail.vss: unordered.stk:20:17: the metal on "vss" of `tail`, as the rows place it
+  native.ground.rail: unordered.stk:21:17: the rail of `ground`, as the rows place it
+  row.ground: unordered.stk:21:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: unordered.stk:21:17: the metal on "vss" of `ground`, as the rows place it
 
 == via_cuts.stk
 nodes:
@@ -16539,7 +16539,7 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
   left_of(tail_col, vss_col)/tail_col@t_tail/vss_col@ground: tail_col@t_tail left of vss_col@ground on m2, m3, labelled left_of(tail_col, vss_col)
 widths:
-  width(["tail"], 500): [tail] 500 nm, labelled width(["tail"], 500)
+  min_width(["tail"], 500): [tail] 500 nm, labelled min_width(["tail"], 500)
 statements:
   widened [tail] 500 nm
   two cuts along y at [vss_col@ground]
@@ -16565,7 +16565,7 @@ provenance:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: via_cuts.stk:15:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: via_cuts.stk:15:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
   left_of(tail_col, vss_col)/tail_col@t_tail/vss_col@ground: via_cuts.stk:23:9: the order that the statement left_of(tail_col, vss_col) states
-  width(["tail"], 500): via_cuts.stk:22:9: the statement width(["tail"], 500)
+  min_width(["tail"], 500): via_cuts.stk:22:9: the statement min_width(["tail"], 500)
   native.pair.inn.gate.0: via_cuts.stk:14:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: via_cuts.stk:14:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
   native.pair.outn.sd.2: via_cuts.stk:14:17: the support of one of `pair`'s contacts of "outn", as the rows place it
@@ -16629,7 +16629,7 @@ orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 widths:
-  width(["tail"], 600, layers = ["m2"]): [tail] 600 nm on m2, labelled width(["tail"], 600, layers = ["m2"])
+  min_width(["tail"], 600, layers = ["m2"]): [tail] 600 nm on m2, labelled min_width(["tail"], 600, layers = ["m2"])
 statements:
   widened [tail] 600 nm on [m2]
 provenance:
@@ -16665,7 +16665,7 @@ provenance:
   above(t_outp, tail)/t_outp.outp/pair.outp.sd.3.via/row.tail: width.stk:14:17: the order of `t_outp` above `tail`, the nearest band below it in `rows`
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: width.stk:15:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: width.stk:15:17: the order of `t_tail` above `tail`, the nearest band below it in `rows`
-  width(["tail"], 600, layers = ["m2"]): width.stk:22:9: the statement width(["tail"], 600, layers = ["m2"])
+  min_width(["tail"], 600, layers = ["m2"]): width.stk:22:9: the statement min_width(["tail"], 600, layers = ["m2"])
   native.pair.inn.gate.0: width.stk:12:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: width.stk:12:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
   native.pair.outn.sd.2: width.stk:12:17: the support of one of `pair`'s contacts of "outn", as the rows place it

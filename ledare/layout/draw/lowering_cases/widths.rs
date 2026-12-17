@@ -186,7 +186,7 @@ pub fn no_width_sizes() -> Vec<(&'static str, lowering::Request)> {
 }
 
 /// A width of out 2.4 um wide, where the layout states it 1 um wide
-/// (`width("out", 1000)`).
+/// (`min_width("out", 1000)`).
 pub fn stated_otherwise() -> lowering::Request {
     let stated = Statement {
         kind: Some(Stated::Widened(Box::new(Widened {

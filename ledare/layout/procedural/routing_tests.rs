@@ -93,9 +93,9 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\nsegment(\"s\", j, j, layer = \"m1\", direction \
-             = \"up\", width = -5)",
-            "`width` is -5: a segment's width is a whole number of nm from 0, 0 for its layer's \
-             least",
+             = \"up\", min_width = -5)",
+            "`min_width` is -5: a segment's minimum width is a whole number of nm from 0, 0 for \
+             its layer's least",
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\njunction(\"j\", layer = \"m2\")",
@@ -198,7 +198,7 @@ fn a_keyword_written_none_is_left_out() {
          t = terminal(\"t\", source = \"top.rail\", native_area = None)\n\
          j = junction(\"j\", layer = \"m2\", reaching = None)\n\
          v = via(\"v\", bottom = \"m1\", top = \"m2\", at = t, cuts = None)\n\
-         s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", width = None, continues = None)\n\
+         s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", min_width = None, continues = None)\n\
          a = access(\"a\", bias, layer = \"m2\", side = \"up\", cuts = None)\n\
          export(\"vss\", s, run = None)\n\
          left_of(j, v, layers = None, name = None)",

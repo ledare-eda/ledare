@@ -46,7 +46,7 @@ def layout():
         layer = "m2",
         direction = "right",
     )
-    width(["vss"], 400, layers = ["m2"])
+    min_width(["vss"], 400, layers = ["m2"])
     within(
         column,
         bound("stages"),

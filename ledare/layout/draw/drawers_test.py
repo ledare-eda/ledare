@@ -1793,11 +1793,11 @@ def layout():
         frames = [
             frame(
                 columns = [
-                    d_col := column("{d}", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    d_col := column("{d}", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
                     left_end(ground, m),
                     right_end(ground, m),
-                    g_col := column("{g}", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
-                    s_col := column("s", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    g_col := column("{g}", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    s_col := column("s", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
                 ],
                 rows = [
                     ground := rail("s", contacts(m, "s"), s_col),
@@ -1973,14 +1973,142 @@ layout(
             str(raised.exception),
             "//ledare/layout/procedural:transistor: its procedural layout fails in "
             "the variant:\n"
-            "ledare/layout/procedural/refused.stk.star:10:12: `width` is -1: a "
-            "segment's width is a whole number of nm from 0, 0 for its layer's "
+            "ledare/layout/procedural/refused.stk.star:10:12: `min_width` is -1: a "
+            "segment's minimum width is a whole number of nm from 0, 0 for its layer's "
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
             "ledare/layout/procedural/refused.stk.star:27:5: called here\n"
             '    _column("d_column", drain.landing, -1)\n'
             "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        )
+
+    def test_min_width_below_relaxed_widens_and_least_widths_opts_out(self) -> None:
+        """On gf180mcuD, a 290 nm m3 line (between least 280 nm and relaxed
+        310 nm) widens monotonically to 310 nm by default in both stick
+        diagrams and procedural layouts, and `least_widths(..., why = ...)`
+        keeps it at 290 nm with a sign-off record."""
+        pdk = _gf180()
+
+        def draw_script(extra: str) -> diagram_drawer.DrawnLayout:
+            base = _Files.scripts["transistor"].read_text()
+            with tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                path = work / "transistor.stk.star"
+                path.write_text(base + extra)
+                return script_drawer.ScriptLayout(
+                    scripts.stated,
+                    diagram.Diagram(
+                        path, _Files.stated, ("gf180mcuD",), scripts.BLOCK, script=True
+                    ),
+                    _Files.host,
+                    draw_program=_Files.programs.draw,
+                ).drawn(Stated(), pdk)
+
+        def draw_stick(extra: str) -> diagram_drawer.DrawnLayout:
+            source = f"""layout(
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", to = "top", pin = "top"),
+                left_end(ground, m1),
+                right_end(ground, m1),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                ground := rail("s", contacts(m1, "s"), pin = True),
+                m1 := row(
+                    "M1",
+                    above = [t_d := track(wire("d", d_col, contacts(m1, "d")))],
+                    sd = "up",
+                ),
+                t_g := track(wire("g", gate(m1, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        min_width(["d"], 290, layers = ["m3"]),
+        {extra}
+    ],
+)
+"""
+            with tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                path = work / "transistor.stk"
+                path.write_text(source)
+                return diagram_drawer.DiagramLayout(
+                    scripts.stated,
+                    diagram.Diagram(path, _Files.stated, ("gf180mcuD",), scripts.BLOCK),
+                    _Files.programs,
+                ).drawn(Stated(), pdk)
+
+        def check_pair(
+            widened: diagram_drawer.DrawnLayout, kept: diagram_drawer.DrawnLayout
+        ) -> None:
+            def wire_and_strips(
+                drawn: diagram_drawer.DrawnLayout,
+            ) -> tuple[Any, list[Any]]:
+                m3_d = [
+                    s for s in drawn.cell.shapes if s.layer == "m3" and s.net == "d"
+                ]
+                wires = [
+                    s
+                    for s in m3_d
+                    if not s.relaxed_strip and s.rect.x1 - s.rect.x0 == 290
+                ]
+                self.assertEqual(len(wires), 1, m3_d)
+                wire = wires[0]
+                strips = [
+                    s
+                    for s in m3_d
+                    if s.relaxed_strip
+                    and s.rect.y0 == wire.rect.y0
+                    and s.rect.y1 == wire.rect.y1
+                ]
+                return wire, strips
+
+            # Default: 290 nm m3 wire widens by 20 nm to 310 nm with G13 strips.
+            w_wire, w_strips = wire_and_strips(widened)
+            self.assertTrue(w_strips, widened.cell.shapes)
+            x0 = min(s.rect.x0 for s in [w_wire, *w_strips])
+            x1 = max(s.rect.x1 for s in [w_wire, *w_strips])
+            self.assertEqual(x1 - x0, 310)
+            self.assertFalse(
+                any(
+                    f.line.layer == "m3" and f.line.net == "d"
+                    for f in widened.cell.g13_lines
+                ),
+                widened.cell.g13_lines,
+            )
+            # With least_widths: wire stays at 290 nm, recorded for sign-off.
+            _, k_strips = wire_and_strips(kept)
+            self.assertFalse(
+                k_strips, f"least_widths must leave wire unwidened: {k_strips}"
+            )
+            d_findings = [
+                f
+                for f in kept.cell.g13_lines
+                if f.line.layer == "m3" and f.line.net == "d"
+            ]
+            self.assertTrue(d_findings, kept.cell.g13_lines)
+            self.assertIn(290, [f.drawn_width_nm for f in d_findings])
+            for finding in d_findings:
+                self.assertEqual(finding.target_width_nm, 310)
+                self.assertEqual(finding.statement, "least_widths")
+                self.assertEqual(finding.why, "capacitance")
+
+        check_pair(
+            draw_script('    min_width(["d"], 290, layers = ["m3"])\n'),
+            draw_script(
+                '    min_width(["d"], 290, layers = ["m3"])\n'
+                '    least_widths(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
+            ),
+        )
+        check_pair(
+            draw_stick(""),
+            draw_stick(
+                'least_widths(nets = ["d"], layers = ["m3"], why = "capacitance"),'
+            ),
         )
 
     def test_a_lowering_conflict_names_the_scripts_places_and_callers(self) -> None:

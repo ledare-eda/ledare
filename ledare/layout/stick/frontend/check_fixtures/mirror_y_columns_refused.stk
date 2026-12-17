@@ -17,7 +17,7 @@ layout(
                 ch_b := column("outp", to = "bottom"),
                 lo_a := column("outn", to = "top"),
                 lo_b := column("outp", to = "bottom"),
-                w_a := column("outn", width = 600, to = "top"),
+                w_a := column("outn", min_width = 600, to = "top"),
                 w_b := column("outp", to = "bottom"),
                 end_col := column("outp", to = "bottom"),
                 end_other := column("outn", to = "top"),

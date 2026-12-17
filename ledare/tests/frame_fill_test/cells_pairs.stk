@@ -21,7 +21,7 @@ def pair1():
                 columns = [
                     vl := column(
                         "vss",
-                        width = pin_width,
+                        min_width = pin_width,
                         to = ["top", "bottom"],
                         pin = True,
                         why = """
@@ -35,7 +35,7 @@ def pair1():
                     outp_pin := column("outp1", to = "bottom", pin = "bottom"),
                     inn_pin := column("inn1", to = "top", pin = "top"),
                     right_end(top, pair, ground),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", vl, vr),
@@ -70,14 +70,14 @@ def pair2():
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                     left_end(top, pair, ground),
                     inp_pin := column("inp2", to = "top", pin = "top"),
                     outn_pin := column("outn2", to = "bottom", pin = "bottom"),
                     outp_pin := column("outp2", to = "bottom", pin = "bottom"),
                     inn_pin := column("inn2", to = "top", pin = "top"),
                     right_end(top, pair, ground),
-                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     top := rail("vss", vl, vr),

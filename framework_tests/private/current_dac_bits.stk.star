@@ -109,7 +109,7 @@ def _edge(name, start, side, width = 0):
         boundary(name + "_edge", layer = "m3", side = side),
         layer = "m3",
         direction = "up" if side == "top" else "down",
-        width = width,
+        min_width = width,
     )
 
 def _rail_on(name, rail, direction):
