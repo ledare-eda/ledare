@@ -10,7 +10,8 @@
 //! routing over resistors, of the resistors' strips that the passives' units
 //! find (passive_units.py's `placed` and `units`, the crate
 //! `resistor_routing`). Each reads as its module did, in its order, and refuses
-//! as it refused.
+//! as it refused. Every cell's record of its strips and plates is also held to
+//! its drawing once per cell, whatever reads it (`recorded_units_of`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -1398,6 +1399,15 @@ impl Cells {
         Ok((placed_of(&self.tree, &by_path, modules)?, wells))
     }
 
+    /// Every cell's record of the strips and plates that it draws held to
+    /// its drawing ([`recorded_units_of`]), whatever the block's groups and
+    /// the PDK's answers: what the sign-off holds of each record, once per
+    /// cell, so that a record that no check reads is still held.
+    pub fn recorded_units(&self) -> Result<(), Failure> {
+        let rules = self.rules_read.then(|| &*self.tech.pdk().layout);
+        recorded_units_of(&self.tree, &modules(self.package()?), rules)
+    }
+
     /// The routing over resistors' findings (the routing over resistors' Python's
     /// `findings`): each resistor of a class that the answer names over or
     /// under whose strips another net's conductor lies, worst first; none
@@ -1479,14 +1489,7 @@ impl Cells {
             &modules,
             rules,
         )
-        .map_err(|refused| match refused {
-            passive_units::Refused::Units(error) => Failure::Units(error),
-            passive_units::Refused::Rules => Failure::Unread(
-                "rules's bytes don't decode and encode back to themselves, as protobuf's \
-                 serializer writes them"
-                    .to_string(),
-            ),
-        })?;
+        .map_err(units_refused)?;
         let mut strips = Vec::new();
         let mut strip_holders: Vec<(Option<usize>, String)> = Vec::new();
         for unit in units {
@@ -1836,6 +1839,70 @@ fn placed_of(
         });
     }
     Ok(held)
+}
+
+/// Why the passives' units weren't found, as a failure of the cells: their
+/// problems, or the layout rules, whose bytes don't read back.
+fn units_refused(refused: passive_units::Refused) -> Failure {
+    match refused {
+        passive_units::Refused::Units(error) => Failure::Units(error),
+        passive_units::Refused::Rules => Failure::Unread(
+            "rules's bytes don't decode and encode back to themselves, as protobuf's \
+             serializer writes them"
+                .to_string(),
+        ),
+    }
+}
+
+/// Each cell of `tree` that records the strips and plates that it draws
+/// (`Geometry.passives`) held to its drawing, once, by itself, in its own
+/// frame, as the passives' units hold a placed cell's record wherever it
+/// stands: each entry to a unit of its device, each unit to an entry, its
+/// turned plates to the record, and each device to its multiplier, of its
+/// own shapes and its module, of `modules` by name, by the PDK's layout
+/// `rules` (refused, where they aren't read, at the first such cell of a
+/// module of the circuit's). A cell that records none isn't read: its
+/// record is optional, and its passives are read by their nets where a
+/// check measures them. The error names each cell by its name, and its
+/// rectangles in its own frame.
+pub fn recorded_units_of(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
+    rules: Option<&LayoutRules>,
+) -> Result<(), Failure> {
+    let recorded: Vec<passive_units::Placed> = (0..tree.cells().len())
+        .filter(|&at| !tree.geometry(at).passives.is_empty())
+        .map(|at| {
+            let geometry = tree.geometry(at);
+            let rects = &tree.cells()[at].rects;
+            passive_units::Placed {
+                path: String::new(),
+                name: tree.name(at).to_owned(),
+                quarter: false,
+                turned: (geometry.turned.iter())
+                    .flat_map(|t| {
+                        (t.plates.iter()).map(|p| (cell_tree::rect(Some(p)), t.device.clone()))
+                    })
+                    .collect(),
+                passives: (geometry.passives.iter())
+                    .map(|u| (cell_tree::rect(u.rect.as_option()), u.device.clone()))
+                    .collect(),
+                shapes: (geometry.shapes.iter().zip(rects))
+                    .map(|(s, &rect)| passive_units::Shape {
+                        layer: s.layer.clone(),
+                        rect,
+                        net: s.net.clone(),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    if recorded.is_empty() {
+        return Ok(());
+    }
+    passive_units::units_of_with_modules(tree.name(0), &recorded, &[], modules, rules)
+        .map(drop)
+        .map_err(units_refused)
 }
 
 /// The passives' units of `tree`'s top cell, the layout of `package`'s top

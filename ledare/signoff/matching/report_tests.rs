@@ -10,6 +10,9 @@ use cell_rust_proto::ledare::{Cell as CellMessage, Rect as CellRect, cell as cel
 
 use super::*;
 
+#[path = "report_hierarchy_tests.rs"]
+mod hierarchy;
+
 /// The presets' intents by their numbers (intents.py's `MINIMAL`,
 /// `MODERATE` and `PRECISE`).
 const MINIMAL: &[i32] = &[1, 2, 3, 16, 18];
@@ -136,15 +139,20 @@ fn a_cell_is_fingerprinted_as_python_wrote_it_again() {
     assert_eq!(rebuilt(&read), written);
 }
 
+/// The path of the runfile whose rlocationpath the environment's `var`
+/// holds (the test's `env`).
+fn runfile(var: &str) -> std::path::PathBuf {
+    let files = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(var).unwrap_or_else(|_| panic!("{var} rlocationpath"));
+    files
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
+}
+
 /// gf180mcuD's descriptor, loaded from the test's runfiles for differential
 /// tests covering passives and same wiring.
 fn gf180_pdk() -> Pdk {
-    let files = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocationpath");
-    let file = files
-        .rlocation(&path)
-        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
-    let bytes = std::fs::read(file).expect("descriptor bytes");
+    let bytes = std::fs::read(runfile("GF180MCUD")).expect("descriptor bytes");
     Pdk::decode_from_slice(&bytes).expect("valid descriptor")
 }
 
