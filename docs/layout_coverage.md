@@ -119,7 +119,10 @@ Checks used below:
   coupling to the net that they share, held to a fraction of two units' spread.
   Groups of instances aren't compared, nor is a group whose members are in
   parallel on the same nets, which the extracted netlist can't tell apart: the
-  report names each as not compared.
+  report names each as not compared, and the symmetry test fails unless the
+  block's exceptions file lists the group alone, with why. A sweep's symmetry
+  column counts rules alone, so it can show `-` for a block whose only group is
+  listed so.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
   children and their surroundings. When any group is checked and the circuit has

@@ -530,6 +530,91 @@ fn the_symmetry_test_marks_what_it_lists() {
     );
 }
 
+/// The symmetry test of a report with a group of instances that the check
+/// doesn't compare beside the pair: failing unlisted, with how to list it;
+/// passing where the target lists the group alone, by its members in the
+/// other order, its why marked on the group in the report that it writes
+/// and said beside why it isn't compared; failing where a listing is stale,
+/// alongside the others' failures, or names the group twice.
+#[test]
+fn the_symmetry_test_judges_the_groups_it_doesn_t_compare() {
+    use buffa::Message;
+    use symmetry_report_rust_proto::ledare::GroupParasitics;
+    let at = directory("symmetry_uncompared");
+    let path = at.join("report.binpb");
+    let mut with_instances = symmetry_report();
+    with_instances.groups.push(GroupParasitics {
+        group: "X1+X2".into(),
+        level: "moderate".into(),
+        not_checked: "groups of instances aren't compared yet".into(),
+        members: vec!["X1".into(), "X2".into()],
+        ..Default::default()
+    });
+    std::fs::write(&path, with_instances.encode_to_vec()).unwrap();
+    let report = format!("--report={}", path.display());
+    let accepted = [
+        ("capacitance between M1.d and vss", "accepted"),
+        ("M2+M1: equal_coupling_per_unit", "coupled"),
+    ];
+    let run = |items: &[(&str, &str)]| {
+        let listed = listing_file(&at, "symmetry", items, None);
+        let args = command_line("symmetry", &[report.clone(), format!("--listed={listed}")]);
+        let mut out = Vec::new();
+        let passed = symmetry(&args, &at, &mut out);
+        let written = std::fs::read_to_string(at.join("symmetry_report.txtpb")).unwrap_or_default();
+        (passed, String::from_utf8(out).unwrap(), written)
+    };
+    let (passed, said, _) = run(&accepted);
+    assert_eq!(passed, Ok(false));
+    let (_, problems) = said
+        .split_once("\n\nThe symmetry check fails:\n")
+        .expect(&said);
+    assert_eq!(
+        problems.trim_end(),
+        "  X1+X2 isn't compared, which known_violations doesn't list for symmetry on sky130A: \
+         groups of instances aren't compared yet; if the block accepts it unchecked, list the \
+         group alone, X1+X2, under symmetry, with why"
+    );
+    let mut listed = accepted.to_vec();
+    listed.push(("X2+X1", "matched in their own blocks"));
+    let (passed, said, written) = run(&listed);
+    assert_eq!(passed, Ok(true), "{said}");
+    assert!(
+        written.contains("known: \"matched in their own blocks\""),
+        "{written}"
+    );
+    assert!(
+        said.contains(
+            "  X1+X2 (moderate): not compared, groups of instances aren't compared yet; known: \
+             matched in their own blocks"
+        ),
+        "{said}"
+    );
+    // Stale beside a parasitic now unlisted: both fail.
+    let (passed, said, _) = run(&[
+        ("M2+M1: equal_coupling_per_unit", "coupled"),
+        ("X2+X1", "matched in their own blocks"),
+        ("M1+M2", "a pair"),
+    ]);
+    assert_eq!(passed, Ok(false));
+    let (_, problems) = said
+        .split_once("\n\nThe symmetry check fails:\n")
+        .expect(&said);
+    let problems: Vec<&str> = problems.lines().collect();
+    assert_eq!(problems.len(), 2, "{said}");
+    assert!(problems[0].starts_with("  capacitance between M1.d and vss differs"));
+    assert_eq!(
+        problems[1],
+        "  known_violations lists M1+M2 for symmetry, which the check compares: remove it from \
+         the list"
+    );
+    // The group twice, by its members in two orders.
+    assert_eq!(
+        run(&[("X2+X1", "a"), ("X1+X2", "b")]).0,
+        Err(Raised::new("ValueError", "symmetry lists X1+X2 twice"))
+    );
+}
+
 /// The `known` marks of a written symmetry report, each by the entry that
 /// holds it, its parasitic's quantity or its rule's name.
 fn marks_of(written: &str) -> Vec<(String, String)> {

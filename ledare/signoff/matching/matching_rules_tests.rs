@@ -15,7 +15,7 @@ fn members_are_in_the_order_of_their_letters_and_ascii_numbers() {
     assert_eq!(name("M10+M9"), "M9+M10");
     assert_eq!(name("X1/X3/M2+M1"), "X1/X3/M1+M2");
     // Text before numbers, numbers by numeric value.
-    assert_eq!(name("10+M+9+010"), "M+9+10+010");
+    assert_eq!(name("10+M+9+010"), "M+9+010+10");
     // Non-ASCII digits and superscripts are plain text, not numbers.
     assert_eq!(name("M٣+M9"), "M9+M٣");
     assert_eq!(name("2+٣"), "٣+2");
@@ -23,8 +23,10 @@ fn members_are_in_the_order_of_their_letters_and_ascii_numbers() {
     assert_eq!(name("M1+²"), "M1+²");
     assert_eq!(name("³+²"), "²+³");
     assert_eq!(name("a²+b³"), "a²+b³");
-    // Equal keys keep their order, as `sorted` does.
+    // Names that number alike in the order of their bytes, in either
+    // order.
     assert_eq!(name("M01+M1"), "M01+M1");
+    assert_eq!(name("M1+M01"), "M01+M1");
     // No 4300-digit cap: arbitrarily long ASCII numbers sort by value.
     let long = format!("M{}", "1".repeat(4301));
     assert_eq!(name(&format!("{long}+M2")), format!("M2+{long}"));

@@ -57,3 +57,29 @@ fn names_in_their_natural_order() {
     assert!(natural("M1") < natural("Ma"));
     assert_eq!(natural("M007"), natural("M7"));
 }
+
+#[test]
+fn a_group_s_members_in_one_order() {
+    assert_eq!(
+        in_order(&["M10", "M9", "Ma2", "M7", "M007", "Mb"]),
+        ["M007", "M7", "M9", "M10", "Ma2", "Mb"]
+    );
+    // Names that number alike in the order of their bytes, whatever the
+    // order that they come in.
+    assert_eq!(in_order(&["M007", "M7"]), in_order(&["M7", "M007"]));
+    assert_eq!(in_order(&["M01", "M1"]), ["M01", "M1"]);
+    // Long ASCII digit runs have no 4300-digit cap, as Python's int has,
+    // and non-ASCII digits and superscripts are plain text, not numbers.
+    let long = |digit: char| format!("M{}", digit.to_string().repeat(4301));
+    let (zeros, ones) = (long('0'), long('1'));
+    assert_eq!(
+        in_order(&[ones.as_str(), "M2", zeros.as_str()]),
+        [zeros.as_str(), "M2", ones.as_str()]
+    );
+    assert_eq!(in_order(&["M2", "M1\u{b2}2"]), ["M1\u{b2}2", "M2"]);
+    assert_eq!(
+        in_order(&["M\u{663}", "M2", "M\u{b9}\u{b2}"]),
+        ["M2", "M\u{b9}\u{b2}", "M\u{663}"]
+    );
+    assert_eq!(in_order(&["M\u{663}", "M9"]), ["M9", "M\u{663}"]);
+}

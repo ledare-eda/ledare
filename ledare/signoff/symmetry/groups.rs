@@ -203,25 +203,6 @@ pub fn groups(package: &Package) -> Result<Vec<&MatchGroup>, Raised> {
         .collect())
 }
 
-/// A matched group's name, as a reference names a group: its members
-/// joined by "+", in the order of their names' letters and numbers, M9
-/// before M10 (`group_name`).
-pub fn group_name(members: &[String]) -> String {
-    circuit_references::group(in_order(members))
-}
-
-/// A matched group's members in the order of their names' letters and
-/// numbers, as its name joins them (`group_name`).
-pub fn in_order(members: &[String]) -> Vec<String> {
-    let mut keyed: Vec<(Vec<signoff_items::NamePart>, &str)> = members
-        .iter()
-        .map(|m| (signoff_items::natural(m), m.as_str()))
-        .collect();
-    // Stable, by the key alone, as `sorted` keeps equal keys' order.
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    keyed.into_iter().map(|(_, m)| m.to_string()).collect()
-}
-
 /// A display label of a group's geometric intents (intents.py's
 /// `geometric_grade`), the crate `match_properties`': the nearest preset
 /// that holds them, less those that it leaves out, or "custom".
@@ -1162,7 +1143,10 @@ pub fn compare_groups(
     };
     let mut results = Vec::new();
     for group in found {
-        let ordered = in_order(&group.members);
+        let ordered: Vec<String> = circuit::names::in_order(&group.members)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
         let label = circuit_references::group(&ordered);
         let geometry: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
         let level = geometric_grade(&geometry);

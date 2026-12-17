@@ -2220,11 +2220,6 @@ class GroupReportTest(unittest.TestCase):
         )
         self.assertEqual(_judged(report(_ClockedSpec, minimal)).problems, [])
 
-    def test_a_group_s_name(self) -> None:
-        """A group is named by its members in their order, M9 before M10,
-        as a target lists it in any order of them."""
-        self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2+M9+M10")
-
 
 class SymmetryProgramTest(unittest.TestCase):
     """How a sweep and a test give the program a calibration in process:

@@ -31,6 +31,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub use cell_fingerprint::rebuilt;
 use cell_tree::{Nets, Tree, flat_name};
 use circuit::devices::Kind as DeviceKind;
+use circuit::names::{NamePart, natural};
 use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, intent, module};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
@@ -40,7 +41,7 @@ use matching_measures::{Devices, Kind, Member, Outcome, Part, Parts, Raised as M
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
-use matching_rules::{Part as NamePart, group_name, in_words, natural};
+use matching_rules::{group_name, in_words};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 
 /// A placed block's group, measured in its parent and in its cell by
@@ -209,16 +210,13 @@ fn rule_of(property: i32) -> Option<&'static str> {
 /// (intents.py's `geometric_grade`), the crate `match_properties`'.
 pub use match_properties::grade;
 
-/// `name`'s key by its letters and numbers (matching_rules.py's `natural`).
-fn key(name: &str) -> Vec<NamePart> {
-    natural(name)
-}
-
-/// `names` sorted by their keys (`key`), stable, every key read first, as
-/// `sorted` reads them.
+/// `names` sorted by their keys in the natural order of names
+/// (`circuit::names::natural`), stable, every key read first, as `sorted`
+/// reads them.
 fn sorted_by_key<T: Clone>(names: &[T], name: impl Fn(&T) -> &str) -> Vec<T> {
-    let mut keyed: Vec<(Vec<NamePart>, T)> =
-        (names.iter()).map(|n| (key(name(n)), n.clone())).collect();
+    let mut keyed: Vec<(Vec<NamePart>, T)> = (names.iter())
+        .map(|n| (natural(name(n)), n.clone()))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     keyed.into_iter().map(|(_, n)| n).collect()
 }
@@ -316,7 +314,10 @@ fn groups_with_modules<'p>(
             }
             let properties: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
             let level = grade(&properties);
-            let members = sorted_by_key(&group.members, |m: &String| m.as_str());
+            let members: Vec<String> = circuit::names::in_order(&group.members)
+                .into_iter()
+                .map(str::to_string)
+                .collect();
             let rules = (properties.iter())
                 .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
                 .collect::<Result<Vec<_>, Fault>>()?;
