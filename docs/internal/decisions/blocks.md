@@ -465,7 +465,16 @@ variant also declares, per process (for both laid-out and layoutless targets),
 visibility, plus `<name>_library_<pdk>_child_baselines` aliases for unfinished
 and spec-less blocks, carrying the target's reason-free `EffectiveInputs`, its
 `LedareSignoffReportsInfo` when laid out or `None` when layoutless, its sign-off
-arguments for tree runs, and its merged effective children's baselines) and
+arguments for tree runs, and its merged effective children's baselines),
+`<name>_<pdk>_matching_evidence` (alike, with
+`<name>_library_<pdk>_matching_evidence` aliases, carrying the target's tested
+index for the matching check, `<name>_<pdk>_matching_index`, those of the
+targets below it, and, when laid out, the matching evidence that its matching
+report writes, which its direct parents' reports read, `None` when layoutless;
+signoff.md, "A matching report knows which cells blocks' own tests check from a
+tested index of each target, ...", "A matching report's action writes the
+target's matching evidence beside its report, ..." and "A parent compares a
+placed block's groups with the block's own matching evidence, ...") and
 `<name>_<pdk>_signoff_tree` (`manual`, declared directly via `_reading_test`
 without the `ledare_check_signoff` tag so it stays outside
 `<name>_signoff_tests` and `//blocks:signoff_tests`): running
@@ -741,16 +750,17 @@ refuses a variant whose target, `<sweep>_<variant>`, would end in it, naming the
 variant (`sweep_problem`); no block or variant was named so. A look of a block
 without a spec still fails to build, as it has no test or activity to read.
 *Rejected:* aliases under `<name>_library`, as an unfinished target declares
-`<name>_library_facts`, `<name>_library_block_under_test_files` and
-`<name>_library_<pdk>_child_baselines` for a variant or sweep of it (seven more
-on each process, each declared only where its actual is, which depends on the
-layout and on the PDK's checks, and one more for every target that a look comes
-to read); a provider field or an attribute naming the target that the checks are
-under (a macro chooses its labels when the BUILD file loads, before any provider
-exists, and an attribute that the user states would repeat the block's label and
-could disagree with it); declaring an unfinished target's checks under
-`<name>_library` (every report, table and command that names a block's checks
-would change with the target's status).
+`<name>_library_facts`, `<name>_library_block_under_test_files`,
+`<name>_library_<pdk>_child_baselines` and
+`<name>_library_<pdk>_matching_evidence` for a variant or sweep of it (seven
+more on each process, each declared only where its actual is, which depends on
+the layout and on the PDK's checks, and one more for every target that a look
+comes to read); a provider field or an attribute naming the target that the
+checks are under (a macro chooses its labels when the BUILD file loads, before
+any provider exists, and an attribute that the user states would repeat the
+block's label and could disagree with it); declaring an unfinished target's
+checks under `<name>_library` (every report, table and command that names a
+block's checks would change with the target's status).
 
 **A block's layout code is apart from its other code: a block has none, as its
 layout is a file, its diagram or its script, that only the framework's drawing
@@ -1481,10 +1491,11 @@ baselines (`<name>_<pdk>_child_baselines`) and its laid-out sign-off arguments
 `<base>_<pdk>_child_baselines` with its replacements' at analysis by field
 (`effective_child_baselines`, checking canonical repository-qualified `Label`
 and process name against `LedareBlockInfo.children`, without creating a cycle
-through `<name>_<pdk>_child_baselines`): unchanged fields keep the base's
-baselines, replaced fields take their replacements', and neither the base
-block's own verdict nor a replaced child enters its merged baselines, its
-sign-off arguments, or its `<name>_<pdk>_signoff_tree`
+through `<name>_<pdk>_child_baselines`), as its matching index merges
+`<base>_<pdk>_matching_evidence` (`effective_matching_evidence`): unchanged
+fields keep the base's baselines, replaced fields take their replacements', and
+neither the base block's own verdict nor a replaced child enters its merged
+baselines, its sign-off arguments, or its `<name>_<pdk>_signoff_tree`
 (proposals/done/inherited_shortfalls.md, step 2). It must be in place of a child
 of the block's, of that child's code, its generator file the same File, as the
 block's generator file, which the variant shares, holds its child's generator;

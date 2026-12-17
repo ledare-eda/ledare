@@ -110,8 +110,10 @@ rule the worst comparison and those over their limits, with their values and
 limits. `match` says whether the layout does what the levels of the schematic's
 matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how many
 rules the groups fall short of, counted over all groups, with those that its
-exceptions file lists, and those of the blocks that the variant places; `-` if
-no group of transistors is checked; `error` if the layout's fingers aren't the
+exceptions file lists, and those of the blocks that the variant places, but not
+a placed block's own shortfalls, which its own matching report has, the child
+variants' that the sweep makes among them (see [Children](#children)); `-` if no
+group of transistors is checked; `error` if the layout's fingers aren't the
 schematic's, which the matching report explains (a variant's sizes can draw what
 no test has). The matching report has each rule's value, so a sweep over
 layouts, chosen by a parameter, shows what each one buys: how far apart a pair's

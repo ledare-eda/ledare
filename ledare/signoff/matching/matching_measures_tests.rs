@@ -1062,6 +1062,79 @@ fn a_contact_on_two_runs_of_a_side_counts_once() {
     }
 }
 
+/// The same contact positions gives, beside its value, how far apart the
+/// members' numbers of contacts are, `count`, which fails it whatever the
+/// spread: so a parent that adds a contact beside a member adds to the
+/// shortfall, which comparing the value alone wouldn't see.
+#[test]
+fn the_same_contact_positions_count_the_contacts_apart() {
+    let fingers = vec![
+        finger(
+            "M1",
+            rect(0, 0, 200, 1000),
+            rect(-300, 0, 500, 1000),
+            Some(Side::Left),
+        ),
+        finger(
+            "M2",
+            rect(2000, 0, 2200, 1000),
+            rect(1700, 0, 2500, 1000),
+            Some(Side::Left),
+        ),
+    ];
+    let diffusion = vec![
+        (rect(-300, 0, 0, 1000), 1),
+        (rect(200, 0, 500, 1000), 2),
+        (rect(1700, 0, 2000, 1000), 1),
+        (rect(2200, 0, 2500, 1000), 2),
+    ];
+    let contact = |x: i64, y: i64| rect(x, y, x + 180, y + 200);
+    let names = vec![String::new(), "s".to_string(), "d".to_string()];
+    let parts = |contacts: Vec<Rect>| {
+        let cell = Measured::new(
+            fingers.clone(),
+            vec![],
+            vec![],
+            vec![],
+            diffusion.clone(),
+            contacts,
+            names.clone(),
+        );
+        let found = measured_rules(&cell, &["M1", "M2"], &[SAME_CONTACTS]);
+        match &found.outcomes[..] {
+            [Outcome::Measured(rule, Some(parts))] => (rule.clone(), parts.clone()),
+            other => panic!("the rule and its parts, not {other:?}"),
+        }
+    };
+    let alike = vec![
+        contact(-240, 400),
+        contact(260, 400),
+        contact(1760, 400),
+        contact(2260, 400),
+    ];
+    let (rule, found) = parts(alike.clone());
+    assert!(rule.passed);
+    assert_eq!(
+        found,
+        [
+            ("value".to_string(), Part::Float(rule.value)),
+            ("count".to_string(), Part::Int(0)),
+        ]
+    );
+    // A second contact on M1's source, beside the first, along its gate.
+    let mut more = alike;
+    more.push(contact(-240, 700));
+    let (rule, found) = parts(more);
+    assert!(!rule.passed);
+    assert_eq!(
+        found,
+        [
+            ("value".to_string(), Part::Float(rule.value)),
+            ("count".to_string(), Part::Int(1)),
+        ]
+    );
+}
+
 /// Of two units as near beside a unit, the first in the cell's order is
 /// the one beside it, whichever of them a tree meets first: an identical
 /// one after an unlike one leaves the unit without a dummy there, and

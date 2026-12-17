@@ -1162,12 +1162,14 @@ alias(
         tags = ["manual"] if suffix in (
             "_block_under_test_files",
             "_gf180mcuD_child_baselines",
+            "_gf180mcuD_matching_evidence",
         ) else [],
         visibility = ["//ledare:__pkg__"],
     )
     for suffix in [
         "_block_under_test_files",
         "_gf180mcuD_child_baselines",
+        "_gf180mcuD_matching_evidence",
         "_schematic",
         "_schematic_circuits",
         "_schematic_views",
@@ -1345,6 +1347,7 @@ build_test(
         tags = ["manual"] if suffix in (
             "_block_under_test_files",
             "_gf180mcuD_child_baselines",
+            "_gf180mcuD_matching_evidence",
         ) else [],
         visibility = [
             "//ledare:__pkg__",
@@ -1356,6 +1359,7 @@ build_test(
         "_block_under_test_files",
         "_facts",
         "_gf180mcuD_child_baselines",
+        "_gf180mcuD_matching_evidence",
         "_measurement_types",
         "_schematic",
     ]

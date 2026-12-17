@@ -87,6 +87,60 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The sign-off's recognition of a malformed block that a parent places far
+# from everything else, with and without a matched group beside it, on each
+# PDK's own sign-off tool's configuration: its fingers by the tap distance,
+# its resistors by the routing over resistors where that runs
+# (recognition_owners_test.rs).
+rust_test(
+    name = "recognition_owners_test",
+    size = "small",
+    srcs = ["recognition_owners_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        target
+        for pdk in PDKS
+        for target in (
+            ":" + pdk + "_signoff_tool_config",
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].model_bins_binpb,
+        )
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s" % (
+            pdk.upper(),
+            key,
+        ): "$(rlocationpath %s)" % label
+        for pdk in PDKS
+        for key, label in (
+            (
+                "BINS",
+                PDK_TARGETS[pdk].model_bins_binpb,
+            ),
+            (
+                "CONFIG",
+                ":" + pdk + "_signoff_tool_config",
+            ),
+            (
+                "DESCRIPTOR",
+                PDK_TARGETS[pdk].descriptor_binpb,
+            ),
+        )
+    },
+    deps = [
+        ":program_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/pdk:signoff_tool_rust_proto",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The program of a block's sign-off run (ledare/signoff_reports.bzl), which
 # a PDK's `signoff_tool` names through `//ledare/toolbox/signoff:signoff_report`;
 # its action passes the PDK's manifest, descriptor and model bins, and the
