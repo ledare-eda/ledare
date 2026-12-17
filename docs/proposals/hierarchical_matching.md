@@ -1173,6 +1173,11 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      canonical geometry reads when untouched and one—only the crossed MIM
      array—when crossed), `< 256 MiB` peak RSS, and a reported wall-time
      benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
+   - *Status (2026-12-17):* the in-memory bounds, the top's trees, the trigger
+     facts and the queries around a placement have landed as the crate
+     `matching_surroundings`, which no report reads yet. Inheritance, the
+     canonical-frame evaluation and its fallbacks follow the reference
+     evaluator.
 
 ## Verification
 

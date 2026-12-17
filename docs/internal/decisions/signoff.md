@@ -5683,6 +5683,63 @@ without a layout taken for the parent's child, as `--tested` takes it (the
 parent declares no such child, and its index can't name what that target's test
 covered).
 
+**What the shapes around a placed block could change of its groups is found from
+each cell's bounds of its shapes by layer, without flattening the cell, and the
+shapes that a measurement around a placement reads are given as `Tree::flat`
+gives them (proposals/hierarchical_matching.md, step 4).** The crate
+`matching_surroundings` (signoff/matching/surroundings.rs) holds it. No report
+reads it yet.
+
+- Its `bounds` module reads nothing of matching's. It summarizes each cell once,
+  after the cells that it places: the box of its subtree's shapes, and of each
+  layer's, in its own frame. Each instance's layer boxes are moved by its
+  transform with `Transform::checked_rect`, so a shape past 64 bits at some
+  level is refused where `Tree::flat` refuses it. The top's own shapes and its
+  instances' boxes each have a `static_bvh::LazyRectBvh`, built at the query
+  that pays for it.
+- A query names a rectangle in the top, whether a shape must share area with it
+  (`Rect::overlaps`) or only meet it, edges and corners included
+  (`Rect::meets`), its layers, and a placement left out with everything below
+  it, by its instances' places. It enters only the placements whose box of those
+  layers it reads. It gives the shapes that `flat` gives there, with `flat`'s
+  paths, cells, shape places, rectangles and serials, in `flat`'s order. A
+  measurement that reads them names nets and drawings and orders its crossings
+  as it would of the flat cell.
+- For each instance `H` of the top, the crate states the facts of the proposal's
+  trigger table about the shapes outside `H`, the top's own and those of its
+  other instances at every depth (`Interference`). These are: each metal layer
+  that overlaps `H`'s box `B_H`; any shape of `METALS` or `UNDER_METALS` that
+  overlaps it; an n-well that meets it grown by `WELL_REACH_NM`; a device shape
+  (diffusion, poly, the PDK's resistor bodies or capacitor top plates) that
+  meets it; and a shape on diffusion, poly or a cut to diffusion that meets it.
+  It also states whether the top's netlist joins two of `H`'s ports to one net,
+  as `cell_tree::Nets` names them. A dummy's shapes are on the device layers, so
+  a sibling that holds only dummies meets `B_H` like any device. The two facts
+  that the proposal gates on `H`'s own measurement combine with it there
+  (`under_or_alias`, `active_fallback`).
+- Around a placement left out, it gives what a measurement in that placement's
+  frame reads: the conductors that overlap a region, every n-well, and the
+  placements whose own device shapes meet a region.
+- A fact depends on a shape's layer alone. A parent's netless diffusion over a
+  block reopens the no unrelated conductors, which reads only the conductors
+  under metal that have a net. The diffusion reopens the active rules in any
+  case.
+
+Tests hold the summaries, every query and every fact to a walk of every shape of
+seeded trees, placed by all eight turns and mirrors and holding instances of no
+name. Drawn cases hold the edges. A wire along `B_H`'s edge overlaps nothing. A
+sibling's dummy at `B_H`'s edge or corner meets it. An n-well at exactly the
+reach meets the grown box. *Rejected:* pins in the boxes, as `Cell.bbox` has
+them (`flat` gives no pins, and matching reads none); a device box stored per
+cell (each layer's box gives it, for any layers a rule names); a tree of every
+cell's own shapes (a placed cell's own shapes are scanned once its box of the
+query's layers is read, and parents seldom draw into their blocks); `touches`
+for the proposal's "touches" (it leaves out a corner, which `meets`, the test
+that the boxes are pruned by, keeps); filtering conductors by net (the layer
+alone is simpler, and over-triggering costs only a measurement); a query's
+shapes in any other order (the measurement's ids, unions and crossings would
+differ from the flat cell's).
+
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's
 target, whose own tests check its cell at its parameters (blocks.md, "Every use

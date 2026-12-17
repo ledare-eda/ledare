@@ -657,6 +657,51 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# What the surroundings of a block that a cell places could change of its
+# matched groups' rules, and the shapes and placements around a placement
+# that a measurement in its frame reads, the crate `matching_surroundings`
+# (surroundings.rs), of each cell's bounds by layer, without flattening the
+# cell (surroundings_bounds.rs; decisions/signoff.md, "What the shapes around
+# a placed block could change of its groups is found from each cell's
+# bounds, ..."). No report reads it yet (proposals/hierarchical_matching.md,
+# step 4).
+rust_library(
+    name = "matching_surroundings_rust",
+    srcs = [
+        "surroundings.rs",
+        "surroundings_bounds.rs",
+        "surroundings_bounds_tests.rs",
+        "surroundings_tests.rs",
+    ],
+    crate_name = "matching_surroundings",
+    crate_root = "surroundings.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":matching_measures_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_flat_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:static_bvh_rust",
+    ],
+)
+
+rust_test(
+    name = "matching_surroundings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_surroundings_rust",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # The program as a sweep and a test measure a cell with it, run as a
 # process on the files that its action reads.
 py_library(
