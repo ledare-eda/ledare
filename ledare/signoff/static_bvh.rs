@@ -6,7 +6,12 @@
 //! electromigration check's meshing and drawn-shape indices (the crate
 //! `em_network`) and the matching check's measures share it, so that a tree's
 //! shape, and the order in which a query meets its leaves, are the same under
-//! every rotation and reflection of the items it holds.
+//! every rotation and reflection of the items it holds; and a tree of a
+//! list's rectangles that is built once its queries pay for it
+//! ([`LazyRectBvh`]), which both checks' shape lists keep.
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use geometry::Rect;
 
@@ -677,4 +682,74 @@ pub fn rect_bvh(items: Vec<(Rect, usize)>) -> StaticBvh<Rect, usize> {
         |it| world_rect_sym_key(&it.0),
         |it| it.1,
     )
+}
+
+/// The fewest rectangles of a list for which a [`LazyRectBvh`] builds a
+/// tree: a scan of fewer is as fast as reading one.
+pub const LAZY_MIN_ITEMS: usize = 32;
+
+/// The fewest queries of a list of `items` rectangles after which a tree's
+/// `O(n log n)` build and `O(n)` storage cost less than scanning the list at
+/// each query, or None below [`LAZY_MIN_ITEMS`].
+pub fn min_queries_for_tree(items: usize) -> Option<usize> {
+    if items < LAZY_MIN_ITEMS {
+        return None;
+    }
+    let log2_ceil = (usize::BITS - items.saturating_sub(1).leading_zeros()) as usize;
+    Some((log2_ceil * 4).max(20))
+}
+
+/// A [`rect_bvh`] of a list's rectangles, built once enough queries of the
+/// list have been asked that it pays for itself ([`min_queries_for_tree`]):
+/// a list that is asked a few times is scanned instead. Which of the two
+/// answers a query is a matter of speed alone, as each caller makes the
+/// answer the same either way, sorting what the tree finds into the list's
+/// order.
+#[derive(Debug, Default)]
+pub struct LazyRectBvh {
+    queries: AtomicUsize,
+    tree: OnceLock<StaticBvh<Rect, usize>>,
+}
+
+impl Clone for LazyRectBvh {
+    fn clone(&self) -> Self {
+        LazyRectBvh {
+            queries: AtomicUsize::new(self.queries.load(Ordering::Relaxed)),
+            tree: self.tree.clone(),
+        }
+    }
+}
+
+impl LazyRectBvh {
+    /// The tree, built of `items` now where it isn't yet.
+    pub fn get_or_build(
+        &self,
+        items: impl FnOnce() -> Vec<(Rect, usize)>,
+    ) -> &StaticBvh<Rect, usize> {
+        self.tree.get_or_init(|| rect_bvh(items()))
+    }
+
+    /// The tree, where it is built.
+    pub fn get(&self) -> Option<&StaticBvh<Rect, usize>> {
+        self.tree.get()
+    }
+
+    /// Counts a query of the list, of `len` rectangles, and returns the tree,
+    /// built of `items` at the query that pays for it, or None where a scan
+    /// of the list costs less.
+    pub fn amortized(
+        &self,
+        len: usize,
+        items: impl FnOnce() -> Vec<(Rect, usize)>,
+    ) -> Option<&StaticBvh<Rect, usize>> {
+        if let Some(tree) = self.tree.get() {
+            return Some(tree);
+        }
+        let threshold = min_queries_for_tree(len)?;
+        let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
+        if seen < threshold {
+            return None;
+        }
+        Some(self.get_or_build(items))
+    }
 }

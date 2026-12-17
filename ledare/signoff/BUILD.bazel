@@ -2629,8 +2629,11 @@ exec_program(
 
 # Synthetic 1,024-unit GF180MCU MIM array scaling test verifying emitted cell
 # counts (`top` < 250,000, full cell < 500,000), `electromigration_report` peak
-# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB). Medium: 12.0 s alone
-# and 32.8 s alongside the sign-off and framework suites at low load; four times
+# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB); and the benchmark of
+# `matching_report` on the array beside matched and unmatched transistors
+# (decisions/signoff.md, "The matching check's measures find a cell's shapes,
+# ..."). Medium: 12.0 s alone and 32.8 s alongside the sign-off and framework
+# suites at low load before the benchmark, and 5.7 s alone with it; four times
 # its parallel time exceeds small's 60 s and fits medium's 300 s
 # (decisions/netlists_and_simulation.md, "Test sizes").
 rust_test(

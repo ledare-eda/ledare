@@ -25,6 +25,7 @@ use geometry::{Rect, Within};
 use num_bigint::BigUint;
 use num_traits::Zero;
 use signoff_items::{NamePart, natural};
+use static_bvh::{LazyRectBvh, StaticBvh};
 
 mod passives;
 
@@ -351,10 +352,30 @@ pub struct Shape {
     pub scope: u32,
 }
 
+/// How the rules find a cell's shapes, fingers and units near a rectangle:
+/// by a tree of each list's boxes once its queries pay for it, or by
+/// scanning the list. Each finds the same, in the list's order, so that the
+/// rules measure the same to the bit either way; `Linear` and `Indexed` are
+/// for holding the two alike, and for timing them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scan {
+    /// A list's tree once its queries pay for it (`LazyRectBvh`), a scan of
+    /// the list before.
+    #[default]
+    Amortized,
+    /// A scan of the whole list at every query, as the rules read the cell
+    /// before they had trees.
+    Linear,
+    /// A tree of every list, however short, from its first query.
+    Indexed,
+}
+
 /// A cell as the rules see it, matching_measures.py's `Measured`: its
 /// fingers, its passives' units, its metal and the conductors under it by
 /// layer, each layer in the order of its first shape, and its sources' and
-/// drains' diffusion and the contacts on it.
+/// drains' diffusion and the contacts on it. The rules find what lies near
+/// a rectangle of each list by a tree of its boxes, built at the query that
+/// pays for it (`Scan`).
 #[derive(Clone, Debug, Default)]
 pub struct Measured {
     pub fingers: Vec<Finger>,
@@ -375,6 +396,56 @@ pub struct Measured {
     diffusion_component: Vec<usize>,
     /// Indices into `diffusion` belonging to each connected same-net component.
     diffusion_members: Vec<Vec<usize>>,
+    /// The units' indices of each kind, a resistor's and a capacitor's
+    /// (`kind_at`), in their order.
+    of_kind: [Vec<usize>; 2],
+    scan: Scan,
+    /// The trees of each layer's shapes of `metal`, and of `under`; of the
+    /// diffusion and the contacts; of the fingers' channels; and of each
+    /// kind's units' bodies.
+    metal_trees: Vec<LazyRectBvh>,
+    under_trees: Vec<LazyRectBvh>,
+    diffusion_tree: LazyRectBvh,
+    contacts_tree: LazyRectBvh,
+    channels_tree: LazyRectBvh,
+    bodies_trees: [LazyRectBvh; 2],
+}
+
+/// The index of a passive's kind among `Measured`'s lists by kind.
+fn kind_at(kind: Kind) -> usize {
+    match kind {
+        Kind::Resistor => 0,
+        Kind::Capacitor => 1,
+    }
+}
+
+/// `r` with its edges in order, x0 <= x1 and y0 <= y1: the box that a tree
+/// holds of a rectangle. A cell's rectangles are in order already
+/// (`Rect::checked`); the box of one that isn't covers both of its edges
+/// on each axis, which every test of the rules on it reads.
+fn ordered(r: &Rect) -> Rect {
+    Rect {
+        x0: r.x0.min(r.x1),
+        y0: r.y0.min(r.y1),
+        x1: r.x0.max(r.x1),
+        y1: r.y0.max(r.y1),
+    }
+}
+
+/// Whether the boxes `a` and `b`, each in order, meet: share area, a
+/// stretch of edge or a corner. Two rectangles that overlap, or that abut
+/// along an edge (`on_side`), have boxes that meet.
+fn meet(a: &Rect, b: &Rect) -> bool {
+    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+}
+
+/// A layer's conductors, of `Measured.metal` or of `Measured.under`, with
+/// the tree of their boxes.
+#[derive(Clone, Copy)]
+struct Layer<'a> {
+    name: &'a str,
+    shapes: &'a [Shape],
+    tree: &'a LazyRectBvh,
 }
 
 /// The indices of `items` by their path and their device.
@@ -448,7 +519,13 @@ impl Measured {
         let by_device = by_path(&fingers, |f| (&f.path, &f.device));
         let units_of = by_path(&units, |u| (&u.path, &u.device));
         let (diffusion_component, diffusion_members) = diffusion_components(&diffusion, &names);
+        let mut of_kind: [Vec<usize>; 2] = Default::default();
+        for (i, u) in units.iter().enumerate() {
+            of_kind[kind_at(u.kind)].push(i);
+        }
         Measured {
+            metal_trees: metal.iter().map(|_| LazyRectBvh::default()).collect(),
+            under_trees: under.iter().map(|_| LazyRectBvh::default()).collect(),
             fingers,
             units,
             metal,
@@ -463,7 +540,138 @@ impl Measured {
             units_of,
             diffusion_component,
             diffusion_members,
+            of_kind,
+            scan: Scan::default(),
+            diffusion_tree: LazyRectBvh::default(),
+            contacts_tree: LazyRectBvh::default(),
+            channels_tree: LazyRectBvh::default(),
+            bodies_trees: Default::default(),
         }
+    }
+
+    /// The cell, its rules finding what lies near a rectangle by `scan`.
+    pub fn with_scan(mut self, scan: Scan) -> Measured {
+        self.scan = scan;
+        self
+    }
+
+    /// The tree of `len` rectangles that `items` lists, each by its box
+    /// (`ordered`), where this query reads one (`Scan`): None where it
+    /// scans them.
+    fn tree<'t>(
+        &self,
+        lazy: &'t LazyRectBvh,
+        len: usize,
+        items: impl FnOnce() -> Vec<(Rect, usize)>,
+    ) -> Option<&'t StaticBvh<Rect, usize>> {
+        match self.scan {
+            Scan::Linear => None,
+            Scan::Indexed => Some(lazy.get_or_build(items)),
+            Scan::Amortized => lazy.amortized(len, items),
+        }
+    }
+
+    /// The indices of a list's `len` rectangles, `rect_of` each, that may
+    /// meet `q`, in the list's order, each once: those whose boxes meet its
+    /// (`meet`), by the list's tree, or every one where the query scans the
+    /// list. The caller tests each for what it asks of it, every relation
+    /// of which holds only of rectangles whose boxes meet `q`'s.
+    fn near(
+        &self,
+        lazy: &LazyRectBvh,
+        len: usize,
+        rect_of: impl Fn(usize) -> Rect,
+        q: &Rect,
+    ) -> Vec<usize> {
+        let items = || (0..len).map(|i| (ordered(&rect_of(i)), i)).collect();
+        let Some(tree) = self.tree(lazy, len, items) else {
+            return (0..len).collect();
+        };
+        let q = ordered(q);
+        let mut found = Vec::new();
+        let mut unlimited = usize::MAX;
+        tree.collect_dfs_budgeted(|b| meet(b, &q), &mut found, &mut unlimited);
+        found.sort_unstable();
+        found
+    }
+
+    /// The metal's layers, in their order, each with its tree.
+    fn metal_layers(&self) -> Layers<'_> {
+        (self.metal.iter().zip(&self.metal_trees))
+            .map(|((name, shapes), tree)| Layer { name, shapes, tree })
+            .collect()
+    }
+
+    /// The conductors under the metal by layer, in their order, each with
+    /// its tree.
+    fn under_layers(&self) -> Layers<'_> {
+        (self.under.iter().zip(&self.under_trees))
+            .map(|((name, shapes), tree)| Layer { name, shapes, tree })
+            .collect()
+    }
+
+    /// The shapes of `layer` that overlap `r`, in their order.
+    fn overlapping<'a>(&self, layer: &Layer<'a>, r: &Rect) -> Vec<&'a Shape> {
+        let shapes = layer.shapes;
+        (self
+            .near(layer.tree, shapes.len(), |i| shapes[i].rect, r)
+            .into_iter())
+        .map(|i| &shapes[i])
+        .filter(|s| s.rect.overlaps(r))
+        .collect()
+    }
+
+    /// The indices of the diffusion that may meet `q`, in their order.
+    fn diffusion_near(&self, q: &Rect) -> Vec<usize> {
+        let diffusion = &self.diffusion;
+        self.near(&self.diffusion_tree, diffusion.len(), |i| diffusion[i].0, q)
+    }
+
+    /// The contacts that overlap any of the diffusion `runs`, in their
+    /// order, each once, however many runs it overlaps.
+    fn contacts_on(&self, runs: &[usize]) -> Vec<&Rect> {
+        let contacts = &self.contacts;
+        let mut found: Vec<usize> = Vec::new();
+        for &i in runs {
+            let run = &self.diffusion[i].0;
+            found.extend(
+                (self
+                    .near(&self.contacts_tree, contacts.len(), |c| contacts[c], run)
+                    .into_iter())
+                .filter(|&c| contacts[c].overlaps(run)),
+            );
+        }
+        found.sort_unstable();
+        found.dedup();
+        found.into_iter().map(|c| &contacts[c]).collect()
+    }
+
+    /// The indices of the fingers whose channels overlap `area`, in their
+    /// order.
+    fn channels_overlapping(&self, area: &Rect) -> Vec<usize> {
+        let fingers = &self.fingers;
+        (self.near(
+            &self.channels_tree,
+            fingers.len(),
+            |i| fingers[i].channel,
+            area,
+        ))
+        .into_iter()
+        .filter(|&i| fingers[i].channel.overlaps(area))
+        .collect()
+    }
+
+    /// The units of `kind`'s indices, in their order, and the tree of their
+    /// bodies' boxes where this query reads one.
+    fn units_of_kind(&self, kind: Kind) -> (&[usize], Option<&StaticBvh<Rect, usize>>) {
+        let same = &self.of_kind[kind_at(kind)];
+        let items = || {
+            (same.iter())
+                .map(|&i| (ordered(&self.units[i].body), i))
+                .collect()
+        };
+        let tree = self.tree(&self.bodies_trees[kind_at(kind)], same.len(), items);
+        (same, tree)
     }
 
     fn connected_diffusion(&self, seed: &[usize]) -> Vec<usize> {
@@ -1044,10 +1252,10 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
         (i128::from(ch.x0), i128::from(ch.x1))
     };
     let mut places = Vec::new();
+    let near = measured.diffusion_near(ch);
     for first in [true, false] {
-        let adjacent: Vec<usize> = (measured.diffusion.iter().enumerate())
-            .filter(|(_, (r, _))| on_side(ch, r, f.direction, first))
-            .map(|(i, _)| i)
+        let adjacent: Vec<usize> = (near.iter().copied())
+            .filter(|&i| on_side(ch, &measured.diffusion[i].0, f.direction, first))
             .collect();
         if adjacent.is_empty() {
             continue;
@@ -1063,25 +1271,12 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
             Some(source) if source == side => Role::Source,
             Some(_) => Role::Drain,
         };
-        let mut on: Vec<&Rect> = (measured.contacts.iter())
-            .filter(|c| {
-                adjacent
-                    .iter()
-                    .any(|&i| c.overlaps(&measured.diffusion[i].0))
-            })
-            .collect();
+        let mut on: Vec<&Rect> = measured.contacts_on(&adjacent);
         // Only when channel-adjacent diffusion overlaps zero contacts, expand
         // to connected same-net diffusion components (e.g., narrow side of a
         // Case A step whose cut lies on `wide`).
         if on.is_empty() {
-            let expanded = measured.connected_diffusion(&adjacent);
-            on = (measured.contacts.iter())
-                .filter(|c| {
-                    expanded
-                        .iter()
-                        .any(|&i| c.overlaps(&measured.diffusion[i].0))
-                })
-                .collect();
+            on = measured.contacts_on(&measured.connected_diffusion(&adjacent));
         }
         if on.is_empty() {
             let far = (adjacent.iter())
@@ -1499,9 +1694,7 @@ fn dummies(members: &[Held], measured: &Measured) -> Result<Rule, Raised> {
             .iter()
             .flat_map(|m| m.fingers.iter().map(|f| &f.diffusion)),
     )?;
-    let near: Vec<usize> = (0..measured.fingers.len())
-        .filter(|&i| measured.fingers[i].channel.overlaps(&area))
-        .collect();
+    let near = measured.channels_overlapping(&area);
     let mut ends: Ordered<&str, usize> = Ordered::new();
     for m in members {
         let at_end = (m.indices.iter())
@@ -1590,53 +1783,68 @@ fn clip(rect: &Rect, to: &Rect) -> Option<Rect> {
     (x0 < x1 && y0 < y1).then_some(Rect { x0, y0, x1, y1 })
 }
 
-/// `_covered`: the fraction of `member`'s gate area under `shapes`.
-fn covered(member: &Held, shapes: &[&Shape]) -> Result<f64, Raised> {
-    let mut area = BigUint::zero();
-    for r in &member.rects {
-        let clipped: Vec<Rect> = shapes.iter().filter_map(|s| clip(&s.rect, r)).collect();
-        let union =
-            geometry::union_area(&clipped).ok_or(Raised::Overflow("an area past 128 bits"))?;
-        area += BigUint::from(union.unsigned_abs());
-    }
+/// The area of `r` that `shapes` cover together, each point once.
+fn covered_area(r: &Rect, shapes: &[&Shape]) -> Result<BigUint, Raised> {
+    let clipped: Vec<Rect> = shapes.iter().filter_map(|s| clip(&s.rect, r)).collect();
+    let union = geometry::union_area(&clipped).ok_or(Raised::Overflow("an area past 128 bits"))?;
+    Ok(BigUint::from(union.unsigned_abs()))
+}
+
+/// `area` as a fraction of `member`'s gate area.
+fn of_gate_area(area: &BigUint, member: &Held) -> Result<f64, Raised> {
     if member.area.is_zero() {
         return Err(INT_DIVISION);
     }
-    Ok(signoff_exact::divided(&area, &member.area))
+    Ok(signoff_exact::divided(area, &member.area))
 }
 
-/// Shapes by layer, each layer in the order of its first shape.
-type Layers<'a> = Vec<(&'a str, Vec<&'a Shape>)>;
-
-fn on_layer<'a, 'b>(layers: &'b Layers<'a>, layer: &str) -> &'b [&'a Shape] {
+/// The shapes of `layers` that overlap `r`, each layer's in its order, the
+/// layers in theirs.
+fn over<'a>(measured: &Measured, layers: &[Layer<'a>], r: &Rect) -> Vec<&'a Shape> {
     (layers.iter())
-        .find(|(l, _)| *l == layer)
-        .map_or(&[], |(_, shapes)| shapes.as_slice())
-}
-
-/// `metal_over`: the metal over the members' array, by layer.
-fn metal_over<'a>(members: &[Held], measured: &'a Measured) -> Result<Layers<'a>, Raised> {
-    let area = bounding(members.iter().flat_map(|m| &m.rects))?;
-    Ok(overlapping(&measured.metal, &area))
-}
-
-fn overlapping<'a>(layers: &'a [(String, Vec<Shape>)], area: &Rect) -> Layers<'a> {
-    (layers.iter())
-        .map(|(layer, shapes)| {
-            let over = shapes.iter().filter(|s| s.rect.overlaps(area)).collect();
-            (layer.as_str(), over)
-        })
+        .flat_map(|layer| measured.overlapping(layer, r))
         .collect()
 }
 
-/// Each member's fraction of `shapes`, by its name, and the greatest.
+/// `_covered`: the fraction of `member`'s gate area under the shapes of
+/// `layers`, each of its units' rectangles under those over it alone.
+fn covered(measured: &Measured, member: &Held, layers: &[Layer]) -> Result<f64, Raised> {
+    let mut area = BigUint::zero();
+    for r in &member.rects {
+        area += covered_area(r, &over(measured, layers, r))?;
+    }
+    of_gate_area(&area, member)
+}
+
+/// A cell's conductors by layer, each layer in the order of its first
+/// shape.
+type Layers<'a> = Vec<Layer<'a>>;
+
+/// The first of `layers` that is `layer`, none where none is.
+fn on_layer<'b, 'a>(layers: &'b Layers<'a>, layer: &str) -> &'b [Layer<'a>] {
+    (layers.iter())
+        .position(|l| l.name == layer)
+        .map_or(&[], |k| &layers[k..=k])
+}
+
+/// `metal_over`: the metal over the members' array, by layer, each shape
+/// found over a unit as the rules measure it; an error of a group without
+/// units, which bounds no array.
+fn metal_over<'a>(members: &[Held], measured: &'a Measured) -> Result<Layers<'a>, Raised> {
+    bounding(members.iter().flat_map(|m| &m.rects))?;
+    Ok(measured.metal_layers())
+}
+
+/// Each member's fraction under the shapes of `layers`, by its name, and
+/// the greatest.
 fn fractions_of<'a>(
+    measured: &Measured,
     members: &[Held<'a>],
-    shapes: &[&Shape],
+    layers: &[Layer],
 ) -> Result<(Ordered<&'a str, f64>, f64), Raised> {
     let mut over: Ordered<&str, f64> = Ordered::new();
     for m in members {
-        over.insert(m.name, covered(m, shapes)?);
+        over.insert(m.name, covered(measured, m, layers)?);
     }
     let most = max_float(over.values().copied()).ok_or(EMPTY_MAX)?;
     Ok((over, most))
@@ -1652,6 +1860,7 @@ fn ranked<'a>(fractions: &Ordered<&'a str, f64>) -> Vec<(&'a str, f64)> {
 /// The same metal, on `layers`, and how far apart the members' fractions
 /// are on each.
 fn same_metal(
+    measured: &Measured,
     members: &[Held],
     metal: &Layers,
     words: &Words,
@@ -1662,7 +1871,7 @@ fn same_metal(
     let mut fractions: Ordered<&str, f64> = Ordered::new();
     let mut spreads: Parts = Vec::new();
     for &layer in layers {
-        let (over, most) = fractions_of(members, on_layer(metal, layer))?;
+        let (over, most) = fractions_of(measured, members, on_layer(metal, layer))?;
         let least = min_float(over.values().copied()).ok_or(EMPTY_MIN)?;
         let key = (most - least, most);
         spreads.push((layer.to_string(), Part::Float(key.0 * 100.0)));
@@ -1698,8 +1907,13 @@ fn same_metal(
     Ok((rule, spreads))
 }
 
-fn no_mim(members: &[Held], metal: &Layers, words: &Words) -> Result<(Rule, Parts), Raised> {
-    let (under, worst) = fractions_of(members, on_layer(metal, MIM))?;
+fn no_mim(
+    measured: &Measured,
+    members: &[Held],
+    metal: &Layers,
+    words: &Words,
+) -> Result<(Rule, Parts), Raised> {
+    let (under, worst) = fractions_of(measured, members, on_layer(metal, MIM))?;
     let detail = if worst == 0.0 {
         format!("no MIM over {}", words.over)
     } else {
@@ -2050,9 +2264,8 @@ fn well_edges(members: &[Held]) -> Result<Rule, Raised> {
 /// `conductors_at`: the conductors over and under the members' array, by
 /// layer: its metal, then the diffusion, taps and poly of a net.
 fn conductors_at<'a>(members: &[Held], measured: &'a Measured) -> Result<Layers<'a>, Raised> {
-    let area = bounding(members.iter().flat_map(|m| &m.rects))?;
     let mut found = metal_over(members, measured)?;
-    found.extend(overlapping(&measured.under, &area));
+    found.extend(measured.under_layers());
     Ok(found)
 }
 
@@ -2073,46 +2286,66 @@ fn unrelated_conductors<'a>(
                 .collect()
         })
         .collect();
+    // Each member's other nets over or under it, each by its layer's index
+    // in `conductors` and its net.
+    let mut crossed: Vec<BTreeSet<(usize, u32)>> = Vec::new();
     for (m, own) in members.iter().zip(&owns) {
-        let foreign: Vec<&Shape> = (conductors.iter())
-            .flat_map(|(_, shapes)| shapes.iter().copied())
-            .filter(|s| !own.contains(&s.net))
-            .collect();
-        fractions.insert(m.name, covered(m, &foreign)?);
-        let mut by_scope: HashMap<u32, Vec<&Shape>> = HashMap::new();
-        for s in &foreign {
-            by_scope.entry(s.scope).or_default().push(s);
+        let mut area = BigUint::zero();
+        let mut scoped: BTreeMap<u32, BigUint> = BTreeMap::new();
+        let mut nets: BTreeSet<(usize, u32)> = BTreeSet::new();
+        for r in &m.rects {
+            let mut foreign: Vec<&Shape> = Vec::new();
+            for (k, layer) in conductors.iter().enumerate() {
+                for s in measured.overlapping(layer, r) {
+                    if !own.contains(&s.net) {
+                        nets.insert((k, s.net));
+                        foreign.push(s);
+                    }
+                }
+            }
+            area += covered_area(r, &foreign)?;
+            let mut by_scope: BTreeMap<u32, Vec<&Shape>> = BTreeMap::new();
+            for s in foreign {
+                by_scope.entry(s.scope).or_default().push(s);
+            }
+            for (scope, shapes) in by_scope {
+                *scoped.entry(scope).or_default() += covered_area(r, &shapes)?;
+            }
         }
-        for (scope, shapes) in by_scope {
-            let share = covered(m, &shapes)?;
+        fractions.insert(m.name, of_gate_area(&area, m)?);
+        for (scope, area) in scoped {
+            let share = of_gate_area(&area, m)?;
             let held = shares.entry(measured.name(scope)).or_insert(0.0);
             if share > *held {
                 *held = share;
             }
         }
+        crossed.push(nets);
     }
     let worst = max_float(fractions.values().copied()).ok_or(EMPTY_MAX)?;
     let detail = if worst == 0.0 {
         format!("no other nets' conductors over or under {}", words.over)
     } else {
         let fraction = |m: &Held| fractions.get(&m.name).copied().unwrap_or(0.0);
-        let mut order: Vec<(&Held, &HashSet<u32>)> = members.iter().zip(&owns).collect();
+        let mut order: Vec<(&Held, &BTreeSet<(usize, u32)>)> =
+            members.iter().zip(&crossed).collect();
         order.sort_by(|(a, _), (b, _)| {
             (fraction(b).partial_cmp(&fraction(a))).unwrap_or(std::cmp::Ordering::Equal)
         });
         let mut parts: Vec<String> = Vec::new();
-        for (m, own) in order {
+        for (m, crossing) in order {
             if fraction(m) == 0.0 {
                 continue;
             }
             let mut nets: Ordered<&str, BTreeSet<&str>> = Ordered::new();
             for &layer in UNDER_METALS.iter().chain(METALS.iter()) {
-                for s in on_layer(conductors, layer) {
-                    if !own.contains(&s.net) && m.rects.iter().any(|r| s.rect.overlaps(r)) {
-                        let net = measured.name(s.net);
-                        let net = if net.is_empty() { "no net" } else { net };
-                        nets.entry(layer, BTreeSet::new).insert(net);
-                    }
+                let Some(k) = conductors.iter().position(|l| l.name == layer) else {
+                    continue;
+                };
+                for &(_, net) in crossing.range((k, 0)..=(k, u32::MAX)) {
+                    let net = measured.name(net);
+                    let net = if net.is_empty() { "no net" } else { net };
+                    nets.entry(layer, BTreeSet::new).insert(net);
                 }
             }
             let above = |layer: &str| m.above(layer);
@@ -2203,7 +2436,7 @@ pub fn measure(
     let metal = if rules.iter().any(|r| r == SAME_METAL || r == NO_MIM) {
         match metal_over(&held, measured) {
             Ok(mut metal) => {
-                metal.retain(|(layer, _)| layers.contains(layer));
+                metal.retain(|layer| layers.contains(&layer.name));
                 metal
             }
             Err(error) => {
@@ -2244,8 +2477,8 @@ pub fn measure(
             (DUMMIES, None) => alone(dummies(&held, measured)),
             (DUMMIES, Some(kind)) => alone(Ok(passives::dummies(kind, &held, measured))),
             (SAME_DIFFUSION_LENGTHS, None) => alone(diffusion_lengths(&held)),
-            (SAME_METAL, _) => with(same_metal(&held, &metal, words, &layers)),
-            (NO_MIM, _) => with(no_mim(&held, &metal, words)),
+            (SAME_METAL, _) => with(same_metal(measured, &held, &metal, words, &layers)),
+            (NO_MIM, _) => with(no_mim(measured, &held, &metal, words)),
             (NON_MINIMUM, _) => match sizes {
                 Some(sizes) => alone(non_minimum(&held, devices, sizes)),
                 None => Err(Raised::Assertion),

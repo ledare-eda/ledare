@@ -596,3 +596,272 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Matched MOSFET groups beside the MIM array in `matching_report`'s
+/// benchmark, and their fingers per member, and the unmatched transistors
+/// around them, as a converter's logic stands beside its array; the groups
+/// and the transistors each times `MATCHING_BENCHMARK_SCALE`, 1 unless the
+/// run sets it (`--test_env`).
+const BENCH_GROUPS: i64 = 32;
+const BENCH_FINGERS: i64 = 8;
+const BENCH_LOGIC: i64 = 8_000;
+
+fn bench_scale() -> i64 {
+    std::env::var("MATCHING_BENCHMARK_SCALE").map_or(1, |n| n.parse().expect("a whole number"))
+}
+
+/// One n-channel finger at (x, y): its source, channel and drain diffusion
+/// side by side along x, its gate's poly across them, and a contact on its
+/// source and on its drain.
+fn bench_finger(shapes: &mut Vec<CellShape>, x: i64, y: i64, s: &str, g: &str, d: &str) {
+    shapes.push(cell_shape("diff", s, x, y, x + 500, y + 1000));
+    shapes.push(cell_shape("diff", "", x + 500, y, x + 780, y + 1000));
+    shapes.push(cell_shape("diff", d, x + 780, y, x + 1280, y + 1000));
+    shapes.push(cell_shape("poly", g, x + 500, y - 300, x + 780, y + 1300));
+    shapes.push(cell_shape("contact", s, x + 140, y + 390, x + 360, y + 610));
+    shapes.push(cell_shape(
+        "contact",
+        d,
+        x + 920,
+        y + 390,
+        x + 1140,
+        y + 610,
+    ));
+}
+
+fn bench_mosfet(name: &str, s: &str, g: &str, d: &str, fingers: i32) -> Device {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            device_class: "core".to_string(),
+            polarity: Polarity::NMOS.into(),
+            finger_width_nm: 1000,
+            length_nm: 280,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn bench_group(members: Vec<String>, geometry: &[match_group::Geometry]) -> Intent {
+    Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members,
+            geometry: geometry.iter().map(|&g| g.into()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The 1,024-unit MIM array, its group asking every geometric rule that a
+/// capacitor's group can, beside `groups` interdigitated pairs asking every
+/// geometric rule of the precise preset's but the same wiring and the
+/// non-minimum size, and `logic` single-finger transistors in rows
+/// with a rail over their sources and buses over their gates: a flat cell
+/// whose matched groups' measures read the whole cell's shapes.
+fn build_matching_benchmark_fixture(groups: i64, logic: i64) -> (Library, Package) {
+    use match_group::Geometry as G;
+    let (mut library, mut package) = {
+        let (library, package, _) = build_mim_array_fixture();
+        (library, package)
+    };
+    let Some(CellBody::Geometry(geometry)) = &mut library.cells[0].body else {
+        panic!("the MIM array's cell is drawn");
+    };
+    let Some(module::Body::Netlist(netlist)) = &mut package.modules[0].body else {
+        panic!("the MIM array's module is a netlist");
+    };
+    let shapes = &mut geometry.shapes;
+    let x0 = 250_000;
+    let rules = [
+        G::UNIT_DEVICES,
+        G::GATE_DIRECTION,
+        G::PROXIMITY,
+        G::SAME_WELL,
+        G::SAME_CONTACT_POSITIONS,
+        G::CURRENT_DIRECTION,
+        G::INTERDIGITATION,
+        G::END_DUMMIES,
+        G::EQUAL_DIFFUSION_LENGTHS,
+        G::EQUAL_METAL_COVERAGE,
+        G::NO_MIM_ABOVE,
+        G::COMMON_CENTROID,
+        G::EQUAL_SECOND_MOMENTS,
+        G::COMPACT_PLACEMENT,
+        G::EQUAL_WELL_EDGES,
+        G::NO_UNRELATED_CONDUCTORS,
+    ];
+    let capacitors: Vec<String> = (netlist.devices.iter()).map(|d| d.name.clone()).collect();
+    netlist.intents = vec![bench_group(
+        capacitors,
+        &[
+            G::UNIT_DEVICES,
+            G::PROXIMITY,
+            G::END_DUMMIES,
+            G::EQUAL_METAL_COVERAGE,
+            G::NO_MIM_ABOVE,
+            G::COMMON_CENTROID,
+            G::EQUAL_SECOND_MOMENTS,
+            G::COMPACT_PLACEMENT,
+            G::NO_UNRELATED_CONDUCTORS,
+        ],
+    )];
+    let mut nets: Vec<String> = vec!["vss".to_string(), "clk".to_string()];
+    for g in 0..groups {
+        let y = g * 4_000;
+        let (s, ga, gb) = (format!("t{g}"), format!("pa{g}"), format!("pb{g}"));
+        let (da, db) = (format!("oa{g}"), format!("ob{g}"));
+        for k in 0..2 * BENCH_FINGERS {
+            let (gate, drain) = if k % 2 == 0 { (&ga, &da) } else { (&gb, &db) };
+            bench_finger(shapes, x0 + k * 2_000, y, &s, gate, drain);
+        }
+        let x1 = x0 + 2 * BENCH_FINGERS * 2_000;
+        shapes.push(cell_shape("nplus", "", x0 - 300, y - 300, x1, y + 1300));
+        shapes.push(cell_shape("m1", &s, x0, y + 200, x1, y + 400));
+        shapes.push(cell_shape("m2", "clk", x0, y + 450, x1, y + 550));
+        let (a, b) = (format!("MA{g}"), format!("MB{g}"));
+        let fingers = BENCH_FINGERS as i32;
+        netlist
+            .devices
+            .push(bench_mosfet(&a, &s, &ga, &da, fingers));
+        netlist
+            .devices
+            .push(bench_mosfet(&b, &s, &gb, &db, fingers));
+        netlist.intents.push(bench_group(vec![a, b], &rules));
+        nets.extend([s, ga, gb, da, db]);
+    }
+    let per_row: i64 = 100;
+    let logic_y = groups * 4_000 + 10_000;
+    for i in 0..logic {
+        let (x, y) = (x0 + (i % per_row) * 2_000, logic_y + (i / per_row) * 3_000);
+        let (gate, drain) = (format!("lg{i}"), format!("ld{i}"));
+        bench_finger(shapes, x, y, "vss", &gate, &drain);
+        netlist
+            .devices
+            .push(bench_mosfet(&format!("D{i}"), "vss", &gate, &drain, 1));
+        nets.extend([gate, drain]);
+    }
+    let rows = (logic + per_row - 1) / per_row;
+    let x1 = x0 + per_row * 2_000;
+    for row in 0..rows {
+        let y = logic_y + row * 3_000;
+        shapes.push(cell_shape("nplus", "", x0 - 300, y - 300, x1, y + 1300));
+        shapes.push(cell_shape("m1", "vss", x0, y + 300, x1, y + 700));
+    }
+    for k in 0..per_row / 4 {
+        let x = x0 + k * 8_000 + 600;
+        let y1 = logic_y + rows * 3_000;
+        shapes.push(cell_shape(
+            "m2",
+            &format!("bus{k}"),
+            x,
+            logic_y,
+            x + 300,
+            y1,
+        ));
+        nets.push(format!("bus{k}"));
+    }
+    netlist.nets.extend(nets);
+    netlist.nets.sort();
+    (library, package)
+}
+
+/// `matching_report`'s benchmark: the program measures every group of a
+/// flat cell of a 1,024-unit MIM array beside matched MOSFET pairs and
+/// thousands of unmatched transistors, within the RSS gate, and writes the
+/// time it took. With `MATCHING_BENCHMARK_BASE` naming another build of the
+/// program (`--test_env`), that one measures the same cell too and must
+/// write the same report, to the byte, and both times are written:
+/// decisions/signoff.md, "The matching check's measures find a cell's
+/// shapes, fingers and units near a rectangle by a tree ...", has the
+/// figures.
+#[test]
+fn matching_report_measures_a_mim_array_beside_mosfet_groups() {
+    let dir = scratch_dir("matching_benchmark");
+    let (groups, logic) = (BENCH_GROUPS * bench_scale(), BENCH_LOGIC * bench_scale());
+    let (library, package) = build_matching_benchmark_fixture(groups, logic);
+    let cells_path = dir.join("cells.binpb");
+    let circuit_path = dir.join("circuit.binpb");
+    std::fs::write(&cells_path, library.encode_to_vec()).expect("write cells");
+    std::fs::write(&circuit_path, package.encode_to_vec()).expect("write circuit");
+    let descriptor = runfile("GF180MCUD_DESCRIPTOR");
+    let config = runfile("GF180MCUD_MATCHING_CONFIG");
+    let run = |program: &Path, tag: &str| -> (MeasuredRun, Vec<u8>) {
+        let report = dir.join(format!("{tag}.binpb"));
+        let mut cmd = Command::new(program);
+        cmd.arg("report")
+            .arg("--pdk=gf180mcuD")
+            .arg(format!("--descriptor={}", descriptor.display()))
+            .arg(format!("--cells={}", cells_path.display()))
+            .arg(format!("--circuit={}", circuit_path.display()))
+            .arg(format!("--config={}", config.display()))
+            .arg(format!("--report={}", report.display()));
+        let measured = run_measured(&mut cmd, &dir, tag);
+        assert!(
+            measured.status.success(),
+            "{tag} matching_report failed ({}): {}",
+            measured.status,
+            measured.stderr
+        );
+        (measured, std::fs::read(&report).expect("read the report"))
+    };
+    let (this, bytes) = run(&runfile("MATCHING_PROGRAM"), "matching");
+    let report: MatchingReport = DecodeOptions::new()
+        .with_unknown_field_limit(usize::MAX)
+        .decode_from_slice(&bytes)
+        .expect("decode matching report");
+    assert!(report.error.is_empty(), "{}", report.error);
+    assert_eq!(report.groups.len(), 1 + groups as usize);
+    for group in &report.groups {
+        assert!(
+            group.unchecked.is_empty(),
+            "{}: {}",
+            group.name,
+            group.unchecked
+        );
+        let measured = (group.rules.iter()).filter(|r| r.inapplicable.is_empty());
+        assert!(
+            measured.count() >= 7,
+            "{} measured too few rules",
+            group.name
+        );
+    }
+    let crossed = (report.groups.iter())
+        .flat_map(|g| &g.rules)
+        .any(|r| r.rule == "no_unrelated_conductors" && !r.passed);
+    assert!(crossed, "the clock crosses the pairs' gates");
+    let mib = |run: &MeasuredRun| run.peak_rss_bytes as f64 / (1024.0 * 1024.0);
+    eprintln!(
+        "matching_report of a 1,024-unit MIM array, {groups} matched pairs of \
+         {BENCH_FINGERS} fingers a member and {logic} unmatched transistors: cpu {:.2} s \
+         (wall {:.2} s), peak RSS {:.1} MiB",
+        this.cpu.as_secs_f64(),
+        this.wall.as_secs_f64(),
+        mib(&this),
+    );
+    if let Some(base) = std::env::var_os("MATCHING_BENCHMARK_BASE") {
+        let (other, other_bytes) = run(Path::new(&base), "base");
+        eprintln!(
+            "  base build ({}): cpu {:.2} s (wall {:.2} s), peak RSS {:.1} MiB",
+            Path::new(&base).display(),
+            other.cpu.as_secs_f64(),
+            other.wall.as_secs_f64(),
+            mib(&other),
+        );
+        assert!(other_bytes == bytes, "the base build's report differs");
+    }
+    assert!(
+        this.peak_rss_bytes < PEAK_RSS_LIMIT_BYTES,
+        "matching_report peak RSS {} bytes (limit {PEAK_RSS_LIMIT_BYTES})",
+        this.peak_rss_bytes
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

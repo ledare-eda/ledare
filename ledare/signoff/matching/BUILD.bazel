@@ -477,6 +477,7 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff:static_bvh_rust",
         "//ledare/signoff/electromigration:network_rust",
         "//third_party/cpython:math",
         "//third_party/cpython:portable_hypot",

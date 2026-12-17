@@ -5303,6 +5303,69 @@ conductors (other nets' `m3` over half a gate and `m4` over the other half would
 pass); the routing metals alone (`li` over a gate is as near it as `m1`, and a
 MIM plate covers more of it than a wire does).
 
+**The matching check's measures find a cell's shapes, fingers and units near a
+rectangle by a tree of each list's boxes, built at the query that pays for it,
+and find what a scan of the list finds, in the list's order.** `Measured`
+(`matching_measures.rs`) keeps a `static_bvh::LazyRectBvh` of each of its lists:
+each layer's metal and conductors under it, the sources' and drains' diffusion,
+the contacts, the fingers' channels, and each kind's resistor strips or
+capacitor plates. A list is scanned until its queries pay for a tree, by the
+threshold that the electromigration check's drawn layers use
+(`min_queries_for_tree`: 32 rectangles at least, and `max(4 ceil(log2 n), 20)`
+queries). A tree holds each rectangle's box, its edges put in order, and a query
+gives, in the list's order and each once, the rectangles whose boxes meet the
+query's, sharing area, an edge or a corner. Each relation that a rule asks of
+such a query holds only of such rectangles: overlapping, or abutting a channel
+(`on_side`). The rule then makes its own test of each, as it did of every
+rectangle of the list. A rule therefore measures the same values, details,
+parts, crossings and errors to the bit, whichever way the list is read.
+
+- The same metal, no MIM above and no unrelated conductors read, for each unit's
+  rectangle, the shapes that overlap it, rather than every shape over the
+  group's bounding box. A shape that overlaps no unit clips to nothing, so
+  `_covered`'s union of each rectangle is the same. No unrelated conductors
+  splits each rectangle's other nets' shapes by their drawing once, for its
+  crossings, rather than scanning the group's shapes again for each drawing.
+- The same contact positions finds the diffusion that meets each channel and the
+  contacts that overlap each of its source's or drain's rectangles. It counts a
+  contact once however many of the rectangles it overlaps, as the scan, which
+  asked of each contact whether any rectangle held it, did.
+- A group of transistors' end dummies finds the channels that overlap the
+  group's diffusion. A group of resistors' or capacitors' end dummies finds the
+  nearest unit facing each unit beyond each side by its kind's tree. A subtree
+  is passed over only where its least gap is past the nearest found, so that of
+  units as near, the first in the cell's order is found, as the scan found it.
+  The group's widest own gap, where no member faces another, still scans the
+  group's own units.
+
+`Scan` picks the trees that pay (the check's), a scan of every list (`Linear`)
+or a tree of every list from its first query (`Indexed`).
+`matching_measures_tests.rs` holds the three alike on seeded cells. Those cells
+have rectangles on each other's edges, repeated, touching at corners and with
+their edges out of order. Two more tests hold the scan's answers for a contact
+on both halves of a split source, and for the first of two units as near beside
+one. Every block's and framework test's matching report (483 reports) was the
+same to the byte before and after. `mim_array_scaling_test`'s benchmark measures
+a flat cell of the 1,024-unit MIM array, matched transistor pairs of 8 fingers a
+member, and unmatched transistors. With `MATCHING_BENCHMARK_BASE` it holds
+another build's report to the byte. On 2026-12-17, with 32 pairs and 8,000
+transistors (its default), the program took 0.13 s against the scans' 0.14 s.
+With 128 pairs and 32,000 transistors it took 0.63 s against 1.06 s, and with
+256 pairs and 64,000 transistors 2.29 s against 3.66 s. Its peak RSS was 180,
+353 and 540 MiB, at most 14 MiB more than the scans'. Measured with 256 pairs,
+what is left is mostly reading the cell, the report's lookups of each group's
+module devices, and the compactness's scan of every finger and unit for each
+group.
+
+*Rejected:* building every tree when the cell is read (most lists of a small
+cell are asked a few times, and a scan answers them sooner); a channel box grown
+by 1 nm to find the diffusion beside it (boxes that share an edge already meet);
+sorted bands per axis for a unit's facing neighbour (a second structure for one
+rule, where the kind's tree serves); and a tree for the compactness. Its test is
+whether a unit's centre lies in the group's box, in floats. That test is linear
+in the cell for each group, and a box bound on it holds past `2^53` nm only with
+care.
+
 **A placed block's groups are measured in the parent, and a shortfall is the
 block's only where the block's own test checks the cell placed.** A parent's
 wires run over the blocks it places, and its diffusion, transistors and wells
@@ -7098,11 +7161,12 @@ and 270° concave corners) under explicit pre-allocation budgets
   `StaticBvh<Rect, usize>` using both the layer's shape count and the number of
   queries to report (`Drawn::prepare_layer` in `layers()` and `poly.rs`, plus an
   automatic per-layer query counter, building only when a layer has `>= 32`
-  shapes and at least `max(4 * ceil(log2(n)), 20)` queries), keeping passing and
-  few-row layers free of `O(n log n)` build cost and `O(n)` index storage while
-  sorting matched indices in `crossed` to preserve original shape order and
-  short-circuiting `holder` on the second distinct owner without allocating a
-  set.
+  shapes and at least `max(4 * ceil(log2(n)), 20)` queries; the counter and the
+  threshold are `static_bvh`'s `LazyRectBvh` and `min_queries_for_tree`, which
+  the matching check's measures share), keeping passing and few-row layers free
+  of `O(n log n)` build cost and `O(n)` index storage while sorting matched
+  indices in `crossed` to preserve original shape order and short-circuiting
+  `holder` on the second distinct owner without allocating a set.
 
 *Coarse ceiling and baseline qualification rationale:* `K = 3` (`W_FACTOR = 4`)
 is chosen over `K = 4` for tighter coarsening bounds and smaller root-anchor
