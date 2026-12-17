@@ -269,38 +269,38 @@ action records from the spec's hooks, as its readings give it
 declares, as the pool has simulated it, also where the steered states are wrong,
 which fails the test alone. An action does take what isn't a listing but a fact
 of the build: which cells blocks' own tests check and whose code each module is
-(the matching action's `--tested`, and `--other` of its origins' action), and a
-parent's children (the electromigration action's `--child`, by which it names
-the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
-test marks `inner` where that child lists it). What a block takes of Ledare's
-estimates of a model's data, or of a figure that planning reads, is no check's
-listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
-reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
-(below), or, of a column of the electromigration limits above the PDK's hottest,
-which the pool's planning reads, that planning and the actions of the checks
-that read the pool, which find the use's temperature covered by it: the names
-that it declines and the figures that it gives in their place, its extraction's
-file of them per process and kind (`TakenEstimates`, `--taken-estimates`), which
-holds nothing else, as the samples must deal them so, or the pool's conditions
-and the check's limits follow them; their reasons reach the tests, the tables
-and `name_<pdk>_signoff_data` alone, from files of the extraction's own
-(`EstimateReasons`, `--estimates`), so that an edit of a reason changes no byte
-of what an action reads (proposals/done/estimates.md, "A model's data" and "A
-check's figure"; proposals/done/symbolic_block_macros.md, "Exceptions"). What a
-block takes of Ledare's estimates of a check's figure is a listing as any other:
-the names, the reasons and the block's own figures reach the check's test, the
-table and `name_<pdk>_signoff_data` alone (`--estimates`, its extraction's file
-of what the check reads), as the action measured against every estimate and its
-report keeps each item's value where an estimate holds it, so that a decline or
-an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
-leaves out is filled from Ledare's estimate ..."). A block's own figure for its
-devices' transients reaches the block's sweep too, never a check's action ("A
-block may hold its devices' transients to a figure of its own, ..."; specs.md,
-"A sweep has two sign-off columns, ..."). For checks that support parent-child
-inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
-`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
-`speed_critical_fanout` from steps 2–3, plus the eight pool checks
-`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+(the matching action's tested indices, `--self-index` and `--tested-index`, and
+`--other` of its origins' action), and a parent's children (the electromigration
+action's `--child`, by which it names the child whose cell holds a wire over its
+limit, `WireCurrent.child`, which the test marks `inner` where that child lists
+it). What a block takes of Ledare's estimates of a model's data, or of a figure
+that planning reads, is no check's listing (blocks.md, "A block declines one of
+Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
+`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
+above the PDK's hottest, which the pool's planning reads, that planning and the
+actions of the checks that read the pool, which find the use's temperature
+covered by it: the names that it declines and the figures that it gives in their
+place, its extraction's file of them per process and kind (`TakenEstimates`,
+`--taken-estimates`), which holds nothing else, as the samples must deal them
+so, or the pool's conditions and the check's limits follow them; their reasons
+reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
+the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
+reason changes no byte of what an action reads (proposals/done/estimates.md, "A
+model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
+"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
+listing as any other: the names, the reasons and the block's own figures reach
+the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
+its extraction's file of what the check reads), as the action measured against
+every estimate and its report keeps each item's value where an estimate holds
+it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
+check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
+block's own figure for its devices' transients reaches the block's sweep too,
+never a check's action ("A block may hold its devices' transients to a figure of
+its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). For checks
+that support parent-child inheritance (`redundant_cuts`, `well_bias`,
+`matched_cuts`, `tap_contacts`, `contact_coverage`, `routing_over_resistors`,
+`mos_capacitor_area`, and `speed_critical_fanout` from steps 2–3, plus the eight
+pool checks `electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
 `high_voltage_wells` from step 4 of proposals/done/inherited_shortfalls.md),
 each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
@@ -2290,17 +2290,18 @@ files by their paths, from the same providers and the pools, and nothing that
 the block lists ("A check's action measures, and its test judges by what the
 block lists"). The matching report's arguments include, as `--cells`, the cells
 that the layout action drew, from the layout's LedareLayoutInfo, which the
-action reads; as `--tested`, the cells that the layout actions of the blocks
-that it places, at any depth, drew at their targets' parameters, from the
-children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
-than drawing those blocks again (see "A placed block's groups are measured in
-the parent"); and, as `--origins`, whose code each placed module is, which
-`_matching_origins` writes of the declared generator and sources' modules of
-each block that the block depends on but its own (its `--other`), which the
-`_depended_on` aspect gathers from their LedareBlockInfo, as the children test's
-do (see "A cell placed that another block's code made ...", and "The matching
-check reads whose code each placed module is from a file of its own, ...").
-`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
+action reads; as `--self-index` and `--tested-index`, the tested indices of the
+block and of the targets below it, at any depth, which name the cells that their
+layout actions drew at their targets' parameters by their fingerprints, which
+the action reads rather than drawing those blocks again or reading their cells
+(see "A matching report knows which cells blocks' own tests check from a tested
+index of each target, ..."); and, as `--origins`, whose code each placed module
+is, which `_matching_origins` writes of the declared generator and sources'
+modules of each block that the block depends on but its own (its `--other`),
+which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
+children test's do (see "A cell placed that another block's code made ...", and
+"The matching check reads whose code each placed module is from a file of its
+own, ..."). `name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
 `name_<pdk>_signoff_arguments` write the tests' arguments, one a line: the
 report, and the target's extracted exception binaries for the checks that each
 test reads (see "A check's accepted shortfalls and opt-outs live in the target's
@@ -5387,20 +5388,21 @@ reports it then, and the parent's exceptions file can't list it. A shortfall
 that the parent's shapes add to, or of a cell that no test of its own draws,
 counts against the parent, which lists it if it is on purpose. So a level of a
 hierarchy reports what its own shapes and sizes add, and what no other test
-sees. To know which cells blocks' own tests check, each matching action gets, as
-`--tested`, the cells that the layout actions of the children that the block's
-target declares, at any depth, drew at their targets' parameters, the cells that
-its own layout action placed (layout_library.md, "A placed block's cell is the
-one that its own layout drew, ..."), from the children in its LedareBlockInfo
-(`_tested_cells` in ledare.bzl); it reads those whose module is placed in the
-cell, drawing no block, and compares cells by their fingerprints. Where a tested
-child cell is placed repeatedly in a parent (as an array's leaves),
-`matching_check::report` reads each unique tested child cell index once—in the
-deterministic order of its first instance name, dropping the reading after the
-last checked group across all its placements—and caches each failing rule's
-`alone` measurement by `(child_cell, relative_path, members, related)` so later
-instances reuse it instead of re-reading or re-solving the child's rules. It
-decides whose a shortfall is one level down only: it finds the cells that
+sees. To know which cells blocks' own tests check, each matching action gets the
+tested indices of the block's target and of the targets below it, at any depth,
+each of which names the cell that its target's layout action drew at its
+target's parameters by its fingerprint, the cells that its own layout action
+placed (layout_library.md, "A placed block's cell is the one that its own layout
+drew, ..."; "A matching report knows which cells blocks' own tests check from a
+tested index of each target, ...", below); of those whose cell is placed in the
+cell it takes the fingerprints, drawing no block, and compares cells by them.
+Where a tested child cell is placed repeatedly in a parent (as an array's
+leaves), `matching_check::report` reads each unique tested child cell index
+once—in the deterministic order of its first instance name, dropping the reading
+after the last checked group across all its placements—and caches each failing
+rule's `alone` measurement by `(child_cell, relative_path, members, related)` so
+later instances reuse it instead of re-reading or re-solving the child's rules.
+It decides whose a shortfall is one level down only: it finds the cells that
 blocks' own tests check at any depth only for the next entry's check, that a
 cell of another block's code is one of them. So a child's tested cell placed
 inside a cell of the parent's own code, as inside a unit cell that places a
@@ -5436,6 +5438,56 @@ its process, the layout of every block that the block depends on at its target's
 parameters, as it did (every ancestor's action drew each child again, its
 lowering's solves included, once per ancestor, where its cells are a build
 output already).
+
+**A matching report knows which cells blocks' own tests check from a tested
+index of each target, which names its drawn cell by its fingerprint and its
+effective direct children by their labels, not from the children's cells
+(proposals/hierarchical_matching.md, step 2).** Every block and variant writes,
+on each process, its index, `<name>_<pdk>_matching_index`
+(signoff/matching/matching_index.proto, of the program
+signoff/matching:matching_index): the format, its repository-qualified label,
+the process, the top of the cells that its layout action drew, by its name and
+fingerprint, none without a layout, and its effective children's labels, each
+once, sorted, a variant's its block's with its own in their places. Its
+`<name>_<pdk>_matching_evidence` (`LedareMatchingEvidenceInfo`, testonly,
+manual, with the block's visibility, an unfinished block's forwarded by
+`<name>_library_<pdk>_matching_evidence`, a layoutless target's too) gives its
+parents its index and the indices of every target below it. A block's matching
+action reads its own index, `--self-index`, and those below it, `--tested-index`
+(matching_scope.rs's `Scope`): it refuses an index of another format, as of a
+file that is no index, of another process, or whose children aren't labels each
+once; two indices of one target that disagree; a target that its index reaches
+without an index given, or that is below itself; and an index of its own that
+names a cell other than the cells' top, by name or fingerprint. Of the cells
+that the targets below the root drew, it takes the fingerprints of those placed
+in the cell, the set that the children's cells gave as `--tested`, so its
+reports are the same byte for byte: on 2026-12-17, the 128 reports of the blocks
+and fixtures that are given tested indices, against the same binary given their
+children's cells. A target's index names its own children alone, so a layoutless
+target forwards the drawn targets below it to its parents' reports without
+making them their children, and two targets that draw alike stay two. Each
+target has a coverage (`Scope::coverage`), a SHA-256 digest of its label,
+process, drawn cell and its children's labels and coverages, which a change of
+any target below it changes, as does another path to one: what matching evidence
+will be bound to. `--tested`, of the cells themselves, stays for direct callers
+(matching_program.py's `report`) and the program's tests; the program refuses it
+beside the indices. The matching path depends on no target's sign-off,
+simulations, extraction, DRC, LVS or judgment, which known_failure_test's
+`matching_graph_test` holds of the configured targets, and its actions read
+neither the children's cells nor any exceptions, which its
+`mismatched_parent_matching_report_test` holds. *Rejected:* `--tested` of every
+descendant's cells, as before (each ancestor's action decoded and fingerprinted
+every descendant's cells again, and a flat set of cells can't say which
+descendants a child's own test covered, which evidence must be checked against);
+the children's `<name>_<pdk>_child_baselines` (`LedareChildBaselinesInfo`),
+which carry the sign-off's reports and arguments, so that analysing matching
+would analyse every child's sign-off; an index of a target that lists every
+target below it (each index would change with any descendant, rerunning every
+ancestor's index action, where a report resolves the graph from the indices
+given together); the fingerprints in `LedareBlockInfo` or in `name_cells` (the
+block's `name` doesn't depend on its layout, and an unfinished block's
+`name_cells` fails to build); and the index as a command of the report's program
+(every index action would rerun with any edit of the matching check's code).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's

@@ -954,9 +954,10 @@ checks (unending churn for behavior no block build depends on).
 - **`matching_report`'s command line**
   (`ledare/signoff/matching/matching_report.rs`; step 19e): read by the sign-off
   programs' parser, of `report`, no help, each stored option once, `--tested`
-  appended (given once for each tested cell), its paths as `OsStr`, every
-  `--tested` value a path, the PDK's name UTF-8 and not empty, and `--origins`
-  optional.
+  and `--tested-index` appended (given once for each tested cell or index),
+  `--tested-index` only with `--self-index`, and neither with `--tested`, its
+  paths as `OsStr`, every `--tested` and `--tested-index` value a path, the
+  PDK's name UTF-8 and not empty, and `--origins` optional.
 - **`symmetry_report`'s command line**
   (`ledare/signoff/symmetry/symmetry_report.rs`; step 19e): read by the sign-off
   programs' parser, of `report`, no help, each stored option once, its paths as
@@ -2929,40 +2930,40 @@ block at parameters that no target declares runs the same steps in its process,
 of a block that the parent depends on: two such layouts lay out one schematic
 generator where a block has a variant with another layout, as the low-offset OTA
 is the OTA's; where two children's targets do, the child whose field holds the
-block's parameters draws it. A parent's matching action reads the cells that
-blocks' own tests check as data too: those that its children's layout actions
-drew, at any depth, which its layout action placed, from the children in its
-LedareBlockInfo (`_tested_cells`; signoff.md, "A cell placed that another
-block's code made ..."), never drawing a child again. So a child's lowering
-solves once, in its own action, however many ancestors place it; drawn in each
-ancestor's matching action, as it was at first, a diagram child's solve ran once
-more for each. On 2026-11-18, it cut the DAC comparator's layout action from 3.9
-s to 0.6 s on gf180mcuD, and 1.4 s to 0.3 s on sky130A, as the action no longer
-drew the StrongARM's cell, its lowering's solves included, nor the arrays'; and
-its cells, GDS, Drawing and netlists stayed byte for byte the same. *Rejected:*
-the parent's process drawing each child with the child's layout generator, as it
-did (every layout action of a parent drew its children again, their routing's
-solves included, and a grandparent its children's children too, once per
-ancestor; and a child drawn by a chain of build actions, as a stick diagram is,
-or a parent whose layout runs sandboxed with nothing but Ledare, has no
-generator to call); reading the child's GDS (its shapes have no nets, which
-every shape of Ledare's cells has); depending on the children's
-`name_<pdk>_layout` targets (private to their packages, and a block that no
-other may use would give its layout all the same); depending on the children's
-`name_<pdk>_gds` targets directly (a child without a layout, or without one of
-the parent's processes, has none, and Bazel's "no such target" came before the
-parameters' reason, so every block has a `name_cells` that gathers them, empty
-without a layout); carrying a block's cells in its own LedareBlockInfo (its
-`name` would depend on its own layout, which depends on its `name`); for a row
-of cells, finding a cell by the generator and the parameters, as
-`ChildCells.cell` does (a diagram parent's blocks have none); refusing two
-Libraries of one module when they are given, rather than when a row of cells
-looks one up (a parent's children given at two sets of parameters that make one
-module, as buffer_layout_test gives a second stage at the first's widths with a
-well tap, would be refused before its layout ran, where `finish`'s check of the
-hierarchy refuses the cells that it placed, as that test pins; and `place_rows`,
-given every child's, would refuse what the layout, given those that its rows
-place, places).
+block's parameters draws it. A parent's matching action reads which cells
+blocks' own tests check as data too: the tested indices of its children's
+targets, at any depth, which name the cells that their layout actions drew,
+which its layout action placed, by their fingerprints (signoff.md, "A matching
+report knows which cells blocks' own tests check from a tested index of each
+target, ..."), never drawing a child again. So a child's lowering solves once,
+in its own action, however many ancestors place it; drawn in each ancestor's
+matching action, as it was at first, a diagram child's solve ran once more for
+each. On 2026-11-18, it cut the DAC comparator's layout action from 3.9 s to 0.6
+s on gf180mcuD, and 1.4 s to 0.3 s on sky130A, as the action no longer drew the
+StrongARM's cell, its lowering's solves included, nor the arrays'; and its
+cells, GDS, Drawing and netlists stayed byte for byte the same. *Rejected:* the
+parent's process drawing each child with the child's layout generator, as it did
+(every layout action of a parent drew its children again, their routing's solves
+included, and a grandparent its children's children too, once per ancestor; and
+a child drawn by a chain of build actions, as a stick diagram is, or a parent
+whose layout runs sandboxed with nothing but Ledare, has no generator to call);
+reading the child's GDS (its shapes have no nets, which every shape of Ledare's
+cells has); depending on the children's `name_<pdk>_layout` targets (private to
+their packages, and a block that no other may use would give its layout all the
+same); depending on the children's `name_<pdk>_gds` targets directly (a child
+without a layout, or without one of the parent's processes, has none, and
+Bazel's "no such target" came before the parameters' reason, so every block has
+a `name_cells` that gathers them, empty without a layout); carrying a block's
+cells in its own LedareBlockInfo (its `name` would depend on its own layout,
+which depends on its `name`); for a row of cells, finding a cell by the
+generator and the parameters, as `ChildCells.cell` does (a diagram parent's
+blocks have none); refusing two Libraries of one module when they are given,
+rather than when a row of cells looks one up (a parent's children given at two
+sets of parameters that make one module, as buffer_layout_test gives a second
+stage at the first's widths with a well tap, would be refused before its layout
+ran, where `finish`'s check of the hierarchy refuses the cells that it placed,
+as that test pins; and `place_rows`, given every child's, would refuse what the
+layout, given those that its rows place, places).
 
 A child's Library that holds a subcell's cell is refused where it is read
 (`children_of`, the drawing program's and its Python reference's alike): a

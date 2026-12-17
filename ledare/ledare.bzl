@@ -22,7 +22,7 @@ load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entr
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "library_name_problem", "processes_of", "written")
-load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "LedareMatchingEvidenceInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "effective_matching_evidence", "exposed_by", "format_child_forms")
 load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
@@ -4877,6 +4877,23 @@ def _children_block_under_test_files(children):
         for field, child in children.items()
     }
 
+def _children_matching_evidence(children, pdk):
+    """The children's `name_<pdk>_matching_evidence` targets, keyed by field.
+
+    Args:
+      children: Dict from a field of the parent's parameters to the child's
+        target.
+      pdk: Process name.
+
+    Returns:
+      Dict from each field to that child's `name_<pdk>_matching_evidence`
+      label.
+    """
+    return {
+        field: child.same_package_label(child.name + "_" + pdk + "_matching_evidence")
+        for field, child in children.items()
+    }
+
 def _children_child_baselines(children, pdk):
     """The children's `name_<pdk>_child_baselines` targets, keyed by field.
 
@@ -5043,7 +5060,8 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
       testonly: True where its targets are `testonly`, a sweep's variant's,
         or None for the package's default.
       processes: Processes on which `<name>_library_<pdk>_child_baselines`
-        aliases are forwarded to `:<name>_<pdk>_child_baselines`.
+        and `<name>_library_<pdk>_matching_evidence` aliases are forwarded to
+        `:<name>_<pdk>_child_baselines` and `:<name>_<pdk>_matching_evidence`.
 
     Returns:
       The target's name and its visibility.
@@ -5107,16 +5125,20 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
     )
 
     # Alias `<name>_library_<pdk>_child_baselines` to `<name>_<pdk>_child_baselines`
-    # so a variant or sweep naming `:<name>_library` finds its base's baselines
-    # by `<block>_<pdk>_child_baselines`. Manual so wildcard builds skip it.
+    # and `<name>_library_<pdk>_matching_evidence` to
+    # `<name>_<pdk>_matching_evidence` so a variant or sweep naming
+    # `:<name>_library` finds its base's by `<block>_<pdk>_child_baselines`
+    # and `<block>_<pdk>_matching_evidence`. Manual so wildcard builds skip
+    # them.
     for pdk in processes:
-        native.alias(
-            name = library + "_" + pdk + "_child_baselines",
-            actual = ":" + name + "_" + pdk + "_child_baselines",
-            testonly = True,
-            tags = ["manual"],
-            visibility = [Label("//ledare:__pkg__")] + _UNFINISHED_USERS + _private(),
-        )
+        for suffix in ("_child_baselines", "_matching_evidence"):
+            native.alias(
+                name = library + "_" + pdk + suffix,
+                actual = ":" + name + "_" + pdk + suffix,
+                testonly = True,
+                tags = ["manual"],
+                visibility = [Label("//ledare:__pkg__")] + _UNFINISHED_USERS + _private(),
+            )
     return library, _UNFINISHED_USERS + _private()
 
 # The implementation of `ledare_block`, whose `doc` says what it makes.
@@ -5698,6 +5720,17 @@ Creates:
   target's reason-free `EffectiveInputs`, its `LedareSignoffReportsInfo` when
   laid out or `None` when layoutless, its sign-off arguments for tree runs,
   and its merged effective children's baselines).
+* `name_<pdk>_matching_index`: for each PDK, a private `testonly`, `manual`
+  target whose action (`LedareMatchingIndex`,
+  ledare/signoff/matching:matching_index) writes the target's tested index,
+  a binary MatchingIndex: its label, the top of the cells that
+  `name_<pdk>_layout` drew, by its name and fingerprint (none when
+  layoutless), and its effective children's labels.
+* `name_<pdk>_matching_evidence`: for each PDK, a `testonly`, `manual` target
+  with the block's visibility exposing `LedareMatchingEvidenceInfo` (its
+  tested index, those of every target below it and its merged effective
+  children's), which its parents' matching reports read, for laid-out and
+  layoutless targets alike.
 * `name_<pdk>_signoff_tree`: for each PDK, a `manual` test (outside
   `name_signoff_tests` and `//blocks:signoff_tests`) running
   `//ledare/signoff/judge` in `--tree` mode once for every distinct target in
@@ -5848,15 +5881,15 @@ build action that writes its report, ...").
   MatchingReport of `name_<pdk>_matching_report`, which the check's program
   (ledare/signoff/matching:matching_report) writes. A placed block's shortfall that
   the cell its own matching test checks has by itself is that test's;
-  the check knows those cells from the layout and parameters of every
-  block that the block depends on. The test fails for a cell placed
+  the check knows those cells from the tested indices of the block
+  (`name_<pdk>_matching_index`) and of every target below it, from its
+  children's `name_<pdk>_matching_evidence`. The test fails for a cell placed
   that another block's code made and that no test of its own checks,
   which only a module of the block's own code may be, the check knowing
-  whose code each is from those blocks, as the children test does: it
-  draws those blocks' cells in its process, to compare them with those
-  placed. Rules write the report's arguments from the LedareBlockInfo
-  of `name` and of those blocks, and the layout's LedareLayoutInfo, and
-  the test's (`name_<pdk>_matching_arguments`) from the report and the
+  whose code each is from those blocks, as the children test does.
+  Rules write the report's arguments from the LedareBlockInfo of `name`,
+  the indices and the layout's LedareLayoutInfo, and the test's
+  (`name_<pdk>_matching_arguments`) from the report and the
   LedareBlockInfo of `name`.
 * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
   block under test. If the layout doesn't pass LVS, it fails to build,
@@ -5939,8 +5972,9 @@ which names another block's targets by labels that it derives from a
 child's or a variant's block's (`<child>_schematic`,
 `<child>_schematic_circuits`, `<child>_cells`, `<child>_schematic_views`,
 `<child>_block_under_test_files`, `<child>_<pdk>_child_baselines`,
-`<block>_schematic`, `<block>_measurement_types`,
-`<block>_block_under_test_files`, `<block>_<pdk>_child_baselines`): a BUILD file that names
+`<child>_<pdk>_matching_evidence`, `<block>_schematic`,
+`<block>_measurement_types`, `<block>_block_under_test_files`,
+`<block>_<pdk>_child_baselines`, `<block>_<pdk>_matching_evidence`): a BUILD file that names
 an alias as a child or as a variant's block declares an alias of each of
 those beside it that grants `//ledare:__pkg__` its visibility
 (docs/writing_a_block.md, "Blocks of blocks").
@@ -6655,6 +6689,7 @@ variant's `name` as `ledare_block` makes a block's from its own
 `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
 `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
 `name_description`, `name_block_under_test_files`, `name_<pdk>_child_baselines`,
+`name_<pdk>_matching_index`, `name_<pdk>_matching_evidence`,
 `name_<pdk>_signoff_tree`, `name_<pdk>_children`,
 `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
 `name_<pdk>_info_view` and
@@ -8929,41 +8964,157 @@ _symmetry_arguments = rule(
     },
 )
 
-def _tested_cells(children, pdk):
-    """The cells on `pdk` of a block's `children`, at any depth.
+_MatchingIndexInfo = provider(
+    doc = """A block's or variant's own tested index on a process, and its
+effective children's `LedareMatchingEvidenceInfo`, which its
+`name_<pdk>_matching_index` returns to its matching report and to its
+`name_<pdk>_matching_evidence`, in its package alone.""",
+    fields = {
+        "children": """Dict from each field of the target's effective
+children to that child's `LedareMatchingEvidenceInfo` on `pdk`, in
+`LedareBlockInfo.children` order.""",
+        "index": "The File of the target's tested index, a binary `MatchingIndex`.",
+        "label": "The target's repository-qualified canonical Label.",
+        "pdk": "The process.",
+    },
+)
 
-    Each child's cells as its own layout action drew them, at the parameters
-    of its target, which its own matching test checks, from its `name_cells`
-    (`_children_of`'s `cells`): those that the parent's layout action placed,
-    which the parent's matching action reads rather than drawing the child
-    again, its routing's solves included, once per ancestor.
+def _matching_index_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    children = effective_matching_evidence(ctx.label, info, ctx.attr.base, ctx.attr.children, pdk)
+    args = ["--pdk=" + pdk, "--target=" + str(info.label)]
+    inputs = []
+    if info.layout:
+        if not ctx.attr.drawn:
+            fail("%s: %s has a layout, so its matching index requires `drawn`" % (ctx.label, info.block))
+        drawn = ctx.attr.drawn[LedareLayoutInfo]
+        process = layout_process(ctx.label, info, drawn)
+        if process != pdk:
+            fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
+        args.append("--cells=" + drawn.cells.path)
+        inputs.append(drawn.cells)
+    elif ctx.attr.drawn:
+        fail("%s: %s has no layout, so its matching index takes no `drawn`" % (ctx.label, info.block))
+
+    # Each child once, by its label: two fields can name one target.
+    labels = {str(child.label): True for child in children.values()}
+    index = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._program[DefaultInfo].files_to_run,
+        args = args + ["--child=" + label for label in sorted(labels)] + ["--index=" + index.path],
+        inputs = inputs,
+        outputs = [index],
+        mnemonic = "LedareMatchingIndex",
+        progress_message = "Indexing the tested cells of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset([index])),
+        _MatchingIndexInfo(children = children, index = index, label = info.label, pdk = pdk),
+    ]
+
+# A block's or variant's tested index on a process, `name_<pdk>_matching_index`,
+# a binary MatchingIndex (ledare/signoff/matching/matching_index.proto) that
+# ledare/signoff/matching:matching_index writes of its label, the top of the
+# cells that its layout action drew (`drawn`, none without a layout) and its
+# effective children's labels, the children of its LedareBlockInfo, whose
+# `LedareMatchingEvidenceInfo` it gathers, for a variant from its block's
+# `name_<pdk>_matching_evidence` overlaid with its own `children`. Its
+# matching report reads the index as `--self-index` and those of the targets
+# below it as `--tested-index` (decisions/signoff.md, "A matching report
+# knows which cells blocks' own tests check from a tested index of each
+# target, ..."). Private, testonly and manual, as the report is.
+_matching_index = rule(
+    implementation = _matching_index_impl,
+    attrs = {
+        # For a variant, its base block's `<base>_<pdk>_matching_evidence`;
+        # None for a block.
+        "base": attr.label(providers = [LedareMatchingEvidenceInfo]),
+        # The block's `name` (`name_library` for an unfinished block or one
+        # without a spec), whose LedareBlockInfo names it and its children.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The target's own declared children's `<child>_<pdk>_matching_evidence`,
+        # keyed by parameter field.
+        "children": attr.string_keyed_label_dict(providers = [LedareMatchingEvidenceInfo]),
+        # The target's `name_<pdk>_layout`, whose cells it fingerprints; None
+        # of a target without a layout.
+        "drawn": attr.label(providers = [LedareLayoutInfo]),
+        "pdk": attr.string(mandatory = True),
+        "_program": attr.label(
+            default = Label("//ledare/signoff/matching:matching_index"),
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _matching_evidence_impl(ctx):
+    own = ctx.attr.index[_MatchingIndexInfo]
+    return [
+        DefaultInfo(files = depset([own.index])),
+        LedareMatchingEvidenceInfo(
+            children = own.children,
+            evidence = None,
+            index = own.index,
+            indices = depset([own.index], transitive = [child.indices for child in own.children.values()]),
+            label = own.label,
+            pdk = own.pdk,
+        ),
+    ]
+
+# What the matching reports of a block's or variant's parents read of it on a
+# process, `name_<pdk>_matching_evidence` (LedareMatchingEvidenceInfo): its
+# tested index, `index`'s, and those of every target below it. Every block
+# and variant has one per process, a layoutless one too, testonly, manual
+# and with the block's visibility, as `name_cells` has, so that a parent in
+# another package or repository reaches it; it depends on the target's
+# layout and its children's own alone, so that a parent's report depends on
+# none of their sign-off, simulations, extraction, DRC, LVS or exceptions.
+_matching_evidence = rule(
+    implementation = _matching_evidence_impl,
+    attrs = {
+        # The target's own `name_<pdk>_matching_index`.
+        "index": attr.label(mandatory = True, providers = [_MatchingIndexInfo]),
+    },
+)
+
+def _matching_scope_targets(name, block, pdk, draws, base, children, visibility):
+    """Declares `<name>_<pdk>_matching_index` and `<name>_<pdk>_matching_evidence`.
 
     Args:
-      children: Dict from a field to its child, as `_children_of` gives it.
+      name: The block's or the variant's name.
+      block: The block's `name` (`name_library` for an unfinished block, or
+        for one without a spec).
       pdk: The process.
-
-    Returns:
-      The Files, each once, a parent's children's before theirs.
+      draws: Whether the target has a layout, whose `name_<pdk>_layout` the
+        index reads.
+      base: For a variant, its base block's `<base>_<pdk>_matching_evidence`;
+        None for a block.
+      children: Dict from directly declared child field to that child's
+        `<child>_<pdk>_matching_evidence` target.
+      visibility: The block's visibility (`cells_visibility`), which its
+        `name_<pdk>_matching_evidence` takes.
     """
-    found = []
-    level = [children]
-
-    # Starlark has no recursion: a level of the hierarchy a pass, as deep
-    # as any block's hierarchy goes.
-    for _ in range(100):
-        if not level:
-            break
-        below = []
-        for found_children in level:
-            for child in found_children.values():
-                cells = child.cells.get(pdk)
-                if cells and cells not in found:
-                    found.append(cells)
-                below.append(child.info.children)
-        level = below
-    if level:
-        fail("a block's children are nested more than 100 deep")
-    return found
+    prefix = name + "_" + pdk
+    _matching_index(
+        name = prefix + "_matching_index",
+        testonly = True,
+        base = base,
+        block = block,
+        children = children,
+        drawn = ":" + layout_name(prefix) if draws else None,
+        pdk = pdk,
+        tags = ["manual"],
+        visibility = _private(),
+    )
+    _matching_evidence(
+        name = prefix + "_matching_evidence",
+        testonly = True,
+        index = ":" + prefix + "_matching_index",
+        tags = ["manual"],
+        visibility = visibility,
+    )
 
 def _layout_render_impl(ctx):
     pdk_info = ctx.attr.layout[LedareLayoutInfo].pdk_info
@@ -9072,10 +9223,13 @@ def _matching_report_impl(ctx):
     if process != pdk:
         fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
 
-    # The cells of the blocks that it places, at any depth, as their own
-    # layout actions drew them, which their own tests check: the check
-    # reads them rather than drawing them again.
-    tested = _tested_cells(info.children, pdk)
+    # Its own tested index, and those of the targets below it, at any
+    # depth, which say which cells blocks' own tests check: the check reads
+    # them rather than each child's cells again.
+    own = ctx.attr.index[_MatchingIndexInfo]
+    if own.label != info.label or own.pdk != pdk:
+        fail("%s: the matching index is %s's on %s, not %s's on %s" % (ctx.label, own.label, own.pdk, info.label, pdk))
+    tested = depset(transitive = [child.indices for child in own.children.values()]).to_list()
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
@@ -9086,8 +9240,9 @@ def _matching_report_impl(ctx):
             "--descriptor=" + descriptor.path,
             "--cells=" + drawn.cells.path,
             "--circuit=" + drawn.circuit.path,
+            "--self-index=" + own.index.path,
         ] + [
-            "--tested=" + file.path
+            "--tested-index=" + file.path
             for file in tested
         ] + [
             "--origins=" + ctx.file.origins.path,
@@ -9097,7 +9252,7 @@ def _matching_report_impl(ctx):
         ] + [
             "--report=" + report.path,
         ],
-        inputs = depset([descriptor, drawn.cells, drawn.circuit, ctx.file.origins] + config + tested).to_list(),
+        inputs = depset([descriptor, drawn.cells, drawn.circuit, own.index, ctx.file.origins] + config + tested).to_list(),
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -9113,10 +9268,12 @@ def _matching_report_impl(ctx):
 # and `--circuit`, the cells that the block's
 # layout action drew and the circuit beside them, from its
 # LedareLayoutInfo, which the check reads rather than drawing the layout;
-# as `--tested`, the cells that the layout actions of the blocks that it
-# places, at any depth, drew at their targets' parameters, which their own
-# tests check, from its LedareBlockInfo's children (`_tested_cells`), which
-# the check reads rather than drawing them again; and as `--origins`, whose
+# as `--self-index`, the block's own tested index (`index`,
+# `name_<pdk>_matching_index`), and as `--tested-index`, those of the
+# targets below it, at any depth, from its children's
+# `name_<pdk>_matching_evidence`, which say which cells placed blocks' own
+# tests check, by their fingerprints, rather than the check reading each
+# child's cells again; and as `--origins`, whose
 # code each module that it places is (`_matching_origins`), so that a cell
 # that another block's code made and that no test of its own checks fails
 # it. Not what the block lists, which its test reads.
@@ -9127,6 +9284,9 @@ _matching_report = rule(
         # The block's `name_<pdk>_layout`, whose cells and circuit the check
         # reads.
         "drawn": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_<pdk>_matching_index`, its own tested index and
+        # its children's LedareMatchingEvidenceInfo.
+        "index": attr.label(mandatory = True, providers = [_MatchingIndexInfo]),
         # The block's `name_origins`, whose code each placed module is.
         "origins": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
@@ -9176,7 +9336,7 @@ _matching_arguments = rule(
     },
 )
 
-def _matching_check(name, block, pdk, drawn, test_tags = []):
+def _matching_check(name, block, pdk, drawn, index, test_tags = []):
     """A matching check: its origins, its report and its test.
 
     Args:
@@ -9186,6 +9346,8 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
       pdk: The process.
       drawn: The block's `name_<pdk>_layout`, whose cells and circuit the
         check reads.
+      index: The block's `name_<pdk>_matching_index`, its tested index and
+        its children's.
       test_tags: What its test is tagged beside its check's tag
         (`_block_checks`).
     """
@@ -9218,13 +9380,14 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
         testonly = True,
         block = block,
         drawn = drawn,
+        index = index,
         origins = ":" + name + "_origins",
         pdk = pdk,
         # It draws nothing and carries no block's code: it reads the cells
-        # and the circuit that the block's layout action wrote, the cells
-        # that its children's drew, whose code each placed module is, and
-        # the `matching` that it holds the groups to, filled from Ledare's
-        # estimates, from the PDK's answers file of it.
+        # and the circuit that the block's layout action wrote, the tested
+        # indices of it and of the targets below it, whose code each placed
+        # module is, and the `matching` that it holds the groups to, filled
+        # from Ledare's estimates, from the PDK's answers file of it.
         runner = Label("//ledare/signoff/matching:matching_report"),
         tags = ["manual"],
         visibility = private,
@@ -9947,6 +10110,7 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         block = block,
         pdk = pdk,
         drawn = layout,
+        index = ":" + name + "_matching_index",
         test_tags = test_tags,
     )
 
@@ -11086,6 +11250,18 @@ def _block_checks(
             pdk = pdk,
             spec_libraries = spec_libraries + [":" + name + "_children_libraries"],
             test_tags = test_tags,
+        )
+
+        # Its tested index for the matching check, with or without a
+        # layout, and what its parents' matching reports read of it.
+        _matching_scope_targets(
+            name = name,
+            block = block,
+            pdk = pdk,
+            draws = draws,
+            base = base.same_package_label(base.name + "_" + pdk + "_matching_evidence") if base else None,
+            children = _children_matching_evidence(children, pdk),
+            visibility = cells_visibility,
         )
 
         # The layout's action, which `_layout_targets` makes below, whose
@@ -12232,12 +12408,16 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 # to show how its reader attributes each failure (`_sweep_with_stand_ins`),
 # and a sweep's entry of a key of a fixture PDK's list, of a block's sign-off
 # reports on it, to show which runs it projects (`_sweep_key_entry_test`), and
-# a variant's entry of the other runs (`_sweep_runs_entry_test`).
+# a variant's entry of the other runs (`_sweep_runs_entry_test`). And a
+# target's tested index for the matching check (`_matching_index`), of
+# children or a layout that disagree with its LedareBlockInfo, to show how it
+# refuses them.
 # Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
     block_under_test_files = _block_under_test_files,
     child_baselines = _child_baselines,
+    matching_index = _matching_index,
     layout_edit = _layout_edit,
     exceptions_extract = _exceptions_extract,
     facts = _facts,

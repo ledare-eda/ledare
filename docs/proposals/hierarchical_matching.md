@@ -1054,6 +1054,12 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      with renamed nets and local device names.
    - Update provider fixtures, cross-repository and variant analysis tests.
      Check existing report goldens before any intentional semantic changes.
+   - *Status (2026-12-17):* the scoped tested indices (`matching_index.proto`,
+     `matching_scope.rs`), their graph's validation and coverage digest,
+     `--self-index` and `--tested-index`, and the matching-only
+     `<name>_<pdk>_matching_evidence` provider and its forwarding have landed,
+     feeding the current check the tested set that `--tested` gave. Evidence,
+     its provenance and its consumption are next.
    - *Verification:* Differential parity tests asserting identical
      `MatchingReport`s between imported and reconstructed evidence under
      equivalent coverage across passing, inner, parent-worsened, multi-level

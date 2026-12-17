@@ -381,6 +381,42 @@ is False.""",
     },
 )
 
+LedareMatchingEvidenceInfo = provider(
+    doc = """What the matching reports of a block's or variant's parents read
+of it on a process, gathered by its `name_<pdk>_matching_evidence`: its tested
+index and those of every target below it, by which a parent's report knows
+which cells blocks' own tests check (decisions/signoff.md, "A matching report
+knows which cells blocks' own tests check from a tested index of each target,
+...").
+
+Returned by a `testonly`, `manual` target with the block's visibility, as
+`name_cells` and `name_<pdk>_child_baselines` have, which depends on nothing
+of the target's sign-off, simulations, extraction, DRC, LVS or exceptions, so
+that a parent's matching report reads none of them. A layoutless target has
+one too, its index without a cell, so that a parent reaches the drawn targets
+below it.""",
+    fields = {
+        "children": """Dict from each field of this target's effective children
+(for a variant, its block's with its own `children` in their places, in
+`LedareBlockInfo.children` order) to that child's
+`LedareMatchingEvidenceInfo` on `pdk`.""",
+        "evidence": """The File of the target's matching evidence on `pdk`,
+which a parent's report will compare its placements with; None until the
+reports write it, and None of a target without a layout.""",
+        "index": """The File of the target's own tested index on `pdk`, a
+binary `MatchingIndex` (ledare/signoff/matching/matching_index.proto) that its
+`name_<pdk>_matching_index` writes: its label, the top of the cells that its
+layout action drew (none without a layout) and its effective direct
+children's labels.""",
+        "indices": """A depset of the Files of the tested indices of the
+target and of every target below it, at any depth, each once: what a parent's
+report resolves the labels of its children's indices through.""",
+        "label": """The repository-qualified canonical Label of this block or
+variant, as its LedareBlockInfo's `label`.""",
+        "pdk": "The process.",
+    },
+)
+
 def check_process(info, pdk):
     """Fails unless `pdk` is one of the processes of the block of `info`.
 
@@ -550,6 +586,70 @@ def effective_child_baselines(label, info, base, children, pdk):
             ))
         if found[field].pdk != pdk:
             fail("%s: child `%s`'s child_baselines is on %s, not %s" % (
+                label,
+                field,
+                found[field].pdk,
+                pdk,
+            ))
+    return {field: found[field] for field in info.children}
+
+def effective_matching_evidence(label, info, base, children, pdk):
+    """Resolves and validates `info`'s effective children's `LedareMatchingEvidenceInfo` on `pdk`.
+
+    Merges `base`'s children (for a variant) with `children` (the target's own
+    declared children), then checks that the resulting fields, canonical
+    repository-qualified labels, and process names match `info.children` on
+    `pdk` exactly, as `effective_child_baselines` does of the sign-off's.
+
+    Args:
+      label: Label of the rule target calling this helper, for errors.
+      info: The block's or variant's LedareBlockInfo.
+      base: Optional target carrying `LedareMatchingEvidenceInfo` (the base
+        block's `<base>_<pdk>_matching_evidence` for a variant, or None).
+      children: Dict from child field to target carrying
+        `LedareMatchingEvidenceInfo` (the target's own declared children).
+      pdk: Process name that every merged provider must match.
+
+    Returns:
+      Dict from each field in `info.children` (in `info.children` order) to
+      its `LedareMatchingEvidenceInfo`.
+    """
+    check_process(info, pdk)
+    found = {}
+    if base:
+        base_evidence = base[LedareMatchingEvidenceInfo]
+        if base_evidence.pdk != pdk:
+            fail("%s: base matching_evidence is on %s, not %s" % (
+                label,
+                base_evidence.pdk,
+                pdk,
+            ))
+        found = dict(base_evidence.children)
+    for field, target in children.items():
+        found[field] = target[LedareMatchingEvidenceInfo]
+    for field in found:
+        if field not in info.children:
+            fail("%s: unexpected matching_evidence for unknown child field `%s` of %s" % (
+                label,
+                field,
+                info.block,
+            ))
+    for field, child in info.children.items():
+        if field not in found:
+            fail("%s: missing matching_evidence for child `%s` (%s)" % (
+                label,
+                field,
+                child.info.block,
+            ))
+        if found[field].label != child.info.label:
+            fail("%s: child `%s`'s matching_evidence is %s's, not %s's" % (
+                label,
+                field,
+                found[field].label,
+                child.info.label,
+            ))
+        if found[field].pdk != pdk:
+            fail("%s: child `%s`'s matching_evidence is on %s, not %s" % (
                 label,
                 field,
                 found[field].pdk,

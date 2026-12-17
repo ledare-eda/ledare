@@ -3,7 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test", "matching_evidence_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
@@ -763,6 +763,30 @@ ledare_variant(
     children = {"first": ":stage_alt"},
     exceptions = ":chain_replaced_shared_exceptions",
     processes = ["gf180mcuD"],
+)
+
+# Its matching evidence merges its block's children with its own in their
+# places, as its sign-off's baselines do: the replaced child's index is
+# among those that its report reads, and the replaced one's isn't.
+matching_evidence_test(
+    name = "chain_replaced_matching_evidence_test",
+    child_targets = {
+        "first": ":stage_alt_gf180mcuD_matching_evidence",
+        "second": "//ledare/tests/chain_fixture:stage_gf180mcuD_matching_evidence",
+    },
+    children = {
+        "first": "@@//ledare/tests/variant_test/elsewhere:stage_alt",
+        "second": "@@//ledare/tests/chain_fixture:stage",
+    },
+    index = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
+    indices = [
+        "ledare/tests/chain_fixture/stage_gf180mcuD_matching_index.binpb",
+        "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
+        "ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_index.binpb",
+    ],
+    label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
+    pdk = "gf180mcuD",
+    target_under_test = ":chain_replaced_gf180mcuD_matching_evidence",
 )
 
 child_baselines_test(

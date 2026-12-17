@@ -3086,6 +3086,101 @@ class MainTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "on sky130A, not on gf180mcuD"):
                 self._run(f"--tested={files / 'other.binpb'}")
 
+    def test_the_tested_indices_are_read(self) -> None:
+        """The targets' tested indices, as the action gives them, say which
+        cells blocks' own tests check as the cells themselves do: the
+        holder's report of its own index and the routed pair's, through a
+        target without a layout between them, is the one of the pair's
+        cells, and not the one of neither; an index that the holder's
+        reaches but isn't given, a holder's index of another cell, and both
+        ways together are refused."""
+        pdk = pdk_testing.load("gf180mcuD")
+        routed_cell = routed_layout(NoParameters(), pdk)
+        holder_cell = holder_layout(NoParameters(), pdk, children=[routed_cell])
+        index_program = own_path("ledare/signoff/matching/matching_index_program")
+        with tempfile.TemporaryDirectory() as directory:
+            files = Path(directory)
+            for name, cell in (("holder", holder_cell), ("routed", routed_cell)):
+                (files / f"{name}_cells.binpb").write_bytes(
+                    cell.library(pdk.name).SerializeToString(deterministic=True)
+                )
+            (files / "circuit.binpb").write_bytes(
+                holder(NoParameters(), pdk).package.SerializeToString(
+                    deterministic=True
+                )
+            )
+
+            def index(name: str, *given: str) -> Path:
+                written = files / f"{name}_index.binpb"
+                programs.ran(
+                    index_program,
+                    [
+                        f"--pdk={pdk.name}",
+                        f"--target=@@//t:{name}",
+                        *given,
+                        f"--index={written}",
+                    ],
+                )
+                return written
+
+            routed_index = index("routed", f"--cells={files / 'routed_cells.binpb'}")
+            between = index("between", "--child=@@//t:routed")
+            holder_index = index(
+                "holder",
+                f"--cells={files / 'holder_cells.binpb'}",
+                "--child=@@//t:between",
+            )
+
+            def report(*given: str) -> bytes:
+                return programs.run(
+                    matching_program.PROGRAM,
+                    [
+                        "report",
+                        f"--pdk={pdk.name}",
+                        "--descriptor={descriptor}",
+                        f"--cells={files / 'holder_cells.binpb'}",
+                        f"--circuit={files / 'circuit.binpb'}",
+                        f"--config={signoff_lib.path_of(pdk, 'matching_config.binpb')}",
+                        *given,
+                        "--report={report}",
+                    ],
+                    {"descriptor": pdk.descriptor.SerializeToString()},
+                    ["report"],
+                )["report"]
+
+            legacy = report(f"--tested={files / 'routed_cells.binpb'}")
+            self.assertNotEqual(legacy, report())
+            self.assertEqual(
+                report(
+                    f"--self-index={holder_index}",
+                    f"--tested-index={between}",
+                    f"--tested-index={routed_index}",
+                ),
+                legacy,
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                "@@//t:between has the child @@//t:routed, of which no matching "
+                "index is given",
+            ):
+                report(f"--self-index={holder_index}", f"--tested-index={between}")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"the cells are of holder_\w+, not of the cell routed_\w+ that "
+                "@@//t:routed's matching index names",
+            ):
+                report(f"--self-index={routed_index}")
+            with self.assertRaises(programs.ProgramError) as refused:
+                report(
+                    f"--tested={files / 'routed_cells.binpb'}",
+                    f"--self-index={holder_index}",
+                )
+            self.assertIn(
+                "give the tested cells as --tested or as --self-index and "
+                "--tested-index, not both",
+                str(refused.exception),
+            )
+
 
 # --- The report and what the target lists ------------------------------------
 

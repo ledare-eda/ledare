@@ -227,6 +227,84 @@ buffa_rust_library(
     proto = ":matching_origins_proto",
 )
 
+# A block's or variant's tested index for the matching check on a process,
+# which its `<name>_<pdk>_matching_index` action writes and the matching
+# reports of it and of the blocks above it read (matching_index.proto).
+proto_library(
+    name = "matching_index_proto",
+    srcs = ["matching_index.proto"],
+)
+
+buffa_rust_library(
+    name = "matching_index_rust_proto",
+    proto = ":matching_index_proto",
+)
+
+# The tested indices and the graph of targets that a matching report reads
+# of them, with each target's coverage, the crate `matching_scope`
+# (matching_scope.rs).
+rust_library(
+    name = "matching_scope_rust",
+    srcs = [
+        "matching_scope.rs",
+        "matching_scope_tests.rs",
+    ],
+    crate_name = "matching_scope",
+    crate_root = "matching_scope.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":matching_index_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "matching_scope_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_scope_rust",
+    edition = RUST_EDITION,
+)
+
+# The program of a block's or variant's `<name>_<pdk>_matching_index`
+# action (see `_matching_index` in ledare/ledare.bzl), one for every block
+# and PDK, which reads the cells that the target's layout action drew, if
+# any, and nothing else.
+rust_binary(
+    name = "matching_index",
+    srcs = ["matching_index.rs"],
+    crate_root = "matching_index.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":matching_scope_rust",
+        "//ledare/layout/model:cell_fingerprint_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "matching_index_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":matching_index",
+    edition = RUST_EDITION,
+)
+
+# The program as its action builds it, which a test runs (ledare/signoff/
+# program.bzl).
+exec_program(
+    name = "matching_index_program",
+    program = ":matching_index",
+)
+
 # The matching check's report of a cell in Rust, the crate `matching_check`
 # (report.rs): the groups, why each isn't checked, its waivers and its
 # rules, the untested cells and the estimates, which the program writes.
@@ -407,7 +485,9 @@ rust_binary(
     deps = [
         ":matching_check_rust",
         ":matching_config_rust_proto",
+        ":matching_index_rust_proto",
         ":matching_origins_rust_proto",
+        ":matching_scope_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:tech_rust",
@@ -604,7 +684,7 @@ py_test(
     name = "matching_test",
     size = "medium",
     srcs = ["matching_test.py"],
-    data = glob(["testdata/*.txtpb"]),
+    data = glob(["testdata/*.txtpb"]) + [":matching_index_program"],
     python_version = PYTHON_VERSION,
     deps = [
         ":judged_testing",

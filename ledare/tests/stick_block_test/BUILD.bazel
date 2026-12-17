@@ -923,10 +923,12 @@ py_test(
     ],
 )
 
-# The parent's matching action reads the cells that the child's own
-# actions drew, which the parent's layout action placed, rather than
-# drawing the child again, its lowering's solve included: it is given
-# neither the child's layout nor its diagram.
+# The parent's matching action reads its own tested index and its
+# child's, which say which cells the child's own test checks by their
+# fingerprints, rather than drawing the child again, its lowering's solve
+# included, or reading the child's cells: it is given neither the child's
+# layout, its diagram nor its cells (`--tested`, which a direct caller
+# gives).
 layout_action_test(
     name = "placing_matching_report_test",
     absent = [
@@ -935,6 +937,7 @@ layout_action_test(
         "--listed",
         "--other",
         "--parameters-file",
+        "--tested",
     ],
     arguments = [
         "report",
@@ -942,7 +945,7 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
-    files = ["--tested=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb"],
+    files = ["--tested-index=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_matching_index.binpb"],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -951,11 +954,33 @@ layout_action_test(
         "--cells": "ledare/tests/stick_block_test/placing_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/stick_block_test/placing_gf180mcuD_circuit.binpb",
         "--origins": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_origins.binpb",
+        "--self-index": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},
     target_under_test = ":placing_gf180mcuD_matching_report",
-    unread = ["ledare/tests/stick_block_test/drawn.stk"],
+    unread = [
+        "ledare/tests/stick_block_test/drawn.stk",
+        "ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb",
+    ],
+)
+
+# Each target's tested index reads the cells that its own layout action
+# drew, of nothing below it, and names its children by their labels.
+layout_action_test(
+    name = "placing_matching_index_test",
+    arguments = [
+        "--pdk=gf180mcuD",
+        "--target=@@//ledare/tests/stick_block_test:placing",
+        "--child=@@//ledare/tests/stick_block_test:drawn_railed",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/matching/matching_index",
+    inputs = {"--cells": "ledare/tests/stick_block_test/placing_gf180mcuD_cells.binpb"},
+    mnemonic = "LedareMatchingIndex",
+    outputs = {"--index": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_index.binpb"},
+    target_under_test = ":placing_gf180mcuD_matching_index",
+    unread = ["ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb"],
 )
 
 # A golden test of the block drawn in the test's process, as a sweep draws
