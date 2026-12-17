@@ -7,7 +7,47 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
-`425b0ac2d` (round 3); nothing is built.
+`425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
+questions. Implementation is pending.
+
+## What changes for a block author
+
+You still declare matching on the schematic and place a child's declared target.
+No new annotation is required. Today the parent measures every rule again on the
+assembled layout. Under this proposal **the child's matching report establishes
+what holds in isolation. Each parent checks what its assembly can change.** A
+tested child is one whose own test covers the exact cell placed. It can have
+shortfalls.
+
+Suppose you place the same amplifier twice, turn one copy a quarter turn and
+route a clock across just that copy's input pair.
+
+- **The devices travel with the cell.** The pair's common centroid and relative
+  gate orientation still hold. The report identifies the cell whose axes it
+  uses, so a gate along its local y axis can be horizontal in your layout.
+- **The surroundings belong to each placement.** If the pair forbids unrelated
+  conductors over its gates, the clock can violate that restriction on just one
+  copy. The parent must address the new crossing. The child author need not
+  anticipate the clock or edit the amplifier to describe that placement.
+- **Existing shortfalls remain visible.** A shortfall the parent inherits
+  unchanged stays with the child. If assembly worsens it, the parent must answer
+  for the worsening. Listing an exception in the child cannot excuse the
+  parent's new crossing.
+
+For a CDAC whose matched plates share a port, `equal_wiring` measures their
+paths to that port under the CDAC's own test conditions. Hiding the port on an
+internal ADC net no longer makes other plates into measurement endpoints.
+Connecting the array to a long external wire cannot improve its reported
+matching. Conversely, a passing result says nothing about whether feeding a
+distributed pin at one end is adequate. The parent designer must assess that
+connection separately.
+
+A helper cell drawn by the parent has no independent result to inherit. The
+parent still checks all its rules. An undeclared implementation of another block
+still fails the existing `untested` check. A Bazel sweep follows the same rules
+at each point, using the child variant actually placed.
+
+## Motivation
 
 A downstream 12-bit SAR ADC project filed a bug report against a layout probe of
 its converter top level (`//blocks/sar_adc/probe`, placing `cdac`, `dac_driver`,
@@ -89,11 +129,11 @@ independently shippable steps:
      trigger box or +20 µm n-well halo, and port aliasing). Inherit untouched
      rules verbatim from `H`'s baseline; evaluate triggered surroundings rules
      in the group's canonical frame (deepest cell reached through consecutive
-     verified direct-child placements, with top-frame fallback on
-     `checked_inverse` / `i64` overflow), and run an independent full-flat
-     fallback branch for triggered MOSFET active rules when `active_fallback(H)`
-     fires—comparing failing rules against `H`'s baseline `parts` via `adds()`
-     and never flattening unrelated siblings such as digital logic.
+     verified direct-child placements, preserving the frame on overflow), and
+     run an independent full-flat fallback branch for triggered MOSFET active
+     rules when `active_fallback(H)` fires—comparing failing rules against `H`'s
+     baseline `parts` via `adds()` and never flattening unrelated siblings such
+     as digital logic.
 
 ## Why
 
@@ -186,11 +226,13 @@ children causes four concrete failures:
 children means a parent that asymmetrically taps a **multi-pin or long
 distributed bar pin** of a tested child (for example, tapping only one corner of
 a child's full-width `vdd` pin bar that the child's own test grounded uniformly)
-will not be flagged by the parent's `equal_wiring` check. Post-layout extracted
-simulation measures the actual extracted resistance of that bar (and parent
-electromigration / IR checks cover it when parent activity or DC states are
-declared). [Not chosen and deferred](#not-chosen-and-deferred) explains why a
-boundary-only re-meshing check was not chosen.
+will not be flagged by the parent's `equal_wiring` check. A parent simulation
+can reveal the consequences only if the extraction models the connection and the
+stimulus and measurements expose them. EM and IR checks cover their own limits
+under the declared activities or DC states. None guarantees symmetric feeding.
+An explicit requirement on how a parent taps a pin is future interface work.
+[Not chosen and deferred](#not-chosen-and-deferred) explains why a boundary-only
+re-meshing check was not chosen.
 
 ### 3. Remaining performance and memory bottlenecks at `HEAD`
 
@@ -368,6 +410,20 @@ On `main` at `7be21b111`:
 
 ## The design
 
+### Rule ownership and dependencies
+
+Give each rule one exhaustive Rust classification, including device-kind
+differences such as passive versus MOSFET `end_dummies`. Use it to select the
+measurement scope, relevant geometry and net changes, evaluation frame,
+comparison parts and conservative fallback. Keep the measurement algorithms with
+their rules. Adding a rule must require an explicit classification. There is no
+default that silently inherits an unfamiliar rule.
+
+The table below specifies when the optimized evaluator may reuse evidence. If it
+cannot exclude a relevant change, measure with the full relevant context. If the
+measurement cannot be made faithfully, report the error. Keep this choice
+separate from who owns a failing result.
+
 ### 1. Rule classification and semantics on verified tested direct children
 
 #### What qualifies as a verified tested direct child placement `H`
@@ -417,8 +473,14 @@ index `at` is a **verified tested direct child** if and only if:
      circuit, PDK descriptor, poly resistance, or which grandchildren were
      tested. In Bazel, the build graph guarantees identical PDK/config targets
      (`ledare/ledare.bzl:3693-3707`) and consistent transitive child baselines.
-     For direct CLI callers, `--child-report` vs. `--tested` parity is defined
-     for equivalent `(pdk, descriptor, config, tested)` inputs.
+     Test that guarantee with identical drawings but changed circuit intent,
+     resistance configuration and tested descendants. For each, identify the
+     action input or validation that selects a fresh baseline or rejects the
+     mismatch. If neither owns a dependency, bind it explicitly before reuse.
+     Direct CLI callers must supply reports from the same circuit and
+     configuration, including descendant coverage. Document this precondition in
+     the CLI help. For these callers, `--child-report` vs. `--tested` parity is
+     defined for equivalent `(pdk, descriptor, config, tested)` inputs.
 3. If `prints[at]` is in `given.tested` but no `--child-report` was provided
    (direct API callers such as `matching_program.report(..., tested=[...])` or
    Rust unit tests), `report` computes `H`'s standalone baseline lazily once per
@@ -471,8 +533,11 @@ existing one-level ownership rule
   - Because `D`'s own `matching_report` ran with `D` as the top cell (identity
     transform), `D`'s baseline is already in `D`'s frame.
   - If `T_D.checked_inverse()` returns `None` or transforming a distant shape
-    (such as a far-away `nwell`) overflows `i64` (`geometry.rs:221-249`), `H`
-    falls back cleanly to top-frame evaluation (without panicking).
+    (such as a far-away `nwell`) overflows `i64` (`geometry.rs:221-249`), use
+    wider intermediate arithmetic where possible. A top-frame calculation is
+    valid only if equivalent for that rule. Otherwise report an explicit
+    measurement error with the placement and rule. A change of axes can change
+    the very quantity being compared.
 
 #### Exact per-rule inheritance and trigger table
 
@@ -487,7 +552,7 @@ bboxes):
 | Predicate | Exact non-`H` trigger condition | Rules gated by it |
 | -- | -- | -- |
 | *(always false)* | Intrinsic to `H` (canonical frame) | `unit_devices`, `gate_direction`, `proximity`, `current_direction`, `interdigitation`, `non_minimum_size`, `common_centroid`, `equal_second_moments` |
-| *(always false)* | Child-scoped wiring (Policy 1) | `equal_wiring` |
+| *(always false)* | Child-scoped wiring | `equal_wiring` |
 | `metal_layers(H)` | Set of layers in `METALS` on which any non-`H` shape strictly overlaps `B_H` | `equal_metal_coverage` (only if `metal_layers(H)` intersects the group's applicable `over` layers), `no_mim_above` (only if `"capm" ∈ metal_layers(H)`) |
 | `under_or_alias(H)` | Any non-`H` shape on `METALS ∪ UNDER_METALS` strictly overlaps `B_H`, **or** parent net connections alias two distinct ports of `H` to the same parent net while `H`'s baseline has non-zero `no_unrelated_conductors` (failing or non-empty `crossings`) | `no_unrelated_conductors` |
 | `nwell_halo(H)` | Any non-`H` `nwell` shape overlaps or touches `B_H` expanded by `WELL_REACH_NM` (`20_000 nm`) | `equal_well_edges`, `same_well` |
@@ -516,6 +581,9 @@ bboxes):
     `ledare/tests/stick_block_test/turned_checks_test.py:113-118` are updated
     accordingly, adding a companion test on an untested turned cell to verify
     that `tree_fingers` and `matching_measures` still read rotated gates across.
+    In human-readable output label axis-dependent details with the canonical
+    cell path, including when a tested grandchild supplies the frame. Test the
+    label alongside the unchanged measurement.
   - *Floating-point stability:* Inheriting centroid and second-moment values
     directly from the baseline avoids parent-translation floating-point drift.
 - **`equal_metal_coverage` and `no_mim_above`:** Depend exclusively on
@@ -596,14 +664,21 @@ bboxes):
   matching report even though its own matching report was empty. Under this
   proposal, a parent's `matching_report` validates device recognition for cells
   it actually reads (own cell, untested/parent-owned cells, and children
-  requiring local/fallback reads), while verified tested untouched siblings are
-  validated by their own block suites (golden/sign-off checks).
+  requiring local/fallback reads). Before skipping recognition of untouched
+  siblings, identify which independent checks enforce each mandatory device
+  invariant. Test a malformed sibling (missing finger or unrecognized passive)
+  with and without a matched group elsewhere. Mandatory sign-off errors must
+  remain detectable in both cases. If matching alone happens to catch one,
+  establish an explicit owner before removing that coverage. Recognition needed
+  solely to measure a particular group stays with that measurement.
 - **Bazel sweeps and untested/parent-owned cells:**
   - In Bazel `ledare_sweep`, each swept child variant is a real `ledare_variant`
     target with its own `<child_variant>_<pdk>_child_baselines` and
     `_matching_report`, and `counts.rs:189-199` already excludes `inner` rules.
     Bazel sweeps therefore inherit baselines from their generated child variants
-    just like ordinary parent blocks.
+    just like ordinary parent blocks. Compare a sweep point with the same
+    explicitly declared variants, including a change to the child's matching
+    intent that leaves the drawing identical.
   - Any group in the top cell (`path == ""`), inside a parent-owned/untested
     subcell, or in a direct `matching_program.report` call without `--tested` is
     measured in full across all requested rules as today.
@@ -860,10 +935,9 @@ in full):
      unique cell index** (cached across repeated placements of the same child
      cell).
    - Compute `T_D.checked_inverse()`. If `checked_inverse()` returns `None`, or
-     if transforming any required non-`D` shape overflows `i64`, fall back
-     cleanly to top-frame measurement for `H`'s triggered surroundings rules
-     (still restricting passive `end_dummies` external candidates to units whose
-     body overlaps or touches `B_D`) without panicking.
+     if transforming any required non-`D` shape overflows `i64`, follow the
+     [canonical frame overflow rule](#canonical-evaluation-frame-across-nested-rotated-hierarchies).
+     Preserve the passive `end_dummies` candidate restriction even on fallback.
    - Otherwise pull **only** the interfering non-`D` shapes from `tree`
      (excluding only `D`'s placement subtree, so enclosing `H \ D` geometry is
      included alongside non-`H` parent/sibling geometry, and non-`D` devices if
@@ -956,9 +1030,16 @@ do route over children all benefit):
 
 ## Steps
 
-Each step is an independently shippable PR that leaves `bazel test //...`,
-`bazel build --config=lint //...`, and `bazel build //tools/lint:markdown_links`
-green and records durable decisions in `docs/internal/decisions/`.
+These are four milestones. Split each into independently reviewable changes
+where useful. First capture the current reports, work counts and timings on the
+hierarchical fixtures below. Land the reference evaluator with the new semantics
+before enabling pruning. Validate the final result on the downstream ADC probe
+when available, recording its revision, configuration, work counts, runtime,
+peak memory and any verdict changes against the same input on main.
+
+Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
+`bazel build //tools/lint:markdown_links` green and records durable decisions in
+`docs/internal/decisions/`.
 
 1. **Step 1 — Shared `StaticBvh`, single-pass `tree_fingers`, and indexed
    `Measured` (zero semantic change).**
@@ -1041,8 +1122,8 @@ green and records durable decisions in `docs/internal/decisions/`.
      subtraction at `matching_measures.rs:1117, 1132`) and the canonical-frame
      branch (for all other triggered surroundings rules, including passive
      `end_dummies` with external candidates restricted to `B_D`, in the deepest
-     cell reached through consecutive verified direct-child placements, with
-     top-frame fallback on `checked_inverse` / `i64` overflow) independently.
+     cell reached through consecutive verified direct-child placements, with the
+     canonical frame overflow rule) independently.
    - Update `ledare/tests/stick_block_test/turned_checks_test.py`,
      `docs/layout.md:99-104` and `2920-2948`, and
      `docs/internal/decisions/signoff.md`.
@@ -1061,6 +1142,27 @@ green and records durable decisions in `docs/internal/decisions/`.
 
 ## Verification
 
+**Keep a reference evaluator in the test suite.** Use the new ownership,
+endpoints, canonical frames and passive dummy semantics. Reconstruct child
+measurements from their cells and evaluate every applicable surroundings rule
+with all relevant geometry and connections for every placement. Share the
+measurement functions, but bypass spatial pruning, interference predicates and
+reuse of surroundings results. Compare complete reports, including comparison
+parts, crossings, errors and shortfall ownership. Test the shared semantics
+separately with small examples with known answers. The old flat report is a
+reference only where semantics are unchanged.
+
+**Exercise repeated placements.** Place one verified amplifier 1, 10 and 100
+times, well separated, with no parent groups. Produce one child report per
+unique target. With that report supplied, require zero parent wiring network
+builds, zero child baseline reconstructions and zero detailed recognition passes
+over untouched placements. Count placement visits and output groups to
+distinguish unavoidable reporting work from remeasurement. Route one unrelated
+metal line over the gates of a single copy, clear of the others. Only that copy
+should need surroundings remeasurement. Check the responsible path and compare
+against the reference evaluator. Use deterministic work counts as regression
+gates and record time and memory separately.
+
 - **Unit & differential tests:**
   - `bazel test //ledare/signoff/matching/... //ledare/signoff/table/... //ledare/signoff/reading_tests/...`
   - Explicit regression tests for every trigger predicate (`metal_layers`,
@@ -1078,8 +1180,9 @@ green and records durable decisions in `docs/internal/decisions/`.
     four-level across an untested intermediate (`P -> H -> U -> G`, `G` rotated
     90°) covering staggered capacitor `compact_placement` and rectangular-limit
     `non_minimum_size`, plus `checked_inverse` / distant-well `i64` overflow
-    fallback and large-translation (`~2^60 nm`) active-fallback invariance on
-    `same_contact_positions`.
+    handling (equivalent result or named error, including a rotated array whose
+    compactness changes in the top frame) and large-translation (`~2^60 nm`)
+    active-fallback invariance on `same_contact_positions`.
   - Baseline validation tests: unused declared child ignored, stale
     `--child-report` for a placed cell refused, judged report refused,
     mismatched `MatchingGroup.members` refused, and errored child with partial
@@ -1110,14 +1213,14 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
     are inherited directly from the child's own measurement (via
     `--child-report` on `LedareChildBaselinesInfo`, with a lazy standalone
     fallback when only `--tested` is passed); only surroundings-sensitive rules
-    whose exact non-child geometric trigger fires are re-measured, in the
+    triggered by external geometry or net aliasing are re-measured, in the
     group's canonical frame (with an independent flat fallback branch for MOSFET
-    active interference and top-frame fallback on coordinate overflow), and
-    compared against the child's recorded `parts`.
+    active interference and the canonical frame overflow rule), and compared
+    against the child's recorded `parts`.
   - Records the intentional scope boundaries: child-frame `detail` wording on
     rotated tested children, non-healing of `end_dummies` by non-overlapping
     siblings outside `B_H`, and per-cell recognition validation (untouched
-    siblings are validated by their own suites).
+    siblings may be skipped once independent coverage is established).
   - Retains full flat measurement of all rules for the block's own groups and
     untested/parent-owned subcells, and updates the stale sweep description to
     match Bazel `ledare_sweep`'s child-variant behavior.
@@ -1175,25 +1278,3 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   `equal_wiring`; hierarchical macromodeling remains tracked in
   [scalable_signoff_mesh.md](done/scalable_signoff_mesh.md) for chip-scale
   electromigration).
-
-## Open questions
-
-1. **`equal_wiring` on verified tested children (Policy 1 vs. distributed-pin
-   tapping):** Confirm that leaving `equal_wiring` of verified tested children
-   to their own matching tests—accepting that asymmetric tapping of a child's
-   long distributed pin bar is caught by post-layout simulation (and by parent
-   EM/IR checks where activity or DC states are declared) rather than by parent
-   `matching`—is the right contract, matching `symmetry` and `drops`.
-2. **Child-frame `detail` wording and canonical-frame evaluation for rotated
-   tested children:** Confirm updating `docs/layout.md:99-104` and
-   `turned_checks_test.py:113-118` so inherited intrinsic rules keep the
-   canonical frame's `detail` (`"every gate along y"`) and rotated capacitor
-   `compact_placement` / `non_minimum_size` never drift across levels.
-3. **Whole-tree device-recognition validation on untouched siblings:** Confirm
-   that skipping `tree_fingers` / `passive_units` on untouched unmatched
-   verified siblings (relying on each child's own block suite) is acceptable,
-   given that `matching_report` already skips recognition whenever
-   `checked.is_empty()`.
-4. **Bazel sweep child variants:** Confirm that Bazel `ledare_sweep` variants
-   should inherit baselines from their generated child variants (consistent with
-   `counts.rs` already excluding `inner` rules).
