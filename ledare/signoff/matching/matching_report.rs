@@ -276,9 +276,24 @@ fn run(given: &Arguments) -> Result<(), String> {
         None => None,
         Some(own) => Some(scope(own, &given.tested_index, &pdk)?),
     };
-    let tested = match &scope {
-        None => tested(given, &tree, &pdk)?,
-        Some(scope) => scoped(scope, &tree)?,
+    let (tested, prints) = match &scope {
+        None => (tested(given, &tree, &pdk)?, None),
+        Some(scope) => {
+            if tree.library().pdk != pdk.name {
+                return Err(line(
+                    "ValueError",
+                    &format!(
+                        "the cells are on {}, not on {}",
+                        tree.library().pdk,
+                        pdk.name
+                    ),
+                ));
+            }
+            let prints = matching_check::fingerprints(&tree).map_err(|fault| match fault {
+                Fault::Raised(line) | Fault::Reported(line) => line,
+            })?;
+            (scoped(scope, &tree, &prints[0])?, Some(prints))
+        }
     };
     let foreign = match &given.origins {
         None => None,
@@ -299,7 +314,7 @@ fn run(given: &Arguments) -> Result<(), String> {
         tested,
         foreign,
     };
-    let found = measurement(&tree, &made, || poly_ohms(&config))?;
+    let found = measurement(&tree, &made, prints, || poly_ohms(&config))?;
     write(&given.report, &found.report().encode_to_vec()).map_err(raised)?;
     let (Some(path), Some(scope)) = (&given.evidence, &scope) else {
         return Ok(());
@@ -380,7 +395,7 @@ fn scope(own: &std::path::Path, below: &[PathBuf], pdk: &Pdk) -> Result<Scope, S
 /// of `--tested`: the same set where both are given the same targets'
 /// cells. The root's own index is to name `tree`'s top, by its name and its
 /// fingerprint: a ValueError of one without a layout or of another cell.
-fn scoped(scope: &Scope, tree: &Tree) -> Result<HashSet<String>, String> {
+fn scoped(scope: &Scope, tree: &Tree, fingerprint: &str) -> Result<HashSet<String>, String> {
     let top = tree.name(0);
     let root = scope.root();
     let Some(cell) = &root.cell else {
@@ -392,11 +407,7 @@ fn scoped(scope: &Scope, tree: &Tree) -> Result<HashSet<String>, String> {
             ),
         ));
     };
-    let fault = |fault: Fault| match fault {
-        Fault::Raised(line) | Fault::Reported(line) => line,
-    };
-    if cell.name != top || matching_check::fingerprints(tree).map_err(fault)?[0] != cell.fingerprint
-    {
+    if cell.name != top || fingerprint != cell.fingerprint {
         return Err(line(
             "ValueError",
             &format!(

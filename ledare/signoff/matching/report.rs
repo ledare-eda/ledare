@@ -1262,18 +1262,20 @@ pub fn report(
     given: &Given<'_>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault>,
 ) -> Result<MatchingReport, String> {
-    measurement(tree, given, poly).map(|found| found.report())
+    measurement(tree, given, None, poly).map(|found| found.report())
 }
 
 /// What `report` measures, of which the report and the evidence are
 /// projections (`Measurement::report`, `Measurement::evidence`); or what the
-/// Python raised.
+/// Python raised. Reuse the fingerprints of `tree` if the caller has
+/// already computed them to validate the scoped index.
 pub fn measurement(
     tree: &Tree,
     given: &Given<'_>,
+    prints: Option<Vec<String>>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault>,
 ) -> Result<Measurement, String> {
-    match measured(tree, given, poly) {
+    match measured(tree, given, prints, poly) {
         Ok(out) => Ok(out),
         Err(Fault::Raised(line)) => Err(line),
         Err(Fault::Reported(words)) => Err(line("ValueError", &words)),
@@ -1283,6 +1285,7 @@ pub fn measurement(
 fn measured(
     tree: &Tree,
     given: &Given<'_>,
+    prints: Option<Vec<String>>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault>,
 ) -> Result<Measurement, Fault> {
     let package = given.package;
@@ -1310,7 +1313,9 @@ fn measured(
         .filter(|path| !path.is_empty())
         .map(|path| path.split('/').next().unwrap_or_default())
         .collect();
-    let prints = if foreign.is_some() || (!given.tested.is_empty() && !heads.is_empty()) {
+    let prints = if let Some(prints) = prints {
+        prints
+    } else if foreign.is_some() || (!given.tested.is_empty() && !heads.is_empty()) {
         fingerprints(tree)?
     } else {
         Vec::new()

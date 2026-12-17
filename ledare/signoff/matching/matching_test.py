@@ -3183,6 +3183,16 @@ class MainTest(unittest.TestCase):
                 str(refused.exception),
             )
 
+            (files / "holder_cells.binpb").write_bytes(
+                holder_cell.library("sky130A").SerializeToString(deterministic=True)
+            )
+            with self.assertRaisesRegex(ValueError, "on sky130A, not on gf180mcuD"):
+                report(
+                    f"--self-index={holder_index}",
+                    f"--tested-index={between}",
+                    f"--tested-index={routed_index}",
+                )
+
     def test_the_evidence_is_of_the_report_s_measurement(self) -> None:
         """With `--evidence`, the program writes, beside the report, the
         target's matching evidence of the same measurement: the target and
