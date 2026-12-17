@@ -3298,7 +3298,7 @@ class MainTest(unittest.TestCase):
 
             report, evidence = measured(direct)
             self.assertEqual(evidence_testing.differences(report, evidence), [])
-            self.assertEqual(evidence.format, 1)
+            self.assertEqual(evidence.format, 2)
             self.assertEqual(
                 (evidence.target, evidence.pdk, evidence.cell, evidence.fingerprint),
                 ("@@//t:holder", pdk.name, holder_cell.name, holder_cell.fingerprint()),
@@ -3650,10 +3650,13 @@ class MainTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, pattern):
                     run("holder", indices, children=children)
 
-            refused(
-                "is no matching evidence of format 1: its format is 0",
-                evidence_of(lambda e: setattr(e, "format", 0)),
-            )
+            # A pre-inheritance measurement is stale even when all of the
+            # circuit, drawing and configuration digests match.
+            for old in (0, 1):
+                refused(
+                    f"is no matching evidence of format 2: its format is {old}",
+                    evidence_of(lambda e, old=old: setattr(e, "format", old)),
+                )
             refused(
                 "is @@//t:routed's matching evidence on sky130A, not on gf180mcuD",
                 evidence_of(lambda e: setattr(e, "pdk", "sky130A")),
@@ -3711,7 +3714,7 @@ class MainTest(unittest.TestCase):
                 run("holder", direct, children=[routed_report])
             self.assertRegex(
                 str(decoded.exception),
-                "MatchingEvidence|is no matching evidence of format 1",
+                "MatchingEvidence|is no matching evidence of format 2",
             )
 
             # The pair's measurement stopped: so does the holder's, with its

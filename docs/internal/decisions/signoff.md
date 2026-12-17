@@ -5542,64 +5542,67 @@ byte on 2026-12-17 (the 483 reports of the blocks and fixtures);
 `Measurement::evidence` is the target's evidence (`MatchingEvidence`,
 signoff/matching/matching_evidence.proto, evidence.rs), which the program writes
 as `--evidence`, an option that goes only with the tested indices. The evidence
-has its format, 1, the target by its label and the cell by its name and
+has its format, the target by its label and the cell by its name and
 fingerprint, as the target's own index names them, the process, an outcome,
 `MEASURED` or `FAILED` (a reader refuses neither being set), the error and the
 groups up to the one that the measurement stopped at where it failed, and the
 groups of the whole hierarchy as the target places it, as the report has them.
-It leaves out every judgment, which each report makes of its own: a parent
-regenerates waivers from its cells' headers, ownership from its own comparison,
-and the estimates' judgments from what it declines or overrides. Each rule
-carries its parts whole, as `adds` compares them: `value` of a rule of one
-quantity or of one that doesn't apply; the same metal's each layer's spread, no
-MIM above's and no unrelated conductors' each member's share and the
-compactness's gap and count, as before; the same contact positions' spread and
-now, as `count`, how far apart the members' numbers of contacts are, which fails
-the rule whatever the spread, so that a parent that adds a contact beside a
-placed member adds to the shortfall rather than inheriting it unseen (no block's
-report changed); and the same wiring's each shared net's spread, by the module's
-name of the net. `detail` is text that no reader parses; `frame` and `namespace`
-are "" of every group and rule that a report measures itself, in its own names
-and along its own axes. A rule that a parent inherits from a placed block's
-measurement (reuse.rs) keeps the block's text, and its `namespace` is the path
-of the cell whose names the text uses, the instance's before the block's own
-(`X1`, and `X1/X3` a level further up), so that the next level's evidence
-carries it, prefixed again. A group of a verified placement's has the frame of
-the block's measurement of it, prefixed alike (`X1/XG`; `X1` where the block
-measured it along its own axes), whether its rules are inherited or measured
-again along it, and an unchecked group's stays "". The report, not the evidence,
-labels the text, once, where the report is written, before any judgment's words:
-`(names of X1)` after the text of a rule whose text names nets or drawings
-beside the members (no unrelated conductors, compactness, the same wiring;
-reuse.rs's `shown`), as "on s" in a placed block's text is the block's net `s`,
-which the parent may call `vss`; and `(axes of X1/XG)` after that, where the
-frame's axes are the report's cell's turned a quarter and the text names them
-(`reuse::axes_of`: a gate's direction, a source's side, the centroids' and
-second moments' axes, and of plates, their sizes and the compactness's rows), as
-"every gate along y" in a turned block's text runs along the parent's x.
-Mirrored, x stays x and the text is shown as it is. *Rejected:* the labels in
-the evidence (each level would label it again, "(names of X3) (names of X1)");
-the text rewritten in the parent's names or along its axes (it would be parsed,
-and a child's local net, `clk_in`, can be the parent's `sys_clk`); a label of
-the axes wherever a frame isn't the report's cell (most placements aren't
-turned, and their words read as they stand). Beside the cell, the evidence says
-what the measurement was made of (`MatchingProvenance`), each a SHA-256 digest
-that a reader holding the same inputs derives again: the circuit, bottom up by
-module (`evidence::circuit`: each module's message, then each module that it
-places, in the order first placed, by its name and digest; a module that the
-package lacks by its name), so that a parent derives a placed child's digest
-from its own circuit, which holds the child's modules alike (on 2026-12-17, each
-of the 148 pairs of a report and the evidence of a target below it agreed); the
-PDK's descriptor and matching configuration as the action read them, the
-figures, fills and poly's resistance; and the target's coverage
-(`Scope::coverage`). The drawing is bound by its fingerprint. Scoped matching
-checks each drawn placement against the corresponding schematic instance.
-Otherwise a drawing could select a module outside the schematic digest, allowing
-changed terminals to go unnoticed. The origins, the exceptions and a parent's
-declines and overrides of estimates are no input of a measurement. The report's
-action (`_matching_report`) declares the evidence,
-`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
-default output, and gives it by a provider of its package
+The version covers measurement semantics as well as encoding. Version 2 rejects
+version 1 because an older parent could have measured a grandchild's wiring in
+its own network. Checking only the input digests and protobuf fields would allow
+a direct caller to reuse that result for an unchanged design. It leaves out
+every judgment, which each report makes of its own: a parent regenerates waivers
+from its cells' headers, ownership from its own comparison, and the estimates'
+judgments from what it declines or overrides. Each rule carries its parts whole,
+as `adds` compares them: `value` of a rule of one quantity or of one that
+doesn't apply; the same metal's each layer's spread, no MIM above's and no
+unrelated conductors' each member's share and the compactness's gap and count,
+as before; the same contact positions' spread and now, as `count`, how far apart
+the members' numbers of contacts are, which fails the rule whatever the spread,
+so that a parent that adds a contact beside a placed member adds to the
+shortfall rather than inheriting it unseen (no block's report changed); and the
+same wiring's each shared net's spread, by the module's name of the net.
+`detail` is text that no reader parses; `frame` and `namespace` are "" of every
+group and rule that a report measures itself, in its own names and along its own
+axes. A rule that a parent inherits from a placed block's measurement (reuse.rs)
+keeps the block's text, and its `namespace` is the path of the cell whose names
+the text uses, the instance's before the block's own (`X1`, and `X1/X3` a level
+further up), so that the next level's evidence carries it, prefixed again. A
+group of a verified placement's has the frame of the block's measurement of it,
+prefixed alike (`X1/XG`; `X1` where the block measured it along its own axes),
+whether its rules are inherited or measured again along it, and an unchecked
+group's stays "". The report, not the evidence, labels the text, once, where the
+report is written, before any judgment's words: `(names of X1)` after the text
+of a rule whose text names nets or drawings beside the members (no unrelated
+conductors, compactness, the same wiring; reuse.rs's `shown`), as "on s" in a
+placed block's text is the block's net `s`, which the parent may call `vss`; and
+`(axes of X1/XG)` after that, where the frame's axes are the report's cell's
+turned a quarter and the text names them (`reuse::axes_of`: a gate's direction,
+a source's side, the centroids' and second moments' axes, and of plates, their
+sizes and the compactness's rows), as "every gate along y" in a turned block's
+text runs along the parent's x. Mirrored, x stays x and the text is shown as it
+is. *Rejected:* the labels in the evidence (each level would label it again,
+"(names of X3) (names of X1)"); the text rewritten in the parent's names or
+along its axes (it would be parsed, and a child's local net, `clk_in`, can be
+the parent's `sys_clk`); a label of the axes wherever a frame isn't the report's
+cell (most placements aren't turned, and their words read as they stand). Beside
+the cell, the evidence says what the measurement was made of
+(`MatchingProvenance`), each a SHA-256 digest that a reader holding the same
+inputs derives again: the circuit, bottom up by module (`evidence::circuit`:
+each module's message, then each module that it places, in the order first
+placed, by its name and digest; a module that the package lacks by its name), so
+that a parent derives a placed child's digest from its own circuit, which holds
+the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
+the evidence of a target below it agreed); the PDK's descriptor and matching
+configuration as the action read them, the figures, fills and poly's resistance;
+and the target's coverage (`Scope::coverage`). The drawing is bound by its
+fingerprint. Scoped matching checks each drawn placement against the
+corresponding schematic instance. Otherwise a drawing could select a module
+outside the schematic digest, allowing changed terminals to go unnoticed. The
+origins, the exceptions and a parent's declines and overrides of estimates are
+no input of a measurement. The report's action (`_matching_report`) declares the
+evidence, `<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays
+its default output, and gives it by a provider of its package
 (`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
 optional `report`, given where the target has a layout, fills
 `LedareMatchingEvidenceInfo.evidence`, None without one; its default files are

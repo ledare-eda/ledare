@@ -100,7 +100,7 @@ fn what_isn_t_evidence_is_refused_before_it_is_bound() {
     let cases: Vec<(Change, &str)> = vec![
         (
             Box::new(|e| e.format = 0),
-            "h.binpb is no matching evidence of format 1: its format is 0",
+            "h.binpb is no matching evidence of format 2: its format is 0",
         ),
         (
             Box::new(|e| e.target.clear()),
