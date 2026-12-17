@@ -250,6 +250,7 @@ pub struct DeclaredAlignLink {
 pub struct FillGroup {
     pub instances: Vec<String>,
     pub rows: Vec<String>,
+    pub source: Option<String>,
 }
 
 /// What the placement reads beside the declarations: the PDK's rules and
@@ -3465,6 +3466,7 @@ struct PreparedFrame<'r> {
     words: Vec<(String, String)>,
     rail_widths: Vec<(String, i64)>,
     actual: Vec<i64>,
+    replay: bool,
     stated_words: Vec<String>,
     stated: Vec<Gap>,
     instance_rows: Vec<Named<'r>>,
@@ -3918,6 +3920,7 @@ fn prepare_frame<'r>(
         gaps.to_vec()
     };
     let actual: Vec<i64> = given_gaps.iter().map(StatedGap::nm).collect();
+    let replay = stated.is_some();
     let stated: &[StatedGap] = stated.unwrap_or(&given_gaps);
     // The gaps as stated, and as their reprs write them, an int's of a
     // subclass of int's by its own.
@@ -4058,6 +4061,7 @@ fn prepare_frame<'r>(
         words,
         rail_widths,
         actual,
+        replay,
         stated_words,
         stated,
         instance_rows,
@@ -4726,6 +4730,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         words,
         rail_widths,
         actual,
+        replay,
         stated_words,
         stated,
         instance_rows,
@@ -5045,6 +5050,9 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         &offsets,
     )?;
     joined(given, rows, meets, &pairs, &instance_rows, &offsets)?;
+    if !replay {
+        check_fill_exclusion_limit(given, rows, &stated, &placed, &offsets, &instance_rows)?;
+    }
     let (placed_cells, _, _) = cells_of(&placed, &offsets);
     let drawing = match &plan {
         Some(p) => {
@@ -6077,6 +6085,313 @@ fn joined(
         "{code}: {} abut where their merged metal needs more space: {words}",
         cells.join(", ")
     ))
+}
+
+/// Format a `FillGroup`'s statement header (`exclude_fill(...)`), after its
+/// source where it has one.
+fn fill_group_code(group: &FillGroup) -> String {
+    let members: Vec<String> = (group.instances.iter())
+        .chain(&group.rows)
+        .map(|m| format!("\"{m}\""))
+        .collect();
+    located(
+        &group.source,
+        &format!("exclude_fill({})", members.join(", ")),
+    )
+}
+
+/// Refuse an `exclude_fill` group whose merged fill exclusion already exceeds
+/// the PDK's area limit (`LayoutRules.fill_exclusion_limit`) as placed, before
+/// lowering runs.
+///
+/// Checks only subsets whose merged area is a sound lower bound on what
+/// `finish` (`fill_exclusion::oversized`) will measure:
+/// - for a blocks-only group, each maximal contiguous run of non-transistor
+///   rows joined only by pinned gaps (`Gap::Pinned`) keeps fixed relative cell
+///   positions through lowering, so any bridge cluster formed by
+///   `placed::cell_rules::bridges` within such a run, unioned with connected
+///   `fill_exclusion` shapes in the run, can only stay the same or grow;
+/// - for a group naming any passive row (or legacy passive device), `finish`
+///   draws one bounding box over its named passive rows' drawn bounds and
+///   named blocks' stated areas; within each maximal transistor-free segment
+///   of rows, lowering can only widen gaps, so that segment's bounding box
+///   (unioned with connected `fill_exclusion` shapes of its contributing cells)
+///   can only stay the same or grow.
+///
+/// Cross-row merges across free gaps, gaps widened by lowering, and ungrouped
+/// shapes are left to `finish` as the complete backstop.
+fn check_fill_exclusion_limit(
+    given: &Given<'_>,
+    rows: &[Native],
+    stated: &[Gap],
+    placed: &[Stacked],
+    offsets: &[i64],
+    instance_rows: &[Named<'_>],
+) -> Placing<()> {
+    let rules = &given.tech.pdk().layout;
+    let exclusion = rules.fill_exclusion.as_str();
+    let Some(limit) = rules.fill_exclusion_limit.as_option() else {
+        return Ok(());
+    };
+    if exclusion.is_empty() || given.fill_groups.is_empty() {
+        return Ok(());
+    }
+    let most = i128::from(limit.area_nm2);
+    let allowed = um2(most);
+    let rule = limit.rule.as_str();
+    let stated_layer = rules.stated_fill_exclusions.first().map(String::as_str);
+
+    enum RowPlaced {
+        Cells {
+            name: String,
+            drawn: cells::Drawn,
+        },
+        Passive {
+            name: String,
+            passives: Vec<String>,
+            bound: Option<Rect>,
+            ndmy: Vec<Rect>,
+        },
+        Transistor,
+        Other,
+    }
+
+    let n = rows.len();
+    let row_placed: Vec<RowPlaced> = (0..n)
+        .map(|k| {
+            let bottom_up = n - 1 - k;
+            match &rows[k] {
+                Native::Instances(_) => {
+                    let name = rows[k].name();
+                    let drawn = instance_rows
+                        .iter()
+                        .find(|r| r.name == name)
+                        .map(|r| r.drawn.moved(0, offsets[bottom_up]))
+                        .expect("a row of cells as placed");
+                    RowPlaced::Cells { name, drawn }
+                }
+                Native::Cell(CellRow::Transistors(_)) => RowPlaced::Transistor,
+                _ => match &placed[bottom_up] {
+                    Stacked::Drawing(d) => RowPlaced::Passive {
+                        name: rows[k].name(),
+                        passives: rows[k].passives().unwrap_or_default(),
+                        bound: Rect::bounding(d.shapes.iter().map(|s| s.rect)),
+                        ndmy: d
+                            .shapes
+                            .iter()
+                            .filter(|s| s.layer == exclusion)
+                            .map(|s| s.rect)
+                            .collect(),
+                    },
+                    Stacked::Row(_) | Stacked::Cells(_) => RowPlaced::Other,
+                },
+            }
+        })
+        .collect();
+
+    let is_transistor = |k: usize| matches!(row_placed[k], RowPlaced::Transistor);
+    let runs = |pinned_only: bool| -> Vec<(usize, usize)> {
+        let mut found = Vec::new();
+        let mut start: Option<usize> = None;
+        for k in 0..n {
+            if is_transistor(k) {
+                if let Some(lo) = start.take() {
+                    found.push((lo, k - 1));
+                }
+                continue;
+            }
+            if let Some(lo) = start {
+                if pinned_only && !matches!(stated[k - 1], Gap::Pinned(_)) {
+                    found.push((lo, k - 1));
+                    start = Some(k);
+                }
+            } else {
+                start = Some(k);
+            }
+        }
+        if let Some(lo) = start {
+            found.push((lo, n - 1));
+        }
+        found
+    };
+    let pinned_runs = runs(true);
+    let transistor_free_runs = runs(false);
+
+    let refuse_piece = |group: &FillGroup,
+                        cell_rows: &[&str],
+                        piece: &[Rect],
+                        total: Option<i128>| {
+        let bbox = Rect::bounding(piece.iter().copied()).expect("a piece has a shape");
+        let code = fill_group_code(group);
+        let where_rows = match cell_rows {
+            [] => String::new(),
+            [one] => format!(" (row {one})"),
+            many => format!(" (rows {})", many.join(", ")),
+        };
+        let total_words = total.map_or_else(|| "an area past 128 bits of nm^2".to_string(), um2);
+        refused(format!(
+            "{code}{where_rows}: {exclusion} at {bbox}, one merged fill exclusion as placed, is \
+             {total_words}, past the {allowed} that {rule} allows: split the exclusion into \
+             smaller groups or leave rows ungrouped",
+        ))
+    };
+
+    for (group_idx, group) in given.fill_groups.iter().enumerate() {
+        if group.instances.is_empty() && group.rows.is_empty() {
+            continue;
+        }
+        let is_passive_or_mixed = !group.rows.is_empty()
+            || row_placed.iter().any(|rp| match rp {
+                RowPlaced::Passive { passives, .. } => {
+                    passives.iter().any(|d| group.instances.contains(d))
+                }
+                _ => false,
+            });
+        if !is_passive_or_mixed {
+            let Some(stated_layer) = stated_layer else {
+                continue;
+            };
+            for &(lo, hi) in &pinned_runs {
+                let mut run_areas: Vec<(usize, Rect)> = Vec::new();
+                let mut row_areas: Vec<(&str, Rect)> = Vec::new();
+                for rp in &row_placed[lo..=hi] {
+                    if let RowPlaced::Cells { name, drawn } = rp {
+                        for cell in &drawn.cells {
+                            if !group.instances.contains(&cell.instance) {
+                                continue;
+                            }
+                            for shape in &cell.shapes {
+                                if shape.layer == stated_layer {
+                                    run_areas.push((group_idx, shape.rect));
+                                    row_areas.push((name.as_str(), shape.rect));
+                                }
+                            }
+                        }
+                    }
+                }
+                if run_areas.len() < 2 {
+                    continue;
+                }
+                let run_bridges: Vec<Rect> = placed::cell_rules::bridges(given.tech, &run_areas)
+                    .into_iter()
+                    .map(|(_, rect)| rect)
+                    .collect();
+                if run_bridges.is_empty() {
+                    continue;
+                }
+                let bridge_count = run_bridges.len();
+                let mut all_rects = run_bridges;
+                for rp in &row_placed[lo..=hi] {
+                    match rp {
+                        RowPlaced::Cells { drawn, .. } => {
+                            for shape in drawn.shapes() {
+                                if shape.layer == exclusion {
+                                    all_rects.push(shape.rect);
+                                }
+                            }
+                        }
+                        RowPlaced::Passive { ndmy, .. } => all_rects.extend_from_slice(ndmy),
+                        RowPlaced::Transistor | RowPlaced::Other => {}
+                    }
+                }
+                let roots = placed::cell_rules::pieces(&all_rects);
+                let mut by_root: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+                for (i, &root) in roots.iter().enumerate() {
+                    by_root.entry(root).or_default().push(i);
+                }
+                let mut components: Vec<Vec<usize>> = by_root.into_values().collect();
+                components.sort_by_key(|c| c[0]);
+                for indices in components {
+                    if indices[0] >= bridge_count {
+                        continue;
+                    }
+                    let piece: Vec<Rect> = indices.iter().map(|&i| all_rects[i]).collect();
+                    let total = geometry::union_area(&piece);
+                    if !total.is_some_and(|a| a <= most) {
+                        let mut cell_rows: Vec<&str> = Vec::new();
+                        for &(row_name, rect) in &row_areas {
+                            if piece.iter().any(|p| p.meets(&rect))
+                                && !cell_rows.contains(&row_name)
+                            {
+                                cell_rows.push(row_name);
+                            }
+                        }
+                        return refuse_piece(group, &cell_rows, &piece, total);
+                    }
+                }
+            }
+        } else {
+            for &(lo, hi) in &transistor_free_runs {
+                let mut contributors: Vec<Rect> = Vec::new();
+                let mut cell_ndmy: Vec<Rect> = Vec::new();
+                let mut cell_rows: Vec<&str> = Vec::new();
+                for rp in &row_placed[lo..=hi] {
+                    match rp {
+                        RowPlaced::Passive {
+                            name,
+                            passives,
+                            bound,
+                            ..
+                        } => {
+                            if (group.rows.contains(name)
+                                || passives.iter().any(|d| group.instances.contains(d)))
+                                && let Some(bound) = bound
+                            {
+                                contributors.push(*bound);
+                            }
+                        }
+                        RowPlaced::Cells { name, drawn } => {
+                            let Some(stated_layer) = stated_layer else {
+                                continue;
+                            };
+                            for cell in &drawn.cells {
+                                if !group.instances.contains(&cell.instance) {
+                                    continue;
+                                }
+                                let mut has_stated = false;
+                                for shape in &cell.shapes {
+                                    if shape.layer == stated_layer {
+                                        contributors.push(shape.rect);
+                                        has_stated = true;
+                                    }
+                                }
+                                if has_stated {
+                                    if !cell_rows.contains(&name.as_str()) {
+                                        cell_rows.push(name.as_str());
+                                    }
+                                    for shape in &cell.shapes {
+                                        if shape.layer == exclusion {
+                                            cell_ndmy.push(shape.rect);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        RowPlaced::Transistor | RowPlaced::Other => {}
+                    }
+                }
+                let Some(area) = Rect::bounding(contributors) else {
+                    continue;
+                };
+                let mut all_rects = Vec::with_capacity(1 + cell_ndmy.len());
+                all_rects.push(area);
+                all_rects.extend(cell_ndmy);
+                let roots = placed::cell_rules::pieces(&all_rects);
+                let root = roots[0];
+                let piece: Vec<Rect> = all_rects
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| roots[*i] == root)
+                    .map(|(_, &r)| r)
+                    .collect();
+                let total = geometry::union_area(&piece);
+                if !total.is_some_and(|a| a <= most) {
+                    return refuse_piece(group, &cell_rows, &piece, total);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The nets of a row of cells' instances' connections, sorted.

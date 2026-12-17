@@ -714,6 +714,7 @@ impl Expansion<'_> {
             groups.push(message::FillGroup {
                 instances,
                 rows: passive_rows,
+                source: Some(self.line(statement.range)),
                 ..Default::default()
             });
         }

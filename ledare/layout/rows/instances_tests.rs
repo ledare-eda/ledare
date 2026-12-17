@@ -2999,6 +2999,7 @@ fn placed_as(
         .map(|instances| crate::native::FillGroup {
             instances: instances.clone(),
             rows: Vec::new(),
+            source: None,
         })
         .collect();
     drawn_in(tech, LeastRows::default(), &children, &row(&names), &groups)

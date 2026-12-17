@@ -53,6 +53,11 @@ pub(crate) fn parameters() -> DynamicMessage {
     parameters_of("PARAMETERS")
 }
 
+/// The rows-of-cells fixtures' parameters (with no transistor/bias statements).
+pub(crate) fn cells_parameters() -> DynamicMessage {
+    parameters_of("CELLS_PARAMETERS")
+}
+
 /// The fixtures' circuit on gf180mcuD.
 pub(crate) fn package() -> Package {
     Package::decode_from_slice(&runfile("CIRCUIT")).expect("a package")

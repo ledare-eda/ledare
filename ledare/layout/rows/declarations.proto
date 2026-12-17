@@ -92,6 +92,8 @@ message AlignLink {
 message FillGroup {
   repeated string instances = 1;
   repeated string rows = 2;
+  // The place that wrote it, "cdac.stk.star:500"; unset for nowhere.
+  optional string source = 3;
 }
 
 // Two sets of pins of neighbouring rows of cells that stand at one place

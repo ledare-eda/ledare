@@ -889,6 +889,7 @@ fn rows_of_one_exclude_fill_keep_no_space_between_their_fill_exclusions() {
     let group = crate::native::FillGroup {
         instances: Vec::new(),
         rows: vec!["upper".to_string(), "lower".to_string()],
+        source: None,
     };
     let merged = placed_grouped("gf180mcuD", &rows, &[group]).expect("placed");
     assert!(apart(&merged) < 5000, "{}", apart(&merged));
@@ -915,10 +916,12 @@ fn one_capacitor_split_across_two_fill_groups_keeps_the_exclusions_space() {
         crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["upper".to_string()],
+            source: None,
         },
         crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["lower".to_string()],
+            source: None,
         },
     ];
     let kept = placed_grouped("gf180mcuD", &rows, &split).expect("placed");
@@ -929,6 +932,7 @@ fn one_capacitor_split_across_two_fill_groups_keeps_the_exclusions_space() {
         &[crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["upper".to_string(), "lower".to_string()],
+            source: None,
         }],
     )
     .expect("placed");
@@ -972,10 +976,12 @@ fn one_capacitor_split_across_a_row_of_cells_keeps_the_exclusions_space() {
         crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["upper".to_string()],
+            source: None,
         },
         crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["lower".to_string()],
+            source: None,
         },
     ];
     let found = placed_among(
@@ -1021,6 +1027,7 @@ fn legacy_fill_group_instances_places_capacitor_units_identically_to_rows() {
         &[crate::native::FillGroup {
             instances: Vec::new(),
             rows: vec!["upper".to_string(), "lower".to_string()],
+            source: None,
         }],
     )
     .expect("placed by rows");
@@ -1030,6 +1037,7 @@ fn legacy_fill_group_instances_places_capacitor_units_identically_to_rows() {
         &[crate::native::FillGroup {
             instances: vec!["C1".to_string(), "C2".to_string()],
             rows: Vec::new(),
+            source: None,
         }],
     )
     .expect("placed by legacy instances");
@@ -1106,6 +1114,7 @@ fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
     let group = crate::native::FillGroup {
         instances: Vec::new(),
         rows: vec!["c1".to_string(), "c2".to_string()],
+        source: None,
     };
     for pdk in PDKS {
         let tech = tech(pdk);
@@ -1140,6 +1149,7 @@ fn rows_of_units_across_a_tie_keep_their_rules_from_each_other() {
     let group = crate::native::FillGroup {
         instances: Vec::new(),
         rows: vec!["upper".to_string(), "lower".to_string()],
+        source: None,
     };
     for pdk in PDKS {
         let tech = tech(pdk);

@@ -2243,14 +2243,39 @@ names the piece's layer and box, its merged area against the limit and rule, the
 drawing's own statements whose boxes are in the piece (and the cell's own where
 unstated shapes of the cell's own reach beyond them), and each placed cell's
 shapes by its path; a cell drawn elsewhere has no shapes to read, so its
-exclusion is left to DRC at sign-off. *Rejected:* leaving out the deck's dummy
-rules, as the density rules are (a chip's fill would then put dummy diffusion
-under capacitors, depending on what is around them); NDMY only over capacitors
-large enough to fail alone (in a block, a smaller one can be part of an empty 20
-µm square); leaving DE.3 to DRC alone (too late once a layout or a parent's
-bridging statement has grown past 15,000 µm², and DRC reports no statement names
-or cell paths); stating the limit only on `Layer` without its rule name (loses
-the rule name in refusals and breaks symmetry with `SharedPlateLimit`).
+exclusion is left to DRC at sign-off. The rows' placement (`rows/native.rs`,
+`check_fill_exclusion_limit`) also refuses an `exclude_fill` group early at
+initial placement (skipped during lowering's gap replay) whenever a sound lower
+bound on its merged fill exclusion already exceeds the limit — naming the
+statement via `FillGroup.source` — before lowering runs: for blocks-only groups,
+any bridge cluster formed by `placed::cell_rules::bridges` (unioned with
+connected fill-exclusion shapes) within a maximal contiguous run of
+non-transistor rows joined only by pinned gaps (including every single row of
+cells, whose cells' relative x-positions never change in lowering); and for
+groups naming passive rows (or legacy passive devices), the bounding box of
+their contributors within each maximal transistor-free segment of rows (unioned
+with connected fill-exclusion shapes of contributing cells), since lowering only
+widens gaps and never shrinks non-transistor rows. Cross-row merges across free
+gaps, gaps widened past the limit by lowering, and ungrouped exclusions remain
+`finish`'s job. *Rejected:* leaving out the deck's dummy rules, as the density
+rules are (a chip's fill would then put dummy diffusion under capacitors,
+depending on what is around them); NDMY only over capacitors large enough to
+fail alone (in a block, a smaller one can be part of an empty 20 µm square);
+leaving DE.3 to DRC alone (too late once a layout or a parent's bridging
+statement has grown past 15,000 µm², and DRC reports no statement names or cell
+paths); leaving guaranteed DE.3 violations to `finish` alone (after a row of
+cells' `exclude_fill` pulls its cells closer, lowering either wastes solver time
+or fails with a misleading pin-alignment conflict before `finish` runs);
+refusing DE.3 at `exclude_fill`'s call before placement (Stick's front end and
+procedural `--plan` lack drawn cells/PDK data, and blocks-only statements draw
+no bridge where cells remain ≥ `space` apart); falling back to unwaived spacing
+in `waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
+into a no-op instead of refusing an impossible merge); special-casing
+`exclude_fill` provenance in lowering's conflict formatter (many other placement
+factors — cell widths, `abut`, metal/cut rules — shift rows' pins alike, and
+early DE.3 refusal already catches the impossible-merge case); stating the limit
+only on `Layer` without its rule name (loses the rule name in refusals and
+breaks symmetry with `SharedPlateLimit`).
 
 **A layout's merged bottom plates hold no more top plate than its PDK's rule
 allows, which `finish` measures as the PDK's deck does.** Where the descriptor
