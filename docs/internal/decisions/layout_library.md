@@ -2253,23 +2253,26 @@ connected fill-exclusion shapes) within a maximal contiguous run of
 non-transistor rows joined only by pinned gaps (including every single row of
 cells, whose cells' relative x-positions never change in lowering); and for
 groups naming passive rows (or legacy passive devices), the bounding box of
-their contributors within each maximal transistor-free segment of rows (unioned
-with connected fill-exclusion shapes of contributing cells), since lowering only
-widens gaps and never shrinks non-transistor rows. Cross-row merges across free
-gaps, gaps widened past the limit by lowering, and ungrouped exclusions remain
-`finish`'s job. *Rejected:* leaving out the deck's dummy rules, as the density
-rules are (a chip's fill would then put dummy diffusion under capacitors,
-depending on what is around them); NDMY only over capacitors large enough to
-fail alone (in a block, a smaller one can be part of an empty 20 µm square);
-leaving DE.3 to DRC alone (too late once a layout or a parent's bridging
-statement has grown past 15,000 µm², and DRC reports no statement names or cell
-paths); leaving guaranteed DE.3 violations to `finish` alone (after a row of
-cells' `exclude_fill` pulls its cells closer, lowering either wastes solver time
-or fails with a misleading pin-alignment conflict before `finish` runs);
-refusing DE.3 at `exclude_fill`'s call before placement (Stick's front end and
-procedural `--plan` lack drawn cells/PDK data, and blocks-only statements draw
-no bridge where cells remain ≥ `space` apart); falling back to unwaived spacing
-in `waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
+their contributors within each maximal contiguous run of non-transistor rows
+whose consecutive gaps are either pinned or outside every `Rows.beyond` bound
+(unioned with connected fill-exclusion shapes of contributing cells), since
+lowering cannot shrink those gaps via gap trading (`row_gaps::floor`) and never
+shrinks non-transistor rows. Cross-row cell merges across free gaps, spans
+across tradable `Rows.beyond` or transistor-intervening gaps, gaps widened past
+the limit by lowering, and ungrouped exclusions remain `finish`'s job.
+*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
+chip's fill would then put dummy diffusion under capacitors, depending on what
+is around them); NDMY only over capacitors large enough to fail alone (in a
+block, a smaller one can be part of an empty 20 µm square); leaving DE.3 to DRC
+alone (too late once a layout or a parent's bridging statement has grown past
+15,000 µm², and DRC reports no statement names or cell paths); leaving
+guaranteed DE.3 violations to `finish` alone (after a row of cells'
+`exclude_fill` pulls its cells closer, lowering either wastes solver time or
+fails with a misleading pin-alignment conflict before `finish` runs); refusing
+DE.3 at `exclude_fill`'s call before placement (Stick's front end and procedural
+`--plan` lack drawn cells/PDK data, and blocks-only statements draw no bridge
+where cells remain ≥ `space` apart); falling back to unwaived spacing in
+`waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
 into a no-op instead of refusing an impossible merge); special-casing
 `exclude_fill` provenance in lowering's conflict formatter (many other placement
 factors — cell widths, `abut`, metal/cut rules — shift rows' pins alike, and

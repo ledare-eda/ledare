@@ -326,8 +326,9 @@ fn oversized_exclude_fill_over_a_row_of_cells_is_refused_at_place_rows() {
         .without_port_pin_check();
     let shown = rendered(&text, &inputs);
     assert!(
-        shown.contains(r#"test.stk.star:3: exclude_fill("T0", "T1") (row r1): ndmy at "#)
-            && shown.contains("past the 15000 um^2 that DE.3 allows"),
+        shown.contains(r#"test.stk.star:3: exclude_fill("r1") (cells T0, T1): ndmy at "#)
+            && shown.contains("past the 15000 um^2 that DE.3 allows")
+            && shown.contains("leave the row ungrouped or split its cells across separate rows"),
         "{shown}"
     );
 }

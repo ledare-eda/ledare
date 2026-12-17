@@ -5050,9 +5050,6 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         &offsets,
     )?;
     joined(given, rows, meets, &pairs, &instance_rows, &offsets)?;
-    if !replay {
-        check_fill_exclusion_limit(given, rows, &stated, &placed, &offsets, &instance_rows)?;
-    }
     let (placed_cells, _, _) = cells_of(&placed, &offsets);
     let drawing = match &plan {
         Some(p) => {
@@ -5567,6 +5564,17 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         })
         .collect();
     beyond.extend(mixed_beyond);
+    if !replay {
+        check_fill_exclusion_limit(
+            given,
+            rows,
+            &stated,
+            &beyond,
+            &placed,
+            &offsets,
+            &instance_rows,
+        )?;
+    }
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
@@ -6087,16 +6095,21 @@ fn joined(
     ))
 }
 
-/// Format a `FillGroup`'s statement header (`exclude_fill(...)`), after its
-/// source where it has one.
-fn fill_group_code(group: &FillGroup) -> String {
-    let members: Vec<String> = (group.instances.iter())
-        .chain(&group.rows)
-        .map(|m| format!("\"{m}\""))
-        .collect();
+/// Format a `FillGroup`'s statement header (`exclude_fill(...)`) using the row
+/// names that authored it (falling back to raw members if none matched), after
+/// its source where it has one.
+fn fill_group_code(group: &FillGroup, statement_rows: &[&str]) -> String {
+    let names: Vec<String> = if !statement_rows.is_empty() {
+        statement_rows.iter().map(|r| format!("\"{r}\"")).collect()
+    } else {
+        (group.instances.iter())
+            .chain(&group.rows)
+            .map(|m| format!("\"{m}\""))
+            .collect()
+    };
     located(
         &group.source,
-        &format!("exclude_fill({})", members.join(", ")),
+        &format!("exclude_fill({})", names.join(", ")),
     )
 }
 
@@ -6113,17 +6126,21 @@ fn fill_group_code(group: &FillGroup) -> String {
 ///   `fill_exclusion` shapes in the run, can only stay the same or grow;
 /// - for a group naming any passive row (or legacy passive device), `finish`
 ///   draws one bounding box over its named passive rows' drawn bounds and
-///   named blocks' stated areas; within each maximal transistor-free segment
-///   of rows, lowering can only widen gaps, so that segment's bounding box
-///   (unioned with connected `fill_exclusion` shapes of its contributing cells)
-///   can only stay the same or grow.
+///   named blocks' stated areas; within each maximal contiguous run of
+///   non-transistor rows whose consecutive gaps are either pinned or outside
+///   every `beyond` bound (which lowering may not shrink via gap trading,
+///   `row_gaps::floor`), that run's contributor bounding box (unioned with
+///   connected `fill_exclusion` shapes of its contributing cells) can only
+///   stay the same or grow.
 ///
-/// Cross-row merges across free gaps, gaps widened by lowering, and ungrouped
-/// shapes are left to `finish` as the complete backstop.
+/// Cross-row merges across free gaps, spans across tradable `beyond` or
+/// transistor-intervening gaps, gaps widened by lowering, and ungrouped shapes
+/// are left to `finish` as the complete backstop.
 fn check_fill_exclusion_limit(
     given: &Given<'_>,
     rows: &[Native],
     stated: &[Gap],
+    beyond: &[Apart],
     placed: &[Stacked],
     offsets: &[i64],
     instance_rows: &[Named<'_>],
@@ -6141,10 +6158,16 @@ fn check_fill_exclusion_limit(
     let rule = limit.rule.as_str();
     let stated_layer = rules.stated_fill_exclusions.first().map(String::as_str);
 
+    struct CellFill {
+        instance: String,
+        stated: Vec<Rect>,
+        ndmy: Vec<Rect>,
+    }
+
     enum RowPlaced {
         Cells {
             name: String,
-            drawn: cells::Drawn,
+            cells: Vec<CellFill>,
         },
         Passive {
             name: String,
@@ -6163,12 +6186,34 @@ fn check_fill_exclusion_limit(
             match &rows[k] {
                 Native::Instances(_) => {
                     let name = rows[k].name();
-                    let drawn = instance_rows
+                    let dy = offsets[bottom_up];
+                    let drawn = &instance_rows
                         .iter()
                         .find(|r| r.name == name)
-                        .map(|r| r.drawn.moved(0, offsets[bottom_up]))
-                        .expect("a row of cells as placed");
-                    RowPlaced::Cells { name, drawn }
+                        .expect("a row of cells as placed")
+                        .drawn;
+                    let cells = drawn
+                        .cells
+                        .iter()
+                        .map(|cell| {
+                            let mut stated = Vec::new();
+                            let mut ndmy = Vec::new();
+                            for shape in &cell.shapes {
+                                if stated_layer == Some(shape.layer.as_str()) {
+                                    stated.push(shape.rect.moved(0, dy));
+                                }
+                                if shape.layer == exclusion {
+                                    ndmy.push(shape.rect.moved(0, dy));
+                                }
+                            }
+                            CellFill {
+                                instance: cell.instance.clone(),
+                                stated,
+                                ndmy,
+                            }
+                        })
+                        .collect();
+                    RowPlaced::Cells { name, cells }
                 }
                 Native::Cell(CellRow::Transistors(_)) => RowPlaced::Transistor,
                 _ => match &placed[bottom_up] {
@@ -6189,8 +6234,23 @@ fn check_fill_exclusion_limit(
         })
         .collect();
 
+    // Gaps (top-to-bottom, index `k` between `rows[k]` and `rows[k + 1]`)
+    // spanned by a `beyond` bound: a free gap here can shrink in lowering as
+    // another gap in the same bound widens (`lowered_rows::floors`).
+    let mut bounded = vec![false; n.saturating_sub(1)];
+    for apart in beyond {
+        if let (Some(u), Some(l)) = (
+            rows.iter().position(|r| r.name() == apart.upper),
+            rows.iter().position(|r| r.name() == apart.lower),
+        ) {
+            for flag in &mut bounded[u.min(l)..u.max(l)] {
+                *flag = true;
+            }
+        }
+    }
+
     let is_transistor = |k: usize| matches!(row_placed[k], RowPlaced::Transistor);
-    let runs = |pinned_only: bool| -> Vec<(usize, usize)> {
+    let runs = |gap_allows: &dyn Fn(usize) -> bool| -> Vec<(usize, usize)> {
         let mut found = Vec::new();
         let mut start: Option<usize> = None;
         for k in 0..n {
@@ -6201,7 +6261,7 @@ fn check_fill_exclusion_limit(
                 continue;
             }
             if let Some(lo) = start {
-                if pinned_only && !matches!(stated[k - 1], Gap::Pinned(_)) {
+                if !gap_allows(k - 1) {
                     found.push((lo, k - 1));
                     start = Some(k);
                 }
@@ -6214,25 +6274,54 @@ fn check_fill_exclusion_limit(
         }
         found
     };
-    let pinned_runs = runs(true);
-    let transistor_free_runs = runs(false);
+    let pinned_runs = runs(&|gap| matches!(stated[gap], Gap::Pinned(_)));
+    let non_shrinking_runs = runs(&|gap| matches!(stated[gap], Gap::Pinned(_)) || !bounded[gap]);
 
     let refuse_piece = |group: &FillGroup,
-                        cell_rows: &[&str],
+                        statement_rows: &[&str],
+                        piece_rows: &[&str],
+                        piece_cells: &[&str],
+                        is_passive_or_mixed: bool,
                         piece: &[Rect],
                         total: Option<i128>| {
         let bbox = Rect::bounding(piece.iter().copied()).expect("a piece has a shape");
-        let code = fill_group_code(group);
-        let where_rows = match cell_rows {
-            [] => String::new(),
-            [one] => format!(" (row {one})"),
-            many => format!(" (rows {})", many.join(", ")),
+        let code = fill_group_code(group, statement_rows);
+        let subset_rows = if statement_rows.len() > 1
+            && !piece_rows.is_empty()
+            && piece_rows.len() < statement_rows.len()
+        {
+            Some(if piece_rows.len() == 1 {
+                format!("row {}", piece_rows[0])
+            } else {
+                format!("rows {}", piece_rows.join(", "))
+            })
+        } else {
+            None
+        };
+        let cells_label = (!piece_cells.is_empty()).then(|| {
+            if piece_cells.len() == 1 {
+                format!("cell {}", piece_cells[0])
+            } else {
+                format!("cells {}", piece_cells.join(", "))
+            }
+        });
+        let detail = match (subset_rows, cells_label) {
+            (Some(rows_label), Some(cells_label)) => format!(" ({rows_label}: {cells_label})"),
+            (Some(rows_label), None) => format!(" ({rows_label})"),
+            (None, Some(cells_label)) => format!(" ({cells_label})"),
+            (None, None) => String::new(),
+        };
+        let remedy = if statement_rows.len() > 1 {
+            "split the exclusion across smaller groups of rows or leave rows ungrouped"
+        } else if is_passive_or_mixed {
+            "leave the row ungrouped or split it into smaller rows"
+        } else {
+            "leave the row ungrouped or split its cells across separate rows"
         };
         let total_words = total.map_or_else(|| "an area past 128 bits of nm^2".to_string(), um2);
         refused(format!(
-            "{code}{where_rows}: {exclusion} at {bbox}, one merged fill exclusion as placed, is \
-             {total_words}, past the {allowed} that {rule} allows: split the exclusion into \
-             smaller groups or leave rows ungrouped",
+            "{code}{detail}: {exclusion} at {bbox}, one merged fill exclusion as placed, is \
+             {total_words}, past the {allowed} that {rule} allows: {remedy}",
         ))
     };
 
@@ -6240,31 +6329,47 @@ fn check_fill_exclusion_limit(
         if group.instances.is_empty() && group.rows.is_empty() {
             continue;
         }
-        let is_passive_or_mixed = !group.rows.is_empty()
-            || row_placed.iter().any(|rp| match rp {
-                RowPlaced::Passive { passives, .. } => {
-                    passives.iter().any(|d| group.instances.contains(d))
+        let mut statement_rows: Vec<&str> = Vec::new();
+        let mut is_passive_or_mixed = !group.rows.is_empty();
+        for rp in &row_placed {
+            match rp {
+                RowPlaced::Cells { name, cells } => {
+                    if cells.iter().any(|c| group.instances.contains(&c.instance))
+                        && !statement_rows.contains(&name.as_str())
+                    {
+                        statement_rows.push(name.as_str());
+                    }
                 }
-                _ => false,
-            });
+                RowPlaced::Passive { name, passives, .. } => {
+                    let matched_passive = passives.iter().any(|d| group.instances.contains(d));
+                    if matched_passive {
+                        is_passive_or_mixed = true;
+                    }
+                    if (group.rows.contains(name) || matched_passive)
+                        && !statement_rows.contains(&name.as_str())
+                    {
+                        statement_rows.push(name.as_str());
+                    }
+                }
+                RowPlaced::Transistor | RowPlaced::Other => {}
+            }
+        }
         if !is_passive_or_mixed {
-            let Some(stated_layer) = stated_layer else {
+            if stated_layer.is_none() {
                 continue;
-            };
+            }
             for &(lo, hi) in &pinned_runs {
                 let mut run_areas: Vec<(usize, Rect)> = Vec::new();
-                let mut row_areas: Vec<(&str, Rect)> = Vec::new();
+                let mut cell_areas: Vec<(&str, &str, Rect)> = Vec::new();
                 for rp in &row_placed[lo..=hi] {
-                    if let RowPlaced::Cells { name, drawn } = rp {
-                        for cell in &drawn.cells {
+                    if let RowPlaced::Cells { name, cells } = rp {
+                        for cell in cells {
                             if !group.instances.contains(&cell.instance) {
                                 continue;
                             }
-                            for shape in &cell.shapes {
-                                if shape.layer == stated_layer {
-                                    run_areas.push((group_idx, shape.rect));
-                                    row_areas.push((name.as_str(), shape.rect));
-                                }
+                            for &rect in &cell.stated {
+                                run_areas.push((group_idx, rect));
+                                cell_areas.push((name.as_str(), cell.instance.as_str(), rect));
                             }
                         }
                     }
@@ -6283,11 +6388,9 @@ fn check_fill_exclusion_limit(
                 let mut all_rects = run_bridges;
                 for rp in &row_placed[lo..=hi] {
                     match rp {
-                        RowPlaced::Cells { drawn, .. } => {
-                            for shape in drawn.shapes() {
-                                if shape.layer == exclusion {
-                                    all_rects.push(shape.rect);
-                                }
+                        RowPlaced::Cells { cells, .. } => {
+                            for cell in cells {
+                                all_rects.extend_from_slice(&cell.ndmy);
                             }
                         }
                         RowPlaced::Passive { ndmy, .. } => all_rects.extend_from_slice(ndmy),
@@ -6308,23 +6411,36 @@ fn check_fill_exclusion_limit(
                     let piece: Vec<Rect> = indices.iter().map(|&i| all_rects[i]).collect();
                     let total = geometry::union_area(&piece);
                     if !total.is_some_and(|a| a <= most) {
-                        let mut cell_rows: Vec<&str> = Vec::new();
-                        for &(row_name, rect) in &row_areas {
-                            if piece.iter().any(|p| p.meets(&rect))
-                                && !cell_rows.contains(&row_name)
-                            {
-                                cell_rows.push(row_name);
+                        let mut piece_rows: Vec<&str> = Vec::new();
+                        let mut piece_cells: Vec<&str> = Vec::new();
+                        for &(row_name, inst_name, rect) in &cell_areas {
+                            if piece.iter().any(|p| p.meets(&rect)) {
+                                if !piece_rows.contains(&row_name) {
+                                    piece_rows.push(row_name);
+                                }
+                                if !piece_cells.contains(&inst_name) {
+                                    piece_cells.push(inst_name);
+                                }
                             }
                         }
-                        return refuse_piece(group, &cell_rows, &piece, total);
+                        return refuse_piece(
+                            group,
+                            &statement_rows,
+                            &piece_rows,
+                            &piece_cells,
+                            false,
+                            &piece,
+                            total,
+                        );
                     }
                 }
             }
         } else {
-            for &(lo, hi) in &transistor_free_runs {
+            for &(lo, hi) in &non_shrinking_runs {
                 let mut contributors: Vec<Rect> = Vec::new();
                 let mut cell_ndmy: Vec<Rect> = Vec::new();
-                let mut cell_rows: Vec<&str> = Vec::new();
+                let mut piece_rows: Vec<&str> = Vec::new();
+                let mut piece_cells: Vec<&str> = Vec::new();
                 for rp in &row_placed[lo..=hi] {
                     match rp {
                         RowPlaced::Passive {
@@ -6338,33 +6454,29 @@ fn check_fill_exclusion_limit(
                                 && let Some(bound) = bound
                             {
                                 contributors.push(*bound);
+                                if !piece_rows.contains(&name.as_str()) {
+                                    piece_rows.push(name.as_str());
+                                }
                             }
                         }
-                        RowPlaced::Cells { name, drawn } => {
-                            let Some(stated_layer) = stated_layer else {
+                        RowPlaced::Cells { name, cells } => {
+                            if stated_layer.is_none() {
                                 continue;
-                            };
-                            for cell in &drawn.cells {
-                                if !group.instances.contains(&cell.instance) {
+                            }
+                            for cell in cells {
+                                if !group.instances.contains(&cell.instance)
+                                    || cell.stated.is_empty()
+                                {
                                     continue;
                                 }
-                                let mut has_stated = false;
-                                for shape in &cell.shapes {
-                                    if shape.layer == stated_layer {
-                                        contributors.push(shape.rect);
-                                        has_stated = true;
-                                    }
+                                contributors.extend_from_slice(&cell.stated);
+                                if !piece_rows.contains(&name.as_str()) {
+                                    piece_rows.push(name.as_str());
                                 }
-                                if has_stated {
-                                    if !cell_rows.contains(&name.as_str()) {
-                                        cell_rows.push(name.as_str());
-                                    }
-                                    for shape in &cell.shapes {
-                                        if shape.layer == exclusion {
-                                            cell_ndmy.push(shape.rect);
-                                        }
-                                    }
+                                if !piece_cells.contains(&cell.instance.as_str()) {
+                                    piece_cells.push(cell.instance.as_str());
                                 }
+                                cell_ndmy.extend_from_slice(&cell.ndmy);
                             }
                         }
                         RowPlaced::Transistor | RowPlaced::Other => {}
@@ -6386,7 +6498,15 @@ fn check_fill_exclusion_limit(
                     .collect();
                 let total = geometry::union_area(&piece);
                 if !total.is_some_and(|a| a <= most) {
-                    return refuse_piece(group, &cell_rows, &piece, total);
+                    return refuse_piece(
+                        group,
+                        &statement_rows,
+                        &piece_rows,
+                        &piece_cells,
+                        true,
+                        &piece,
+                        total,
+                    );
                 }
             }
         }

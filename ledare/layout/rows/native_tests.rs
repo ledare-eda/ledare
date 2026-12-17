@@ -6584,11 +6584,12 @@ fn oversized_exclude_fill_of_cells_in_one_row_is_refused_early() {
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"cdac.stk.star:500: exclude_fill("T0", "T1") (row r1): ndmy at "#),
+        words.starts_with(r#"cdac.stk.star:500: exclude_fill("r1") (cells T0, T1): ndmy at "#),
         "{words}"
     );
     assert!(
-        words.contains("past the 15000 um^2 that DE.3 allows"),
+        words.contains("past the 15000 um^2 that DE.3 allows")
+            && words.contains("leave the row ungrouped or split its cells across separate rows"),
         "{words}"
     );
 
@@ -6726,8 +6727,12 @@ fn oversized_exclude_fill_across_two_cell_rows_checks_pinned_and_defers_free() {
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"tiled.stk.star:40: exclude_fill("T0", "T1") (rows r0, r1): ndmy at "#)
-            && words.contains("DE.3"),
+        words
+            .starts_with(r#"tiled.stk.star:40: exclude_fill("r0", "r1") (cells T0, T1): ndmy at "#)
+            && words.contains("DE.3")
+            && words.contains(
+                "split the exclusion across smaller groups of rows or leave rows ungrouped"
+            ),
         "{words}"
     );
 
@@ -6882,7 +6887,47 @@ fn oversized_exclude_fill_of_passive_rows_is_refused_early_and_skipped_on_replay
     };
     assert!(
         words.starts_with(r#"array.stk.star:12: exclude_fill("r0", "r1"): ndmy at "#)
-            && words.contains("DE.3"),
+            && words.contains("DE.3")
+            && words.contains(
+                "split the exclusion across smaller groups of rows or leave rows ungrouped"
+            ),
+        "{words}"
+    );
+
+    // A single oversized passive row reports the single-row remedy.
+    let single_row = [FillGroup {
+        instances: Vec::new(),
+        rows: vec!["r0".into()],
+        source: Some("array.stk.star:15".into()),
+    }];
+    let row0_bound = Rect::bounding(
+        baseline
+            .owners
+            .entries
+            .iter()
+            .filter(|(_, owner)| owner == "r0")
+            .map(|(s, _)| s.rect),
+    )
+    .expect("r0 has shapes");
+    let row0_area = i64::try_from(
+        (row0_bound.x1 - row0_bound.x0) as i128 * (row0_bound.y1 - row0_bound.y0) as i128,
+    )
+    .unwrap();
+    let tight_single = varied("gf180mcuD", |pdk| {
+        pdk.layout
+            .get_or_insert_default()
+            .fill_exclusion_limit
+            .get_or_insert_default()
+            .area_nm2 = row0_area - 1;
+    });
+    let err = place_case(&tight_single, &single_row, &[StatedGap::AtLeast(0)], None).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected Rows refusal, got {err:?}");
+    };
+    assert!(
+        words.starts_with(r#"array.stk.star:15: exclude_fill("r0"): ndmy at "#)
+            && words.contains("DE.3")
+            && words.contains("leave the row ungrouped or split it into smaller rows"),
         "{words}"
     );
 
@@ -6910,4 +6955,200 @@ fn oversized_exclude_fill_of_passive_rows_is_refused_early_and_skipped_on_replay
         Some(&[StatedGap::AtLeast(0)]),
     )
     .expect("replay defers widened-gap DE.3 check to finish");
+}
+
+#[test]
+fn passive_exclude_fill_defers_across_tradable_beyond_gap_and_refuses_when_pinned() {
+    // Regression for gap trading under `Rows.beyond`: an ungrouped capacitor
+    // (`c_bot`) below a thin resistor row (`res`) and an upper capacitor
+    // (`c_top`), with `exclude_fill("c_top", "res")`. Initial bottom-up
+    // stacking folds DE.4's 20 um space between `c_bot` and `c_top` into the
+    // gap between `c_top` and `res`, inflating their initial bounding box.
+    // Because lowering may trade that slack into the lower gap (shrinking the
+    // grouped box), `place` must defer the combined box when the gap is free,
+    // and refuse when the wide gap is pinned.
+    let gf = tech("gf180mcuD");
+    let cap_cell = gf.pdk().layout.capacitors[0].cell.clone();
+    let res_rules = &gf.pdk().layout.resistors[0];
+    let res_class = gf
+        .pdk()
+        .resistor_classes
+        .iter()
+        .find(|c| c.cell == res_rules.cell)
+        .expect("resistor class");
+    let res_width = if res_class.fixed_width_nm != 0 {
+        res_class.fixed_width_nm
+    } else {
+        res_class.min_width_nm
+    };
+    let mut resistors = BTreeMap::new();
+    resistors.insert(
+        "R1".to_string(),
+        Resistor {
+            a: "a".into(),
+            b: "b".into(),
+            body: "vss".into(),
+            cell: res_rules.cell.clone(),
+            width: res_width,
+            length: res_class.min_length_nm.max(2_000),
+            multiplier: 1,
+        },
+    );
+    let mut capacitors = BTreeMap::new();
+    for name in ["C1", "C2"] {
+        capacitors.insert(
+            name.to_string(),
+            Capacitor {
+                a: "top".into(),
+                b: "bot".into(),
+                cell: cap_cell.clone(),
+                width: 10_000,
+                length: 10_000,
+                multiplier: 1,
+            },
+        );
+    }
+    let rows = [
+        Native::Capacitors(Capacitors {
+            names: vec!["C1".into()],
+            name: Value::from("c_top"),
+            contacts: Value::from("left"),
+            turned: Vec::new(),
+            source: None,
+        }),
+        Native::Resistors(Resistors {
+            left: vec!["R1".into()],
+            right: None,
+            name: Value::from("res"),
+            tap: Value::None,
+            flipped: Value::Tuple(Vec::new()),
+            flipped_names: Vec::new(),
+            turned: vec![("R1".into(), 90)],
+            source: None,
+        }),
+        Native::Capacitors(Capacitors {
+            names: vec!["C2".into()],
+            name: Value::from("c_bot"),
+            contacts: Value::from("left"),
+            turned: Vec::new(),
+            source: None,
+        }),
+    ];
+    let groups = [FillGroup {
+        instances: Vec::new(),
+        rows: vec!["c_top".into(), "res".into()],
+        source: Some("trade.stk.star:20".into()),
+    }];
+    let empty_devices = Devices::default();
+    let empty_grounds = BTreeSet::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let place_case = |tech: &Tech, gaps: &[StatedGap]| {
+        let given = Given {
+            tech,
+            least: LeastRows::default(),
+            devices: &empty_devices,
+            grounds: &empty_grounds,
+            resistors: &resistors,
+            capacitors: &capacitors,
+            diodes: &empty_dio,
+            children: Children {
+                instances: &empty_inst,
+                cells: &empty_cells,
+                differing: &empty_set,
+                modules: &empty_mods,
+                subcells: &empty_sub,
+            },
+            matched: &empty_set,
+            current: &[],
+            single: &[],
+            single_at: &[],
+            untaken: &empty_untaken,
+            uncontacted: &empty_uncontacted,
+            script: false,
+            rows: (0xde3, 4),
+            fill_groups: &groups,
+            units: &empty_units,
+        };
+        place(&given, &rows, gaps, None, &[], &[], &[], &[])
+    };
+
+    let free_gaps = [StatedGap::AtLeast(0), StatedGap::AtLeast(0)];
+    let baseline = place_case(&gf, &free_gaps).expect("baseline passes");
+    assert!(
+        baseline
+            .beyond
+            .iter()
+            .any(|b| b.upper == "c_top" && b.lower == "c_bot"),
+        "expected a beyond bound between c_top and c_bot, got {:?}",
+        baseline.beyond
+    );
+    let group_bound = Rect::bounding(
+        baseline
+            .owners
+            .entries
+            .iter()
+            .filter(|(_, owner)| owner == "c_top" || owner == "res")
+            .map(|(s, _)| s.rect),
+    )
+    .expect("c_top and res have shapes");
+    let single_max = ["c_top", "res"]
+        .into_iter()
+        .map(|name| {
+            let b = Rect::bounding(
+                baseline
+                    .owners
+                    .entries
+                    .iter()
+                    .filter(|(_, owner)| owner == name)
+                    .map(|(s, _)| s.rect),
+            )
+            .expect("row has shapes");
+            i64::try_from((b.x1 - b.x0) as i128 * (b.y1 - b.y0) as i128).unwrap()
+        })
+        .max()
+        .unwrap();
+    let initial_box_area = i64::try_from(
+        (group_bound.x1 - group_bound.x0) as i128 * (group_bound.y1 - group_bound.y0) as i128,
+    )
+    .unwrap();
+    assert!(
+        initial_box_area > single_max,
+        "expected combined box ({initial_box_area}) > single row ({single_max})"
+    );
+
+    let limit_between = varied("gf180mcuD", |pdk| {
+        pdk.layout
+            .get_or_insert_default()
+            .fill_exclusion_limit
+            .get_or_insert_default()
+            .area_nm2 = initial_box_area - 1;
+    });
+    // Free gaps covered by `beyond`: lowering may shrink the gap between
+    // `c_top` and `res`, so `place` must defer rather than falsely refuse.
+    place_case(&limit_between, &free_gaps).expect("tradable beyond gap deferred to finish");
+
+    // Pinning the gap between `c_top` and `res` at its placed width prevents
+    // gap trading, so the combined box is a sound lower bound and refuses.
+    let placed_top_gap = baseline.rows[0].envelope.y0 - baseline.rows[1].envelope.y1;
+    let err = place_case(
+        &limit_between,
+        &[StatedGap::Nm(placed_top_gap), StatedGap::AtLeast(0)],
+    )
+    .unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected Rows refusal when top gap is pinned, got {err:?}");
+    };
+    assert!(
+        words.starts_with(r#"trade.stk.star:20: exclude_fill("c_top", "res"): ndmy at "#)
+            && words.contains("DE.3"),
+        "{words}"
+    );
 }

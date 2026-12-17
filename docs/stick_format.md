@@ -1591,18 +1591,19 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
   between them, as the merged markers keep none: so two capacitor rows either
   side of a rail stand as near as their other rules allow, and a grouped row of
-  cells stands its cells closer side by side (shifting its pins across relative
-  to ungrouped rows that still keep the fill-exclusion space). Where a
-  statement's merged exclusion as placed already exceeds the PDK's area limit
-  (GF180MCU's DE.3, 15,000 µm²), the rows' placement refuses it early before
-  lowering runs, leaving cross-row merges across free gaps and widened gaps to
-  `finish`. Each row is named at most once. Of frames side by side, a
-  statement's rows stand in one frame: the rows' placement refuses one whose
-  rows stand in two, as its box would join the frames across gaps that the
-  routing moves; state one for each frame. The other frames' fill exclusions
-  keep their space from the box that a statement draws over one row's cells, and
-  across from the span of its cells' areas in two rows or more, whatever the
-  rows' heights
+  cells can stand its cells closer side by side when the fill-exclusion space
+  would otherwise govern the seam (shifting its pins across relative to
+  ungrouped rows that still keep that space). Where a statement's merged
+  exclusion as placed already exceeds the PDK's area limit (GF180MCU's DE.3,
+  15,000 µm²), the rows' placement refuses it early before lowering runs,
+  leaving cross-row cell merges across free gaps and spans across gaps that
+  lowering may trade or widen to `finish`. Each row is named at most once. Of
+  frames side by side, a statement's rows stand in one frame: the rows'
+  placement refuses one whose rows stand in two, as its box would join the
+  frames across gaps that the routing moves; state one for each frame. The other
+  frames' fill exclusions keep their space from the box that a statement draws
+  over one row's cells, and across from the span of its cells' areas in two rows
+  or more, whatever the rows' heights
   ([layout.md, Frames side by side](layout.md#frames-side-by-side)). Where a
   statement's named passive rows span another statement's passive row in one
   frame, the front end refuses it at the statement before drawing (mixed
