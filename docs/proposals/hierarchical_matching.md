@@ -8,8 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Steps 1 to 3 have landed (2026-12-17); step 4's reference evaluator
-has landed, and its interference-scoped measurement is pending.
+questions. The implementation stack includes all four steps, the reference
+evaluator and the scaling tests. Independent passive recognition in sign-off is
+being checked separately.
 
 ## What changes for a block author
 
@@ -1204,12 +1205,58 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      beyond the box; a contact that worsens an already failing count. The seeded
      reference in report_tests.rs inherits the intrinsic rules independently and
      holds passive end dummies to the frame's box, but its parents place no
-     block turned and ask for no end dummies. Next: gate `Framed` and `Flat` on
-     the trigger facts and the queries around a placement, reading only the
-     frames that the surroundings reach, with this evaluator kept as the test
-     reference (`frame::framed` of a pruned reading in the top's frame), the
-     work counts and scaling of the steps above, and differential seeds with
-     turned placements, end dummies, wells and port aliases.
+     block turned and ask for no end dummies. The interference-scoped evaluation
+     has landed too (scoped.rs; decisions/signoff.md, "A parent measures a rule
+     of a placed block's group again only where its surroundings reach it,
+     ..."): `reuse::Reach` names what can change each rule, the trigger facts
+     reopen it for each placement and the metal over each group's own array its
+     metal rules; a reopened rule along a frame is measured on `frame::framed`
+     of the frame's cell read by itself once per cell, moved where the parent
+     places it, with the conductors at its box, the devices of the cells there,
+     each read by itself without its placements, and every n-well's facts; a
+     transistor group's active rules on the parent read whole; the whole reading
+     as a fallback where a cell can't be read by itself. The report recognises
+     the devices of the cells that it reads, the sign-off those of the rest. The
+     reference evaluator is `reference_measurement`. Of the 490 reports, 2
+     changed, the DAC comparator's, by one inherited rule's words labelled by
+     whose names they are; 56 evidence files changed by the namespaces of rules
+     now inherited; no verdict, owner or error changed. Tests (scoped_tests.rs):
+     150 seeded parents under every turn and mirror held to the reference's
+     semantics, parts, crossings, errors and owners included; a wire over one
+     group of two; joined ports; an n-well at the reach; a device in an array
+     and beyond it; abutting diffusion; a malformed block unread, read and
+     beside a group of the parent's own; `ReportStats` (whole readings, frames,
+     cells read by themselves, placements, untouched, active fallbacks).
+
+### Measurements on the implementation stack
+
+The repeated-placement test places 1, 10 and 100 copies of a matched pair. With
+child evidence available, the parent visited every placement and reported every
+group. It built no wiring networks and reconstructed no child baselines. With no
+crossing it read no frames. Crossing one copy reopened only that copy's metal
+coverage and unrelated conductor checks. All six cases agreed with the full
+evaluator. With ten groups carried through four levels, the evidence grew from
+21,967 to 23,777 bytes per file as the paths grew longer.
+
+For a separate downstream GF180MCU SAR ADC probe, the original parent report
+passed the CDAC's wiring at 7.29% spread. Common resistance in the parent hid a
+shortfall. Inheriting the CDAC's own 11.63% measurement exposed the ninth failed
+rule. All nine belong to the child.
+
+On macOS arm64, the probe's matching action took 0.228 s and peaked at 327 MiB
+with child evidence available (three runs, median wall time and maximum RSS,
+revision `68addaa73`). The original action took 3.27 s and 591 MiB
+(`9a6be6104`). The intermediate wiring-only implementation used less memory (250
+MiB). These measurements exclude the separate actions that build indices and
+child evidence. The CDAC's own report still took 2.83 s and 460 MiB. The 256 MiB
+regression limit applies to the synthetic hierarchical MIM test.
+
+The optimized hierarchical MIM benchmark places a 1,024-unit array alongside a
+digital block and matched transistor pairs. The parent took 0.10 s and 124.7 MiB
+with the wire clear, then 0.17 s and 229.2 MiB with the wire crossing the array.
+Only the crossed array needed a frame read. Neither case rebuilt a wiring
+network, read the whole parent or repeated a child measurement. The test checks
+work counts and peak memory, leaving elapsed time as a diagnostic.
 
 ## Verification
 

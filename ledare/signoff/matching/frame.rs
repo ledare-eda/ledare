@@ -24,10 +24,18 @@
 //! passive group's end dummies are so held to the units that the frame's
 //! box meets: a unit beyond it can't come between two of the frame's, so it
 //! could only heal a shortfall of the block's, never add one.
+//!
+//! `placed` moves the other way: a cell's devices read by themselves, in
+//! its own coordinates (local.rs), to where the cell read places the cell,
+//! so that a reading assembled of placed cells' devices is framed as a
+//! reading of the whole cell is.
 
 use cell_tree::Overflow;
 use geometry::{Rect, Transform};
 use matching_measures::{Axis, Edge, Finger, Measured, Shape, Side, Unit};
+
+use crate::drawing;
+use crate::local::Devices;
 
 #[cfg(test)]
 #[path = "frame_tests.rs"]
@@ -121,15 +129,68 @@ impl Frame {
     fn edge(&self, edge: &Edge) -> Result<Edge, Overflow> {
         let (ax, ay) = self.local(edge.x0.into(), edge.y0.into());
         let (bx, by) = self.local(edge.x1.into(), edge.y1.into());
-        let [x0, y0, x1, y1] = [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
-            .map(|v| i64::try_from(v).map_err(|_| Overflow));
-        Ok(Edge {
-            x0: x0?,
-            y0: y0?,
-            x1: x1?,
-            y1: y1?,
-        })
+        edge_of([ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)])
     }
+
+    /// Where the point (x, y) of the frame's own coordinates is in the cell
+    /// read, exact: the transform applied, its linear part then its offset.
+    fn put(&self, x: i128, y: i128) -> (i128, i128) {
+        let [(ax, ay), (bx, by)] = self.images;
+        (
+            x * ax + y * bx + i128::from(self.transform.x),
+            x * ay + y * by + i128::from(self.transform.y),
+        )
+    }
+
+    /// `rect`, of the frame's own coordinates, as the box of its corners in
+    /// the cell read, exact.
+    fn put_wide(&self, rect: &Rect) -> [i128; 4] {
+        let (ax, ay) = self.put(rect.x0.into(), rect.y0.into());
+        let (bx, by) = self.put(rect.x1.into(), rect.y1.into());
+        [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
+    }
+
+    /// `rect`, of the frame's own coordinates, in the cell read; an
+    /// overflow where an edge passes 64 bits there.
+    pub fn placed_rect(&self, rect: &Rect) -> Result<Rect, Overflow> {
+        narrow(self.put_wide(rect))
+    }
+
+    /// The side in the cell read that `side` of the frame faces.
+    fn placed_side(&self, side: Side) -> Side {
+        let (x, y) = match side {
+            Side::Left => (-1, 0),
+            Side::Right => (1, 0),
+            Side::Bottom => (0, -1),
+            Side::Top => (0, 1),
+        };
+        let [(ax, ay), (bx, by)] = self.images;
+        match (x * ax + y * bx, x * ay + y * by) {
+            (-1, 0) => Side::Left,
+            (1, 0) => Side::Right,
+            (0, -1) => Side::Bottom,
+            (0, 1) => Side::Top,
+            other => unreachable!("a unit vector turned by quarters, not {other:?}"),
+        }
+    }
+
+    /// An n-well's edge of the frame's own coordinates in the cell read.
+    fn placed_edge(&self, edge: &Edge) -> Result<Edge, Overflow> {
+        let (ax, ay) = self.put(edge.x0.into(), edge.y0.into());
+        let (bx, by) = self.put(edge.x1.into(), edge.y1.into());
+        edge_of([ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)])
+    }
+}
+
+/// An edge of 128 bits; an overflow where an end passes 64 bits.
+fn edge_of(wide: [i128; 4]) -> Result<Edge, Overflow> {
+    let [x0, y0, x1, y1] = wide.map(|v| i64::try_from(v).map_err(|_| Overflow));
+    Ok(Edge {
+        x0: x0?,
+        y0: y0?,
+        x1: x1?,
+        y1: y1?,
+    })
 }
 
 /// A box of 128 bits as a rectangle; an overflow where an edge passes 64
@@ -233,6 +294,44 @@ fn conductors(
             (layer.clone(), clipped)
         })
         .collect()
+}
+
+/// `devices`, read in the coordinates of `frame`'s cell, placed at `path` in
+/// the cell read, as a reading of the cell read has them: in its
+/// coordinates, exact, each device's path the placement's before its own,
+/// so that `framed` takes them back to the frame's exactly. An overflow
+/// where one passes 64 bits there.
+pub fn placed(frame: &Frame, devices: &Devices, path: &str) -> Result<Devices, Overflow> {
+    let fingers = (devices.fingers.iter())
+        .map(|f| {
+            Ok(Finger {
+                path: drawing(path, &f.path),
+                device: f.device.clone(),
+                channel: frame.placed_rect(&f.channel)?,
+                direction: frame.axis(f.direction),
+                source: f.source.map(|side| frame.placed_side(side)),
+                diffusion: frame.placed_rect(&f.diffusion)?,
+                well: f.well,
+                region: f.region,
+                wells: (f.wells.iter())
+                    .map(|edge| frame.placed_edge(edge))
+                    .collect::<Result<Vec<Edge>, Overflow>>()?,
+                dummy: f.dummy,
+            })
+        })
+        .collect::<Result<Vec<Finger>, Overflow>>()?;
+    let units = (devices.units.iter())
+        .map(|u| {
+            Ok(Unit {
+                path: drawing(path, &u.path),
+                body: frame.placed_rect(&u.body)?,
+                direction: u.direction.map(|axis| frame.axis(axis)),
+                a_side: u.a_side.map(|side| frame.placed_side(side)),
+                ..u.clone()
+            })
+        })
+        .collect::<Result<Vec<Unit>, Overflow>>()?;
+    Ok(Devices { fingers, units })
 }
 
 /// `measured`, the cell read as the rules see it, along the axes of

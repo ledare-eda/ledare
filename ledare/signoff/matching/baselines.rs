@@ -19,7 +19,8 @@
 //! before its outcome, so that stale evidence is refused even where it
 //! failed; then its outcome, a failure being the report's (report.rs); and
 //! last its groups against those that the report finds below the placement
-//! (`baseline`), which a failed measurement can't hold whole.
+//! (`baseline`), which a failed measurement can't hold whole, each along
+//! the frame that the report derives of the child's scope.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -222,7 +223,10 @@ pub fn failed(found: &MatchingEvidence) -> Option<&str> {
 /// isn't checked, the rules that it asks for in their order (the
 /// non-minimum size where the PDK states its figure), those of them that
 /// don't apply to its kind of device, and the estimate whose figure is the
-/// non-minimum size's limit, "" where none.
+/// non-minimum size's limit, "" where none; and the frame that the child's
+/// measurement gives it, by its path in the cell, None where the report
+/// can't derive it (`Coverage::Flat`), any frame that holds the group then
+/// taken.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expected<'a> {
     pub path: String,
@@ -234,6 +238,7 @@ pub struct Expected<'a> {
     pub inapplicable: Vec<&'static str>,
     pub estimate: &'a str,
     pub size_limit: Option<f64>,
+    pub frame: Option<String>,
 }
 
 /// A group of a child's measurement: the cell whose axes the child measured
@@ -298,11 +303,26 @@ fn group(
             },
         ));
     }
-    if !holds(&found.frame, &found.path) {
-        return Err(format!(
-            "{source} measures {name} along the axes of {}, which doesn't hold it",
-            found.frame
-        ));
+    match &expected.frame {
+        Some(frame) if found.frame != *frame => {
+            let axes = |frame: &str| match frame {
+                "" => "its cell".to_string(),
+                frame => frame.to_string(),
+            };
+            return Err(format!(
+                "{source} measures {name} along the axes of {}, where its block's own test \
+                 measures it along those of {}",
+                axes(&found.frame),
+                axes(frame)
+            ));
+        }
+        None if !holds(&found.frame, &found.path) => {
+            return Err(format!(
+                "{source} measures {name} along the axes of {}, which doesn't hold it",
+                found.frame
+            ));
+        }
+        Some(_) | None => {}
     }
     let asked: &[&str] = if expected.unchecked.is_empty() {
         &expected.rules

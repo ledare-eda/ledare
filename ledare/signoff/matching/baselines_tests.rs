@@ -298,6 +298,7 @@ fn expected_groups<'a>(members: &'a [String], others: &'a [String]) -> Vec<Expec
             inapplicable: Vec::new(),
             estimate: "estimated_matched_sizes",
             size_limit: Some(2.0),
+            frame: None,
         },
         Expected {
             path: "X1".to_string(),
@@ -309,6 +310,7 @@ fn expected_groups<'a>(members: &'a [String], others: &'a [String]) -> Vec<Expec
             inapplicable: Vec::new(),
             estimate: "estimated_matched_sizes",
             size_limit: Some(2.0),
+            frame: None,
         },
     ]
 }
@@ -429,6 +431,36 @@ fn a_measurement_by_itself_of_other_groups_is_refused() {
     assert_eq!(
         refused(&|e| e.groups[0].rules[0].parts[0].amount = None, &expected),
         "h.binpb gives M1+M2 of h's proximity the part value of no amount"
+    );
+}
+
+/// Of a scope, a group's frame is the one that the report derives, not any
+/// that holds it.
+#[test]
+fn a_derived_frame_is_the_one_measured_along() {
+    let members = ["M1".to_string(), "M2".to_string()];
+    let others = ["XA".to_string(), "XB".to_string()];
+    let mut expected = expected_groups(&members, &others);
+    expected[0].frame = Some(String::new());
+    expected[1].frame = Some("X1".to_string());
+    let mut found = measured_groups();
+    found.groups[1].frame = "X1".to_string();
+    assert_eq!(
+        baseline("h.binpb", &found, &expected).unwrap()[1].frame,
+        "X1"
+    );
+    found.groups[1].frame.clear();
+    assert_eq!(
+        baseline("h.binpb", &found, &expected).unwrap_err(),
+        "h.binpb measures X1/XA+XB of g along the axes of its cell, where its block's own \
+         test measures it along those of X1"
+    );
+    expected[1].frame = Some(String::new());
+    found.groups[1].frame = "X1".to_string();
+    assert_eq!(
+        baseline("h.binpb", &found, &expected).unwrap_err(),
+        "h.binpb measures X1/XA+XB of g along the axes of X1, where its block's own test \
+         measures it along those of its cell"
     );
 }
 
