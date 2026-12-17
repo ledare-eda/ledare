@@ -1802,6 +1802,7 @@ fn measured(
                         .filter(|&r| r != NON_MINIMUM || !unmeasured_size)
                         .collect(),
                     inapplicable: inapplicable_of(&kind_of(group)),
+                    size_limit: given.sizes.as_ref().map(|s| s.multiple),
                     estimate,
                 }
             })

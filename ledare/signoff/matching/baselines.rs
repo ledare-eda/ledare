@@ -231,6 +231,7 @@ pub struct Expected<'a> {
     pub rules: Vec<&'static str>,
     pub inapplicable: Vec<&'static str>,
     pub estimate: &'a str,
+    pub size_limit: Option<f64>,
 }
 
 /// A rule of a group as the child measured it: what the parent compares
@@ -339,6 +340,11 @@ fn group(
                 rule.estimate
             ));
         }
+        if word == crate::NON_MINIMUM && Some(rule.limit) != expected.size_limit {
+            return Err(format!(
+                "{source} gives {name}'s {word} a different size limit"
+            ));
+        }
         let inapplicable = expected.inapplicable.contains(&word.as_str());
         if rule.inapplicable.is_empty() == inapplicable || (inapplicable && !rule.passed) {
             return Err(format!(
@@ -379,6 +385,39 @@ fn group(
                 }
             };
             parts.push((part.name.clone(), amount));
+        }
+        // A missing component would make adds() compare it against zero.
+        // Metal layers depend on the layout, and some shared nets have no
+        // comparison node, so only check the parts actually measured there.
+        use matching_measures::{
+            COMPACTNESS, METALS, NO_MIM, NO_UNRELATED, SAME_CONTACTS, SAME_METAL, SAME_WIRING,
+        };
+        let floats = || parts.iter().all(|(_, v)| matches!(v, Part::Float(_)));
+        let pair = |quantity: &str, count: &str| {
+            parts.len() == 2
+                && parts
+                    .iter()
+                    .any(|(n, v)| n == quantity && matches!(v, Part::Float(_)))
+                && parts
+                    .iter()
+                    .any(|(n, v)| n == count && matches!(v, Part::Int(_)))
+        };
+        let valid = match word.as_str() {
+            SAME_CONTACTS if !inapplicable => pair("value", "count"),
+            COMPACTNESS => pair("gap", "others"),
+            NO_MIM | NO_UNRELATED => {
+                floats()
+                    && seen.len() == expected.members.len()
+                    && expected.members.iter().all(|m| seen.contains(m.as_str()))
+            }
+            SAME_METAL => floats() && seen.iter().all(|layer| METALS.contains(layer)),
+            SAME_WIRING => floats(),
+            _ => floats() && parts.len() == 1 && seen.contains("value"),
+        };
+        if !valid {
+            return Err(format!(
+                "{source} gives {name}'s {word} invalid comparison parts"
+            ));
         }
         out.rules.insert(
             word.clone(),

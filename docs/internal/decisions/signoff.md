@@ -5542,11 +5542,13 @@ the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
 the evidence of a target below it agreed); the PDK's descriptor and matching
 configuration as the action read them, the figures, fills and poly's resistance;
 and the target's coverage (`Scope::coverage`). The drawing is bound by its
-fingerprint. The origins, the exceptions and a parent's declines and overrides
-of estimates are no input of a measurement. The report's action
-(`_matching_report`) declares the evidence,
-`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
-default output, and gives it by a provider of its package
+fingerprint. Scoped matching checks each drawn placement against the
+corresponding schematic instance. Otherwise a drawing could select a module
+outside the schematic digest, allowing changed terminals to go unnoticed. The
+origins, the exceptions and a parent's declines and overrides of estimates are
+no input of a measurement. The report's action (`_matching_report`) declares the
+evidence, `<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays
+its default output, and gives it by a provider of its package
 (`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
 optional `report`, given where the target has a layout, fills
 `LedareMatchingEvidenceInfo.evidence`, None without one; its default files are
@@ -5604,57 +5606,57 @@ groups. Last, the evidence is to hold the groups that the report finds below the
 placement, in their order: each group's path in the cell, module, level, members
 in their order, why it isn't checked, a frame and each rule's namespace that
 hold its path, its rules in their order (the non-minimum size where the PDK
-states it), the estimate of the non-minimum size's limit, which rules don't
-apply to its kind of device, and each rule's parts, each named once with an
-amount; anything else is refused. A rule that the group falls short of where the
-parent places it is then the child's (`inner`) where the child's rule fell short
-too and no part is larger in the parent beyond rounding (`adds`), as before.
-Which direct placements are verified is the scope's: a placement whose cell, by
-name and fingerprint, is the drawn cell of a direct child; where two children
-draw it alike, the first by its label, if their equivalences agree
-(matching_scope.rs's `Scope::equivalence`, the coverage's digest without labels
-and of the drawn children alone, which says that their own reports take the same
-placed cells for their children's), else the placement is refused. Where no
-evidence is given, a direct caller's, the child's measurement by itself is made
-again by the same routine (report.rs's `reconstructed`): of the cell's own
-hierarchy, the circuit of its module and those below it, the parent's PDK,
-figures and estimates, and the child's own coverage, its target's children of
-the scope, whose evidence is made again in turn, or, given `--tested`, the same
-flat set at every level, which can't say which descendants each child's test
-covered, so that it agrees only where the coverage is the same. It is made once
-per cell's fingerprint and coverage (its target's label), however often and at
-whatever depth the cell is placed, and only of a verified child that holds a
-checked group, as a child without one measures nothing that can fail. On
-2026-12-17 all 483 reports and their evidence were the same byte for byte before
-and after; the 128 reports that read their children's evidence, run again
-without it, gave the same report and evidence; and the DAC comparator's program
-took 0.72 s given its children's evidence, reading no child's cell, and 1.03 s
-measuring them again (fastbuild). The parent still measures each group's every
-rule in its own frame; inheriting rules, and the frames and namespaces that
-evidence then carries, are steps 3 and 4. matching_test.py's program test holds
-the given and the made again alike, and alike to `--tested`, and each refusal
-above with a failed and a stale child; report_tests.rs holds the 200 seeded
-parents' reports alike given their siblings' evidence, made again of a scope and
-of `--tested`, and three levels each turned a quarter, with the middle block's
-and the top's wires worsening a shortfall and a directly placed leaf's drains
-tied, alike in the three, with the evidence's words in the child's names and the
-report's in the parent's; baselines_tests.rs each refusal;
-`grandparent_drawn_matching_report_test` that a report reads its direct child's
-evidence and not its grandchild's, and `chain_replaced_matching_report_test` a
-variant's replacement's and not the replaced child's. *Rejected:* the children's
-reports as what a parent compares with (their judgments and display would become
-its input); the evidence of every target below (a grandchild's placements are
-its parent's comparison, and a child's evidence already measures them as its
-child places them); making a child's measurement again only where a rule falls
-short, as the parent's `alone` reading did (given evidence's failure is known
-before anything is measured, so the two would part on a broken child; and that
-reading, in the parent's process, took the parent's passive recognition, wiring
-and groups, not the child's own); ignoring stale evidence and measuring again (a
-stale input would pass unseen); ambiguity judged by the coverage itself (two
-targets' coverages always differ, by their labels); and a target below a child
-without a layout taken for the parent's child, as `--tested` takes it (the
-parent declares no such child, and its index can't name what that target's test
-covered).
+states it), the non-minimum size's limit and estimate, which rules don't apply
+to its kind of device, and each rule's parts, each named once with its expected
+amount type and required components; anything else is refused. A rule that the
+group falls short of where the parent places it is then the child's (`inner`)
+where the child's rule fell short too and no part is larger in the parent beyond
+rounding (`adds`), as before. Which direct placements are verified is the
+scope's: a placement whose cell, by name and fingerprint, is the drawn cell of a
+direct child; where two children draw it alike, the first by its label, if their
+equivalences agree (matching_scope.rs's `Scope::equivalence`, the coverage's
+digest without labels and of the drawn children alone, which says that their own
+reports take the same placed cells for their children's), else the placement is
+refused. Where no evidence is given, a direct caller's, the child's measurement
+by itself is made again by the same routine (report.rs's `reconstructed`): of
+the cell's own hierarchy, the circuit of its module and those below it, the
+parent's PDK, figures and estimates, and the child's own coverage, its target's
+children of the scope, whose evidence is made again in turn, or, given
+`--tested`, the same flat set at every level, which can't say which descendants
+each child's test covered, so that it agrees only where the coverage is the
+same. It is made once per cell's fingerprint and coverage (its target's label),
+however often and at whatever depth the cell is placed, and only of a verified
+child that holds a checked group, as a child without one measures nothing that
+can fail. On 2026-12-17 all 483 reports and their evidence were the same byte
+for byte before and after; the 128 reports that read their children's evidence,
+run again without it, gave the same report and evidence; and the DAC
+comparator's program took 0.72 s given its children's evidence, reading no
+child's cell, and 1.03 s measuring them again (fastbuild). The parent still
+measures each group's every rule in its own frame; inheriting rules, and the
+frames and namespaces that evidence then carries, are steps 3 and 4.
+matching_test.py's program test holds the given and the made again alike, and
+alike to `--tested`, and each refusal above with a failed and a stale child;
+report_tests.rs holds the 200 seeded parents' reports alike given their
+siblings' evidence, made again of a scope and of `--tested`, and three levels
+each turned a quarter, with the middle block's and the top's wires worsening a
+shortfall and a directly placed leaf's drains tied, alike in the three, with the
+evidence's words in the child's names and the report's in the parent's;
+baselines_tests.rs each refusal; `grandparent_drawn_matching_report_test` that a
+report reads its direct child's evidence and not its grandchild's, and
+`chain_replaced_matching_report_test` a variant's replacement's and not the
+replaced child's. *Rejected:* the children's reports as what a parent compares
+with (their judgments and display would become its input); the evidence of every
+target below (a grandchild's placements are its parent's comparison, and a
+child's evidence already measures them as its child places them); making a
+child's measurement again only where a rule falls short, as the parent's `alone`
+reading did (given evidence's failure is known before anything is measured, so
+the two would part on a broken child; and that reading, in the parent's process,
+took the parent's passive recognition, wiring and groups, not the child's own);
+ignoring stale evidence and measuring again (a stale input would pass unseen);
+ambiguity judged by the coverage itself (two targets' coverages always differ,
+by their labels); and a target below a child without a layout taken for the
+parent's child, as `--tested` takes it (the parent declares no such child, and
+its index can't name what that target's test covered).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's

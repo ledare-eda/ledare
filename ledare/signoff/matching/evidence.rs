@@ -120,6 +120,36 @@ fn placed(module: Option<&Module>) -> Vec<&str> {
         .collect()
 }
 
+/// The digest follows schematic instances, while matching looks up modules
+/// by drawn cell name. Check each definition once so that a placement cannot
+/// introduce a measurement input outside the digested module tree.
+pub fn check_placements(tree: &cell_tree::Tree, package: &Package) -> Result<(), String> {
+    let modules = crate::modules_of(package);
+    for (at, cell) in tree.cells().iter().enumerate() {
+        if cell.instances.is_empty() {
+            continue;
+        }
+        let parent = tree.name(at);
+        let instances: HashMap<_, _> = modules
+            .get(parent)
+            .and_then(|module| crate::netlist(module))
+            .into_iter()
+            .flat_map(|netlist| &netlist.instances)
+            .map(|instance| (instance.name.as_str(), instance.module.as_str()))
+            .collect();
+        for placement in &cell.instances {
+            let drawn = tree.name(placement.cell);
+            if instances.get(placement.name.as_str()).copied() != Some(drawn) {
+                return Err(format!(
+                    "the drawing places {drawn} at {parent}/{}, but the circuit does not",
+                    placement.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The digest of the module `top` of `package` and of the modules that it
 /// places, at any depth, bottom up: of each module, its message, its ports,
 /// nets, devices with their classes, sizes and terminals' nets, instances

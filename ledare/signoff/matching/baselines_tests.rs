@@ -258,6 +258,7 @@ fn measured_groups() -> MatchingEvidence {
                 rule("proximity", false, vec![float("value", 3.0)]),
                 MatchingRuleEvidence {
                     estimate: "estimated_matched_sizes".to_string(),
+                    limit: 2.0,
                     ..rule(NON_MINIMUM_WORD, true, vec![float("value", 1.0)])
                 },
                 rule(
@@ -296,6 +297,7 @@ fn expected_groups<'a>(members: &'a [String], others: &'a [String]) -> Vec<Expec
             rules: vec!["proximity", NON_MINIMUM_WORD, "same_contact_positions"],
             inapplicable: Vec::new(),
             estimate: "estimated_matched_sizes",
+            size_limit: Some(2.0),
         },
         Expected {
             path: "X1".to_string(),
@@ -306,6 +308,7 @@ fn expected_groups<'a>(members: &'a [String], others: &'a [String]) -> Vec<Expec
             rules: vec!["unit_devices"],
             inapplicable: Vec::new(),
             estimate: "estimated_matched_sizes",
+            size_limit: Some(2.0),
         },
     ]
 }
@@ -344,6 +347,18 @@ fn a_measurement_by_itself_of_other_groups_is_refused() {
         baseline("h.binpb", &found, expected).unwrap_err()
     };
     let expected = expected_groups(&members, &others);
+    assert!(refused(&|e| e.groups[0].rules[1].limit = 3.0, &expected).contains("size limit"));
+    assert!(
+        refused(&|e| e.groups[0].rules[2].parts.truncate(1), &expected)
+            .contains("invalid comparison parts")
+    );
+    assert!(
+        refused(
+            &|e| e.groups[0].rules[2].parts[1] = float("count", 2.0),
+            &expected
+        )
+        .contains("invalid comparison parts")
+    );
     assert_eq!(
         refused(
             &|e| {

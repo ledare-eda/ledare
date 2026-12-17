@@ -3387,6 +3387,16 @@ class MainTest(unittest.TestCase):
                     if module.name.startswith("routed")
                 }
 
+            # Keep the drawn module in the package but disconnect it from
+            # the schematic tree whose digest the evidence would carry.
+            disconnected = circuit()
+            top = next(m for m in disconnected.modules if m.name == disconnected.top)
+            top.netlist.instances[0].module = "other"
+            with self.assertRaisesRegex(
+                ValueError, "the drawing places routed_.* at holder_.*/X1"
+            ):
+                measured(direct, package=disconnected)
+
             # The pair's source and drain swapped: the same drawing, another
             # circuit.
             swapped = circuit()
