@@ -61,7 +61,7 @@ class MatchingEvidenceTest(unittest.TestCase):
                 report = _report(prefix + "_REPORT")
                 evidence = _evidence(prefix + "_EVIDENCE")
                 self.assertEqual(evidence_testing.differences(report, evidence), [])
-                self.assertEqual(evidence.format, 1)
+                self.assertEqual(evidence.format, 2)
                 self.assertEqual(evidence.target, f"{_PACKAGE}:{name}")
                 self.assertEqual(evidence.pdk, "gf180mcuD")
                 self.assertTrue(evidence.fingerprint)

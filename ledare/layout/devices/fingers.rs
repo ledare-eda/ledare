@@ -466,6 +466,42 @@ impl Edge {
     }
 }
 
+/// The n-wells as the recognition reads them for each channel: their union,
+/// its connected parts, numbered by their first rectangle, and its outline.
+/// Every finger's `well`, `region` and `wells` come from here, and so may
+/// a reader's that recognised its fingers in fewer n-wells than the cell's.
+pub struct Wells {
+    outline: Vec<Edge>,
+    region: geometry::Region,
+}
+
+impl Wells {
+    /// The n-wells of `rects`, in the order that `Cell.flat` gives them,
+    /// which numbers the connected parts.
+    pub fn new(rects: Vec<Rect>) -> Wells {
+        Wells {
+            outline: edges(&rects),
+            region: geometry::Region::new(rects),
+        }
+    }
+
+    /// How `rect` lies against the n-wells, and the connected part that
+    /// holds it where it lies in one (`Region::lying`).
+    pub fn lying(&self, rect: &Rect) -> (Within, Option<usize>) {
+        self.region.lying(rect)
+    }
+
+    /// The pieces of the outline within `WELL_REACH_NM` of `channel`,
+    /// nearest first, of equal distance by their ends.
+    pub fn near(&self, channel: &Rect) -> Vec<Edge> {
+        let mut nearby: Vec<(i128, Edge)> = (self.outline.iter())
+            .filter_map(|e| e.near(channel).map(|d| (d, *e)))
+            .collect();
+        nearby.sort();
+        nearby.into_iter().map(|(_, e)| e).collect()
+    }
+}
+
 /// A finger of a MOSFET, where it is in the cell (`Finger`): see fingers.py
 /// for each field.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -893,12 +929,12 @@ pub fn recognised(
     let diffusion: Vec<&Flat<'_>> = flat.iter().filter(|s| s.layer == "diff").collect();
     let bands = Bands::of(&diffusion);
     let mut joined = JoinedSpans::default();
-    let wells: Vec<Rect> = (flat.iter())
-        .filter(|s| s.layer == "nwell")
-        .map(|s| s.rect)
-        .collect();
-    let outline = edges(&wells);
-    let region = geometry::Region::new(wells);
+    let wells = Wells::new(
+        (flat.iter())
+            .filter(|s| s.layer == "nwell")
+            .map(|s| s.rect)
+            .collect(),
+    );
     // Each cell's shapes, by their indices among `flat`, in one pass, as the
     // Python's `by_path` held them.
     let mut by_path: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -972,11 +1008,7 @@ pub fn recognised(
                 // flattened subcell's: another drawing's diffusion that touches
                 // it there is no part of its source. Another cell's joins it as
                 // drawn.
-                let (well, region_at) = region.lying(&channel);
-                let mut nearby: Vec<(i128, Edge)> = (outline.iter())
-                    .filter_map(|e| e.near(&channel).map(|d| (d, *e)))
-                    .collect();
-                nearby.sort();
+                let (well, region_at) = wells.lying(&channel);
                 let dummy = dummy_names.contains(device);
                 fingers.push(Found {
                     path: placed.path.to_owned(),
@@ -996,7 +1028,7 @@ pub fn recognised(
                     drain_diffusion: regions_at[drain_at],
                     well,
                     region: region_at,
-                    wells: nearby.into_iter().map(|(_, e)| e).collect(),
+                    wells: wells.near(&channel),
                     dummy,
                 });
             }

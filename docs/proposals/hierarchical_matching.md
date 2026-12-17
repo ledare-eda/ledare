@@ -8,7 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Steps 1 to 3 have landed (2026-12-17); step 4 is pending.
+questions. The implementation stack includes all four steps, the reference
+evaluator and the scaling tests. Independent passive recognition in sign-off is
+being checked separately.
 
 ## What changes for a block author
 
@@ -1173,6 +1175,88 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      canonical geometry reads when untouched and one—only the crossed MIM
      array—when crossed), `< 256 MiB` peak RSS, and a reported wall-time
      benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
+   - *Status (2026-12-17):* the in-memory bounds, the top's trees, the trigger
+     facts and the queries around a placement have landed as the crate
+     `matching_surroundings`. So has the reference evaluator, the report's only
+     evaluation until the next part: reuse.rs's `Reuse` classifies each rule by
+     device kind (`Inherited`, the eight intrinsic rules and the same wiring;
+     `Framed`, the six surroundings rules and a passive group's end dummies;
+     `Flat`, a transistor group's diffusion lengths, contact positions and end
+     dummies). Every `Framed` and `Flat` rule of every verified placement is
+     measured again with all of the parent's geometry, without the trigger
+     facts: `Framed` along the group's recorded frame (`GroupResult.frame`, the
+     instance path before the child's evidence's frame), of the parent's flat
+     reading moved exactly into the frame's coordinates and restricted to the
+     frame's devices and what meets its box (matching_cell's frame.rs, `framed`;
+     report.rs's `Framings`); `Flat` in the top's frame, with the contact offset
+     widened. Labels `(axes of X1)` mark axis-bearing details of turned frames
+     (`reuse::axes_of`). A frame past 64 bits is a named report error. Of the
+     483 reports, 4 changed: `turned_checks`' gate direction on both PDKs, now
+     `every gate along y (axes of XM)`, and the DAC comparator's two CDACs' end
+     dummies, 16 to 17 short plates, the CDAC's own count, as the other array
+     beyond each box no longer heals one; no verdict, owner, level met, error or
+     exceptions file changed; 53 evidence files changed by frames, namespaces
+     and those counts (decisions/signoff.md, "A placed block's group is measured
+     along the axes of the cell whose own test measured it, ..."). Tests
+     (report_frames_tests.rs, frame_tests.rs, reuse_tests.rs): every rule of a
+     block placed alone, under all eight turns and mirrors, equal to its own
+     measurement to the bit; `P -> H -> G` and `P -> H -> U -> G` with staggered
+     plates; rectangular-limit plates turned; passive end dummies unhealed
+     beyond the box; a contact that worsens an already failing count. The seeded
+     reference in report_tests.rs inherits the intrinsic rules independently and
+     holds passive end dummies to the frame's box, but its parents place no
+     block turned and ask for no end dummies. The interference-scoped evaluation
+     has landed too (scoped.rs; decisions/signoff.md, "A parent measures a rule
+     of a placed block's group again only where its surroundings reach it,
+     ..."): `reuse::Reach` names what can change each rule, the trigger facts
+     reopen it for each placement and the metal over each group's own array its
+     metal rules; a reopened rule along a frame is measured on `frame::framed`
+     of the frame's cell read by itself once per cell, moved where the parent
+     places it, with the conductors at its box, the devices of the cells there,
+     each read by itself without its placements, and every n-well's facts; a
+     transistor group's active rules on the parent read whole; the whole reading
+     as a fallback where a cell can't be read by itself. The report recognises
+     the devices of the cells that it reads, the sign-off those of the rest. The
+     reference evaluator is `reference_measurement`. Of the 490 reports, 2
+     changed, the DAC comparator's, by one inherited rule's words labelled by
+     whose names they are; 56 evidence files changed by the namespaces of rules
+     now inherited; no verdict, owner or error changed. Tests (scoped_tests.rs):
+     150 seeded parents under every turn and mirror held to the reference's
+     semantics, parts, crossings, errors and owners included; a wire over one
+     group of two; joined ports; an n-well at the reach; a device in an array
+     and beyond it; abutting diffusion; a malformed block unread, read and
+     beside a group of the parent's own; `ReportStats` (whole readings, frames,
+     cells read by themselves, placements, untouched, active fallbacks).
+
+### Measurements on the implementation stack
+
+The repeated-placement test places 1, 10 and 100 copies of a matched pair. With
+child evidence available, the parent visited every placement and reported every
+group. It built no wiring networks and reconstructed no child baselines. With no
+crossing it read no frames. Crossing one copy reopened only that copy's metal
+coverage and unrelated conductor checks. All six cases agreed with the full
+evaluator. With ten groups carried through four levels, the evidence grew from
+21,967 to 23,777 bytes per file as the paths grew longer.
+
+For a separate downstream GF180MCU SAR ADC probe, the original parent report
+passed the CDAC's wiring at 7.29% spread. Common resistance in the parent hid a
+shortfall. Inheriting the CDAC's own 11.63% measurement exposed the ninth failed
+rule. All nine belong to the child.
+
+On macOS arm64, the probe's matching action took 0.228 s and peaked at 327 MiB
+with child evidence available (three runs, median wall time and maximum RSS,
+revision `68addaa73`). The original action took 3.27 s and 591 MiB
+(`9a6be6104`). The intermediate wiring-only implementation used less memory (250
+MiB). These measurements exclude the separate actions that build indices and
+child evidence. The CDAC's own report still took 2.83 s and 460 MiB. The 256 MiB
+regression limit applies to the synthetic hierarchical MIM test.
+
+The optimized hierarchical MIM benchmark places a 1,024-unit array alongside a
+digital block and matched transistor pairs. The parent took 0.10 s and 124.7 MiB
+with the wire clear, then 0.17 s and 229.2 MiB with the wire crossing the array.
+Only the crossed array needed a frame read. Neither case rebuilt a wiring
+network, read the whole parent or repeated a child measurement. The test checks
+work counts and peak memory, leaving elapsed time as a diagnostic.
 
 ## Verification
 

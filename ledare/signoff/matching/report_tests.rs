@@ -10,6 +10,9 @@ use cell_rust_proto::ledare::{Cell as CellMessage, Rect as CellRect, cell as cel
 
 use super::*;
 
+#[path = "report_hierarchy_tests.rs"]
+mod hierarchy;
+
 /// The presets' intents by their numbers (intents.py's `MINIMAL`,
 /// `MODERATE` and `PRECISE`).
 const MINIMAL: &[i32] = &[1, 2, 3, 16, 18];
@@ -136,15 +139,20 @@ fn a_cell_is_fingerprinted_as_python_wrote_it_again() {
     assert_eq!(rebuilt(&read), written);
 }
 
+/// The path of the runfile whose rlocationpath the environment's `var`
+/// holds (the test's `env`).
+fn runfile(var: &str) -> std::path::PathBuf {
+    let files = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(var).unwrap_or_else(|_| panic!("{var} rlocationpath"));
+    files
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"))
+}
+
 /// gf180mcuD's descriptor, loaded from the test's runfiles for differential
 /// tests covering passives and same wiring.
 fn gf180_pdk() -> Pdk {
-    let files = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocationpath");
-    let file = files
-        .rlocation(&path)
-        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
-    let bytes = std::fs::read(file).expect("descriptor bytes");
+    let bytes = std::fs::read(runfile("GF180MCUD")).expect("descriptor bytes");
     Pdk::decode_from_slice(&bytes).expect("valid descriptor")
 }
 
@@ -2391,6 +2399,79 @@ fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
     }
 }
 
+/// The rules that the reference takes of a verified block's own
+/// measurement of a group of `kind` (step 4): those of the block's drawing
+/// and its wiring, and a passive's rules of a channel, which don't apply.
+fn ref_inherited(kind: &str, rule: &str) -> bool {
+    matches!(
+        rule,
+        "unit_devices"
+            | "gate_direction"
+            | "proximity"
+            | "current_direction"
+            | "interdigitation"
+            | "non_minimum_size"
+            | "common_centroid"
+            | "equal_second_moments"
+            | "equal_wiring"
+    ) || (kind != "mosfet" && matches!(rule, "equal_diffusion_lengths" | "same_contact_positions"))
+}
+
+/// Whether `path`, a device's or a shape's, is `frame`'s or below it.
+fn ref_under(frame: &str, path: &str) -> bool {
+    path == frame || path.starts_with(&format!("{frame}/"))
+}
+
+/// The reference's frame of a group at `path` below a verified instance,
+/// of `Coverage::Flat`: the longest prefix of the path whose every
+/// instance's cell, each at its depth, is among `tested`, as each level's
+/// report, given the same tested cells, takes its verified children.
+fn ref_frame(tree: &Tree, path: &str, tested: &HashSet<String>, prints: &[String]) -> String {
+    let mut at = 0;
+    let mut frame: Vec<&str> = Vec::new();
+    for name in path.split('/') {
+        let Some(instance) = tree.cells()[at].instances.iter().find(|i| i.name == name) else {
+            break;
+        };
+        if !tested.contains(&prints[instance.cell]) {
+            break;
+        }
+        frame.push(name);
+        at = instance.cell;
+    }
+    frame.join("/")
+}
+
+/// `measured` with the passive units that a group in the frame at `frame`
+/// reads for its end dummies, of the seeded parents, which place no block
+/// turned, so that the top's axes are every frame's: the frame's own and
+/// those whose bodies meet the box of the frame's shapes.
+fn ref_boxed(
+    tree: &Tree,
+    measured: &matching_measures::Measured,
+    frame: &str,
+) -> matching_measures::Measured {
+    let rects: Vec<geometry::Rect> = (tree.flat(0))
+        .map(|s| s.expect("in 64 bits"))
+        .filter(|s| ref_under(frame, &s.path))
+        .map(|s| s.rect)
+        .collect();
+    let bbox = geometry::Rect::bounding(rects);
+    let units = (measured.units.iter())
+        .filter(|u| ref_under(frame, &u.path) || bbox.is_some_and(|b| b.meets(&u.body)))
+        .cloned()
+        .collect();
+    matching_measures::Measured::new(
+        measured.fingers.clone(),
+        units,
+        measured.metal.clone(),
+        measured.under.clone(),
+        measured.diffusion.clone(),
+        measured.contacts.clone(),
+        measured.names.clone(),
+    )
+}
+
 /// Independent copy of `measured` with the evidence's semantics, of
 /// `Coverage::Flat` (the pre-4b copy from `e4769012e`'s `report.rs`, its
 /// child reads replaced): builds its own module maps for
@@ -2398,10 +2479,15 @@ fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
 /// `reference_per_sibling_read` fresh on the top cell, and measures each
 /// verified child's cell by itself again by itself, recursively, before
 /// it, comparing a failing rule with that, sharing no orchestration with
-/// `measured`. A verified child's group's same wiring is the child's own,
-/// its shortfall the child's, its detail labelled by the instance path of
-/// the cell that names it, and the cell's wiring is read only for a group
-/// that doesn't inherit it (step 3). Its groups' rules beside the report.
+/// `measured`. A verified child's group's same wiring and the rules of its
+/// drawing are the child's own (`ref_inherited`), their shortfalls the
+/// child's, the same wiring's detail labelled by the instance path of the
+/// cell that names it, and the cell's wiring is read only for a group that
+/// doesn't inherit it (step 3). The rest are measured where the parent
+/// places the cell, the seeded parents turning none, so that its axes are
+/// the group's frame's, and a passive group's end dummies of its frame's
+/// units and those that meet its box (step 4). Its groups' rules beside the
+/// report.
 fn reference_measured(
     tree: &Tree,
     given: &Given<'_>,
@@ -2457,15 +2543,18 @@ fn reference_measured(
             .collect()
     };
     let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
-    // A group below a verified instance has its same wiring of the
-    // instance's cell by itself.
-    let inherits_wiring = |group: &Group<'_>| -> bool {
+    // A group below a verified instance has its same wiring and the rules
+    // of its drawing of the instance's cell by itself.
+    let verified_group = |group: &Group<'_>| -> bool {
         let head = group.path.split('/').next().unwrap_or_default();
         !group.path.is_empty() && own.contains(head)
     };
+    let inherits = |group: &Group<'_>, rule: &str| -> bool {
+        verified_group(group) && ref_inherited(&kind_of(group), rule)
+    };
     let wiring = checked
         .iter()
-        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits_wiring(&every[k]));
+        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits(&every[k], SAME_WIRING));
     let poly_ohms = if wiring { poly()? } else { None };
     let wired = wiring.then_some(given.pdk);
     let contacts: Vec<String> = (layout.cuts.iter())
@@ -2526,7 +2615,7 @@ fn reference_measured(
                     kind: kind_of(g),
                     members: g.members.clone(),
                     rules: (g.rules.iter())
-                        .filter(|&&r| r != SAME_WIRING || !inherits_wiring(g))
+                        .filter(|&&r| !inherits(g, r))
                         .map(|r| r.to_string())
                         .collect(),
                 }
@@ -2595,9 +2684,14 @@ fn reference_measured(
             .collect();
         let kind = kind_of(group);
         let measuring: Vec<&'static str> = (rules.iter().copied())
-            .filter(|&r| r != SAME_WIRING || !inherits_wiring(group))
+            .filter(|&r| !inherits(group, r))
             .collect();
-        let (mut results, mut parts) = match ref_measure(
+        // A verified passive group's end dummies, of its frame's units and
+        // those that meet its box, apart.
+        let boxed = verified_group(group) && kind != "mosfet";
+        let (apart, measuring): (Vec<&'static str>, Vec<&'static str>) =
+            (measuring.into_iter()).partition(|&r| boxed && r == "end_dummies");
+        let found = ref_measure(
             &mut cells,
             "",
             &group.path,
@@ -2606,7 +2700,33 @@ fn reference_measured(
             &measuring,
             &near,
             sizes,
-        ) {
+        );
+        let found = match (found, apart.is_empty()) {
+            (Ok((mut results, mut parts)), false) => {
+                let frame = ref_frame(tree, &group.path, &given.tested, &prints);
+                let read = cells.read.get_mut("").expect("the top read");
+                let whole = read.measured.take().expect("crossed");
+                read.measured = Some(ref_boxed(tree, &whole, &frame));
+                let more = ref_measure(
+                    &mut cells,
+                    "",
+                    &group.path,
+                    group,
+                    &kind,
+                    &apart,
+                    &near,
+                    sizes,
+                );
+                cells.read.get_mut("").expect("the top read").measured = Some(whole);
+                more.map(|(r, p)| {
+                    results.extend(r);
+                    parts.extend(p);
+                    (results, parts)
+                })
+            }
+            (found, _) => found,
+        };
+        let (mut results, mut parts) = match found {
             Err(Fault::Reported(words)) => {
                 out.groups.push(entry);
                 measured_rules.push(RefRules::new());
@@ -2621,7 +2741,7 @@ fn reference_measured(
             let by_itself = &alone[&children[head.as_str()]][place];
             for rule in &rules {
                 let theirs = &by_itself[*rule];
-                if *rule == SAME_WIRING {
+                if inherits(group, rule) {
                     // The child's own, in the child's names.
                     let namespace = match theirs.namespace.as_str() {
                         "" => head.clone(),
@@ -2644,7 +2764,9 @@ fn reference_measured(
         entry.rules = (rules.iter())
             .map(|r| {
                 let mut found = results[*r].clone();
-                if let Some(namespace) = namespaces.get(r) {
+                if let Some(namespace) = namespaces.get(r)
+                    && *r == SAME_WIRING
+                {
                     found.detail = format!("{} (names of {namespace})", found.detail);
                 }
                 found
@@ -2829,6 +2951,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
     ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     let mut with_given_evidence = 0usize;
     let (mut inherited_wiring, mut measured_wiring) = (0usize, 0usize);
+    let mut unread_refusals = 0usize;
 
     for seed in 0..200usize {
         let n_sibs = 1 + (next() % 5);
@@ -3326,7 +3449,21 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         let poly_val = || Ok(Some(10.0));
         let expected = reference_report(&tree, &given, poly_val);
         let actual = report(&tree, &given, poly_val);
-        assert_eq!(actual, expected, "seed {seed} diverged");
+        // The reference reads the whole parent and refuses a malformed cell
+        // that no group reads, which the cell's own sign-off and the
+        // parent's refuse (decisions/signoff.md); the report reads only
+        // what its groups measure, and measures them.
+        if let (Ok(whole), Ok(scoped)) = (&expected, &actual)
+            && unread_refusal(whole, scoped)
+        {
+            unread_refusals += 1;
+        } else {
+            assert_eq!(actual, expected, "seed {seed} diverged");
+        }
+        // The crate's own reference evaluator, which reads the whole parent
+        // too, agrees in every field.
+        let whole = reference_measurement(&tree, &given, None, poly_val).map(|m| m.report());
+        assert_eq!(whole, expected, "seed {seed}: the crate's reference");
 
         // The same parent of scoped indices, each tested sibling a direct
         // child without children of its own, the same coverage: its report
@@ -3469,6 +3606,30 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         inherited_wiring >= 10 && measured_wiring >= 5,
         "inherited_wiring={inherited_wiring} measured_wiring={measured_wiring}"
     );
+    assert!(unread_refusals >= 3, "unread_refusals={unread_refusals}");
+}
+
+/// Whether `whole`, a report of a parent read whole, refused the devices
+/// of cells that no group of `scoped`, the report of the same parent read
+/// only where its groups need it, reads: `whole` stopped on fingers or
+/// passives that aren't the circuit's, each problem's placement holding no
+/// group of `scoped`, which measured every group without an error.
+fn unread_refusal(whole: &MatchingReport, scoped: &MatchingReport) -> bool {
+    let refused = (whole
+        .error
+        .contains("its fingers aren't the schematic's MOSFETs")
+        || whole.error.contains("its passives aren't the schematic's"))
+        && whole.groups.is_empty();
+    let placements: Vec<&str> = (whole.error.lines().skip(1))
+        .filter_map(|line| line.trim_start().split([' ', ':']).next())
+        .collect();
+    refused
+        && scoped.error.is_empty()
+        && !placements.is_empty()
+        && placements.iter().all(|placement| {
+            let held = format!("{placement}/");
+            !scoped.groups.iter().any(|g| g.name.starts_with(&held))
+        })
 }
 
 /// The label of a test's target `name`.
@@ -3890,21 +4051,38 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
         assert!(imported.error.is_empty(), "{case}: {}", imported.error);
         assert_eq!(imported, again, "{case}");
         assert_eq!(imported, flat, "{case}");
+        // The top reads the leaf by itself along XH/XG where its wire
+        // crosses it, and the top whole only where it ties XD's drains,
+        // which can join the diffusion that the leaf's contact positions
+        // read; the rest is the children's own.
+        let leaf_read = |times: usize| vec!["leaf".to_string(); times];
+        let untouched = usize::from(!top_over) + usize::from(direct && !tied);
         assert_eq!(
             imported_stats,
             ReportStats {
-                reads: 1,
-                reconstructed: 0,
-                networks: 0,
+                reads: usize::from(tied),
+                frames: usize::from(top_over),
+                placements: 1 + usize::from(direct),
+                untouched,
+                fallbacks: usize::from(tied),
+                canonical: leaf_read(usize::from(top_over)),
+                ..Default::default()
             },
             "{case}"
         );
         // `mid` and the leaf, each once however often placed; the leaf's
-        // wiring alone is meshed, by itself.
+        // wiring alone is meshed, by itself. `mid` reads the leaf by itself
+        // along XG, under its own wire, as the top does along XH/XG.
         let made = ReportStats {
-            reads: 3,
+            reads: 1 + usize::from(tied),
             reconstructed: 2,
             networks: 1,
+            frames: 1 + usize::from(top_over),
+            placements: 2 + usize::from(direct),
+            untouched,
+            fallbacks: usize::from(tied),
+            canonical: leaf_read(1 + usize::from(top_over)),
+            ..Default::default()
         };
         assert_eq!(again_stats, made, "{case}");
         assert_eq!(flat_stats, made, "{case}");
@@ -3971,8 +4149,10 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
                 .clone()
         };
         // What each says in words, of its own names: the middle block's
-        // evidence names its own nets, the top's report its own names of
-        // them, which the comparison never reads.
+        // evidence names its own nets; the top's report, where nothing of
+        // the top's reaches the leaf, the middle block's words labelled by
+        // whose names they are, and where the top's wire crosses it, its
+        // own names of them, which the comparison never reads.
         assert_eq!(
             child_detail("no_unrelated_conductors"),
             "100 % of M0's gate area under m2 of mid_over"
@@ -3980,10 +4160,18 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
         assert_eq!(
             detail(&imported, "XH/XG/M0+M1", "no_unrelated_conductors"),
             if top_over {
-                detail(&flat, "XH/XG/M0+M1", "no_unrelated_conductors")
+                "100 % of M0's gate area under m2 of XH/mid_over, and 100 % of M1's under m3 of \
+                 top_over"
+                    .to_string()
             } else {
-                "100 % of M0's gate area under m2 of XH/mid_over".to_string()
-            }
+                "100 % of M0's gate area under m2 of mid_over (names of XH)".to_string()
+            },
+            "{case}"
+        );
+        assert_eq!(
+            detail(&imported, "XH/XG/M0+M1", "no_unrelated_conductors"),
+            detail(&flat, "XH/XG/M0+M1", "no_unrelated_conductors"),
+            "{case}"
         );
         // The same wiring is the leaf's own at every level, in its names:
         // the middle block's evidence keeps the leaf's text and says whose
@@ -4485,10 +4673,23 @@ fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
             && !rule_of(3, "no_unrelated_conductors").inner
     );
 
-    // 4 placements of `leaf`, whose measurement by itself is made ONCE and
-    // read once, beside the top cell's reading.
-    assert_eq!(stats.reconstructed, 1);
-    assert_eq!(stats.reads, 2);
+    // 4 placements of `leaf`, whose measurement by itself is made once and
+    // read whole once; the parent reads no cell whole, and reads the leaf
+    // by itself once for the two copies that the aggressor crosses, each
+    // along its own frame; the other two are the leaf's own.
+    assert_eq!(
+        stats,
+        ReportStats {
+            reads: 1,
+            reconstructed: 1,
+            networks: 1,
+            frames: 2,
+            placements: 4,
+            untouched: 2,
+            canonical: vec!["leaf".to_string()],
+            ..Default::default()
+        }
+    );
 }
 
 /// Repeated placements of multiple distinct tested child cells (including
@@ -5731,28 +5932,34 @@ fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested
     let (imported, untested) = (imported.unwrap(), untested.unwrap());
     assert_eq!(Ok(&imported), again.as_ref());
     assert_eq!(Ok(&imported), flat.as_ref());
-    // No wiring's network of the parent's, given the evidence; the block's
+    // No wiring's network of the parent's, and nothing read, given the
+    // evidence, as nothing of the parent's reaches the block; the block's
     // alone, made again.
     assert_eq!(
         imported_stats,
         ReportStats {
-            reads: 1,
-            reconstructed: 0,
-            networks: 0
+            placements: 1,
+            untouched: 1,
+            ..Default::default()
         }
     );
     let made = ReportStats {
-        reads: 2,
+        reads: 1,
         reconstructed: 1,
         networks: 1,
+        placements: 1,
+        untouched: 1,
+        ..Default::default()
     };
-    assert_eq!((again_stats, flat_stats), (made, made));
+    assert_eq!((again_stats, flat_stats), (made.clone(), made));
     assert_eq!(
         untested_stats,
         ReportStats {
             reads: 1,
             reconstructed: 0,
-            networks: 1
+            networks: 1,
+            frames: 0,
+            ..Default::default()
         }
     );
     for (group, members) in [("X1/R0+R1", ["R0", "R1"]), ("X1/RA+RB", ["RA", "RB"])] {
@@ -5916,21 +6123,31 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
         let (imported, untested) = (imported.unwrap(), untested.unwrap());
         let case = format!("copies={copies}");
         assert_eq!(Ok(&imported), again.as_ref(), "{case}");
+        // The parent's `vss` rail crosses every copy's gates, so each
+        // copy's metal rules are measured again along its frame, of the
+        // leaf read by itself once; the digital block, which nothing
+        // measures, isn't read.
+        let canonical = vec!["leaf".to_string()];
         assert_eq!(
             imported_stats,
             ReportStats {
-                reads: 1,
-                reconstructed: 0,
-                networks: 0
+                frames: copies,
+                placements: copies,
+                canonical: canonical.clone(),
+                ..Default::default()
             },
             "{case}"
         );
         assert_eq!(
             again_stats,
             ReportStats {
-                reads: 2,
+                reads: 1,
                 reconstructed: 1,
-                networks: 1
+                networks: 1,
+                frames: copies,
+                placements: copies,
+                canonical,
+                ..Default::default()
             },
             "{case}"
         );
@@ -5939,7 +6156,9 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
             ReportStats {
                 reads: 1,
                 reconstructed: 0,
-                networks: 1
+                networks: 1,
+                frames: 0,
+                ..Default::default()
             },
             "{case}"
         );
@@ -6141,3 +6360,12 @@ fn a_cell_drawn_elsewhere_refuses_the_wiring_only_where_the_parent_measures_it()
         refused.error
     );
 }
+
+#[path = "report_frames_tests.rs"]
+mod frames;
+
+#[path = "report_contract_tests.rs"]
+mod contract;
+
+#[path = "report_interference_tests.rs"]
+mod interference;

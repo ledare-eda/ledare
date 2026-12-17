@@ -3298,7 +3298,7 @@ class MainTest(unittest.TestCase):
 
             report, evidence = measured(direct)
             self.assertEqual(evidence_testing.differences(report, evidence), [])
-            self.assertEqual(evidence.format, 1)
+            self.assertEqual(evidence.format, 2)
             self.assertEqual(
                 (evidence.target, evidence.pdk, evidence.cell, evidence.fingerprint),
                 ("@@//t:holder", pdk.name, holder_cell.name, holder_cell.fingerprint()),
@@ -3342,18 +3342,22 @@ class MainTest(unittest.TestCase):
 
             # Another graph of the same targets, the pair below a target
             # without a layout: another coverage, and the same measurements
-            # but the same wiring's words. The pair is no child of the
-            # holder's, so its shortfalls are the holder's, a judgment of
-            # the report alone, and the holder measures its same wiring, in
-            # its own names of the pair's net (`X1/tail`), where, the pair
-            # its child, that rule is the pair's own measurement, in the
-            # pair's names (`tail`), which the report labels.
+            # but the same wiring's words and whose they are. The pair is no
+            # child of the holder's, so its shortfalls are the holder's, a
+            # judgment of the report alone, and the holder measures its
+            # group along its own axes and its same wiring in its own names
+            # of the pair's net (`X1/tail`), where, the pair its child, the
+            # group is measured along X1's axes and the rules of its drawing
+            # and wiring are the pair's own measurement, in the pair's names
+            # (`tail`), which the report labels.
             report_through, evidence_through = measured(through)
             self.assertEqual(apart(evidence_through), ["coverage"])
             wiring = rules["equal_wiring"]
             (through_group,) = evidence_through.groups
             wiring_through = {r.rule: r for r in through_group.rules}["equal_wiring"]
             self.assertEqual((wiring.namespace, wiring_through.namespace), ("X1", ""))
+            self.assertEqual((group.frame, through_group.frame), ("X1", ""))
+            self.assertEqual(rules["common_centroid"].namespace, "X1")
             self.assertIn(" on tail ", wiring.detail)
             self.assertIn(" on X1/tail ", wiring_through.detail)
             self.assertEqual(wiring.value, wiring_through.value)
@@ -3368,15 +3372,17 @@ class MainTest(unittest.TestCase):
             def unworded(
                 groups: Sequence[matching_evidence_pb2.MatchingGroupEvidence],
             ) -> list[matching_evidence_pb2.MatchingGroupEvidence]:
-                """Copies of `groups` without the same wiring's words."""
+                """Copies of `groups` without the same wiring's words, nor
+                whose axes and names each is measured along and in."""
                 found = []
                 for given in groups:
                     copied = matching_evidence_pb2.MatchingGroupEvidence()
                     copied.CopyFrom(given)
+                    copied.frame = ""
                     for rule in copied.rules:
+                        rule.namespace = ""
                         if rule.rule == "equal_wiring":
                             rule.detail = ""
-                            rule.namespace = ""
                     found.append(copied)
                 return found
 
@@ -3644,10 +3650,13 @@ class MainTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, pattern):
                     run("holder", indices, children=children)
 
-            refused(
-                "is no matching evidence of format 1: its format is 0",
-                evidence_of(lambda e: setattr(e, "format", 0)),
-            )
+            # A pre-inheritance measurement is stale even when all of the
+            # circuit, drawing and configuration digests match.
+            for old in (0, 1):
+                refused(
+                    f"is no matching evidence of format 2: its format is {old}",
+                    evidence_of(lambda e, old=old: setattr(e, "format", old)),
+                )
             refused(
                 "is @@//t:routed's matching evidence on sky130A, not on gf180mcuD",
                 evidence_of(lambda e: setattr(e, "pdk", "sky130A")),
@@ -3705,7 +3714,7 @@ class MainTest(unittest.TestCase):
                 run("holder", direct, children=[routed_report])
             self.assertRegex(
                 str(decoded.exception),
-                "MatchingEvidence|is no matching evidence of format 1",
+                "MatchingEvidence|is no matching evidence of format 2",
             )
 
             # The pair's measurement stopped: so does the holder's, with its

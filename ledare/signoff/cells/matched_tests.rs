@@ -3112,3 +3112,332 @@ fn only_a_record_to_move_composes_the_placements() {
         Err(Failure::Overflow)
     ));
 }
+
+/// A PDK's descriptor, by the rlocation path that the test's environment
+/// gives in `variable`.
+fn descriptor_of(variable: &str) -> pdk_rust_proto::ledare::Pdk {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// Of the descriptor `pdk`, a MIM capacitor `name` from `a` to `b` of its
+/// first capacitor layout's class, 5 by 10 um.
+fn mim_device(
+    pdk: &pdk_rust_proto::ledare::Pdk,
+    name: &str,
+    a: &str,
+    b: &str,
+) -> circuit_rust_proto::ledare::Device {
+    use circuit_rust_proto::ledare::{Device, PdkCapacitor};
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.to_string(),
+            b: b.to_string(),
+            cell: pdk.layout.capacitors[0].cell.clone(),
+            device_class: "mim".to_string(),
+            width_nm: 5000,
+            length_nm: 10_000,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The top plate of `mim_plate` at `x`.
+fn mim_top(x: i64) -> Rect {
+    rect(x, 0, x + 5000, 10_000)
+}
+
+/// A top plate of `top` at `x` over a bottom plate of `bottom`, on the
+/// layers of `pdk`'s first capacitor layout.
+fn mim_plate(
+    pdk: &pdk_rust_proto::ledare::Pdk,
+    x: i64,
+    top: &str,
+    bottom: &str,
+) -> Vec<cell_rust_proto::ledare::Shape> {
+    let layout = &pdk.layout.capacitors[0];
+    vec![
+        shape_msg(&layout.plate, mim_top(x), top),
+        shape_msg(
+            &layout.bottom,
+            rect(x - 1000, -1000, x + 6000, 11_000),
+            bottom,
+        ),
+    ]
+}
+
+/// On each PDK, every cell that records its strips and plates is held to
+/// its record once, in its own frame, however often and however turned it
+/// is placed, and whatever groups its siblings have: a groupless block whose
+/// plates are drawn right but recorded as each other's is refused beside a
+/// block with a matched group and without one, once, by its cell's name; a
+/// turn recorded of another device than the plate's record is refused too.
+/// A cell that records nothing isn't held, though its parallel plates on
+/// one pair of nets can't be told apart by their nets (as the whole tree's
+/// units, which read it by them, refuse it), and a block whose records are
+/// its drawing's passes, turned or not.
+#[test]
+fn every_cell_s_passive_record_is_held_once_beside_any_groups() {
+    use cell_rust_proto::ledare::{
+        Cell as CellMessage, Geometry, Library, Placement, TurnedDevice, cell,
+    };
+    use circuit_rust_proto::ledare::{Instance, Netlist};
+
+    for (variable, pdk_name) in [("GF180MCUD", "gf180mcuD"), ("SKY130A", "sky130A")] {
+        let pdk = descriptor_of(variable);
+        let cell_of = |name: &str,
+                       plates: &[(i64, &str, &str)],
+                       passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+                       turned: Vec<TurnedDevice>| CellMessage {
+            name: name.to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: (plates.iter())
+                    .flat_map(|&(x, top, bottom)| mim_plate(&pdk, x, top, bottom))
+                    .collect(),
+                passives,
+                turned,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let module_of = |name: &str, devices: &[(&str, &str, &str)], matched: bool| Module {
+            name: name.to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: (devices.iter())
+                    .map(|&(device, a, b)| mim_device(&pdk, device, a, b))
+                    .collect(),
+                intents: if matched {
+                    vec![match_intent(&["C1", "C2"])]
+                } else {
+                    Vec::new()
+                },
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let two = [(0, "a", "b"), (20_000, "c", "d")];
+        let caps = [("C1", "a", "b"), ("C2", "c", "d")];
+        let right = vec![unit("C1", mim_top(0)), unit("C2", mim_top(20_000))];
+        let cells = [
+            cell_of("good", &two, right.clone(), Vec::new()),
+            cell_of(
+                "swapped",
+                &two,
+                vec![unit("C2", mim_top(0)), unit("C1", mim_top(20_000))],
+                Vec::new(),
+            ),
+            cell_of(
+                "turned",
+                &two,
+                right.clone(),
+                vec![TurnedDevice {
+                    device: "C2".to_string(),
+                    rotation: 90,
+                    plates: vec![cell_rust_proto::ledare::Rect {
+                        x0: 0,
+                        y0: 0,
+                        x1: 5000,
+                        y1: 10_000,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+            ),
+            cell_of(
+                "plain",
+                &[(0, "a", "b"), (20_000, "a", "b")],
+                Vec::new(),
+                Vec::new(),
+            ),
+            cell_of(
+                "matched",
+                &[(0, "p", "n"), (20_000, "q", "n")],
+                right.clone(),
+                Vec::new(),
+            ),
+        ];
+        let modules = [
+            module_of("good", &caps, false),
+            module_of("swapped", &caps, false),
+            module_of("turned", &caps, false),
+            module_of("plain", &[("E1", "a", "b"), ("E2", "a", "b")], false),
+            module_of("matched", &[("C1", "p", "n"), ("C2", "q", "n")], true),
+        ];
+        // The top placing each of `placed`, an instance's name and its cell,
+        // 100 um apart, every other one turned a quarter and mirrored.
+        let tree_of = |placed: &[(&str, &str)]| {
+            let placements = (placed.iter().enumerate())
+                .map(|(k, &(name, cell))| Placement {
+                    name: name.to_string(),
+                    cell: cell.to_string(),
+                    x: 100_000 * k as i64,
+                    y: 7000,
+                    rotation: if k % 2 == 1 { 90 } else { 0 },
+                    mirror: k % 2 == 1,
+                    ..Default::default()
+                })
+                .collect();
+            let top = CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let library = Library {
+                top: "top".to_string(),
+                pdk: pdk_name.to_string(),
+                cells: std::iter::once(top).chain(cells.iter().cloned()).collect(),
+                ..Default::default()
+            };
+            let top_module = Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: (placed.iter())
+                        .map(|&(name, cell)| Instance {
+                            name: name.to_string(),
+                            module: cell.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let package = Package {
+                top: "top".to_string(),
+                modules: std::iter::once(top_module)
+                    .chain(modules.iter().cloned())
+                    .collect(),
+                ..Default::default()
+            };
+            (
+                Tree::read(buffa::Message::encode_to_vec(&library)).expect("the cells read"),
+                package,
+            )
+        };
+        let held = |placed: &[(&str, &str)]| -> Result<(), Vec<String>> {
+            let (tree, package) = tree_of(placed);
+            let modules: HashMap<&str, &Module> = package
+                .modules
+                .iter()
+                .map(|m| (m.name.as_str(), m))
+                .collect();
+            match recorded_units_of(&tree, &modules, Some(&pdk.layout)) {
+                Ok(()) => Ok(()),
+                Err(Failure::Units(error)) => {
+                    assert_eq!(error.cell, "top", "{pdk_name}");
+                    Err(error.problems)
+                }
+                Err(other) => panic!("{pdk_name}: {other:?}"),
+            }
+        };
+        let swapped = vec![
+            "swapped: top plate at (0, 0)-(5, 10) um (from a to b) is recorded as C2's, which \
+             is from c to d"
+                .to_string(),
+            "swapped: top plate at (20, 0)-(25, 10) um (from c to d) is recorded as C1's, which \
+             is from a to b"
+                .to_string(),
+            "swapped: C1 has 1 unit in the schematic but 0 in the cell".to_string(),
+            "swapped: C2 has 1 unit in the schematic but 0 in the cell".to_string(),
+        ];
+        assert_eq!(
+            held(&[
+                ("X1", "good"),
+                ("X2", "good"),
+                ("X3", "plain"),
+                ("X4", "matched")
+            ]),
+            Ok(()),
+            "{pdk_name}: the records that are their drawings'"
+        );
+        assert_eq!(
+            held(&[
+                ("X1", "good"),
+                ("X2", "swapped"),
+                ("X3", "swapped"),
+                ("X4", "swapped")
+            ]),
+            Err(swapped.clone()),
+            "{pdk_name}: without a matched sibling"
+        );
+        assert_eq!(
+            held(&[("X1", "matched"), ("X2", "swapped")]),
+            Err(swapped),
+            "{pdk_name}: beside a matched sibling"
+        );
+        assert_eq!(
+            held(&[("X1", "matched"), ("X2", "turned")]),
+            Err(vec![
+                "turned: top plate at (0, 0)-(5, 10) um is C2's, as the cell records its turn, \
+                 but C1's, as it records the plate"
+                    .to_string(),
+                "turned: C1 has 1 unit in the schematic but 0 in the cell".to_string(),
+            ]),
+            "{pdk_name}: a turn of another device than the record's"
+        );
+        // The record-less cell's plates, read by their nets where the whole
+        // tree's units are read, are refused there alone.
+        let (tree, package) = tree_of(&[("X1", "plain")]);
+        match passive_units_of(&tree, &package, &pdk.layout) {
+            Err(Failure::Units(error)) => assert!(
+                error.problems[0].contains("is E1 or E2, which are on the same nets"),
+                "{pdk_name}: {error:?}"
+            ),
+            other => panic!("{pdk_name}: {other:?}"),
+        }
+    }
+}
+
+/// Where the layout rules aren't read, a cell that records its plates is
+/// refused as the routing over resistors refuses it, and a tree whose cells
+/// record none reads nothing.
+#[test]
+fn unread_rules_refuse_only_a_recorded_cell() {
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, cell};
+    use circuit_rust_proto::ledare::Netlist;
+    let pdk = gf180();
+    let read = |passives: Vec<cell_rust_proto::ledare::PassiveUnit>| {
+        let library = Library {
+            top: "top".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: mim_plate(&pdk, 0, "a", "b"),
+                    passives,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let module = Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: vec![mim_device(&pdk, "C1", "a", "b")],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let tree = Tree::read(buffa::Message::encode_to_vec(&library)).expect("the cells read");
+        let modules: HashMap<&str, &Module> = HashMap::from([("top", &module)]);
+        recorded_units_of(&tree, &modules, None)
+    };
+    assert_eq!(read(Vec::new()), Ok(()));
+    match read(vec![unit("C1", mim_top(0))]) {
+        Err(Failure::Unread(words)) => assert!(words.starts_with("rules's bytes"), "{words}"),
+        other => panic!("{other:?}"),
+    }
+}
