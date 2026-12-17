@@ -167,17 +167,62 @@ impl<'t> Surroundings<'t> {
                 excluding: Some(&outside),
             })
         };
+        let (metal_layers, under) = self.over(placed, &outside);
         Interference {
-            metal_layers: (self.metals.iter())
-                .filter(|(_, layers)| any(layers, placed, true))
-                .map(|(metal, _)| *metal)
-                .collect(),
-            under: any(&self.conductors, placed, true),
+            metal_layers,
+            under,
             aliased,
             nwell_halo: any(&self.wells, halo(placed), false),
             device_overlap: any(&self.devices, placed, false),
             active: any(&self.active, placed, false),
         }
+    }
+
+    /// The metal layers, of `METALS` in its order, on which a shape of all
+    /// but the placement at `excluding` and below it overlaps `region`, and
+    /// whether any shape of `METALS` or `UNDER_METALS` does: `Interference`'s
+    /// `metal_layers` and `under` of a region inside a placement's box, a
+    /// group's array, which a rule of the metal over or under its units
+    /// reads alone.
+    pub fn over(&self, region: Rect, excluding: &[usize]) -> (Vec<&'static str>, bool) {
+        let any = |layers: &Layers| {
+            self.bounds.any(&Query {
+                region,
+                overlap: true,
+                layers,
+                excluding: Some(excluding),
+            })
+        };
+        let metal_layers = (self.metals.iter())
+            .filter(|(_, layers)| any(layers))
+            .map(|(metal, _)| *metal)
+            .collect();
+        (metal_layers, any(&self.conductors))
+    }
+
+    /// Every shape of `METALS` and `UNDER_METALS` that meets `region`, the
+    /// placement's own and its surroundings', as `Tree::flat` gives them:
+    /// what a measurement along a placement's frame reads of the
+    /// conductors, `region` the frame's box, each clipped to it.
+    pub fn conductors_at(&self, region: Rect) -> Vec<Flat> {
+        self.bounds.shapes(&Query {
+            region,
+            overlap: false,
+            layers: &self.conductors,
+            excluding: None,
+        })
+    }
+
+    /// Every n-well of the tree, as `Tree::flat` gives them, in its order:
+    /// what numbers the wells' connected parts as a reading of the whole
+    /// tree numbers them.
+    pub fn every_well(&self) -> Vec<Flat> {
+        self.bounds.shapes(&Query {
+            region: EVERYWHERE,
+            overlap: false,
+            layers: &self.wells,
+            excluding: None,
+        })
     }
 
     /// The shapes of `METALS` and `UNDER_METALS` that overlap `region`, of

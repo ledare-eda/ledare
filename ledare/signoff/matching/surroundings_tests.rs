@@ -172,7 +172,36 @@ fn an_instances_interference_is_that_of_the_shapes_outside_it() {
                 .map(|cell| (cell.place, cell.serial))
                 .collect();
             assert_eq!(found, cells, "{words}");
+            // Over a region, a group's array: the metal layers and any
+            // conductor of all but the placement.
+            let metal_layers: Vec<&str> = (METALS.iter().copied())
+                .filter(|metal| !read(&tree, &reference, region, true, &[*metal], out).is_empty())
+                .collect();
+            let under = !read(&tree, &reference, region, true, &conductors, out).is_empty();
+            assert_eq!(
+                surroundings.over(region, place),
+                (metal_layers, under),
+                "{words}"
+            );
         }
+        // Every conductor that meets a region, the placements' own too, and
+        // every n-well.
+        let (x0, y0, x1, y1) = Seeded(seed + 11).rect(60_000, 40_000);
+        let region = Rect::new(x0, y0, x1, y1);
+        let conductors: Vec<&str> = METALS.iter().chain(&UNDER_METALS).copied().collect();
+        let flats = |found: Vec<&(Vec<usize>, Flat)>| -> Vec<Flat> {
+            found.into_iter().map(|(_, flat)| flat.clone()).collect()
+        };
+        assert_eq!(
+            surroundings.conductors_at(region),
+            flats(read(&tree, &reference, region, false, &conductors, None)),
+            "seed {seed}"
+        );
+        assert_eq!(
+            surroundings.every_well(),
+            flats(read(&tree, &reference, EVERYWHERE, false, &[NWELL], None)),
+            "seed {seed}"
+        );
     }
     for (fact, [not, so]) in seen.iter().enumerate() {
         assert!(
