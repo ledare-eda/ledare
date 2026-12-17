@@ -21,6 +21,7 @@ use geometry::Rect;
 use passive_shapes::{distinguishing_markers, resistor_body_markers};
 use passive_units::{Kind, Record, in_words};
 use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout};
+use placed_passives::{Placement, Walk};
 use report_rust_proto::ledare::{
     FindingPart, LayerRect, MatchedCutJudgement, MatchedCutPart, ResistorRoutingPart,
     SignoffFinding, StatedMatchedCuts, finding_part,
@@ -223,7 +224,7 @@ fn join_names(names: &[String]) -> String {
 }
 
 /// The strips of a placed cell's resistors by its record of the strips and
-/// plates that it draws, `passives` (`Placement::passives`), as the passives'
+/// plates that it draws, `passives` (`Walk::passives`), as the passives'
 /// units read it (`passive_units::Record`): `resistors` of its module of
 /// `netlist`, those whose class the PDK's layout draws, each with its strip
 /// query, and the cell's strips on each pair of their layers, as
@@ -585,10 +586,13 @@ impl Cells {
     /// layer, place and net as the cell names them, in the order of the
     /// items; or a StripError naming every problem.
     ///
-    /// A placed cell whose record of the strips and plates that it draws
-    /// (`Placement::passives`) has any entry, a plate's alone too, gives each
-    /// strip the resistor that its record names at its body, as
-    /// `recorded_heads` holds them. A placed cell whose record is empty
+    /// Each placement of the walk of the placed cells (`placed_passives::Walk`)
+    /// is read once by its path, the last of a path kept. A placed cell whose
+    /// record of the strips and plates that it draws has any entry, a
+    /// plate's alone too, gives each strip the resistor that its record
+    /// names at its body, as `recorded_heads` holds them, its record moved to
+    /// where the path's last placement stands (`Walk::at_path`), looked up
+    /// for such a cell alone. A placed cell whose record is empty
     /// finds a matched resistor's strips of a class that the
     /// PDK's layout draws by its nets, size and distinguishing body/strip
     /// markers, refusing one whose strips cannot be told apart from a
@@ -621,11 +625,12 @@ impl Cells {
         // last of a path kept, as the Python's dict held them; also tracks
         // its walk serial (cleared if two colliding paths have different
         // level-1 holders).
-        let mut placed: Vec<(Placement, Option<u64>)> = Vec::new();
-        let mut at_path: HashMap<std::rc::Rc<str>, usize> = HashMap::new();
-        for placement in placements(&self.tree) {
+        let walk = Walk::of(&self.tree);
+        let mut placed: Vec<(&Placement, Option<u64>)> = Vec::new();
+        let mut at_path: HashMap<&str, usize> = HashMap::new();
+        for placement in walk.placements() {
             let serial = placement.serial;
-            match at_path.get(&placement.path) {
+            match at_path.get(&*placement.path) {
                 Some(&k) => {
                     let kept = match placed[k].1 {
                         Some(prev)
@@ -639,7 +644,7 @@ impl Cells {
                     placed[k] = (placement, kept);
                 }
                 None => {
-                    at_path.insert(placement.path.clone(), placed.len());
+                    at_path.insert(&placement.path, placed.len());
                     placed.push((placement, Some(serial)));
                 }
             }
@@ -671,10 +676,9 @@ impl Cells {
             .collect();
         let mut asked: Vec<Asked<'_>> = Vec::new();
         let mut queries: Vec<matched_cuts::StripQuery> = Vec::new();
-        let mut transforms = Transforms::default();
-        for (at, (placement, serial)) in placed.iter().enumerate() {
+        for (at, &(placement, serial)) in placed.iter().enumerate() {
             let path: &str = &placement.path;
-            let Some(module) = modules.get(self.tree.name(placement.at)) else {
+            let Some(module) = modules.get(self.tree.name(placement.cell)) else {
                 continue;
             };
             let Some(netlist) = netlist_of(module) else {
@@ -757,8 +761,8 @@ impl Cells {
                     local_device,
                 }
             };
-            if !self.tree.geometry(placement.at).passives.is_empty() {
-                let passives = placement.passives(&self.tree, &transforms.of(&self.tree, path)?)?;
+            if placement.recorded {
+                let passives = owned(walk.passives(placement, &walk.at_path(placement)?)?);
                 let device_queries: Vec<matched_cuts::StripQuery> = all_resistors
                     .iter()
                     .map(|&(_, device, rule)| query_of(device, rule))
@@ -780,7 +784,7 @@ impl Cells {
                     .collect();
                 let strips = matched_cuts::drawn_strips(&drawn, &on);
                 let (heads, problems) = recorded_heads(
-                    &passive_units::place(path, self.tree.name(placement.at)),
+                    &passive_units::place(path, self.tree.name(placement.cell)),
                     &passives,
                     netlist,
                     (&all_resistors, &device_queries),
@@ -1368,9 +1372,7 @@ impl Cells {
     /// name, whether its placement turns it a quarter, the plates whose turn
     /// it records, each where it is in the top with its device, and its
     /// shapes, flat; of a cell whose module the circuit hasn't, no plates
-    /// nor shapes; and the n-wells of them all. The placements composed as
-    /// `_placements` composed them, the last of a path kept, a composition
-    /// or a plate past 64 bits refused there.
+    /// nor shapes; and the n-wells of them all, as `placed_of` reads them.
     fn placed(
         &self,
         reading: &Reading<'_>,
@@ -1786,127 +1788,39 @@ fn finding(
     }
 }
 
-/// A cell placed in a tree's top, at any level, the top's own among them:
-/// its path, the cell made there, and its serial in `Tree::walk`.
-struct Placement {
-    path: std::rc::Rc<str>,
-    at: usize,
-    serial: u64,
-}
-
-impl Placement {
-    /// The strips and plates that its cell records drawing (cell.proto's
-    /// `Geometry.passives`), each where `transform`, the placement's in the
-    /// top, moves it, with its device by its name in the cell's module, in
-    /// the record's order; a rectangle moved past 64 bits refused.
-    fn passives(
-        &self,
-        tree: &Tree,
-        transform: &geometry::Transform,
-    ) -> Result<Vec<(Rect, String)>, Failure> {
-        let units = &tree.geometry(self.at).passives;
-        moved(
-            transform,
-            units
-                .iter()
-                .map(|u| (u.rect.as_option(), u.device.as_str())),
-        )
-    }
-
-    /// The top plates whose turn its cell records (`Geometry.turned`),
-    /// each with its device, as `passives` moves them.
-    fn turned(
-        &self,
-        tree: &Tree,
-        transform: &geometry::Transform,
-    ) -> Result<Vec<(Rect, String)>, Failure> {
-        let turned = &tree.geometry(self.at).turned;
-        moved(
-            transform,
-            (turned.iter()).flat_map(|t| t.plates.iter().map(|p| (Some(p), t.device.as_str()))),
-        )
-    }
-}
-
-/// `records`, each rectangle where `transform` moves it, with its device; a
-/// rectangle moved past 64 bits refused.
-fn moved<'r>(
-    transform: &geometry::Transform,
-    records: impl Iterator<Item = (Option<&'r cell_rust_proto::ledare::Rect>, &'r str)>,
-) -> Result<Vec<(Rect, String)>, Failure> {
-    records
-        .map(|(r, device)| {
-            let moved = transform
-                .checked_rect(&cell_tree::rect(r))
-                .ok_or(Failure::Overflow)?;
-            Ok((moved, device.to_owned()))
-        })
+/// `records`, as a placement's moved records ([`Walk::passives`]), each
+/// device by a name of its own.
+fn owned(records: Vec<(Rect, &str)>) -> Vec<(Rect, String)> {
+    (records.into_iter())
+        .map(|(rect, device)| (rect, device.to_owned()))
         .collect()
 }
 
-/// Each cell placed in `tree`'s top but those drawn elsewhere, in the order
-/// of `Tree::walk`.
-fn placements(tree: &Tree) -> Vec<Placement> {
-    (tree.walk(0, "").zip(0u64..))
-        .filter(|((_, at), _)| tree.external(*at).is_none())
-        .map(|((path, at), serial)| Placement { path, at, serial })
-        .collect()
-}
-
-/// Where each cell placed in a tree's top stands, by its path, as
-/// `_placements` composed it (passive_units.py), the last of a path kept:
-/// every placement composed where one is first asked for, so that a reader
-/// that moves no record composes none, a composition past 64 bits refused.
-#[derive(Default)]
-struct Transforms {
-    by_path: Option<HashMap<String, geometry::Transform>>,
-}
-
-impl Transforms {
-    /// Where the cell placed at `path` stands in the top, the top's own
-    /// the identity.
-    fn of(&mut self, tree: &Tree, path: &str) -> Result<geometry::Transform, Failure> {
-        if self.by_path.is_none() {
-            let mut composed = HashMap::new();
-            for placed in tree.placed(0, "") {
-                let (path, _, transform) = placed?;
-                composed.insert(path.to_string(), transform);
-            }
-            self.by_path = Some(composed);
-        }
-        let identity = geometry::Transform {
-            x: 0,
-            y: 0,
-            rotation: 0,
-            mirror: false,
-        };
-        Ok((self.by_path.as_ref())
-            .and_then(|composed| composed.get(path).copied())
-            .unwrap_or(identity))
-    }
-}
-
-/// Each cell placed in `tree`'s top but those drawn elsewhere, as the
-/// passives' units read them (passive_units.py's `placed`): its path, its
-/// name, whether its placement turns it a quarter, the plates whose turn it
-/// records and the strips and plates that it records drawing, each where it
-/// is in the top with its device, and its shapes, flat, of `by_path`; of a
-/// cell whose module the circuit hasn't, no records nor shapes.
+/// Each placement of the walk of `tree`'s placed cells
+/// (`placed_passives::Walk`), as the passives' units read them
+/// (passive_units.py's `placed`): its path, its cell's name, whether its
+/// placement turns it a quarter, the plates whose turn it records and the
+/// strips and plates that it records drawing, each where it is in the top
+/// with its device by its name in the cell's module, and its shapes, flat,
+/// of `by_path`; of a cell whose module the circuit hasn't, no records nor
+/// shapes. Each is moved to where its path's last placement stands
+/// (`Walk::at_path`), as `_placements` keyed them, looked up for every
+/// placement; a composition or a rectangle past 64 bits refused.
 fn placed_of(
     tree: &Tree,
     by_path: &HashMap<&str, Vec<passive_units::Shape>>,
     modules: &HashMap<&str, &Module>,
 ) -> Result<Vec<passive_units::Placed>, Failure> {
+    let walk = Walk::of(tree);
     let mut held = Vec::new();
-    let mut transforms = Transforms::default();
-    for placement in placements(tree) {
-        let name = tree.name(placement.at);
-        let transform = transforms.of(tree, &placement.path)?;
+    for placement in walk.placements() {
+        let name = tree.name(placement.cell);
+        let transform = walk.at_path(placement)?;
         let read = modules.contains_key(name);
         let (turned, passives, shapes) = if read {
             (
-                placement.turned(tree, &transform)?,
-                placement.passives(tree, &transform)?,
+                owned(walk.turned(placement, &transform)?),
+                owned(walk.passives(placement, &transform)?),
                 by_path.get(&*placement.path).cloned().unwrap_or_default(),
             )
         } else {

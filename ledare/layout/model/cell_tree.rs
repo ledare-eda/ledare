@@ -402,8 +402,9 @@ impl Tree {
     /// instances' transforms composed from its own up, each followed by the
     /// one that placed it (`Transform.then`), the cell's own the identity,
     /// as a caller of `Cell.walk` composed them (passive_units.py's
-    /// `_placements`); where a composition's offset passes 64 bits, as
-    /// `then` refused it, the overflow, after which there are no more.
+    /// `_placements`); None where a composition's offset, its own or one
+    /// above it, passes 64 bits, as `then` refused it, and the walk goes on
+    /// past it.
     ///
     /// Each cell walked is given with its own transform, two of one path
     /// among them, where `_placements` keeps them in a dict by their paths,
@@ -412,10 +413,19 @@ impl Tree {
     /// path is made whole, as `walk`'s are, so that a chain of named
     /// instances makes paths whose lengths add up as the square of its
     /// depth, as the Python's did.
+    pub fn standing(&self, at: usize, path: &str) -> Standing<'_> {
+        Standing {
+            tree: self,
+            walk: Walk::new(at, (Rc::from(path), Some(IDENTITY)), at),
+        }
+    }
+
+    /// The cells of `standing`, each where it stands, up to the first whose
+    /// composition passes 64 bits: the overflow there, after which there
+    /// are no more, as `then` refused it.
     pub fn placed(&self, at: usize, path: &str) -> Placements<'_> {
         Placements {
-            tree: self,
-            walk: Walk::new(at, (Rc::from(path), IDENTITY), at),
+            standing: Some(self.standing(at, path)),
         }
     }
 
@@ -826,12 +836,13 @@ impl Iterator for Cells<'_> {
 }
 
 /// What a walk of the tree's cells with their placements holds: each
-/// frame's path, as `walk` names it, and where its cell stands in the top.
+/// frame's path, as `walk` names it, and where its cell stands in the top,
+/// None past 64 bits.
 enum PlacedKinds {}
 
 impl cell_flat::Tree for PlacedKinds {
     type Cell = usize;
-    type Path = (Rc<str>, Transform);
+    type Path = (Rc<str>, Option<Transform>);
     type Shapes = usize;
     type Instances = usize;
 }
@@ -843,13 +854,13 @@ struct Composing<'t>(&'t Tree);
 impl Reader<PlacedKinds> for Composing<'_> {
     type Shape = usize;
     type Name = (usize, usize);
-    type Error = Overflow;
+    type Error = std::convert::Infallible;
 
     fn key(&self, cell: &usize) -> usize {
         *cell
     }
 
-    fn shapes(&mut self, cell: &usize) -> Result<usize, Overflow> {
+    fn shapes(&mut self, cell: &usize) -> Result<usize, Self::Error> {
         Ok(*cell)
     }
 
@@ -857,7 +868,7 @@ impl Reader<PlacedKinds> for Composing<'_> {
         Reading(self.0).shape(*cell, at)
     }
 
-    fn instances(&mut self, cell: &usize) -> Result<usize, Overflow> {
+    fn instances(&mut self, cell: &usize) -> Result<usize, Self::Error> {
         Ok(*cell)
     }
 
@@ -865,19 +876,20 @@ impl Reader<PlacedKinds> for Composing<'_> {
         &mut self,
         cell: &usize,
         at: usize,
-    ) -> InstanceRead<(usize, usize), usize, Overflow> {
+    ) -> InstanceRead<(usize, usize), usize, Self::Error> {
         Ok(Reading(self.0).instance(*cell, at))
     }
 
     /// The path as `Cell.walk` made it, and the instance's transform then
-    /// the one that placed its cell, `instance.transform.then(transform)`.
+    /// the one that placed its cell, `instance.transform.then(transform)`;
+    /// None where either passes 64 bits.
     fn path(
         &mut self,
-        (path, outer): &(Rc<str>, Transform),
+        (path, outer): &(Rc<str>, Option<Transform>),
         (cell, at): (usize, usize),
-    ) -> Result<(Rc<str>, Transform), Overflow> {
+    ) -> Result<(Rc<str>, Option<Transform>), Self::Error> {
         let instance = &self.0.made[cell].instances[at];
-        let placed = instance.transform.checked_then(outer).ok_or(Overflow)?;
+        let placed = outer.and_then(|outer| instance.transform.checked_then(&outer));
         let path = if path.is_empty() {
             Rc::from(instance.name.as_str())
         } else {
@@ -887,11 +899,32 @@ impl Reader<PlacedKinds> for Composing<'_> {
     }
 }
 
-/// The cells of a tree with their placements, as `Tree::placed` gives
+/// The cells of a tree with where each stands, as `Tree::standing` gives
 /// them.
-pub struct Placements<'t> {
+pub struct Standing<'t> {
     tree: &'t Tree,
     walk: Walk<PlacedKinds>,
+}
+
+impl Iterator for Standing<'_> {
+    /// A cell's path, its place among the cells made and where it stands in
+    /// the top, None past 64 bits.
+    type Item = (Rc<str>, usize, Option<Transform>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let at = self
+            .walk
+            .next_cell(&mut Composing(self.tree))
+            .unwrap_or_else(|stop| unstopped(stop))?;
+        let frame = &self.walk.frames()[at];
+        Some((frame.path.0.clone(), frame.cell, frame.path.1))
+    }
+}
+
+/// The cells of a tree with their placements, as `Tree::placed` gives
+/// them: `Tree::standing`'s, let go of at the overflow.
+pub struct Placements<'t> {
+    standing: Option<Standing<'t>>,
 }
 
 impl Iterator for Placements<'_> {
@@ -900,16 +933,13 @@ impl Iterator for Placements<'_> {
     type Item = Result<(Rc<str>, usize, Transform), Overflow>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        match self.walk.next_cell(&mut Composing(self.tree)) {
-            Ok(at) => {
-                let frame = &self.walk.frames()[at?];
-                Some(Ok((frame.path.0.clone(), frame.cell, frame.path.1)))
-            }
-            // The walk is ended: there are no more.
-            Err(Stop::Raised(overflow)) => Some(Err(overflow)),
-            Err(Stop::Cycle) => unreachable!("the making refused cells that place each other"),
-            Err(Stop::Unturned(Unturned(rotation))) => {
-                unreachable!("the making refused a rotation of {rotation}")
+        let (path, cell, transform) = self.standing.as_mut()?.next()?;
+        match transform {
+            Some(transform) => Some(Ok((path, cell, transform))),
+            None => {
+                // The walk is ended: there are no more.
+                self.standing = None;
+                Some(Err(Overflow))
             }
         }
     }

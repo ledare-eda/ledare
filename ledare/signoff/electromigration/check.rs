@@ -33,6 +33,7 @@ use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use geometry::Rect;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
+use placed_passives::Walk;
 use python_format::format_g;
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::StoredTerminal;
@@ -342,13 +343,16 @@ impl Flat {
     /// As [`Flat::of`], reading the circuit's modules from `modules`, a map
     /// by name holding the last module of each name in the package.
     pub fn of_with_modules(tree: &Tree, modules: &HashMap<&str, &Module>) -> Result<Flat, Failure> {
-        let external: Vec<String> = (tree.walk(0, ""))
-            .filter(|(_, at)| tree.external(*at).is_some())
+        // The walk of the placed cells (`placed_passives::Walk`), whose
+        // cells drawn elsewhere are refused before the cell is read flat or
+        // any placement looked up.
+        let walk = Walk::of(tree);
+        let external: Vec<String> = (walk.externals().iter())
             .map(|(path, at)| {
                 if path.is_empty() {
-                    tree.name(at).to_string()
+                    tree.name(*at).to_string()
                 } else {
-                    format!("{path} ({})", tree.name(at))
+                    format!("{path} ({})", tree.name(*at))
                 }
             })
             .collect();
@@ -408,31 +412,18 @@ impl Flat {
                 (instance.to_string(), net)
             });
         }
-        let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
-        for placed in tree.placed(0, "") {
-            let (path, _, transform) = placed.map_err(overflow)?;
-            placements.insert(path.to_string(), transform);
-        }
-        let identity = geometry::Transform {
-            x: 0,
-            y: 0,
-            rotation: 0,
-            mirror: false,
-        };
+        // Each placement looked up where its path's last stands
+        // (`Walk::at_path`), so that a placement past 64 bits anywhere is
+        // refused at the first, and its turned plates moved there.
         let mut quarter_cells: HashSet<String> = HashSet::new();
         let mut turned_plates: HashSet<(String, Rect)> = HashSet::new();
-        for (path, at) in tree.walk(0, "") {
-            let placement = placements.get(&*path).copied().unwrap_or(identity);
-            if placement.rotation % 180 != 0 {
-                quarter_cells.insert(path.to_string());
+        for placement in walk.placements() {
+            let transform = walk.at_path(placement).map_err(overflow)?;
+            if transform.rotation % 180 != 0 {
+                quarter_cells.insert(placement.path.to_string());
             }
-            for turned in &tree.geometry(at).turned {
-                for plate in &turned.plates {
-                    let rect = placement
-                        .checked_rect(&cell_tree::rect(Some(plate)))
-                        .ok_or_else(|| overflow(Overflow))?;
-                    turned_plates.insert((path.to_string(), rect));
-                }
+            for (rect, _) in walk.turned(placement, &transform).map_err(overflow)? {
+                turned_plates.insert((placement.path.to_string(), rect));
             }
         }
         let pins = (tree.geometry(0).pins.iter())
