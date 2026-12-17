@@ -479,15 +479,16 @@ rows:
   unnamed, each unit keeping its own exclusion. Where a statement's merged
   exclusion as placed already exceeds the PDK's area limit (GF180MCU's DE.3,
   15,000 µm²), `place_rows` refuses it early before lowering runs, leaving
-  cross-row cell merges across free gaps and spans across gaps that lowering may
-  trade or widen to `finish`. A statement that names passive rows draws one
-  bounding box covering them, so where another statement's passive row stands
-  between its first and last named passive rows in one frame, the host refuses
-  it at the statement before drawing; mixed placed-block and passive spans and
-  blocks-only statements (which draw bridges that may leave an intervening row
-  untouched) are left to `finish`, which decides from the drawn areas and
-  refuses any statement area overlapping or touching another statement's
-  exclusion or an unnamed placed block's stated exclusion.
+  cross-row cell merges across free gaps, spans across gaps that lowering may
+  trade, and excesses created when lowering widens a gap to `finish`. A
+  statement that names passive rows draws one bounding box covering them, so
+  where another statement's passive row stands between its first and last named
+  passive rows in one frame, the host refuses it at the statement before
+  drawing; mixed placed-block and passive spans and blocks-only statements
+  (which draw bridges that may leave an intervening row untouched) are left to
+  `finish`, which decides from the drawn areas and refuses any statement area
+  overlapping or touching another statement's exclusion or an unnamed placed
+  block's stated exclusion.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:

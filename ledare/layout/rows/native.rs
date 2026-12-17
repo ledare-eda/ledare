@@ -6311,9 +6311,14 @@ fn check_fill_exclusion_limit(
             (None, Some(cells_label)) => format!(" ({cells_label})"),
             (None, None) => String::new(),
         };
-        let remedy = if statement_rows.len() > 1 {
+        let offending_rows = if piece_rows.is_empty() {
+            statement_rows.len()
+        } else {
+            piece_rows.len()
+        };
+        let remedy = if offending_rows > 1 {
             "split the exclusion across smaller groups of rows or leave rows ungrouped"
-        } else if is_passive_or_mixed {
+        } else if is_passive_or_mixed && piece_cells.is_empty() {
             "leave the row ungrouped or split it into smaller rows"
         } else {
             "leave the row ungrouped or split its cells across separate rows"
