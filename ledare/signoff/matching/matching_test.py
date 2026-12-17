@@ -65,8 +65,10 @@ from ledare.schematic.schematic import (
 from ledare.schematic.testing import fragment
 from ledare.signoff import finish_placed, placed_rows, programs, reports_pb2
 from ledare.signoff.matching import (
+    evidence_testing,
     judged_testing,
     matching_config_pb2,
+    matching_evidence_pb2,
     matching_origins,
     matching_origins_pb2,
     matching_program,
@@ -3180,6 +3182,189 @@ class MainTest(unittest.TestCase):
                 "--tested-index, not both",
                 str(refused.exception),
             )
+
+    def test_the_evidence_is_of_the_report_s_measurement(self) -> None:
+        """With `--evidence`, the program writes, beside the report, the
+        target's matching evidence of the same measurement: the target and
+        its cell as its own index names them, each group and rule as the
+        report gives them, with the parts that each verdict depends on, the
+        contacts' count apart and each shared net's wiring among them; and
+        what it was measured of beside the cell, each a digest, which
+        another configuration, another graph of targets and another circuit
+        under the same drawing change, each its own. A measurement that
+        stops is evidence of its failure."""
+        pdk = pdk_testing.load("gf180mcuD")
+        routed_cell = routed_layout(NoParameters(), pdk)
+        holder_cell = holder_layout(NoParameters(), pdk, children=[routed_cell])
+        index_program = own_path("ledare/signoff/matching/matching_index_program")
+        with tempfile.TemporaryDirectory() as directory:
+            files = Path(directory)
+            for name, cell in (("holder", holder_cell), ("routed", routed_cell)):
+                (files / f"{name}_cells.binpb").write_bytes(
+                    cell.library(pdk.name).SerializeToString(deterministic=True)
+                )
+
+            def index(file: str, target: str, *given: str) -> str:
+                written = files / f"{file}_index.binpb"
+                programs.ran(
+                    index_program,
+                    [
+                        f"--pdk={pdk.name}",
+                        f"--target=@@//t:{target}",
+                        *given,
+                        f"--index={written}",
+                    ],
+                )
+                return str(written)
+
+            holder_cells = f"--cells={files / 'holder_cells.binpb'}"
+            routed_index = index(
+                "routed", "routed", f"--cells={files / 'routed_cells.binpb'}"
+            )
+            between = index("between", "between", "--child=@@//t:routed")
+            direct = [
+                f"--self-index={index('holder', 'holder', holder_cells, '--child=@@//t:routed')}",
+                f"--tested-index={routed_index}",
+            ]
+            through = [
+                f"--self-index={index('holder_through', 'holder', holder_cells, '--child=@@//t:between')}",
+                f"--tested-index={between}",
+                f"--tested-index={routed_index}",
+            ]
+            given_config = signoff_lib.path_of(pdk, "matching_config.binpb")
+
+            def measured(
+                indices: Sequence[str],
+                package: circuit_pb2.Package | None = None,
+                config: bytes | Path = given_config,
+            ) -> tuple[
+                matching_report_pb2.MatchingReport,
+                matching_evidence_pb2.MatchingEvidence,
+            ]:
+                found = programs.run(
+                    matching_program.PROGRAM,
+                    [
+                        "report",
+                        f"--pdk={pdk.name}",
+                        "--descriptor={descriptor}",
+                        f"--cells={files / 'holder_cells.binpb'}",
+                        "--circuit={circuit}",
+                        "--config={config}",
+                        *indices,
+                        "--evidence={evidence}",
+                        "--report={report}",
+                    ],
+                    {
+                        "descriptor": pdk.descriptor.SerializeToString(),
+                        "circuit": (
+                            package or holder(NoParameters(), pdk).package
+                        ).SerializeToString(deterministic=True),
+                        "config": config,
+                    },
+                    ["report", "evidence"],
+                )
+                return (
+                    matching_report_pb2.MatchingReport.FromString(found["report"]),
+                    matching_evidence_pb2.MatchingEvidence.FromString(
+                        found["evidence"]
+                    ),
+                )
+
+            report, evidence = measured(direct)
+            self.assertEqual(evidence_testing.differences(report, evidence), [])
+            self.assertEqual(evidence.format, 1)
+            self.assertEqual(
+                (evidence.target, evidence.pdk, evidence.cell, evidence.fingerprint),
+                ("@@//t:holder", pdk.name, holder_cell.name, holder_cell.fingerprint()),
+            )
+            self.assertEqual(
+                evidence.outcome, matching_evidence_pb2.MatchingEvidence.MEASURED
+            )
+            provenance = evidence.provenance
+            for digest in (
+                provenance.circuit,
+                provenance.descriptor,
+                provenance.configuration,
+                provenance.coverage,
+            ):
+                self.assertRegex(digest, evidence_testing.DIGEST)
+            (group,) = evidence.groups
+            self.assertEqual((group.path, list(group.members)), ("X1", ["M1", "M2"]))
+            rules = {rule.rule: rule for rule in group.rules}
+            contacts = rules["same_contact_positions"]
+            self.assertEqual(
+                [(part.name, part.WhichOneof("amount")) for part in contacts.parts],
+                [("value", "float_value"), ("count", "int_value")],
+            )
+            self.assertEqual(contacts.parts[0].float_value, contacts.value)
+            # The pair shares its tail, by the pair's own name of the net.
+            self.assertEqual(
+                [part.name for part in rules["equal_wiring"].parts], ["tail"]
+            )
+            self.assertEqual(
+                [part.name for part in rules["common_centroid"].parts], ["value"]
+            )
+
+            def apart(
+                other: matching_evidence_pb2.MatchingEvidence,
+            ) -> list[str]:
+                return [
+                    field
+                    for field in ("circuit", "descriptor", "configuration", "coverage")
+                    if getattr(other.provenance, field) != getattr(provenance, field)
+                ]
+
+            # Another graph of the same targets: the same report, of
+            # another coverage.
+            report_through, evidence_through = measured(through)
+            self.assertEqual(report_through, report)
+            self.assertEqual(apart(evidence_through), ["coverage"])
+            self.assertEqual(evidence_through.groups, evidence.groups)
+
+            # Another poly resistance, by which the same wiring meshes.
+            config = matching_config_pb2.MatchingConfig.FromString(
+                given_config.read_bytes()
+            )
+            config.poly_resistance.typical.value *= 2
+            _, evidence_config = measured(direct, config=config.SerializeToString())
+            self.assertEqual(apart(evidence_config), ["configuration"])
+
+            def circuit() -> circuit_pb2.Package:
+                """The holder's circuit, a copy, which a test may change."""
+                found = circuit_pb2.Package()
+                found.CopyFrom(holder(NoParameters(), pdk).package)
+                return found
+
+            def devices(package: circuit_pb2.Package) -> dict[str, circuit_pb2.Mosfet]:
+                return {
+                    device.name: device.mosfet
+                    for module in package.modules
+                    for device in module.netlist.devices
+                    if module.name.startswith("routed")
+                }
+
+            # The pair's source and drain swapped: the same drawing, another
+            # circuit.
+            swapped = circuit()
+            m1 = devices(swapped)["M1"]
+            m1.s, m1.d = m1.d, m1.s
+            _, evidence_swapped = measured(direct, package=swapped)
+            self.assertEqual(apart(evidence_swapped), ["circuit"])
+            self.assertEqual(evidence_swapped.fingerprint, evidence.fingerprint)
+
+            # A gate that the drawing doesn't have: the fingers aren't the
+            # circuit's, which the report's error says and the evidence too.
+            regated = circuit()
+            devices(regated)["M1"].g = "bias"
+            report_failed, evidence_failed = measured(direct, package=regated)
+            self.assertTrue(report_failed.error)
+            self.assertEqual(
+                evidence_testing.differences(report_failed, evidence_failed), []
+            )
+            self.assertEqual(
+                evidence_failed.outcome, matching_evidence_pb2.MatchingEvidence.FAILED
+            )
+            self.assertEqual(apart(evidence_failed), ["circuit"])
 
 
 # --- The report and what the target lists ------------------------------------

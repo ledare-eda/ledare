@@ -955,9 +955,9 @@ checks (unending churn for behavior no block build depends on).
   (`ledare/signoff/matching/matching_report.rs`; step 19e): read by the sign-off
   programs' parser, of `report`, no help, each stored option once, `--tested`
   and `--tested-index` appended (given once for each tested cell or index),
-  `--tested-index` only with `--self-index`, and neither with `--tested`, its
-  paths as `OsStr`, every `--tested` and `--tested-index` value a path, the
-  PDK's name UTF-8 and not empty, and `--origins` optional.
+  `--tested-index` and `--evidence` only with `--self-index`, and neither with
+  `--tested`, its paths as `OsStr`, every `--tested` and `--tested-index` value
+  a path, the PDK's name UTF-8 and not empty, and `--origins` optional.
 - **`symmetry_report`'s command line**
   (`ledare/signoff/symmetry/symmetry_report.rs`; step 19e): read by the sign-off
   programs' parser, of `report`, no help, each stored option once, its paths as

@@ -5383,26 +5383,28 @@ the cell of the parent's instance that holds the group, one level down (X1's for
 falls short of the rule there, by itself, by as much: no quantity that the
 verdict depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
-conductors, the other devices' fingers in the array for compactness). That test
-reports it then, and the parent's exceptions file can't list it. A shortfall
-that the parent's shapes add to, or of a cell that no test of its own draws,
-counts against the parent, which lists it if it is on purpose. So a level of a
-hierarchy reports what its own shapes and sizes add, and what no other test
-sees. To know which cells blocks' own tests check, each matching action gets the
-tested indices of the block's target and of the targets below it, at any depth,
-each of which names the cell that its target's layout action drew at its
-target's parameters by its fingerprint, the cells that its own layout action
-placed (layout_library.md, "A placed block's cell is the one that its own layout
-drew, ..."; "A matching report knows which cells blocks' own tests check from a
-tested index of each target, ...", below); of those whose cell is placed in the
-cell it takes the fingerprints, drawing no block, and compares cells by them.
-Where a tested child cell is placed repeatedly in a parent (as an array's
-leaves), `matching_check::report` reads each unique tested child cell index
-once—in the deterministic order of its first instance name, dropping the reading
-after the last checked group across all its placements—and caches each failing
-rule's `alone` measurement by `(child_cell, relative_path, members, related)` so
-later instances reuse it instead of re-reading or re-solving the child's rules.
-It decides whose a shortfall is one level down only: it finds the cells that
+conductors, the other devices' fingers in the array for compactness, the
+members' contacts' count apart beside the spread for the same contact positions,
+each shared net's spread for the same wiring). That test reports it then, and
+the parent's exceptions file can't list it. A shortfall that the parent's shapes
+add to, or of a cell that no test of its own draws, counts against the parent,
+which lists it if it is on purpose. So a level of a hierarchy reports what its
+own shapes and sizes add, and what no other test sees. To know which cells
+blocks' own tests check, each matching action gets the tested indices of the
+block's target and of the targets below it, at any depth, each of which names
+the cell that its target's layout action drew at its target's parameters by its
+fingerprint, the cells that its own layout action placed (layout_library.md, "A
+placed block's cell is the one that its own layout drew, ..."; "A matching
+report knows which cells blocks' own tests check from a tested index of each
+target, ...", below); of those whose cell is placed in the cell it takes the
+fingerprints, drawing no block, and compares cells by them. Where a tested child
+cell is placed repeatedly in a parent (as an array's leaves),
+`matching_check::report` reads each unique tested child cell index once—in the
+deterministic order of its first instance name, dropping the reading after the
+last checked group across all its placements—and caches each failing rule's
+`alone` measurement by `(child_cell, relative_path, members, related)` so later
+instances reuse it instead of re-reading or re-solving the child's rules. It
+decides whose a shortfall is one level down only: it finds the cells that
 blocks' own tests check at any depth only for the next entry's check, that a
 cell of another block's code is one of them. So a child's tested cell placed
 inside a cell of the parent's own code, as inside a unit cell that places a
@@ -5469,12 +5471,12 @@ making them their children, and two targets that draw alike stay two. Each
 target has a coverage (`Scope::coverage`), a SHA-256 digest of its label,
 process, drawn cell and its children's labels and coverages, which a change of
 any target below it changes, as does another path to one: what matching evidence
-will be bound to. `--tested`, of the cells themselves, stays for direct callers
-(matching_program.py's `report`) and the program's tests; the program refuses it
-beside the indices. The matching path depends on no target's sign-off,
-simulations, extraction, DRC, LVS or judgment, which known_failure_test's
-`matching_graph_test` holds of the configured targets, and its actions read
-neither the children's cells nor any exceptions, which its
+is bound to (below). `--tested`, of the cells themselves, stays for direct
+callers (matching_program.py's `report`) and the program's tests; the program
+refuses it beside the indices. The matching path depends on no target's
+sign-off, simulations, extraction, DRC, LVS or judgment, which
+known_failure_test's `matching_graph_test` holds of the configured targets, and
+its actions read neither the children's cells nor any exceptions, which its
 `mismatched_parent_matching_report_test` holds. *Rejected:* `--tested` of every
 descendant's cells, as before (each ancestor's action decoded and fingerprinted
 every descendant's cells again, and a flat set of cells can't say which
@@ -5488,6 +5490,84 @@ given together); the fingerprints in `LedareBlockInfo` or in `name_cells` (the
 block's `name` doesn't depend on its layout, and an unfinished block's
 `name_cells` fails to build); and the index as a command of the report's program
 (every index action would rerun with any edit of the matching check's code).
+
+**A matching report's action writes the target's matching evidence beside its
+report, two projections of one measurement, so that a parent compares what it
+measures of a placed cell with what the child's own check measured, not with the
+child's report (proposals/hierarchical_matching.md, step 2).** The check
+measures once (`matching_check::measurement`) into a `Measurement`: each group
+by the path of the cell that holds it, its module, level, members by the
+module's names, why it isn't checked and the cell whose axes its values are
+along (`frame`); each rule as measured (`MeasuredRule`: value, limit, unit, raw
+verdict, detail with the cell whose names it uses, `namespace`, why it doesn't
+apply, crossings, the estimate of its limit, and its parts, the quantities that
+its verdict depends on); and, apart from them, the report's judgments, whose
+each shortfall is (`inner`), the waivers, the level met, the untested cells and
+the estimates' counts. `Measurement::report` is the report, the same byte for
+byte on 2026-12-17 (the 483 reports of the blocks and fixtures);
+`Measurement::evidence` is the target's evidence (`MatchingEvidence`,
+signoff/matching/matching_evidence.proto, evidence.rs), which the program writes
+as `--evidence`, an option that goes only with the tested indices. The evidence
+has its format, 1, the target by its label and the cell by its name and
+fingerprint, as the target's own index names them, the process, an outcome,
+`MEASURED` or `FAILED` (a reader refuses neither being set), the error and the
+groups up to the one that the measurement stopped at where it failed, and the
+groups of the whole hierarchy as the target places it, as the report has them.
+It leaves out every judgment, which each report makes of its own: a parent
+regenerates waivers from its cells' headers, ownership from its own comparison,
+and the estimates' judgments from what it declines or overrides. Each rule
+carries its parts whole, as `adds` compares them: `value` of a rule of one
+quantity or of one that doesn't apply; the same metal's each layer's spread, no
+MIM above's and no unrelated conductors' each member's share and the
+compactness's gap and count, as before; the same contact positions' spread and
+now, as `count`, how far apart the members' numbers of contacts are, which fails
+the rule whatever the spread, so that a parent that adds a contact beside a
+placed member adds to the shortfall rather than inheriting it unseen (no block's
+report changed); and the same wiring's each shared net's spread, by the module's
+name of the net. `detail` is text that no reader parses; `frame` and `namespace`
+are "" of every group and rule that a report measures itself, as every one is
+until a parent inherits a child's (step 4 prefixes them and labels the report's
+text). Beside the cell, the evidence says what the measurement was made of
+(`MatchingProvenance`), each a SHA-256 digest that a reader holding the same
+inputs derives again: the circuit, bottom up by module (`evidence::circuit`:
+each module's message, then each module that it places, in the order first
+placed, by its name and digest; a module that the package lacks by its name), so
+that a parent derives a placed child's digest from its own circuit, which holds
+the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
+the evidence of a target below it agreed); the PDK's descriptor and matching
+configuration as the action read them, the figures, fills and poly's resistance;
+and the target's coverage (`Scope::coverage`). The drawing is bound by its
+fingerprint. The origins, the exceptions and a parent's declines and overrides
+of estimates are no input of a measurement. The report's action
+(`_matching_report`) declares the evidence,
+`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
+default output, and gives it by a provider of its package
+(`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
+optional `report`, given where the target has a layout, fills
+`LedareMatchingEvidenceInfo.evidence`, None without one; its default files are
+its index and its evidence. No target depends on itself: the report depends on
+the target's index and its children's evidence, the evidence target on the
+report and the index. The evidence is written for every laid-out block and
+variant, a sweep's, an unfinished block's behind its library's alias and an
+external repository's too; no parent reads it yet (its import, validation and
+the reconstruction of a child's evidence where none is given are step 2's next
+part), and the matching path still reaches none of a child's sign-off
+(`matching_graph_test`). The evidence added at most 2 ms to the DAC comparator's
+action, of 70 ms, and is a fifth to two fifths larger than the report.
+known_failure_test's `matching_evidence_test` holds both outputs of a block and
+its parent alike, and matching_test.py's program test holds that another
+configuration, another graph of targets and another circuit under the same
+drawing each change their own digest alone. *Rejected:* the report as the
+parent's input (its display fields and judgments would become what parents
+depend on, and a parent would read the child's waivers and ownership as its
+own); a second action measuring the evidence (twice the work, and two results
+that could drift); serializing the judgments (each level makes its own); one
+digest of every input (a reader couldn't say which input differs, and nothing
+would be saved); a digest of the circuit file (a parent's circuit holds the
+child's modules among its own, so it couldn't derive the child's); evidence of a
+target without a layout (it measures nothing, and its parents reach the drawn
+targets below it through its index); the evidence as a default output of the
+report's target (its test's arguments read one file).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's

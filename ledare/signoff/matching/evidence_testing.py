@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""What a target's matching report and its matching evidence, two
+projections of one measurement (report.rs's `Measurement`, evidence.rs),
+say alike, for tests: the cell, the outcome and each group and rule that
+both give, the report naming a group's members by its path and the
+evidence by its module's names (matching_evidence.proto)."""
+
+from __future__ import annotations
+
+import re
+import struct
+
+from ledare.signoff.matching import matching_evidence_pb2, matching_report_pb2
+from ledare.signoff.matching.matching_rules import group_name
+
+# A digest of the evidence's provenance: SHA-256 in lowercase hex.
+DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def _bits(value: float) -> bytes:
+    """A float's bits, so that NaN equals NaN and -0.0 doesn't equal 0.0."""
+    return struct.pack("<d", value)
+
+
+def differences(
+    report: matching_report_pb2.MatchingReport,
+    evidence: matching_evidence_pb2.MatchingEvidence,
+) -> list[str]:
+    """Where `evidence` says otherwise than `report` of what both give,
+    each in words; none where they are of one measurement. Every rule's
+    parts have names, each once, and every group and rule of the evidence
+    is measured in its own cell (`frame` and `namespace` empty)."""
+    found: list[str] = []
+
+    def differ(where: str, reported: object, given: object) -> None:
+        if reported != given:
+            found.append(
+                f"{where}: {reported!r} in the report, {given!r} in the evidence"
+            )
+
+    differ("cell", report.cell, evidence.cell)
+    differ("pdk", report.pdk, evidence.pdk)
+    differ("error", report.error, evidence.error)
+    outcome = (
+        matching_evidence_pb2.MatchingEvidence.FAILED
+        if report.error
+        else matching_evidence_pb2.MatchingEvidence.MEASURED
+    )
+    differ("outcome", outcome, evidence.outcome)
+    differ("groups", len(report.groups), len(evidence.groups))
+    for reported, group in zip(report.groups, evidence.groups):
+        name = group_name(group.path, list(group.members))
+        differ(f"{name}'s name", reported.name, name)
+        differ(f"{name}'s module", reported.module, group.module)
+        differ(f"{name}'s level", reported.level, group.level)
+        differ(f"{name}'s unchecked", reported.unchecked, group.unchecked)
+        differ(
+            f"{name}'s members",
+            list(reported.members),
+            [f"{group.path}/{m}" if group.path else m for m in group.members],
+        )
+        differ(f"{name}'s frame", "", group.frame)
+        differ(f"{name}'s rules", len(reported.rules), len(group.rules))
+        for rule, measured in zip(reported.rules, group.rules):
+            where = f"{name}: {rule.rule}"
+            for field in (
+                "rule",
+                "unit",
+                "passed",
+                "detail",
+                "estimate",
+                "inapplicable",
+            ):
+                differ(
+                    f"{where}'s {field}", getattr(rule, field), getattr(measured, field)
+                )
+            for field in ("value", "limit"):
+                differ(
+                    f"{where}'s {field}",
+                    _bits(getattr(rule, field)),
+                    _bits(getattr(measured, field)),
+                )
+            differ(
+                f"{where}'s crossings",
+                [(c.drawing, _bits(c.percent)) for c in rule.crossings],
+                [(c.drawing, _bits(c.percent)) for c in measured.crossings],
+            )
+            differ(f"{where}'s namespace", "", measured.namespace)
+            names = [part.name for part in measured.parts]
+            if "" in names or len(set(names)) != len(names):
+                found.append(f"{where}'s parts aren't named each once: {names}")
+            if any(not part.HasField("amount") for part in measured.parts):
+                found.append(f"{where} has a part without an amount")
+    return found

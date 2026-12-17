@@ -796,10 +796,11 @@ rust_test(
     ],
 )
 
-# The parent's matching action reads the cells that the child's own
-# actions drew, which the parent's layout action placed, rather than
-# drawing the child again, its lowering's solve included: it is given
-# neither the child's layout nor its script.
+# The parent's matching action knows the cell that the child's own actions
+# drew, which the parent's layout action placed, by the child's tested index,
+# rather than drawing the child again, its lowering's solve included, or
+# reading its cells: it is given neither the child's layout, its script nor
+# its cells. It writes the parent's evidence beside its report.
 layout_action_test(
     name = "placing_matching_report_test",
     absent = [
@@ -808,6 +809,7 @@ layout_action_test(
         "--listed",
         "--other",
         "--parameters-file",
+        "--tested",
     ],
     arguments = [
         "report",
@@ -815,7 +817,7 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
-    files = ["--tested=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    files = ["--tested-index=ledare/tests/script_layout_test/drawn_gf180mcuD_matching_index.binpb"],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -824,15 +826,20 @@ layout_action_test(
         "--cells": "ledare/tests/script_layout_test/placing_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/script_layout_test/placing_gf180mcuD_circuit.binpb",
         "--origins": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_origins.binpb",
+        "--self-index": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":placing_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
     # of the program reruns no matching report (commit d5eedcf6d).
     unread = [
         "ledare/layout/draw/draw",
         "ledare/tests/script_layout_test/drawn.stk.star",
+        "ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb",
     ],
 )
 

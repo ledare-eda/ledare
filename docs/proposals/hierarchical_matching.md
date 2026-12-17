@@ -1058,8 +1058,19 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      `matching_scope.rs`), their graph's validation and coverage digest,
      `--self-index` and `--tested-index`, and the matching-only
      `<name>_<pdk>_matching_evidence` provider and its forwarding have landed,
-     feeding the current check the tested set that `--tested` gave. Evidence,
-     its provenance and its consumption are next.
+     feeding the current check the tested set that `--tested` gave. So has
+     producing evidence: `matching_evidence.proto` (`MatchingEvidence`, format
+     1, with an explicit outcome, groups with frame, rules with raw verdicts,
+     parts, crossings and namespaced detail), `--evidence` beside `--report`,
+     both projections of one `Measurement` (report.rs), contact counts and
+     per-net wiring spreads among the parts, and the provenance digests of the
+     circuit (bottom up by module), descriptor, configuration and coverage
+     (evidence.rs); every laid-out target's
+     `LedareMatchingEvidenceInfo.evidence` carries its report's evidence. The
+     483 reports were unchanged. Next: `--child-evidence`, import validation
+     (format, identity, provenance against the parent's own inputs, error before
+     schema, group schema), the recursive reconstruction of a child's evidence
+     where none is given, and the differential tests between the two.
    - *Verification:* Differential parity tests asserting identical
      `MatchingReport`s between imported and reconstructed evidence under
      equivalent coverage across passing, inner, parent-worsened, multi-level

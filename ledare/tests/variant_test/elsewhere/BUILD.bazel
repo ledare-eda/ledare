@@ -767,9 +767,14 @@ ledare_variant(
 
 # Its matching evidence merges its block's children with its own in their
 # places, as its sign-off's baselines do: the replaced child's index is
-# among those that its report reads, and the replaced one's isn't.
+# among those that its report reads, and the replaced one's isn't; and each
+# carries the evidence that its own report wrote, the variant its own.
 matching_evidence_test(
     name = "chain_replaced_matching_evidence_test",
+    child_evidence = {
+        "first": "ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_evidence.binpb",
+        "second": "ledare/tests/chain_fixture/stage_gf180mcuD_matching_evidence.binpb",
+    },
     child_targets = {
         "first": ":stage_alt_gf180mcuD_matching_evidence",
         "second": "//ledare/tests/chain_fixture:stage_gf180mcuD_matching_evidence",
@@ -778,6 +783,7 @@ matching_evidence_test(
         "first": "@@//ledare/tests/variant_test/elsewhere:stage_alt",
         "second": "@@//ledare/tests/chain_fixture:stage",
     },
+    evidence = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_evidence.binpb",
     index = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
     indices = [
         "ledare/tests/chain_fixture/stage_gf180mcuD_matching_index.binpb",

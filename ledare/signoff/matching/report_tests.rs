@@ -2243,6 +2243,32 @@ fn ref_same_wiring(
     Ok((rule, spreads))
 }
 
+/// Each rule's result, by rule, as the report kept it before the evidence,
+/// and the quantities that each one's verdict depends on: the reference's
+/// own, so that it shares no result type with `measured`.
+type RefMeasures = (HashMap<String, MatchingRule>, HashMap<String, Parts>);
+
+/// A rule's result as the report kept it before the evidence.
+fn rule_message(found: &matching_measures::Rule) -> MatchingRule {
+    MatchingRule {
+        rule: found.rule.to_string(),
+        value: found.value,
+        limit: found.limit,
+        unit: found.unit.to_string(),
+        passed: found.passed,
+        detail: found.detail.clone(),
+        inapplicable: found.inapplicable.to_string(),
+        crossings: (found.crossings.iter())
+            .map(|(drawing, percent)| MatchingCrossing {
+                drawing: drawing.clone(),
+                percent: *percent,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn ref_measure(
     cells: &mut RefCells<'_>,
@@ -2253,7 +2279,7 @@ fn ref_measure(
     rules: &[&'static str],
     related: &HashSet<String>,
     sizes: Option<&Sizes>,
-) -> Result<Measures, Fault> {
+) -> Result<RefMeasures, Fault> {
     let devices = match kind {
         "resistor" => Devices::Passives(Kind::Resistor),
         "capacitor" => Devices::Passives(Kind::Capacitor),
@@ -2481,7 +2507,7 @@ fn reference_measured(
         let (head, rest) = head_of(group);
         let kind = kind_of(group);
         let mine = own.contains(head.as_str());
-        let found: Result<(Measures, Option<Measures>, Vec<&'static str>), Fault> = (|| {
+        let found: Result<(RefMeasures, Option<RefMeasures>, Vec<&'static str>), Fault> = (|| {
             let (results, parts) = ref_measure(
                 &mut cells,
                 "",
@@ -2503,7 +2529,8 @@ fn reference_measured(
                 None
             };
             Ok(((results, parts), alone, failing))
-        })();
+        })(
+        );
         let ((mut results, parts), alone, failing) = match found {
             Err(Fault::Reported(words)) => {
                 out.groups.push(entry);

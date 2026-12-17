@@ -305,12 +305,34 @@ exec_program(
     program = ":matching_index",
 )
 
+# A block's or variant's matching evidence on a process, the measurements
+# of its matching report alone, which its report's action writes beside the
+# report and the matching reports of the blocks above it read
+# (matching_evidence.proto).
+proto_library(
+    name = "matching_evidence_proto",
+    srcs = ["matching_evidence.proto"],
+)
+
+py_proto_library(
+    name = "matching_evidence_py_pb2",
+    deps = [":matching_evidence_proto"],
+)
+
+buffa_rust_library(
+    name = "matching_evidence_rust_proto",
+    proto = ":matching_evidence_proto",
+)
+
 # The matching check's report of a cell in Rust, the crate `matching_check`
 # (report.rs): the groups, why each isn't checked, its waivers and its
-# rules, the untested cells and the estimates, which the program writes.
+# rules, the untested cells and the estimates, which the program writes;
+# and the target's evidence of the same measurement (evidence.rs).
 rust_library(
     name = "matching_check_rust",
     srcs = [
+        "evidence.rs",
+        "evidence_tests.rs",
         "report.rs",
         "report_tests.rs",
     ],
@@ -319,6 +341,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":matching_cell_rust",
+        ":matching_evidence_rust_proto",
         ":matching_measures_rust",
         ":matching_report_rust_proto",
         ":matching_rules_rust",
@@ -339,6 +362,7 @@ rust_library(
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/electromigration:network_rust",
         "@crates//:buffa",
+        "@crates//:sha2",
     ],
 )
 
@@ -485,6 +509,7 @@ rust_binary(
     deps = [
         ":matching_check_rust",
         ":matching_config_rust_proto",
+        ":matching_evidence_rust_proto",
         ":matching_index_rust_proto",
         ":matching_origins_rust_proto",
         ":matching_scope_rust",
@@ -648,6 +673,19 @@ py_library(
     ],
 )
 
+# What a target's matching report and its matching evidence, two
+# projections of one measurement, say alike, for tests.
+py_library(
+    name = "evidence_testing",
+    testonly = True,
+    srcs = ["evidence_testing.py"],
+    deps = [
+        ":matching_evidence_py_pb2",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+    ],
+)
+
 # The matching test's verdict of a report, as matching's tests read it:
 # the tests' program run as a process.
 py_library(
@@ -687,8 +725,10 @@ py_test(
     data = glob(["testdata/*.txtpb"]) + [":matching_index_program"],
     python_version = PYTHON_VERSION,
     deps = [
+        ":evidence_testing",
         ":judged_testing",
         ":matching_config_py_pb2",
+        ":matching_evidence_py_pb2",
         ":matching_origins",
         ":matching_origins_py_pb2",
         ":matching_program",

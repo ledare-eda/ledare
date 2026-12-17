@@ -957,7 +957,10 @@ layout_action_test(
         "--self-index": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":placing_gf180mcuD_matching_report",
     unread = [
         "ledare/tests/stick_block_test/drawn.stk",

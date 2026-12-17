@@ -1640,7 +1640,10 @@ layout_action_test(
         "--origins": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":mismatched_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
     # of the program reruns no matching report (commit d5eedcf6d).
@@ -2712,7 +2715,10 @@ layout_action_test(
         "--self-index": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
     # of the program reruns no matching report (commit d5eedcf6d).
@@ -4556,6 +4562,7 @@ fails_to_build_test(
 
 matching_evidence_test(
     name = "mismatched_matching_evidence_test",
+    evidence = "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb",
     index = "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb",
     indices = ["ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb"],
     label = "@@//ledare/tests/known_failure_test:mismatched",
@@ -4565,8 +4572,10 @@ matching_evidence_test(
 
 matching_evidence_test(
     name = "mismatched_parent_matching_evidence_test",
+    child_evidence = {"mismatched": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb"},
     child_targets = {"mismatched": ":mismatched_gf180mcuD_matching_evidence"},
     children = {"mismatched": "@@//ledare/tests/known_failure_test:mismatched"},
+    evidence = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_evidence.binpb",
     index = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_index.binpb",
     indices = [
         "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb",
@@ -4612,6 +4621,36 @@ layout_action_test(
     mnemonic = "LedareMatchingIndex",
     outputs = {"--index": "ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb"},
     target_under_test = ":unjudged_gf180mcuD_matching_index",
+)
+
+# The evidence that the block's and the parent's matching reports write
+# beside their reports, as their `name_<pdk>_matching_evidence` give it: of
+# each report's own measurement, the parent's of the placed block's groups
+# too (decisions/signoff.md, "A matching report's action writes the target's
+# matching evidence beside its report, ...").
+py_test(
+    name = "matching_evidence_test",
+    size = "small",
+    srcs = ["matching_evidence_test.py"],
+    data = [
+        ":mismatched_gf180mcuD_matching_evidence",
+        ":mismatched_gf180mcuD_matching_report",
+        ":mismatched_parent_gf180mcuD_matching_evidence",
+        ":mismatched_parent_gf180mcuD_matching_report",
+    ],
+    env = {
+        "CHILD_EVIDENCE": "$(rlocationpaths :mismatched_gf180mcuD_matching_evidence)",
+        "CHILD_REPORT": "$(rlocationpath :mismatched_gf180mcuD_matching_report)",
+        "PARENT_EVIDENCE": "$(rlocationpaths :mismatched_parent_gf180mcuD_matching_evidence)",
+        "PARENT_REPORT": "$(rlocationpath :mismatched_parent_gf180mcuD_matching_report)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/matching:evidence_testing",
+        "//ledare/signoff/matching:matching_evidence_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The child's sign-off, its simulations, extraction, LVS and judgment: what a

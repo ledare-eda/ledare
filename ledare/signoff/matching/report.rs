@@ -12,6 +12,14 @@
 //! wiring by its wiring.rs; and what the rules' crate names, the groups and
 //! the levels, is `matching_rules`', which the test's verdict shares.
 //!
+//! What it measures is a `Measurement`, of which the report and the
+//! target's matching evidence (evidence.rs) are two projections: each
+//! rule as measured (`MeasuredRule`), its value, verdict and the parts
+//! that its verdict depends on, and apart from it the report's judgments,
+//! whose a shortfall is, the waivers and the levels met, which the
+//! evidence leaves out (decisions/signoff.md, "A matching report's action
+//! writes the target's matching evidence beside its report, ...").
+//!
 //! What it refuses, it refuses as the Python did: what the report's error
 //! said (`Fault::Reported`), fingers that aren't the circuit's, passives
 //! that aren't, and a net that the same wiring can't build, in their words;
@@ -43,6 +51,8 @@ use matching_report_rust_proto::ledare::{
 };
 use matching_rules::{group_name, in_words};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
+
+pub mod evidence;
 
 /// A placed block's group, measured in its parent and in its cell by
 /// itself, differs only by rounding, the cell being moved and turned,
@@ -866,30 +876,167 @@ fn members(
     Ok(Members { crossed, wired })
 }
 
-/// A rule's result as the report keeps it.
-fn rule_message(found: &matching_measures::Rule) -> MatchingRule {
-    MatchingRule {
-        rule: found.rule.to_string(),
-        value: found.value,
-        limit: found.limit,
-        unit: found.unit.to_string(),
-        passed: found.passed,
-        detail: found.detail.clone(),
-        inapplicable: found.inapplicable.to_string(),
-        crossings: (found.crossings.iter())
-            .map(|(drawing, percent)| MatchingCrossing {
-                drawing: drawing.clone(),
-                percent: *percent,
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
+/// A rule of a group as measured, before any judgment of whose a shortfall
+/// is: what the report and the evidence both say of it, by
+/// `MatchingRule`'s fields and `MatchingRuleEvidence`'s.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasuredRule {
+    pub rule: String,
+    pub value: f64,
+    pub limit: f64,
+    pub unit: String,
+    pub passed: bool,
+    /// What was measured, for people: text that nothing parses.
+    pub detail: String,
+    /// The cell whose names `detail` uses, by its instance path in the cell
+    /// measured: "" of every rule measured here.
+    pub namespace: String,
+    pub inapplicable: String,
+    /// Of no unrelated conductors, each drawing's path in the cell measured
+    /// and its share.
+    pub crossings: Vec<(String, f64)>,
+    /// The estimate whose figure is the limit, by its name; "" where the
+    /// PDK's or the check's own.
+    pub estimate: String,
+    /// The quantities that the verdict depends on, by name, which `adds`
+    /// compares: the rule's own, or its value alone, `value`.
+    pub parts: Parts,
+}
+
+impl MeasuredRule {
+    /// `found`, as the crate measured it, with the quantities that its
+    /// verdict depends on, `own`, or its value alone where it has none.
+    fn of(found: &matching_measures::Rule, own: Option<&Parts>) -> MeasuredRule {
+        MeasuredRule {
+            rule: found.rule.to_string(),
+            value: found.value,
+            limit: found.limit,
+            unit: found.unit.to_string(),
+            passed: found.passed,
+            detail: found.detail.clone(),
+            namespace: String::new(),
+            inapplicable: found.inapplicable.to_string(),
+            crossings: found.crossings.clone(),
+            estimate: String::new(),
+            parts: match own {
+                Some(own) => own.clone(),
+                None => vec![("value".to_string(), Part::Float(found.value))],
+            },
+        }
     }
 }
 
-/// Each rule's result, by rule, the last of a rule, and the quantities that
-/// each one's verdict depends on.
-type Measures = (HashMap<String, MatchingRule>, HashMap<String, Parts>);
+/// A rule of a group as the report gives it: as measured, and whether its
+/// shortfall is the placed block's, the report's judgment
+/// (`MatchingRule.inner`), which the evidence leaves out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuleResult {
+    pub measured: MeasuredRule,
+    pub inner: bool,
+}
+
+impl RuleResult {
+    fn report(&self) -> MatchingRule {
+        let found = &self.measured;
+        MatchingRule {
+            rule: found.rule.clone(),
+            value: found.value,
+            limit: found.limit,
+            unit: found.unit.clone(),
+            passed: found.passed,
+            detail: found.detail.clone(),
+            inner: self.inner,
+            estimate: found.estimate.clone(),
+            inapplicable: found.inapplicable.clone(),
+            crossings: (found.crossings.iter())
+                .map(|(drawing, percent)| MatchingCrossing {
+                    drawing: drawing.clone(),
+                    percent: *percent,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+}
+
+/// A matched group as measured, by the path of the cell that holds it in
+/// the cell measured, its module and its members by the module's names; and
+/// the report's judgments of it, its waivers and the highest level that it
+/// meets, "" where it wasn't measured.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupResult {
+    pub path: String,
+    pub module: String,
+    pub level: String,
+    pub members: Vec<String>,
+    pub unchecked: String,
+    /// The cell whose axes its rules' values are measured along, by its
+    /// instance path in the cell measured: "" of every group measured here.
+    pub frame: String,
+    pub rules: Vec<RuleResult>,
+    pub waivers: Vec<(String, String)>,
+    pub meets: String,
+}
+
+impl GroupResult {
+    fn report(&self) -> MatchingGroup {
+        let named: Vec<&str> = self.members.iter().map(String::as_str).collect();
+        MatchingGroup {
+            name: group_name(&self.path, &named),
+            module: self.module.clone(),
+            level: self.level.clone(),
+            unchecked: self.unchecked.clone(),
+            rules: self.rules.iter().map(RuleResult::report).collect(),
+            meets: self.meets.clone(),
+            waivers: (self.waivers.iter())
+                .map(|(drawing, why)| MatchingWaiver {
+                    drawing: drawing.clone(),
+                    why: why.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            members: (self.members.iter())
+                .map(|member| member_name(&self.path, member))
+                .collect(),
+            ..Default::default()
+        }
+    }
+}
+
+/// What the check measured of a cell, of which the report and the
+/// evidence are projections: the cell's name and its PDK's; its groups;
+/// why it stopped, "" where it didn't, the groups then up to the one that
+/// it stopped at, which has no rules; and the report's judgments of the
+/// cell, the cells placed that no test checks and the estimates that it
+/// rests on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measurement {
+    pub cell: String,
+    pub pdk: String,
+    pub groups: Vec<GroupResult>,
+    pub error: String,
+    pub untested: Vec<String>,
+    pub estimated: Vec<EstimatedFigure>,
+}
+
+impl Measurement {
+    /// The report of it, which the block's test judges.
+    pub fn report(&self) -> MatchingReport {
+        MatchingReport {
+            cell: self.cell.clone(),
+            pdk: self.pdk.clone(),
+            groups: self.groups.iter().map(GroupResult::report).collect(),
+            error: self.error.clone(),
+            untested: self.untested.clone(),
+            estimated: self.estimated.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+/// Each rule as measured, by rule, the last of a rule.
+type Measures = HashMap<String, MeasuredRule>;
 
 /// `rules` of `group`, of `kind`, measured where the cell read at `at`
 /// holds it, at `path` in it (matching_measures.py's `by_the_crate`): the
@@ -941,40 +1088,32 @@ fn measure(
     {
         return Err(measuring(failed.error.clone()));
     }
-    let mut out: HashMap<String, MatchingRule> = HashMap::new();
-    let mut parts: HashMap<String, Parts> = HashMap::new();
+    let mut out: Measures = HashMap::new();
     for (k, &rule) in rules.iter().enumerate() {
         if rule == SAME_WIRING {
-            let (result, spreads) = same_wiring(cells, at, path, &found_members.wired, unit)?;
+            let result = same_wiring(cells, at, path, &found_members.wired, unit)?;
             out.insert(rule.to_string(), result);
-            parts.insert(rule.to_string(), spreads);
         } else if let Some(Outcome::Measured(result, own)) = found.outcomes.get(k) {
-            out.insert(rule.to_string(), rule_message(result));
-            if let Some(own) = own {
-                parts.insert(rule.to_string(), own.clone());
-            }
+            out.insert(rule.to_string(), MeasuredRule::of(result, own.as_ref()));
         } else if let Some(failed) = &found.failed {
             return Err(measuring(failed.error.clone()));
         }
-        let value = out.get(rule).map(|r| r.value).unwrap_or_default();
-        parts
-            .entry(rule.to_string())
-            .or_insert_with(|| vec![("value".to_string(), Part::Float(value))]);
     }
-    Ok((out, parts))
+    Ok(out)
 }
 
 /// The same wiring of a group whose members' terminals are on the nets
 /// that `members` gives, by their module's names, of the cell placed at
 /// `path` in the cell read at `at` (matching_wiring.py's `same_wiring`),
-/// and how far apart the members' wiring is on each net that they share.
+/// its parts how far apart the members' wiring is on each net that they
+/// share, by the module's name of the net, none where they share none.
 fn same_wiring(
     cells: &mut Cells<'_>,
     at: ReadKey,
     path: &str,
     members: &[(String, Terminals)],
     unit: &str,
-) -> Result<(MatchingRule, Parts), Fault> {
+) -> Result<MeasuredRule, Fault> {
     let shared = matching_measures::wiring::shared(members)
         .ok_or_else(|| raised("IndexError", "list index out of range"))?;
     let read = cells.read.get(&at).expect("a cell read for its groups");
@@ -992,19 +1131,21 @@ fn same_wiring(
     let (verdict, spreads) =
         matching_measures::wiring::same_wiring(wiring, &flat, members, &shared, &named, unit)
             .map_err(wiring_fault)?;
-    let rule = MatchingRule {
+    Ok(MeasuredRule {
         rule: SAME_WIRING.to_string(),
         value: verdict.value.unwrap_or_default(),
         limit: WIRING * 100.0,
         unit: "%".to_string(),
         passed: verdict.passed,
         detail: verdict.detail,
-        ..Default::default()
-    };
-    let spreads = (spreads.into_iter())
-        .map(|(net, spread)| (net, Part::Float(spread)))
-        .collect();
-    Ok((rule, spreads))
+        namespace: String::new(),
+        inapplicable: String::new(),
+        crossings: Vec::new(),
+        estimate: String::new(),
+        parts: (spreads.into_iter())
+            .map(|(net, spread)| (net, Part::Float(spread)))
+            .collect(),
+    })
 }
 
 /// What the non-minimum size holds a matched group's fingers to on `pdk`,
@@ -1121,6 +1262,17 @@ pub fn report(
     given: &Given<'_>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault>,
 ) -> Result<MatchingReport, String> {
+    measurement(tree, given, poly).map(|found| found.report())
+}
+
+/// What `report` measures, of which the report and the evidence are
+/// projections (`Measurement::report`, `Measurement::evidence`); or what the
+/// Python raised.
+pub fn measurement(
+    tree: &Tree,
+    given: &Given<'_>,
+    poly: impl FnOnce() -> Result<Option<f64>, Fault>,
+) -> Result<Measurement, String> {
     match measured(tree, given, poly) {
         Ok(out) => Ok(out),
         Err(Fault::Raised(line)) => Err(line),
@@ -1132,12 +1284,15 @@ fn measured(
     tree: &Tree,
     given: &Given<'_>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault>,
-) -> Result<MatchingReport, Fault> {
+) -> Result<Measurement, Fault> {
     let package = given.package;
-    let mut out = MatchingReport {
+    let mut out = Measurement {
         cell: tree.name(0).to_string(),
         pdk: given.pdk.name.clone(),
-        ..Default::default()
+        groups: Vec::new(),
+        error: String::new(),
+        untested: Vec::new(),
+        estimated: Vec::new(),
     };
     let modules = modules_of(package);
     let every = groups_with_modules(tree, &modules)?;
@@ -1324,28 +1479,21 @@ fn measured(
     }
     // Cached `alone` rule measurements keyed by unique child cell index,
     // relative path inside that cell, group members, and sorted related
-    // members, storing each measured rule's `(MatchingRule, Parts)` so
-    // repeated placements reuse earlier `alone` measurements.
+    // members, storing each measured rule so repeated placements reuse
+    // earlier `alone` measurements.
     type AloneKey = (usize, String, Vec<String>, Vec<String>);
-    let mut alone_cache: HashMap<AloneKey, HashMap<&'static str, (MatchingRule, Parts)>> =
-        HashMap::new();
+    let mut alone_cache: HashMap<AloneKey, HashMap<&'static str, MeasuredRule>> = HashMap::new();
     for (k, group) in every.iter().enumerate() {
-        let mut entry = MatchingGroup {
-            name: group.name.clone(),
+        let mut entry = GroupResult {
+            path: group.path.clone(),
             module: group.module.name.clone(),
             level: group.level.clone(),
+            members: group.members.clone(),
             unchecked: why[k].clone(),
-            waivers: (waivers(tree, &holders, group).into_iter())
-                .map(|(drawing, why)| MatchingWaiver {
-                    drawing,
-                    why,
-                    ..Default::default()
-                })
-                .collect(),
-            members: (group.members.iter())
-                .map(|member| member_name(&group.path, member))
-                .collect(),
-            ..Default::default()
+            frame: String::new(),
+            rules: Vec::new(),
+            waivers: waivers(tree, &holders, group),
+            meets: String::new(),
         };
         if !entry.unchecked.is_empty() {
             out.groups.push(entry);
@@ -1359,7 +1507,7 @@ fn measured(
         let kind = kind_of(group);
         let child_at = own.contains(head.as_str()).then(|| children[head.as_str()]);
         let found: Result<(Measures, Option<AloneKey>, Vec<&'static str>), Fault> = (|| {
-            let (results, parts) = measure(
+            let results = measure(
                 &mut cells,
                 ReadKey::Top,
                 &group.path,
@@ -1398,7 +1546,7 @@ fn measured(
                             stats.alone_rule_measures += missing.len();
                         }
                     });
-                    let (mut alone_results, mut alone_parts) = measure(
+                    let mut alone_results = measure(
                         &mut cells,
                         ReadKey::Child(at),
                         &rest,
@@ -1410,18 +1558,17 @@ fn measured(
                     )?;
                     let cached = alone_cache.entry(key.clone()).or_default();
                     for &rule in &missing {
-                        let res = alone_results.remove(rule).expect("measured rule");
-                        let pts = alone_parts.remove(rule).expect("measured parts");
-                        cached.insert(rule, (res, pts));
+                        let alone = alone_results.remove(rule).expect("measured rule");
+                        cached.insert(rule, alone);
                     }
                 }
                 Some(key)
             } else {
                 None
             };
-            Ok(((results, parts), alone_key, failing))
+            Ok((results, alone_key, failing))
         })();
-        let ((mut results, parts), alone_key, failing) = match found {
+        let (results, alone_key, failing) = match found {
             Err(Fault::Reported(words)) => {
                 // A net's network that the same wiring can't build.
                 out.groups.push(entry);
@@ -1431,18 +1578,28 @@ fn measured(
             Err(raised) => return Err(raised),
             Ok(found) => found,
         };
-        if let Some(key) = &alone_key {
-            let cached = &alone_cache[key];
-            for &rule in &failing {
-                let (alone_rule, alone_parts) = &cached[rule];
-                let inner = !alone_rule.passed && !adds(&parts[rule], alone_parts);
-                results.get_mut(rule).expect("measured").inner = inner;
+        // Whose each shortfall is: the placed block's where its cell falls
+        // as far short by itself.
+        let inner = |rule: &str| -> bool {
+            let Some(key) = &alone_key else {
+                return false;
+            };
+            if !failing.contains(&rule) {
+                return false;
             }
-        }
-        entry.rules = rules.iter().map(|r| results[*r].clone()).collect();
+            let alone = &alone_cache[key][rule];
+            !alone.passed && !adds(&results[rule].parts, &alone.parts)
+        };
+        entry.rules = (rules.iter())
+            .map(|&rule| RuleResult {
+                measured: results[rule].clone(),
+                inner: inner(rule),
+            })
+            .collect();
         let passed: Vec<(&str, bool)> = {
             let mut found: Vec<(&str, bool)> = Vec::new();
             for r in &entry.rules {
+                let r = &r.measured;
                 match found.iter_mut().find(|(rule, _)| *rule == r.rule) {
                     Some(known) => known.1 = r.passed,
                     None => found.push((&r.rule, r.passed)),
@@ -1461,7 +1618,7 @@ fn measured(
         }
     }
     let held = (out.groups.iter())
-        .filter(|g| g.rules.iter().any(|r| r.rule == NON_MINIMUM))
+        .filter(|g| g.rules.iter().any(|r| r.measured.rule == NON_MINIMUM))
         .count() as i32;
     for fill in &given.estimated {
         let mut words = fill.clone();
@@ -1469,8 +1626,8 @@ fn measured(
         if fill.field == "sizes" {
             for group in &mut out.groups {
                 for rule in &mut group.rules {
-                    if rule.rule == NON_MINIMUM {
-                        rule.estimate = words.estimate.clone();
+                    if rule.measured.rule == NON_MINIMUM {
+                        rule.measured.estimate = words.estimate.clone();
                     }
                 }
             }
