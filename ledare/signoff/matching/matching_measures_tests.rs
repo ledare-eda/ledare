@@ -1003,7 +1003,9 @@ fn the_trees_find_what_the_scans_find() {
         }
         for measures in &linear {
             for outcome in &measures.outcomes {
-                if let Outcome::Measured(rule, _) = outcome {
+                if let Outcome::Measured(rule, _) = outcome
+                    && rule.inapplicable.is_empty()
+                {
                     verdicts.insert((rule.rule, rule.passed));
                 }
             }

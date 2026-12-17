@@ -332,9 +332,9 @@ fn facing_in(
     tree: &StaticBvh<Rect, usize>,
     at: usize,
     side: Side,
-    units: &[Unit],
+    mut body: impl FnMut(usize) -> Rect,
 ) -> Option<(usize, i128)> {
-    let b = &units[at].body;
+    let b = &body(at);
     let mut best: Option<(usize, i128)> = None;
     let mut stack: Vec<usize> = if tree.is_empty() { Vec::new() } else { vec![0] };
     while let Some(n) = stack.pop() {
@@ -346,14 +346,20 @@ fn facing_in(
             continue;
         }
         if !node.is_leaf {
-            tree.push_children_rev(node, &mut stack);
+            // Pop the closest box first. In a long row, walking left to
+            // right for a left neighbour would visit every earlier strip.
+            let start = stack.len();
+            stack.extend_from_slice(tree.children(node));
+            stack[start..].sort_unstable_by_key(|&child| {
+                std::cmp::Reverse(least_gap(b, side, &tree.node(child).summary))
+            });
             continue;
         }
         for &i in tree.leaf_items(node) {
             if i == at {
                 continue;
             }
-            let Some(gap) = gap_to(b, side, &units[i].body) else {
+            let Some(gap) = gap_to(b, side, &body(i)) else {
                 continue;
             };
             if best.is_none_or(|(first, nearest)| (gap, i) < (nearest, first)) {
@@ -368,7 +374,7 @@ fn facing_in(
 /// where this query reads one.
 fn facing_of_kind(measured: &Measured, kind: Kind, at: usize, side: Side) -> Option<(usize, i128)> {
     match measured.units_of_kind(kind) {
-        (_, Some(tree)) => facing_in(tree, at, side, &measured.units),
+        (_, Some(tree)) => facing_in(tree, at, side, |i| measured.units[i].body),
         (same, None) => facing(at, side, same, &measured.units),
     }
 }
@@ -461,4 +467,35 @@ pub(super) fn dummies(kind: Kind, members: &[Held], measured: &Measured) -> Rule
         )
     };
     rule(DUMMIES, count as f64, 0.0, "", count == 0, detail)
+}
+
+#[test]
+fn nearest_strip_search_prunes_long_rows_and_columns() {
+    for side in [Side::Left, Side::Bottom] {
+        let bodies: Vec<_> = (0..1024)
+            .map(|i| {
+                let (x, y) = if side == Side::Left {
+                    (2 * i, 0)
+                } else {
+                    (0, 2 * i)
+                };
+                Rect {
+                    x0: x,
+                    y0: y,
+                    x1: x + 1,
+                    y1: y + 1,
+                }
+            })
+            .collect();
+        let tree = static_bvh::rect_bvh(bodies.iter().enumerate().map(|(i, &r)| (r, i)).collect());
+        let mut reads = 0;
+        for at in 1..bodies.len() {
+            let found = facing_in(&tree, at, side, |i| {
+                reads += 1;
+                bodies[i]
+            });
+            assert_eq!(found, Some((at - 1, 1)));
+        }
+        assert!(reads < 32 * bodies.len(), "{reads} body reads");
+    }
 }
