@@ -404,9 +404,29 @@ impl Wiring {
     }
 }
 
-/// A terminal that enters a region: a member's unit's, by its member, or
-/// another's (None), with where it enters.
-type Entry<'a> = (Option<&'a str>, Rect);
+/// A terminal that enters a region, by whose it is, with where it enters.
+type Entry<'a> = (Whose<'a>, Rect);
+
+/// Whose a terminal that enters a region is: a member's unit's, by its
+/// member; another's, of the node on a net without a pin; or another's
+/// that is not, a device's inside the placed cell whose port the net is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Whose<'a> {
+    Member(&'a str),
+    Other,
+    Inside,
+}
+
+/// Where a group's cell is placed in the measured cell, below its top
+/// (decisions/signoff.md, "A matched group from moderate up asks for the
+/// same wiring, ..."): `prefix`, the flat names of the devices inside it
+/// begin with (`cell_tree::flat_name(path, "")`, "XX1.XX3."), and `ports`,
+/// its module's ports. On such a port's net without a pin, the node is the
+/// terminals outside the cell, where the parent joins the port.
+pub struct Placed<'a> {
+    pub prefix: &'a str,
+    pub ports: &'a [String],
+}
 
 /// A member's terminals, each with the net that it is on, as the module
 /// names them, in their order.
@@ -1373,14 +1393,16 @@ fn python_min(values: &[f64]) -> f64 {
 /// the measured cell's flat names (`flat`, each a device's flat name and
 /// its member); and how far apart the members' wiring is on each net that
 /// they share, in percent, by their module's name for it. `wiring` reads
-/// the cell's nets, None only where the members share none; `unit` names a
-/// member's units in words ("finger").
+/// the cell's nets, None only where the members share none; `placed` says
+/// where the group's cell is placed below the measured cell's top, None at
+/// its top; `unit` names a member's units in words ("finger").
 pub fn same_wiring(
     mut wiring: Option<&mut Wiring>,
     flat: &[(String, String)],
     members: &[(String, Terminals)],
     nets: &[(String, Vec<String>)],
     named: &HashMap<String, String>,
+    placed: Option<&Placed<'_>>,
     unit: &str,
 ) -> Result<(Verdict, Vec<(String, f64)>), Failure> {
     let flat: HashMap<&str, &str> = (flat.iter())
@@ -1404,9 +1426,13 @@ pub fn same_wiring(
             .iter()
             .map(|(region, contacts)| (*region, contacts))
             .collect();
+        // Where the net is a port of a cell placed below the top, the
+        // flat names' prefix of the devices inside it, whose other
+        // terminals are no node: the parent joins the port outside it.
+        let inside = placed.filter(|p| p.ports.contains(local)).map(|p| p.prefix);
         // The terminals that enter each region of the net, each a member's
-        // unit's, by its member, or another's (None), with where it enters,
-        // the regions in the order first entered.
+        // unit's, by its member, or another's, with where it enters, the
+        // regions in the order first entered.
         let mut entering: Vec<(i64, Vec<Entry<'_>>)> = Vec::new();
         let mut entered: HashMap<i64, usize> = HashMap::new();
         for inlet in &wiring.inlets {
@@ -1423,9 +1449,10 @@ pub fn same_wiring(
                         .is_some_and(|t| terminal(t, &inlet.terminal) == Some(local.as_str()))
             });
             let who = match ours {
-                Some(m) => Some(m),
-                None if !inlet.body => None,
-                None => continue,
+                Some(m) => Whose::Member(m),
+                None if inlet.body => continue,
+                None if inside.is_some_and(|p| inlet.device.starts_with(p)) => Whose::Inside,
+                None => Whose::Other,
             };
             let at = *entered.entry(inlet.region).or_insert_with(|| {
                 entering.push((inlet.region, Vec::new()));
@@ -1443,7 +1470,7 @@ pub fn same_wiring(
         let mut whole_regions: Vec<i64> = Vec::new();
         let as_nodes = |set: &BTreeSet<i64>| -> Nodes { set.iter().map(|&k| k as usize).collect() };
         for (region, found_entries) in &entering {
-            let has_member = found_entries.iter().any(|(m, _)| m.is_some());
+            let has_member = (found_entries.iter()).any(|(w, _)| matches!(w, Whose::Member(_)));
             if has_member || !has_pins {
                 if found_entries.len() == 1 {
                     let share: Nodes = region_contacts[region]
@@ -1451,8 +1478,9 @@ pub fn same_wiring(
                         .map(|&(k, _)| k as usize)
                         .collect();
                     match found_entries[0].0 {
-                        None => others.extend(share),
-                        Some(m) => units.entry(m).or_default().push(share),
+                        Whose::Member(m) => units.entry(m).or_default().push(share),
+                        Whose::Other => others.extend(share),
+                        Whose::Inside => {}
                     }
                 } else {
                     let places = cut_places.get_or_insert_with(|| places(network));
@@ -1462,8 +1490,9 @@ pub fn same_wiring(
                     let found_shares = shares(&contacts, &rects, places);
                     for ((member, _), share) in found_entries.iter().zip(&found_shares) {
                         match member {
-                            None => others.extend(as_nodes(share)),
-                            Some(m) => units.entry(m).or_default().push(as_nodes(share)),
+                            Whose::Member(m) => units.entry(m).or_default().push(as_nodes(share)),
+                            Whose::Other => others.extend(as_nodes(share)),
+                            Whose::Inside => {}
                         }
                     }
                 }
@@ -1471,7 +1500,7 @@ pub fn same_wiring(
             // A region that one unit alone enters, and a head that its
             // model holds, whoever's, is one node.
             if wiring.held.contains(region)
-                || (found_entries.len() == 1 && found_entries[0].0.is_some())
+                || (found_entries.len() == 1 && matches!(found_entries[0].0, Whose::Member(_)))
             {
                 whole_regions.push(*region);
             }

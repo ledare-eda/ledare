@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a parent's matching check compares the groups of a placed block's
-//! cell with: the child's own measurement of its cell by itself, as its
-//! matching evidence (matching_evidence.proto), given (`--child-evidence`,
-//! matching_report.rs) or made again (report.rs's `reconstructed`), both read
-//! here alike (decisions/signoff.md, "A parent compares a placed block's
-//! groups with the block's own matching evidence, ...").
+//! cell with, and takes the rules that it can't change from (reuse.rs): the
+//! child's own measurement of its cell by itself, as its matching evidence
+//! (matching_evidence.proto), given (`--child-evidence`, matching_report.rs)
+//! or made again (report.rs's `reconstructed`), both read here alike
+//! (decisions/signoff.md, "A parent compares a placed block's groups with the
+//! block's own matching evidence, ...").
 //!
 //! Given evidence is checked before anything is read of it, in this order:
 //! each file by itself (`bound`: its format, its target, cell and
@@ -18,7 +19,8 @@
 //! before its outcome, so that stale evidence is refused even where it
 //! failed; then its outcome, a failure being the report's (report.rs); and
 //! last its groups against those that the report finds below the placement
-//! (`baseline`), which a failed measurement can't hold whole.
+//! (`baseline`), which a failed measurement can't hold whole, each along
+//! the frame that the report derives of the child's scope.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -29,6 +31,7 @@ use matching_evidence_rust_proto::ledare::{
 use matching_measures::{Part, Parts};
 use matching_scope::Scope;
 
+use crate::MeasuredRule;
 use crate::evidence::{FORMAT, Provenance};
 
 #[cfg(test)]
@@ -220,7 +223,10 @@ pub fn failed(found: &MatchingEvidence) -> Option<&str> {
 /// isn't checked, the rules that it asks for in their order (the
 /// non-minimum size where the PDK states its figure), those of them that
 /// don't apply to its kind of device, and the estimate whose figure is the
-/// non-minimum size's limit, "" where none.
+/// non-minimum size's limit, "" where none; and the frame that the child's
+/// measurement gives it, by its path in the cell, None where the report
+/// can't derive it (`Coverage::Flat`), any frame that holds the group then
+/// taken.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Expected<'a> {
     pub path: String,
@@ -232,22 +238,20 @@ pub struct Expected<'a> {
     pub inapplicable: Vec<&'static str>,
     pub estimate: &'a str,
     pub size_limit: Option<f64>,
+    pub frame: Option<String>,
 }
 
-/// A rule of a group as the child measured it: what the parent compares
-/// with what it measures of the group (report.rs's `adds`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rule {
-    pub rule: String,
-    pub passed: bool,
-    pub parts: Parts,
-}
-
-/// A group of a child's measurement, its rules each by its rule, the last
-/// of a rule, as the parent's measures are.
+/// A group of a child's measurement: the cell whose axes the child measured
+/// it along, by its path in the child's cell, and its rules each by its
+/// rule, the last of a rule, as the parent's measures are: each as the
+/// child measured it, by the child's paths, which the parent compares with
+/// what it measures of the group (report.rs's `adds`) or takes as it
+/// stands, its namespace and crossings then placed
+/// (`MeasuredRule::placed`; reuse.rs).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
-    pub rules: HashMap<String, Rule>,
+    pub frame: String,
+    pub rules: HashMap<String, MeasuredRule>,
 }
 
 /// Whether `inner` is "" or an instance path that holds `path`, the path
@@ -299,11 +303,26 @@ fn group(
             },
         ));
     }
-    if !holds(&found.frame, &found.path) {
-        return Err(format!(
-            "{source} measures {name} along the axes of {}, which doesn't hold it",
-            found.frame
-        ));
+    match &expected.frame {
+        Some(frame) if found.frame != *frame => {
+            let axes = |frame: &str| match frame {
+                "" => "its cell".to_string(),
+                frame => frame.to_string(),
+            };
+            return Err(format!(
+                "{source} measures {name} along the axes of {}, where its block's own test \
+                 measures it along those of {}",
+                axes(&found.frame),
+                axes(frame)
+            ));
+        }
+        None if !holds(&found.frame, &found.path) => {
+            return Err(format!(
+                "{source} measures {name} along the axes of {}, which doesn't hold it",
+                found.frame
+            ));
+        }
+        Some(_) | None => {}
     }
     let asked: &[&str] = if expected.unchecked.is_empty() {
         &expected.rules
@@ -319,6 +338,7 @@ fn group(
         ));
     }
     let mut out = Group {
+        frame: found.frame.clone(),
         rules: HashMap::new(),
     };
     for rule in &found.rules {
@@ -421,9 +441,19 @@ fn group(
         }
         out.rules.insert(
             word.clone(),
-            Rule {
+            MeasuredRule {
                 rule: word.clone(),
+                value: rule.value,
+                limit: rule.limit,
+                unit: rule.unit.clone(),
                 passed: rule.passed,
+                detail: rule.detail.clone(),
+                namespace: rule.namespace.clone(),
+                inapplicable: rule.inapplicable.clone(),
+                crossings: (rule.crossings.iter())
+                    .map(|crossing| (crossing.drawing.clone(), crossing.percent))
+                    .collect(),
+                estimate: rule.estimate.clone(),
                 parts,
             },
         );

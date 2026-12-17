@@ -709,26 +709,45 @@ pub fn measure_with_children(
     }
     w.merge(&cells.redundant_cuts_report(&answers.redundant_cuts)?)?;
     w.checked("redundant_cuts");
+    // Every cell's record of its strips and plates, held to its drawing
+    // once per cell whatever the block's groups.
+    let unit_error = match cells.recorded_units() {
+        Ok(()) => None,
+        Err(failure @ Failure::Units(_)) => Some(failure),
+        Err(failure) => return Err(failure.into()),
+    };
     match (&finger_error, strip_error) {
         (Some(error), _) if filled.runs("matched_cuts") => w.error("matched_cuts", error.clone()),
         (_, Some(error)) => w.error("matched_cuts", error),
         _ => {
             let hazard = &answers.matched_cuts;
-            if cuts_found {
+            let judged = if cuts_found {
                 let guidelines: Vec<(String, String, String)> = answers
                     .matched_cut_guidelines
                     .iter()
                     .map(|g| (g.cut.clone(), g.layer.clone(), g.guideline.clone()))
                     .collect();
-                w.found
-                    .matched_cut_guidelines
-                    .extend(cells.matched_judgements(hazard, &guidelines)?);
+                cells.matched_judgements(hazard, &guidelines)?
+            } else {
+                Vec::new()
+            };
+            let found = cells.matched_findings(hazard)?;
+            let stated = cells.matched_stated(hazard)?;
+            // A record that falls short is the matched cuts' error, as they
+            // read the record, once they have refused what they refuse;
+            // where the PDK doesn't check them, the report isn't written.
+            match unit_error {
+                Some(failure) if filled.runs("matched_cuts") => {
+                    w.error("matched_cuts", failure.python().1);
+                }
+                Some(failure) => return Err(failure.into()),
+                None => {
+                    w.found.matched_cut_guidelines.extend(judged);
+                    w.found.findings.extend(found);
+                    w.found.stated_matched_cuts.extend(stated);
+                    w.checked("matched_cuts");
+                }
             }
-            w.found.findings.extend(cells.matched_findings(hazard)?);
-            w.found
-                .stated_matched_cuts
-                .extend(cells.matched_stated(hazard)?);
-            w.checked("matched_cuts");
         }
     }
     match cells.resistor_routing(&answers.routing_over_resistors) {
