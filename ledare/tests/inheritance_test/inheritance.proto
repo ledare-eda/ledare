@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package ledare.tests.inheritance_test;
 
+import "ledare/circuit/circuit.proto";
 import "ledare/parameters.proto";
 import "ledare/units.proto";
 
@@ -49,6 +50,18 @@ message MatchedMiddleParameters {
 
 message MatchedTopParameters {
   MatchedMiddleParameters mid = 1;
+}
+
+// mc_leaf's pair at a level of its parameters', which draws the same cell
+// at every level (level_leaf.schi.star).
+message LevelLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+  ledare.MatchGroup.Level matching = 3;
+}
+
+message LevelMiddleParameters {
+  LevelLeafParameters leaf = 1;
 }
 
 message TapLeafParameters {

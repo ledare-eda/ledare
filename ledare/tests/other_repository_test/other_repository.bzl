@@ -25,7 +25,8 @@ ledare_block(
 # A finished block of another repository, with a zero-simulation spec and
 # exceptions, plus a hand-written alias forwarding its companion targets
 # including `<alias>_<pdk>_child_baselines` for cross-repository deduplication
-# tests.
+# tests and `<alias>_<pdk>_matching_evidence` for its parents' matching
+# indices.
 ledare_verification(
     name = "finished_cell_verification",
     bench = "finished_cell.bench",
@@ -58,6 +59,7 @@ alias(
         tags = ["manual"] if suffix in (
             "_block_under_test_files",
             "_gf180mcuD_child_baselines",
+            "_gf180mcuD_matching_evidence",
         ) else [],
         visibility = ["//visibility:public"],
     )
@@ -65,6 +67,7 @@ alias(
         "_block_under_test_files",
         "_cells",
         "_gf180mcuD_child_baselines",
+        "_gf180mcuD_matching_evidence",
         "_schematic",
         "_schematic_circuits",
         "_schematic_views",

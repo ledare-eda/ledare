@@ -5,8 +5,9 @@
 //! (`SpecialTree`) in piece-local coordinates for budgeted overlap queries
 //! during diagonal finalization.
 
+use static_bvh::StaticBvh;
+
 use super::coords::{CoordSpace, LocalDiagLine};
-use super::strip_bvh::StaticBvh;
 use super::{DiagonalBudget, SpecialNode};
 use crate::Raised;
 use crate::exact::symmetric_bvh_build_steps;

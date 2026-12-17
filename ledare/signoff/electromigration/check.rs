@@ -512,6 +512,83 @@ pub fn inlets_holding_with_modules(
     poly: bool,
     held_heads: bool,
 ) -> Result<Inlets, Failure> {
+    // What finding the fingers refuses, the crate refuses where the Python
+    // found them, after what it refuses before.
+    let found = tree_fingers::of_tree_with_modules(tree, modules);
+    inlets_of_found(
+        tree,
+        package,
+        modules,
+        pdk,
+        flat,
+        poly,
+        held_heads,
+        found.map(|items| {
+            items
+                .into_iter()
+                .map(|f| Finger {
+                    path: f.path,
+                    device: f.device,
+                    channel: f.channel,
+                    source_diffusion: f.source_diffusion,
+                    drain_diffusion: f.drain_diffusion,
+                    dummy: f.dummy,
+                })
+                .collect()
+        }),
+    )
+}
+
+/// As [`inlets_holding_with_modules`], of `fingers`, the tree's fingers that
+/// the caller found already (`tree_fingers::of_tree_with_modules` of the same
+/// `tree` and `modules`, whose diffusions are indices of `flat`'s shapes), so
+/// that the matching check's same wiring recognises them once.
+#[allow(clippy::too_many_arguments)]
+pub fn inlets_holding_with_fingers(
+    tree: &Tree,
+    package: &Package,
+    modules: &HashMap<&str, &Module>,
+    pdk: &Pdk,
+    flat: &Flat,
+    poly: bool,
+    held_heads: bool,
+    fingers: &[tree_fingers::Found],
+) -> Result<Inlets, Failure> {
+    inlets_of_found(
+        tree,
+        package,
+        modules,
+        pdk,
+        flat,
+        poly,
+        held_heads,
+        Ok(fingers
+            .iter()
+            .map(|f| Finger {
+                path: f.path.clone(),
+                device: f.device.clone(),
+                channel: f.channel,
+                source_diffusion: f.source_diffusion,
+                drain_diffusion: f.drain_diffusion,
+                dummy: f.dummy,
+            })
+            .collect()),
+    )
+}
+
+/// The inlets of [`inlets_holding_with_modules`], of the fingers found or of
+/// what finding them refused, which fails only a cell whose inlets read them.
+#[allow(clippy::too_many_arguments)]
+fn inlets_of_found(
+    tree: &Tree,
+    package: &Package,
+    modules: &HashMap<&str, &Module>,
+    pdk: &Pdk,
+    flat: &Flat,
+    poly: bool,
+    held_heads: bool,
+    found: Result<Vec<Finger>, tree_fingers::Refused>,
+) -> Result<Inlets, Failure> {
     let walk: Vec<(String, String)> = (tree.walk(0, ""))
         .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
         .collect();
@@ -533,24 +610,8 @@ pub fn inlets_holding_with_modules(
             }
         }
     }
-    // What finding the fingers refuses, the crate refuses where the Python
-    // found them, after what it refuses before.
-    let (fingers, refused) = match tree_fingers::of_tree_with_modules(tree, modules) {
-        Ok(found) => (
-            Some(
-                (found.into_iter())
-                    .map(|f| Finger {
-                        path: f.path,
-                        device: f.device,
-                        channel: f.channel,
-                        source_diffusion: f.source_diffusion,
-                        drain_diffusion: f.drain_diffusion,
-                        dummy: f.dummy,
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            None,
-        ),
+    let (fingers, refused) = match found {
+        Ok(found) => (Some(found), None),
         Err(refused) => (None, Some(refused)),
     };
     let holds: Vec<(String, bool)> = (pdk.resistor_classes.iter())

@@ -162,6 +162,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:placement_transform_rust_proto",
+        "//ledare/signoff:static_bvh_rust",
         "//ledare/signoff/sparse",
         "//third_party/cpython:math",
         "//third_party/cpython:portable_hypot",

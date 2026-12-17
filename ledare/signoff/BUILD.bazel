@@ -850,6 +850,31 @@ rust_library(
     ],
 )
 
+# A static D4-symmetric 2D tree of boxes (static_bvh.rs), with summaries and
+# leaves of its callers' own, which the electromigration check's meshing and
+# shape indices (em_network) and the matching check's measures share
+# (decisions/signoff.md, "Each connected metal piece is meshed by a sparse,
+# ...").
+rust_library(
+    name = "static_bvh_rust",
+    srcs = [
+        "static_bvh.rs",
+        "static_bvh_tests.rs",
+    ],
+    crate_name = "static_bvh",
+    crate_root = "static_bvh.rs",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = ["//ledare/layout/model:geometry_rust"],
+)
+
+rust_test(
+    name = "static_bvh_rust_test",
+    size = "small",
+    crate = ":static_bvh_rust",
+    edition = RUST_EDITION,
+)
+
 # Rectangles packed once into a tree of boxes, which many queries read one
 # at a time (boxes.rs): the source's taps' and the records' index.
 rust_library(
@@ -2602,11 +2627,39 @@ exec_program(
     program = ":mim_array_cell_counts",
 )
 
+# The inputs of `mim_array_scaling_test`, the crate `mim_array_fixtures`
+# (mim_array_testing.rs): the 1,024-unit MIM array, the flat benchmark's
+# fingers and groups, and the hierarchy of tested blocks under a parent of no
+# group, which `//ledare/signoff/matching:matching_check_rust_test` measures in
+# process as well (proposals/hierarchical_matching.md, step 4).
+rust_library(
+    name = "mim_array_fixtures_rust",
+    testonly = True,
+    srcs = ["mim_array_testing.rs"],
+    crate_name = "mim_array_fixtures",
+    crate_root = "mim_array_testing.rs",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/signoff/matching:__pkg__"],
+    deps = [
+        ":readings_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # Synthetic 1,024-unit GF180MCU MIM array scaling test verifying emitted cell
 # counts (`top` < 250,000, full cell < 500,000), `electromigration_report` peak
-# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB). Medium: 12.0 s alone
-# and 32.8 s alongside the sign-off and framework suites at low load; four times
-# its parallel time exceeds small's 60 s and fits medium's 300 s
+# RSS (< 1 GiB), and `matching_report` peak RSS (< 1 GiB); the benchmark of
+# `matching_report` on the array beside matched and unmatched transistors
+# (decisions/signoff.md, "The matching check's measures find a cell's shapes,
+# ..."); and its benchmark of a parent of tested blocks, with their indices and
+# evidence, whose peak RSS is held to < 256 MiB
+# (proposals/hierarchical_matching.md, step 4). Medium: 12.0 s alone
+# and 32.8 s alongside the sign-off and framework suites at low load before the
+# benchmark, 5.7 s alone with it, 10.2 s alone with the parent's, and 8.4 s to
+# 8.6 s alone with the parent's gates at a 1-minute load of 12 on 18 cores; four
+# times its parallel time exceeds small's 60 s and fits medium's 300 s
 # (decisions/netlists_and_simulation.md, "Test sizes").
 rust_test(
     name = "mim_array_scaling_test",
@@ -2617,6 +2670,7 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":mim_array_cell_counts_program",
+        "//ledare/signoff/matching:matching_index_program",
         "//ledare/signoff/matching:matching_report_program",
         "//ledare/toolbox/signoff/electromigration:electromigration_report_program",
         "//ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config",
@@ -2629,13 +2683,14 @@ rust_test(
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_ELECTROMIGRATION_CONFIG": "$(rlocationpath //ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config)",
         "GF180MCUD_MATCHING_CONFIG": "$(rlocationpath //pdks/gf180mcuD:matching_config)",
+        "MATCHING_INDEX_PROGRAM": "$(rlocationpath //ledare/signoff/matching:matching_index_program)",
         "MATCHING_PROGRAM": "$(rlocationpath //ledare/signoff/matching:matching_report_program)",
         "MIM_CELL_COUNTS_PROGRAM": "$(rlocationpath :mim_array_cell_counts_program)",
     },
     deps = [
+        ":mim_array_fixtures_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/signoff:readings_rust_proto",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
         "//ledare/signoff/matching:matching_report_rust_proto",
         "@crates//:buffa",

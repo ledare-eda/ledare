@@ -275,7 +275,7 @@ fn boxes_intersect_closed(a: &Rect, b: &Rect) -> bool {
 /// invariant under arbitrary integer translations and `D_4` transforms.
 pub(crate) struct Index {
     items: Vec<(Rect, usize)>,
-    bvh: OnceLock<mesh::StaticBvh<Rect, usize>>,
+    bvh: OnceLock<static_bvh::StaticBvh<Rect, usize>>,
     max_build_steps: usize,
 }
 
@@ -316,21 +316,9 @@ impl Index {
         Ok(())
     }
 
-    fn bvh(&self) -> &mesh::StaticBvh<Rect, usize> {
-        self.bvh.get_or_init(|| {
-            mesh::StaticBvh::build_i128(
-                self.items.clone(),
-                |slice| {
-                    let mut bbox = slice[0].0;
-                    for &(r, _) in &slice[1..] {
-                        bbox = bbox.union(&r);
-                    }
-                    bbox
-                },
-                |it| mesh::world_rect_sym_key(&it.0),
-                |it| it.1,
-            )
-        })
+    fn bvh(&self) -> &static_bvh::StaticBvh<Rect, usize> {
+        self.bvh
+            .get_or_init(|| static_bvh::rect_bvh(self.items.clone()))
     }
 
     /// The indices whose rectangles intersect `rect` (closed boxes), sorted

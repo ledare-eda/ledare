@@ -3,12 +3,13 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test", "matching_evidence_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
 load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
@@ -763,6 +764,77 @@ ledare_variant(
     children = {"first": ":stage_alt"},
     exceptions = ":chain_replaced_shared_exceptions",
     processes = ["gf180mcuD"],
+)
+
+# Its matching evidence merges its block's children with its own in their
+# places, as its sign-off's baselines do: the replaced child's index is
+# among those that its report reads, and the replaced one's isn't; and each
+# carries the evidence that its own report wrote, the variant its own.
+matching_evidence_test(
+    name = "chain_replaced_matching_evidence_test",
+    child_evidence = {
+        "first": "ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_evidence.binpb",
+        "second": "ledare/tests/chain_fixture/stage_gf180mcuD_matching_evidence.binpb",
+    },
+    child_targets = {
+        "first": ":stage_alt_gf180mcuD_matching_evidence",
+        "second": "//ledare/tests/chain_fixture:stage_gf180mcuD_matching_evidence",
+    },
+    children = {
+        "first": "@@//ledare/tests/variant_test/elsewhere:stage_alt",
+        "second": "@@//ledare/tests/chain_fixture:stage",
+    },
+    evidence = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_evidence.binpb",
+    index = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
+    indices = [
+        "ledare/tests/chain_fixture/stage_gf180mcuD_matching_index.binpb",
+        "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
+        "ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_index.binpb",
+    ],
+    label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
+    pdk = "gf180mcuD",
+    target_under_test = ":chain_replaced_gf180mcuD_matching_evidence",
+)
+
+# Its matching report compares its children's placed groups with the evidence
+# of its effective children, the replacement's and the unchanged child's, and
+# never the replaced child's (decisions/signoff.md, "A parent compares a placed
+# block's groups with the block's own matching evidence, ...").
+layout_action_test(
+    name = "chain_replaced_matching_report_test",
+    absent = ["--tested"],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/matching/matching_report",
+    files = [
+        "--child-evidence=ledare/tests/chain_fixture/stage_gf180mcuD_matching_evidence.binpb",
+        "--child-evidence=ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_evidence.binpb",
+        "--tested-index=ledare/tests/chain_fixture/stage_gf180mcuD_matching_index.binpb",
+        "--tested-index=ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_matching_index.binpb",
+    ],
+    input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].matching_config,
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
+    inputs = {
+        "--cells": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_origins.binpb",
+        "--self-index": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_index.binpb",
+    },
+    mnemonic = "LedareMatchingReport",
+    outputs = {
+        "--evidence": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_matching_report.binpb",
+    },
+    target_under_test = ":chain_replaced_gf180mcuD_matching_report",
+    unread = [
+        "ledare/tests/chain_fixture/stage_x2_gf180mcuD_matching_evidence.binpb",
+        "ledare/tests/chain_fixture/stage_x2_gf180mcuD_matching_index.binpb",
+    ],
 )
 
 child_baselines_test(

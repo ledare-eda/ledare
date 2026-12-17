@@ -2717,17 +2717,19 @@ forms, and LVS identity.
 
 The parent's targets read more of a child than its target: what the child's own
 macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
-`<child>_block_under_test_files`, `<child>_<pdk>_child_baselines` for each PDK
-in `processes`, and `<child>_cells` for a parent with a layout and
-`<child>_schematic_views` for a drawn one, which the parent's macro names by
-labels that it derives from the child's. Bazel checks those labels from Ledare's
-package, where the macros are defined, which sees every target that they make. A
-child named through an alias of the BUILD file's own is then the alias's name:
-declare an alias of each of those beside it, visible to Ledare's package (with
-`tags = ["manual"]` on `<alias>_block_under_test_files` and
-`<alias>_<pdk>_child_baselines`), as a variant or sweep whose `block` is an
+`<child>_block_under_test_files`, `<child>_<pdk>_child_baselines` and
+`<child>_<pdk>_matching_evidence` for each PDK in `processes`, and
+`<child>_cells` for a parent with a layout and `<child>_schematic_views` for a
+drawn one, which the parent's macro names by labels that it derives from the
+child's. Bazel checks those labels from Ledare's package, where the macros are
+defined, which sees every target that they make. A child named through an alias
+of the BUILD file's own is then the alias's name: declare an alias of each of
+those beside it, visible to Ledare's package (with `tags = ["manual"]` on
+`<alias>_block_under_test_files`, `<alias>_<pdk>_child_baselines` and
+`<alias>_<pdk>_matching_evidence`), as a variant or sweep whose `block` is an
 alias needs `<alias>_facts`, `<alias>_schematic`, `<alias>_measurement_types`,
-`<alias>_block_under_test_files`, and `<alias>_<pdk>_child_baselines`:
+`<alias>_block_under_test_files`, `<alias>_<pdk>_child_baselines` and
+`<alias>_<pdk>_matching_evidence`:
 
 ```python
 alias(
@@ -2757,6 +2759,13 @@ alias(
 alias(
     name = "leaf_alias_gf180mcuD_child_baselines",
     actual = ":leaf_gf180mcuD_child_baselines",
+    tags = ["manual"],
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_gf180mcuD_matching_evidence",
+    actual = ":leaf_gf180mcuD_matching_evidence",
     tags = ["manual"],
     visibility = ["@ledare//ledare:__pkg__"],
 )

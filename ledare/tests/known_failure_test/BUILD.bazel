@@ -7,7 +7,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test", "fake_block_under_test_files", "fake_child_baselines")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test", "fake_block_under_test_files", "fake_child_baselines", "fake_matching_evidence", "matching_evidence_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -1639,7 +1640,10 @@ layout_action_test(
         "--origins": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":mismatched_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
     # of the program reruns no matching report (commit d5eedcf6d).
@@ -2675,10 +2679,12 @@ pool_actions_test(
     target_under_test = ":mismatched_parent_gf180mcuD_electromigration_readings",
 )
 
-# The parent's matching test knows the placed block by the cells that the
-# block's own layout action drew, which its own test checks and the
-# parent's layout action placed, and reads them rather than drawing the
-# block again, so it is given no layout of its children; and whose code
+# The parent's matching test knows the placed block by the tested index of
+# the block's target, which names the cell that the block's own layout
+# action drew, which its own test checks and the parent's layout action
+# placed, by its fingerprint, and reads it beside the parent's own index
+# rather than drawing the block again or reading its cells, so it is given
+# no layout of its children, nor their cells or exceptions; and whose code
 # the placed block is, as its children test knows it, so that a cell of
 # the block's that no test of its own checks fails it.
 layout_action_test(
@@ -2689,6 +2695,7 @@ layout_action_test(
         "--listed",
         "--other",
         "--parameters-file",
+        "--tested",
     ],
     arguments = [
         "report",
@@ -2696,7 +2703,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
-    files = ["--tested=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"],
+    files = [
+        "--child-evidence=ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb",
+        "--tested-index=ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb",
+    ],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -2705,13 +2715,22 @@ layout_action_test(
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
         "--origins": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins.binpb",
+        "--self-index": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
     # of the program reruns no matching report (commit d5eedcf6d).
-    unread = ["ledare/layout/draw/draw"],
+    unread = [
+        "ledare/layout/draw/draw",
+        "ledare/tests/known_failure_test/mismatched_exceptions.txtpb",
+        "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "ledare/tests/known_failure_test/mismatched_parent_exceptions.txtpb",
+    ],
 )
 
 # The parent's origins, which its matching report reads: whose code each
@@ -4524,6 +4543,285 @@ fails_to_build_test(
     name = "circuit_only_with_child_baselines_test",
     message = "circuit-only sign-off inherits no child baselines",
     target_under_test = ":circuit_only_with_child_baselines",
+)
+
+# `name_<pdk>_matching_index` and `name_<pdk>_matching_evidence`: testonly
+# and manual, the provider of laid-out, layoutless and library targets, the
+# parent's report reading its own index and its child's rather than the
+# child's cells, and refusals of children that aren't the block's, on another
+# PDK, missing or unknown, and of a layout that the block hasn't or lacks.
+[
+    fail("%s must be testonly and manual" % target)
+    for target in (
+        "mismatched_gf180mcuD_matching_index",
+        "mismatched_gf180mcuD_matching_evidence",
+        "mismatched_parent_gf180mcuD_matching_evidence",
+        "unjudged_gf180mcuD_matching_index",
+        "unjudged_gf180mcuD_matching_evidence",
+        "unjudged_library_gf180mcuD_matching_evidence",
+    )
+    if existing_rule(target) == None or not existing_rule(target).get("testonly") or "manual" not in existing_rule(target).get("tags", [])
+]
+
+matching_evidence_test(
+    name = "mismatched_matching_evidence_test",
+    evidence = "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb",
+    index = "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb",
+    indices = ["ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb"],
+    label = "@@//ledare/tests/known_failure_test:mismatched",
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_gf180mcuD_matching_evidence",
+)
+
+matching_evidence_test(
+    name = "mismatched_parent_matching_evidence_test",
+    child_evidence = {"mismatched": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_evidence.binpb"},
+    child_targets = {"mismatched": ":mismatched_gf180mcuD_matching_evidence"},
+    children = {"mismatched": "@@//ledare/tests/known_failure_test:mismatched"},
+    evidence = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_evidence.binpb",
+    index = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_index.binpb",
+    indices = [
+        "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_index.binpb",
+        "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_index.binpb",
+    ],
+    label = "@@//ledare/tests/known_failure_test:mismatched_parent",
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_parent_gf180mcuD_matching_evidence",
+)
+
+# A layoutless target has an index of its own, which names no cells.
+matching_evidence_test(
+    name = "unjudged_matching_evidence_test",
+    index = "ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb",
+    indices = ["ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb"],
+    label = "@@//ledare/tests/known_failure_test:unjudged",
+    pdk = "gf180mcuD",
+    target_under_test = ":unjudged_gf180mcuD_matching_evidence",
+)
+
+matching_evidence_test(
+    name = "unjudged_library_matching_evidence_test",
+    index = "ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb",
+    indices = ["ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb"],
+    label = "@@//ledare/tests/known_failure_test:unjudged",
+    pdk = "gf180mcuD",
+    target_under_test = ":unjudged_library_gf180mcuD_matching_evidence",
+)
+
+layout_action_test(
+    name = "unjudged_matching_index_test",
+    absent = [
+        "--cells",
+        "--child",
+    ],
+    arguments = [
+        "--pdk=gf180mcuD",
+        "--target=@@//ledare/tests/known_failure_test:unjudged",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/matching/matching_index",
+    inputs = {},
+    mnemonic = "LedareMatchingIndex",
+    outputs = {"--index": "ledare/tests/known_failure_test/unjudged_gf180mcuD_matching_index.binpb"},
+    target_under_test = ":unjudged_gf180mcuD_matching_index",
+)
+
+# The evidence that the block's and the parent's matching reports write
+# beside their reports, as their `name_<pdk>_matching_evidence` give it: of
+# each report's own measurement, the parent's of the placed block's groups
+# too (decisions/signoff.md, "A matching report's action writes the target's
+# matching evidence beside its report, ...").
+py_test(
+    name = "matching_evidence_test",
+    size = "small",
+    srcs = ["matching_evidence_test.py"],
+    data = [
+        ":mismatched_gf180mcuD_matching_evidence",
+        ":mismatched_gf180mcuD_matching_report",
+        ":mismatched_parent_gf180mcuD_matching_evidence",
+        ":mismatched_parent_gf180mcuD_matching_report",
+    ],
+    env = {
+        "CHILD_EVIDENCE": "$(rlocationpaths :mismatched_gf180mcuD_matching_evidence)",
+        "CHILD_REPORT": "$(rlocationpath :mismatched_gf180mcuD_matching_report)",
+        "PARENT_EVIDENCE": "$(rlocationpaths :mismatched_parent_gf180mcuD_matching_evidence)",
+        "PARENT_REPORT": "$(rlocationpath :mismatched_parent_gf180mcuD_matching_report)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/matching:evidence_testing",
+        "//ledare/signoff/matching:matching_evidence_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The child's sign-off, its simulations, extraction, LVS and judgment: what a
+# parent's matching report and what its parents read of it for matching may
+# not depend on, so that none of them is analysed or built for matching, and
+# an edit of the child's exceptions reruns no matching report.
+_CHILD_SIGNOFF = [
+    ":mismatched_gf180mcuD_child_baselines",
+    ":mismatched_gf180mcuD_electromigration_readings",
+    ":mismatched_gf180mcuD_extraction",
+    ":mismatched_gf180mcuD_lvs_report",
+    ":mismatched_gf180mcuD_matching_arguments",
+    ":mismatched_gf180mcuD_postlayout_simulations",
+    ":mismatched_gf180mcuD_signoff_arguments",
+    ":mismatched_gf180mcuD_signoff_reports",
+    ":mismatched_gf180mcuD_simulations",
+    ":mismatched_gf180mcuD_symmetry_simulations",
+]
+
+no_target_test(
+    name = "matching_graph_test",
+    size = "small",
+    forbidden = _CHILD_SIGNOFF,
+    programs = [
+        ":mismatched_parent_gf180mcuD_matching_evidence",
+        ":mismatched_parent_gf180mcuD_matching_report",
+    ],
+    why = "a matching report reads its children's tested indices through their name_<pdk>_matching_evidence, which depends on nothing of their sign-off (decisions/signoff.md, \"A matching report knows which cells blocks' own tests check from a tested index of each target, ...\")",
+)
+
+# The test of the test: the parent's sign-off baselines and the child's own
+# tests reach each of them.
+no_target_test(
+    name = "matching_graph_found_test",
+    size = "small",
+    expected = True,
+    forbidden = _CHILD_SIGNOFF,
+    programs = [
+        ":mismatched_gf180mcuD",
+        ":mismatched_gf180mcuD_lvs",
+        ":mismatched_gf180mcuD_matching",
+        ":mismatched_gf180mcuD_postlayout",
+        ":mismatched_gf180mcuD_symmetry",
+        ":mismatched_parent_gf180mcuD_child_baselines",
+    ],
+)
+
+rules_for_tests.matching_index(
+    name = "mismatched_matching_index_wrong_child",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":unfinished_gf180mcuD_matching_evidence"},
+    drawn = ":mismatched_parent_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "mismatched_matching_index_wrong_child_test",
+    message = "child `mismatched`'s matching_evidence is @@//ledare/tests/known_failure_test:unfinished's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":mismatched_matching_index_wrong_child",
+)
+
+fake_matching_evidence(
+    name = "other_repo_mismatched_matching_evidence",
+    testonly = True,
+    label = "@@other_repo//ledare/tests/known_failure_test:mismatched",
+    tags = ["manual"],
+)
+
+rules_for_tests.matching_index(
+    name = "cross_repo_mismatched_matching_index",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":other_repo_mismatched_matching_evidence"},
+    drawn = ":mismatched_parent_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "cross_repo_mismatched_matching_index_test",
+    message = "child `mismatched`'s matching_evidence is @@other_repo//ledare/tests/known_failure_test:mismatched's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":cross_repo_mismatched_matching_index",
+)
+
+fake_matching_evidence(
+    name = "wrong_pdk_mismatched_matching_evidence",
+    testonly = True,
+    label = "@@//ledare/tests/known_failure_test:mismatched",
+    pdk = "sky130A",
+    tags = ["manual"],
+)
+
+rules_for_tests.matching_index(
+    name = "wrong_pdk_matching_index",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":wrong_pdk_mismatched_matching_evidence"},
+    drawn = ":mismatched_parent_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_pdk_matching_index_test",
+    message = "child `mismatched`'s matching_evidence is on sky130A, not gf180mcuD",
+    target_under_test = ":wrong_pdk_matching_index",
+)
+
+rules_for_tests.matching_index(
+    name = "missing_matching_index",
+    testonly = True,
+    block = ":mismatched_parent",
+    drawn = ":mismatched_parent_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_matching_index_test",
+    message = "missing matching_evidence for child `mismatched` (//ledare/tests/known_failure_test:mismatched)",
+    target_under_test = ":missing_matching_index",
+)
+
+rules_for_tests.matching_index(
+    name = "unknown_matching_index",
+    testonly = True,
+    block = ":mismatched",
+    children = {"extra": ":unfinished_gf180mcuD_matching_evidence"},
+    drawn = ":mismatched_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unknown_matching_index_test",
+    message = "unexpected matching_evidence for unknown child field `extra` of //ledare/tests/known_failure_test:mismatched",
+    target_under_test = ":unknown_matching_index",
+)
+
+rules_for_tests.matching_index(
+    name = "undrawn_matching_index",
+    testonly = True,
+    block = ":mismatched",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undrawn_matching_index_test",
+    message = "//ledare/tests/known_failure_test:mismatched has a layout, so its matching index requires `drawn`",
+    target_under_test = ":undrawn_matching_index",
+)
+
+rules_for_tests.matching_index(
+    name = "unjudged_drawn_matching_index",
+    testonly = True,
+    block = ":unjudged_library",
+    drawn = ":mismatched_gf180mcuD_layout",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unjudged_drawn_matching_index_test",
+    message = "//ledare/tests/known_failure_test:unjudged has no layout, so its matching index takes no `drawn`",
+    target_under_test = ":unjudged_drawn_matching_index",
 )
 
 license_check(name = "license_query")

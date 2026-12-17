@@ -17,7 +17,7 @@ use std::sync::Arc;
 use cell_rust_proto::ledare::Shape;
 use cell_tree::{Overflow, Tree};
 use circuit_rust_proto::ledare::{Module, Mosfet, Package, device, module};
-use fingers::Found;
+pub use fingers::Found;
 use geometry::Rect;
 
 /// Channels of a cell that aren't fingers of one device, or devices with

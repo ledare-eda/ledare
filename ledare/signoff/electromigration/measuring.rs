@@ -33,8 +33,6 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cell_rust_proto::ledare::Rect as ProtoRect;
 use electromigration_report_rust_proto::ledare::{
@@ -43,6 +41,7 @@ use electromigration_report_rust_proto::ledare::{
 use geometry::{Rect, Transform};
 use placement_transform_rust_proto::ledare::PlacementTransform;
 use signoff_numpy::{sum, sum_sparse};
+use static_bvh::{LazyRectBvh, StaticBvh, min_queries_for_tree};
 use tech::{Resistances, Reversing, Tech};
 
 #[cfg(test)]
@@ -57,7 +56,7 @@ use crate::figures::{
     SUPER_PRUNE_SCALE_MARGIN, SuperPeriodSink, SuperPeriodSpec, SuperPeriodStatus, SuperRecord,
     compact_super_records, period_carried, period_carried_indexed, period_carried_weighted,
 };
-use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
+use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names, RowKept};
 use crate::{
@@ -621,64 +620,30 @@ pub fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
     Ok(found)
 }
 
-/// Minimum per-layer shape count before `Drawn` can justify building a
-/// `StaticBvh` for `crossed`/`holder`.
-const DRAWN_BVH_MIN_SHAPES: usize = 32;
-
-/// Minimum `crossed`/`holder` query count for a layer of `shapes` rectangles
-/// before building an `O(n log n)` `StaticBvh` (with `O(n)` storage) beats
-/// linear scans, or `None` when `shapes < DRAWN_BVH_MIN_SHAPES`.
-fn min_queries_for_bvh(shapes: usize) -> Option<usize> {
-    if shapes < DRAWN_BVH_MIN_SHAPES {
-        return None;
-    }
-    let log2_ceil = (usize::BITS - shapes.saturating_sub(1).leading_zeros()) as usize;
-    Some((log2_ceil * 4).max(20))
-}
-
 /// A net's shapes as the report names them: each layer's rectangles, and
 /// which instance one level down holds each (`Flat.held`); and which holds
-/// each of the cell's shapes, `none` for any it doesn't say.
+/// each of the cell's shapes, `none` for any it doesn't say. Each layer's
+/// `crossed`/`holder` queries read a tree of its rectangles once they pay
+/// for it (`LazyRectBvh`), and scan them before.
 struct DrawnLayer {
     rects: Vec<Rect>,
     ks: Vec<usize>,
-    queries: AtomicUsize,
-    bvh: OnceLock<StaticBvh<Rect, usize>>,
+    tree: LazyRectBvh,
 }
 
 impl DrawnLayer {
+    fn items(&self) -> Vec<(Rect, usize)> {
+        (self.rects.iter().copied().enumerate())
+            .map(|(i, r)| (r, i))
+            .collect()
+    }
+
     fn ensure_bvh(&self) -> &StaticBvh<Rect, usize> {
-        self.bvh.get_or_init(|| {
-            StaticBvh::build_i128(
-                self.rects
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(i, r)| (r, i))
-                    .collect(),
-                |slice| {
-                    let mut bbox = slice[0].0;
-                    for &(r, _) in &slice[1..] {
-                        bbox = bbox.union(&r);
-                    }
-                    bbox
-                },
-                |it| world_rect_sym_key(&it.0),
-                |it| it.1,
-            )
-        })
+        self.tree.get_or_build(|| self.items())
     }
 
     fn bvh_if_amortized(&self) -> Option<&StaticBvh<Rect, usize>> {
-        if let Some(tree) = self.bvh.get() {
-            return Some(tree);
-        }
-        let threshold = min_queries_for_bvh(self.rects.len())?;
-        let seen = self.queries.fetch_add(1, Ordering::Relaxed) + 1;
-        if seen < threshold {
-            return None;
-        }
-        Some(self.ensure_bvh())
+        self.tree.amortized(self.rects.len(), || self.items())
     }
 }
 
@@ -729,8 +694,7 @@ impl<'a> Drawn<'a> {
                         DrawnLayer {
                             rects,
                             ks: ks.clone(),
-                            queries: AtomicUsize::new(0),
-                            bvh: OnceLock::new(),
+                            tree: LazyRectBvh::default(),
                         },
                     )
                 })
@@ -864,7 +828,7 @@ impl<'a> Drawn<'a> {
         let Some(drawn_layer) = self.shapes.get(layer) else {
             return;
         };
-        if min_queries_for_bvh(drawn_layer.rects.len())
+        if min_queries_for_tree(drawn_layer.rects.len())
             .is_some_and(|threshold| planned_queries >= threshold)
         {
             drawn_layer.ensure_bvh();
@@ -875,7 +839,7 @@ impl<'a> Drawn<'a> {
     pub(crate) fn has_bvh(&self, layer: &str) -> bool {
         self.shapes
             .get(layer)
-            .is_some_and(|l| l.bvh.get().is_some())
+            .is_some_and(|l| l.tree.get().is_some())
     }
 
     /// network.py's `crossed`: the drawn shapes that `section` crosses, in the

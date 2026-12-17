@@ -160,9 +160,9 @@ if _DIR:
     sys.meta_path.insert(0, _Finder())
 """
 
-# The flags by which a check's action names its report, which the rerun
-# writes elsewhere.
-_OUTPUTS = ("--report=",)
+# The flags by which a check's action names its report, and the matching
+# check's its evidence beside it, which the rerun writes elsewhere.
+_OUTPUTS = ("--report=", "--evidence=")
 
 
 def actions(path: Path) -> list[dict[str, object]]:

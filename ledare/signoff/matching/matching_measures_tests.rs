@@ -657,3 +657,526 @@ fn contact_places_preserves_straight_420_1500_step_and_bare_diffusion() {
         )
     );
 }
+
+/// A seeded xorshift sequence, of the cells that the scans and the trees
+/// are held alike on.
+struct Seeded(u64);
+
+impl Seeded {
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as i64
+    }
+
+    fn one_in(&mut self, n: i64) -> bool {
+        self.below(n) == 0
+    }
+
+    fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len() as i64) as usize]
+    }
+
+    /// A rectangle within the cell's rows and arrays, a tenth of them with
+    /// their x edges out of order.
+    fn rect(&mut self) -> Rect {
+        let (x0, y0) = (self.below(40_000) - 3_000, self.below(70_000) - 3_000);
+        let (x1, y1) = (x0 + 1 + self.below(8_000), y0 + 1 + self.below(8_000));
+        if self.one_in(10) {
+            rect(x1, y0, x0, y1)
+        } else {
+            rect(x0, y0, x1, y1)
+        }
+    }
+}
+
+/// The names of the seeded cells' nets and drawings.
+const SEEDED_NAMES: [&str; 11] = ["", "s", "d", "n1", "g", "top", "b0", "b1", "x", "X1", "X2"];
+
+fn seeded_id(name: &str) -> u32 {
+    SEEDED_NAMES
+        .iter()
+        .position(|n| *n == name)
+        .expect("a name") as u32
+}
+
+/// `r` as drawn, gates along y, or turned to put them along x.
+fn turned(r: Rect, along_y: bool) -> Rect {
+    if along_y {
+        r
+    } else {
+        rect(r.y0, r.x0, r.y1, r.x1)
+    }
+}
+
+/// Three rows of fingers, the third turned, with the diffusion beside each
+/// gate, at times split in two along it, at times bare, and contacts on it,
+/// on both halves of a split side, or only on diffusion of the side's net
+/// beyond it; arrays of strips and of plates, a few with their edges out of
+/// order, abutting or apart, alike or not; and conductors over and under
+/// them, some on the edge of a gate or a unit, some repeated, some out of
+/// order.
+fn seeded_cell(seed: u64) -> Measured {
+    let mut rng = Seeded(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
+    let (mut fingers, mut diffusion, mut contacts) = (Vec::new(), Vec::new(), Vec::new());
+    let mut edges: Vec<Rect> = Vec::new();
+    for row in 0..3 {
+        let along_y = row != 2;
+        let y0 = row * 4000 + rng.below(50);
+        let count = 6 + rng.below(10);
+        let run = turned(rect(-700, y0, count * 900 + 700, y0 + 1000), along_y);
+        for k in 0..count {
+            let x = k * 900 + rng.below(40);
+            let width = 150 + rng.below(100);
+            let channel = turned(rect(x, y0, x + width, y0 + 1000), along_y);
+            edges.push(channel);
+            let device = rng.pick(&["M0", "M1", "M2", "M3", "M4", "MD"]);
+            fingers.push(Finger {
+                path: if rng.one_in(5) { "X1" } else { "" }.to_string(),
+                device: device.to_string(),
+                channel,
+                direction: if along_y { Axis::Y } else { Axis::X },
+                source: rng.pick(&[None, Some(Side::Left), Some(Side::Right)]),
+                diffusion: run,
+                well: rng.pick(&[Within::In, Within::Out, Within::Across]),
+                region: rng.pick(&[None, Some(0), Some(1)]),
+                wells: (0..rng.below(3))
+                    .map(|_| {
+                        let (x, y) = (rng.below(20_000), rng.below(14_000));
+                        Edge {
+                            x0: x,
+                            y0: y,
+                            x1: x + rng.below(3_000),
+                            y1: y,
+                        }
+                    })
+                    .collect(),
+                dummy: device == "MD",
+            });
+            for (lo, hi) in [(x - 300, x), (x + width, x + width + 300)] {
+                if rng.one_in(6) {
+                    continue;
+                }
+                let net = seeded_id(rng.pick(&["s", "d", "n1", ""]));
+                if rng.one_in(4) {
+                    diffusion.push((turned(rect(lo, y0, hi, y0 + 500), along_y), net));
+                    diffusion.push((turned(rect(lo, y0 + 500, hi, y0 + 1000), along_y), net));
+                } else {
+                    diffusion.push((turned(rect(lo, y0, hi, y0 + 1000), along_y), net));
+                }
+                match rng.below(4) {
+                    0 => {}
+                    1 => contacts.push(turned(rect(lo + 60, y0 + 400, hi - 60, y0 + 600), along_y)),
+                    2 => {
+                        let (b0, b1) = if lo < x {
+                            (lo - 300, lo)
+                        } else {
+                            (hi, hi + 300)
+                        };
+                        diffusion.push((turned(rect(b0, y0, b1, y0 + 1000), along_y), net));
+                        contacts.push(turned(rect(b0 + 60, y0 + 300, b1 - 60, y0 + 500), along_y));
+                    }
+                    _ => {
+                        contacts.push(turned(rect(lo + 60, y0 + 100, hi - 60, y0 + 300), along_y));
+                        contacts.push(turned(rect(lo + 60, y0 + 700, hi - 60, y0 + 900), along_y));
+                    }
+                }
+                if rng.one_in(8) {
+                    let again = *contacts.last().unwrap_or(&rect(lo, y0, hi, y0 + 1000));
+                    contacts.push(rect(again.x1, again.y0, again.x0, again.y1));
+                }
+            }
+        }
+    }
+    let mut units = Vec::new();
+    let over: Vec<String> = (["m4", "m5", "capm"].iter())
+        .filter(|_| !rng.one_in(3))
+        .map(|l| l.to_string())
+        .collect();
+    for (kind, devices, base) in [
+        (Kind::Resistor, ["R0", "R1", "R2", "RD", "RX"], 20_000),
+        (Kind::Capacitor, ["C0", "C1", "C2", "CD", "CX"], 45_000),
+    ] {
+        let (cols, rows) = (3 + rng.below(6), 2 + rng.below(4));
+        let (gap_x, gap_y) = (rng.pick(&[0, 500, 1500]), rng.pick(&[0, 700]));
+        for c in 0..cols {
+            for r in 0..rows {
+                let width = if rng.one_in(5) { 900 } else { 1000 };
+                let x = c * (1000 + gap_x) + if rng.one_in(6) { rng.below(300) } else { 0 };
+                let y = base + r * (2000 + gap_y);
+                let device = rng.pick(&devices);
+                let mut body = rect(x, y, x + width, y + 2000);
+                if device.ends_with('X') && rng.one_in(3) {
+                    body = rect(body.x1, body.y0, body.x0, body.y1);
+                }
+                edges.push(body);
+                units.push(Unit {
+                    path: String::new(),
+                    device: device.to_string(),
+                    kind,
+                    body,
+                    direction: match kind {
+                        Kind::Resistor => Some(if rng.one_in(3) { Axis::X } else { Axis::Y }),
+                        Kind::Capacitor => None,
+                    },
+                    a_side: None,
+                    contacts: vec![2, 2],
+                    well: rng.pick(&[Within::In, Within::Out]),
+                    region: rng.pick(&[None, Some(0)]),
+                    over: (kind == Kind::Capacitor).then(|| over.clone()),
+                    dummy: device.ends_with('D'),
+                });
+            }
+        }
+    }
+    let nets = ["s", "d", "n1", "g", "top", "b0", "b1", "x", ""];
+    let conductors = |layers: &[&str], rng: &mut Seeded| -> Vec<(String, Vec<Shape>)> {
+        let mut found = Vec::new();
+        let start = rng.below(layers.len() as i64) as usize;
+        for at in 0..layers.len() {
+            let layer = layers[(start + at) % layers.len()];
+            if rng.one_in(4) {
+                continue;
+            }
+            let mut shapes: Vec<Shape> = Vec::new();
+            for _ in 0..(5 + rng.below(60)) {
+                let r = if rng.one_in(4) {
+                    // On the edge of a gate or a unit, touching it alone.
+                    let e = edges[rng.below(edges.len() as i64) as usize];
+                    rect(e.x0.max(e.x1), e.y0, e.x0.max(e.x1) + 400, e.y1)
+                } else {
+                    rng.rect()
+                };
+                shapes.push(Shape {
+                    rect: r,
+                    net: seeded_id(rng.pick(&nets)),
+                    scope: seeded_id(rng.pick(&["", "X1", "X2"])),
+                });
+                if rng.one_in(10) {
+                    shapes.push(*shapes.last().expect("a shape"));
+                }
+            }
+            found.push((layer.to_string(), shapes));
+        }
+        found
+    };
+    let metal = conductors(&METALS, &mut rng);
+    let under = conductors(&UNDER_METALS, &mut rng);
+    Measured::new(
+        fingers,
+        units,
+        metal,
+        under,
+        diffusion,
+        contacts,
+        SEEDED_NAMES.iter().map(|n| n.to_string()).collect(),
+    )
+}
+
+/// The rules that read the cell's trees, each measured alone, as a rule
+/// that raises stops the rest; and every rule together.
+fn seeded_rule_lists() -> Vec<Vec<String>> {
+    let every = [
+        UNIT_DEVICES,
+        GATE_DIRECTION,
+        DISTANCE,
+        SAME_WELL,
+        SAME_CONTACTS,
+        CURRENT_DIRECTION,
+        INTERDIGITATION_RULE,
+        DUMMIES,
+        SAME_DIFFUSION_LENGTHS,
+        SAME_METAL,
+        NO_MIM,
+        NON_MINIMUM,
+        COMMON_CENTROID,
+        DISPERSION_RULE,
+        COMPACTNESS,
+        SAME_WELL_EDGES,
+        NO_UNRELATED,
+    ];
+    let indexed = [SAME_CONTACTS, DUMMIES, SAME_METAL, NO_MIM, NO_UNRELATED];
+    std::iter::once(&every[..])
+        .chain(indexed.iter().map(std::slice::from_ref))
+        .map(|rules| rules.iter().map(|r| r.to_string()).collect())
+        .collect()
+}
+
+/// Every group's measures of the seeded cell `measured`: of transistors at
+/// the top and in X1, and of strips and of plates, by `rule_lists`.
+fn seeded_measures(measured: &Measured, seed: u64, rule_lists: &[Vec<String>]) -> Vec<Measures> {
+    let mut rng = Seeded(seed.wrapping_add(17));
+    let mut pick = |from: &[&'static str]| -> Vec<&'static str> {
+        let mut chosen: Vec<&str> = from.iter().copied().filter(|_| !rng.one_in(3)).collect();
+        if chosen.len() < 2 {
+            chosen = from[..2].to_vec();
+        }
+        chosen
+    };
+    let groups = [
+        (
+            "",
+            Devices::Mosfets,
+            "nfet",
+            pick(&["M0", "M1", "M2", "M3", "M4"]),
+        ),
+        ("X1", Devices::Mosfets, "nfet", vec!["M0", "M1"]),
+        (
+            "",
+            Devices::Passives(Kind::Resistor),
+            "r",
+            pick(&["R0", "R1", "R2"]),
+        ),
+        (
+            "",
+            Devices::Passives(Kind::Capacitor),
+            "c",
+            pick(&["C0", "C1", "C2"]),
+        ),
+    ];
+    let sizes = Sizes {
+        multiple: 2.0,
+        least: HashMap::from([(("nfet".to_string(), 1), (100, 100))]),
+        passive: HashMap::from([
+            ((Kind::Resistor, "r".to_string()), (400, 1000)),
+            ((Kind::Capacitor, "c".to_string()), (500, 500)),
+        ]),
+    };
+    let related: HashSet<String> = ["MD", "RD"].iter().map(|n| n.to_string()).collect();
+    let mut found = Vec::new();
+    for (path, devices, class, names) in groups {
+        let members: Vec<Member> = (names.iter().enumerate())
+            .map(|(i, name)| Member {
+                name: name.to_string(),
+                own: (["s", "d", "n1", "g", "top", "b0", "b1"].iter())
+                    .cycle()
+                    .skip(seed as usize + i)
+                    .take(2 + i)
+                    .map(|n| n.to_string())
+                    .collect(),
+                class: class.to_string(),
+                polarity: 1,
+            })
+            .collect();
+        for rules in rule_lists {
+            found.push(measure(
+                measured,
+                path,
+                devices,
+                &members,
+                rules,
+                &related,
+                Some(&sizes),
+            ));
+        }
+    }
+    found
+}
+
+/// The rules measure each seeded cell to the bit alike whether they scan
+/// its lists or read their trees, from the first query or from the one
+/// that pays for each, the cells' rectangles on each other's edges, out of
+/// order, repeated and touching only at corners among them; and the cells
+/// pass and fail each rule that reads a tree.
+#[test]
+fn the_trees_find_what_the_scans_find() {
+    let rule_lists = seeded_rule_lists();
+    let mut verdicts: HashSet<(&str, bool)> = HashSet::new();
+    let (mut built, mut scanned) = (false, false);
+    for seed in 0..30 {
+        let cell = seeded_cell(seed);
+        let linear = seeded_measures(&cell.clone().with_scan(Scan::Linear), seed, &rule_lists);
+        let words = format!("{linear:?}");
+        let indexed = seeded_measures(&cell.clone().with_scan(Scan::Indexed), seed, &rule_lists);
+        assert_eq!(format!("{indexed:?}"), words, "seed {seed}, every tree");
+        let amortized = cell.clone();
+        let found = seeded_measures(&amortized, seed, &rule_lists);
+        assert_eq!(format!("{found:?}"), words, "seed {seed}, trees that pay");
+        let trees = (amortized.metal_trees.iter())
+            .chain(&amortized.under_trees)
+            .chain([&amortized.diffusion_tree, &amortized.contacts_tree])
+            .chain(&amortized.bodies_trees);
+        for tree in trees {
+            built |= tree.get().is_some();
+            scanned |= tree.get().is_none();
+        }
+        for measures in &linear {
+            for outcome in &measures.outcomes {
+                if let Outcome::Measured(rule, _) = outcome
+                    && rule.inapplicable.is_empty()
+                {
+                    verdicts.insert((rule.rule, rule.passed));
+                }
+            }
+        }
+    }
+    assert!(
+        built && scanned,
+        "some lists' trees paid for themselves, and some didn't"
+    );
+    for rule in [SAME_CONTACTS, DUMMIES, SAME_METAL, NO_MIM, NO_UNRELATED] {
+        assert!(verdicts.contains(&(rule, true)), "{rule} passed");
+        assert!(verdicts.contains(&(rule, false)), "{rule} failed");
+    }
+}
+
+/// A contact on both halves of a source split along its gate is one
+/// contact of it, however many of the source's rectangles a tree finds it
+/// over.
+#[test]
+fn a_contact_on_two_runs_of_a_side_counts_once() {
+    let fingers = vec![
+        finger(
+            "M1",
+            rect(0, 0, 200, 1000),
+            rect(-300, 0, 500, 1000),
+            Some(Side::Left),
+        ),
+        finger(
+            "M2",
+            rect(2000, 0, 2200, 1000),
+            rect(1700, 0, 2500, 1000),
+            Some(Side::Left),
+        ),
+    ];
+    let diffusion = vec![
+        (rect(-300, 0, 0, 500), 1),
+        (rect(-300, 500, 0, 1000), 1),
+        (rect(200, 0, 500, 1000), 2),
+        (rect(1700, 0, 2000, 1000), 1),
+        (rect(2200, 0, 2500, 1000), 2),
+    ];
+    let contacts = vec![
+        rect(-240, 400, -60, 600),
+        rect(260, 400, 440, 600),
+        rect(1760, 400, 1940, 600),
+        rect(2260, 400, 2440, 600),
+    ];
+    let names = vec![String::new(), "s".to_string(), "d".to_string()];
+    let cell = Measured::new(fingers, vec![], vec![], vec![], diffusion, contacts, names);
+    for scan in [Scan::Linear, Scan::Indexed] {
+        let measured = cell.clone().with_scan(scan);
+        let rule = only(&measured_rules(&measured, &["M1", "M2"], &[SAME_CONTACTS])).clone();
+        assert_eq!((rule.value, rule.passed), (0.0, true), "{scan:?}");
+    }
+}
+
+/// The same contact positions gives, beside its value, how far apart the
+/// members' numbers of contacts are, `count`, which fails it whatever the
+/// spread: so a parent that adds a contact beside a member adds to the
+/// shortfall, which comparing the value alone wouldn't see.
+#[test]
+fn the_same_contact_positions_count_the_contacts_apart() {
+    let fingers = vec![
+        finger(
+            "M1",
+            rect(0, 0, 200, 1000),
+            rect(-300, 0, 500, 1000),
+            Some(Side::Left),
+        ),
+        finger(
+            "M2",
+            rect(2000, 0, 2200, 1000),
+            rect(1700, 0, 2500, 1000),
+            Some(Side::Left),
+        ),
+    ];
+    let diffusion = vec![
+        (rect(-300, 0, 0, 1000), 1),
+        (rect(200, 0, 500, 1000), 2),
+        (rect(1700, 0, 2000, 1000), 1),
+        (rect(2200, 0, 2500, 1000), 2),
+    ];
+    let contact = |x: i64, y: i64| rect(x, y, x + 180, y + 200);
+    let names = vec![String::new(), "s".to_string(), "d".to_string()];
+    let parts = |contacts: Vec<Rect>| {
+        let cell = Measured::new(
+            fingers.clone(),
+            vec![],
+            vec![],
+            vec![],
+            diffusion.clone(),
+            contacts,
+            names.clone(),
+        );
+        let found = measured_rules(&cell, &["M1", "M2"], &[SAME_CONTACTS]);
+        match &found.outcomes[..] {
+            [Outcome::Measured(rule, Some(parts))] => (rule.clone(), parts.clone()),
+            other => panic!("the rule and its parts, not {other:?}"),
+        }
+    };
+    let alike = vec![
+        contact(-240, 400),
+        contact(260, 400),
+        contact(1760, 400),
+        contact(2260, 400),
+    ];
+    let (rule, found) = parts(alike.clone());
+    assert!(rule.passed);
+    assert_eq!(
+        found,
+        [
+            ("value".to_string(), Part::Float(rule.value)),
+            ("count".to_string(), Part::Int(0)),
+        ]
+    );
+    // A second contact on M1's source, beside the first, along its gate.
+    let mut more = alike;
+    more.push(contact(-240, 700));
+    let (rule, found) = parts(more);
+    assert!(!rule.passed);
+    assert_eq!(
+        found,
+        [
+            ("value".to_string(), Part::Float(rule.value)),
+            ("count".to_string(), Part::Int(1)),
+        ]
+    );
+}
+
+/// Of two units as near beside a unit, the first in the cell's order is
+/// the one beside it, whichever of them a tree meets first: an identical
+/// one after an unlike one leaves the unit without a dummy there, and
+/// before it gives it one.
+#[test]
+fn a_unit_s_neighbour_is_the_first_of_the_nearest() {
+    let strip = |device: &str, body: Rect| Unit {
+        path: String::new(),
+        device: device.to_string(),
+        kind: Kind::Resistor,
+        body,
+        direction: Some(Axis::Y),
+        a_side: None,
+        contacts: vec![2, 2],
+        well: Within::Out,
+        region: None,
+        over: None,
+        dummy: false,
+    };
+    let unlike = strip("RX", rect(1500, 0, 2400, 4000));
+    let identical = strip("RX", rect(1500, 0, 2500, 4000));
+    for (first, second, short) in [(&unlike, &identical, 2.0), (&identical, &unlike, 1.0)] {
+        let units = vec![
+            strip("R0", rect(0, 0, 1000, 4000)),
+            strip("RX", rect(-1500, 0, -500, 4000)),
+            first.clone(),
+            second.clone(),
+            strip("R1", rect(3000, 0, 4000, 4000)),
+        ];
+        let cell = Measured::new(vec![], units, vec![], vec![], vec![], vec![], vec![]);
+        for scan in [Scan::Linear, Scan::Indexed] {
+            let members = [member("R0"), member("R1")];
+            let found = measure(
+                &cell.clone().with_scan(scan),
+                "",
+                Devices::Passives(Kind::Resistor),
+                &members,
+                &[DUMMIES.to_string()],
+                &HashSet::new(),
+                None,
+            );
+            assert_eq!(only(&found).value, short, "{scan:?}");
+        }
+    }
+}
