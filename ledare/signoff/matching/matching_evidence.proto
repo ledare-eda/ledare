@@ -97,7 +97,10 @@ message MatchingGroupEvidence {
   string unchecked = 5;
   // The cell whose axes its rules' values are measured along, by its
   // instance path in the cell measured: "" for the cell measured, of every
-  // group that its own report measures.
+  // group that its own report measures in full and of a group not measured;
+  // of a group in a placement whose cell its block's own test checks, the
+  // frame of that block's measurement of it, the instance's path before it
+  // ("X1", "X1/XG"), which a parent measures it along again.
   string frame = 6;
   // Its rules, in the order that its group asks for them, but the
   // non-minimum size where the PDK states no figure of it.

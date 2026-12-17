@@ -339,6 +339,7 @@ rust_library(
         "evidence.rs",
         "evidence_tests.rs",
         "report.rs",
+        "report_frames_tests.rs",
         "report_tests.rs",
         "reuse.rs",
         "reuse_tests.rs",
@@ -353,6 +354,7 @@ rust_library(
         ":matching_report_rust_proto",
         ":matching_rules_rust",
         ":matching_scope_rust",
+        ":matching_surroundings_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -363,6 +365,7 @@ rust_library(
         "//ledare/layout/model:cell_fingerprint_rust",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -389,7 +392,6 @@ rust_test(
     deps = [
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
-        "//ledare/layout/model:geometry_rust",
         "//ledare/signoff:passive_units_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
         "//ledare/signoff/electromigration:check_rust",
@@ -619,12 +621,15 @@ rust_test(
 )
 
 # The matching check's reading of a cell, as its rules see it, of the cells'
-# message as a tree (cell.rs), which the report's crate reads (report.rs).
+# message as a tree (cell.rs), and that reading along the axes of a cell
+# placed in it (frame.rs), which the report's crate reads (report.rs).
 rust_library(
     name = "matching_cell_rust",
     srcs = [
         "cell.rs",
         "cell_tests.rs",
+        "frame.rs",
+        "frame_tests.rs",
     ],
     crate_name = "matching_cell",
     crate_root = "cell.rs",

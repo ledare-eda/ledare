@@ -24,6 +24,9 @@ use matching_measures::{Axis, Edge, Finger, Kind, Measured, Shape, Side, Unit};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 use tech::Tech;
 
+#[path = "frame.rs"]
+pub mod frame;
+
 /// The layer of a transistor's diffusion, its source and drain with a net,
 /// its channel without (cell.proto).
 const DIFFUSION: &str = "diff";

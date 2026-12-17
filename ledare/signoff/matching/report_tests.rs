@@ -2391,6 +2391,79 @@ fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
     }
 }
 
+/// The rules that the reference takes of a verified block's own
+/// measurement of a group of `kind` (step 4): those of the block's drawing
+/// and its wiring, and a passive's rules of a channel, which don't apply.
+fn ref_inherited(kind: &str, rule: &str) -> bool {
+    matches!(
+        rule,
+        "unit_devices"
+            | "gate_direction"
+            | "proximity"
+            | "current_direction"
+            | "interdigitation"
+            | "non_minimum_size"
+            | "common_centroid"
+            | "equal_second_moments"
+            | "equal_wiring"
+    ) || (kind != "mosfet" && matches!(rule, "equal_diffusion_lengths" | "same_contact_positions"))
+}
+
+/// Whether `path`, a device's or a shape's, is `frame`'s or below it.
+fn ref_under(frame: &str, path: &str) -> bool {
+    path == frame || path.starts_with(&format!("{frame}/"))
+}
+
+/// The reference's frame of a group at `path` below a verified instance,
+/// of `Coverage::Flat`: the longest prefix of the path whose every
+/// instance's cell, each at its depth, is among `tested`, as each level's
+/// report, given the same tested cells, takes its verified children.
+fn ref_frame(tree: &Tree, path: &str, tested: &HashSet<String>, prints: &[String]) -> String {
+    let mut at = 0;
+    let mut frame: Vec<&str> = Vec::new();
+    for name in path.split('/') {
+        let Some(instance) = tree.cells()[at].instances.iter().find(|i| i.name == name) else {
+            break;
+        };
+        if !tested.contains(&prints[instance.cell]) {
+            break;
+        }
+        frame.push(name);
+        at = instance.cell;
+    }
+    frame.join("/")
+}
+
+/// `measured` with the passive units that a group in the frame at `frame`
+/// reads for its end dummies, of the seeded parents, which place no block
+/// turned, so that the top's axes are every frame's: the frame's own and
+/// those whose bodies meet the box of the frame's shapes.
+fn ref_boxed(
+    tree: &Tree,
+    measured: &matching_measures::Measured,
+    frame: &str,
+) -> matching_measures::Measured {
+    let rects: Vec<geometry::Rect> = (tree.flat(0))
+        .map(|s| s.expect("in 64 bits"))
+        .filter(|s| ref_under(frame, &s.path))
+        .map(|s| s.rect)
+        .collect();
+    let bbox = geometry::Rect::bounding(rects);
+    let units = (measured.units.iter())
+        .filter(|u| ref_under(frame, &u.path) || bbox.is_some_and(|b| b.meets(&u.body)))
+        .cloned()
+        .collect();
+    matching_measures::Measured::new(
+        measured.fingers.clone(),
+        units,
+        measured.metal.clone(),
+        measured.under.clone(),
+        measured.diffusion.clone(),
+        measured.contacts.clone(),
+        measured.names.clone(),
+    )
+}
+
 /// Independent copy of `measured` with the evidence's semantics, of
 /// `Coverage::Flat` (the pre-4b copy from `e4769012e`'s `report.rs`, its
 /// child reads replaced): builds its own module maps for
@@ -2398,10 +2471,15 @@ fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
 /// `reference_per_sibling_read` fresh on the top cell, and measures each
 /// verified child's cell by itself again by itself, recursively, before
 /// it, comparing a failing rule with that, sharing no orchestration with
-/// `measured`. A verified child's group's same wiring is the child's own,
-/// its shortfall the child's, its detail labelled by the instance path of
-/// the cell that names it, and the cell's wiring is read only for a group
-/// that doesn't inherit it (step 3). Its groups' rules beside the report.
+/// `measured`. A verified child's group's same wiring and the rules of its
+/// drawing are the child's own (`ref_inherited`), their shortfalls the
+/// child's, the same wiring's detail labelled by the instance path of the
+/// cell that names it, and the cell's wiring is read only for a group that
+/// doesn't inherit it (step 3). The rest are measured where the parent
+/// places the cell, the seeded parents turning none, so that its axes are
+/// the group's frame's, and a passive group's end dummies of its frame's
+/// units and those that meet its box (step 4). Its groups' rules beside the
+/// report.
 fn reference_measured(
     tree: &Tree,
     given: &Given<'_>,
@@ -2457,15 +2535,18 @@ fn reference_measured(
             .collect()
     };
     let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
-    // A group below a verified instance has its same wiring of the
-    // instance's cell by itself.
-    let inherits_wiring = |group: &Group<'_>| -> bool {
+    // A group below a verified instance has its same wiring and the rules
+    // of its drawing of the instance's cell by itself.
+    let verified_group = |group: &Group<'_>| -> bool {
         let head = group.path.split('/').next().unwrap_or_default();
         !group.path.is_empty() && own.contains(head)
     };
+    let inherits = |group: &Group<'_>, rule: &str| -> bool {
+        verified_group(group) && ref_inherited(&kind_of(group), rule)
+    };
     let wiring = checked
         .iter()
-        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits_wiring(&every[k]));
+        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits(&every[k], SAME_WIRING));
     let poly_ohms = if wiring { poly()? } else { None };
     let wired = wiring.then_some(given.pdk);
     let contacts: Vec<String> = (layout.cuts.iter())
@@ -2526,7 +2607,7 @@ fn reference_measured(
                     kind: kind_of(g),
                     members: g.members.clone(),
                     rules: (g.rules.iter())
-                        .filter(|&&r| r != SAME_WIRING || !inherits_wiring(g))
+                        .filter(|&&r| !inherits(g, r))
                         .map(|r| r.to_string())
                         .collect(),
                 }
@@ -2595,9 +2676,14 @@ fn reference_measured(
             .collect();
         let kind = kind_of(group);
         let measuring: Vec<&'static str> = (rules.iter().copied())
-            .filter(|&r| r != SAME_WIRING || !inherits_wiring(group))
+            .filter(|&r| !inherits(group, r))
             .collect();
-        let (mut results, mut parts) = match ref_measure(
+        // A verified passive group's end dummies, of its frame's units and
+        // those that meet its box, apart.
+        let boxed = verified_group(group) && kind != "mosfet";
+        let (apart, measuring): (Vec<&'static str>, Vec<&'static str>) =
+            (measuring.into_iter()).partition(|&r| boxed && r == "end_dummies");
+        let found = ref_measure(
             &mut cells,
             "",
             &group.path,
@@ -2606,7 +2692,33 @@ fn reference_measured(
             &measuring,
             &near,
             sizes,
-        ) {
+        );
+        let found = match (found, apart.is_empty()) {
+            (Ok((mut results, mut parts)), false) => {
+                let frame = ref_frame(tree, &group.path, &given.tested, &prints);
+                let read = cells.read.get_mut("").expect("the top read");
+                let whole = read.measured.take().expect("crossed");
+                read.measured = Some(ref_boxed(tree, &whole, &frame));
+                let more = ref_measure(
+                    &mut cells,
+                    "",
+                    &group.path,
+                    group,
+                    &kind,
+                    &apart,
+                    &near,
+                    sizes,
+                );
+                cells.read.get_mut("").expect("the top read").measured = Some(whole);
+                more.map(|(r, p)| {
+                    results.extend(r);
+                    parts.extend(p);
+                    (results, parts)
+                })
+            }
+            (found, _) => found,
+        };
+        let (mut results, mut parts) = match found {
             Err(Fault::Reported(words)) => {
                 out.groups.push(entry);
                 measured_rules.push(RefRules::new());
@@ -2621,7 +2733,7 @@ fn reference_measured(
             let by_itself = &alone[&children[head.as_str()]][place];
             for rule in &rules {
                 let theirs = &by_itself[*rule];
-                if *rule == SAME_WIRING {
+                if inherits(group, rule) {
                     // The child's own, in the child's names.
                     let namespace = match theirs.namespace.as_str() {
                         "" => head.clone(),
@@ -2644,7 +2756,9 @@ fn reference_measured(
         entry.rules = (rules.iter())
             .map(|r| {
                 let mut found = results[*r].clone();
-                if let Some(namespace) = namespaces.get(r) {
+                if let Some(namespace) = namespaces.get(r)
+                    && *r == SAME_WIRING
+                {
                     found.detail = format!("{} (names of {namespace})", found.detail);
                 }
                 found
@@ -3896,15 +4010,18 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
                 reads: 1,
                 reconstructed: 0,
                 networks: 0,
+                frames: 1 + usize::from(direct),
             },
             "{case}"
         );
         // `mid` and the leaf, each once however often placed; the leaf's
-        // wiring alone is meshed, by itself.
+        // wiring alone is meshed, by itself. The top reads itself along
+        // each verified placement's frame, XH/XG and XD, `mid` along XG.
         let made = ReportStats {
             reads: 3,
             reconstructed: 2,
             networks: 1,
+            frames: 2 + usize::from(direct),
         };
         assert_eq!(again_stats, made, "{case}");
         assert_eq!(flat_stats, made, "{case}");
@@ -5738,13 +5855,15 @@ fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested
         ReportStats {
             reads: 1,
             reconstructed: 0,
-            networks: 0
+            networks: 0,
+            frames: 0,
         }
     );
     let made = ReportStats {
         reads: 2,
         reconstructed: 1,
         networks: 1,
+        frames: 0,
     };
     assert_eq!((again_stats, flat_stats), (made, made));
     assert_eq!(
@@ -5752,7 +5871,8 @@ fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested
         ReportStats {
             reads: 1,
             reconstructed: 0,
-            networks: 1
+            networks: 1,
+            frames: 0,
         }
     );
     for (group, members) in [("X1/R0+R1", ["R0", "R1"]), ("X1/RA+RB", ["RA", "RB"])] {
@@ -5921,7 +6041,8 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
             ReportStats {
                 reads: 1,
                 reconstructed: 0,
-                networks: 0
+                networks: 0,
+                frames: copies,
             },
             "{case}"
         );
@@ -5930,7 +6051,8 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
             ReportStats {
                 reads: 2,
                 reconstructed: 1,
-                networks: 1
+                networks: 1,
+                frames: copies,
             },
             "{case}"
         );
@@ -5939,7 +6061,8 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
             ReportStats {
                 reads: 1,
                 reconstructed: 0,
-                networks: 1
+                networks: 1,
+                frames: 0,
             },
             "{case}"
         );
@@ -6141,3 +6264,6 @@ fn a_cell_drawn_elsewhere_refuses_the_wiring_only_where_the_parent_measures_it()
         refused.error
     );
 }
+
+#[path = "report_frames_tests.rs"]
+mod frames;

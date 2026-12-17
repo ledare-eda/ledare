@@ -3342,18 +3342,22 @@ class MainTest(unittest.TestCase):
 
             # Another graph of the same targets, the pair below a target
             # without a layout: another coverage, and the same measurements
-            # but the same wiring's words. The pair is no child of the
-            # holder's, so its shortfalls are the holder's, a judgment of
-            # the report alone, and the holder measures its same wiring, in
-            # its own names of the pair's net (`X1/tail`), where, the pair
-            # its child, that rule is the pair's own measurement, in the
-            # pair's names (`tail`), which the report labels.
+            # but the same wiring's words and whose they are. The pair is no
+            # child of the holder's, so its shortfalls are the holder's, a
+            # judgment of the report alone, and the holder measures its
+            # group along its own axes and its same wiring in its own names
+            # of the pair's net (`X1/tail`), where, the pair its child, the
+            # group is measured along X1's axes and the rules of its drawing
+            # and wiring are the pair's own measurement, in the pair's names
+            # (`tail`), which the report labels.
             report_through, evidence_through = measured(through)
             self.assertEqual(apart(evidence_through), ["coverage"])
             wiring = rules["equal_wiring"]
             (through_group,) = evidence_through.groups
             wiring_through = {r.rule: r for r in through_group.rules}["equal_wiring"]
             self.assertEqual((wiring.namespace, wiring_through.namespace), ("X1", ""))
+            self.assertEqual((group.frame, through_group.frame), ("X1", ""))
+            self.assertEqual(rules["common_centroid"].namespace, "X1")
             self.assertIn(" on tail ", wiring.detail)
             self.assertIn(" on X1/tail ", wiring_through.detail)
             self.assertEqual(wiring.value, wiring_through.value)
@@ -3368,15 +3372,17 @@ class MainTest(unittest.TestCase):
             def unworded(
                 groups: Sequence[matching_evidence_pb2.MatchingGroupEvidence],
             ) -> list[matching_evidence_pb2.MatchingGroupEvidence]:
-                """Copies of `groups` without the same wiring's words."""
+                """Copies of `groups` without the same wiring's words, nor
+                whose axes and names each is measured along and in."""
                 found = []
                 for given in groups:
                     copied = matching_evidence_pb2.MatchingGroupEvidence()
                     copied.CopyFrom(given)
+                    copied.frame = ""
                     for rule in copied.rules:
+                        rule.namespace = ""
                         if rule.rule == "equal_wiring":
                             rule.detail = ""
-                            rule.namespace = ""
                     found.append(copied)
                 return found
 

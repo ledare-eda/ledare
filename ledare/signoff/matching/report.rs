@@ -25,11 +25,18 @@
 //! cell by itself falls as far short (`inner`): that measurement is the
 //! child's matching evidence where the report is given it, else it is made
 //! again here, as the child's own report made it (baselines.rs; `Coverage`).
-//! Of such a group, a rule that the parent can't change, the same wiring,
-//! is that measurement's as it stands, its shortfall the block's, and
-//! isn't measured here (reuse.rs): so the cell's wiring is read flat, its
-//! networks built, only where a group of the cell's own, or of a cell that
-//! no block's own test checks, asks for the same wiring.
+//! Of such a group, a rule that the parent can't change, the same wiring
+//! and those of the block's drawing, is that measurement's as it stands,
+//! its shortfall the block's, and isn't measured here (reuse.rs): so the
+//! cell's wiring is read flat, its networks built, only where a group of
+//! the cell's own, or of a cell that no block's own test checks, asks for
+//! the same wiring. The rules that the parent's shapes near the block can
+//! change are measured again, every one of every such group, with every
+//! shape of the parent's: along the axes of the cell that the block's
+//! measurement measured the group along, its frame, of the cell read moved
+//! into the frame's coordinates (`Framings`; matching_cell's frame.rs), and
+//! a transistor group's rules of its diffusion and contacts where the cell
+//! places it.
 //!
 //! What it refuses, it refuses as the Python did: what the report's error
 //! said (`Fault::Reported`), fingers that aren't the circuit's, passives
@@ -54,15 +61,20 @@ use circuit::devices::Kind as DeviceKind;
 use circuit::names::{NamePart, natural};
 use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, intent, module};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use geometry::Transform;
 use ledare_literals::quoted;
+use matching_cell::frame::{self, Frame};
 use matching_cell::{Asked, Failure as CellFailure, Read};
 use matching_measures::wiring::{Failure as WiringFailure, Placed, Terminals};
-use matching_measures::{Devices, Kind, Member, Outcome, Part, Parts, Raised as Measuring, Sizes};
+use matching_measures::{
+    Devices, Kind, Measured, Member, Outcome, Part, Parts, Raised as Measuring, Sizes,
+};
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
 use matching_rules::{group_name, in_words};
 pub use matching_scope::Scope;
+use matching_surroundings::bounds::Bounds;
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 
 use baselines::Imported;
@@ -709,6 +721,8 @@ struct ReportStats {
     /// (`matching_cell::read_with_modules`'s `wired`), whose networks
     /// are built of them.
     networks: usize,
+    /// The readings of a cell along a frame's axes (`Framings::read`).
+    frames: usize,
 }
 
 #[cfg(test)]
@@ -967,13 +981,17 @@ impl MeasuredRule {
     }
 }
 
-/// A rule of a group as the report gives it: as measured, and whether its
+/// A rule of a group as the report gives it: as measured; whether its
 /// shortfall is the placed block's, the report's judgment
-/// (`MatchingRule.inner`), which the evidence leaves out.
+/// (`MatchingRule.inner`); and the cell whose axes its detail names, by its
+/// path in the cell measured, where they are turned a quarter from the cell
+/// measured's, "" where they aren't or it names none (`reuse::axes_of`),
+/// which labels the detail: the evidence leaves both out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleResult {
     pub measured: MeasuredRule,
     pub inner: bool,
+    pub axes: String,
 }
 
 impl RuleResult {
@@ -985,7 +1003,7 @@ impl RuleResult {
             limit: found.limit,
             unit: found.unit.clone(),
             passed: found.passed,
-            detail: reuse::shown(found),
+            detail: reuse::shown(found, &self.axes),
             inner: self.inner,
             estimate: found.estimate.clone(),
             inapplicable: found.inapplicable.clone(),
@@ -1013,7 +1031,10 @@ pub struct GroupResult {
     pub members: Vec<String>,
     pub unchecked: String,
     /// The cell whose axes its rules' values are measured along, by its
-    /// instance path in the cell measured: "" of every group measured here.
+    /// instance path in the cell measured: "" of every group measured here
+    /// in full, and of one not measured; of a verified placement's group,
+    /// the frame of its block's own measurement, the instance's path
+    /// before it.
     pub frame: String,
     pub rules: Vec<RuleResult>,
     pub waivers: Vec<(String, String)>,
@@ -1079,13 +1100,28 @@ impl Measurement {
 /// Each rule as measured, by rule, the last of a rule.
 type Measures = HashMap<String, MeasuredRule>;
 
+/// The devices that the rules measure of a group whose members are of
+/// `kind`, as `kind_of` names it: transistors' fingers, but of resistors'
+/// strips and capacitors' plates.
+fn measured_devices(kind: &str) -> Devices {
+    match kind {
+        "resistor" => Devices::Passives(Kind::Resistor),
+        "capacitor" => Devices::Passives(Kind::Capacitor),
+        _ => Devices::Mosfets,
+    }
+}
+
 /// `rules` of `group`, of `kind`, measured where the cell read holds it, at
-/// `path` in it (matching_measures.py's `by_the_crate`): the crate's, each
-/// rule but the same wiring, which wiring.rs measures in its place; an error
-/// that the crate met raised at its rule, after the same wiring of a rule
-/// before it, or before every rule where it was met first.
+/// `path` in it (matching_measures.py's `by_the_crate`), or, given
+/// `framed`, in that reading of the cell along the axes of a cell placed in
+/// it (frame.rs), which asks for no same wiring: the crate's, each rule but
+/// the same wiring, which wiring.rs measures in its place; an error that
+/// the crate met raised at its rule, after the same wiring of a rule before
+/// it, or before every rule where it was met first.
+#[allow(clippy::too_many_arguments)]
 fn measure(
     cells: &mut Cells<'_>,
+    framed: Option<&Measured>,
     path: &str,
     group: &Group<'_>,
     kind: &str,
@@ -1093,11 +1129,7 @@ fn measure(
     related: &HashSet<String>,
     sizes: Option<&Sizes>,
 ) -> Result<Measures, Fault> {
-    let devices = match kind {
-        "resistor" => Devices::Passives(Kind::Resistor),
-        "capacitor" => Devices::Passives(Kind::Capacitor),
-        _ => Devices::Mosfets,
-    };
+    let devices = measured_devices(kind);
     let unit = match kind {
         "resistor" => "strip",
         "capacitor" => "plate",
@@ -1105,12 +1137,15 @@ fn measure(
     };
     let read = cells.read.as_ref().expect("the cell read for its groups");
     let found_members = members(group.module, &group.members, kind, &read.nets, path)?;
-    let measured = read.measured.as_ref().ok_or_else(|| {
-        raised(
-            "ValueError",
-            "the cell crossed nothing to measure: it has no group",
-        )
-    })?;
+    let measured = match framed {
+        Some(framed) => framed,
+        None => read.measured.as_ref().ok_or_else(|| {
+            raised(
+                "ValueError",
+                "the cell crossed nothing to measure: it has no group",
+            )
+        })?,
+    };
     let asked: Vec<String> = rules.iter().map(|r| r.to_string()).collect();
     let sizes = sizes.filter(|_| rules.contains(&NON_MINIMUM));
     let found = matching_measures::measure(
@@ -1616,6 +1651,104 @@ fn inapplicable_of(kind: &str) -> Vec<&'static str> {
     }
 }
 
+/// The cell placed at `path` in `tree`'s top, by its instances' names from
+/// the top's down, the first of each name (`Bounds::place_of`), with its
+/// instances' turns and mirrors composed, and where it stands, their
+/// transforms composed, None where an offset passes 64 bits
+/// (`Bounds::transform`); None where a cell has no instance of a name.
+fn placement(tree: &Tree, path: &str) -> Option<(usize, Transform, Option<Transform>)> {
+    let identity = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let (mut at, mut linear, mut standing) = (0, identity, Some(identity));
+    for name in path.split('/') {
+        let instance = (tree.cells()[at].instances.iter()).find(|i| i.name == name)?;
+        let turn = Transform {
+            x: 0,
+            y: 0,
+            ..instance.transform
+        };
+        linear = turn.then(&linear);
+        standing = standing.and_then(|s| instance.transform.checked_then(&s));
+        at = instance.cell;
+    }
+    Some((at, linear, standing))
+}
+
+/// The cell read along the axes of the cells placed in it that groups are
+/// measured along (frame.rs), each reading made once, by the frame's path,
+/// and whether each frame is turned a quarter; and the bounds of the cells'
+/// shapes, which give a frame's box, made with the first reading.
+struct Framings<'t> {
+    tree: &'t Tree,
+    bounds: Option<Bounds<'t>>,
+    read: HashMap<String, Measured>,
+    turned: HashMap<String, bool>,
+}
+
+impl<'t> Framings<'t> {
+    /// Whether the cell placed at `path` is turned a quarter in the top:
+    /// its x along the top's y.
+    fn turned(&mut self, path: &str) -> bool {
+        if let Some(&found) = self.turned.get(path) {
+            return found;
+        }
+        let found = placement(self.tree, path)
+            .is_some_and(|(_, linear, _)| matches!(linear.rotation, 90 | 270));
+        self.turned.insert(path.to_string(), found);
+        found
+    }
+
+    /// `read`, the cell read, along the axes of the cell placed at `path`,
+    /// along which `group`'s `rules` are measured: its devices and the
+    /// conductors over and under its box, in its own coordinates
+    /// (`frame::framed`). The report's error, naming the group, its rules
+    /// and the frame, where the frame's place or a shape that its rules
+    /// read passes 64 bits in its coordinates, which its block's own
+    /// coordinates hold.
+    fn read(
+        &mut self,
+        path: &str,
+        read: Option<&Read>,
+        group: &Group<'_>,
+        rules: &[&str],
+    ) -> Result<&Measured, Fault> {
+        if !self.read.contains_key(path) {
+            let measured = read.and_then(|r| r.measured.as_ref()).ok_or_else(|| {
+                raised(
+                    "ValueError",
+                    "the cell crossed nothing to measure: it has no group",
+                )
+            })?;
+            let unmeasured = |why: &str| {
+                Fault::Reported(format!(
+                    "{}: {} can't be measured along the axes of {path}, along which its block's \
+                     own test measures it: {why}",
+                    group.name,
+                    in_words(rules)
+                ))
+            };
+            let (at, _, standing) = placement(self.tree, path).ok_or_else(|| key_error(path))?;
+            let transform = standing.ok_or_else(|| unmeasured("its place passes 64 bits"))?;
+            if self.bounds.is_none() {
+                let bounds = Bounds::of(self.tree)
+                    .map_err(|_| unmeasured("a shape of the cell passes 64 bits"))?;
+                self.bounds = Some(bounds);
+            }
+            let bbox = (self.bounds.as_ref()).and_then(|bounds| bounds.cell(at).bbox);
+            let framed = frame::framed(measured, &Frame::of(transform), path, bbox)
+                .map_err(|_| unmeasured("a shape that it reads passes 64 bits there"))?;
+            #[cfg(test)]
+            counted(|stats| stats.frames += 1);
+            self.read.insert(path.to_string(), framed);
+        }
+        Ok(&self.read[path])
+    }
+}
+
 fn measured(
     tree: &Tree,
     given: &Given<'_>,
@@ -1745,20 +1878,24 @@ fn measured(
             None => (group.path.clone(), String::new()),
         }
     };
-    // Whether a group's rule is its verified instance's cell's measurement
-    // by itself as it stands, not measured here (reuse.rs).
-    let inherits = |group: &Group<'_>, rule: &str| -> bool {
-        !group.path.is_empty()
-            && own.contains(head_of(group).0.as_str())
-            && reuse::of_rule(rule) == Reuse::Inherited
+    let kinds: Vec<String> = every.iter().map(kind_of).collect();
+    // What the report makes of a group's rule (reuse.rs): None of a group
+    // that it measures in full where it is, the cell's own or one below a
+    // placement whose cell no block's own test checks.
+    let reuse_of = |k: usize, rule: &str| -> Option<Reuse> {
+        let group = &every[k];
+        (!group.path.is_empty() && own.contains(head_of(group).0.as_str()))
+            .then(|| reuse::of_rule(rule, measured_devices(&kinds[k])))
     };
+    // Whether a group's rule is its verified instance's cell's measurement
+    // by itself as it stands, not measured here.
+    let inherits = |k: usize, rule: &str| reuse_of(k, rule) == Some(Reuse::Inherited);
     // The cell's nets' wiring is read where a group asks for the same
     // wiring that it doesn't inherit, poly's figure with it: a group of the
     // cell's own module or of a cell that no block's own test checks.
-    let wiring = checked.iter().any(|&k| {
-        let group = &every[k];
-        group.rules.contains(&SAME_WIRING) && !inherits(group, SAME_WIRING)
-    });
+    let wiring = checked
+        .iter()
+        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits(k, SAME_WIRING));
     let poly_ohms = if wiring { poly.get()? } else { None };
     let wired = wiring.then_some(given.pdk);
     // The cuts to the sources' and drains' diffusion, whose places the same
@@ -1863,10 +2000,10 @@ fn measured(
                 let g = &every[k];
                 Asked {
                     path: g.path.clone(),
-                    kind: kind_of(g),
+                    kind: kinds[k].clone(),
                     members: g.members.clone(),
                     rules: (g.rules.iter())
-                        .filter(|rule| !inherits(g, rule))
+                        .filter(|rule| !inherits(k, rule))
                         .map(|r| r.to_string())
                         .collect(),
                 }
@@ -1912,6 +2049,15 @@ fn measured(
     for group in &every {
         by_path.entry(group.path.as_str()).or_default().push(group);
     }
+    // The cell read along each frame's axes, by the frame's path, made the
+    // first time that a group measured along them asks; and the bounds of
+    // the cells' shapes, which give each frame's box, made with the first.
+    let mut framings = Framings {
+        tree,
+        bounds: None,
+        read: HashMap::new(),
+        turned: HashMap::new(),
+    };
     for (k, group) in every.iter().enumerate() {
         let mut entry = GroupResult {
             path: group.path.clone(),
@@ -1933,7 +2079,8 @@ fn measured(
             .filter(|&r| r != NON_MINIMUM || sizes.is_some())
             .collect();
         let head = head_of(group).0;
-        let kind = kind_of(group);
+        let kind = &kinds[k];
+        let devices = measured_devices(kind);
         // The group as its block measured its cell by itself, where the
         // instance that holds it is verified.
         let alone: Option<&baselines::Group> = if own.contains(head.as_str()) {
@@ -1941,31 +2088,72 @@ fn measured(
         } else {
             None
         };
+        // The cell whose axes the block measured the group along, by its
+        // path here: the instance's path before the block's own.
+        if let Some(alone) = alone {
+            entry.frame = drawing(&head, &alone.frame);
+        }
         // Each rule that the group has of that measurement as it stands;
-        // the rest are measured here.
+        // the rest are measured here, those that its surroundings change
+        // along its frame's axes, the rest where the cell places it.
         let inherited = |rule: &str| -> Option<&MeasuredRule> {
-            (alone.filter(|_| inherits(group, rule))).and_then(|alone| alone.rules.get(rule))
+            (alone.filter(|_| inherits(k, rule))).and_then(|alone| alone.rules.get(rule))
         };
         let measuring: Vec<&'static str> = (rules.iter().copied())
             .filter(|&rule| inherited(rule).is_none())
             .collect();
-        let results = match measure(
+        let along_frame = |rule: &str| alone.is_some() && reuse_of(k, rule) == Some(Reuse::Framed);
+        let (framed_rules, flat_rules): (Vec<&'static str>, Vec<&'static str>) =
+            measuring.iter().partition(|&&rule| along_frame(rule));
+        let mut found = measure(
             &mut cells,
+            None,
             &group.path,
             group,
-            &kind,
-            &measuring,
+            kind,
+            &flat_rules,
             &near,
             sizes,
-        ) {
+        );
+        if let Ok(results) = &mut found
+            && !framed_rules.is_empty()
+        {
+            let along = framings
+                .read(&entry.frame, cells.read.as_ref(), group, &framed_rules)
+                .and_then(|framed| {
+                    measure(
+                        &mut cells,
+                        Some(framed),
+                        &group.path,
+                        group,
+                        kind,
+                        &framed_rules,
+                        &near,
+                        sizes,
+                    )
+                });
+            match along {
+                Ok(more) => results.extend(more),
+                Err(fault) => found = Err(fault),
+            }
+        }
+        let results = match found {
             Err(Fault::Reported(words)) => {
-                // A net's network that the same wiring can't build.
+                // A net's network that the same wiring can't build, or a
+                // frame whose shapes pass 64 bits.
                 out.groups.push(entry);
                 out.error = words;
                 return Ok(out);
             }
             Err(raised) => return Err(raised),
             Ok(found) => found,
+        };
+        // Whether the frame's axes are turned a quarter from the cell's,
+        // which labels a detail that names them.
+        let turned = !entry.frame.is_empty() && framings.turned(&entry.frame);
+        let axes = |found: &MeasuredRule| -> String {
+            let along = reuse_of(k, &found.rule) != Some(Reuse::Flat);
+            reuse::axes_of(found, devices, &entry.frame, turned && along)
         };
         // Whose each shortfall is: the placed block's where its cell falls
         // as far short by itself.
@@ -1979,11 +2167,16 @@ fn measured(
         // own test reports.
         entry.rules = (rules.iter())
             .map(|&rule| match inherited(rule) {
-                Some(found) => RuleResult {
-                    measured: found.placed(&head),
-                    inner: !found.passed,
-                },
+                Some(found) => {
+                    let measured = found.placed(&head);
+                    RuleResult {
+                        axes: axes(&measured),
+                        inner: !found.passed,
+                        measured,
+                    }
+                }
                 None => RuleResult {
+                    axes: axes(&results[rule]),
                     measured: results[rule].clone(),
                     inner: inner(rule),
                 },

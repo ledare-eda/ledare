@@ -8,7 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Steps 1 to 3 have landed (2026-12-17); step 4 is pending.
+questions. Steps 1 to 3 have landed (2026-12-17); step 4's reference evaluator
+has landed, and its interference-scoped measurement is pending.
 
 ## What changes for a block author
 
@@ -1175,9 +1176,40 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
    - *Status (2026-12-17):* the in-memory bounds, the top's trees, the trigger
      facts and the queries around a placement have landed as the crate
-     `matching_surroundings`, which no report reads yet. Inheritance, the
-     canonical-frame evaluation and its fallbacks follow the reference
-     evaluator.
+     `matching_surroundings`. So has the reference evaluator, the report's only
+     evaluation until the next part: reuse.rs's `Reuse` classifies each rule by
+     device kind (`Inherited`, the eight intrinsic rules and the same wiring;
+     `Framed`, the six surroundings rules and a passive group's end dummies;
+     `Flat`, a transistor group's diffusion lengths, contact positions and end
+     dummies). Every `Framed` and `Flat` rule of every verified placement is
+     measured again with all of the parent's geometry, without the trigger
+     facts: `Framed` along the group's recorded frame (`GroupResult.frame`, the
+     instance path before the child's evidence's frame), of the parent's flat
+     reading moved exactly into the frame's coordinates and restricted to the
+     frame's devices and what meets its box (matching_cell's frame.rs, `framed`;
+     report.rs's `Framings`); `Flat` in the top's frame, with the contact offset
+     widened. Labels `(axes of X1)` mark axis-bearing details of turned frames
+     (`reuse::axes_of`). A frame past 64 bits is a named report error. Of the
+     483 reports, 4 changed: `turned_checks`' gate direction on both PDKs, now
+     `every gate along y (axes of XM)`, and the DAC comparator's two CDACs' end
+     dummies, 16 to 17 short plates, the CDAC's own count, as the other array
+     beyond each box no longer heals one; no verdict, owner, level met, error or
+     exceptions file changed; 53 evidence files changed by frames, namespaces
+     and those counts (decisions/signoff.md, "A placed block's group is measured
+     along the axes of the cell whose own test measured it, ..."). Tests
+     (report_frames_tests.rs, frame_tests.rs, reuse_tests.rs): every rule of a
+     block placed alone, under all eight turns and mirrors, equal to its own
+     measurement to the bit; `P -> H -> G` and `P -> H -> U -> G` with staggered
+     plates; rectangular-limit plates turned; passive end dummies unhealed
+     beyond the box; a contact that worsens an already failing count. The seeded
+     reference in report_tests.rs inherits the intrinsic rules independently and
+     holds passive end dummies to the frame's box, but its parents place no
+     block turned and ask for no end dummies. Next: gate `Framed` and `Flat` on
+     the trigger facts and the queries around a placement, reading only the
+     frames that the surroundings reach, with this evaluator kept as the test
+     reference (`frame::framed` of a pruned reading in the top's frame), the
+     work counts and scaling of the steps above, and differential seeds with
+     turned placements, end dummies, wells and port aliases.
 
 ## Verification
 

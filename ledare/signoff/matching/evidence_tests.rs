@@ -242,6 +242,7 @@ fn measurement(error: &str) -> Measurement {
                 vec![("value".to_string(), Part::Float(2.5))],
             ),
             inner: true,
+            axes: String::new(),
         },
         RuleResult {
             measured: measured_rule(
@@ -253,6 +254,7 @@ fn measurement(error: &str) -> Measurement {
                 ],
             ),
             inner: false,
+            axes: String::new(),
         },
     ];
     Measurement {

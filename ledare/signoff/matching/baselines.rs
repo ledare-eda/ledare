@@ -236,13 +236,16 @@ pub struct Expected<'a> {
     pub size_limit: Option<f64>,
 }
 
-/// A group of a child's measurement, its rules each by its rule, the last
-/// of a rule, as the parent's measures are: each as the child measured it,
-/// by the child's paths, which the parent compares with what it measures
-/// of the group (report.rs's `adds`) or takes as it stands, its namespace
-/// and crossings then placed (`MeasuredRule::placed`; reuse.rs).
+/// A group of a child's measurement: the cell whose axes the child measured
+/// it along, by its path in the child's cell, and its rules each by its
+/// rule, the last of a rule, as the parent's measures are: each as the
+/// child measured it, by the child's paths, which the parent compares with
+/// what it measures of the group (report.rs's `adds`) or takes as it
+/// stands, its namespace and crossings then placed
+/// (`MeasuredRule::placed`; reuse.rs).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
+    pub frame: String,
     pub rules: HashMap<String, MeasuredRule>,
 }
 
@@ -315,6 +318,7 @@ fn group(
         ));
     }
     let mut out = Group {
+        frame: found.frame.clone(),
         rules: HashMap::new(),
     };
     for rule in &found.rules {
