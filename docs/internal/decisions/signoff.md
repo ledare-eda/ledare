@@ -5923,13 +5923,17 @@ short.
   themselves (a recognition refused, a box past 64 bits), the report reads the
   cell whole as the reference does, and reports the reference's error.
 - The report recognises the devices of the cells that it reads. A block that
-  nothing reaches isn't read, and its fingers and passives are recognised by its
-  own sign-off and its parent's, which read every cell of their hierarchy
-  (`signoff`'s tap distance and routing over resistors, "Every pinned layout
-  golden test recognises its layouts' fingers, ...", above), and by its own
-  matching test where it has a group. Before, a parent's matching test also
-  refused an unread block's or helper's malformed devices; the sign-off owns
-  that.
+  nothing reaches isn't read: its own matching test recognises its devices where
+  it has a group, and its own sign-off and its parent's, which read every cell
+  of their hierarchy, hold what every layout must, whatever its groups: its
+  fingers, through the tap distance ("Every pinned layout golden test recognises
+  its layouts' fingers, ...", above), and each cell's record of its strips and
+  plates, through the matched cuts ("Every cell that records its strips and
+  plates is held to that record once, ...", below). A cell that records no
+  strips or plates has its passives read by their nets only where a check
+  measures them, and LVS holds its devices. Before, a parent's matching test
+  also refused an unread block's or helper's malformed devices wherever any of
+  its groups was checked.
 - An inherited rule's words are labelled `(names of X1)` only where they name
   the cell's nets or devices: no unrelated conductors' where it has a value, the
   compactness's where it counted other devices, and the same wiring's
@@ -12216,6 +12220,51 @@ devices are drawn as a matched device's, to their first vias, schematics.md, "A
 block states its resistance-critical nets, ...", and no block's spec names a
 path whose upper vias' variation matters); every cut at the figure, as
 proposals/done/signoff.md's step 8b's probe drew it (its decision 15).
+
+**Every cell that records its strips and plates is held to that record once, by
+the sign-off, whatever its groups and the PDK's answers; a record that falls
+short is the matched cuts' error.** A record names each unit's device for its
+readers: the block under test's annotation of extracted cards, the symmetry
+check's drops, the matching test and the routing over resistors
+(layout_library.md, "A cell records each strip and each top plate that it draws,
+..."). Each of those checks reads a record only where it measures something. The
+matching test reads only the cells that its rules need ("A parent measures a
+rule of a placed block's group again only where its surroundings reach it, ...",
+proposals/hierarchical_matching.md's whole-tree recognition boundary). The
+routing over resistors reads none on gf180mcuD, which answers it unchecked, and
+on sky130A only where a `poly_high` resistor is in the circuit. The matched cuts
+read only the cells whose module holds a matched or resistance-critical
+resistor. So a groupless block whose plates were drawn right but recorded as
+each other's could pass every check on both PDKs. The sign-off checks' action
+now holds every cell of the tree that records any strip or plate
+(`Cells::recorded_units`, matched.rs's `recorded_units_of`). It reads each such
+cell once, by itself and in its own frame, from its own shapes, module, record
+and turned plates, using the same passives' units that hold a placed cell's
+record wherever it stands (passive_units.rs; "A group of resistors or of
+capacitors is measured by the same rules, ..."). A record holds to its drawing
+the same way under any placement, so a cell placed many times or turned costs
+one reading. The error names each cell by its name, with rectangles in its own
+frame. It is reported as the matched cuts' error, after the fingers' error and
+the check's own `StripError`, because the matched cuts read the record, and both
+PDKs check them by their figures. Where a PDK doesn't check the matched cuts,
+the action fails with the passives' `UnitError` instead, so no PDK's answers
+leave a record unchecked. A cell that records nothing isn't held: the record is
+optional, a cell drawn before it or built by hand has its passives read by their
+nets where a check measures them, and LVS holds its devices. Tests:
+matched_tests.rs holds records on both PDKs: plates recorded as each other's
+beside a matched sibling and without one, refused once however often and however
+turned the cell is placed; a turn recorded of another device than the plate's
+record; a record-less cell of parallel plates accepted, which the whole tree's
+units refuse; and records that are their drawings' accepted. program_test.py
+runs each PDK's own configuration through the action. *Rejected:* the matching
+test (it reads what its rules need, which is step 4's point, and reads nothing
+where a block has no group); the units of every placement, as the routing over
+resistors reads them (a cell placed many times read at each, and a record-less
+cell's parallel plates refused where no check measures them); a hazard of its
+own (a catalogue entry and a row of every PDK's list for an error that holds no
+figure); failing the action on every PDK (a fault of the block's own layout
+belongs in its report, "A report action fails where its check can't run; ...");
+the tap distance, which carries the fingers' error (it reads no passive).
 
 ## The butted taps
 
