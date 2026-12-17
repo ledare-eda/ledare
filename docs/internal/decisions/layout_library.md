@@ -161,127 +161,125 @@ generator's laziness lost: the items before an error, and a list's changes as
 the walk goes). Then a cell as GDS (step 2): the crate `cell_gds`, beside
 `gds/`, which knows nothing of Ledare's cells, writes the file of a cell's
 `Library` message (`Cell.library`), which gds.py gives it through `_core`, as
-gdstk wrote it, to the byte, but the union of a net's shapes on a layer where
-G13 added a relaxed strip, which the crate `outlines` makes ("A union of
-rectangles is written as a polygon of each region, ..."), and the cells drawn
-elsewhere, read on `gds/` ("Cells drawn elsewhere are read and written on gds/,
-..."). Then the cells' message read with no Python (step 2's children's cells):
-the crate `cell_tree` of `model/` makes a library's bytes into its cells as
-`from_library` makes them, in its order and words, its records' refusals
-`Cell._read_records`', and gives `Cell.walk`'s and `Cell.flat`'s items of them,
-on `cell_flat`'s walk, and names.py's `flat_name`; what reads a drawn cell
-without drawing it reads it so, sign-off's checks and step 6's program, which
-links it in draw/, and its tests, its comparison with cell.py through a
-test-only extension that links it alone. Its message is buffa's generated
-`Library`, each record typed, as Ledare's Rust reads protobuf, while
-`from_library` keeps the library's own reader, `cell_library::read_library`:
-that reader leaves the records as protobuf's bytes for `_read_records`, as a
-Python `Cell` holds them while Python draws (the drawing's children, golden
-tests, sign-off's Python), and the tree, which no Python reads, needs them
-typed. A test reads every cells file of model/testdata/ through both and gets
-the same cells, names, shapes, placements and pins. buffa reads the tree's
-library, and `cell_gds::read` the one that `cell_gds` writes, to protobuf's
-depth, with no bound of its own on unknown fields or elements, which protobuf
-has none of, and differs in three things that no writer of protobuf writes: it
-refuses a field of a number that the schema knows in another wire type, which
-protobuf keeps as unknown, and a varint of ten bytes whose last holds bits past
-64, which protobuf drops, and it reads a tag of more than five bytes, which
-protobuf refuses; the comparison holds every other outcome to protobuf's and
-cell.py's, on seeded changes to the files' bytes, and those three to exactly the
-messages that hold one. DecodeError comparisons ignore protobuf 35's new
-backend-specific diagnostic suffixes: native decoding keeps its existing generic
-error, while cell errors are compared in full. *Rejected:* the library's own
-reader extended to the records (a second hand decoder of every record, which
-buffa's generated code is); the tree as the extension's `Cell`s (Python objects,
-which a program with no Python can't hold); a filter that drops the two that
-buffa refuses before it reads (a schema-aware reading of the wire, the second
-decoder again, for what only a corrupted file holds); child_cells.py's lookup by
-a Python generator's identity, now (a key that no Rust program has: it moves
-with step 6's program, which takes the same `--child` arguments and finds a
-child's library by its module). Then the children's cells (`child_cells`), two
-of one source the same child where Python's protobuf holds their libraries
-equal, by a key that equal libraries share: upb compares a double by its bits
-and stably sorts a message's unknown fields by tag (protobuf 37.0 fixed upb's
-earlier merge-sort bug that copied over the second half, so `library_key.rs`
-uses a plain stable sort with no unknown-group departure). *Rejected:* buffa's
-messages' `==`, which kept each copy of a library that holds a NaN, compared
-with each before it (a NaN is unequal to itself). Then the tree's nets (`Nets`),
-as cell.py's `Nets` names them: a placed block's port by the net that its
-instance joins it to, through its module's netlist, its other nets by their
-path, the last visited of a path naming it, as the Python's dict kept it, and a
-cell whose module the circuit hasn't, or has no netlist, not visited below; each
-path found by a hash of its instances' names, made as the visit goes, so that
-the visit makes no path's text, and of any depth, where the Python's recursion
-raised; the walk's placements (`placed`), each cell's transforms composed by
-`Transform.then`, as a caller composed them; a cell drawn elsewhere
-(`external`); and a record's rectangle as `Rect.of` made it (`rect`), as the
-making checked every one. *Rejected:* the paths' text as the keys, as the Python
-held them (their lengths add up as the square of a chain's depth). Then what
-`finish` runs (step 3), each check a crate of the package `finish/`, which only
-the directories below it in the proposal's order, the package's root and tests
-may depend on (its `users`), and which depends on none of them
-(`dependencies_test`), and its Python a call through the extension that takes
-exactly the types that the Python states, refusing any other with a TypeError
-that names its type, never a reading of it that the Python's would not have
-been, and that asks what the Python asked of a caller's own value, a
-collection's `in` or a callable's truth and call, by those operations, in the
-Python's order: first the pins' (`pinning`), then the connection checks (the
-crate `connectivity`, `check`, `well_nets` and `floating`), whose short names
-the first pair of its nets' shapes that it joins, the conductors before the
-cuts, each layer's candidates in the shapes' order, where the Python's index
-gave them in a set's, which stated none, so that the port changes which pair a
-short can name. Each check reads the rules of the descriptor that its `Tech` was
-made from, as `Tech` reads every rule in Rust, where the Python read
-`tech.rules` as it ran: nothing changes them after. Then its facing gaps and
-widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites` asking `among` by
-`in` and `unspaced` asking `least` as the Python did, of exactly a list or a
-tuple of shapes, read whole before any question, which a generator's reading
-could interleave with, and giving a question and a result equal strs, not the
-shapes' own objects, as a str's identity is no one's to keep, as the statements'
-check reads them). Then of devices/, a crate each there, the circuit as drawn,
-its cells' dummies added and its turned capacitors swapped (`dummies`), which
-takes circuit_pb2's messages exactly, each only as protobuf's serializer writes
-it: one whose bytes don't decode and encode back to themselves is refused, the
-devices turned a quarter (`turned`), whose swap `dummies` uses, and the
-passives' strips and plates (`passive_shapes`), which take exactly a list or a
-tuple of shapes, read whole, and the rules' message as `dummies` takes its own,
-and the fingers of a finished cell (the crate `fingers`' `recognised`), whose
-shapes and cells it reads by `Cell.flat` and `Cell.walk`, Ledare's own code, as
-the Python did, and whose n-wells' edges near a channel it orders and bounds by
-their squared distances in ints, as `math.hypot` ordered them at those
-distances. Then of finish/, the techniques' checks (the crate `techniques`),
-first the rows' dummies, butted taps and marks, which call a row's own `repr`,
-Ledare's code, only where a problem names the row, as the Python's f-string did,
-and only on a value already held to be exactly a `Transistors` whose fields that
-`repr` reads are their types, so that the declarations' port keeps its words;
-then the stated metal, rows kept clear, nets kept apart and wires drawn wide,
-which call a statement's own `str` so, call the statements' crate, the rows'
-crate's own nets and the devices' crate's vias rather than copying them, and
-read only the shapes near each where the Python compared every pair; then the
-same metal over matched gates, the dummy switches and the guard rings, which
-read them so too, by the crate `meeting`'s sweep through the crate's
-`index::near` wrapper, compare names as Python's strs, valid Unicode or not, and
-give back the very objects that the Python gave. Then the placed blocks' matched
-groups (the crate `placed_gates`), whose walk reads Python's cells and the
-schematic's blocks through a trait, each when the Python read it, as the
-statements' check reads statements (`statements::Given`), until `Cell` moves to
-Rust. Then the fill's exclusion (the crate `fill_exclusion`, `unexcluded`,
-`over_reserved`, `bridges`, `crowded` and `reaching_fill`, and until
-proposals/done/fill_under_parents.md's step 3 `open_over_blocks`), given what it
-reads of the cell, its blocks and the rules as plain data, and naming what the
-Python named, in its order: what reads a block's statement (`FillExclusion`,
-`written_problem`) or the cell (`bottom_plates`, through passive_shapes.py, and
-`stated_areas`, through `Cell.flat`) stays Python, until the port reaches what
-it reads. Then the forward-biased junctions' marks, guard rings and tap
-distances (the crate `latchup`), which orders its sets of rectangles
-deterministically by `(y0, x0, y1, x1)` (lower left corner first, then upper
-right), and in `near_taps` judges a diffusion run whose rectangles' midpoints
-fall on both sides of an n-well edge as both polarities, each side's rectangles
-against its own region's taps, whatever their order (signoff.md, "A run of
-diffusion on both sides of an n-well's edge ..."). Then the intervening rows
-(the crate `intervening_rows`), of the cell's flat shapes and the descriptor's
-figures, which the Python reads from its message as it did, its regions,
-boundaries, separations and words the Python's to the bit: a boundary's
+gdstk wrote it, to the byte, every drawn shape as a rectangle ("Drawn shapes are
+written to GDS as rectangles, without merging"), and the cells drawn elsewhere,
+read on `gds/` ("Cells drawn elsewhere are read and written on gds/, ..."). Then
+the cells' message read with no Python (step 2's children's cells): the crate
+`cell_tree` of `model/` makes a library's bytes into its cells as `from_library`
+makes them, in its order and words, its records' refusals `Cell._read_records`',
+and gives `Cell.walk`'s and `Cell.flat`'s items of them, on `cell_flat`'s walk,
+and names.py's `flat_name`; what reads a drawn cell without drawing it reads it
+so, sign-off's checks and step 6's program, which links it in draw/, and its
+tests, its comparison with cell.py through a test-only extension that links it
+alone. Its message is buffa's generated `Library`, each record typed, as
+Ledare's Rust reads protobuf, while `from_library` keeps the library's own
+reader, `cell_library::read_library`: that reader leaves the records as
+protobuf's bytes for `_read_records`, as a Python `Cell` holds them while Python
+draws (the drawing's children, golden tests, sign-off's Python), and the tree,
+which no Python reads, needs them typed. A test reads every cells file of
+model/testdata/ through both and gets the same cells, names, shapes, placements
+and pins. buffa reads the tree's library, and `cell_gds::read` the one that
+`cell_gds` writes, to protobuf's depth, with no bound of its own on unknown
+fields or elements, which protobuf has none of, and differs in three things that
+no writer of protobuf writes: it refuses a field of a number that the schema
+knows in another wire type, which protobuf keeps as unknown, and a varint of ten
+bytes whose last holds bits past 64, which protobuf drops, and it reads a tag of
+more than five bytes, which protobuf refuses; the comparison holds every other
+outcome to protobuf's and cell.py's, on seeded changes to the files' bytes, and
+those three to exactly the messages that hold one. DecodeError comparisons
+ignore protobuf 35's new backend-specific diagnostic suffixes: native decoding
+keeps its existing generic error, while cell errors are compared in full.
+*Rejected:* the library's own reader extended to the records (a second hand
+decoder of every record, which buffa's generated code is); the tree as the
+extension's `Cell`s (Python objects, which a program with no Python can't hold);
+a filter that drops the two that buffa refuses before it reads (a schema-aware
+reading of the wire, the second decoder again, for what only a corrupted file
+holds); child_cells.py's lookup by a Python generator's identity, now (a key
+that no Rust program has: it moves with step 6's program, which takes the same
+`--child` arguments and finds a child's library by its module). Then the
+children's cells (`child_cells`), two of one source the same child where
+Python's protobuf holds their libraries equal, by a key that equal libraries
+share: upb compares a double by its bits and stably sorts a message's unknown
+fields by tag (protobuf 37.0 fixed upb's earlier merge-sort bug that copied over
+the second half, so `library_key.rs` uses a plain stable sort with no
+unknown-group departure). *Rejected:* buffa's messages' `==`, which kept each
+copy of a library that holds a NaN, compared with each before it (a NaN is
+unequal to itself). Then the tree's nets (`Nets`), as cell.py's `Nets` names
+them: a placed block's port by the net that its instance joins it to, through
+its module's netlist, its other nets by their path, the last visited of a path
+naming it, as the Python's dict kept it, and a cell whose module the circuit
+hasn't, or has no netlist, not visited below; each path found by a hash of its
+instances' names, made as the visit goes, so that the visit makes no path's
+text, and of any depth, where the Python's recursion raised; the walk's
+placements (`placed`), each cell's transforms composed by `Transform.then`, as a
+caller composed them; a cell drawn elsewhere (`external`); and a record's
+rectangle as `Rect.of` made it (`rect`), as the making checked every one.
+*Rejected:* the paths' text as the keys, as the Python held them (their lengths
+add up as the square of a chain's depth). Then what `finish` runs (step 3), each
+check a crate of the package `finish/`, which only the directories below it in
+the proposal's order, the package's root and tests may depend on (its `users`),
+and which depends on none of them (`dependencies_test`), and its Python a call
+through the extension that takes exactly the types that the Python states,
+refusing any other with a TypeError that names its type, never a reading of it
+that the Python's would not have been, and that asks what the Python asked of a
+caller's own value, a collection's `in` or a callable's truth and call, by those
+operations, in the Python's order: first the pins' (`pinning`), then the
+connection checks (the crate `connectivity`, `check`, `well_nets` and
+`floating`), whose short names the first pair of its nets' shapes that it joins,
+the conductors before the cuts, each layer's candidates in the shapes' order,
+where the Python's index gave them in a set's, which stated none, so that the
+port changes which pair a short can name. Each check reads the rules of the
+descriptor that its `Tech` was made from, as `Tech` reads every rule in Rust,
+where the Python read `tech.rules` as it ran: nothing changes them after. Then
+its facing gaps and widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites`
+asking `among` by `in` and `unspaced` asking `least` as the Python did, of
+exactly a list or a tuple of shapes, read whole before any question, which a
+generator's reading could interleave with, and giving a question and a result
+equal strs, not the shapes' own objects, as a str's identity is no one's to
+keep, as the statements' check reads them). Then of devices/, a crate each
+there, the circuit as drawn, its cells' dummies added and its turned capacitors
+swapped (`dummies`), which takes circuit_pb2's messages exactly, each only as
+protobuf's serializer writes it: one whose bytes don't decode and encode back to
+themselves is refused, the devices turned a quarter (`turned`), whose swap
+`dummies` uses, and the passives' strips and plates (`passive_shapes`), which
+take exactly a list or a tuple of shapes, read whole, and the rules' message as
+`dummies` takes its own, and the fingers of a finished cell (the crate
+`fingers`' `recognised`), whose shapes and cells it reads by `Cell.flat` and
+`Cell.walk`, Ledare's own code, as the Python did, and whose n-wells' edges near
+a channel it orders and bounds by their squared distances in ints, as
+`math.hypot` ordered them at those distances. Then of finish/, the techniques'
+checks (the crate `techniques`), first the rows' dummies, butted taps and marks,
+which call a row's own `repr`, Ledare's code, only where a problem names the
+row, as the Python's f-string did, and only on a value already held to be
+exactly a `Transistors` whose fields that `repr` reads are their types, so that
+the declarations' port keeps its words; then the stated metal, rows kept clear,
+nets kept apart and wires drawn wide, which call a statement's own `str` so,
+call the statements' crate, the rows' crate's own nets and the devices' crate's
+vias rather than copying them, and read only the shapes near each where the
+Python compared every pair; then the same metal over matched gates, the dummy
+switches and the guard rings, which read them so too, by the crate `meeting`'s
+sweep through the crate's `index::near` wrapper, compare names as Python's strs,
+valid Unicode or not, and give back the very objects that the Python gave. Then
+the placed blocks' matched groups (the crate `placed_gates`), whose walk reads
+Python's cells and the schematic's blocks through a trait, each when the Python
+read it, as the statements' check reads statements (`statements::Given`), until
+`Cell` moves to Rust. Then the fill's exclusion (the crate `fill_exclusion`,
+`unexcluded`, `over_reserved`, `bridges`, `crowded` and `reaching_fill`, and
+until proposals/done/fill_under_parents.md's step 3 `open_over_blocks`), given
+what it reads of the cell, its blocks and the rules as plain data, and naming
+what the Python named, in its order: what reads a block's statement
+(`FillExclusion`, `written_problem`) or the cell (`bottom_plates`, through
+passive_shapes.py, and `stated_areas`, through `Cell.flat`) stays Python, until
+the port reaches what it reads. Then the forward-biased junctions' marks, guard
+rings and tap distances (the crate `latchup`), which orders its sets of
+rectangles deterministically by `(y0, x0, y1, x1)` (lower left corner first,
+then upper right), and in `near_taps` judges a diffusion run whose rectangles'
+midpoints fall on both sides of an n-well edge as both polarities, each side's
+rectangles against its own region's taps, whatever their order (signoff.md, "A
+run of diffusion on both sides of an n-well's edge ..."). Then the intervening
+rows (the crate `intervening_rows`), of the cell's flat shapes and the
+descriptor's figures, which the Python reads from its message as it did, its
+regions, boundaries, separations and words the Python's to the bit: a boundary's
 midpoints Python's floats, compared with ints exactly, a separation the portable
 `hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm kept
 for cross-platform bit-exactness across Linux and macOS, which sign-off and the
@@ -1154,9 +1152,9 @@ pass records why it leaves each line below the figure, which G13's check reads
 rectangle and net, and of the shapes or pins that stop an addition names the
 first by net, then layer, then the check that it fails, so that neither the
 order of drawing nor a mirror of the cell changes what it records of why, which
-the cell's golden hash holds. GDS writes the union of a net's metal where G13
-added metal, so a polygon-level deck sees the new width or pad as the same
-conductor. A cut at the end of a line at most twice the cut's width gets a pad
+the cell's golden hash holds. GDS writes G13's strips and pads as rectangles
+like every other shape ("Drawn shapes are written to GDS as rectangles, without
+merging"). A cut at the end of a line at most twice the cut's width gets a pad
 wider than the line by the cut's end enclosure on each side, if it fits, on the
 conductors that the descriptor names for the cut (`end_pad_layers`), those that
 the DMF.5 deck reads: poly at a contact, not Metal1, and both metals at a via. A
@@ -4071,40 +4069,22 @@ file than the one that is used); writing the coordinate's low 32 bits, as gdstk
 did (a file of wrong geometry, which the gds crate's check and the tools
 accept).
 
-**A union of rectangles is written as a polygon of each region, in a canonical
-form of Ledare's, cut into pieces of 199 vertices at most, as gdstk cut one.**
-The shapes of a net on a layer where G13 added a relaxed strip are written as
-their union, so that a polygon deck sees the wider line as one conductor; the
-crate `outlines` makes it, which `cell_gds` alone links:
-
-- a region is what some rectangle of area covers; two rectangles that meet only
-  at a corner are two regions;
-- its polygon runs counterclockwise from its lowest vertex, the leftmost of
-  those, each corner once; a hole runs clockwise from its leftmost vertex, the
-  lowest of those, joined to what is left by a slit to the left, along that
-  vertex's line, to the nearest edge, holes taken from the left, and one that
-  touches the outline at that vertex joined there without a slit;
-- a polygon of more than 199 vertices is cut at the vertical line through the
-  middle of its vertices' distinct x's, the n/2-th of n from 0, or where they
-  are two, the horizontal line through its y's' middle; each side is the union
-  of its rectangles cut there, and each piece of more is cut again so. `write`'s
-  file has the pieces, as a GDS of the classic format holds a boundary of 200
-  points at most, which some foundries' tools still hold to; `gds.library` gives
-  each polygon whole, as gdstk held it;
-- a group's polygons in the order of their first points, by y, then x, where its
-  first shape stood.
-
-Its sweep in x and in y over a tree of the other axis's intervals costs a
-rectangle its own pieces of the outline, so a group of thousands writes in a
-moment; no walk of it recurses with its input's depth, as no walk of the cell
-hierarchy does. The bytes of gf180mcuD's layouts changed once, with this form;
-SKY130's have no relaxed strips. *Rejected:* gdstk's boolean (Clipper), whose
-polygons start at a vertex that its algorithm happens on, kept for
-byte-identical files (the Python and a C++ library in every layout's draw step,
-for a start vertex that no tool reads); writing a polygon of any size whole (a
-boundary past the classic format's 200 points, which a foundry's tool may refuse
-at tape-out); cutting a region into rectangles alone (many polygons where one
-conductor was the point).
+**Drawn shapes are written to GDS as rectangles, without merging.** Every shape
+of a Ledare cell — including G13's relaxed strips, end pads and notch fills — is
+serialized as a 4-corner GDS `BOUNDARY` rectangle in cell order. Conductor
+checks, LVS, extraction and fill already merge touching and overlapping shapes
+per layer (and must do so across cell hierarchy and for non-G13 shapes and
+external GDS anyway; angular checks such as `acute_arcs.drc` inspect raw
+polygons and are unaffected by Manhattan rectangles). *Rejected:* unioning every
+`(layer, net)` that received a `relaxed_strip` into multi-vertex,
+keyhole-slitted polygons fractured at 199 vertices (the former `outlines` crate,
+~975 lines, whose only caller was `cell_gds`; it existed only because GF180MCU's
+`metal_margin.drc` originally read unmerged `metal.data` instead of
+`metal.merged.data`, made GDS output depend inconsistently on whether G13
+happened to widen one segment of a net, and produced large hollow/slit polygons
+that tripped bounding-box GDS readers); merging only co-extensive side strips
+into their host lines (another representation-specific pass with no demonstrated
+consumer need).
 
 **Cells drawn elsewhere are read and written on gds/, holding what gdstk held of
 them where it read the format as the format means, the format where it misread
@@ -4938,23 +4918,23 @@ what they don't) and put each in a canonical form (`Drawing` in `golden.proto`:
 the cells, sorted by name, each whole, with every field of its geometry, so that
 a field added to `Geometry` later is hashed with no change to the drawing
 program's `canonical` (draw/finishing_files.rs), its shapes sorted by layer,
-net, rectangle and whether G13 added them (`relaxed_strip`, which GDS reads: it
-writes a net's metal on a layer merged into polygons where G13 added some) and
-without what drew them (`source`, checking metadata, which the checks read to
-attribute what they find and GDS hasn't), its placements by name, its pins, also
-those of a cell drawn elsewhere, by net, layer and rectangle, and the other
-repeated fields whose order means nothing, which `canonical` names (the records
-and statements that the fill, the checks and the sign-off read, such as its tap
-rows and G13 outcomes), by their bytes; what was drawn of each device; the
-bounding box; and `describe()`). A textproto golden file in the test's package
-has an entry per line: the SHA-256 of the Drawing without its description, the
-numbers of shapes, pins and cells, the bounding box in um, and the SHA-256 of
-the description; or the error of an entry that can't be drawn. Supplementary
-hashes separate the pins, shapes and other drawing data, preserving the complete
-hash: each keeps cell names and hierarchy, placement transforms affect both pins
-and shapes, external GDS bytes affect shapes and its declared pins affect pins.
-The other hash retains bounding boxes, device counts, dummies and the geometry's
-other fields, so a pin-only change can be identified without overlooking other
+net, rectangle and whether G13 added them (`relaxed_strip`, which G13 checks and
+`stated_metal` read to tell G13 additions from drawn shapes) and without what
+drew them (`source`, checking metadata, which the checks read to attribute what
+they find and GDS hasn't), its placements by name, its pins, also those of a
+cell drawn elsewhere, by net, layer and rectangle, and the other repeated fields
+whose order means nothing, which `canonical` names (the records and statements
+that the fill, the checks and the sign-off read, such as its tap rows and G13
+outcomes), by their bytes; what was drawn of each device; the bounding box; and
+`describe()`). A textproto golden file in the test's package has an entry per
+line: the SHA-256 of the Drawing without its description, the numbers of shapes,
+pins and cells, the bounding box in um, and the SHA-256 of the description; or
+the error of an entry that can't be drawn. Supplementary hashes separate the
+pins, shapes and other drawing data, preserving the complete hash: each keeps
+cell names and hierarchy, placement transforms affect both pins and shapes,
+external GDS bytes affect shapes and its declared pins affect pins. The other
+hash retains bounding boxes, device counts, dummies and the geometry's other
+fields, so a pin-only change can be identified without overlooking other
 changes. Adding these hashes to an older baseline reports added metadata
 separately from a changed complete drawing hash. The description is hashed apart
 so that a change that rewords it changes only the description's hashes, and the
@@ -5381,8 +5361,8 @@ keeps flags of its own).
 - **Cutting a cell drawn elsewhere's polygons.** `write` refuses a cell drawn
   elsewhere with a polygon of more than 199 vertices, which gdstk cut into
   pieces ("Cells drawn elsewhere are read and written on gds/, ..."): none of
-  the tests' has one, and no block supplies GDS yet. When one does, cut such a
-  polygon as `outlines` cuts a union, or as gdstk did.
+  the tests' has one, and no block supplies GDS yet. When one does, fracture
+  such a polygon as gdstk did.
 
 - **Pinning the layout test cases.** No golden test draws the layouts of the
   layout package's tests: what `rows_check_test`, `layout_test`,

@@ -436,8 +436,8 @@ impl<'t> Finishing<'_, 't> {
     }
 
     /// The GDS file of `cells`, the library's bytes, as gds.py's
-    /// `write_library` writes it (the crate `cell_gds`), its polygons of
-    /// more than `cell_gds::FRACTURED` vertices cut into pieces: refused as the
+    /// `write_library` writes it (the crate `cell_gds`), refusing external
+    /// cells with polygons past `cell_gds::FRACTURED` vertices: refused as the
     /// Python refused it, a ValueError after the step's banner, the rules'
     /// failure as the `Tech` raised it, and an OverflowError, which the step
     /// didn't catch, a traceback.

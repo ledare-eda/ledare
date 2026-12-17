@@ -105,8 +105,9 @@ message Drawing {
   // every field of its geometry, also one added to Geometry later: its
   // shapes sorted by (layer, net, x0, y0, x1, y1, relaxed_strip) and
   // without what drew them (`source`, checking metadata, which GDS hasn't;
-  // `relaxed_strip` is kept, as GDS merges a net's metal on a layer where
-  // G13 added some), its placements by name, its pins by (net, layer, x0,
+  // `relaxed_strip` is kept because G13 checks and stated-metal checks
+  // distinguish G13 additions from drawn shapes), its placements by name, its
+  // pins by (net, layer, x0,
   // y0, x1, y1), its dummies (which a cell without dummies doesn't write, so
   // that its bytes are as they were before cells reported them) by name, and
   // the other repeated fields whose order means nothing, which `canonical`

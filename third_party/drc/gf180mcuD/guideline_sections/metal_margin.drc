@@ -9,18 +9,18 @@ def room_outside_pair(first, second, all_bodies, vertical, minimum)
   a, b = [first.bbox, second.bbox].sort_by { |box| vertical ? box.left : box.bottom }
   low = vertical ? [a.bottom, b.bottom].max : [a.left, b.left].max
   high = vertical ? [a.top, b.top].min : [a.right, b.right].min
+  corridors = if vertical
+                [RBA::Box.new(a.left - minimum - 5, low, a.left, high),
+                 RBA::Box.new(b.right, low, b.right + minimum + 5, high)]
+              else
+                [RBA::Box.new(low, a.bottom - minimum - 5, high, a.bottom),
+                 RBA::Box.new(low, b.top, high, b.top + minimum + 5)]
+              end
   all_bodies.none? do |body|
     next false if body.equal?(first) || body.equal?(second)
-    box = body.bbox
-    across = vertical ? box.top > low && box.bottom < high :
-                        box.right > low && box.left < high
-    next false unless across
-    if vertical
-      (box.right <= a.left && a.left - box.right < minimum + 5) ||
-        (box.left >= b.right && box.left - b.right < minimum + 5)
-    else
-      (box.top <= a.bottom && a.bottom - box.top < minimum + 5) ||
-        (box.bottom >= b.top && box.bottom - b.top < minimum + 5)
+    corridors.any? do |corridor|
+      body.bbox.overlaps?(corridor) &&
+        !(RBA::Region.new(body) & RBA::Region.new(corridor)).is_empty?
     end
   end
 end
@@ -29,7 +29,7 @@ end
  ["Metal3", metal3, 280, 280], ["Metal4", metal4, 280, 280],
  ["Metal5", metal5, 440, 460]].each do |name, metal, min_width, min_gap|
   minimum_metal_pairs = polygon_layer
-  all_bodies = metal.data.each.to_a
+  all_bodies = metal.merged.data.each.to_a
   bodies = all_bodies.select { |body| body.area == body.bbox.area }
   [true, false].each do |vertical|
     lines = bodies.select do |body|

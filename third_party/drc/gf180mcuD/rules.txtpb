@@ -245,7 +245,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/metal_margin.drc"
-    sha256: "9b866ed94337398b8326359718a95ade98b7f348e950b468b6af705abe4bd2ac"
+    sha256: "61e611a0d9195b6f2494cf7b939ff8c92956846261220cbe89736ac5f546fb1c"
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"
@@ -343,7 +343,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/metal_margin.drc"
-    sha256: "9b866ed94337398b8326359718a95ade98b7f348e950b468b6af705abe4bd2ac"
+    sha256: "61e611a0d9195b6f2494cf7b939ff8c92956846261220cbe89736ac5f546fb1c"
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"

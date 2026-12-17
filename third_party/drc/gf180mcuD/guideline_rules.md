@@ -129,8 +129,9 @@ places.
   at least 1 um and when both outside edges have enough same-layer clearance to
   increase pitch by 0.005 um. Metal1 is 0.230/0.230 um; Metal2 to Metal4 are
   0.280/0.280 um, and variant D's MetalTop is 0.440/0.460 um. The fixture checks
-  every level, blocked routing, an isolated stub and a same-polygon notch.
-  Whether the design can relax pitch remains for the block designer.
+  every level, blocked routing, an isolated stub, a same-polygon notch, and
+  touching rectangles merged into lines or a notch. Whether the design can relax
+  pitch remains for the block designer.
 
 The standard-cell findings file records exact markers from 498 pinned GDS tops.
 [Block findings](block_findings.md) records measured guideline outputs for block

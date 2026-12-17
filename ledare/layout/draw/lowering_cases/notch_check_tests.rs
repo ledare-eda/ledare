@@ -70,14 +70,14 @@ fn spice(pdk: &str) -> &'static str {
     }
 }
 
-/// LVS's report on `pdk` as the Python test's was at the base, whole: the
-/// netlists and the properties matching, of the GDS of the Python's hash,
-/// which the drawing's GDS holds byte for byte.
+/// LVS's report on `pdk`, whole: the netlists and the properties matching,
+/// of the GDS of the expected hash, which the drawing's GDS holds byte for
+/// byte.
 fn lvs(pdk: &str) -> LvsReport {
     let (cell, gds) = match pdk {
         "gf180mcuD" => (
             "facing_pads_2bcbd6af5184",
-            "69c5f39c2fa7f00346ce8fe49e318a774c4660e4740679988352a0944e5d3e7d",
+            "126a7814d810a1e9f1818a027d7dd26d46b8b71940c1ae35fee57a813c57264c",
         ),
         "sky130A" => (
             "facing_pads_28166b2e903e",
