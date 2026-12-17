@@ -18,6 +18,25 @@ from ledare.signoff.matching.matching_rules import group_name
 # A digest of the evidence's provenance: SHA-256 in lowercase hex.
 DIGEST = re.compile(r"[0-9a-f]{64}")
 
+# The rules whose details name a cell's nets or drawings beside the
+# group's members, which the report labels by the path of the placed cell
+# whose names an inherited rule's detail uses (reuse.rs's `shown`).
+NAMING = ("no_unrelated_conductors", "compact_placement", "equal_wiring")
+
+
+def _names_others(measured: matching_evidence_pb2.MatchingRuleEvidence) -> bool:
+    """Whether `measured`'s detail names the cell's nets or drawings
+    (reuse.rs's `names_others`): no unrelated conductors' where it found
+    any, by its value; the compactness's where it counted other devices, by
+    its part `others`; and the same wiring's always."""
+    if measured.rule == "no_unrelated_conductors":
+        return measured.value != 0.0
+    if measured.rule == "compact_placement":
+        return any(
+            part.name == "others" and part.int_value != 0 for part in measured.parts
+        )
+    return measured.rule in NAMING
+
 
 def _bits(value: float) -> bytes:
     """A float's bits, so that NaN equals NaN and -0.0 doesn't equal 0.0."""
@@ -30,8 +49,14 @@ def differences(
 ) -> list[str]:
     """Where `evidence` says otherwise than `report` of what both give,
     each in words; none where they are of one measurement. Every rule's
-    parts have names, each once, and every group and rule of the evidence
-    is measured in its own cell (`frame` and `namespace` empty)."""
+    parts have names, each once; every group's `frame`, the cell whose axes
+    its rules are measured along, is empty or holds the group; a rule whose
+    `namespace` isn't empty is a placed block's own, of the cell at that
+    path, which holds its group; and its report's detail is the evidence's
+    labelled by that path where the rule names that cell's nets or
+    drawings, and by the frame where the frame is turned a quarter in the
+    report's cell and the rule names its axes, which the report alone
+    knows (reuse.rs's `shown`)."""
     found: list[str] = []
 
     def differ(where: str, reported: object, given: object) -> None:
@@ -61,7 +86,9 @@ def differences(
             list(reported.members),
             [f"{group.path}/{m}" if group.path else m for m in group.members],
         )
-        differ(f"{name}'s frame", "", group.frame)
+        frame = group.frame
+        if frame and not (group.path == frame or group.path.startswith(f"{frame}/")):
+            found.append(f"{name}'s frame {frame!r} doesn't hold it")
         differ(f"{name}'s rules", len(reported.rules), len(group.rules))
         for rule, measured in zip(reported.rules, group.rules):
             where = f"{name}: {rule.rule}"
@@ -69,7 +96,6 @@ def differences(
                 "rule",
                 "unit",
                 "passed",
-                "detail",
                 "estimate",
                 "inapplicable",
             ):
@@ -87,7 +113,17 @@ def differences(
                 [(c.drawing, _bits(c.percent)) for c in rule.crossings],
                 [(c.drawing, _bits(c.percent)) for c in measured.crossings],
             )
-            differ(f"{where}'s namespace", "", measured.namespace)
+            namespace = measured.namespace
+            if namespace and not (
+                group.path == namespace or group.path.startswith(f"{namespace}/")
+            ):
+                found.append(f"{where}'s namespace {namespace!r} doesn't hold it")
+            shown = measured.detail
+            if namespace and _names_others(measured):
+                shown = f"{shown} (names of {namespace})"
+            if frame and rule.detail == f"{shown} (axes of {frame})":
+                shown = rule.detail
+            differ(f"{where}'s detail", rule.detail, shown)
             names = [part.name for part in measured.parts]
             if "" in names or len(set(names)) != len(names):
                 found.append(f"{where}'s parts aren't named each once: {names}")

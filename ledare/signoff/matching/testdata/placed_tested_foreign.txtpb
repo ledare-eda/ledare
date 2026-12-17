@@ -7,7 +7,9 @@
 # The Python report's (matching.py's `report`) of matching_test.py's case, at
 # main 9440888a9, before 6b-2b deleted it: the program's is held to it,
 # with each group's members, which the report carries since (its
-# `MatchingGroup.members`).
+# `MatchingGroup.members`), and X1's same wiring, which X1's cell, which
+# its block's own test checks, measures by itself, its own since
+# hierarchical matching's step 3, in its names.
 
 cell: "parent_0ea1eee4958a"
 pdk: "gf180mcuD"
@@ -114,7 +116,7 @@ groups {
     limit: 10.0
     unit: "%"
     passed: true
-    detail: "nothing but the members on s; no wiring that joins them to g"
+    detail: "nothing but the members on g and s (names of X1)"
   }
   rules {
     rule: "same_contact_positions"

@@ -1309,7 +1309,11 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
             .collect();
         spans.sort_unstable();
         let top = spans.iter().map(|s| s.1).max().unwrap_or(0);
-        let middle = (spans[0].0 + top) as f64 / 2.0;
+        // Twice the contacts' middle, apart from twice the gate's, taken
+        // exactly before it becomes a float, so that the offset is the same
+        // wherever the finger is moved and however it is turned; the same
+        // to the bit as the floats' difference within 2^51 nm.
+        let apart = (spans[0].0 + top) - (low + high);
         let (mut widest, mut reached) = (0, low);
         for &(a, b) in &spans {
             widest = widest.max(a.min(high) - reached);
@@ -1324,7 +1328,7 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
                 (false, false) => i128::from(c.y0) - i128::from(ch.y1),
             })
             .collect();
-        let offset = (middle - (low + high) as f64 / 2.0).abs();
+        let offset = apart.unsigned_abs() as f64 / 2.0;
         places.push((
             role,
             [

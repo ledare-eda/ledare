@@ -25,6 +25,8 @@ target: "rr_parent"
 target: "gd_leaf"
 target: "gd_parent"
 target: "gd_parent_pruned_fill_base"
+target: "level_leaf"
+target: "level_middle"
 
 unchecked {
   check: "electromigration"
@@ -52,6 +54,7 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "mc_leaf"
+  target: "level_leaf"
   why: "matched pair shares its source in the middle; its subject is matched cuts"
   item { name: "M1" }
   item { name: "M2" }

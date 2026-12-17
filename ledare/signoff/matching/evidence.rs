@@ -38,8 +38,9 @@ use crate::{GroupResult, MeasuredRule, Measurement};
 #[path = "evidence_tests.rs"]
 mod tests;
 
-/// The format of the evidence that `Measurement::evidence` writes.
-pub const FORMAT: u32 = 1;
+/// Version both the encoding and measurement semantics. An older parent
+/// may have remeasured a grandchild's wiring in the parent's network.
+pub const FORMAT: u32 = 2;
 
 /// What a measurement was made of beside the cell, each a SHA-256 digest in
 /// lowercase hex (`MatchingProvenance`); each "" of a measurement that a
