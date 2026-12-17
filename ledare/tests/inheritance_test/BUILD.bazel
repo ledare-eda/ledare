@@ -9,6 +9,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_layout_edit", "ledare_verification", "rules_for_tests")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -24,6 +25,7 @@ proto_library(
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
+        "//ledare/circuit:circuit_proto",
     ],
 )
 
@@ -53,6 +55,8 @@ py_proto_library(
         ("mc_leaf", "MatchedLeafParameters"),
         ("mc_middle", "MatchedMiddleParameters"),
         ("mc_top", "MatchedTopParameters"),
+        ("level_leaf", "LevelLeafParameters"),
+        ("level_middle", "LevelMiddleParameters"),
         ("tc_leaf", "TapLeafParameters"),
         ("tc_parent", "TapParentParameters"),
         ("cc_leaf", "CoverageLeafParameters"),
@@ -147,6 +151,8 @@ ledare_exceptions(
         ":gd_parent",
         ":gd_parent_pruned_fill_base",
         ":leaf_cut",
+        ":level_leaf",
+        ":level_middle",
         ":mc_leaf",
         ":mc_middle_agree",
         ":mc_middle_listed",
@@ -520,6 +526,129 @@ rules_for_tests.manual_tests_variant(
 cells_file(
     name = "mc_parent_disagree_gf180_cells_file",
     gds = ":mc_parent_disagree_gf180mcuD_gds",
+)
+
+# ---------------------------------------------------------------------------
+# A sweep of a parent whose matched child's level is the child's field
+# (docs/proposals/hierarchical_matching.md, "Bazel sweeps and
+# untested/parent-owned cells"): mc_leaf's pair and mc_middle's parent, the
+# pair at `minimal`, which asks for no same wiring, and at `moderate`, which
+# does, drawn alike. The sweep's `moderate` point places the child variant
+# that the sweep makes; `level_middle_moderate` places one declared by hand at
+# the same values, and their tests, which hold the pair at a level that its
+# layout falls short of, are manual.
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "level_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "mc_leaf.stk",
+    parameters = {"gf180mcuD": {
+        "l": {"um": 0.28},
+        "matching": "MINIMAL",
+        "w": {"um": 1.6},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.LevelLeafParameters",
+    schematic = "level_leaf.schi.star",
+    verification = ":level_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "level_middle",
+    children = {"leaf": ":level_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "mc_middle.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.LevelMiddleParameters",
+    schematic = "mc_middle.schi.star",
+    verification = ":level_middle_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+ledare_sweep(
+    name = "levels",
+    block = ":level_middle",
+    children = {"leaf": ":level_leaf"},
+    pdk = "gf180mcuD",
+    variants = {
+        "minimal": json.encode({}),
+        "moderate": json.encode({"leaf": {"matching": "MODERATE"}}),
+    },
+)
+
+ledare_values(
+    name = "level_leaf_moderate_values",
+    block = ":level_leaf",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"matching": "MODERATE"}'},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "level_leaf_moderate",
+    block = ":level_leaf",
+    parameters_files = {"gf180mcuD": ":level_leaf_moderate_values_gf180mcuD"},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "level_middle_moderate",
+    block = ":level_middle",
+    children = {"leaf": ":level_leaf_moderate"},
+    processes = ["gf180mcuD"],
+)
+
+# The sweep's record, table and `moderate` point against the declared chain:
+# the same child drawing, the child variant's same wiring inherited, the
+# same report, and the parent's shortfall alone counted. Small: it reads the
+# build's outputs.
+py_test(
+    name = "level_sweep_test",
+    size = "small",
+    srcs = ["level_sweep_test.py"],
+    args = [
+        "--sweep",
+        "$(rlocationpaths :levels_all)",
+        "--leaf-evidence",
+        "$(rlocationpaths :level_leaf_gf180mcuD_matching_evidence)",
+        "--leaf-cells",
+        "$(rlocationpaths :level_leaf_gf180mcuD_layout)",
+        "--leaf-cells",
+        "$(rlocationpaths :levels_moderate_child_leaf-_gf180mcuD_layout)",
+        "--leaf-cells",
+        "$(rlocationpaths :level_leaf_moderate_gf180mcuD_layout)",
+        "--swept-leaf-evidence",
+        "$(rlocationpaths :levels_moderate_child_leaf-_gf180mcuD_matching_evidence)",
+        "--declared-leaf-evidence",
+        "$(rlocationpaths :level_leaf_moderate_gf180mcuD_matching_evidence)",
+        "--swept-evidence",
+        "$(rlocationpaths :levels_moderate_gf180mcuD_matching_evidence)",
+        "--declared-evidence",
+        "$(rlocationpaths :level_middle_moderate_gf180mcuD_matching_evidence)",
+        "--swept-report=$(rlocationpath :levels_moderate_gf180mcuD_matching_report)",
+        "--declared-report=$(rlocationpath :level_middle_moderate_gf180mcuD_matching_report)",
+    ],
+    data = [
+        ":level_leaf_gf180mcuD_layout",
+        ":level_leaf_gf180mcuD_matching_evidence",
+        ":level_leaf_moderate_gf180mcuD_layout",
+        ":level_leaf_moderate_gf180mcuD_matching_evidence",
+        ":level_middle_moderate_gf180mcuD_matching_evidence",
+        ":level_middle_moderate_gf180mcuD_matching_report",
+        ":levels_all",
+        ":levels_moderate_child_leaf-_gf180mcuD_layout",
+        ":levels_moderate_child_leaf-_gf180mcuD_matching_evidence",
+        ":levels_moderate_gf180mcuD_matching_evidence",
+        ":levels_moderate_gf180mcuD_matching_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/matching:matching_evidence_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # ---------------------------------------------------------------------------
