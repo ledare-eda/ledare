@@ -387,7 +387,9 @@ of it on a process, gathered by its `name_<pdk>_matching_evidence`: its tested
 index and those of every target below it, by which a parent's report knows
 which cells blocks' own tests check (decisions/signoff.md, "A matching report
 knows which cells blocks' own tests check from a tested index of each target,
-...").
+..."), and its matching evidence, what its own report measured
+(decisions/signoff.md, "A matching report's action writes the target's
+matching evidence beside its report, ...").
 
 Returned by a `testonly`, `manual` target with the block's visibility, as
 `name_cells` and `name_<pdk>_child_baselines` have, which depends on nothing
@@ -400,9 +402,12 @@ below it.""",
 (for a variant, its block's with its own `children` in their places, in
 `LedareBlockInfo.children` order) to that child's
 `LedareMatchingEvidenceInfo` on `pdk`.""",
-        "evidence": """The File of the target's matching evidence on `pdk`,
-which a parent's report will compare its placements with; None until the
-reports write it, and None of a target without a layout.""",
+        "evidence": """The File of the target's matching evidence on `pdk`, a
+binary `MatchingEvidence` (ledare/signoff/matching/matching_evidence.proto),
+which its `name_<pdk>_matching_report` writes beside its report: the
+measurements of its cell alone, without the report's judgments, which a
+parent's report compares its placements with. None of a target without a
+layout.""",
         "index": """The File of the target's own tested index on `pdk`, a
 binary `MatchingIndex` (ledare/signoff/matching/matching_index.proto) that its
 `name_<pdk>_matching_index` writes: its label, the top of the cells that its

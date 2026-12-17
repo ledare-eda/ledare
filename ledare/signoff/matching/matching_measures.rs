@@ -1309,7 +1309,11 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
             .collect();
         spans.sort_unstable();
         let top = spans.iter().map(|s| s.1).max().unwrap_or(0);
-        let middle = (spans[0].0 + top) as f64 / 2.0;
+        // Twice the contacts' middle, apart from twice the gate's, taken
+        // exactly before it becomes a float, so that the offset is the same
+        // wherever the finger is moved and however it is turned; the same
+        // to the bit as the floats' difference within 2^51 nm.
+        let apart = (spans[0].0 + top) - (low + high);
         let (mut widest, mut reached) = (0, low);
         for &(a, b) in &spans {
             widest = widest.max(a.min(high) - reached);
@@ -1324,7 +1328,7 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
                 (false, false) => i128::from(c.y0) - i128::from(ch.y1),
             })
             .collect();
-        let offset = (middle - (low + high) as f64 / 2.0).abs();
+        let offset = apart.unsigned_abs() as f64 / 2.0;
         places.push((
             role,
             [
@@ -1435,7 +1439,19 @@ fn difference(found: &Found, show: impl Fn(Num) -> String) -> String {
     )
 }
 
-fn same_contact_positions(members: &[Held], measured: &Measured) -> Rule {
+/// The same contact positions of `members` and the quantities that its
+/// verdict depends on: the spread of where their contacts stand, its value,
+/// and how far apart the members' numbers of contacts are, `count`, which
+/// fails the rule whatever the spread, so that a parent's contact that adds
+/// to it adds to the shortfall.
+fn same_contact_positions(members: &[Held], measured: &Measured) -> (Rule, Parts) {
+    let with_parts = |rule: Rule, count: i64| {
+        let parts = vec![
+            ("value".to_string(), Part::Float(rule.value)),
+            ("count".to_string(), Part::Int(count)),
+        ];
+        (rule, parts)
+    };
     let limit = CONTACTS_NM as f64 / 1000.0;
     let mut by_role: Ordered<Role, Sides> = Ordered::new();
     for m in members {
@@ -1454,7 +1470,10 @@ fn same_contact_positions(members: &[Held], measured: &Measured) -> Rule {
         .collect();
     if compared.is_empty() {
         let detail = "fewer than two members have a source or drain beside a gate";
-        return rule(SAME_CONTACTS, 0.0, limit, "um", true, detail.into());
+        return with_parts(
+            rule(SAME_CONTACTS, 0.0, limit, "um", true, detail.into()),
+            0,
+        );
     }
     compared.sort_by_key(|(role, _)| *role);
     let mut counted: Found = (Num::Float(0.0), "", "", Vec::new());
@@ -1488,13 +1507,21 @@ fn same_contact_positions(members: &[Held], measured: &Measured) -> Rule {
             um(value)
         )
     };
-    rule(
-        SAME_CONTACTS,
-        value.thousandth(),
-        limit,
-        "um",
-        passed,
-        detail,
+    // The counts apart, an int, or the float zero that none apart left.
+    let count = match counted.0 {
+        Num::Int(apart) => i64::try_from(apart).unwrap_or(i64::MAX),
+        Num::Float(_) => 0,
+    };
+    with_parts(
+        rule(
+            SAME_CONTACTS,
+            value.thousandth(),
+            limit,
+            "um",
+            passed,
+            detail,
+        ),
+        count,
     )
 }
 
@@ -2470,7 +2497,7 @@ pub fn measure(
             (GATE_DIRECTION, _) => alone(gate_direction(&held, words)),
             (DISTANCE, _) => alone(distance_rule(&held, words)),
             (SAME_WELL, _) => alone(Ok(same_well(&held, words))),
-            (SAME_CONTACTS, None) => alone(Ok(same_contact_positions(&held, measured))),
+            (SAME_CONTACTS, None) => with(Ok(same_contact_positions(&held, measured))),
             (CURRENT_DIRECTION, None) => alone(Ok(current_direction(&held))),
             (CURRENT_DIRECTION, Some(_)) => alone(Ok(passives::current_direction(&held))),
             (INTERDIGITATION_RULE, _) => alone(interdigitation(&held)),

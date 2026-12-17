@@ -144,6 +144,82 @@ def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
             yield pdks
 
 
+# A block of two MIM capacitors that no group holds, C1 from a to b and C2
+# from c to d, each 5 by 10 um, their plates 20 um apart.
+_MIM_PLATES = ((0, "a", "b"), (20_000, "c", "d"))
+
+
+def _mim_parent(
+    pdk_name: str,
+    records: tuple[str, str],
+    sibling: hazard_fixtures.Fixture | None,
+) -> tuple[bytes, bytes]:
+    """The cells and the circuit of `parent`, which places `_MIM_PLATES`'
+    block at X1, its plates drawn right and recorded of `records`' devices,
+    in their order, 200 um from `sibling`'s cell at X2, where given."""
+    pdk = pdk_testing.load(pdk_name)
+    layout = pdk.descriptor.layout.capacitors[0]
+    library = cell_pb2.Library(top="parent", pdk=pdk_name)
+    package = circuit_pb2.Package(top="parent")
+    if sibling is not None:
+        library.MergeFrom(sibling.cell.library(pdk_name))
+        library.top = "parent"
+        package.MergeFrom(sibling.circuit)
+        package.top = "parent"
+    caps = library.cells.add(name="caps")
+    for (x, top, bottom), device in zip(_MIM_PLATES, records, strict=True):
+        plate = cell_pb2.Rect(x0=x, y0=0, x1=x + 5_000, y1=10_000)
+        caps.geometry.shapes.add(
+            layer=layout.plate, rect=plate, net=top, source=cell_pb2.Shape.GENERATED
+        )
+        caps.geometry.shapes.add(
+            layer=layout.bottom,
+            rect=cell_pb2.Rect(x0=x - 1_000, y0=-1_000, x1=x + 6_000, y1=11_000),
+            net=bottom,
+            source=cell_pb2.Shape.GENERATED,
+        )
+        caps.geometry.passives.add(device=device, rect=plate)
+    module = package.modules.add(name="caps")
+    module.ports.extend(
+        circuit_pb2.Port(name=net, direction=circuit_pb2.Port.INOUT) for net in "abcd"
+    )
+    for name, (_, top, bottom) in zip(("C1", "C2"), _MIM_PLATES, strict=True):
+        module.netlist.devices.add(
+            name=name,
+            pdk_capacitor=circuit_pb2.PdkCapacitor(
+                a=top,
+                b=bottom,
+                cell=layout.cell,
+                device_class="mim",
+                width_nm=5_000,
+                length_nm=10_000,
+                multiplier=1,
+            ),
+        )
+    parent = library.cells.add(name="parent")
+    parent.geometry.placements.add(name="X1", cell="caps", x=200_000)
+    netlist = package.modules.add(name="parent").netlist
+    netlist.instances.add(
+        name="X1",
+        module="caps",
+        connections=[circuit_pb2.Connection(port=net, net=net) for net in "abcd"],
+    )
+    if sibling is not None:
+        parent.geometry.placements.add(name="X2", cell=sibling.circuit.top)
+        (placed,) = (
+            m for m in sibling.circuit.modules if m.name == sibling.circuit.top
+        )
+        netlist.instances.add(
+            name="X2",
+            module=placed.name,
+            connections=[
+                circuit_pb2.Connection(port=port.name, net=port.name)
+                for port in placed.ports
+            ],
+        )
+    return library.SerializeToString(), package.SerializeToString()
+
+
 class ProgramTest(unittest.TestCase):
     def setUp(self) -> None:
         self.where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
@@ -833,6 +909,51 @@ class ProgramTest(unittest.TestCase):
                     self.assertNotIn("butted_taps", errors)
                     self.assertNotIn("butted_taps", report.checked)
                     self.assertIn("butted_taps", unchecked)
+
+    def test_a_passive_record_is_held_whatever_the_groups(self) -> None:
+        """On each PDK, by its own sign-off tool's configuration: a block
+        that no group holds, whose MIM plates are drawn right but recorded as
+        each other's, fails the matched cuts with the passives' error, beside
+        a matched pair (the matched cuts' fixture) and alone, though neither
+        PDK's routing over resistors reads a plate; the same block recorded
+        right passes them."""
+        problems = (
+            "caps: top plate at (0, 0)-(5, 10) um (from a to b) is recorded as "
+            "C2's, which is from c to d",
+            "caps: top plate at (20, 0)-(25, 10) um (from c to d) is recorded as "
+            "C1's, which is from a to b",
+            "caps: C1 has 1 unit in the schematic but 0 in the cell",
+            "caps: C2 has 1 unit in the schematic but 0 in the cell",
+        )
+        refused = (
+            "parent: its passives aren't the schematic's resistors and capacitors:\n  "
+            + "\n  ".join(problems)
+        )
+        for pdk_name in PDKS:
+            pair = hazard_fixtures.FIXTURES["matched_cuts"](pdk_testing.load(pdk_name))
+            for records in (("C1", "C2"), ("C2", "C1")):
+                for sibling in (None, pair):
+                    with self.subTest(
+                        pdk=pdk_name, records=records, sibling=sibling is not None
+                    ):
+                        cells, circuit = _mim_parent(pdk_name, records, sibling)
+                        found = self._given(
+                            self._argv(
+                                cells=cells,
+                                circuit=circuit,
+                                config=CONFIGS[pdk_name].read_bytes(),
+                                pdk_manifest=pdk_testing.manifest_path(pdk_name),
+                            )
+                        )
+                        assert isinstance(found, bytes), found
+                        report = report_pb2.SignoffReport.FromString(found)
+                        errors = {e.hazard: e.reason for e in report.errors}
+                        if records == ("C1", "C2"):
+                            self.assertEqual(errors, {})
+                            self.assertIn("matched_cuts", report.checked)
+                        else:
+                            self.assertEqual(errors, {"matched_cuts": refused})
+                            self.assertNotIn("matched_cuts", report.checked)
 
 
 if __name__ == "__main__":

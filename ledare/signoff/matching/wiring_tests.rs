@@ -463,9 +463,16 @@ fn dead_end_single_entry_regions_collapse_and_reuse_one_factorization_on_pinned_
             member(m0, &[("a", "top"), ("b", "b0")]),
             member(m1, &[("a", "top"), ("b", "b1")]),
         ];
-        let (verdict, spreads) =
-            same_wiring(Some(&mut wiring), &flat, &members, &nets, &named, "plate")
-                .expect("same_wiring");
+        let (verdict, spreads) = same_wiring(
+            Some(&mut wiring),
+            &flat,
+            &members,
+            &nets,
+            &named,
+            None,
+            "plate",
+        )
+        .expect("same_wiring");
 
         // Compare against uncontracted `resistances(...)` where ONLY the
         // current group's plates are in `whole`.
@@ -551,6 +558,7 @@ fn pinless_net_never_contracts_grounded_regions_and_matches_uncontracted() {
         ],
         &nets,
         &named,
+        None,
         "plate",
     )
     .expect("group 1");
@@ -576,6 +584,7 @@ fn pinless_net_never_contracts_grounded_regions_and_matches_uncontracted() {
         ],
         &nets,
         &named,
+        None,
         "plate",
     )
     .expect("group 2");
@@ -648,6 +657,7 @@ fn non_dead_end_regions_are_never_collapsed_for_non_members() {
         ],
         &nets,
         &named,
+        None,
         "plate",
     )
     .expect("same_wiring");
@@ -725,6 +735,7 @@ fn non_dead_end_regions_are_never_collapsed_for_non_members() {
         ],
         &[("z".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("z".to_string(), "z".to_string())]),
+        None,
         "plate",
     );
     assert!(
@@ -765,6 +776,7 @@ fn non_dead_end_regions_are_never_collapsed_for_non_members() {
         ],
         &[("n".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("n".to_string(), "n".to_string())]),
+        None,
         "plate",
     );
     assert!(
@@ -803,6 +815,7 @@ fn non_dead_end_regions_are_never_collapsed_for_non_members() {
         ],
         &[("p".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("p".to_string(), "p".to_string())]),
+        None,
         "plate",
     )
     .expect("pin-overlapping region");
@@ -1017,6 +1030,7 @@ fn dead_end_contraction_preserves_overflowing_and_zero_boundary_refusals() {
         ],
         &[("ovf".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("ovf".to_string(), "ovf".to_string())]),
+        None,
         "plate",
     );
     assert!(
@@ -1059,6 +1073,7 @@ fn dead_end_contraction_preserves_overflowing_and_zero_boundary_refusals() {
         ],
         &[("zb".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("zb".to_string(), "zb".to_string())]),
+        None,
         "plate",
     );
     assert!(
@@ -1099,6 +1114,7 @@ fn factor_cache_evicts_stale_and_bounds_across_nets() {
             ],
             &[(net.to_string(), vec!["a".to_string(), "b".to_string()])],
             &HashMap::from([(net.to_string(), net.to_string())]),
+            None,
             "plate",
         )
         .expect("wired");
@@ -1196,6 +1212,7 @@ fn factor_cache_evicts_stale_and_bounds_across_nets() {
         ],
         &[("u".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("u".to_string(), "u".to_string())]),
+        None,
         "plate",
     )
     .expect("group A");
@@ -1208,6 +1225,7 @@ fn factor_cache_evicts_stale_and_bounds_across_nets() {
         ],
         &[("u".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("u".to_string(), "u".to_string())]),
+        None,
         "plate",
     )
     .expect("group B");
@@ -1255,6 +1273,7 @@ fn factor_cache_reuses_across_distinct_groups_with_single_node_regions() {
         ],
         &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
         &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        None,
         "finger",
     )
     .expect("group 1");
@@ -1267,6 +1286,7 @@ fn factor_cache_reuses_across_distinct_groups_with_single_node_regions() {
         ],
         &[("vdd".to_string(), vec!["s".to_string(), "d".to_string()])],
         &HashMap::from([("vdd".to_string(), "vdd".to_string())]),
+        None,
         "finger",
     )
     .expect("group 2");
@@ -1364,6 +1384,7 @@ fn dead_end_contraction_retains_ill_conditioned_finite_systems() {
         ],
         &[("stiff".to_string(), vec!["a".to_string(), "b".to_string()])],
         &HashMap::from([("stiff".to_string(), "stiff".to_string())]),
+        None,
         "plate",
     )
     .expect("verdict");
@@ -1672,6 +1693,7 @@ fn matching_symmetry_anchor_shift_and_asymmetric_tail() {
             &members,
             &nets_arg,
             &named,
+            None,
             "finger",
         )
         .expect("same_wiring");
@@ -1745,5 +1767,347 @@ fn matching_symmetry_anchor_shift_and_asymmetric_tail() {
     assert!(
         (spread_def - spread_fine).abs() < 0.5,
         "asymmetric-tail spread {spread_def:.4}% differed from size=0.25 fine reference {spread_fine:.4}% by >= 0.5%"
+    );
+}
+
+/// A net without a pin, `n`, a bar of poly from bus node 0 to 4 in 7 ohm
+/// steps, each of `hung`'s terminals, a device's, its terminal's and its
+/// bus node, entering by a region of its own (10, 20, ...), one contact
+/// node (5, 6, ...) hung 7 ohms off its bus node.
+fn pinless_bus(hung: &[(&str, &str, i64)]) -> (Network, Vec<Inlet>) {
+    let mut edges = vec![(0, 1, 1.0), (1, 2, 1.0), (2, 3, 1.0), (3, 4, 1.0)];
+    let mut contacts = Vec::new();
+    let mut inlets = Vec::new();
+    for (k, &(device, terminal, bus)) in hung.iter().enumerate() {
+        let node = 5 + k as i64;
+        let region = 10 * (k as i64 + 1);
+        edges.push((bus, node, 1.0));
+        contacts.push((region, contact_entries(&[node])));
+        inlets.push(inlet(device, terminal, region, 1000 * k as i64));
+    }
+    let mut network = poly_network(5 + hung.len(), &edges);
+    network.contacts = contacts;
+    (network, inlets)
+}
+
+/// A group's flat names and members.
+type Plates = (Vec<(String, String)>, Vec<(String, Terminals)>);
+
+/// Capacitors `names` of a module placed where its devices' flat names
+/// begin with `prefix`, each's `a` on its port `top` and its `b` on a net
+/// of its own: their flat names and members.
+fn plates(prefix: &str, names: &[&str]) -> Plates {
+    let flat = (names.iter())
+        .map(|n| (format!("{prefix}{n}"), n.to_string()))
+        .collect();
+    let members = (names.iter())
+        .map(|n| member(n, &[("a", "top"), ("b", &format!("b_{n}"))]))
+        .collect();
+    (flat, members)
+}
+
+/// The spread, in percent, of two members' units' resistances to `node`.
+fn spread_of(network: &Network, node: &[usize], units: &[Nodes], whole: &[Nodes]) -> f64 {
+    let found = resistances(network, &gf180(), 7.0, &nodes(node), units, whole)
+        .expect("the uncontracted resistances");
+    let largest = found[0].max(found[1]);
+    (largest - found[0].min(found[1])) / largest * 100.0
+}
+
+fn close(found: f64, expected: f64) -> bool {
+    (found - expected).abs() <= 1e-11 * expected.max(1.0)
+}
+
+/// On a placed cell's port whose net has no pin, as a parent's internal
+/// net, the node is the terminals outside the cell, where the parent joins
+/// the port: a filler (`CS`) and a second group (`C2+CD`) inside the cell
+/// are no node, of either group. At the top, or on the cell's internal net,
+/// the node is every other terminal, as before.
+#[test]
+fn a_placed_ports_net_without_a_pin_is_measured_to_terminals_outside_the_cell() {
+    let (network, inlets) = pinless_bus(&[
+        ("XXCMP.M1", "g", 0),
+        ("XX1.C0", "a", 1),
+        ("XX1.C1", "a", 3),
+        ("XX1.CS", "a", 4),
+        ("XX1.C2", "a", 2),
+        ("XX1.CD", "a", 4),
+    ]);
+    let (m1, c0, c1, cs, c2, cd) = (5, 6, 7, 8, 9, 10);
+    let mut wiring = synthetic_wiring(gf180(), network.clone(), inlets, HashSet::new());
+    let named = HashMap::from([("top".to_string(), "n".to_string())]);
+    let nets = vec![("top".to_string(), vec!["a".to_string(), "b".to_string()])];
+    let ports = vec!["top".to_string(), "vss".to_string()];
+    let placed = Placed {
+        prefix: "XX1.",
+        ports: &ports,
+    };
+    let mut spread = |group: &[&str], placed: Option<&Placed<'_>>| {
+        let (flat, members) = plates("XX1.", group);
+        same_wiring(
+            Some(&mut wiring),
+            &flat,
+            &members,
+            &nets,
+            &named,
+            placed,
+            "plate",
+        )
+        .expect("same_wiring")
+    };
+
+    let (verdict, spreads) = spread(&["C0", "C1"], Some(&placed));
+    let outside = spread_of(&network, &[m1], &[nodes(&[c0]), nodes(&[c1])], &[]);
+    // C0 21 ohms from M1's gate, C1 35: 40 % apart.
+    assert!(close(outside, 40.0), "{outside}");
+    assert!(close(spreads[0].1, outside), "{spreads:?} vs {outside}");
+    assert_eq!(verdict.value, Some(spreads[0].1));
+    assert!(
+        verdict.detail.contains("to its other terminals"),
+        "{verdict:?}"
+    );
+
+    // Every other terminal, the filler's and the second group's too, at the
+    // top or on a net that isn't the cell's port.
+    let every = spread_of(
+        &network,
+        &[m1, cs, c2, cd],
+        &[nodes(&[c0]), nodes(&[c1])],
+        &[],
+    );
+    assert!((every - outside).abs() > 10.0, "{every} vs {outside}");
+    let (_, unplaced) = spread(&["C0", "C1"], None);
+    assert!(close(unplaced[0].1, every), "{unplaced:?} vs {every}");
+    let internal = vec!["vss".to_string()];
+    let (_, own) = spread(
+        &["C0", "C1"],
+        Some(&Placed {
+            prefix: "XX1.",
+            ports: &internal,
+        }),
+    );
+    assert!(close(own[0].1, every), "{own:?} vs {every}");
+
+    // The second group's node is the same terminal outside, not the first's
+    // plates.
+    let (_, second) = spread(&["C2", "CD"], Some(&placed));
+    let expected = spread_of(&network, &[m1], &[nodes(&[c2]), nodes(&[cd])], &[]);
+    assert!(close(second[0].1, expected), "{second:?} vs {expected}");
+}
+
+/// A placed cell's port that nothing outside the cell joins, on a net
+/// without a pin, has nothing but the members on it, however many other
+/// devices of the cell are: the rule compares nothing there, as on an
+/// unconnected port, rather than measure the members to the cell's filler.
+#[test]
+fn a_placed_port_joined_by_nothing_outside_the_cell_is_the_members_alone() {
+    let (network, inlets) =
+        pinless_bus(&[("XX1.C0", "a", 1), ("XX1.C1", "a", 3), ("XX1.CS", "a", 4)]);
+    let mut wiring = synthetic_wiring(gf180(), network, inlets, HashSet::new());
+    let named = HashMap::from([("top".to_string(), "n".to_string())]);
+    let nets = vec![("top".to_string(), vec!["a".to_string(), "b".to_string()])];
+    let ports = vec!["top".to_string()];
+    let placed = Placed {
+        prefix: "XX1.",
+        ports: &ports,
+    };
+    let (flat, members) = plates("XX1.", &["C0", "C1"]);
+    let (verdict, spreads) = same_wiring(
+        Some(&mut wiring),
+        &flat,
+        &members,
+        &nets,
+        &named,
+        Some(&placed),
+        "plate",
+    )
+    .expect("same_wiring");
+    assert_eq!(
+        verdict,
+        Verdict {
+            value: None,
+            passed: true,
+            detail: "nothing but the members on n".to_string(),
+        }
+    );
+    assert!(spreads.is_empty(), "{spreads:?}");
+    // Unplaced, the filler is the node.
+    let (verdict, _) = same_wiring(
+        Some(&mut wiring),
+        &flat,
+        &members,
+        &nets,
+        &named,
+        None,
+        "plate",
+    )
+    .expect("same_wiring");
+    assert!(verdict.value.is_some_and(f64::is_finite), "{verdict:?}");
+}
+
+/// A region that a member and a device inside the placed cell both enter
+/// is shared between them as before, and a head that its model holds is
+/// one node, whoever's: the device's share is only no node.
+#[test]
+fn a_placed_ports_shared_regions_keep_their_shares_and_whole_heads() {
+    // M1's gate at bus 0 by node 5, C0 at bus 3 by node 6; C1 and the
+    // filler CS both enter region 30, whose contacts 7 and 8 hang off bus
+    // nodes 1 and 4, and which no cut places, so that each takes both: held
+    // whole, the region is a way from C0 to M1 beside the bus.
+    let mut network = poly_network(
+        9,
+        &[
+            (1, 7, 1.0),
+            (4, 8, 1.0),
+            (0, 1, 1.0),
+            (1, 2, 1.0),
+            (2, 3, 1.0),
+            (3, 4, 1.0),
+            (0, 5, 1.0),
+            (3, 6, 1.0),
+        ],
+    );
+    network.contacts = vec![
+        (10, contact_entries(&[5])),
+        (20, contact_entries(&[6])),
+        (30, contact_entries(&[7, 8])),
+    ];
+    let inlets = vec![
+        inlet("XXCMP.M1", "g", 10, 0),
+        inlet("XX1.C0", "a", 20, 1000),
+        inlet("XX1.C1", "a", 30, 2000),
+        inlet("XX1.CS", "a", 30, 2400),
+    ];
+    let named = HashMap::from([("top".to_string(), "n".to_string())]);
+    let nets = vec![("top".to_string(), vec!["a".to_string(), "b".to_string()])];
+    let ports = vec!["top".to_string()];
+    let placed = Placed {
+        prefix: "XX1.",
+        ports: &ports,
+    };
+    let (flat, members) = plates("XX1.", &["C0", "C1"]);
+    for held in [HashSet::new(), HashSet::from([30])] {
+        let whole: Vec<Nodes> = if held.is_empty() {
+            vec![nodes(&[6])]
+        } else {
+            vec![nodes(&[6]), nodes(&[7, 8])]
+        };
+        let mut wiring = synthetic_wiring(gf180(), network.clone(), inlets.clone(), held.clone());
+        let (_, spreads) = same_wiring(
+            Some(&mut wiring),
+            &flat,
+            &members,
+            &nets,
+            &named,
+            Some(&placed),
+            "plate",
+        )
+        .expect("same_wiring");
+        let expected = spread_of(&network, &[5], &[nodes(&[6]), nodes(&[7, 8])], &whole);
+        assert!(
+            close(spreads[0].1, expected),
+            "held {held:?}: {spreads:?} vs {expected}"
+        );
+        // Unplaced, the filler's share, the whole region, is the node, at
+        // which C1 is: 100 % apart.
+        let (_, unplaced) = same_wiring(
+            Some(&mut wiring),
+            &flat,
+            &members,
+            &nets,
+            &named,
+            None,
+            "plate",
+        )
+        .expect("same_wiring");
+        assert_eq!(unplaced[0].1, 100.0, "held {held:?}");
+    }
+    let held = spread_of(
+        &network,
+        &[5],
+        &[nodes(&[6]), nodes(&[7, 8])],
+        &[nodes(&[7, 8])],
+    );
+    let apart = spread_of(&network, &[5], &[nodes(&[6]), nodes(&[7, 8])], &[]);
+    assert!((held - apart).abs() > 1.0, "{held} vs {apart}");
+
+    // Give the first two edges cut positions. Only 7 belongs to C1.
+    // The filler takes 8 even though it cannot ground the port.
+    network.cuts = [2050.0, 2450.0]
+        .into_iter()
+        .map(|x_nm| em_network::Cut {
+            layer: "contact".into(),
+            below: "poly".into(),
+            implant: String::new(),
+            x_nm,
+            y_nm: 50.0,
+            shapes: vec![0],
+        })
+        .collect();
+    network.face_layer.truncate(6);
+    network.face_factor.truncate(6);
+    let mut wiring = synthetic_wiring(gf180(), network.clone(), inlets, HashSet::new());
+    let (_, spreads) = same_wiring(
+        Some(&mut wiring),
+        &flat,
+        &members,
+        &nets,
+        &named,
+        Some(&placed),
+        "plate",
+    )
+    .expect("same_wiring with located cuts");
+    let split = spread_of(&network, &[5], &[nodes(&[6]), nodes(&[7])], &[]);
+    let both = spread_of(&network, &[5], &[nodes(&[6]), nodes(&[7, 8])], &[]);
+    assert!(!close(split, both));
+    assert!(close(spreads[0].1, split), "{spreads:?} vs {split}");
+}
+
+/// The cell is the one at the group's path, by the flat names' prefix with
+/// its dot: a device of the cell above it and of a sibling whose name
+/// begins with the same letters are outside it, and a member's own other
+/// terminal on the net, a diode's drain, is inside.
+#[test]
+fn a_placed_cell_is_its_paths_devices_alone() {
+    let (network, inlets) = pinless_bus(&[
+        ("XX1.XX3.M0", "g", 1),
+        ("XX1.XX3.M1", "g", 3),
+        ("XX1.XX3.M0", "d", 4),
+        ("XX1.M5", "d", 0),
+        ("XX1.XX30.M7", "g", 2),
+    ]);
+    let (g0, g1, d0, m5, m7) = (5, 6, 7, 8, 9);
+    let mut wiring = synthetic_wiring(gf180(), network.clone(), inlets, HashSet::new());
+    let named = HashMap::from([("top".to_string(), "n".to_string())]);
+    let nets = vec![("top".to_string(), vec!["g".to_string()])];
+    let flat = vec![
+        ("XX1.XX3.M0".to_string(), "M0".to_string()),
+        ("XX1.XX3.M1".to_string(), "M1".to_string()),
+    ];
+    let members = vec![
+        member("M0", &[("g", "top"), ("s", "vss"), ("d", "top")]),
+        member("M1", &[("g", "top"), ("s", "vss"), ("d", "o")]),
+    ];
+    let ports = vec!["top".to_string()];
+    let placed = Placed {
+        prefix: "XX1.XX3.",
+        ports: &ports,
+    };
+    let (_, spreads) = same_wiring(
+        Some(&mut wiring),
+        &flat,
+        &members,
+        &nets,
+        &named,
+        Some(&placed),
+        "finger",
+    )
+    .expect("same_wiring");
+    let expected = spread_of(&network, &[m5, m7], &[nodes(&[g0]), nodes(&[g1])], &[]);
+    assert!(close(spreads[0].1, expected), "{spreads:?} vs {expected}");
+    let with_drain = spread_of(&network, &[m5, m7, d0], &[nodes(&[g0]), nodes(&[g1])], &[]);
+    assert!(
+        (with_drain - expected).abs() > 1.0,
+        "{with_drain} vs {expected}"
     );
 }

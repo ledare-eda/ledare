@@ -7,9 +7,11 @@ cell as its layout action drew it, whose children are turned a quarter.
 - A lone cell of a module that declares pairs, turned a quarter, stands by
   its box's middle on the frame's axis, not by its own x = 0, as an unturned
   one does: `matched`, turned 90 as XM.
-- The matching test reads the turned child's group where the parent places
-  it: its gates run along x in the parent's report, along y in the child's
-  own.
+- The matching test takes the turned child's gate direction from the
+  child's own measurement, along the child's axes: its gates run along y in
+  both reports, and the parent's labels the axes as the child's, turned a
+  quarter where the parent places it (report_frames_tests.rs holds that a
+  cell that no test checks, turned, is read across).
 - On gf180mcuD, which answers it by its rules, the guard rings' check
   reads the turned child right above M6's ring, which leaves the ring's top
   no room for another row of contacts: moved away, it does. The source
@@ -110,11 +112,13 @@ class TurnedChecksTest(unittest.TestCase):
                 # Its own x = 0, where it stands unturned, is off the axis.
                 self.assertNotEqual(xm.transform.x, 0)
 
-    def test_the_matching_reads_the_turned_groups_gates_across(self) -> None:
+    def test_the_matching_keeps_the_turned_groups_gates_along_its_axes(self) -> None:
         for pdk, d in self.drawn.items():
             with self.subTest(pdk=pdk):
                 self.assertEqual(_gate_direction(d.child_report), "every gate along y")
-                self.assertEqual(_gate_direction(d.report), "every gate along x")
+                self.assertEqual(
+                    _gate_direction(d.report), "every gate along y (axes of XM)"
+                )
 
     def test_the_guard_ring_reads_the_turned_child_above_it(self) -> None:
         d = self.drawn["gf180mcuD"]

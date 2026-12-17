@@ -945,7 +945,10 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
-    files = ["--tested-index=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_matching_index.binpb"],
+    files = [
+        "--child-evidence=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_matching_evidence.binpb",
+        "--tested-index=ledare/tests/stick_block_test/drawn_railed_gf180mcuD_matching_index.binpb",
+    ],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].matching_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -957,11 +960,58 @@ layout_action_test(
         "--self-index": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_index.binpb",
     },
     mnemonic = "LedareMatchingReport",
-    outputs = {"--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb"},
+    outputs = {
+        "--evidence": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/stick_block_test/placing_gf180mcuD_matching_report.binpb",
+    },
     target_under_test = ":placing_gf180mcuD_matching_report",
     unread = [
         "ledare/tests/stick_block_test/drawn.stk",
         "ledare/tests/stick_block_test/drawn_railed_gf180mcuD_cells.binpb",
+    ],
+)
+
+# Three levels: the grandparent's report reads the tested indices of its
+# child and of the block below it, but the matching evidence of its direct
+# child alone, which its child's own report compared its placements of the
+# block with (decisions/signoff.md, "A parent compares a placed block's
+# groups with the block's own matching evidence, ...").
+layout_action_test(
+    name = "grandparent_drawn_matching_report_test",
+    absent = [
+        "--tested",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/matching/matching_report",
+    files = [
+        "--child-evidence=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_matching_evidence.binpb",
+        "--tested-index=ledare/tests/stick_block_test/drawn_opened_gf180mcuD_matching_index.binpb",
+        "--tested-index=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_matching_index.binpb",
+    ],
+    input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].matching_config,
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
+    inputs = {
+        "--cells": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_matching_origins.binpb",
+        "--self-index": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_matching_index.binpb",
+    },
+    mnemonic = "LedareMatchingReport",
+    outputs = {
+        "--evidence": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_matching_evidence.binpb",
+        "--report": "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_matching_report.binpb",
+    },
+    target_under_test = ":grandparent_drawn_gf180mcuD_matching_report",
+    unread = [
+        "ledare/tests/stick_block_test/drawn_opened_gf180mcuD_matching_evidence.binpb",
+        "ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb",
+        "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb",
     ],
 )
 

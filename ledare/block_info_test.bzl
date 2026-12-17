@@ -506,7 +506,16 @@ def _matching_evidence_test_impl(ctx):
     asserts.equals(env, ctx.attr.label, str(info.label))
     asserts.equals(env, ctx.attr.pdk, info.pdk)
     asserts.equals(env, ctx.attr.index, info.index.short_path)
-    asserts.equals(env, None, info.evidence, "%s carries no evidence yet" % target.label)
+
+    # The evidence that the target's own matching report writes, of a
+    # target with a layout; none of one without.
+    short_path = lambda file: file.short_path if file else ""
+    asserts.equals(
+        env,
+        ctx.attr.evidence,
+        short_path(info.evidence),
+        "%s's evidence is its own report's, or none without a layout" % target.label,
+    )
     asserts.equals(
         env,
         sorted(ctx.attr.indices),
@@ -527,22 +536,35 @@ def _matching_evidence_test_impl(ctx):
                 info.children[field],
                 "%s's child `%s` carries its target's LedareMatchingEvidenceInfo" % (target.label, field),
             )
+    for field, evidence in ctx.attr.child_evidence.items():
+        asserts.true(env, field in info.children, "%s has child `%s`" % (target.label, field))
+        if field in info.children:
+            asserts.equals(
+                env,
+                evidence,
+                short_path(info.children[field].evidence),
+                "%s's child `%s` carries its own evidence" % (target.label, field),
+            )
     asserts.equals(
         env,
-        [ctx.attr.index],
+        [ctx.attr.index] + ([ctx.attr.evidence] if ctx.attr.evidence else []),
         [file.short_path for file in target[DefaultInfo].files.to_list()],
-        "%s's default files are its own index alone" % target.label,
+        "%s's default files are its own index and evidence" % target.label,
     )
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's or variant's
 # `name_<pdk>_matching_evidence`, returns the expected
 # `LedareMatchingEvidenceInfo`: its label, process and own index, the indices
-# of every target below it, its effective children, and no evidence yet; and
-# exposes only its own index in `DefaultInfo`.
+# of every target below it, its effective children, and its evidence, the
+# one that its own matching report writes, or none without a layout; and
+# exposes its own index and evidence in `DefaultInfo`.
 matching_evidence_test = analysistest.make(
     _matching_evidence_test_impl,
     attrs = {
+        # Optional dict from child field to the expected short path of
+        # that child's evidence, "" for none.
+        "child_evidence": attr.string_dict(),
         # Optional dict from child field to child's
         # `<child>_<pdk>_matching_evidence` target, verifying provider
         # equality.
@@ -550,6 +572,8 @@ matching_evidence_test = analysistest.make(
         # Expected dict from effective child field to the child's stringified
         # repository-qualified label.
         "children": attr.string_dict(),
+        # Expected short path of the target's evidence, "" for none.
+        "evidence": attr.string(),
         # Expected short path of the target's own index.
         "index": attr.string(mandatory = True),
         # Expected short paths of its own index and every index below it.

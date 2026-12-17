@@ -18,7 +18,11 @@
 //! parent's children, and two targets that draw alike stay two. Each
 //! target's coverage is a digest of what it is, what it drew and its
 //! children's coverages (`Scope::coverage`), which changes where any
-//! target below it changes, or where one is placed by another path.
+//! target below it changes, or where one is placed by another path. Its
+//! equivalence (`Scope::equivalence`) is the same digest without the labels
+//! and of its drawn children alone, the cells that its own report can take
+//! for its children's: two targets that draw alike and are equivalent are
+//! measured alike, which a parent that places their cell relies on.
 
 use std::collections::HashMap;
 
@@ -137,6 +141,7 @@ pub struct Scope {
     targets: Vec<Target>,
     at: HashMap<String, usize>,
     coverage: Vec<String>,
+    equivalence: Vec<String>,
 }
 
 impl Scope {
@@ -205,18 +210,26 @@ impl Scope {
             .map(|(k, label)| (label.clone(), k))
             .collect();
         let mut coverage: Vec<String> = vec![String::new(); order.len()];
+        let mut equivalence: Vec<String> = vec![String::new(); order.len()];
         for label in &done {
             let target = &found[label].0;
             let children: Vec<(&str, &str)> = (target.children.iter())
                 .map(|child| (child.as_str(), coverage[at[child]].as_str()))
                 .collect();
             coverage[at[label]] = covered(pdk, target, &children);
+            let mut drawn: Vec<&str> = (target.children.iter())
+                .filter(|child| found[*child].0.cell.is_some())
+                .map(|child| equivalence[at[child]].as_str())
+                .collect();
+            drawn.sort();
+            equivalence[at[label]] = equivalent(pdk, target, &drawn);
         }
         let targets = (order.iter()).map(|label| found[label].0.clone()).collect();
         Ok(Scope {
             targets,
             at,
             coverage,
+            equivalence,
         })
     }
 
@@ -248,37 +261,79 @@ impl Scope {
     pub fn coverage(&self, label: &str) -> Option<&str> {
         self.at.get(label).map(|&k| self.coverage[k].as_str())
     }
+
+    /// The equivalence of the target of `label` that the root reaches, a
+    /// SHA-256 digest in lowercase hex: of the index's format, the process,
+    /// the target's drawn cell and the equivalences of its children that
+    /// have a layout, sorted, each as often as it is a child. No label is
+    /// in it, nor a child without a layout, whose cell no report can take
+    /// for its parent's child's (a target without a layout forwards the
+    /// targets below it to the untested check alone): so two targets that
+    /// draw alike and whose children below them draw alike, by the same
+    /// paths through children with layouts, are measured alike by their own
+    /// reports, as their reports take the same placed cells for their
+    /// children's.
+    pub fn equivalence(&self, label: &str) -> Option<&str> {
+        self.at.get(label).map(|&k| self.equivalence[k].as_str())
+    }
+}
+
+/// A SHA-256 digest of texts, each with its length before it, so that no
+/// two targets' fields run into the same bytes, of `kind`, the index's
+/// format, the process and `target`'s drawn cell first.
+struct Digested(Sha256);
+
+impl Digested {
+    fn of(kind: &str, pdk: &str, target: &Target, label: bool) -> Digested {
+        let mut digested = Digested(Sha256::new());
+        digested.text(kind);
+        digested.text(&FORMAT.to_string());
+        digested.text(pdk);
+        if label {
+            digested.text(&target.label);
+        }
+        match &target.cell {
+            None => digested.text(""),
+            Some(cell) => {
+                digested.text("drawn");
+                digested.text(&cell.name);
+                digested.text(&cell.fingerprint);
+            }
+        }
+        digested
+    }
+
+    fn text(&mut self, words: &str) {
+        self.0.update((words.len() as u64).to_le_bytes());
+        self.0.update(words.as_bytes());
+    }
+
+    fn hex(self) -> String {
+        (self.0.finalize().iter())
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
 }
 
 /// The coverage of `target` on `pdk`, of `children`, its children's labels
-/// with their coverages: each text with its length before it, so that no
-/// two targets' fields run into the same bytes.
+/// with their coverages.
 fn covered(pdk: &str, target: &Target, children: &[(&str, &str)]) -> String {
-    let mut digest = Sha256::new();
-    let mut text = |words: &str| {
-        digest.update((words.len() as u64).to_le_bytes());
-        digest.update(words.as_bytes());
-    };
-    text("ledare.matching.coverage");
-    text(&FORMAT.to_string());
-    text(pdk);
-    text(&target.label);
-    match &target.cell {
-        None => text(""),
-        Some(cell) => {
-            text("drawn");
-            text(&cell.name);
-            text(&cell.fingerprint);
-        }
-    }
-    text(&children.len().to_string());
+    let mut digested = Digested::of("ledare.matching.coverage", pdk, target, true);
+    digested.text(&children.len().to_string());
     for (label, coverage) in children {
-        text(label);
-        text(coverage);
+        digested.text(label);
+        digested.text(coverage);
     }
-    digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    digested.hex()
+}
+
+/// The equivalence of `target` on `pdk`, of `drawn`, the equivalences of
+/// its children with a layout, sorted.
+fn equivalent(pdk: &str, target: &Target, drawn: &[&str]) -> String {
+    let mut digested = Digested::of("ledare.matching.equivalence", pdk, target, false);
+    digested.text(&drawn.len().to_string());
+    for equivalence in drawn {
+        digested.text(equivalence);
+    }
+    digested.hex()
 }

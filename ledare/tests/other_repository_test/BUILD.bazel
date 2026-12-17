@@ -177,10 +177,19 @@ child_baselines_test(
 # which draws no cell, names the external child by its canonical label, once
 # though two fields name it (matching_scope.rs); so the drawn targets below a
 # layoutless target reach its parents' reports without being their children.
+# It has no evidence of its own, and its drawn children, the external one
+# too, each carry their own reports'.
 _FINISHED_CELL = "@@+other_repository_fixture+ledare_other_repository_fixture//cell:finished_cell"
+
+_FINISHED_CELL_EVIDENCE = "../+other_repository_fixture+ledare_other_repository_fixture/cell/finished_cell_gf180mcuD_matching_evidence.binpb"
 
 matching_evidence_test(
     name = "alias_parent_matching_evidence_test",
+    child_evidence = {
+        "aliased_ext": _FINISHED_CELL_EVIDENCE,
+        "direct_ext": _FINISHED_CELL_EVIDENCE,
+        "local_other_pkg": "ledare/tests/variant_test/sized_gf180mcuD_matching_evidence.binpb",
+    },
     child_targets = {
         "aliased_ext": _CELL + ":finished_cell_gf180mcuD_matching_evidence",
         "direct_ext": _CELL + ":finished_cell_gf180mcuD_matching_evidence",

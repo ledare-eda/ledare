@@ -8,7 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Implementation is pending.
+questions. The implementation stack includes all four steps, the reference
+evaluator and the scaling tests. Independent passive recognition in sign-off is
+being checked separately.
 
 ## What changes for a block author
 
@@ -1058,8 +1060,30 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      `matching_scope.rs`), their graph's validation and coverage digest,
      `--self-index` and `--tested-index`, and the matching-only
      `<name>_<pdk>_matching_evidence` provider and its forwarding have landed,
-     feeding the current check the tested set that `--tested` gave. Evidence,
-     its provenance and its consumption are next.
+     feeding the current check the tested set that `--tested` gave. So has
+     producing evidence: `matching_evidence.proto` (`MatchingEvidence`, format
+     1, with an explicit outcome, groups with frame, rules with raw verdicts,
+     parts, crossings and namespaced detail), `--evidence` beside `--report`,
+     both projections of one `Measurement` (report.rs), contact counts and
+     per-net wiring spreads among the parts, and the provenance digests of the
+     circuit (bottom up by module), descriptor, configuration and coverage
+     (evidence.rs); every laid-out target's
+     `LedareMatchingEvidenceInfo.evidence` carries its report's evidence. The
+     483 reports were unchanged. So has its import: the action passes its
+     effective direct children's evidence as `--child-evidence`, of no target
+     further down; the program checks each file, binds it to a direct child of
+     the scope whose index names its cell, refuses stale provenance against its
+     own inputs before the outcome, stops at a failed child, and holds the
+     evidence to the groups placed (baselines.rs); a direct placement is
+     verified by the scope's direct children alone, so that P -> L -> G leaves G
+     tested but no child of P's, two children that draw alike are one only if
+     equivalent (`Scope::equivalence`), and a child's measurement that isn't
+     given is made again by the same routine with the child's own coverage
+     (`--tested`: the flat set), once per cell and coverage. All 483 reports and
+     their evidence were unchanged, and the 128 that read children's evidence
+     were the same made again (decisions/signoff.md, "A parent compares a placed
+     block's groups with the block's own matching evidence, ..."). Step 2 is
+     done; next is step 3.
    - *Verification:* Differential parity tests asserting identical
      `MatchingReport`s between imported and reconstructed evidence under
      equivalent coverage across passing, inner, parent-worsened, multi-level
@@ -1092,6 +1116,36 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      variant inheritance consistency with `counts.rs`, and (d) existing
      `//blocks/...` and `//framework_tests/...` passing with zero exception
      changes.
+   - *Status (2026-12-17):* done. Part 1 measures a placed port's same wiring on
+     a pinless net to the terminals outside its block (`wiring.rs`'s `Placed`).
+     Part 2 inherits the same wiring of every group under a verified direct
+     child from that child's measurement, given or made again: value, verdict,
+     parts and detail, `inner = !passed`, its `namespace` the instance path
+     prefixed to the child's, which the report alone labels, `(names of X1)`,
+     once (`reuse::shown`). The parent builds `Flat` and inlets only where an
+     own or unverified group asks for the rule. Which rules are inherited is
+     `reuse.rs`'s exhaustive match on `MatchGroup.Geometry` (`Reuse::Inherited`
+     for `EQUAL_WIRING` alone), and `baselines::Group` now keeps each child rule
+     whole (`MeasuredRule`), so step 4 changes the classification and adds the
+     triggers rather than the plumbing. Evidence keeps per-net wiring spreads
+     among the parts. Of the 483 reports, 31 changed, each in a verified child's
+     same wiring alone (the child's own value and words, labelled); no verdict,
+     owner, level met, error or exceptions file changed. The DAC comparator's
+     program, given its children's evidence, took 0.011 s and 16 MB against
+     0.057 s and 28 MB before (optimized builds). Tests: the reference evaluator
+     inherits the same wiring independently and the 200 seeded parents now
+     include untested wired siblings; a hidden CDAC-like port, tested and
+     untested, with a filler, a second group and a parent resistor 1 mm away
+     (the block's 66.8 % shortfall inherited; measured in the parent, 3.68 %
+     past the common wire); a tested pair beside a 40-transistor digital sibling
+     on `vss`, placed once and ten times, building no network given evidence;
+     three levels, each turned, renaming `s` to `hs` and `ps`; sweep points
+     inheriting their own child variants and counted as counts.rs counts; a cell
+     drawn elsewhere refused only where the parent meshes; work counts
+     (`ReportStats::networks`) throughout. Next is step 4: add the remaining
+     classes to `reuse::of` (intrinsic, the surroundings predicates and MOSFET
+     active fallback, with the device kind), the bottom-up `CellSummary` and
+     level-1 placement BVH, and frame labels at report emission beside `shown`.
 
 4. **Step 4 — Intrinsic-rule inheritance and interference-scoped canonical-frame
    evaluation.**
@@ -1121,6 +1175,88 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      canonical geometry reads when untouched and one—only the crossed MIM
      array—when crossed), `< 256 MiB` peak RSS, and a reported wall-time
      benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
+   - *Status (2026-12-17):* the in-memory bounds, the top's trees, the trigger
+     facts and the queries around a placement have landed as the crate
+     `matching_surroundings`. So has the reference evaluator, the report's only
+     evaluation until the next part: reuse.rs's `Reuse` classifies each rule by
+     device kind (`Inherited`, the eight intrinsic rules and the same wiring;
+     `Framed`, the six surroundings rules and a passive group's end dummies;
+     `Flat`, a transistor group's diffusion lengths, contact positions and end
+     dummies). Every `Framed` and `Flat` rule of every verified placement is
+     measured again with all of the parent's geometry, without the trigger
+     facts: `Framed` along the group's recorded frame (`GroupResult.frame`, the
+     instance path before the child's evidence's frame), of the parent's flat
+     reading moved exactly into the frame's coordinates and restricted to the
+     frame's devices and what meets its box (matching_cell's frame.rs, `framed`;
+     report.rs's `Framings`); `Flat` in the top's frame, with the contact offset
+     widened. Labels `(axes of X1)` mark axis-bearing details of turned frames
+     (`reuse::axes_of`). A frame past 64 bits is a named report error. Of the
+     483 reports, 4 changed: `turned_checks`' gate direction on both PDKs, now
+     `every gate along y (axes of XM)`, and the DAC comparator's two CDACs' end
+     dummies, 16 to 17 short plates, the CDAC's own count, as the other array
+     beyond each box no longer heals one; no verdict, owner, level met, error or
+     exceptions file changed; 53 evidence files changed by frames, namespaces
+     and those counts (decisions/signoff.md, "A placed block's group is measured
+     along the axes of the cell whose own test measured it, ..."). Tests
+     (report_frames_tests.rs, frame_tests.rs, reuse_tests.rs): every rule of a
+     block placed alone, under all eight turns and mirrors, equal to its own
+     measurement to the bit; `P -> H -> G` and `P -> H -> U -> G` with staggered
+     plates; rectangular-limit plates turned; passive end dummies unhealed
+     beyond the box; a contact that worsens an already failing count. The seeded
+     reference in report_tests.rs inherits the intrinsic rules independently and
+     holds passive end dummies to the frame's box, but its parents place no
+     block turned and ask for no end dummies. The interference-scoped evaluation
+     has landed too (scoped.rs; decisions/signoff.md, "A parent measures a rule
+     of a placed block's group again only where its surroundings reach it,
+     ..."): `reuse::Reach` names what can change each rule, the trigger facts
+     reopen it for each placement and the metal over each group's own array its
+     metal rules; a reopened rule along a frame is measured on `frame::framed`
+     of the frame's cell read by itself once per cell, moved where the parent
+     places it, with the conductors at its box, the devices of the cells there,
+     each read by itself without its placements, and every n-well's facts; a
+     transistor group's active rules on the parent read whole; the whole reading
+     as a fallback where a cell can't be read by itself. The report recognises
+     the devices of the cells that it reads, the sign-off those of the rest. The
+     reference evaluator is `reference_measurement`. Of the 490 reports, 2
+     changed, the DAC comparator's, by one inherited rule's words labelled by
+     whose names they are; 56 evidence files changed by the namespaces of rules
+     now inherited; no verdict, owner or error changed. Tests (scoped_tests.rs):
+     150 seeded parents under every turn and mirror held to the reference's
+     semantics, parts, crossings, errors and owners included; a wire over one
+     group of two; joined ports; an n-well at the reach; a device in an array
+     and beyond it; abutting diffusion; a malformed block unread, read and
+     beside a group of the parent's own; `ReportStats` (whole readings, frames,
+     cells read by themselves, placements, untouched, active fallbacks).
+
+### Measurements on the implementation stack
+
+The repeated-placement test places 1, 10 and 100 copies of a matched pair. With
+child evidence available, the parent visited every placement and reported every
+group. It built no wiring networks and reconstructed no child baselines. With no
+crossing it read no frames. Crossing one copy reopened only that copy's metal
+coverage and unrelated conductor checks. All six cases agreed with the full
+evaluator. With ten groups carried through four levels, the evidence grew from
+21,967 to 23,777 bytes per file as the paths grew longer.
+
+For a separate downstream GF180MCU SAR ADC probe, the original parent report
+passed the CDAC's wiring at 7.29% spread. Common resistance in the parent hid a
+shortfall. Inheriting the CDAC's own 11.63% measurement exposed the ninth failed
+rule. All nine belong to the child.
+
+On macOS arm64, the probe's matching action took 0.228 s and peaked at 327 MiB
+with child evidence available (three runs, median wall time and maximum RSS,
+revision `68addaa73`). The original action took 3.27 s and 591 MiB
+(`9a6be6104`). The intermediate wiring-only implementation used less memory (250
+MiB). These measurements exclude the separate actions that build indices and
+child evidence. The CDAC's own report still took 2.83 s and 460 MiB. The 256 MiB
+regression limit applies to the synthetic hierarchical MIM test.
+
+The optimized hierarchical MIM benchmark places a 1,024-unit array alongside a
+digital block and matched transistor pairs. The parent took 0.10 s and 124.7 MiB
+with the wire clear, then 0.17 s and 229.2 MiB with the wire crossing the array.
+Only the crossed array needed a frame read. Neither case rebuilt a wiring
+network, read the whole parent or repeated a child measurement. The test checks
+work counts and peak memory, leaving elapsed time as a diagnostic.
 
 ## Verification
 

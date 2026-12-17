@@ -5728,9 +5728,10 @@ Creates:
   layoutless), and its effective children's labels.
 * `name_<pdk>_matching_evidence`: for each PDK, a `testonly`, `manual` target
   with the block's visibility exposing `LedareMatchingEvidenceInfo` (its
-  tested index, those of every target below it and its merged effective
-  children's), which its parents' matching reports read, for laid-out and
-  layoutless targets alike.
+  tested index, those of every target below it, its merged effective
+  children's, and, when laid out, the matching evidence that
+  `name_<pdk>_matching_report` writes beside its report), which its parents'
+  matching reports read, for laid-out and layoutless targets alike.
 * `name_<pdk>_signoff_tree`: for each PDK, a `manual` test (outside
   `name_signoff_tests` and `//blocks:signoff_tests`) running
   `//ledare/signoff/judge` in `--tree` mode once for every distinct target in
@@ -5879,11 +5880,16 @@ build action that writes its report, ...").
   `name_<pdk>_layout` drew (see ledare/signoff/matching/report.rs), but for the
   rules that `known_violations` lists for `matching`. It reads the
   MatchingReport of `name_<pdk>_matching_report`, which the check's program
-  (ledare/signoff/matching:matching_report) writes. A placed block's shortfall that
+  (ledare/signoff/matching:matching_report) writes, and beside it the
+  block's matching evidence of the same measurement, which
+  `name_<pdk>_matching_evidence` gives its parents. A placed block's shortfall that
   the cell its own matching test checks has by itself is that test's;
   the check knows those cells from the tested indices of the block
   (`name_<pdk>_matching_index`) and of every target below it, from its
-  children's `name_<pdk>_matching_evidence`. The test fails for a cell placed
+  children's `name_<pdk>_matching_evidence`, and compares a direct child's
+  placed groups with that child's own evidence, which it reads of its
+  direct children alone, taking their same wiring from it as it stands.
+  The test fails for a cell placed
   that another block's code made and that no test of its own checks,
   which only a module of the block's own code may be, the check knowing
   whose code each is from those blocks, as the children test does.
@@ -8979,6 +8985,17 @@ children to that child's `LedareMatchingEvidenceInfo` on `pdk`, in
     },
 )
 
+_MatchingReportInfo = provider(
+    doc = """A block's or variant's matching evidence on a process, which its
+`name_<pdk>_matching_report` writes beside its report and returns to its
+`name_<pdk>_matching_evidence`, in its package alone.""",
+    fields = {
+        "evidence": "The File of the target's matching evidence, a binary `MatchingEvidence`.",
+        "label": "The target's repository-qualified canonical Label.",
+        "pdk": "The process.",
+    },
+)
+
 def _matching_index_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
@@ -9051,11 +9068,17 @@ _matching_index = rule(
 
 def _matching_evidence_impl(ctx):
     own = ctx.attr.index[_MatchingIndexInfo]
+    evidence = None
+    if ctx.attr.report:
+        measured = ctx.attr.report[_MatchingReportInfo]
+        if measured.label != own.label or measured.pdk != own.pdk:
+            fail("%s: the matching evidence is %s's on %s, not %s's on %s" % (ctx.label, measured.label, measured.pdk, own.label, own.pdk))
+        evidence = measured.evidence
     return [
-        DefaultInfo(files = depset([own.index])),
+        DefaultInfo(files = depset([own.index] + ([evidence] if evidence else []))),
         LedareMatchingEvidenceInfo(
             children = own.children,
-            evidence = None,
+            evidence = evidence,
             index = own.index,
             indices = depset([own.index], transitive = [child.indices for child in own.children.values()]),
             label = own.label,
@@ -9065,17 +9088,24 @@ def _matching_evidence_impl(ctx):
 
 # What the matching reports of a block's or variant's parents read of it on a
 # process, `name_<pdk>_matching_evidence` (LedareMatchingEvidenceInfo): its
-# tested index, `index`'s, and those of every target below it. Every block
-# and variant has one per process, a layoutless one too, testonly, manual
-# and with the block's visibility, as `name_cells` has, so that a parent in
-# another package or repository reaches it; it depends on the target's
-# layout and its children's own alone, so that a parent's report depends on
-# none of their sign-off, simulations, extraction, DRC, LVS or exceptions.
+# tested index, `index`'s, and those of every target below it, and, of a
+# target with a layout, its matching evidence, which its own matching report
+# writes (`report`). Every block and variant has one per process, a
+# layoutless one too, testonly, manual and with the block's visibility, as
+# `name_cells` has, so that a parent in another package or repository
+# reaches it; it depends on the target's layout, its matching report and its
+# children's own alone, so that a parent's report depends on none of their
+# sign-off, simulations, extraction, DRC, LVS or exceptions. The report
+# depends on the target's index, never on this, so that no target depends
+# on itself.
 _matching_evidence = rule(
     implementation = _matching_evidence_impl,
     attrs = {
         # The target's own `name_<pdk>_matching_index`.
         "index": attr.label(mandatory = True, providers = [_MatchingIndexInfo]),
+        # The target's own `name_<pdk>_matching_report`, which writes its
+        # evidence; None of a target without a layout.
+        "report": attr.label(providers = [_MatchingReportInfo]),
     },
 )
 
@@ -9088,7 +9118,8 @@ def _matching_scope_targets(name, block, pdk, draws, base, children, visibility)
         for one without a spec).
       pdk: The process.
       draws: Whether the target has a layout, whose `name_<pdk>_layout` the
-        index reads.
+        index reads and whose `name_<pdk>_matching_report` writes the
+        evidence.
       base: For a variant, its base block's `<base>_<pdk>_matching_evidence`;
         None for a block.
       children: Dict from directly declared child field to that child's
@@ -9112,6 +9143,9 @@ def _matching_scope_targets(name, block, pdk, draws, base, children, visibility)
         name = prefix + "_matching_evidence",
         testonly = True,
         index = ":" + prefix + "_matching_index",
+        # The matching report that `_layout_checks` declares beside the
+        # layout, which writes the evidence.
+        report = ":" + prefix + "_matching_report" if draws else None,
         tags = ["manual"],
         visibility = visibility,
     )
@@ -9230,7 +9264,22 @@ def _matching_report_impl(ctx):
     if own.label != info.label or own.pdk != pdk:
         fail("%s: the matching index is %s's on %s, not %s's on %s" % (ctx.label, own.label, own.pdk, info.label, pdk))
     tested = depset(transitive = [child.indices for child in own.children.values()]).to_list()
+
+    # The evidence of its effective direct children with a layout, each
+    # once, as two fields can name one target: what their own reports
+    # measured of their cells, which the check compares the placed cells'
+    # groups with rather than measuring them again. Not of the targets
+    # further down, which a child's own report compared its placements with.
+    children_evidence = depset([
+        child.evidence
+        for child in own.children.values()
+        if child.evidence
+    ]).to_list()
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+
+    # The target's matching evidence, of the same measurement, which its
+    # parents' reports read: `<name>_<pdk>_matching_evidence.binpb`.
+    evidence = ctx.actions.declare_file(ctx.label.name.removesuffix("_report") + "_evidence.binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -9245,6 +9294,11 @@ def _matching_report_impl(ctx):
             "--tested-index=" + file.path
             for file in tested
         ] + [
+            "--child-evidence=" + file.path
+            for file in children_evidence
+        ] + [
+            "--evidence=" + evidence.path,
+        ] + [
             "--origins=" + ctx.file.origins.path,
         ] + [
             "--config=" + file.path
@@ -9252,12 +9306,15 @@ def _matching_report_impl(ctx):
         ] + [
             "--report=" + report.path,
         ],
-        inputs = depset([descriptor, drawn.cells, drawn.circuit, own.index, ctx.file.origins] + config + tested).to_list(),
-        outputs = [report],
+        inputs = depset([descriptor, drawn.cells, drawn.circuit, own.index, ctx.file.origins] + config + tested + children_evidence).to_list(),
+        outputs = [report, evidence],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
     )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
+    return [
+        DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report])),
+        _MatchingReportInfo(evidence = evidence, label = info.label, pdk = pdk),
+    ]
 
 # The matching check's report, `<name>.binpb`, a build action that
 # writes it whether or not the layout passes (`report` of
@@ -9273,10 +9330,16 @@ def _matching_report_impl(ctx):
 # targets below it, at any depth, from its children's
 # `name_<pdk>_matching_evidence`, which say which cells placed blocks' own
 # tests check, by their fingerprints, rather than the check reading each
-# child's cells again; and as `--origins`, whose
+# child's cells again; as `--child-evidence`, the matching evidence of its
+# effective direct children with a layout, of no target further down,
+# which the check compares a placed child's groups with rather than
+# measuring the child's cell by itself again; and as `--origins`, whose
 # code each module that it places is (`_matching_origins`), so that a cell
 # that another block's code made and that no test of its own checks fails
-# it. Not what the block lists, which its test reads.
+# it. Not what the block lists, which its test reads. Beside the report, its
+# default output, the action writes the target's matching evidence of the
+# same measurement (`--evidence`), which `_MatchingReportInfo` gives the
+# target's `name_<pdk>_matching_evidence`.
 _matching_report = rule(
     implementation = _matching_report_impl,
     attrs = {
