@@ -2943,6 +2943,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
     ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     let mut with_given_evidence = 0usize;
     let (mut inherited_wiring, mut measured_wiring) = (0usize, 0usize);
+    let mut unread_refusals = 0usize;
 
     for seed in 0..200usize {
         let n_sibs = 1 + (next() % 5);
@@ -3440,7 +3441,21 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         let poly_val = || Ok(Some(10.0));
         let expected = reference_report(&tree, &given, poly_val);
         let actual = report(&tree, &given, poly_val);
-        assert_eq!(actual, expected, "seed {seed} diverged");
+        // The reference reads the whole parent and refuses a malformed cell
+        // that no group reads, which the cell's own sign-off and the
+        // parent's refuse (decisions/signoff.md); the report reads only
+        // what its groups measure, and measures them.
+        if let (Ok(whole), Ok(scoped)) = (&expected, &actual)
+            && unread_refusal(whole, scoped)
+        {
+            unread_refusals += 1;
+        } else {
+            assert_eq!(actual, expected, "seed {seed} diverged");
+        }
+        // The crate's own reference evaluator, which reads the whole parent
+        // too, agrees in every field.
+        let whole = reference_measurement(&tree, &given, None, poly_val).map(|m| m.report());
+        assert_eq!(whole, expected, "seed {seed}: the crate's reference");
 
         // The same parent of scoped indices, each tested sibling a direct
         // child without children of its own, the same coverage: its report
@@ -3583,6 +3598,30 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         inherited_wiring >= 10 && measured_wiring >= 5,
         "inherited_wiring={inherited_wiring} measured_wiring={measured_wiring}"
     );
+    assert!(unread_refusals >= 3, "unread_refusals={unread_refusals}");
+}
+
+/// Whether `whole`, a report of a parent read whole, refused the devices
+/// of cells that no group of `scoped`, the report of the same parent read
+/// only where its groups need it, reads: `whole` stopped on fingers or
+/// passives that aren't the circuit's, each problem's placement holding no
+/// group of `scoped`, which measured every group without an error.
+fn unread_refusal(whole: &MatchingReport, scoped: &MatchingReport) -> bool {
+    let refused = (whole
+        .error
+        .contains("its fingers aren't the schematic's MOSFETs")
+        || whole.error.contains("its passives aren't the schematic's"))
+        && whole.groups.is_empty();
+    let placements: Vec<&str> = (whole.error.lines().skip(1))
+        .filter_map(|line| line.trim_start().split([' ', ':']).next())
+        .collect();
+    refused
+        && scoped.error.is_empty()
+        && !placements.is_empty()
+        && placements.iter().all(|placement| {
+            let held = format!("{placement}/");
+            !scoped.groups.iter().any(|g| g.name.starts_with(&held))
+        })
 }
 
 /// The label of a test's target `name`.
@@ -4004,24 +4043,38 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
         assert!(imported.error.is_empty(), "{case}: {}", imported.error);
         assert_eq!(imported, again, "{case}");
         assert_eq!(imported, flat, "{case}");
+        // The top reads the leaf by itself along XH/XG where its wire
+        // crosses it, and the top whole only where it ties XD's drains,
+        // which can join the diffusion that the leaf's contact positions
+        // read; the rest is the children's own.
+        let leaf_read = |times: usize| vec!["leaf".to_string(); times];
+        let untouched = usize::from(!top_over) + usize::from(direct && !tied);
         assert_eq!(
             imported_stats,
             ReportStats {
-                reads: 1,
-                reconstructed: 0,
-                networks: 0,
-                frames: 1 + usize::from(direct),
+                reads: usize::from(tied),
+                frames: usize::from(top_over),
+                placements: 1 + usize::from(direct),
+                untouched,
+                fallbacks: usize::from(tied),
+                canonical: leaf_read(usize::from(top_over)),
+                ..Default::default()
             },
             "{case}"
         );
         // `mid` and the leaf, each once however often placed; the leaf's
-        // wiring alone is meshed, by itself. The top reads itself along
-        // each verified placement's frame, XH/XG and XD, `mid` along XG.
+        // wiring alone is meshed, by itself. `mid` reads the leaf by itself
+        // along XG, under its own wire, as the top does along XH/XG.
         let made = ReportStats {
-            reads: 3,
+            reads: 1 + usize::from(tied),
             reconstructed: 2,
             networks: 1,
-            frames: 2 + usize::from(direct),
+            frames: 1 + usize::from(top_over),
+            placements: 2 + usize::from(direct),
+            untouched,
+            fallbacks: usize::from(tied),
+            canonical: leaf_read(1 + usize::from(top_over)),
+            ..Default::default()
         };
         assert_eq!(again_stats, made, "{case}");
         assert_eq!(flat_stats, made, "{case}");
@@ -4088,8 +4141,10 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
                 .clone()
         };
         // What each says in words, of its own names: the middle block's
-        // evidence names its own nets, the top's report its own names of
-        // them, which the comparison never reads.
+        // evidence names its own nets; the top's report, where nothing of
+        // the top's reaches the leaf, the middle block's words labelled by
+        // whose names they are, and where the top's wire crosses it, its
+        // own names of them, which the comparison never reads.
         assert_eq!(
             child_detail("no_unrelated_conductors"),
             "100 % of M0's gate area under m2 of mid_over"
@@ -4097,10 +4152,18 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
         assert_eq!(
             detail(&imported, "XH/XG/M0+M1", "no_unrelated_conductors"),
             if top_over {
-                detail(&flat, "XH/XG/M0+M1", "no_unrelated_conductors")
+                "100 % of M0's gate area under m2 of XH/mid_over, and 100 % of M1's under m3 of \
+                 top_over"
+                    .to_string()
             } else {
-                "100 % of M0's gate area under m2 of XH/mid_over".to_string()
-            }
+                "100 % of M0's gate area under m2 of mid_over (names of XH)".to_string()
+            },
+            "{case}"
+        );
+        assert_eq!(
+            detail(&imported, "XH/XG/M0+M1", "no_unrelated_conductors"),
+            detail(&flat, "XH/XG/M0+M1", "no_unrelated_conductors"),
+            "{case}"
         );
         // The same wiring is the leaf's own at every level, in its names:
         // the middle block's evidence keeps the leaf's text and says whose
@@ -4602,10 +4665,23 @@ fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
             && !rule_of(3, "no_unrelated_conductors").inner
     );
 
-    // 4 placements of `leaf`, whose measurement by itself is made ONCE and
-    // read once, beside the top cell's reading.
-    assert_eq!(stats.reconstructed, 1);
-    assert_eq!(stats.reads, 2);
+    // 4 placements of `leaf`, whose measurement by itself is made once and
+    // read whole once; the parent reads no cell whole, and reads the leaf
+    // by itself once for the two copies that the aggressor crosses, each
+    // along its own frame; the other two are the leaf's own.
+    assert_eq!(
+        stats,
+        ReportStats {
+            reads: 1,
+            reconstructed: 1,
+            networks: 1,
+            frames: 2,
+            placements: 4,
+            untouched: 2,
+            canonical: vec!["leaf".to_string()],
+            ..Default::default()
+        }
+    );
 }
 
 /// Repeated placements of multiple distinct tested child cells (including
@@ -5848,24 +5924,26 @@ fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested
     let (imported, untested) = (imported.unwrap(), untested.unwrap());
     assert_eq!(Ok(&imported), again.as_ref());
     assert_eq!(Ok(&imported), flat.as_ref());
-    // No wiring's network of the parent's, given the evidence; the block's
+    // No wiring's network of the parent's, and nothing read, given the
+    // evidence, as nothing of the parent's reaches the block; the block's
     // alone, made again.
     assert_eq!(
         imported_stats,
         ReportStats {
-            reads: 1,
-            reconstructed: 0,
-            networks: 0,
-            frames: 0,
+            placements: 1,
+            untouched: 1,
+            ..Default::default()
         }
     );
     let made = ReportStats {
-        reads: 2,
+        reads: 1,
         reconstructed: 1,
         networks: 1,
-        frames: 0,
+        placements: 1,
+        untouched: 1,
+        ..Default::default()
     };
-    assert_eq!((again_stats, flat_stats), (made, made));
+    assert_eq!((again_stats, flat_stats), (made.clone(), made));
     assert_eq!(
         untested_stats,
         ReportStats {
@@ -5873,6 +5951,7 @@ fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested
             reconstructed: 0,
             networks: 1,
             frames: 0,
+            ..Default::default()
         }
     );
     for (group, members) in [("X1/R0+R1", ["R0", "R1"]), ("X1/RA+RB", ["RA", "RB"])] {
@@ -6036,23 +6115,31 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
         let (imported, untested) = (imported.unwrap(), untested.unwrap());
         let case = format!("copies={copies}");
         assert_eq!(Ok(&imported), again.as_ref(), "{case}");
+        // The parent's `vss` rail crosses every copy's gates, so each
+        // copy's metal rules are measured again along its frame, of the
+        // leaf read by itself once; the digital block, which nothing
+        // measures, isn't read.
+        let canonical = vec!["leaf".to_string()];
         assert_eq!(
             imported_stats,
             ReportStats {
-                reads: 1,
-                reconstructed: 0,
-                networks: 0,
                 frames: copies,
+                placements: copies,
+                canonical: canonical.clone(),
+                ..Default::default()
             },
             "{case}"
         );
         assert_eq!(
             again_stats,
             ReportStats {
-                reads: 2,
+                reads: 1,
                 reconstructed: 1,
                 networks: 1,
                 frames: copies,
+                placements: copies,
+                canonical,
+                ..Default::default()
             },
             "{case}"
         );
@@ -6063,6 +6150,7 @@ fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
                 reconstructed: 0,
                 networks: 1,
                 frames: 0,
+                ..Default::default()
             },
             "{case}"
         );

@@ -9,7 +9,8 @@ Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
 questions. Steps 1 to 3 have landed (2026-12-17); step 4's reference evaluator
-has landed, and its interference-scoped measurement is pending.
+and its interference-scoped measurement have landed, and its hierarchical
+scaling fixture and repeated-placement benchmark are pending.
 
 ## What changes for a block author
 
@@ -1204,12 +1205,30 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      beyond the box; a contact that worsens an already failing count. The seeded
      reference in report_tests.rs inherits the intrinsic rules independently and
      holds passive end dummies to the frame's box, but its parents place no
-     block turned and ask for no end dummies. Next: gate `Framed` and `Flat` on
-     the trigger facts and the queries around a placement, reading only the
-     frames that the surroundings reach, with this evaluator kept as the test
-     reference (`frame::framed` of a pruned reading in the top's frame), the
-     work counts and scaling of the steps above, and differential seeds with
-     turned placements, end dummies, wells and port aliases.
+     block turned and ask for no end dummies. The interference-scoped evaluation
+     has landed too (scoped.rs; decisions/signoff.md, "A parent measures a rule
+     of a placed block's group again only where its surroundings reach it,
+     ..."): `reuse::Reach` names what can change each rule, the trigger facts
+     reopen it for each placement and the metal over each group's own array its
+     metal rules; a reopened rule along a frame is measured on `frame::framed`
+     of the frame's cell read by itself once per cell, moved where the parent
+     places it, with the conductors at its box, the devices of the cells there,
+     each read by itself without its placements, and every n-well's facts; a
+     transistor group's active rules on the parent read whole; the whole reading
+     as a fallback where a cell can't be read by itself. The report recognises
+     the devices of the cells that it reads, the sign-off those of the rest. The
+     reference evaluator is `reference_measurement`. Of the 490 reports, 2
+     changed, the DAC comparator's, by one inherited rule's words labelled by
+     whose names they are; 56 evidence files changed by the namespaces of rules
+     now inherited; no verdict, owner or error changed. Tests (scoped_tests.rs):
+     150 seeded parents under every turn and mirror held to the reference's
+     semantics, parts, crossings, errors and owners included; a wire over one
+     group of two; joined ports; an n-well at the reach; a device in an array
+     and beyond it; abutting diffusion; a malformed block unread, read and
+     beside a group of the parent's own; `ReportStats` (whole readings, frames,
+     cells read by themselves, placements, untouched, active fallbacks). Next:
+     the hierarchical MIM scaling fixture, the repeated-placement benchmark (1,
+     10 and 100 copies) and the combined-trigger regressions.
 
 ## Verification
 

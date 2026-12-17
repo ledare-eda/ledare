@@ -24,6 +24,20 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 NAMING = ("no_unrelated_conductors", "compact_placement", "equal_wiring")
 
 
+def _names_others(measured: matching_evidence_pb2.MatchingRuleEvidence) -> bool:
+    """Whether `measured`'s detail names the cell's nets or drawings
+    (reuse.rs's `names_others`): no unrelated conductors' where it found
+    any, by its value; the compactness's where it counted other devices, by
+    its part `others`; and the same wiring's always."""
+    if measured.rule == "no_unrelated_conductors":
+        return measured.value != 0.0
+    if measured.rule == "compact_placement":
+        return any(
+            part.name == "others" and part.int_value != 0 for part in measured.parts
+        )
+    return measured.rule in NAMING
+
+
 def _bits(value: float) -> bytes:
     """A float's bits, so that NaN equals NaN and -0.0 doesn't equal 0.0."""
     return struct.pack("<d", value)
@@ -105,7 +119,7 @@ def differences(
             ):
                 found.append(f"{where}'s namespace {namespace!r} doesn't hold it")
             shown = measured.detail
-            if namespace and measured.rule in NAMING:
+            if namespace and _names_others(measured):
                 shown = f"{shown} (names of {namespace})"
             if frame and rule.detail == f"{shown} (axes of {frame})":
                 shown = rule.detail

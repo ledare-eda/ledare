@@ -69,6 +69,63 @@ fn each_rule_has_one_answer_for_each_kind_of_device() {
     assert_eq!(of_rule("no_such_rule", PLATES), Reuse::Flat);
 }
 
+/// Each rule that a placement's surroundings can change is reopened by the
+/// facts of the trigger table that can change it: the metal over the
+/// array, MIM's top plate, any conductor or joined ports, wells within
+/// reach, devices at the box, a transistor group's active shapes; a rule
+/// without a block's measurement by everything. `Reuse` follows: nothing
+/// reaches an inherited rule, active shapes or everything a rule measured
+/// where the parent places it, and the rest a rule along its frame.
+#[test]
+fn each_rule_is_reached_by_the_facts_that_can_change_it() {
+    use Geometry as G;
+    let cases = [
+        (G::EQUAL_METAL_COVERAGE, Reach::Metal, Reach::Metal),
+        (G::NO_MIM_ABOVE, Reach::Mim, Reach::Mim),
+        (
+            G::NO_UNRELATED_CONDUCTORS,
+            Reach::Conductors,
+            Reach::Conductors,
+        ),
+        (G::EQUAL_WELL_EDGES, Reach::Wells, Reach::Wells),
+        (G::SAME_WELL, Reach::Wells, Reach::Wells),
+        (G::COMPACT_PLACEMENT, Reach::Devices, Reach::Devices),
+        (G::END_DUMMIES, Reach::Active, Reach::Devices),
+        (G::EQUAL_DIFFUSION_LENGTHS, Reach::Active, Reach::Nothing),
+        (G::SAME_CONTACT_POSITIONS, Reach::Active, Reach::Nothing),
+        (
+            G::GEOMETRY_UNSPECIFIED,
+            Reach::Everything,
+            Reach::Everything,
+        ),
+    ];
+    for named in match_properties::GEOMETRY {
+        let found = cases.iter().find(|(p, _, _)| *p == named.property);
+        let (mosfets, passives) = found.map_or((Reach::Nothing, Reach::Nothing), |c| (c.1, c.2));
+        assert_eq!(reach(named.property, MOSFETS), mosfets, "{}", named.word);
+        assert_eq!(
+            reach_of_rule(named.word, MOSFETS),
+            mosfets,
+            "{}",
+            named.word
+        );
+        for devices in [STRIPS, PLATES] {
+            assert_eq!(reach(named.property, devices), passives, "{}", named.word);
+        }
+    }
+    assert_eq!(reach_of_rule("no_such_rule", MOSFETS), Reach::Everything);
+    for (property, _, _) in cases {
+        for devices in [MOSFETS, STRIPS, PLATES] {
+            let reuse = match reach(property, devices) {
+                Reach::Nothing => Reuse::Inherited,
+                Reach::Active | Reach::Everything => Reuse::Flat,
+                _ => Reuse::Framed,
+            };
+            assert_eq!(of(property, devices), reuse, "{property:?}");
+        }
+    }
+}
+
 fn rule(word: &str, detail: &str, namespace: &str) -> MeasuredRule {
     MeasuredRule {
         rule: word.to_string(),
@@ -103,6 +160,25 @@ fn a_detail_of_a_placed_cell_s_names_is_labelled_by_its_path() {
     );
     let gates = "every gate along y";
     assert_eq!(shown(&rule("gate_direction", gates, "X1"), ""), gates);
+    // Of no other net, or no other device in the array, the words name
+    // nothing of the cell's.
+    let none = "no other nets' conductors over or under the gates";
+    let clear = MeasuredRule {
+        value: 0.0,
+        ..rule("no_unrelated_conductors", none, "XH")
+    };
+    assert_eq!(shown(&clear, ""), none);
+    let array = "nothing else in the group's array; its widest gaps 1 um in a row";
+    let mut compact = rule("compact_placement", array, "X1");
+    compact.parts = vec![
+        ("gap".to_string(), Part::Float(1.0)),
+        ("others".to_string(), Part::Int(0)),
+    ];
+    assert_eq!(shown(&compact, ""), array);
+    let others = "X1/M3's fingers in the group's array";
+    compact.detail = others.to_string();
+    compact.parts[1].1 = Part::Int(1);
+    assert_eq!(shown(&compact, ""), format!("{others} (names of X1)"));
 }
 
 /// A detail that names its frame's axes is labelled by the frame where the
@@ -138,7 +214,8 @@ fn a_detail_that_names_a_turned_frame_s_axes_is_labelled_by_it() {
         assert_eq!(axes_of(&rule(word, "", ""), PLATES, "X1", true), "");
     }
     // Both labels, the names' first.
-    let compact = rule("compact_placement", "X3/C1's plates in the array", "X1");
+    let mut compact = rule("compact_placement", "X3/C1's plates in the array", "X1");
+    compact.parts = vec![("others".to_string(), Part::Int(1))];
     assert_eq!(
         shown(&compact, "X1"),
         "X3/C1's plates in the array (names of X1) (axes of X1)"

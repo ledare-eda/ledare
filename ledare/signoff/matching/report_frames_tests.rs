@@ -860,3 +860,6 @@ fn a_parent_s_contact_that_adds_to_a_count_apart_adds_to_the_shortfall() {
         assert_eq!(contacts.inner, !adds, "{case}");
     }
 }
+
+#[path = "scoped_tests.rs"]
+mod scoped_evaluation;

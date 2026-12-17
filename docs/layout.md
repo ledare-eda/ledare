@@ -2949,14 +2949,29 @@ measurement, their shortfalls the block's. The report shows the block's words,
 labelled by the instance whose names they use, `(names of X1)`, and, where the
 block is turned a quarter, by the instance whose axes they name,
 `every gate along y (axes of X1)`. The rest, which the parent's shapes near the
-block can change, are measured again with every shape of the parent's, along the
-block's own axes (those of the cell that its own test measured the group along,
-a tested child of its own, `X1/X2`, where it is one), so that a turned block's
-capacitor rows or plate sizes measure as in its own test; a transistor group's
-diffusion lengths, contact positions and end dummies are measured where the
-parent places it. A passive group's end dummies count the units of the block and
-those that meet its box: an identical unit of the parent's beyond the box
-doesn't make up for one that the block lacks. A parent's wiring to a block's
+block can change, are measured again only where something of the parent's
+reaches them, and are otherwise the block's own measurement too: the same metal
+and no unrelated conductors where a wire of the parent's crosses the group's own
+array, or where the parent joins two of the block's ports and the block's own
+measurement found another net over or under it; no MIM above where a MIM top
+plate crosses it; the well rules where an n-well comes within 20 um of the
+block; the compactness and a passive group's end dummies where a device of the
+parent's, or of another block, meets the block's box; and a transistor group's
+diffusion lengths, contact positions and end dummies where diffusion, poly or a
+contact meets the box, or where joined ports could join its diffusion. A rule
+measured again is measured with every shape of the parent's that it reads, along
+the block's own axes (those of the cell that its own test measured the group
+along, a tested child of its own, `X1/X2`, where it is one), so that a turned
+block's capacitor rows or plate sizes measure as in its own test; a transistor
+group's diffusion lengths, contact positions and end dummies are measured where
+the parent places it. So a block that nothing of the parent's reaches costs its
+parent no reading of its cells, and a wire across one copy of an array placed
+many times reads that copy alone. A passive group's end dummies count the units
+of the block and those that meet its box: an identical unit of the parent's
+beyond the box doesn't make up for one that the block lacks. The matching test
+recognises the devices of the cells that it reads, so a block that nothing
+reaches has its fingers and passives recognised by its own sign-off and its
+parent's, not by its parent's matching test. A parent's wiring to a block's
 ports is the parent's to check, by its own simulation: a block's test meets a
 long pin whole, and the matching test doesn't see a parent feeding one end of
 it. A rule that such a group falls short of is the placed block's, not the
