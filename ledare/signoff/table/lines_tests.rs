@@ -754,6 +754,37 @@ fn list_controls_order_title_and_omissions() {
         "{}",
         matching.result
     );
+
+    // DRC's `Line.bound` follows `entry.shortfall_uses_figure` identically
+    // whether `drc` comes first or later in `PdkList.checks`.
+    on.list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "drc")
+        .expect("drc")
+        .shortfall_uses_figure = true;
+    let first = slots(&block(true, true), &on).expect("slots with drc first");
+    let drc_first_bound = first
+        .iter()
+        .find(|s| s.key == "drc")
+        .and_then(|s| s.listed())
+        .expect("drc first")
+        .bound
+        .as_known();
+    assert_eq!(
+        drc_first_bound,
+        Some(signoff_table_rust_proto::ledare::signoff::table::Bound::RATIO)
+    );
+    on.list.checks.swap(0, 1);
+    let later = slots(&block(true, true), &on).expect("slots with drc later");
+    let drc_later_bound = later
+        .iter()
+        .find(|s| s.key == "drc")
+        .and_then(|s| s.listed())
+        .expect("drc later")
+        .bound
+        .as_known();
+    assert_eq!(drc_later_bound, drc_first_bound);
 }
 
 /// Finding 1: omitting a decked hazard (`antenna`) from `PdkList` keeps its

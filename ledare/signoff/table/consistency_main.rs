@@ -25,7 +25,7 @@ use std::process::{Command, ExitCode};
 use buffa::Message;
 use list_rust_proto::ledare::{PdkList, check_entry::Kind as CheckKind};
 use signoff_table::arguments::{Block, read_command};
-use signoff_table::gate::consistent;
+use signoff_table::gate::consistent_with_lists;
 use signoff_table::inputs::{Find, runfiles};
 use signoff_table::render::render;
 use signoff_table::table::compose;
@@ -278,7 +278,8 @@ fn test() -> Result<(), Vec<String>> {
         &pdk_list_refs,
         block.layout,
     ));
-    problems.extend(consistent(&composed.table));
+    let pdk_list_map: HashMap<String, PdkList> = pdk_lists.iter().cloned().collect();
+    problems.extend(consistent_with_lists(&composed.table, &pdk_list_map));
     let parts = composed.table.processes.iter().flat_map(|p| &p.parts);
     let lines: Vec<_> = parts.clone().flat_map(|part| &part.lines).collect();
     println!(

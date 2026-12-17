@@ -78,7 +78,7 @@ options:
   --block BLOCK         the swept block's label
   --pdk PDK
   --pool-check POOL_CHECKS
-                        check|program module|[cells], each check that `volts` counts
+                        check|[cells] (or legacy check|program module|[cells]), each check that `volts` counts
   --no-layout           the sweep draws no layout (layout = False): no column of a layout's
                         checks
   --transient-figures TRANSIENT_FIGURES

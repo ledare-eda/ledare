@@ -6026,8 +6026,8 @@ of the `ledare_exceptions` target that names them (e.g.
 `":strongarm_shared_exceptions"`), told apart by the extension.
 Checked and extracted per check and process by
 `name_exceptions_extract` (`//ledare/exceptions:exceptions_extract`),
-which every target has, of no file where it names none. See
-`CHECKS` and `ESTIMATES` in `ledare/listing.bzl` and
+which every target has, of no file where it names none. See each PDK's
+`ledare_pdk` check and estimate lists (`ledare/pdk/list.proto`) and
 `ledare/exceptions/`.
 
 An `estimate_decline` names one of Ledare's estimates of what a PDK

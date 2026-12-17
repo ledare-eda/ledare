@@ -1957,35 +1957,35 @@ one is refused.
 A check is named by its key, and an item as the check's failure names it, so
 copy it from the failure; an item carries `at_most` where the check holds a
 PDK's figure (the worst ratio above 1) or an exact count (`redundant_cuts`,
-`u_shaped_diffusion`). The checks that take them, with their items' forms, are
-`CHECKS` in `ledare/listing.bzl` and validated by `ledare/exceptions/`: so far
-`electromigration`, whose item is a net and a layer, `tap_distance`, a device
-whose diffusion is further from its taps than the PDK allows, `M3`, or `XC/M3`
-for one of the block placed as XC, `tap_contacts`, a region whose taps' contacts
-fall short of the PDK's least against its channels, `substrate` or
-`n-well of M7`, its `at_most` the worst ratio of the figure to the value, and
-`contact_coverage`, a net and a layer whose shapes run further without a contact
-than the PDK allows, `vdd: diff`, `vss: li`, the last three of which the
-sign-off test reads, all of which hold a figure; `matching`, a group and a
-geometric rule, `M1+M2: end_dummies`; `symmetry`, a parasitic, a group's
-coupling, or a group alone that the symmetry test doesn't compare, `M1+M2`;
-`drops`, a group, `M1+M2`; `drc`, a rule of DRC's decks as the DRC test prints
-it, its name in its deck's report (`M1.1`) or Magic's description of it;
-`antenna`, a hazard that a deck answers, which DRC's action runs too, a rule in
-the same form, which the DRC test tells from DRC's own by the PDK's answer
-(`ANT.16_i_ANT.2` on gf180mcuD, `.met1.1` on sky130A); `postlayout`, a test of
-the spec and an expectation, `delay: energy`, as the qualification table names
-its rows, which falls short after layout at any of its conditions; `well_bias`,
-a device whose body isn't on a net of a port of the role that the PDK's rules
-ask for, in `tap_distance`'s form, which the sign-off test reads too;
-`device_sizes`, a device whose sizes its class doesn't allow, in the same form,
-which the sign-off test reads too; `redundant_cuts`, a net and a cut's layer
-with a connection by one cut where two fit, `vdd: mcon`, with exact count in
-`at_most`, which the sign-off test reads too; `u_shaped_diffusion`, devices on
-the floor of a U of COMP (`M7+MD7`, or a generated row dummy's name such as
-`dummy1`), with exact count in `at_most`; `butted_taps`, a device at a row's
-outer end, `M2`; `source_tap_distance`, a device whose source is off its body,
-`M1`; `guard_rings`, a ring and finding, `pair_ring: top width`;
+`u_shaped_diffusion`). The checks declared by each PDK live on its `ledare_pdk`
+target and are validated by `ledare/exceptions/`: so far `electromigration`,
+whose item is a net and a layer, `tap_distance`, a device whose diffusion is
+further from its taps than the PDK allows, `M3`, or `XC/M3` for one of the block
+placed as XC, `tap_contacts`, a region whose taps' contacts fall short of the
+PDK's least against its channels, `substrate` or `n-well of M7`, its `at_most`
+the worst ratio of the figure to the value, and `contact_coverage`, a net and a
+layer whose shapes run further without a contact than the PDK allows,
+`vdd: diff`, `vss: li`, the last three of which the sign-off test reads, all of
+which hold a figure; `matching`, a group and a geometric rule,
+`M1+M2: end_dummies`; `symmetry`, a parasitic, a group's coupling, or a group
+alone that the symmetry test doesn't compare, `M1+M2`; `drops`, a group,
+`M1+M2`; `drc`, a rule of DRC's decks as the DRC test prints it, its name in its
+deck's report (`M1.1`) or Magic's description of it; `antenna`, a hazard that a
+deck answers, which DRC's action runs too, a rule in the same form, which the
+DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
+gf180mcuD, `.met1.1` on sky130A); `postlayout`, a test of the spec and an
+expectation, `delay: energy`, as the qualification table names its rows, which
+falls short after layout at any of its conditions; `well_bias`, a device whose
+body isn't on a net of a port of the role that the PDK's rules ask for, in
+`tap_distance`'s form, which the sign-off test reads too; `device_sizes`, a
+device whose sizes its class doesn't allow, in the same form, which the sign-off
+test reads too; `redundant_cuts`, a net and a cut's layer with a connection by
+one cut where two fit, `vdd: mcon`, with exact count in `at_most`, which the
+sign-off test reads too; `u_shaped_diffusion`, devices on the floor of a U of
+COMP (`M7+MD7`, or a generated row dummy's name such as `dummy1`), with exact
+count in `at_most`; `butted_taps`, a device at a row's outer end, `M2`;
+`source_tap_distance`, a device whose source is off its body, `M1`;
+`guard_rings`, a ring and finding, `pair_ring: top width`;
 `routing_over_resistors`, a resistor over or under whose body another net's
 conductor lies, `R1`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none; and

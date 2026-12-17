@@ -558,7 +558,7 @@ fn item_section(entry: &CheckEntry, item: &Item) -> Section {
 /// symmetric `PdkList.item_basis` rating rules for both `Family::SIGNOFF` and
 /// pool-check lines:
 /// - On a guideline check, any rated over item with rule basis keeps
-///   `Rating::NOT_OK` (`Slot::line_keeping_rating`).
+///   `Rating::NOT_OK` (`Slot::line_for(..., false)`).
 /// - On a rule check with no `Failure` or `STALE_FORWARD_BIAS` sentence and
 ///   at least one rated over item, if every rated over item has guideline
 ///   basis, the rating becomes `Rating::NOT_FOLLOWED`.
@@ -676,10 +676,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             if !entry.title.is_empty() {
                 line.check = entry.title.clone();
             }
-            if entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE) {
-                line = as_guideline(&entry.key, &inputs.signoff_tool, line)?;
-            }
-            found.push(Slot::line(line));
+            found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
         }
         let lvs = lvs_line(need(&reports.lvs, "lvs")?);
         found.push(Slot::line(lvs));

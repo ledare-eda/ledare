@@ -343,8 +343,8 @@ message Acceptance {
 }
 
 // What an entry's bound (`at_most`) bounds, by the check whose entry it is
-// (ledare/listing.bzl's `CHECKS`, a check's `figure`, and
-// ledare/exceptions's `COUNTED`), so that a view knows it of any family:
+// (`ledare.PdkList`'s `CheckEntry.shortfall_uses_figure` and
+// `ledare/exceptions`'s `COUNTED`), so that a view knows it of any family:
 // whether to mark it on the strip of the items' shares, beside them, or to
 // say it as a count. The exceptions file's validation gives each kind its
 // bounds: a ratio's is a finite number above 1, a count's a positive whole

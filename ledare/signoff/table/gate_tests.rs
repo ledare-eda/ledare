@@ -1129,9 +1129,7 @@ fn consistent_with_lists_checks_line_bound_against_pdk_list() {
         result: "None falls short".into(),
         sentences: vec![signoff_table_rust_proto::ledare::signoff::table::Sentence {
             words: "None falls short".into(),
-            of: Some(Says::Note(Box::new(
-                signoff_table_rust_proto::ledare::signoff::table::Note::default(),
-            ))),
+            of: Some(Says::Note(Box::default())),
             ..Default::default()
         }],
         joined: true,
