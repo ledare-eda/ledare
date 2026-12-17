@@ -461,10 +461,17 @@ fn ports_joined_by_the_tops_netlist_are_aliased() {
         ],
         ..Default::default()
     };
+    let mut last = connected("X2", "n1", "n1");
+    last.connections.push(Connection {
+        port: "b".into(),
+        net: "n2".into(),
+        ..Default::default()
+    });
     let netlist = Netlist {
         instances: vec![
+            connected("X1", "n1", "n2"),
             connected("X1", "n1", "n1"),
-            connected("X2", "n1", "n2"),
+            last,
             connected("X3", "", ""),
             connected("X5", "n3", "n3"),
         ],
@@ -594,4 +601,35 @@ fn a_placements_surroundings_are_all_but_its_own_shapes() {
             mirror: false
         })
     );
+}
+
+#[test]
+fn repeated_placements_read_the_netlist_once() {
+    let tree = amplifier_and(
+        vec![],
+        (2..=1024)
+            .map(|i| placement(&format!("X{i}"), "amp", i * 100_000, 0, 0, false))
+            .collect(),
+        vec![],
+    );
+    let instances: Vec<_> = (1..=1024)
+        .rev()
+        .map(|i| Instance {
+            name: format!("X{i}"),
+            module: "amp".into(),
+            connections: ["a", "b"]
+                .into_iter()
+                .map(|port| Connection {
+                    port: port.into(),
+                    net: if i % 2 == 0 { "shared" } else { port }.into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        })
+        .collect();
+    let mut reads = 0;
+    let aliases = port_aliases(&tree, instances.iter().inspect(|_| reads += 1));
+    assert_eq!(reads, instances.len());
+    assert_eq!(aliases, (1..=1024).map(|i| i % 2 == 0).collect::<Vec<_>>());
 }

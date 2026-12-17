@@ -5713,10 +5713,11 @@ reads it yet.
   (diffusion, poly, the PDK's resistor bodies or capacitor top plates) that
   meets it; and a shape on diffusion, poly or a cut to diffusion that meets it.
   It also states whether the top's netlist joins two of `H`'s ports to one net,
-  as `cell_tree::Nets` names them. A dummy's shapes are on the device layers, so
-  a sibling that holds only dummies meets `B_H` like any device. The two facts
-  that the proposal gates on `H`'s own measurement combine with it there
-  (`under_or_alias`, `active_fallback`).
+  as `cell_tree::Nets` names them. Indexing the top's instances once by name
+  avoids a netlist scan for every placement in a repeated array. A dummy's
+  shapes are on the device layers, so a sibling that holds only dummies meets
+  `B_H` like any device. The two facts that the proposal gates on `H`'s own
+  measurement combine with it there (`under_or_alias`, `active_fallback`).
 - Around a placement left out, it gives what a measurement in that placement's
   frame reads: the conductors that overlap a region, every n-well, and the
   placements whose own device shapes meet a region.

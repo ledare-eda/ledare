@@ -477,3 +477,27 @@ fn a_path_leaves_out_the_names_of_no_name_below_the_last() {
     assert_eq!(&*flat_path(&["", ""]), "");
     assert_eq!(&*flat_path(&["X1/a", "", "X3"]), "X1/a//X3");
 }
+
+#[test]
+fn the_gap_between_selected_layers_prunes_a_subtree() {
+    let cell = cell_of(
+        "top",
+        vec![
+            shape("diff", "", 0, 0, 100, 100),
+            shape("poly", "", 300, 0, 400, 100),
+        ],
+        vec![],
+        Geometry::default(),
+    );
+    let tree = tree_of(vec![cell], "top");
+    let bounds = Bounds::of(&tree).unwrap();
+    let mut query = Query {
+        region: Rect::new(150, 0, 250, 100),
+        overlap: false,
+        layers: &bounds.layers(["diff", "poly"]),
+        excluding: None,
+    };
+    assert!(!bounds.reaches(0, &Placed::TOP, &query));
+    query.region.x1 = 300;
+    assert!(bounds.reaches(0, &Placed::TOP, &query));
+}

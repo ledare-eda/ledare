@@ -435,11 +435,11 @@ impl<'t> Bounds<'t> {
         ControlFlow::Continue(())
     }
 
-    /// Whether the box of the query's layers of the cell made at `cell`,
-    /// placed by `placed`, is read.
+    /// Skip a subtree when the query lies between disjoint layer boxes.
     fn reaches(&self, cell: usize, placed: &Placed, query: &Query<'_>) -> bool {
-        (self.cells[cell].on(query.layers))
-            .is_some_and(|bbox| query.reads(&placed.rect(&bbox).expect(PLACED)))
+        self.cells[cell].layers.iter().any(|(layer, bbox)| {
+            query.layers.has(*layer) && query.reads(&placed.rect(bbox).expect(PLACED))
+        })
     }
 }
 

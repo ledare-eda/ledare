@@ -23,7 +23,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cell_tree::{Flat, Overflow, Tree};
-use circuit_rust_proto::ledare::{Module, module};
+use circuit_rust_proto::ledare::{Instance, Module, module};
 use geometry::Rect;
 use matching_measures::{METALS, UNDER_METALS, WELL_REACH_NM};
 use pdk_rust_proto::ledare::LayoutRules;
@@ -127,9 +127,11 @@ impl<'t> Surroundings<'t> {
                     .map(|c| c.name.as_str()),
             ),
         );
-        let aliased = (tree.cells()[0].instances.iter())
-            .map(|instance| aliased(tree, modules, &instance.name))
-            .collect();
+        let instances = match modules.get(tree.name(0)).and_then(|m| m.body.as_ref()) {
+            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+            _ => &[],
+        };
+        let aliased = port_aliases(tree, instances.iter());
         Ok(Surroundings {
             bounds,
             metals,
@@ -229,19 +231,23 @@ fn halo(rect: Rect) -> Rect {
     )
 }
 
-/// Whether the netlist of `tree`'s top's module joins two ports of its
-/// instance named `name` to one net, as `cell_tree::Nets` names them: the
-/// netlist's last instance of the name, each port's last connection, and
-/// no net for "".
-fn aliased(tree: &Tree, modules: &HashMap<&str, &Module>, name: &str) -> bool {
-    let Some(module::Body::Netlist(netlist)) =
-        modules.get(tree.name(0)).and_then(|m| m.body.as_ref())
-    else {
-        return false;
-    };
-    let Some(placed) = netlist.instances.iter().rev().find(|i| i.name == name) else {
-        return false;
-    };
+/// Index the netlist once, then look up each placement in drawing order.
+/// As in `cell_tree::Nets`, the last instance of each name and the last
+/// connection of each port win. An empty net joins nothing.
+fn port_aliases<'a>(tree: &Tree, instances: impl Iterator<Item = &'a Instance>) -> Vec<bool> {
+    let by_name: HashMap<_, _> = instances.map(|i| (i.name.as_str(), i)).collect();
+    tree.cells()[0]
+        .instances
+        .iter()
+        .map(|i| {
+            by_name
+                .get(i.name.as_str())
+                .is_some_and(|placed| aliased(placed))
+        })
+        .collect()
+}
+
+fn aliased(placed: &Instance) -> bool {
     let nets: HashMap<&str, &str> = (placed.connections.iter())
         .map(|c| (c.port.as_str(), c.net.as_str()))
         .collect();
