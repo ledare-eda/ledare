@@ -14,6 +14,7 @@
 //! crate (wiring.rs) when a group first asks for it (`Pending::crossed`).
 //! What it reads, it reads in the Python's order, and refuses as the Python
 //! refused: the fingers, then the units, then the cell flat and its inlets.
+//! A cell's devices alone, read by themselves, are local.rs's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -23,6 +24,11 @@ use matching_measures::wiring::{Inlet, Wiring};
 use matching_measures::{Axis, Edge, Finger, Kind, Measured, Shape, Side, Unit};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 use tech::Tech;
+
+#[path = "frame.rs"]
+pub mod frame;
+#[path = "local.rs"]
+pub mod local;
 
 /// The layer of a transistor's diffusion, its source and drain with a net,
 /// its channel without (cell.proto).
@@ -276,6 +282,125 @@ fn metal_of(
     Ok(found)
 }
 
+/// The fingers of `tree`'s top cell and the cells placed in it (the crate
+/// `tree_fingers`), refused as the cell's reading refuses them.
+fn fingers_of(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
+) -> Result<Vec<tree_fingers::Found>, Failure> {
+    tree_fingers::of_tree_with_modules(tree, modules).map_err(|refused| match refused {
+        tree_fingers::Refused::Fingers(error) => {
+            Failure::Cells(signoff_cells::Failure::Fingers(error))
+        }
+        tree_fingers::Refused::Overflow => Failure::Cells(signoff_cells::Failure::Overflow),
+    })
+}
+
+/// The passives' units of `tree`'s top cell and the cells placed in it, by
+/// the PDK's layout `rules`, none where they aren't given.
+fn units_of(
+    tree: &Tree,
+    modules: &HashMap<&str, &Module>,
+    rules: Option<&LayoutRules>,
+) -> Result<Vec<passive_units::Unit>, Failure> {
+    match rules {
+        Some(rules) => {
+            signoff_cells::passive_units_with_modules(tree, modules, rules).map_err(Failure::Cells)
+        }
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The devices of `fingers` that are dummies, by their paths and names:
+/// the schematic's, of the modules whose fingers there are (source and
+/// drain one net, gate and body another), and those that the cells report
+/// (the rows' at their ends), which compactness lets into an array.
+fn dummies_of<'f>(
+    fingers: &'f [tree_fingers::Found],
+    modules: &HashMap<&str, &Module>,
+) -> HashSet<(&'f str, &'f str)> {
+    let mut schematic: HashSet<(&str, &str)> = HashSet::new();
+    let with_fingers: HashSet<&str> = fingers.iter().map(|f| f.module.as_str()).collect();
+    for module in with_fingers {
+        let Some(module::Body::Netlist(netlist)) =
+            modules.get(module).and_then(|m| m.body.as_ref())
+        else {
+            continue;
+        };
+        for d in &netlist.devices {
+            if let Some(device::Kind::Mosfet(m)) = &d.kind
+                && m.s == m.d
+                && m.g == m.b
+            {
+                schematic.insert((module, d.name.as_str()));
+            }
+        }
+    }
+    (fingers.iter())
+        .filter(|f| f.dummy || schematic.contains(&(f.module.as_str(), f.device.as_str())))
+        .map(|f| (f.path.as_str(), f.device.as_str()))
+        .collect()
+}
+
+/// An n-well's edge as the measures' crate has it.
+fn edge(e: &fingers::Edge) -> Edge {
+    Edge {
+        x0: e.x0,
+        y0: e.y0,
+        x1: e.x1,
+        y1: e.y1,
+    }
+}
+
+/// `fingers` as the measures' crate has them, `dummies` marked, each with
+/// its n-wells' edges where `wells`.
+fn crossed_fingers(
+    fingers: &[tree_fingers::Found],
+    dummies: &HashSet<(&str, &str)>,
+    wells: bool,
+) -> Vec<Finger> {
+    (fingers.iter())
+        .map(|f| Finger {
+            path: f.path.clone(),
+            device: f.device.clone(),
+            channel: f.channel,
+            direction: axis(f.direction),
+            source: f.source.map(side),
+            diffusion: f.diffusion,
+            well: f.well,
+            region: f.region.map(|r| r as i64),
+            wells: if wells {
+                f.wells.iter().map(edge).collect()
+            } else {
+                Vec::new()
+            },
+            dummy: dummies.contains(&(f.path.as_str(), f.device.as_str())),
+        })
+        .collect()
+}
+
+/// `units` as the measures' crate has them.
+fn crossed_units(units: &[passive_units::Unit]) -> Vec<Unit> {
+    (units.iter())
+        .map(|u| Unit {
+            path: u.path.clone(),
+            device: u.device.clone(),
+            kind: match u.kind {
+                passive_units::Kind::Resistor => Kind::Resistor,
+                passive_units::Kind::Capacitor => Kind::Capacitor,
+            },
+            body: u.body,
+            direction: u.direction.map(shape_axis),
+            a_side: u.a_side.and_then(side_word),
+            contacts: u.contacts.iter().map(|&c| c as i64).collect(),
+            well: u.well,
+            region: u.region.map(|r| r as i64),
+            over: u.over.clone(),
+            dummy: u.dummy,
+        })
+        .collect()
+}
+
 /// `tree`'s top cell, the layout of `package`'s top module, as the rules
 /// see it (matching_measures.py's `Measured`): its fingers; its passives'
 /// units, of `rules`, the PDK's layout rules, where given; its dummies, the
@@ -312,42 +437,9 @@ pub fn read_with_modules(
     contacts: &[String],
     groups: Option<&[Asked]>,
 ) -> Result<Read, Failure> {
-    let fingers =
-        tree_fingers::of_tree_with_modules(tree, modules).map_err(|refused| match refused {
-            tree_fingers::Refused::Fingers(error) => {
-                Failure::Cells(signoff_cells::Failure::Fingers(error))
-            }
-            tree_fingers::Refused::Overflow => Failure::Cells(signoff_cells::Failure::Overflow),
-        })?;
-    let units = match rules {
-        Some(rules) => signoff_cells::passive_units_with_modules(tree, modules, rules)
-            .map_err(Failure::Cells)?,
-        None => Vec::new(),
-    };
-    // The schematic's dummies, of the modules whose fingers there are, and
-    // those that the cells report (the rows' at their ends), which
-    // compactness lets into an array.
-    let mut schematic: HashSet<(&str, &str)> = HashSet::new();
-    let with_fingers: HashSet<&str> = fingers.iter().map(|f| f.module.as_str()).collect();
-    for module in with_fingers {
-        let Some(module::Body::Netlist(netlist)) =
-            modules.get(module).and_then(|m| m.body.as_ref())
-        else {
-            continue;
-        };
-        for d in &netlist.devices {
-            if let Some(device::Kind::Mosfet(m)) = &d.kind
-                && m.s == m.d
-                && m.g == m.b
-            {
-                schematic.insert((module, d.name.as_str()));
-            }
-        }
-    }
-    let dummies: HashSet<(&str, &str)> = (fingers.iter())
-        .filter(|f| f.dummy || schematic.contains(&(f.module.as_str(), f.device.as_str())))
-        .map(|f| (f.path.as_str(), f.device.as_str()))
-        .collect();
+    let fingers = fingers_of(tree, modules)?;
+    let units = units_of(tree, modules, rules)?;
+    let dummies = dummies_of(&fingers, modules);
     let nets = Nets::with_modules(tree, 0, modules);
     let every = ["mosfet", "resistor", "capacitor"];
     let (kinds, asked, metal): (HashSet<&str>, HashSet<&str>, HashSet<&'static str>) = match groups
@@ -398,53 +490,12 @@ pub fn read_with_modules(
         let passives = kinds.contains("resistor") || kinds.contains("capacitor");
         let wells = asked.contains(READS_WELLS);
         let crossed_fingers: Vec<Finger> = if kinds.contains("mosfet") || others {
-            (fingers.iter())
-                .map(|f| Finger {
-                    path: f.path.clone(),
-                    device: f.device.clone(),
-                    channel: f.channel,
-                    direction: axis(f.direction),
-                    source: f.source.map(side),
-                    diffusion: f.diffusion,
-                    well: f.well,
-                    region: f.region.map(|r| r as i64),
-                    wells: if wells {
-                        (f.wells.iter())
-                            .map(|e| Edge {
-                                x0: e.x0,
-                                y0: e.y0,
-                                x1: e.x1,
-                                y1: e.y1,
-                            })
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
-                    dummy: dummies.contains(&(f.path.as_str(), f.device.as_str())),
-                })
-                .collect()
+            crossed_fingers(&fingers, &dummies, wells)
         } else {
             Vec::new()
         };
         let crossed_units: Vec<Unit> = if passives || others {
-            (units.iter())
-                .map(|u| Unit {
-                    path: u.path.clone(),
-                    device: u.device.clone(),
-                    kind: match u.kind {
-                        passive_units::Kind::Resistor => Kind::Resistor,
-                        passive_units::Kind::Capacitor => Kind::Capacitor,
-                    },
-                    body: u.body,
-                    direction: u.direction.map(shape_axis),
-                    a_side: u.a_side.and_then(side_word),
-                    contacts: u.contacts.iter().map(|&c| c as i64).collect(),
-                    well: u.well,
-                    region: u.region.map(|r| r as i64),
-                    over: u.over.clone(),
-                    dummy: u.dummy,
-                })
-                .collect()
+            crossed_units(&units)
         } else {
             Vec::new()
         };

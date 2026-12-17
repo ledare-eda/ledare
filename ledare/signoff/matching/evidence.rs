@@ -38,12 +38,15 @@ use crate::{GroupResult, MeasuredRule, Measurement};
 #[path = "evidence_tests.rs"]
 mod tests;
 
-/// The format of the evidence that `Measurement::evidence` writes.
-pub const FORMAT: u32 = 1;
+/// Version both the encoding and measurement semantics. An older parent
+/// may have remeasured a grandchild's wiring in the parent's network.
+pub const FORMAT: u32 = 2;
 
 /// What a measurement was made of beside the cell, each a SHA-256 digest in
-/// lowercase hex (`MatchingProvenance`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// lowercase hex (`MatchingProvenance`); each "" of a measurement that a
+/// parent's report made again of a child's cell, which it checks against
+/// nothing (report.rs's `reconstructed`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Provenance {
     /// The circuit of the cell's module and of each module that it places
     /// (`circuit`).
@@ -116,6 +119,36 @@ fn placed(module: Option<&Module>) -> Vec<&str> {
         .map(|instance| instance.module.as_str())
         .filter(|name| seen.insert(*name))
         .collect()
+}
+
+/// The digest follows schematic instances, while matching looks up modules
+/// by drawn cell name. Check each definition once so that a placement cannot
+/// introduce a measurement input outside the digested module tree.
+pub fn check_placements(tree: &cell_tree::Tree, package: &Package) -> Result<(), String> {
+    let modules = crate::modules_of(package);
+    for (at, cell) in tree.cells().iter().enumerate() {
+        if cell.instances.is_empty() {
+            continue;
+        }
+        let parent = tree.name(at);
+        let instances: HashMap<_, _> = modules
+            .get(parent)
+            .and_then(|module| crate::netlist(module))
+            .into_iter()
+            .flat_map(|netlist| &netlist.instances)
+            .map(|instance| (instance.name.as_str(), instance.module.as_str()))
+            .collect();
+        for placement in &cell.instances {
+            let drawn = tree.name(placement.cell);
+            if instances.get(placement.name.as_str()).copied() != Some(drawn) {
+                return Err(format!(
+                    "the drawing places {drawn} at {parent}/{}, but the circuit does not",
+                    placement.name
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The digest of the module `top` of `package` and of the modules that it

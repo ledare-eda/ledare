@@ -327,14 +327,29 @@ buffa_rust_library(
 # The matching check's report of a cell in Rust, the crate `matching_check`
 # (report.rs): the groups, why each isn't checked, its waivers and its
 # rules, the untested cells and the estimates, which the program writes;
-# and the target's evidence of the same measurement (evidence.rs).
+# the target's evidence of the same measurement (evidence.rs); the
+# children's evidence that it reads, checks and compares with
+# (baselines.rs); what it makes of each rule of a verified child's group,
+# measured again or inherited, and what can change it (reuse.rs); and which
+# rules a placement's surroundings reach, measured again on its cells read
+# by themselves (scoped.rs).
 rust_library(
     name = "matching_check_rust",
     srcs = [
+        "baselines.rs",
+        "baselines_tests.rs",
         "evidence.rs",
         "evidence_tests.rs",
         "report.rs",
+        "report_contract_tests.rs",
+        "report_frames_tests.rs",
+        "report_hierarchy_tests.rs",
+        "report_interference_tests.rs",
         "report_tests.rs",
+        "reuse.rs",
+        "reuse_tests.rs",
+        "scoped.rs",
+        "scoped_tests.rs",
     ],
     crate_name = "matching_check",
     crate_root = "report.rs",
@@ -345,6 +360,9 @@ rust_library(
         ":matching_measures_rust",
         ":matching_report_rust_proto",
         ":matching_rules_rust",
+        ":matching_scope_rust",
+        ":matching_surroundings_rust",
+        "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -355,6 +373,7 @@ rust_library(
         "//ledare/layout/model:cell_fingerprint_rust",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -366,22 +385,45 @@ rust_library(
     ],
 )
 
+# Medium: 8.5 s to 9.3 s alone at a 1-minute load of 11 to 13 on 18 cores, of
+# which 3.6 s is the hierarchy's test (report_hierarchy_tests.rs), its parent
+# measured twice in process in fastbuild and its children's evidence made by the
+# optimized program; a run alone being a half to two thirds of a full run's,
+# four times a full run's estimated 13 s to 19 s, 51 s to 74 s, can exceed
+# small's 60 s and fits medium's 300 s (decisions/netlists_and_simulation.md,
+# "Test sizes").
 rust_test(
     name = "matching_check_rust_test",
-    size = "small",
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_check_rust",
     # The differential test reads gf180mcuD's descriptor for passives and
-    # same wiring (report_tests.rs).
-    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    # same wiring (report_tests.rs); the hierarchy's test makes its children's
+    # evidence with the optimized program, of the descriptor and the matching
+    # configuration (report_hierarchy_tests.rs).
+    data = [
+        ":matching_report_program",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:matching_config",
+    ],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_MATCHING_CONFIG": "$(rlocationpath //pdks/gf180mcuD:matching_config)",
+        "MATCHING_PROGRAM": "$(rlocationpath :matching_report_program)",
+    },
     deps = [
+        # A parent's report taken with its target's estimates, as a test
+        # takes it (report_contract_tests.rs).
+        ":matching_reading_rust",
+        "//ledare:listing_rust",
+        ":matching_config_rust_proto",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
-        "//ledare/layout/model:geometry_rust",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/signoff:mim_array_fixtures_rust",
         "//ledare/signoff:passive_units_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
         "//ledare/signoff/electromigration:check_rust",
@@ -611,12 +653,18 @@ rust_test(
 )
 
 # The matching check's reading of a cell, as its rules see it, of the cells'
-# message as a tree (cell.rs), which the report's crate reads (report.rs).
+# message as a tree (cell.rs), that reading along the axes of a cell placed
+# in it (frame.rs), and a cell's devices read by themselves (local.rs), which
+# the report's crate reads (report.rs).
 rust_library(
     name = "matching_cell_rust",
     srcs = [
         "cell.rs",
         "cell_tests.rs",
+        "frame.rs",
+        "frame_tests.rs",
+        "local.rs",
+        "local_tests.rs",
     ],
     crate_name = "matching_cell",
     crate_root = "cell.rs",
@@ -647,6 +695,56 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":matching_cell_rust",
     edition = RUST_EDITION,
+    # local_tests.rs draws trees of cells.
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# What the surroundings of a block that a cell places could change of its
+# matched groups' rules, and the shapes and placements around a placement
+# that a measurement in its frame reads, the crate `matching_surroundings`
+# (surroundings.rs), of each cell's bounds by layer, without flattening the
+# cell (surroundings_bounds.rs; decisions/signoff.md, "What the shapes around
+# a placed block could change of its groups is found from each cell's
+# bounds, ..."), which a report reads to measure again only what a
+# placement's surroundings reach (scoped.rs).
+rust_library(
+    name = "matching_surroundings_rust",
+    srcs = [
+        "surroundings.rs",
+        "surroundings_bounds.rs",
+        "surroundings_bounds_tests.rs",
+        "surroundings_tests.rs",
+    ],
+    crate_name = "matching_surroundings",
+    crate_root = "surroundings.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":matching_measures_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_flat_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:static_bvh_rust",
+    ],
+)
+
+rust_test(
+    name = "matching_surroundings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_surroundings_rust",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # The program as a sweep and a test measure a cell with it, run as a

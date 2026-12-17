@@ -470,11 +470,13 @@ arguments for tree runs, and its merged effective children's baselines),
 `<name>_library_<pdk>_matching_evidence` aliases, carrying the target's tested
 index for the matching check, `<name>_<pdk>_matching_index`, those of the
 targets below it, and, when laid out, the matching evidence that its matching
-report writes, `None` when layoutless; signoff.md, "A matching report knows
-which cells blocks' own tests check from a tested index of each target, ..." and
-"A matching report's action writes the target's matching evidence beside its
-report, ...") and `<name>_<pdk>_signoff_tree` (`manual`, declared directly via
-`_reading_test` without the `ledare_check_signoff` tag so it stays outside
+report writes, which its direct parents' reports read, `None` when layoutless;
+signoff.md, "A matching report knows which cells blocks' own tests check from a
+tested index of each target, ...", "A matching report's action writes the
+target's matching evidence beside its report, ..." and "A parent compares a
+placed block's groups with the block's own matching evidence, ...") and
+`<name>_<pdk>_signoff_tree` (`manual`, declared directly via `_reading_test`
+without the `ledare_check_signoff` tag so it stays outside
 `<name>_signoff_tests` and `//blocks:signoff_tests`): running
 `//ledare/signoff/judge` in `--tree` mode over every distinct target in the
 effective hierarchy, deduplicated by canonical repository-qualified `Label`

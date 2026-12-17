@@ -21,8 +21,8 @@ package ledare;
 // the levels that they meet, nor the estimates' counts, which each report
 // makes of its own.
 message MatchingEvidence {
-  // The evidence's format, `evidence::FORMAT` (1): a reader refuses
-  // another, as of a file that is no evidence, a report among them.
+  // Version of the encoding and measurement semantics (`evidence::FORMAT`).
+  // Readers require an exact match, even for compatible protobuf fields.
   uint32 format = 1;
   // The target by its repository-qualified canonical label, as its tested
   // index names it (matching_index.proto): "@@//blocks/cdac:cdac".
@@ -97,7 +97,10 @@ message MatchingGroupEvidence {
   string unchecked = 5;
   // The cell whose axes its rules' values are measured along, by its
   // instance path in the cell measured: "" for the cell measured, of every
-  // group that its own report measures.
+  // group that its own report measures in full and of a group not measured;
+  // of a group in a placement whose cell its block's own test checks, the
+  // frame of that block's measurement of it, the instance's path before it
+  // ("X1", "X1/XG"), which a parent measures it along again.
   string frame = 6;
   // Its rules, in the order that its group asks for them, but the
   // non-minimum size where the PDK states no figure of it.
@@ -127,9 +130,9 @@ message MatchingRuleEvidence {
   // doesn't apply; the same metal's each layer's spread, no MIM above's and
   // no unrelated conductors' each member's share, the compactness's widest
   // gap and others' count, the same contact positions' spread and the
-  // members' contacts' count apart ("count"), and the same wiring's each
-  // shared net's spread, by the module's name of the net, none where the
-  // members share no net.
+  // members' contacts' count apart ("count"), and each measured wiring
+  // spread by the module's name of the shared net. A net without a comparison
+  // node or with no joined member contributes no spread.
   repeated MatchingPart parts = 8;
   // Of no unrelated conductors, each drawing's share, as the report's
   // `MatchingRule.crossings` has them: by the drawing's path in the cell

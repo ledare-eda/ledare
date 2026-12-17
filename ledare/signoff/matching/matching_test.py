@@ -15,7 +15,7 @@ import copy
 import re
 import tempfile
 import unittest
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -3090,12 +3090,15 @@ class MainTest(unittest.TestCase):
 
     def test_the_tested_indices_are_read(self) -> None:
         """The targets' tested indices, as the action gives them, say which
-        cells blocks' own tests check as the cells themselves do: the
-        holder's report of its own index and the routed pair's, through a
-        target without a layout between them, is the one of the pair's
-        cells, and not the one of neither; an index that the holder's
-        reaches but isn't given, a holder's index of another cell, and both
-        ways together are refused."""
+        cells blocks' own tests check as the cells themselves do where the
+        coverage is the same: the holder's report of its own index and the
+        routed pair's, its direct child, is the one of the pair's cells.
+        Through a target without a layout between them, the pair is below
+        the holder but no child of it, so that its cell is tested (no
+        untested cell) but its shortfalls aren't compared with its own
+        measurement: the report is the one of neither. An index that the
+        holder's reaches but isn't given, a holder's index of another cell,
+        and both ways together are refused."""
         pdk = pdk_testing.load("gf180mcuD")
         routed_cell = routed_layout(NoParameters(), pdk)
         holder_cell = holder_layout(NoParameters(), pdk, children=[routed_cell])
@@ -3132,6 +3135,11 @@ class MainTest(unittest.TestCase):
                 f"--cells={files / 'holder_cells.binpb'}",
                 "--child=@@//t:between",
             )
+            holder_direct = index(
+                "holder_direct",
+                f"--cells={files / 'holder_cells.binpb'}",
+                "--child=@@//t:routed",
+            )
 
             def report(*given: str) -> bytes:
                 return programs.run(
@@ -3151,14 +3159,22 @@ class MainTest(unittest.TestCase):
                 )["report"]
 
             legacy = report(f"--tested={files / 'routed_cells.binpb'}")
-            self.assertNotEqual(legacy, report())
+            neither = report()
+            self.assertNotEqual(legacy, neither)
+            self.assertEqual(
+                report(
+                    f"--self-index={holder_direct}",
+                    f"--tested-index={routed_index}",
+                ),
+                legacy,
+            )
             self.assertEqual(
                 report(
                     f"--self-index={holder_index}",
                     f"--tested-index={between}",
                     f"--tested-index={routed_index}",
                 ),
-                legacy,
+                neither,
             )
             with self.assertRaisesRegex(
                 ValueError,
@@ -3282,7 +3298,7 @@ class MainTest(unittest.TestCase):
 
             report, evidence = measured(direct)
             self.assertEqual(evidence_testing.differences(report, evidence), [])
-            self.assertEqual(evidence.format, 1)
+            self.assertEqual(evidence.format, 2)
             self.assertEqual(
                 (evidence.target, evidence.pdk, evidence.cell, evidence.fingerprint),
                 ("@@//t:holder", pdk.name, holder_cell.name, holder_cell.fingerprint()),
@@ -3324,12 +3340,71 @@ class MainTest(unittest.TestCase):
                     if getattr(other.provenance, field) != getattr(provenance, field)
                 ]
 
-            # Another graph of the same targets: the same report, of
-            # another coverage.
+            # Another graph of the same targets, the pair below a target
+            # without a layout: another coverage, and the same measurements
+            # but the same wiring's words and whose they are. The pair is no
+            # child of the holder's, so its shortfalls are the holder's, a
+            # judgment of the report alone, and the holder measures its
+            # group along its own axes and its same wiring in its own names
+            # of the pair's net (`X1/tail`), where, the pair its child, the
+            # group is measured along X1's axes and the rules of its drawing
+            # and wiring are the pair's own measurement, in the pair's names
+            # (`tail`), which the report labels.
             report_through, evidence_through = measured(through)
-            self.assertEqual(report_through, report)
             self.assertEqual(apart(evidence_through), ["coverage"])
-            self.assertEqual(evidence_through.groups, evidence.groups)
+            wiring = rules["equal_wiring"]
+            (through_group,) = evidence_through.groups
+            wiring_through = {r.rule: r for r in through_group.rules}["equal_wiring"]
+            self.assertEqual((wiring.namespace, wiring_through.namespace), ("X1", ""))
+            self.assertEqual((group.frame, through_group.frame), ("X1", ""))
+            self.assertEqual(rules["common_centroid"].namespace, "X1")
+            self.assertIn(" on tail ", wiring.detail)
+            self.assertIn(" on X1/tail ", wiring_through.detail)
+            self.assertEqual(wiring.value, wiring_through.value)
+            self.assertEqual(
+                evidence_testing.differences(report_through, evidence_through), []
+            )
+            self.assertTrue(any(r.inner for g in report.groups for r in g.rules))
+            self.assertFalse(
+                any(r.inner for g in report_through.groups for r in g.rules)
+            )
+
+            def unworded(
+                groups: Sequence[matching_evidence_pb2.MatchingGroupEvidence],
+            ) -> list[matching_evidence_pb2.MatchingGroupEvidence]:
+                """Copies of `groups` without the same wiring's words, nor
+                whose axes and names each is measured along and in."""
+                found = []
+                for given in groups:
+                    copied = matching_evidence_pb2.MatchingGroupEvidence()
+                    copied.CopyFrom(given)
+                    copied.frame = ""
+                    for rule in copied.rules:
+                        rule.namespace = ""
+                        if rule.rule == "equal_wiring":
+                            rule.detail = ""
+                    found.append(copied)
+                return found
+
+            self.assertEqual(
+                unworded(evidence_through.groups), unworded(evidence.groups)
+            )
+
+            def unjudged(
+                found: matching_report_pb2.MatchingReport,
+            ) -> matching_report_pb2.MatchingReport:
+                """`found` with no shortfall a placed block's, nor the same
+                wiring's words."""
+                copied = matching_report_pb2.MatchingReport()
+                copied.CopyFrom(found)
+                for group in copied.groups:
+                    for rule in group.rules:
+                        rule.inner = False
+                        if rule.rule == "equal_wiring":
+                            rule.detail = ""
+                return copied
+
+            self.assertEqual(unjudged(report_through), unjudged(report))
 
             # Another poly resistance, by which the same wiring meshes.
             config = matching_config_pb2.MatchingConfig.FromString(
@@ -3353,6 +3428,16 @@ class MainTest(unittest.TestCase):
                     if module.name.startswith("routed")
                 }
 
+            # Keep the drawn module in the package but disconnect it from
+            # the schematic tree whose digest the evidence would carry.
+            disconnected = circuit()
+            top = next(m for m in disconnected.modules if m.name == disconnected.top)
+            top.netlist.instances[0].module = "other"
+            with self.assertRaisesRegex(
+                ValueError, "the drawing places routed_.* at holder_.*/X1"
+            ):
+                measured(direct, package=disconnected)
+
             # The pair's source and drain swapped: the same drawing, another
             # circuit.
             swapped = circuit()
@@ -3375,6 +3460,315 @@ class MainTest(unittest.TestCase):
                 evidence_failed.outcome, matching_evidence_pb2.MatchingEvidence.FAILED
             )
             self.assertEqual(apart(evidence_failed), ["circuit"])
+
+    def test_a_child_s_evidence_is_what_its_groups_are_compared_with(self) -> None:
+        """With `--child-evidence`, the report compares a placed child's
+        groups with what the child's own report measured of its cell by
+        itself, rather than measuring the cell again: the same report and
+        evidence as where it measures the cell again, and as of the
+        child's cells (`--tested`). A child whose measurement stopped stops
+        the report, with its error, given or made again alike. Evidence
+        that isn't the child's, as its index names it and as the report
+        derives its inputs, is refused before its outcome is read: of
+        another format, process or cell, of a target that isn't a child
+        (one below a target without a layout), of another configuration,
+        circuit or coverage, and two of one target that disagree; evidence
+        of a child whose cell isn't placed is left alone."""
+        pdk = pdk_testing.load("gf180mcuD")
+        routed_cell = routed_layout(NoParameters(), pdk)
+        holder_cell = holder_layout(NoParameters(), pdk, children=[routed_cell])
+        index_program = own_path("ledare/signoff/matching/matching_index_program")
+        given_config = signoff_lib.path_of(pdk, "matching_config.binpb")
+        doubled = matching_config_pb2.MatchingConfig.FromString(
+            given_config.read_bytes()
+        )
+        doubled.poly_resistance.typical.value *= 2
+        with tempfile.TemporaryDirectory() as directory:
+            files = Path(directory)
+            for name, cell in (("holder", holder_cell), ("routed", routed_cell)):
+                (files / f"{name}_cells.binpb").write_bytes(
+                    cell.library(pdk.name).SerializeToString(deterministic=True)
+                )
+
+            def index(file: str, target: str, *given: str) -> str:
+                written = files / f"{file}_index.binpb"
+                programs.ran(
+                    index_program,
+                    [
+                        f"--pdk={pdk.name}",
+                        f"--target=@@//t:{target}",
+                        *given,
+                        f"--index={written}",
+                    ],
+                )
+                return str(written)
+
+            holder_cells = f"--cells={files / 'holder_cells.binpb'}"
+            routed_cells = f"--cells={files / 'routed_cells.binpb'}"
+            routed_index = index("routed", "routed", routed_cells)
+            index("extra", "extra")
+            routed_extra = index(
+                "routed_extra", "routed", routed_cells, "--child=@@//t:extra"
+            )
+            between = index("between", "between", "--child=@@//t:routed")
+            other = index("other", "other", holder_cells)
+            direct = [
+                f"--self-index={index('holder', 'holder', holder_cells, '--child=@@//t:routed')}",
+                f"--tested-index={routed_index}",
+            ]
+            through = [
+                f"--self-index={index('through', 'holder', holder_cells, '--child=@@//t:between')}",
+                f"--tested-index={between}",
+                f"--tested-index={routed_index}",
+            ]
+            unused = [
+                f"--self-index={index('holder_unused', 'holder', holder_cells, '--child=@@//t:other', '--child=@@//t:routed')}",
+                f"--tested-index={routed_index}",
+                f"--tested-index={other}",
+            ]
+
+            def circuit(top: str) -> circuit_pb2.Package:
+                """The holder's or the pair's own circuit, a copy."""
+                found = circuit_pb2.Package()
+                block = holder if top == "holder" else routed
+                found.CopyFrom(block(NoParameters(), pdk).package)
+                return found
+
+            def regated(package: circuit_pb2.Package) -> circuit_pb2.Package:
+                """`package` with the pair's M1 on a gate that the drawing
+                doesn't have: its fingers aren't the circuit's."""
+                for module in package.modules:
+                    for device in module.netlist.devices:
+                        if module.name.startswith("routed") and device.name == "M1":
+                            device.mosfet.g = "bias"
+                return package
+
+            def swapped(package: circuit_pb2.Package) -> circuit_pb2.Package:
+                for module in package.modules:
+                    for device in module.netlist.devices:
+                        if module.name.startswith("routed") and device.name == "M1":
+                            m = device.mosfet
+                            m.s, m.d = m.d, m.s
+                return package
+
+            def run(
+                top: str,
+                indices: Sequence[str],
+                package: circuit_pb2.Package | None = None,
+                config: bytes | Path = given_config,
+                children: Sequence[bytes] = (),
+            ) -> tuple[bytes, bytes]:
+                """The report and the evidence of `top`'s cells."""
+                evidence_files = []
+                for k, child in enumerate(children):
+                    path = files / f"child_{k}.binpb"
+                    path.write_bytes(child)
+                    evidence_files.append(f"--child-evidence={path}")
+                found = programs.run(
+                    matching_program.PROGRAM,
+                    [
+                        "report",
+                        f"--pdk={pdk.name}",
+                        "--descriptor={descriptor}",
+                        f"--cells={files / f'{top}_cells.binpb'}",
+                        "--circuit={circuit}",
+                        "--config={config}",
+                        *indices,
+                        *evidence_files,
+                        "--evidence={evidence}",
+                        "--report={report}",
+                    ],
+                    {
+                        "descriptor": pdk.descriptor.SerializeToString(),
+                        "circuit": (package or circuit(top)).SerializeToString(
+                            deterministic=True
+                        ),
+                        "config": config,
+                    },
+                    ["report", "evidence"],
+                )
+                return found["report"], found["evidence"]
+
+            routed_report, routed_evidence = run(
+                "routed", [f"--self-index={routed_index}"]
+            )
+            # The pair's evidence, as its action writes it; the holder's
+            # report of it, of the pair measured again and of its cells.
+            given, given_evidence = run("holder", direct, children=[routed_evidence])
+            again, again_evidence = run("holder", direct)
+            self.assertEqual(given, again)
+            self.assertEqual(given_evidence, again_evidence)
+            legacy = programs.run(
+                matching_program.PROGRAM,
+                [
+                    "report",
+                    f"--pdk={pdk.name}",
+                    "--descriptor={descriptor}",
+                    holder_cells,
+                    "--circuit={circuit}",
+                    f"--config={given_config}",
+                    f"--tested={files / 'routed_cells.binpb'}",
+                    "--report={report}",
+                ],
+                {
+                    "descriptor": pdk.descriptor.SerializeToString(),
+                    "circuit": circuit("holder").SerializeToString(deterministic=True),
+                },
+                ["report"],
+            )["report"]
+            self.assertEqual(given, legacy)
+            reported = matching_report_pb2.MatchingReport.FromString(given)
+            self.assertTrue(any(r.inner for g in reported.groups for r in g.rules))
+            # Two alike are one.
+            self.assertEqual(
+                run("holder", direct, children=[routed_evidence, routed_evidence])[0],
+                given,
+            )
+
+            # A child whose cell isn't placed: its evidence is left alone,
+            # even of another configuration.
+            other_evidence = run(
+                "holder", [f"--self-index={other}"], config=doubled.SerializeToString()
+            )[1]
+            self.assertEqual(
+                run("holder", unused, children=[other_evidence, routed_evidence])[0],
+                given,
+            )
+
+            def evidence_of(
+                change: Callable[[matching_evidence_pb2.MatchingEvidence], None],
+            ) -> bytes:
+                found = matching_evidence_pb2.MatchingEvidence.FromString(
+                    routed_evidence
+                )
+                change(found)
+                return found.SerializeToString(deterministic=True)
+
+            def refused(
+                pattern: str, *children: bytes, indices: Sequence[str] = direct
+            ) -> None:
+                with self.assertRaisesRegex(ValueError, pattern):
+                    run("holder", indices, children=children)
+
+            # A pre-inheritance measurement is stale even when all of the
+            # circuit, drawing and configuration digests match.
+            for old in (0, 1):
+                refused(
+                    f"is no matching evidence of format 2: its format is {old}",
+                    evidence_of(lambda e, old=old: setattr(e, "format", old)),
+                )
+            refused(
+                "is @@//t:routed's matching evidence on sky130A, not on gf180mcuD",
+                evidence_of(lambda e: setattr(e, "pdk", "sky130A")),
+            )
+            refused(
+                "is @@//t:routed's matching evidence of no outcome",
+                evidence_of(lambda e: e.ClearField("outcome")),
+            )
+            refused(
+                "is stale: @@//t:routed's matching evidence is of the cell "
+                rf"{routed_cell.name} drawn as 0, but its matching index names",
+                evidence_of(lambda e: setattr(e, "fingerprint", "0")),
+            )
+            refused(
+                "is the matching evidence of @@//t:routed, which isn't a direct child "
+                "of @@//t:holder",
+                routed_evidence,
+                indices=through,
+            )
+            stale_config = run(
+                "routed",
+                [f"--self-index={routed_index}"],
+                config=doubled.SerializeToString(),
+            )[1]
+            refused(
+                "are two matching evidences of @@//t:routed that disagree",
+                routed_evidence,
+                stale_config,
+            )
+            refused(
+                "is stale: @@//t:routed's matching evidence was measured of another "
+                "matching configuration than this report's",
+                stale_config,
+            )
+            refused(
+                "measured of another circuit than this report's",
+                run(
+                    "routed",
+                    [f"--self-index={routed_index}"],
+                    package=swapped(circuit("routed")),
+                )[1],
+            )
+            refused(
+                "measured of another coverage than this report's",
+                run(
+                    "routed",
+                    [
+                        f"--self-index={routed_extra}",
+                        f"--tested-index={files / 'extra_index.binpb'}",
+                    ],
+                )[1],
+            )
+            # A report is no evidence.
+            with self.assertRaises(Exception) as decoded:
+                run("holder", direct, children=[routed_report])
+            self.assertRegex(
+                str(decoded.exception),
+                "MatchingEvidence|is no matching evidence of format 2",
+            )
+
+            # The pair's measurement stopped: so does the holder's, with its
+            # error, whether its evidence is given or the pair measured
+            # again; evidence of another input is stale even so.
+            failed_child = run(
+                "routed",
+                [f"--self-index={routed_index}"],
+                package=regated(circuit("routed")),
+            )[1]
+            failed_evidence = matching_evidence_pb2.MatchingEvidence.FromString(
+                failed_child
+            )
+            self.assertEqual(
+                failed_evidence.outcome, matching_evidence_pb2.MatchingEvidence.FAILED
+            )
+            holder_regated = regated(circuit("holder"))
+            failed_given = run(
+                "holder", direct, package=holder_regated, children=[failed_child]
+            )
+            self.assertEqual(
+                failed_given, run("holder", direct, package=holder_regated)
+            )
+            failed_report = matching_report_pb2.MatchingReport.FromString(
+                failed_given[0]
+            )
+            self.assertEqual(
+                failed_report.error,
+                f"X1 ({routed_cell.name}), whose cell its block's own test checks, "
+                f"can't be measured by itself: {failed_evidence.error}",
+            )
+            self.assertFalse(failed_report.groups)
+            self.assertEqual(
+                matching_evidence_pb2.MatchingEvidence.FromString(
+                    failed_given[1]
+                ).outcome,
+                matching_evidence_pb2.MatchingEvidence.FAILED,
+            )
+            with self.assertRaisesRegex(
+                ValueError, "measured of another matching configuration"
+            ):
+                run(
+                    "holder",
+                    direct,
+                    package=holder_regated,
+                    children=[
+                        run(
+                            "routed",
+                            [f"--self-index={routed_index}"],
+                            package=regated(circuit("routed")),
+                            config=doubled.SerializeToString(),
+                        )[1]
+                    ],
+                )
 
 
 # --- The report and what the target lists ------------------------------------

@@ -116,6 +116,48 @@ fn a_coverage_is_pinned() {
 }
 
 #[test]
+fn an_equivalence_is_of_what_is_drawn_through_drawn_children() {
+    // Two targets that draw alike, each with a child that draws alike:
+    // equivalent, though their labels and coverages differ.
+    let a = given("a", drawn("cell", "f"), &["g"]);
+    let b = given("b", drawn("cell", "f"), &["g2"]);
+    let g = given("g", drawn("leaf", "fl"), &[]);
+    let g2 = given("g2", drawn("leaf", "fl"), &[]);
+    // A third draws alike, its child without a layout between: what its
+    // own report takes for its children's differs.
+    let c = given("c", drawn("cell", "f"), &["l"]);
+    let l = given("l", None, &["g"]);
+    // A fourth draws alike with no child at all, as the third's children
+    // count for nothing.
+    let d = given("d", drawn("cell", "f"), &[]);
+    let found = scope(
+        &given("p", drawn("p", "fp"), &["a", "b", "c", "d"]),
+        &[a, b, c, d, g, g2, l],
+    );
+    let alike = |x: &str, y: &str| {
+        found.equivalence(&format!("@@//b:{x}")) == found.equivalence(&format!("@@//b:{y}"))
+    };
+    assert_ne!(found.coverage("@@//b:a"), found.coverage("@@//b:b"));
+    assert!(alike("a", "b"));
+    assert!(alike("g", "g2"));
+    assert!(!alike("a", "c"));
+    assert!(alike("c", "d"));
+    assert!(!alike("a", "d"));
+    assert!(found.equivalence("@@//b:x").is_none());
+    // Another drawing below makes them differ.
+    let other = scope(
+        &given("p", drawn("p", "fp"), &["a", "b"]),
+        &[
+            given("a", drawn("cell", "f"), &["g"]),
+            given("b", drawn("cell", "f"), &["g2"]),
+            given("g", drawn("leaf", "fl"), &[]),
+            given("g2", drawn("leaf", "fl2"), &[]),
+        ],
+    );
+    assert_ne!(other.equivalence("@@//b:a"), other.equivalence("@@//b:b"));
+}
+
+#[test]
 fn indices_that_the_root_doesn_t_reach_are_left_out() {
     let found = scope(&given("p", None, &[]), &[given("x", drawn("x", "fx"), &[])]);
     assert_eq!(labels(found.below()), Vec::<&str>::new());
