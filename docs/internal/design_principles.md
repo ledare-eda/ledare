@@ -13,6 +13,39 @@ These are questions for designing and reviewing changes.
 [Concepts](../concepts.md) describes the model authors use today. The
 [decisions](decisions.md) record the rules individual tools implement.
 
+## What would the next block trip over?
+
+A workaround can get the first block running. To make the framework more usable
+with each block, trace the failure to the assumption that caused it. Find the
+other places that make the same assumption and fix the cases that follow from
+the same rule. Change one thing the author had no reason to think mattered. Does
+the fix still work?
+
+Two gate straps meeting a wire from opposite sides could share a via when
+aligned and take separate vias far apart. At an intermediate offset the layout
+failed. The diagram didn't choose that offset. A change of device size could put
+the same diagram in the gap. Choosing the construction before knowing what fits
+left the author responsible for a distance they never specified.
+
+- **Follow the range.** Exercise alignment, both sides of the transition to
+  separate vias and the space between. Let the lowering choose among legal
+  constructions with the actual distances and PDK rules in hand.
+- **Follow the promise.** Try contacts instead of gates, then two rows meeting a
+  tap rail. The rail takes a different code path. Searching only for callers of
+  the [shared via](../proposals/done/shared_via_any_offset.md) routine would
+  miss it. Include a regression for a neighbouring case.
+- **Name the boundary.** If a case needs a different physical rule, evidence or
+  design choice, explain the difference and what remains unsupported. A
+  different implementation path alone is a poor reason to stop.
+
+Design the representation against concrete neighbours. In the
+[MOSFET class design](../proposals/done/mosfet_classes.md), the ordinary core
+device has a class entry too. A rule attached to a marker belongs with that
+marker. GF180's 6 V and 5 V devices share Dualgate, and the latter also needs
+V5_XTOR. That second example justifies sets of markers even when the first
+implementation draws only one new class. Supporting a new class still takes
+evidence from layout, extraction and verification.
+
 ## What can a designer decide locally?
 
 A parent chooses a [child target](../concepts.md#blocks-of-blocks), places the
@@ -33,12 +66,14 @@ one gap in that interface.
 
 ## What does the intent actually constrain?
 
-For each property, write down three things separately.
+For each property, ask four questions.
 
 - **Declaration.** Who asks for it, and which objects do they name?
-- **Scope.** Holding those objects fixed, what changes elsewhere can change the
-  answer?
-- **Evidence.** Which representation and conditions suffice to decide it?
+- **Structural scope.** Holding those objects fixed, what changes elsewhere can
+  change the answer?
+- **Operating scope.** At which corners, modes, events and samples must it hold?
+- **Purpose and evidence.** Are we investigating a cause, assessing coverage or
+  qualifying a design? What would justify that conclusion?
 
 For example, consider three possible claims about the same matched pair.
 
@@ -62,6 +97,30 @@ necessary facts exist. A name can be wrong before placement, a spacing can be
 wrong after drawing and a coupling can be wrong after extraction.
 [Stick's checking stages](../stick_format.md#intents-and-where-each-statement-is-checked)
 illustrate the division.
+
+## What conclusion does a measurement support?
+
+**Keep investigation separate from qualification.** To find out how much offset
+comes from the input pair, a [mismatch budget](../looks.md#a-mismatch-budget)
+can vary just those devices. The spec still judges the full population. Looks
+can reuse a spec's simulations or run their own experiments. No verdict depends
+on a look. This lets a designer ask a hypothetical question without changing
+what a passing test means.
+
+**Say which distinctions a reduction discards.** For temperature drift, follow
+the same Monte Carlo sample across temperatures, keeping corners separate. Take
+each sample's peak-to-peak drift, then the spread of those drifts across
+samples. Computing the spread at each temperature first loses the correspondence
+between readings from the same part. The
+[spec's reductions](../bench_format.md#a-spec) make the axes collapsed (`over`)
+and retained (`per`) visible to a reviewer.
+
+**Try two plausible readings that give opposite verdicts.** A gain of 6 dB
+corresponds to an amplitude ratio of about 2 or a power ratio of about 4.
+Against a minimum ratio of 3 the interpretation decides whether the design
+passes. Ask the author to
+[name the conversion](../bench_format.md#ratios-in-decibels). An error can teach
+the right spelling. A plausible number gives the author no reason to look.
 
 ## What survives composition?
 
@@ -99,6 +158,13 @@ This also applies to names. A designer investigating a voltage drop needs to
 distinguish the logical net from a particular terminal on it. If the tool cannot
 recover the requested location, a reading from some convenient point on the same
 net can be worse than no reading at all.
+
+Which correspondence suffices depends on the operation. Reading a voltage at a
+terminal and breaking a feedback loop there take different evidence. For
+[loop gain after extraction](../proposals/done/loops_inside_blocks.md), the cut
+must separate **all** fingers of the device at that terminal from the rest of
+the net. If there is no such cut, refuse the measurement. Picking one finger
+could return a convincing answer for a different circuit.
 
 ## What does a new abstraction let the user stop reasoning about?
 

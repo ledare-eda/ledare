@@ -96,12 +96,28 @@ interval were 9 ns, the bench gap would remain. If the designer had declared no
 minimum, the difference would still be worth showing, but there would be no
 limit to fail.
 
-## First experiment
+## First experiment with Looks
 
-Start with one observation on an existing pair of transient runs. Use a bench
-with enable high throughout and a parent that starts the pump from off. Then
-change each independently. Use a second placement with a different enable time
-to check that results stay with the instance.
+Start with the coverage question, before anyone has declared an 8 ns limit. Can
+a designer discover the missing startup test from two sets of traces?
+
+1. Write a [look](../looks.md) for the child bench and another for the parent.
+   Read the test pools where they saved the necessary signals. Otherwise try
+   [a query that saves additional nets](../looks.md#a-net-that-the-type-doesnt-probe).
+   Record which runs were made for investigation. If the required pin voltage is
+   unavailable after extraction, report that gap rather than silently using a
+   different point on the net.
+2. Use one script on both sets of Arrow tables to measure startup. A look
+   exports waveforms. The script locates events and compares intervals. Start
+   with enable high throughout the child run and a parent that starts the pump
+   from off. Change each independently. Use a second placement with a different
+   enable time to check that results stay with the instance.
+3. Keep one row per instance, run and intended startup window, including rows
+   with missing events. Keep the corner, mode, gain code, circuit form and any
+   sample identity with it. Compare each use with its corresponding bench
+   conditions. If the shortest interval occurs at code 7 in the slow corner, a
+   bench reaching that interval only at code 0 in the fast corner leaves a gap.
+   Preserve the row that explains each reported extreme.
 
 Define the observation once. For this experiment, take the first rising
 evaluation crossing in each intended startup window and the preceding enable
@@ -110,7 +126,27 @@ Specify the pins, thresholds, edge directions and window before running. Measure
 from the same pin crossings in both circuits, even when the source settings
 differ.
 
-Check the following distinctions before generalizing.
+Compare the reports with a manual reading of the traces. Try the pump inside a
+wrapper that preserves the signals, then change only the outer driver. The first
+edit should preserve the measured intervals. The second should show which
+descendant sees a different startup. This experiment changes no verdict.
+
+## From observation to obligation
+
+If the designer identifies a required minimum, put the observation in a
+measurement type and plan it with the qualifying simulations. Reuse its
+definition across child and parent. A spec must never consume the exploratory
+look's output. Changing or deleting the look should leave qualification
+unchanged.
+
+Try the existing [reductions](../bench_format.md#a-spec) on the resulting
+figures before extending the language. For example, take the least startup
+interval over temperature per corner and gain code, separately for each
+instance. Keep the instance path as the identity of the subject. It isn't a
+sweep axis today. Check for missing required observations before reducing so
+that a missing startup cannot improve the minimum.
+
+Test these distinctions against an explicit limit.
 
 - An interval below the declared minimum fails. Equality satisfies it.
 - A window starting with enable already high lacks an observed start. A run that
@@ -121,11 +157,6 @@ Check the following distinctions before generalizing.
   Contradictory terminal identities are an error.
 - Keep an accepted omission visible alongside the missing evidence. A reason for
   accepting it supplies no measurement.
-
-Compare the reports with a manual reading of the traces. Try the pump inside a
-wrapper that preserves the signals, then change only the outer driver. The first
-edit should preserve the measured intervals. The second should show which
-descendant's assumption the new driver affects.
 
 ## What to leave open
 
