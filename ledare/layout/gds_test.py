@@ -8,10 +8,11 @@ random cells (with and without relaxed strips), the same bytes as gdstk;
 and of cells drawn elsewhere, seeded files of every unit among them, what
 each cell holds (`assert_same_content`), as gdstk held it. The comparisons
 with gdstk's files run on x86-64 alone, whose gdstk wrote the files that
-the crate writes on every machine: an Apple-silicon Mac's gdstk rounds 76
-of them otherwise, where the crate's 498 are the same bytes there
-(2026-11-27). On every machine, the crate's files of each case are held to
-a digest of them (`WRITTEN`), which the comparisons hold on x86-64."""
+the crate writes on every machine: an Apple-silicon Mac's gdstk rounds
+some turned or scaled external references otherwise, where the crate's
+files are the same bytes across architectures. On every machine, the
+crate's files of each case are held to a digest of them (`WRITTEN`), which
+the comparisons hold on x86-64."""
 
 from __future__ import annotations
 
@@ -1114,7 +1115,7 @@ def _random_cells(rng: random.Random, tech: Tech, relaxed: bool) -> Cell:
                 rng.choice(nets),
                 relaxed_strip=relaxed and rng.random() < 0.2,
             )
-        # Touching strips of one net, so that unions are of several.
+        # Touching strips of one net, so relaxed strips sit beside drawn lines.
         for _ in range(rng.randrange(0, 4)):
             x, y = rng.randrange(-span, span), rng.randrange(-span, span)
             layer, net = rng.choice([*tech.metals, "poly"]), rng.choice(nets)
@@ -1342,7 +1343,7 @@ class GdstkTest(unittest.TestCase):
         strips = self.ours(relaxed, gf)
         if X86:
             self.assertEqual(plain, _gdstk_bytes(top, sky))
-        self.assertEqual(strips, _gdstk_bytes(relaxed, gf))
+            self.assertEqual(strips, _gdstk_bytes(relaxed, gf))
         self.assert_written()
 
     def test_random_cells(self) -> None:

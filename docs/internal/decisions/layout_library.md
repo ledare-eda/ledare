@@ -4071,18 +4071,20 @@ accept).
 
 **Drawn shapes are written to GDS as rectangles, without merging.** Every shape
 of a Ledare cell — including G13's relaxed strips, end pads and notch fills — is
-serialized as a 4-corner GDS `BOUNDARY` rectangle in cell order. Geometric
+serialized as a 4-corner GDS `BOUNDARY` rectangle in cell order. Conductor
 checks, LVS, extraction and fill already merge touching and overlapping shapes
 per layer (and must do so across cell hierarchy and for non-G13 shapes and
-external GDS anyway). *Rejected:* unioning every `(layer, net)` that received a
-`relaxed_strip` into multi-vertex, keyhole-slitted polygons fractured at 199
-vertices (the former `outlines` crate, ~975 lines, whose only caller was
-`cell_gds`; it existed only because GF180MCU's `metal_margin.drc` originally
-read unmerged `metal.data` instead of `metal.merged.data`, made GDS output
-depend inconsistently on whether G13 happened to widen one segment of a net, and
-produced large hollow/slit polygons that tripped bounding-box GDS readers);
-merging only co-extensive side strips into their host lines (another
-representation-specific pass with no demonstrated consumer need).
+external GDS anyway; angular checks such as `acute_arcs.drc` inspect raw
+polygons and are unaffected by Manhattan rectangles). *Rejected:* unioning every
+`(layer, net)` that received a `relaxed_strip` into multi-vertex,
+keyhole-slitted polygons fractured at 199 vertices (the former `outlines` crate,
+~975 lines, whose only caller was `cell_gds`; it existed only because GF180MCU's
+`metal_margin.drc` originally read unmerged `metal.data` instead of
+`metal.merged.data`, made GDS output depend inconsistently on whether G13
+happened to widen one segment of a net, and produced large hollow/slit polygons
+that tripped bounding-box GDS readers); merging only co-extensive side strips
+into their host lines (another representation-specific pass with no demonstrated
+consumer need).
 
 **Cells drawn elsewhere are read and written on gds/, holding what gdstk held of
 them where it read the format as the format means, the format where it misread

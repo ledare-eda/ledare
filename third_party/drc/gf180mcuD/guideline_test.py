@@ -537,6 +537,20 @@ class GuidelineTest(unittest.TestCase):
                 (2 * width + 2 * gap, 0, 3 * width + 2 * gap, 2),
             )
             self.assert_finding(blocked, name, False)
+            # An L-shaped obstacle wrapping over the pair still blocks the
+            # outside corridor at minimum spacing and clears it one grid step
+            # farther out.
+            for clearance, found in ((gap, False), (gap + 0.005, True)):
+                wrapped = gdstk.Cell("wrapped_obstacle")
+                f.box(wrapped, layer, (0, 0, width, 2))
+                f.box(wrapped, layer, (width + gap, 0, 2 * width + gap, 2))
+                f.box(wrapped, layer, (-clearance - width, 0, -clearance, 2 + gap))
+                f.box(
+                    wrapped,
+                    layer,
+                    (-clearance - width, 2 + gap, width, 2 + gap + width),
+                )
+                self.assert_finding(wrapped, name, found)
             isolated = gdstk.Cell("isolated")
             f.box(isolated, layer, (0, 0, width, 0.6))
             self.assert_finding(isolated, name, False)
