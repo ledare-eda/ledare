@@ -170,6 +170,7 @@ rust_library(
         # lists an item (`Section::listed`).
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/checks:checks_rust",
         "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         # The hazards' messages, by which its tests write a configuration.

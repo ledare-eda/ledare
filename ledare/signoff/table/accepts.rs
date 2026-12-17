@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 
-use answers_reading::COUNTED;
 use list_rust_proto::ledare::{CheckEntry, PdkList};
 use listing::{Dict, Entry};
 use python_format::format_g;
@@ -105,20 +104,10 @@ pub fn of_entries(family: Option<Family>, acceptance: &Acceptance) -> bool {
         || family == Some(Family::SIGNOFF) && acceptance.statement == GUIDELINE_DECLINE
 }
 
-/// The checks whose entries pin the exact count of what their items name,
-/// with one of what they count as the words name it (ledare/exceptions's
-/// `COUNTED`, of its plural, which a test of this crate holds it to).
-pub const COUNTS: [(&str, &str); 2] = [
-    ("redundant_cuts", "stated single cut"),
-    ("u_shaped_diffusion", "U"),
-];
-
 /// What a counted check counts in the singular, or `None` if `check` doesn't
-/// pin an exact count.
+/// pin an exact count (`signoff_checks::counted`).
 pub fn counted_singular(check: &str) -> Option<&'static str> {
-    COUNTS
-        .iter()
-        .find_map(|&(key, noun)| (key == check).then_some(noun))
+    signoff_checks::counted(check).map(|c| c.singular)
 }
 
 /// What an entry of `check` bounds (signoff_table.proto's `Bound`), and of
@@ -323,14 +312,11 @@ pub fn accepts_as(
     Ok(sentences)
 }
 
-/// The count that a check's entries pin, in words, "U", where its entries
-/// pin a count of what it counts rather than a ratio
-/// (`answers_reading.COUNTED`); "" else.
+/// The count that a finding-counted check's entries pin, in words ("U"), where
+/// its entries pin a count of what it counts rather than a ratio
+/// (`signoff_checks::finding_counted`); "" else.
 pub fn counted(check: &str) -> &'static str {
-    COUNTED
-        .iter()
-        .find(|(key, _)| *key == check)
-        .map_or("", |(_, words)| words)
+    signoff_checks::finding_counted(check).map_or("", |c| c.singular)
 }
 
 /// What the block lists of `check`: what it accepts (`accepts`, of a
