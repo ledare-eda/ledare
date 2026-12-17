@@ -3341,26 +3341,61 @@ class MainTest(unittest.TestCase):
                 ]
 
             # Another graph of the same targets, the pair below a target
-            # without a layout: another coverage, and the same measurements;
-            # but the pair is no child of the holder's, so its shortfalls
-            # are the holder's, a judgment of the report alone.
+            # without a layout: another coverage, and the same measurements
+            # but the same wiring's words. The pair is no child of the
+            # holder's, so its shortfalls are the holder's, a judgment of
+            # the report alone, and the holder measures its same wiring, in
+            # its own names of the pair's net (`X1/tail`), where, the pair
+            # its child, that rule is the pair's own measurement, in the
+            # pair's names (`tail`), which the report labels.
             report_through, evidence_through = measured(through)
             self.assertEqual(apart(evidence_through), ["coverage"])
-            self.assertEqual(evidence_through.groups, evidence.groups)
+            wiring = rules["equal_wiring"]
+            (through_group,) = evidence_through.groups
+            wiring_through = {r.rule: r for r in through_group.rules}["equal_wiring"]
+            self.assertEqual((wiring.namespace, wiring_through.namespace), ("X1", ""))
+            self.assertIn(" on tail ", wiring.detail)
+            self.assertIn(" on X1/tail ", wiring_through.detail)
+            self.assertEqual(wiring.value, wiring_through.value)
+            self.assertEqual(
+                evidence_testing.differences(report_through, evidence_through), []
+            )
             self.assertTrue(any(r.inner for g in report.groups for r in g.rules))
             self.assertFalse(
                 any(r.inner for g in report_through.groups for r in g.rules)
             )
 
+            def unworded(
+                groups: Sequence[matching_evidence_pb2.MatchingGroupEvidence],
+            ) -> list[matching_evidence_pb2.MatchingGroupEvidence]:
+                """Copies of `groups` without the same wiring's words."""
+                found = []
+                for given in groups:
+                    copied = matching_evidence_pb2.MatchingGroupEvidence()
+                    copied.CopyFrom(given)
+                    for rule in copied.rules:
+                        if rule.rule == "equal_wiring":
+                            rule.detail = ""
+                            rule.namespace = ""
+                    found.append(copied)
+                return found
+
+            self.assertEqual(
+                unworded(evidence_through.groups), unworded(evidence.groups)
+            )
+
             def unjudged(
                 found: matching_report_pb2.MatchingReport,
             ) -> matching_report_pb2.MatchingReport:
-                """`found` with no shortfall a placed block's."""
+                """`found` with no shortfall a placed block's, nor the same
+                wiring's words."""
                 copied = matching_report_pb2.MatchingReport()
                 copied.CopyFrom(found)
                 for group in copied.groups:
                     for rule in group.rules:
                         rule.inner = False
+                        if rule.rule == "equal_wiring":
+                            rule.detail = ""
                 return copied
 
             self.assertEqual(unjudged(report_through), unjudged(report))

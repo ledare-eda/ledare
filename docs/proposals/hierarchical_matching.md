@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Steps 1 and 2 have landed (2026-12-17); steps 3 and 4 are pending.
+questions. Steps 1 to 3 have landed (2026-12-17); step 4 is pending.
 
 ## What changes for a block author
 
@@ -1114,6 +1114,36 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      variant inheritance consistency with `counts.rs`, and (d) existing
      `//blocks/...` and `//framework_tests/...` passing with zero exception
      changes.
+   - *Status (2026-12-17):* done. Part 1 measures a placed port's same wiring on
+     a pinless net to the terminals outside its block (`wiring.rs`'s `Placed`).
+     Part 2 inherits the same wiring of every group under a verified direct
+     child from that child's measurement, given or made again: value, verdict,
+     parts and detail, `inner = !passed`, its `namespace` the instance path
+     prefixed to the child's, which the report alone labels, `(names of X1)`,
+     once (`reuse::shown`). The parent builds `Flat` and inlets only where an
+     own or unverified group asks for the rule. Which rules are inherited is
+     `reuse.rs`'s exhaustive match on `MatchGroup.Geometry` (`Reuse::Inherited`
+     for `EQUAL_WIRING` alone), and `baselines::Group` now keeps each child rule
+     whole (`MeasuredRule`), so step 4 changes the classification and adds the
+     triggers rather than the plumbing. Evidence keeps per-net wiring spreads
+     among the parts. Of the 483 reports, 31 changed, each in a verified child's
+     same wiring alone (the child's own value and words, labelled); no verdict,
+     owner, level met, error or exceptions file changed. The DAC comparator's
+     program, given its children's evidence, took 0.011 s and 16 MB against
+     0.057 s and 28 MB before (optimized builds). Tests: the reference evaluator
+     inherits the same wiring independently and the 200 seeded parents now
+     include untested wired siblings; a hidden CDAC-like port, tested and
+     untested, with a filler, a second group and a parent resistor 1 mm away
+     (the block's 66.8 % shortfall inherited; measured in the parent, 3.68 %
+     past the common wire); a tested pair beside a 40-transistor digital sibling
+     on `vss`, placed once and ten times, building no network given evidence;
+     three levels, each turned, renaming `s` to `hs` and `ps`; sweep points
+     inheriting their own child variants and counted as counts.rs counts; a cell
+     drawn elsewhere refused only where the parent meshes; work counts
+     (`ReportStats::networks`) throughout. Next is step 4: add the remaining
+     classes to `reuse::of` (intrinsic, the surroundings predicates and MOSFET
+     active fallback, with the device kind), the bottom-up `CellSummary` and
+     level-1 placement BVH, and frame labels at report emission beside `shown`.
 
 4. **Step 4 — Intrinsic-rule inheritance and interference-scoped canonical-frame
    evaluation.**

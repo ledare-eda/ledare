@@ -18,6 +18,11 @@ from ledare.signoff.matching.matching_rules import group_name
 # A digest of the evidence's provenance: SHA-256 in lowercase hex.
 DIGEST = re.compile(r"[0-9a-f]{64}")
 
+# The rules whose details name a cell's nets or drawings beside the
+# group's members, which the report labels by the path of the placed cell
+# whose names an inherited rule's detail uses (reuse.rs's `shown`).
+NAMING = ("no_unrelated_conductors", "compact_placement", "equal_wiring")
+
 
 def _bits(value: float) -> bytes:
     """A float's bits, so that NaN equals NaN and -0.0 doesn't equal 0.0."""
@@ -30,8 +35,11 @@ def differences(
 ) -> list[str]:
     """Where `evidence` says otherwise than `report` of what both give,
     each in words; none where they are of one measurement. Every rule's
-    parts have names, each once, and every group and rule of the evidence
-    is measured in its own cell (`frame` and `namespace` empty)."""
+    parts have names, each once, and every group is measured along its own
+    cell's axes (`frame` empty); a rule whose `namespace` isn't empty is a
+    placed block's own, of the cell at that path, which holds its group,
+    and its report's detail is the evidence's labelled by that path where
+    the rule names that cell's nets or drawings."""
     found: list[str] = []
 
     def differ(where: str, reported: object, given: object) -> None:
@@ -69,7 +77,6 @@ def differences(
                 "rule",
                 "unit",
                 "passed",
-                "detail",
                 "estimate",
                 "inapplicable",
             ):
@@ -87,7 +94,15 @@ def differences(
                 [(c.drawing, _bits(c.percent)) for c in rule.crossings],
                 [(c.drawing, _bits(c.percent)) for c in measured.crossings],
             )
-            differ(f"{where}'s namespace", "", measured.namespace)
+            namespace = measured.namespace
+            if namespace and not (
+                group.path == namespace or group.path.startswith(f"{namespace}/")
+            ):
+                found.append(f"{where}'s namespace {namespace!r} doesn't hold it")
+            shown = measured.detail
+            if namespace and measured.rule in NAMING:
+                shown = f"{shown} (names of {namespace})"
+            differ(f"{where}'s detail", rule.detail, shown)
             names = [part.name for part in measured.parts]
             if "" in names or len(set(names)) != len(names):
                 found.append(f"{where}'s parts aren't named each once: {names}")

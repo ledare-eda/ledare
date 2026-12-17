@@ -25,6 +25,11 @@
 //! cell by itself falls as far short (`inner`): that measurement is the
 //! child's matching evidence where the report is given it, else it is made
 //! again here, as the child's own report made it (baselines.rs; `Coverage`).
+//! Of such a group, a rule that the parent can't change, the same wiring,
+//! is that measurement's as it stands, its shortfall the block's, and
+//! isn't measured here (reuse.rs): so the cell's wiring is read flat, its
+//! networks built, only where a group of the cell's own, or of a cell that
+//! no block's own test checks, asks for the same wiring.
 //!
 //! What it refuses, it refuses as the Python did: what the report's error
 //! said (`Fault::Reported`), fingers that aren't the circuit's, passives
@@ -62,9 +67,11 @@ use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 
 use baselines::Imported;
 use evidence::{Identity, Provenance};
+use reuse::Reuse;
 
 pub mod baselines;
 pub mod evidence;
+pub mod reuse;
 
 /// A placed block's group, measured in its parent and in its cell by
 /// itself, differs only by rounding, the cell being moved and turned,
@@ -691,13 +698,17 @@ fn adds(here: &Parts, alone: &Parts) -> bool {
 
 /// What a test counts of a report's work, at any depth.
 #[cfg(test)]
-#[derive(Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 struct ReportStats {
     /// The cells read for their groups (`matching_cell::read_with_modules`).
     reads: usize,
     /// The measurements by themselves of tested children's cells made
     /// again (`reconstructed`).
     reconstructed: usize,
+    /// The cells read flat with their inlets for the same wiring
+    /// (`matching_cell::read_with_modules`'s `wired`), whose networks
+    /// are built of them.
+    networks: usize,
 }
 
 #[cfg(test)]
@@ -921,6 +932,19 @@ pub struct MeasuredRule {
 }
 
 impl MeasuredRule {
+    /// As the cell measured has it of a placed cell's measurement by
+    /// itself, the cell placed at `head`: its namespace and its crossings'
+    /// drawings by their paths in the cell measured, the rest as measured.
+    fn placed(&self, head: &str) -> MeasuredRule {
+        MeasuredRule {
+            namespace: drawing(head, &self.namespace),
+            crossings: (self.crossings.iter())
+                .map(|(scope, percent)| (drawing(head, scope), *percent))
+                .collect(),
+            ..self.clone()
+        }
+    }
+
     /// `found`, as the crate measured it, with the quantities that its
     /// verdict depends on, `own`, or its value alone where it has none.
     fn of(found: &matching_measures::Rule, own: Option<&Parts>) -> MeasuredRule {
@@ -961,7 +985,7 @@ impl RuleResult {
             limit: found.limit,
             unit: found.unit.clone(),
             passed: found.passed,
-            detail: found.detail.clone(),
+            detail: reuse::shown(found),
             inner: self.inner,
             estimate: found.estimate.clone(),
             inapplicable: found.inapplicable.clone(),
@@ -1715,11 +1739,26 @@ fn measured(
     // The passives' units are recognised where a group is checked and the
     // circuit has passives.
     let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
+    let head_of = |group: &Group<'_>| -> (String, String) {
+        match group.path.split_once('/') {
+            Some((head, rest)) => (head.to_string(), rest.to_string()),
+            None => (group.path.clone(), String::new()),
+        }
+    };
+    // Whether a group's rule is its verified instance's cell's measurement
+    // by itself as it stands, not measured here (reuse.rs).
+    let inherits = |group: &Group<'_>, rule: &str| -> bool {
+        !group.path.is_empty()
+            && own.contains(head_of(group).0.as_str())
+            && reuse::of_rule(rule) == Reuse::Inherited
+    };
     // The cell's nets' wiring is read where a group asks for the same
-    // wiring, poly's figure with it.
-    let wiring = checked
-        .iter()
-        .any(|&k| every[k].rules.contains(&SAME_WIRING));
+    // wiring that it doesn't inherit, poly's figure with it: a group of the
+    // cell's own module or of a cell that no block's own test checks.
+    let wiring = checked.iter().any(|&k| {
+        let group = &every[k];
+        group.rules.contains(&SAME_WIRING) && !inherits(group, SAME_WIRING)
+    });
     let poly_ohms = if wiring { poly.get()? } else { None };
     let wired = wiring.then_some(given.pdk);
     // The cuts to the sources' and drains' diffusion, whose places the same
@@ -1728,12 +1767,6 @@ fn measured(
         .filter(|c| c.below.iter().any(|b| b == DIFFUSION))
         .map(|c| c.name.clone())
         .collect();
-    let head_of = |group: &Group<'_>| -> (String, String) {
-        match group.path.split_once('/') {
-            Some((head, rest)) => (head.to_string(), rest.to_string()),
-            None => (group.path.clone(), String::new()),
-        }
-    };
     if !checked.is_empty() {
         sources(tree)?;
     }
@@ -1832,7 +1865,10 @@ fn measured(
                     path: g.path.clone(),
                     kind: kind_of(g),
                     members: g.members.clone(),
-                    rules: g.rules.iter().map(|r| r.to_string()).collect(),
+                    rules: (g.rules.iter())
+                        .filter(|rule| !inherits(g, rule))
+                        .map(|r| r.to_string())
+                        .collect(),
                 }
             })
             .collect()
@@ -1844,7 +1880,10 @@ fn measured(
     };
     if !checked.is_empty() {
         #[cfg(test)]
-        counted(|stats| stats.reads += 1);
+        counted(|stats| {
+            stats.reads += 1;
+            stats.networks += usize::from(wired.is_some());
+        });
         let found = matching_cell::read_with_modules(
             tree,
             package,
@@ -1902,7 +1941,23 @@ fn measured(
         } else {
             None
         };
-        let results = match measure(&mut cells, &group.path, group, &kind, &rules, &near, sizes) {
+        // Each rule that the group has of that measurement as it stands;
+        // the rest are measured here.
+        let inherited = |rule: &str| -> Option<&MeasuredRule> {
+            (alone.filter(|_| inherits(group, rule))).and_then(|alone| alone.rules.get(rule))
+        };
+        let measuring: Vec<&'static str> = (rules.iter().copied())
+            .filter(|&rule| inherited(rule).is_none())
+            .collect();
+        let results = match measure(
+            &mut cells,
+            &group.path,
+            group,
+            &kind,
+            &measuring,
+            &near,
+            sizes,
+        ) {
             Err(Fault::Reported(words)) => {
                 // A net's network that the same wiring can't build.
                 out.groups.push(entry);
@@ -1920,10 +1975,18 @@ fn measured(
                 && (alone.and_then(|group| group.rules.get(rule)))
                     .is_some_and(|alone| !alone.passed && !adds(&here.parts, &alone.parts))
         };
+        // An inherited rule's shortfall is the placed block's, which its
+        // own test reports.
         entry.rules = (rules.iter())
-            .map(|&rule| RuleResult {
-                measured: results[rule].clone(),
-                inner: inner(rule),
+            .map(|&rule| match inherited(rule) {
+                Some(found) => RuleResult {
+                    measured: found.placed(&head),
+                    inner: !found.passed,
+                },
+                None => RuleResult {
+                    measured: results[rule].clone(),
+                    inner: inner(rule),
+                },
             })
             .collect();
         let passed: Vec<(&str, bool)> = {

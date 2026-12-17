@@ -2931,7 +2931,7 @@ extraction:
 | Level | Rules, by their intents' words (`ledare/circuit/match_properties.rs`) |
 | -- | -- |
 | minimal | `unit_devices` (one channel width and length), `gate_direction`, `proximity` (members joined by fingers within 20 um of each other), `same_well` (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13), `same_contact_positions` (each member's sources' and drains' contacts, apart: their number equal, and their offset from the middle of its gates' width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared as whole distributions per unit, GF180MCU's DFM.10) |
-| moderate | also: `current_direction` (the same fraction of each member's sources on the left), `interdigitation` (centroids within 0.4 of the group's extent of each other), `end_dummies` (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), `equal_diffusion_lengths` (within 2 %), `equal_metal_coverage` (within 1 % of the gate area, layer by layer), `no_mim_above` (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), `non_minimum_size` (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), `equal_wiring` (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one (for a placed block's group on its port, those outside the block), within 10 % of the largest member's, GF180MCU's MP.6) |
+| moderate | also: `current_direction` (the same fraction of each member's sources on the left), `interdigitation` (centroids within 0.4 of the group's extent of each other), `end_dummies` (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), `equal_diffusion_lengths` (within 2 %), `equal_metal_coverage` (within 1 % of the gate area, layer by layer), `no_mim_above` (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), `non_minimum_size` (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), `equal_wiring` (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one (for a placed block's group on its port, those outside the block), within 10 % of the largest member's, GF180MCU's MP.6; a block placed as the cell that its own test checks keeps its own) |
 | precise | also: `common_centroid` (within 10 nm), `equal_second_moments` (within 5 %), `compact_placement` (nothing else in the group's array, no gap over 5 um in a row or between rows), `equal_well_edges` (within 0.01 plus 2 % of the largest), `no_unrelated_conductors` (at most 1 % of each member's gate area over or under other nets' metal, poly or diffusion, GF180MCU's MP.10) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is
@@ -2939,24 +2939,33 @@ compared as a pair of one size is. The groups of the blocks placed in the cell
 are measured too, by every rule of their levels, where the parent places them:
 named by their instance's path and their members (`X1/M1+M2`), under the
 parent's metal and beside its transistors, diffusion and wells, and at the sizes
-that the parent gives the block. A rule that such a group falls short of is the
-placed block's, not the parent's, only if the cell of the parent's instance that
-holds the group, one level down (X1's, for `X1/X3/M1+M2`), is the cell that the
-own matching test of one of the block's `children` checks, and the group falls
-short there, by itself, by as much as that child's own check measured: that test
-reports it then. A block that a child without a layout names counts as tested
-but is no child of the parent's for this. Otherwise it counts against the
-parent: its shapes added to it, or the cell is of the parent's own code, such as
-an array's unit cell, which no test of its own checks. A cell that another
-block's code made must be one that a block's own test checks, of the blocks that
-the block depends on, and the children test holds its module to a child's
-parameters: the matching test fails for one that no test draws, naming the
-instance and whose code it is. `ledare_block` tells the test which cells blocks'
-own tests draw, and whose code each module is, from every block that the block's
-library depends on. A sweep tells it neither, so a variant that places a child
-at other sizes (the buffer with its second stage wider) is measured with every
-shortfall the parent's, not refused. A group of resistors or of MIM capacitors
-is measured by the same rules, from its strips and top plates, which the test
+that the parent gives the block. The same wiring of a group of a block placed as
+the cell that one of the block's `children`'s own matching test checks isn't
+measured again: the parent can't change the block's wiring inside it, so the
+rule is that test's measurement, to the block's own pins, its shortfall the
+block's, and the report shows the block's words, labelled by the instance whose
+names they use, `(names of X1)`. A parent's wiring to a block's ports is the
+parent's to check, by its own simulation: a block's test meets a long pin whole,
+and the matching test doesn't see a parent feeding one end of it. A rule that
+such a group falls short of is the placed block's, not the parent's, only if the
+cell of the parent's instance that holds the group, one level down (X1's, for
+`X1/X3/M1+M2`), is the cell that the own matching test of one of the block's
+`children` checks, and the group falls short there, by itself, by as much as
+that child's own check measured: that test reports it then. A block that a child
+without a layout names counts as tested but is no child of the parent's for
+this. Otherwise it counts against the parent: its shapes added to it, or the
+cell is of the parent's own code, such as an array's unit cell, which no test of
+its own checks. A cell that another block's code made must be one that a block's
+own test checks, of the blocks that the block depends on, and the children test
+holds its module to a child's parameters: the matching test fails for one that
+no test draws, naming the instance and whose code it is. `ledare_block` tells
+the test which cells blocks' own tests draw, and whose code each module is, from
+every block that the block's library depends on. A sweep's variant that places a
+child at other sizes (the buffer with its second stage wider) places a variant
+of the child that the sweep makes, whose own matching report the variant's
+compares with, as a block's with its children's
+([Children](sweeps.md#children)). A group of resistors or of MIM capacitors is
+measured by the same rules, from its strips and top plates, which the test
 recognises in the cell's shapes by the layers of the PDK's layouts of them: a
 strip's current and terminal a give its gate and current directions, its two
 long sides need an identical strip beside them for its dummies, as a plate's

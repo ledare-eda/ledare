@@ -5290,8 +5290,9 @@ that a group in one row passes along y. A value is in its rule's own terms:
 micrometres for distances, percent of a mean or of the gate area, a fraction of
 the group's extent for interdigitation, a number of fingers for dummies and gate
 direction. A sweep's `match` column counts the rules that the groups fall short
-of (sweeps.md). The report names each group's members as the sign-off table's
-places name devices, a placed block's by its path, "X1/M1"
+of, but a placed block's own shortfalls (`inner`), which its own test reports
+(sweeps.md; reading_tests/counts.rs). The report names each group's members as
+the sign-off table's places name devices, a placed block's by its path, "X1/M1"
 (`MatchingGroup.members`), so that the sign-off view shows a group's findings on
 the layout (the owner's decision of 2026-11-28): a finding lights the group, not
 the fingers that break its rule, which the report doesn't say. *Rejected:*
@@ -5389,30 +5390,40 @@ each shared net's spread for the same wiring). That test reports it then, and
 the parent's exceptions file can't list it. A shortfall that the parent's shapes
 add to, or of a cell that no test of its own draws, counts against the parent,
 which lists it if it is on purpose. So a level of a hierarchy reports what its
-own shapes and sizes add, and what no other test sees. To know which cells
-blocks' own tests check, each matching action gets the tested indices of the
-block's target and of the targets below it, at any depth, each of which names
-the cell that its target's layout action drew at its target's parameters by its
-fingerprint, the cells that its own layout action placed (layout_library.md, "A
-placed block's cell is the one that its own layout drew, ..."; "A matching
-report knows which cells blocks' own tests check from a tested index of each
-target, ...", below): a direct placement is the cell that a block's own test
-checks where its cell, by name and fingerprint, is the drawn cell of one of the
-target's effective direct children, drawing no block. What that cell falls short
-of by itself is the child's own measurement of it, its matching evidence, given
-to the action, or made again in the parent's process where a direct caller gives
-none, once per cell and coverage however often it is placed ("A parent compares
-a placed block's groups with the block's own matching evidence, ...", below). It
-decides whose a shortfall is one level down only: it finds the cells that
-blocks' own tests check at any depth only for the next entry's check, that a
-cell of another block's code is one of them. So a child's tested cell placed
-inside a cell of the parent's own code, as inside a unit cell that places a
-block, has its shortfalls charged to the parent, as the cell one level down is
-no test's; comparing with the nearest cell further down that is a test's stays
-rejected, below. A test places a block of two transistors drawn side by side
-twice, as the cell its own test checks, with an `m4` wire over one member of the
-first: that group falls short of the same metal and of no unrelated conductors
-in the parent, and both fall short of four rules by themselves, which are their
+own shapes and sizes add, and what no other test sees. A rule that the parent
+can't change, of a group in a cell one level down that its block's own test
+checks, isn't measured in the parent: it is the child's own measurement as it
+stands, its value, verdict, parts and detail, a shortfall the child's
+(proposals/hierarchical_matching.md, step 3). Since step 3 that is the same
+wiring, the members' wiring to their own block's ports ("A matched group from
+moderate up asks for the same wiring, ...", below); the rest are measured where
+the parent places the cell, until step 4 inherits those intrinsic to the child's
+drawing. Which rules are inherited is matching_check's reuse.rs's, an answer for
+each geometric property by an exhaustive match on `MatchGroup.Geometry`, so that
+a new rule can't be inherited by default. To know which cells blocks' own tests
+check, each matching action gets the tested indices of the block's target and of
+the targets below it, at any depth, each of which names the cell that its
+target's layout action drew at its target's parameters by its fingerprint, the
+cells that its own layout action placed (layout_library.md, "A placed block's
+cell is the one that its own layout drew, ..."; "A matching report knows which
+cells blocks' own tests check from a tested index of each target, ...", below):
+a direct placement is the cell that a block's own test checks where its cell, by
+name and fingerprint, is the drawn cell of one of the target's effective direct
+children, drawing no block. What that cell falls short of by itself is the
+child's own measurement of it, its matching evidence, given to the action, or
+made again in the parent's process where a direct caller gives none, once per
+cell and coverage however often it is placed ("A parent compares a placed
+block's groups with the block's own matching evidence, ...", below). It decides
+whose a shortfall is one level down only: it finds the cells that blocks' own
+tests check at any depth only for the next entry's check, that a cell of another
+block's code is one of them. So a child's tested cell placed inside a cell of
+the parent's own code, as inside a unit cell that places a block, has its
+shortfalls charged to the parent, as the cell one level down is no test's;
+comparing with the nearest cell further down that is a test's stays rejected,
+below. A test places a block of two transistors drawn side by side twice, as the
+cell its own test checks, with an `m4` wire over one member of the first: that
+group falls short of the same metal and of no unrelated conductors in the
+parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already crosses
 makes both metal rules the parent's; and placed as another cell, of the parent's
 own code, every shortfall is the parent's. `ledare/tests/known_failure_test`'s
@@ -5530,25 +5541,37 @@ the rule whatever the spread, so that a parent that adds a contact beside a
 placed member adds to the shortfall rather than inheriting it unseen (no block's
 report changed); and the same wiring's each shared net's spread, by the module's
 name of the net. `detail` is text that no reader parses; `frame` and `namespace`
-are "" of every group and rule that a report measures itself, as every one is
-until a parent inherits a child's (step 4 prefixes them and labels the report's
-text). Beside the cell, the evidence says what the measurement was made of
-(`MatchingProvenance`), each a SHA-256 digest that a reader holding the same
-inputs derives again: the circuit, bottom up by module (`evidence::circuit`:
-each module's message, then each module that it places, in the order first
-placed, by its name and digest; a module that the package lacks by its name), so
-that a parent derives a placed child's digest from its own circuit, which holds
-the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
-the evidence of a target below it agreed); the PDK's descriptor and matching
-configuration as the action read them, the figures, fills and poly's resistance;
-and the target's coverage (`Scope::coverage`). The drawing is bound by its
-fingerprint. Scoped matching checks each drawn placement against the
-corresponding schematic instance. Otherwise a drawing could select a module
-outside the schematic digest, allowing changed terminals to go unnoticed. The
-origins, the exceptions and a parent's declines and overrides of estimates are
-no input of a measurement. The report's action (`_matching_report`) declares the
-evidence, `<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays
-its default output, and gives it by a provider of its package
+are "" of every group and rule that a report measures itself. A rule that a
+parent inherits from a placed block's measurement, the same wiring since step 3,
+keeps the block's text, and its `namespace` is the path of the cell whose names
+the text uses, the instance's before the block's own (`X1`, and `X1/X3` a level
+further up), so that the next level's evidence carries it, prefixed again. The
+report, not the evidence, labels the text by it, once, where the report is
+written, before any judgment's words: `(names of X1)` after the text of a rule
+whose text names nets or drawings beside the members (no unrelated conductors,
+compactness, the same wiring; reuse.rs's `shown`), as "on s" in a placed block's
+text is the block's net `s`, which the parent may call `vss`. `frame` stays ""
+until step 4 inherits rules measured along a placed cell's axes. *Rejected:* the
+label in the evidence (each level would label it again, "(names of X3) (names of
+X1)"); the text rewritten in the parent's names (it would be parsed, and a
+child's local net, `clk_in`, can be the parent's `sys_clk`). Beside the cell,
+the evidence says what the measurement was made of (`MatchingProvenance`), each
+a SHA-256 digest that a reader holding the same inputs derives again: the
+circuit, bottom up by module (`evidence::circuit`: each module's message, then
+each module that it places, in the order first placed, by its name and digest; a
+module that the package lacks by its name), so that a parent derives a placed
+child's digest from its own circuit, which holds the child's modules alike (on
+2026-12-17, each of the 148 pairs of a report and the evidence of a target below
+it agreed); the PDK's descriptor and matching configuration as the action read
+them, the figures, fills and poly's resistance; and the target's coverage
+(`Scope::coverage`). The drawing is bound by its fingerprint. Scoped matching
+checks each drawn placement against the corresponding schematic instance.
+Otherwise a drawing could select a module outside the schematic digest, allowing
+changed terminals to go unnoticed. The origins, the exceptions and a parent's
+declines and overrides of estimates are no input of a measurement. The report's
+action (`_matching_report`) declares the evidence,
+`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
+default output, and gives it by a provider of its package
 (`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
 optional `report`, given where the target has a layout, fills
 `LedareMatchingEvidenceInfo.evidence`, None without one; its default files are
@@ -5631,32 +5654,34 @@ can fail. On 2026-12-17 all 483 reports and their evidence were the same byte
 for byte before and after; the 128 reports that read their children's evidence,
 run again without it, gave the same report and evidence; and the DAC
 comparator's program took 0.72 s given its children's evidence, reading no
-child's cell, and 1.03 s measuring them again (fastbuild). The parent still
-measures each group's every rule in its own frame; inheriting rules, and the
-frames and namespaces that evidence then carries, are steps 3 and 4.
-matching_test.py's program test holds the given and the made again alike, and
-alike to `--tested`, and each refusal above with a failed and a stale child;
-report_tests.rs holds the 200 seeded parents' reports alike given their
-siblings' evidence, made again of a scope and of `--tested`, and three levels
-each turned a quarter, with the middle block's and the top's wires worsening a
-shortfall and a directly placed leaf's drains tied, alike in the three, with the
-evidence's words in the child's names and the report's in the parent's;
-baselines_tests.rs each refusal; `grandparent_drawn_matching_report_test` that a
-report reads its direct child's evidence and not its grandchild's, and
-`chain_replaced_matching_report_test` a variant's replacement's and not the
-replaced child's. *Rejected:* the children's reports as what a parent compares
-with (their judgments and display would become its input); the evidence of every
-target below (a grandchild's placements are its parent's comparison, and a
-child's evidence already measures them as its child places them); making a
-child's measurement again only where a rule falls short, as the parent's `alone`
-reading did (given evidence's failure is known before anything is measured, so
-the two would part on a broken child; and that reading, in the parent's process,
-took the parent's passive recognition, wiring and groups, not the child's own);
-ignoring stale evidence and measuring again (a stale input would pass unseen);
-ambiguity judged by the coverage itself (two targets' coverages always differ,
-by their labels); and a target below a child without a layout taken for the
-parent's child, as `--tested` takes it (the parent declares no such child, and
-its index can't name what that target's test covered).
+child's cell, and 1.03 s measuring them again (fastbuild). The parent inherits
+the same wiring of a verified child's group from that measurement and measures
+each other rule in its own frame (step 3; "A placed block's groups are measured
+in the parent, ...", above); inheriting the rest, and the frames that evidence
+then carries, are step 4. matching_test.py's program test holds the given and
+the made again alike, and alike to `--tested`, and each refusal above with a
+failed and a stale child; report_tests.rs holds the 200 seeded parents' reports
+alike given their siblings' evidence, made again of a scope and of `--tested`,
+and three levels each turned a quarter, with the middle block's and the top's
+wires worsening a shortfall and a directly placed leaf's drains tied, alike in
+the three, with the evidence's words in the child's names and the report's in
+the parent's; baselines_tests.rs each refusal;
+`grandparent_drawn_matching_report_test` that a report reads its direct child's
+evidence and not its grandchild's, and `chain_replaced_matching_report_test` a
+variant's replacement's and not the replaced child's. *Rejected:* the children's
+reports as what a parent compares with (their judgments and display would become
+its input); the evidence of every target below (a grandchild's placements are
+its parent's comparison, and a child's evidence already measures them as its
+child places them); making a child's measurement again only where a rule falls
+short, as the parent's `alone` reading did (given evidence's failure is known
+before anything is measured, so the two would part on a broken child; and that
+reading, in the parent's process, took the parent's passive recognition, wiring
+and groups, not the child's own); ignoring stale evidence and measuring again (a
+stale input would pass unseen); ambiguity judged by the coverage itself (two
+targets' coverages always differ, by their labels); and a target below a child
+without a layout taken for the parent's child, as `--tested` takes it (the
+parent declares no such child, and its index can't name what that target's test
+covered).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's
@@ -5680,29 +5705,34 @@ matching check's origins (below) get as `--other`; `whose` in ledare/child.py
 classifies for both, cells are matched to modules by name, and both count a
 module's instances by every path to it. The children test checks the schematic
 and the benches, and this the layout, which can place a child's module at the
-child's parameters as a cell that no target draws. A sweep calls
-`matching.report` without the cells that blocks' own tests check and without
-whose code the modules are, so that a variant that changes a child's fields,
-which places a cell that no test draws, is reported with every shortfall the
-parent's (the `match` column), not refused; the sweep names the instances of
-such cells, which the children test would fail for, from the schematic and the
-benches (`undeclared` in its report; schematics.md, "A parent names its
-children's targets, ..."). A block's other layout is a variant's, whose own
-matching test applies the rule. *Rejected:* charging such a cell's shortfalls to
-the parent, as before (a block at sizes that no target declares would pass the
-parent's test, its shortfalls listed in the parent's BUILD file, where every use
-is to be checked by the block's own suite); the children test alone (it passes a
-child's module that the layout draws otherwise); checking the layout in the
-children test or in a test of its own (the matching test already reads the cells
-that blocks' own tests check, to compare them, and every block with a layout has
-one; the children test draws no layout); refusing every cell that no test draws
-(an array's unit cell would need a target of its own); refusing only cells whose
-groups the test measures (a use is a use whether or not its block declares
-groups, and a cell placed inside it may have some); telling another block's
-cells among the blocks' tested cells by their modules' names (a block at other
-sizes is another module, named by its content); sweeps given the blocks' code to
-refuse such variants (a sweep reports its variants, and a winner that needs
-another size of a child becomes a variant of it).
+child's parameters as a cell that no target draws. A sweep of Bazel targets
+(`ledare_sweep`) places no such cell: a variant that changes a child's fields
+places a variant of the child that the sweep makes, a target with its own
+layout, matching report and evidence, as the variant's child (specs.md, "A sweep
+has two sign-off columns, ..."), so the variant's matching report is the
+ordinary action's, given the tested indices and its children's evidence: the
+child variant's cell is a direct child's, compared with its own evidence, its
+same wiring its own, and the `match` column leaves its shortfalls out, as the
+block's test does (`inner`). It records no undeclared cell (`undeclared`, of the
+in-process sweep's records alone, which went with that sweep). A direct caller
+of `matching_program.report` that gives no tested cells has every placed cell
+measured as the parent's, every shortfall the parent's. A block's other layout
+is a variant's, whose own matching test applies the rule. *Rejected:* charging
+such a cell's shortfalls to the parent, as before (a block at sizes that no
+target declares would pass the parent's test, its shortfalls listed in the
+parent's BUILD file, where every use is to be checked by the block's own suite);
+the children test alone (it passes a child's module that the layout draws
+otherwise); checking the layout in the children test or in a test of its own
+(the matching test already reads the cells that blocks' own tests check, to
+compare them, and every block with a layout has one; the children test draws no
+layout); refusing every cell that no test draws (an array's unit cell would need
+a target of its own); refusing only cells whose groups the test measures (a use
+is a use whether or not its block declares groups, and a cell placed inside it
+may have some); telling another block's cells among the blocks' tested cells by
+their modules' names (a block at other sizes is another module, named by its
+content); sweeps given the blocks' code to refuse such variants (a sweep reports
+its variants, and a winner that needs another size of a child becomes a variant
+of it).
 
 **The matching check reads whose code each placed module is from a file of its
 own, which a small action of the block writes, so that the check's own action
@@ -6004,29 +6034,31 @@ places, the first is named, ..."):
   which the rule reports as not measured, naming the units, and which fails it.
   The rule names what it didn't compare.
 
-- A placed block's group, on a net that is a port of its block's module and that
-  has no pin in the measured cell, as a parent's internal net, is measured to
-  the terminals outside the block, where the parent joins the port, as its own
-  test measures it to the port's pin. The block's other devices on the net, as a
-  filler capacitor beside the members or a second group's members, and the
-  members' own other terminals, are no node. They are the devices whose flat
-  names begin with the block's path's (`cell_tree::flat_name(path, "")`,
-  `XX1.XX3.`, its dot keeping `XX1.XX30.`'s out). They still enter their
-  regions: a region that a member shares with them is shared as before, its
-  share theirs, which joins no node, and a head that its model holds stays one
-  node. A port that nothing outside the block joins has nothing but the members
-  on it, as an unconnected port, and isn't compared. The block's internal nets,
-  as a differential pair's tail, and the top's own groups keep every other
-  terminal for the node (`wiring.rs`'s `Placed`). *Rejected:* every other
-  terminal for the node on such a net, as before (a parent that hid a block's
-  port, as an ADC hides its capacitor array's `top`, made the array's filler and
-  its other groups' plates the node: the array's least plates were measured to
-  1,023 plates above them, and a test's two resistors 48 % apart to a filler
-  beside one, a failure that no wire of the parent's made); the block's devices
-  left out of their regions (a member's share of a region that it shares with
-  them would grow, and the region's contacts change hands, where only the node
-  is wrong); the block's pins for the node (a parent's wire to the port is the
-  members' wiring too, which the block's own test doesn't see).
+- A placed block's group that the parent measures (below: of a cell that no
+  block's own test checks, or for a caller that gives no tested cells), on a net
+  that is a port of its block's module and that has no pin in the measured cell,
+  as a parent's internal net, is measured to the terminals outside the block,
+  where the parent joins the port, as its own test measures it to the port's
+  pin. The block's other devices on the net, as a filler capacitor beside the
+  members or a second group's members, and the members' own other terminals, are
+  no node. They are the devices whose flat names begin with the block's path's
+  (`cell_tree::flat_name(path, "")`, `XX1.XX3.`, its dot keeping `XX1.XX30.`'s
+  out). They still enter their regions: a region that a member shares with them
+  is shared as before, its share theirs, which joins no node, and a head that
+  its model holds stays one node. A port that nothing outside the block joins
+  has nothing but the members on it, as an unconnected port, and isn't compared.
+  The block's internal nets, as a differential pair's tail, and the top's own
+  groups keep every other terminal for the node (`wiring.rs`'s `Placed`).
+  *Rejected:* every other terminal for the node on such a net, as before (a
+  parent that hid a block's port, as an ADC hides its capacitor array's `top`,
+  made the array's filler and its other groups' plates the node: the array's
+  least plates were measured to 1,023 plates above them, and a test's two
+  resistors 48 % apart to a filler beside one, a failure that no wire of the
+  parent's made); the block's devices left out of their regions (a member's
+  share of a region that it shares with them would grow, and the region's
+  contacts change hands, where only the node is wrong); the block's pins for the
+  node (a parent's wire to the port is the members' wiring too, which the
+  block's own test doesn't see).
 
 - Resistance stands in for the widths and lengths that MP.6 names, and doesn't
   establish them: a wire twice as wide and twice as long has the same resistance
@@ -6053,27 +6085,59 @@ places, the first is named, ..."):
   widening least widths, where the number comes from, not its evidence. The rule
   names the figure as Ledare's.
 
-- A placed block's group is compared by its own module's nets, so that its
-  shortfall is the block's where its cell by itself falls as short ("A placed
-  block's groups are measured in the parent, ..."): the CDAC's in the DAC
-  comparator is the CDAC's.
+- A group of a block placed directly, as the cell that the block's own test
+  checks, has its same wiring from that test's measurement as it stands
+  (proposals/hierarchical_matching.md, step 3; "A placed block's groups are
+  measured in the parent, ..."): its value, verdict, each shared net's spread
+  and its words, in the block's names, which the report labels by the instance's
+  path, `(names of X1)`, its shortfall the block's, which the block lists,
+  whatever the parent joins to its ports: the CDAC's in the DAC comparator is
+  the CDAC's. The parent measures the same wiring of its own groups alone and of
+  cells that no block's own test checks (its own unit cells), as the symmetry
+  test compares no placed block's group, so it builds no network, of any net,
+  where no such group asks for the rule. Given its children's evidence, the DAC
+  comparator's report builds none and took 0.011 s and 16 MB, where it took
+  0.057 s and 28 MB meshing the CDAC's and the comparator's nets again
+  (2026-12-17, optimized builds). A cell drawn elsewhere, which no network
+  reads, is refused only where one is built. On 2026-12-17, 31 of the 483
+  reports changed, each in a placed block's same wiring alone: the block's own
+  value where the parent's differed (the DAC comparator's CDAC halves 55.1 % by
+  themselves, 54.6 % measured to the parent's `topp` and `topn`, on gf180mcuD),
+  the words the block's, labelled; no verdict, owner, level met or error
+  changed, and no exceptions file. A parent's wiring to a block's ports goes
+  unchecked: a parent that feeds one end of a block's long or distributed pin,
+  which the block's own test meets whole, is held only by what its own
+  simulation, electromigration and drops model, none of which asks for symmetric
+  feeding; what a parent owes a block's pins is interface work for later.
+  *Rejected:* the block's groups measured in the parent, as before (to the
+  parent's pins, or on a pinless net to every other terminal, the block's filler
+  and other groups' plates among them; the whole chip's supply meshed for a
+  leaf's pair, as an ADC's `vss` and `avdd` for its comparator's; and a long
+  wire of the parent's to a port, common to every member, shrinking a pair's
+  spread, a 66.8 % shortfall of the block's measuring 3.68 % past 312 ohms, or
+  making a ratioed group fail, one of 0 % measuring 12.3 % past 10 ohms, where
+  the block's own test measures the block); the block's network meshed in each
+  ancestor and grounded where the parent's metal touches its pins (the CDAC's
+  1,024 plates meshed in every ancestor, and a parent's unalike wires to two
+  pins still unseen).
 
-- The check builds the networks of the shared nets of the groups that ask for
-  the rule, and a cell whose nets the electromigration check can't read, as a
-  MIM's top plate over no bottom plate, has the report say why rather than
-  measure. It builds them with the electromigration check's crate `em_network`
-  (`em_network::networks_without_sections`, skipping electromigration
-  cross-sections while keeping all graph, contact and pin fields bit-for-bit
-  identical), apart from what that check simulates, so that the matching check
-  holds no simulator. Its inlets read the fingers that the check recognised when
-  it read the cell (`signoff_electromigration::inlets_holding_with_fingers`),
-  whose diffusions are indices of the same tree's flat shapes, rather than
-  recognising them again: a second recognition of the same tree finds the same
-  fingers, at the cost of another flat pass over the whole cell. *Rejected:* an
-  optional fingers argument on `inlets_holding_with_modules` (its other callers
-  would each pass none). To bound memory and runtime on large multi-group nets
-  (such as a capacitor array's shared top-plate bus),
-  `matching_measures::wiring` applies three measures:
+- The check builds the networks of the shared nets of the groups whose same
+  wiring it measures, and a cell whose nets the electromigration check can't
+  read, as a MIM's top plate over no bottom plate, has the report say why rather
+  than measure. It builds them with the electromigration check's crate
+  `em_network` (`em_network::networks_without_sections`, skipping
+  electromigration cross-sections while keeping all graph, contact and pin
+  fields bit-for-bit identical), apart from what that check simulates, so that
+  the matching check holds no simulator. Its inlets read the fingers that the
+  check recognised when it read the cell
+  (`signoff_electromigration::inlets_holding_with_fingers`), whose diffusions
+  are indices of the same tree's flat shapes, rather than recognising them
+  again: a second recognition of the same tree finds the same fingers, at the
+  cost of another flat pass over the whole cell. *Rejected:* an optional fingers
+  argument on `inlets_holding_with_modules` (its other callers would each pass
+  none). To bound memory and runtime on large multi-group nets (such as a
+  capacitor array's shared top-plate bus), `matching_measures::wiring` applies
+  three measures:
 
   - It collapses dead-end single-entry regions unconditionally when the net and
     region are numerically safe (every non-self-loop edge in the net has

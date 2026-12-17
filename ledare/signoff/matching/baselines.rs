@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a parent's matching check compares the groups of a placed block's
-//! cell with: the child's own measurement of its cell by itself, as its
-//! matching evidence (matching_evidence.proto), given (`--child-evidence`,
-//! matching_report.rs) or made again (report.rs's `reconstructed`), both read
-//! here alike (decisions/signoff.md, "A parent compares a placed block's
-//! groups with the block's own matching evidence, ...").
+//! cell with, and takes the rules that it can't change from (reuse.rs): the
+//! child's own measurement of its cell by itself, as its matching evidence
+//! (matching_evidence.proto), given (`--child-evidence`, matching_report.rs)
+//! or made again (report.rs's `reconstructed`), both read here alike
+//! (decisions/signoff.md, "A parent compares a placed block's groups with the
+//! block's own matching evidence, ...").
 //!
 //! Given evidence is checked before anything is read of it, in this order:
 //! each file by itself (`bound`: its format, its target, cell and
@@ -29,6 +30,7 @@ use matching_evidence_rust_proto::ledare::{
 use matching_measures::{Part, Parts};
 use matching_scope::Scope;
 
+use crate::MeasuredRule;
 use crate::evidence::{FORMAT, Provenance};
 
 #[cfg(test)]
@@ -234,20 +236,14 @@ pub struct Expected<'a> {
     pub size_limit: Option<f64>,
 }
 
-/// A rule of a group as the child measured it: what the parent compares
-/// with what it measures of the group (report.rs's `adds`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rule {
-    pub rule: String,
-    pub passed: bool,
-    pub parts: Parts,
-}
-
 /// A group of a child's measurement, its rules each by its rule, the last
-/// of a rule, as the parent's measures are.
+/// of a rule, as the parent's measures are: each as the child measured it,
+/// by the child's paths, which the parent compares with what it measures
+/// of the group (report.rs's `adds`) or takes as it stands, its namespace
+/// and crossings then placed (`MeasuredRule::placed`; reuse.rs).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
-    pub rules: HashMap<String, Rule>,
+    pub rules: HashMap<String, MeasuredRule>,
 }
 
 /// Whether `inner` is "" or an instance path that holds `path`, the path
@@ -421,9 +417,19 @@ fn group(
         }
         out.rules.insert(
             word.clone(),
-            Rule {
+            MeasuredRule {
                 rule: word.clone(),
+                value: rule.value,
+                limit: rule.limit,
+                unit: rule.unit.clone(),
                 passed: rule.passed,
+                detail: rule.detail.clone(),
+                namespace: rule.namespace.clone(),
+                inapplicable: rule.inapplicable.clone(),
+                crossings: (rule.crossings.iter())
+                    .map(|crossing| (crossing.drawing.clone(), crossing.percent))
+                    .collect(),
+                estimate: rule.estimate.clone(),
                 parts,
             },
         );

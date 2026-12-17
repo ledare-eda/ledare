@@ -5888,7 +5888,8 @@ build action that writes its report, ...").
   (`name_<pdk>_matching_index`) and of every target below it, from its
   children's `name_<pdk>_matching_evidence`, and compares a direct child's
   placed groups with that child's own evidence, which it reads of its
-  direct children alone. The test fails for a cell placed
+  direct children alone, taking their same wiring from it as it stands.
+  The test fails for a cell placed
   that another block's code made and that no test of its own checks,
   which only a module of the block's own code may be, the check knowing
   whose code each is from those blocks, as the children test does.

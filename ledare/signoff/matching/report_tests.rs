@@ -2347,10 +2347,20 @@ fn ref_measure(
     Ok((out, parts))
 }
 
-/// Each rule of a group, by rule, as a reference measured it: whether it
-/// passed and the quantities that its verdict depends on; none of an
+/// A rule of a group as a reference measured it: its result, its detail
+/// without a label, the cell whose names its detail uses, by its path in
+/// the cell measured ("" where measured there), and the quantities that its
+/// verdict depends on.
+#[derive(Clone, Debug)]
+struct RefRule {
+    found: MatchingRule,
+    namespace: String,
+    parts: Parts,
+}
+
+/// Each rule of a group, by rule, as a reference measured it; none of an
 /// unchecked group.
-type RefRules = HashMap<String, (bool, Parts)>;
+type RefRules = HashMap<String, RefRule>;
 
 /// The reference's circuit of the block of `top`: `top` and the modules
 /// below it, by their netlists' instances and by `cell`'s cells, each name
@@ -2388,7 +2398,10 @@ fn ref_below(package: &Package, top: &str, cell: &Tree) -> Package {
 /// `reference_per_sibling_read` fresh on the top cell, and measures each
 /// verified child's cell by itself again by itself, recursively, before
 /// it, comparing a failing rule with that, sharing no orchestration with
-/// `measured`. Its groups' rules beside the report.
+/// `measured`. A verified child's group's same wiring is the child's own,
+/// its shortfall the child's, its detail labelled by the instance path of
+/// the cell that names it, and the cell's wiring is read only for a group
+/// that doesn't inherit it (step 3). Its groups' rules beside the report.
 fn reference_measured(
     tree: &Tree,
     given: &Given<'_>,
@@ -2444,9 +2457,15 @@ fn reference_measured(
             .collect()
     };
     let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
+    // A group below a verified instance has its same wiring of the
+    // instance's cell by itself.
+    let inherits_wiring = |group: &Group<'_>| -> bool {
+        let head = group.path.split('/').next().unwrap_or_default();
+        !group.path.is_empty() && own.contains(head)
+    };
     let wiring = checked
         .iter()
-        .any(|&k| every[k].rules.contains(&SAME_WIRING));
+        .any(|&k| every[k].rules.contains(&SAME_WIRING) && !inherits_wiring(&every[k]));
     let poly_ohms = if wiring { poly()? } else { None };
     let wired = wiring.then_some(given.pdk);
     let contacts: Vec<String> = (layout.cuts.iter())
@@ -2506,7 +2525,10 @@ fn reference_measured(
                     path: g.path.clone(),
                     kind: kind_of(g),
                     members: g.members.clone(),
-                    rules: g.rules.iter().map(|r| r.to_string()).collect(),
+                    rules: (g.rules.iter())
+                        .filter(|&&r| r != SAME_WIRING || !inherits_wiring(g))
+                        .map(|r| r.to_string())
+                        .collect(),
                 }
             })
             .collect();
@@ -2572,13 +2594,16 @@ fn reference_measured(
             .filter(|&r| r != NON_MINIMUM || sizes.is_some())
             .collect();
         let kind = kind_of(group);
-        let (mut results, parts) = match ref_measure(
+        let measuring: Vec<&'static str> = (rules.iter().copied())
+            .filter(|&r| r != SAME_WIRING || !inherits_wiring(group))
+            .collect();
+        let (mut results, mut parts) = match ref_measure(
             &mut cells,
             "",
             &group.path,
             group,
             &kind,
-            &rules,
+            &measuring,
             &near,
             sizes,
         ) {
@@ -2591,21 +2616,50 @@ fn reference_measured(
             Err(raised) => return Err(raised),
             Ok(found) => found,
         };
+        let mut namespaces: HashMap<&str, String> = HashMap::new();
         if own.contains(head.as_str()) {
             let by_itself = &alone[&children[head.as_str()]][place];
             for rule in &rules {
+                let theirs = &by_itself[*rule];
+                if *rule == SAME_WIRING {
+                    // The child's own, in the child's names.
+                    let namespace = match theirs.namespace.as_str() {
+                        "" => head.clone(),
+                        inner => format!("{head}/{inner}"),
+                    };
+                    let mut found = theirs.found.clone();
+                    found.inner = !found.passed;
+                    results.insert(rule.to_string(), found);
+                    parts.insert(rule.to_string(), theirs.parts.clone());
+                    namespaces.insert(rule, namespace);
+                    continue;
+                }
                 let here = results.get_mut(*rule).expect("measured");
                 if here.passed {
                     continue;
                 }
-                let (passed, alone_parts) = &by_itself[*rule];
-                here.inner = !passed && !adds(&parts[*rule], alone_parts);
+                here.inner = !theirs.found.passed && !adds(&parts[*rule], &theirs.parts);
             }
         }
-        entry.rules = rules.iter().map(|r| results[*r].clone()).collect();
+        entry.rules = (rules.iter())
+            .map(|r| {
+                let mut found = results[*r].clone();
+                if let Some(namespace) = namespaces.get(r) {
+                    found.detail = format!("{} (names of {namespace})", found.detail);
+                }
+                found
+            })
+            .collect();
         measured_rules.push(
             (rules.iter())
-                .map(|r| (r.to_string(), (results[*r].passed, parts[*r].clone())))
+                .map(|r| {
+                    let found = RefRule {
+                        found: results[*r].clone(),
+                        namespace: namespaces.get(r).cloned().unwrap_or_default(),
+                        parts: parts[*r].clone(),
+                    };
+                    (r.to_string(), found)
+                })
                 .collect(),
         );
         let passed: Vec<(&str, bool)> = {
@@ -2709,7 +2763,9 @@ fn mosfet_dev(name: &str, g: &str, s: &str, d: &str, pmos: bool, fingers: i32) -
 /// siblings, untested siblings, repeated placements, nested subcells,
 /// passives, `equal_wiring`, duplicate module names, external cells,
 /// missing/non-netlist modules, channel/count/passive/wiring errors, and
-/// parent-vs-alone failing rules.
+/// parent-vs-alone failing rules; the same wiring inherited from a tested
+/// sibling, without the parent's network, or measured in the parent of an
+/// untested one.
 #[test]
 fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
     use cell_rust_proto::ledare::{ExternalGds, Geometry, Library, Pin as CellPin, Placement};
@@ -2772,6 +2828,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         mut placed_members,
     ) = (0usize, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     let mut with_given_evidence = 0usize;
+    let (mut inherited_wiring, mut measured_wiring) = (0usize, 0usize);
 
     for seed in 0..200usize {
         let n_sibs = 1 + (next() % 5);
@@ -2779,6 +2836,9 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
         let error_kind = seed % 7;
         let enable_passive = seed % 3 == 0 || (inject_error && error_kind == 4);
         let enable_wiring = seed % 4 == 0;
+        // The sibling whose group asks for the same wiring is untested on
+        // some seeds, so that the parent measures it.
+        let untested_wiring = enable_wiring && seed % 8 == 4;
 
         let mut cells: Vec<CellMessage> = Vec::new();
         let mut mods: Vec<Module> = Vec::new();
@@ -2831,7 +2891,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
 
         for k in 0..n_sibs {
             let cname = format!("sib_{k}");
-            let is_tested = next() % 4 != 0 || k == 0;
+            let is_tested = (next() % 4 != 0 || k == 0) && !(k == 0 && untested_wiring);
             if is_tested {
                 tested_cell_names.insert(cname.clone());
             } else if next() % 2 == 0 {
@@ -3363,6 +3423,15 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
                 }) {
                     with_wiring_pin += 1;
                 }
+                for rule in (rep.groups.iter()).flat_map(|g| g.rules.iter()) {
+                    if rule.rule == SAME_WIRING {
+                        if rule.detail.ends_with("(names of X0)") {
+                            inherited_wiring += 1;
+                        } else {
+                            measured_wiring += 1;
+                        }
+                    }
+                }
             } else {
                 reported_errors += 1;
                 if rep
@@ -3395,6 +3464,10 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
     assert!(
         with_given_evidence >= 150,
         "with_given_evidence={with_given_evidence}"
+    );
+    assert!(
+        inherited_wiring >= 10 && measured_wiring >= 5,
+        "inherited_wiring={inherited_wiring} measured_wiring={measured_wiring}"
     );
 }
 
@@ -3481,27 +3554,33 @@ fn own_evidence(
 /// unrelated conductors, the same wiring (failing: M1's source is wired
 /// far from the pin on `s`) and the same contact positions.
 fn leaf_of(contact_cut: &str) -> (CellMessage, Module) {
+    leaf_drawn(contact_cut, "leaf", 25_000)
+}
+
+/// `leaf_of`'s pair, its cell and module named `name`, M1 `apart` from M0.
+fn leaf_drawn(contact_cut: &str, name: &str, apart: i64) -> (CellMessage, Module) {
     use cell_rust_proto::ledare::{Geometry, Pin as CellPin};
     use circuit_rust_proto::ledare::{Intent, MatchGroup, match_group};
+    let x = apart;
     let shapes = vec![
         shape_msg("diff", "s", 0, 0, 500, 1000),
         shape_msg("diff", "", 500, 0, 780, 1000),
         shape_msg("diff", "d0", 780, 0, 1280, 1000),
         shape_msg("poly", "g0", 500, -300, 780, 1300),
-        shape_msg("diff", "s", 25000, 0, 25500, 1000),
-        shape_msg("diff", "", 25500, 0, 25780, 1000),
-        shape_msg("diff", "d1", 25780, 0, 26280, 1000),
-        shape_msg("poly", "g1", 25500, -300, 25780, 1300),
-        shape_msg("nplus", "", -100, -100, 26380, 1100),
+        shape_msg("diff", "s", x, 0, x + 500, 1000),
+        shape_msg("diff", "", x + 500, 0, x + 780, 1000),
+        shape_msg("diff", "d1", x + 780, 0, x + 1280, 1000),
+        shape_msg("poly", "g1", x + 500, -300, x + 780, 1300),
+        shape_msg("nplus", "", -100, -100, x + 1380, 1100),
         shape_msg(contact_cut, "s", 140, 390, 360, 610),
-        shape_msg(contact_cut, "s", 25140, 390, 25360, 610),
-        shape_msg("m1", "s", 0, 200, 25500, 800),
+        shape_msg(contact_cut, "s", x + 140, 390, x + 360, 610),
+        shape_msg("m1", "s", 0, 200, x + 500, 800),
         shape_msg("tap", "b", 0, -1200, 500, -700),
         shape_msg(contact_cut, "b", 140, -1060, 360, -840),
         shape_msg("m1", "b", 0, -1200, 500, -700),
     ];
     let cell = CellMessage {
-        name: "leaf".to_string(),
+        name: name.to_string(),
         body: Some(cell_body::Body::Geometry(Box::new(Geometry {
             shapes,
             pins: vec![CellPin {
@@ -3521,7 +3600,7 @@ fn leaf_of(contact_cut: &str) -> (CellMessage, Module) {
         ..Default::default()
     };
     let module = Module {
-        name: "leaf".to_string(),
+        name: name.to_string(),
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: ["b", "d0", "d1", "g0", "g1", "s"]
                 .map(String::from)
@@ -3719,7 +3798,10 @@ fn shortfalls(found: &MatchingReport, group: &str) -> Vec<(String, bool)> {
 /// level comparing with its direct children's alone), made again of the
 /// scoped indices, or made again of the flat tested cells. With the
 /// evidence given, no child is measured again and only the top cell is
-/// read.
+/// read, and no wiring's network is built: the same wiring of every group
+/// is the leaf's own, inherited level by level, in the leaf's names (its
+/// `s`, which the middle block calls `hs` and the top `ps`), labelled by
+/// the path of the leaf's cell where the report shows it.
 #[test]
 fn three_levels_compare_with_their_direct_children_s_evidence() {
     let pdk = gf180_pdk();
@@ -3812,14 +3894,17 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
             imported_stats,
             ReportStats {
                 reads: 1,
-                reconstructed: 0
+                reconstructed: 0,
+                networks: 0,
             },
             "{case}"
         );
-        // `mid` and the leaf, each once however often placed.
+        // `mid` and the leaf, each once however often placed; the leaf's
+        // wiring alone is meshed, by itself.
         let made = ReportStats {
             reads: 3,
             reconstructed: 2,
+            networks: 1,
         };
         assert_eq!(again_stats, made, "{case}");
         assert_eq!(flat_stats, made, "{case}");
@@ -3900,10 +3985,56 @@ fn three_levels_compare_with_their_direct_children_s_evidence() {
                 "100 % of M0's gate area under m2 of XH/mid_over".to_string()
             }
         );
-        assert!(child_detail("equal_wiring").starts_with("each member's wiring on hs to its pin"));
+        // The same wiring is the leaf's own at every level, in its names:
+        // the middle block's evidence keeps the leaf's text and says whose
+        // names it uses, and the top's report labels it once, by the
+        // path of the leaf's cell.
+        let leaf_wiring = (leaf_evidence.evidence.groups[0].rules.iter())
+            .find(|r| r.rule == "equal_wiring")
+            .unwrap();
+        assert!(!leaf_wiring.passed && leaf_wiring.namespace.is_empty());
         assert!(
-            detail(&imported, "XH/XG/M0+M1", "equal_wiring")
-                .starts_with("each member's wiring on ps to its pin")
+            (leaf_wiring.detail).starts_with("each member's wiring on s to its pin"),
+            "{}",
+            leaf_wiring.detail
+        );
+        let mid_wiring = (mid_alone.rules.iter())
+            .find(|r| r.rule == "equal_wiring")
+            .unwrap();
+        assert_eq!(mid_wiring.namespace, "XG");
+        assert_eq!(
+            (&mid_wiring.detail, mid_wiring.value, &mid_wiring.parts),
+            (&leaf_wiring.detail, leaf_wiring.value, &leaf_wiring.parts)
+        );
+        assert_eq!(
+            detail(&imported, "XH/XG/M0+M1", "equal_wiring"),
+            format!("{} (names of XH/XG)", leaf_wiring.detail),
+            "{case}"
+        );
+        if direct {
+            assert_eq!(
+                detail(&imported, "XD/M0+M1", "equal_wiring"),
+                format!("{} (names of XD)", leaf_wiring.detail),
+                "{case}"
+            );
+        }
+        // The top's own evidence, for its parents, names the leaf's cell by
+        // its path and keeps the leaf's text, unlabelled.
+        let top_evidence = own_evidence(&tree, &package, &pdk, &scope, "top", {
+            let mut given = vec![mid_evidence.clone()];
+            if direct {
+                given.push(leaf_evidence.clone());
+            }
+            given
+        })
+        .unwrap();
+        let top_wiring = (top_evidence.evidence.groups.iter())
+            .find(|g| g.path == "XH/XG")
+            .and_then(|g| g.rules.iter().find(|r| r.rule == "equal_wiring"))
+            .unwrap();
+        assert_eq!(
+            (top_wiring.namespace.as_str(), &top_wiring.detail),
+            ("XH/XG", &leaf_wiring.detail)
         );
     }
 }
@@ -3967,14 +4098,42 @@ fn a_leaf_below_a_target_without_a_layout_is_no_child() {
     .unwrap();
     let found = run(Some(&through), Vec::new()).unwrap();
     assert!(found.untested.is_empty());
+    // XD's group is the top's, measured wholly where the top places it, as
+    // where no cell is tested, its same wiring too, to the top's pin of
+    // `pd`; XH's as with the flat set.
+    let measured_here = report(
+        &tree,
+        &Given {
+            package: &package,
+            pdk: &pdk,
+            sizes: None,
+            estimated: Vec::new(),
+            tested: HashSet::new(),
+            foreign: None,
+            coverage: Coverage::Flat,
+        },
+        || Ok(Some(10.0)),
+    )
+    .unwrap();
     let mut want = flat.clone();
-    for group in &mut want.groups {
+    for (group, here) in want.groups.iter_mut().zip(&measured_here.groups) {
         if group.name.starts_with("XD/") {
-            for rule in &mut group.rules {
-                rule.inner = false;
-            }
+            *group = here.clone();
         }
     }
+    let wiring = |found: &MatchingReport| {
+        (found.groups.iter().find(|g| g.name == "XD/M0+M1"))
+            .and_then(|g| g.rules.iter().find(|r| r.rule == "equal_wiring"))
+            .unwrap()
+            .clone()
+    };
+    assert!(
+        wiring(&found)
+            .detail
+            .starts_with("each member's wiring on pd to its pin")
+    );
+    assert!(!wiring(&found).inner);
+    assert!(wiring(&flat).detail.ends_with("(names of XD)") && wiring(&flat).inner);
     assert_ne!(found, flat);
     assert_eq!(found, want);
     let leaf_cells = subtree(&tree, leaf).unwrap();
@@ -5010,7 +5169,11 @@ fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
 /// nothing else on it, no pin and no device outside the block, leaves the
 /// same wiring of the block's group nothing to compare on it, as on an
 /// unconnected port, rather than measure the members to the block's own
-/// filler resistor (`RS`) on the port, near one member.
+/// filler resistor (`RS`) on the port, near one member. Where the block's
+/// own test checks the cell placed, the group's same wiring is that test's
+/// measurement, to the filler, as the block's own cell has no pin on
+/// `mid`: its shortfall the block's, in its names, the parent's net
+/// unseen, and no network of the parent's built.
 #[test]
 fn same_wiring_of_a_placed_port_joined_by_nothing_outside_is_the_members_alone() {
     use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement};
@@ -5150,5 +5313,831 @@ fn same_wiring_of_a_placed_port_joined_by_nothing_outside_is_the_members_alone()
     assert!(
         same_wiring.passed && same_wiring.detail == "nothing but the members on n",
         "X1's mid is joined by nothing outside X1, so RS is no node: {same_wiring:?}"
+    );
+    assert_eq!(
+        reference_report(&tree, &given, || Ok(Some(10.0))).as_ref(),
+        Ok(&found)
+    );
+
+    // The block's own test checks the cell placed.
+    let prints = fingerprints(&tree).unwrap();
+    let sub = cell_at(&tree, "sub");
+    let scope = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &["sub"]),
+        &[index_of("sub", Some(("sub", &prints[sub])), &[])],
+    )
+    .unwrap();
+    let sub_cells = subtree(&tree, sub).unwrap();
+    let own = own_evidence(
+        &sub_cells,
+        &below(&package, "sub", &sub_cells),
+        &pdk,
+        &scope,
+        "sub",
+        Vec::new(),
+    )
+    .unwrap();
+    let theirs = evidence_rule(&own, "", &["R0", "R1"], "equal_wiring");
+    assert!(!theirs.passed, "{theirs:?}");
+    assert!(
+        (theirs.detail).starts_with("each member's wiring on mid to its other terminals"),
+        "{theirs:?}"
+    );
+    let (tested, stats) = counted_report(
+        &tree,
+        &package,
+        &pdk,
+        HashSet::new(),
+        Coverage::Scoped(Scoped {
+            scope: &scope,
+            target: label_of("top"),
+            evidence: vec![own.clone()],
+            inputs: Some(digested_inputs()),
+        }),
+    );
+    let tested = tested.unwrap();
+    let inherited = rule_of_group(&tested, "X1/R0+R1", "equal_wiring");
+    assert_eq!(
+        (
+            inherited.value,
+            inherited.passed,
+            inherited.inner,
+            &inherited.detail
+        ),
+        (
+            theirs.value,
+            false,
+            true,
+            &format!("{} (names of X1)", theirs.detail)
+        )
+    );
+    assert_eq!(stats.networks, 0);
+    let flat = Given {
+        tested: [prints[sub].clone()].into(),
+        ..given
+    };
+    assert_eq!(
+        reference_report(&tree, &flat, || Ok(Some(10.0))),
+        Ok(tested)
+    );
+}
+
+/// A resistor `name` of gf180mcuD's first class, 1 by 4 um, from `a` to
+/// `b`, its body on `vss`.
+fn resistor_dev(pdk: &Pdk, name: &str, a: &str, b: &str) -> Device {
+    use circuit_rust_proto::ledare::PdkResistor;
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            device_class: pdk.resistor_classes[0].name.clone(),
+            cell: pdk.layout.resistors[0].cell.clone(),
+            width_nm: 1000,
+            length_nm: 4000,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// A resistor's strip drawn at `x`, its head of `a` below it and its head
+/// of `b` above it, with a contact on `b`'s.
+fn resistor_shapes(pdk: &Pdk, x: i64, a: &str, b: &str) -> Vec<cell_rust_proto::ledare::Shape> {
+    let rule = &pdk.layout.resistors[0];
+    vec![
+        shape_msg(&rule.body, "", x, 0, x + 1000, 4000),
+        shape_msg(&rule.head, a, x, -600, x + 1000, 0),
+        shape_msg(&rule.head, b, x, 4000, x + 1000, 4600),
+        shape_msg("contact", b, x + 390, 4190, x + 610, 4410),
+    ]
+}
+
+/// A group of `members` that asks for the same wiring alone.
+fn wiring_group(members: &[&str]) -> circuit_rust_proto::ledare::Intent {
+    use circuit_rust_proto::ledare::{Intent, MatchGroup, match_group};
+    Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: members.iter().map(|m| m.to_string()).collect(),
+            geometry: vec![match_group::Geometry::EQUAL_WIRING.into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The ports `names`.
+fn ports_of(names: &[&str]) -> Vec<circuit_rust_proto::ledare::Port> {
+    (names.iter())
+        .map(|n| circuit_rust_proto::ledare::Port {
+            name: n.to_string(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// An instance `name` of `module`, its ports on the nets of `connections`.
+fn instance_of(
+    name: &str,
+    module: &str,
+    connections: &[(&str, &str)],
+) -> circuit_rust_proto::ledare::Instance {
+    use circuit_rust_proto::ledare::{Connection, Instance};
+    Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: (connections.iter())
+            .map(|(port, net)| Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A pin of `net` on m1.
+fn m1_pin(net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> cell_rust_proto::ledare::Pin {
+    cell_rust_proto::ledare::Pin {
+        net: net.to_string(),
+        layer: "m1".to_string(),
+        rect: buffa::MessageField::some(CellRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A cell `name` of `shapes`, `placements` and `pins`.
+fn cell_of(
+    name: &str,
+    shapes: Vec<cell_rust_proto::ledare::Shape>,
+    placements: Vec<cell_rust_proto::ledare::Placement>,
+    pins: Vec<cell_rust_proto::ledare::Pin>,
+) -> CellMessage {
+    CellMessage {
+        name: name.to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(
+            cell_rust_proto::ledare::Geometry {
+                shapes,
+                placements,
+                pins,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+/// A placement `name` of `cell` at (x, 0).
+fn placement_of(name: &str, cell: &str, x: i64) -> cell_rust_proto::ledare::Placement {
+    cell_rust_proto::ledare::Placement {
+        name: name.to_string(),
+        cell: cell.to_string(),
+        x,
+        ..Default::default()
+    }
+}
+
+/// A module `name` of `ports`, `devices`, `instances` and `intents`, its
+/// nets those that they name.
+fn module_of(
+    name: &str,
+    ports: &[&str],
+    devices: Vec<Device>,
+    instances: Vec<circuit_rust_proto::ledare::Instance>,
+    intents: Vec<circuit_rust_proto::ledare::Intent>,
+) -> Module {
+    Module {
+        name: name.to_string(),
+        ports: ports_of(ports),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices,
+            instances,
+            intents,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The tree of `cells`, the last its top, on gf180mcuD.
+fn tree_of(cells: Vec<CellMessage>) -> Tree {
+    use cell_rust_proto::ledare::Library;
+    let top = cells.last().expect("a top").name.clone();
+    let library = Library {
+        cells,
+        top,
+        pdk: "gf180mcuD".to_string(),
+        ..Default::default()
+    };
+    Tree::read(library.encode_to_vec()).expect("valid tree")
+}
+
+/// The index of `tree`'s cell `name`.
+fn cell_at(tree: &Tree, name: &str) -> usize {
+    (0..tree.cells().len())
+        .find(|&k| tree.name(k) == name)
+        .unwrap_or_else(|| panic!("no cell {name}"))
+}
+
+/// A report of `tree` and `package` with `tested` and `coverage`, and what
+/// it counted of its work.
+fn counted_report(
+    tree: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    tested: HashSet<String>,
+    coverage: Coverage<'_>,
+) -> (Result<MatchingReport, String>, ReportStats) {
+    let given = Given {
+        package,
+        pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested,
+        foreign: None,
+        coverage,
+    };
+    REPORT_STATS.with(|s| *s.borrow_mut() = Some(ReportStats::default()));
+    let found = report(tree, &given, || Ok(Some(10.0)));
+    let stats = REPORT_STATS.with(|s| s.borrow_mut().take().unwrap());
+    (found, stats)
+}
+
+/// The rule `rule` of `found`'s group `group`.
+fn rule_of_group(found: &MatchingReport, group: &str, rule: &str) -> MatchingRule {
+    (found.groups.iter().find(|g| g.name == group))
+        .and_then(|g| g.rules.iter().find(|r| r.rule == rule))
+        .unwrap_or_else(|| panic!("no {group}: {rule}"))
+        .clone()
+}
+
+/// The evidence's rule `rule` of its group of `path` and `members`.
+fn evidence_rule<'e>(
+    found: &'e Imported,
+    path: &str,
+    members: &[&str],
+    rule: &str,
+) -> &'e matching_evidence_rust_proto::ledare::MatchingRuleEvidence {
+    (found.evidence.groups.iter())
+        .find(|g| g.path == path && g.members == members)
+        .and_then(|g| g.rules.iter().find(|r| r.rule == rule))
+        .unwrap_or_else(|| panic!("no {path}/{members:?}: {rule}"))
+}
+
+/// What a sweep counts of a matching report, as counts.rs's `matching`
+/// does by `matching_reading::shortfalls`: each measured group's rule that
+/// falls short and isn't a placed block's own.
+fn sweep_counted(found: &MatchingReport) -> Vec<String> {
+    (found.groups.iter())
+        .filter(|g| g.unchecked.is_empty())
+        .flat_map(|g| {
+            (g.rules.iter())
+                .filter(|r| !r.passed && !r.inner)
+                .map(move |r| format!("{}: {}", g.name, r.rule))
+        })
+        .collect()
+}
+
+/// A block, `arr`, whose port `top` its parent hides on a net of its own,
+/// as an ADC hides its capacitor array's: R0 and R1, a group that asks for
+/// the same wiring, RA and RB, another, and a filler, RS, each with its `b`
+/// on `top`, along one m1 bar whose pin is by R0 (x = 0), RA at 10 um, RB
+/// at 30 um, R1 at 40 um and RS at 44 um, so that both groups fall short by
+/// themselves. The parent joins `top` to its net `n`, which has no pin, and
+/// `n` to its own resistor RP's head 1 mm away by a narrow m1 wire.
+fn hidden_port(pdk: &Pdk) -> (Tree, Package) {
+    let mut shapes = Vec::new();
+    for (x, a) in [
+        (0, "a0"),
+        (10_000, "a2"),
+        (30_000, "a3"),
+        (40_000, "a1"),
+        (44_000, "vss"),
+    ] {
+        shapes.extend(resistor_shapes(pdk, x, a, "top"));
+    }
+    shapes.push(shape_msg("m1", "top", 0, 4150, 45_000, 4450));
+    let arr = cell_of(
+        "arr",
+        shapes,
+        Vec::new(),
+        vec![m1_pin("top", 0, 4000, 1000, 4600)],
+    );
+    let arr_module = module_of(
+        "arr",
+        &["a0", "a1", "a2", "a3", "top", "vss"],
+        vec![
+            resistor_dev(pdk, "R0", "a0", "top"),
+            resistor_dev(pdk, "R1", "a1", "top"),
+            resistor_dev(pdk, "RA", "a2", "top"),
+            resistor_dev(pdk, "RB", "a3", "top"),
+            resistor_dev(pdk, "RS", "vss", "top"),
+        ],
+        Vec::new(),
+        vec![wiring_group(&["R0", "R1"]), wiring_group(&["RA", "RB"])],
+    );
+    let mut top_shapes = resistor_shapes(pdk, -1_001_000, "pa", "n");
+    top_shapes.push(shape_msg("m1", "n", -1_001_000, 4150, 1000, 4450));
+    let top = cell_of(
+        "top",
+        top_shapes,
+        vec![placement_of("X1", "arr", 0)],
+        Vec::new(),
+    );
+    let top_module = module_of(
+        "top",
+        &["pa", "vss"],
+        vec![resistor_dev(pdk, "RP", "pa", "n")],
+        vec![instance_of(
+            "X1",
+            "arr",
+            &[
+                ("a0", "p0"),
+                ("a1", "p1"),
+                ("a2", "p2"),
+                ("a3", "p3"),
+                ("top", "n"),
+                ("vss", "vss"),
+            ],
+        )],
+        Vec::new(),
+    );
+    let package = Package {
+        modules: vec![arr_module, top_module],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    (tree_of(vec![arr, top]), package)
+}
+
+/// A block's port that its parent hides on a net without a pin and joins,
+/// 1 mm away, to a device of its own: where the block's own test checks the
+/// cell placed, each group's same wiring is the block's own measurement to
+/// its pin, its shortfall the block's, in the block's names, which the
+/// report labels, and the parent builds no wiring's network, given the
+/// block's evidence, or the block's alone, made again; where none does,
+/// the parent measures it to its own device alone, the block's filler and
+/// other group no node, and the long wire, common to every member, hides
+/// the block's shortfall, as the rule can't see a parent's common wire
+/// (decisions/signoff.md, "A matched group from moderate up asks for the
+/// same wiring, ..."). The reference evaluator agrees with both.
+#[test]
+fn a_hidden_port_s_wiring_is_the_tested_block_s_and_measured_outside_an_untested_one() {
+    let pdk = gf180_pdk();
+    let (tree, package) = hidden_port(&pdk);
+    let prints = fingerprints(&tree).unwrap();
+    let arr = cell_at(&tree, "arr");
+    let scope = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &["arr"]),
+        &[index_of("arr", Some(("arr", &prints[arr])), &[])],
+    )
+    .unwrap();
+    let arr_cells = subtree(&tree, arr).unwrap();
+    let own = own_evidence(
+        &arr_cells,
+        &below(&package, "arr", &arr_cells),
+        &pdk,
+        &scope,
+        "arr",
+        Vec::new(),
+    )
+    .unwrap();
+    let scoped = |evidence: Vec<Imported>| {
+        Coverage::Scoped(Scoped {
+            scope: &scope,
+            target: label_of("top"),
+            evidence,
+            inputs: Some(digested_inputs()),
+        })
+    };
+    let tested: HashSet<String> = [prints[arr].clone()].into();
+    let none = HashSet::new;
+    let (imported, imported_stats) =
+        counted_report(&tree, &package, &pdk, none(), scoped(vec![own.clone()]));
+    let (again, again_stats) = counted_report(&tree, &package, &pdk, none(), scoped(Vec::new()));
+    let (flat, flat_stats) = counted_report(&tree, &package, &pdk, tested.clone(), Coverage::Flat);
+    let (untested, untested_stats) = counted_report(&tree, &package, &pdk, none(), Coverage::Flat);
+    let (imported, untested) = (imported.unwrap(), untested.unwrap());
+    assert_eq!(Ok(&imported), again.as_ref());
+    assert_eq!(Ok(&imported), flat.as_ref());
+    // No wiring's network of the parent's, given the evidence; the block's
+    // alone, made again.
+    assert_eq!(
+        imported_stats,
+        ReportStats {
+            reads: 1,
+            reconstructed: 0,
+            networks: 0
+        }
+    );
+    let made = ReportStats {
+        reads: 2,
+        reconstructed: 1,
+        networks: 1,
+    };
+    assert_eq!((again_stats, flat_stats), (made, made));
+    assert_eq!(
+        untested_stats,
+        ReportStats {
+            reads: 1,
+            reconstructed: 0,
+            networks: 1
+        }
+    );
+    for (group, members) in [("X1/R0+R1", ["R0", "R1"]), ("X1/RA+RB", ["RA", "RB"])] {
+        // The block's own, to its pin, in its names.
+        let theirs = evidence_rule(&own, "", &members, "equal_wiring");
+        assert!(!theirs.passed && theirs.value > 10.0, "{group}: {theirs:?}");
+        assert!(
+            (theirs.detail).starts_with("each member's wiring on top to its pin"),
+            "{group}: {theirs:?}"
+        );
+        let found = rule_of_group(&imported, group, "equal_wiring");
+        assert_eq!(
+            (found.value, found.passed, found.inner, &found.detail),
+            (
+                theirs.value,
+                false,
+                true,
+                &format!("{} (names of X1)", theirs.detail)
+            ),
+            "{group}"
+        );
+        // Measured in the parent, to RP alone, the long wire common.
+        let here = rule_of_group(&untested, group, "equal_wiring");
+        assert!(
+            here.passed && !here.inner && here.value < theirs.value / 3.0,
+            "{group}: {here:?}"
+        );
+        assert!(
+            (here.detail).starts_with("each member's wiring on n to its other terminals"),
+            "{group}: {here:?}"
+        );
+    }
+    // The sweep counts neither: the block's own shortfalls, and none here.
+    assert!(sweep_counted(&imported).is_empty());
+    assert!(sweep_counted(&untested).is_empty());
+    let given = |tested: HashSet<String>| Given {
+        package: &package,
+        pdk: &pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested,
+        foreign: None,
+        coverage: Coverage::Flat,
+    };
+    let poly = || Ok(Some(10.0));
+    assert_eq!(reference_report(&tree, &given(tested), poly), Ok(imported));
+    assert_eq!(reference_report(&tree, &given(none()), poly), Ok(untested));
+}
+
+/// A parent that places `copies` of `three_levels`' leaf, each 60 um
+/// apart, and a digital block of 40 NMOS transistors without groups beside
+/// them, `dig`, every transistor's source on its rail `vss`, and joins the
+/// leaves' `s` and `dig`'s `vss` to its own `vss` by an m1 rail along them,
+/// with its pin at the rail's left end.
+fn shared_supply(contact_cut: &str, copies: usize) -> (Tree, Package) {
+    let (leaf, leaf_module) = leaf_of(contact_cut);
+    let mut shapes = Vec::new();
+    let mut devices = Vec::new();
+    for k in 0..40i64 {
+        let x = k * 2000;
+        let (g, d) = (format!("g{k}"), format!("d{k}"));
+        shapes.extend([
+            shape_msg("diff", "vss", x, 0, x + 500, 1000),
+            shape_msg("diff", "", x + 500, 0, x + 780, 1000),
+            shape_msg("diff", &d, x + 780, 0, x + 1280, 1000),
+            shape_msg("poly", &g, x + 500, -300, x + 780, 1300),
+            shape_msg(contact_cut, "vss", x + 140, 390, x + 360, 610),
+        ]);
+        devices.push(mosfet_dev(&format!("M{k}"), &g, "vss", &d, false, 1));
+    }
+    shapes.push(shape_msg("nplus", "", -100, -100, 80_000, 1100));
+    shapes.push(shape_msg("m1", "vss", 0, 200, 79_000, 800));
+    let dig = cell_of(
+        "dig",
+        shapes,
+        Vec::new(),
+        vec![m1_pin("vss", 0, 200, 200, 800)],
+    );
+    let dig_module = module_of("dig", &["vss"], devices, Vec::new(), Vec::new());
+    let mut placements = vec![placement_of("XDIG", "dig", -100_000)];
+    let mut instances = vec![instance_of("XDIG", "dig", &[("vss", "vss")])];
+    for k in 0..copies {
+        let name = format!("XA{k}");
+        placements.push(placement_of(&name, "leaf", k as i64 * 60_000));
+        instances.push(instance_of(&name, "leaf", &[("s", "vss")]));
+    }
+    let right = copies as i64 * 60_000;
+    let top = cell_of(
+        "top",
+        vec![shape_msg("m1", "vss", -100_000, 200, right, 800)],
+        placements,
+        vec![m1_pin("vss", -100_000, 200, -99_800, 800)],
+    );
+    let top_module = module_of("top", &["vss"], Vec::new(), instances, Vec::new());
+    let package = Package {
+        modules: vec![leaf_module, dig_module, top_module],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    (tree_of(vec![leaf, dig, top]), package)
+}
+
+/// A tested analog block placed once and ten times beside a digital block
+/// on the parent's `vss`, which the analog block's group's sources share:
+/// given the blocks' evidence, the parent builds no wiring's network, of
+/// `vss` or any net, and measures no block again, every copy's same wiring
+/// the analog block's own, to its pin; made again, the analog block's
+/// alone is measured, once, and its wiring alone meshed; where no test
+/// checks the analog block, the parent meshes its `vss`, the digital
+/// block's sources and all, and measures each copy to its pin.
+#[test]
+fn a_tested_block_sharing_a_supply_with_a_digital_sibling_builds_no_network() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    for copies in [1, 10] {
+        let (tree, package) = shared_supply(&cut, copies);
+        let prints = fingerprints(&tree).unwrap();
+        let (leaf, dig) = (cell_at(&tree, "leaf"), cell_at(&tree, "dig"));
+        let scope = Scope::of(
+            "gf180mcuD",
+            &index_of("top", Some(("top", &prints[0])), &["dig", "leaf"]),
+            &[
+                index_of("leaf", Some(("leaf", &prints[leaf])), &[]),
+                index_of("dig", Some(("dig", &prints[dig])), &[]),
+            ],
+        )
+        .unwrap();
+        let evidence = |at: usize, name: &str| {
+            let cells = subtree(&tree, at).unwrap();
+            own_evidence(
+                &cells,
+                &below(&package, name, &cells),
+                &pdk,
+                &scope,
+                name,
+                Vec::new(),
+            )
+            .unwrap()
+        };
+        let (leaf_evidence, dig_evidence) = (evidence(leaf, "leaf"), evidence(dig, "dig"));
+        let scoped = |evidence: Vec<Imported>| {
+            Coverage::Scoped(Scoped {
+                scope: &scope,
+                target: label_of("top"),
+                evidence,
+                inputs: Some(digested_inputs()),
+            })
+        };
+        let none = HashSet::new;
+        let (imported, imported_stats) = counted_report(
+            &tree,
+            &package,
+            &pdk,
+            none(),
+            scoped(vec![leaf_evidence.clone(), dig_evidence]),
+        );
+        let (again, again_stats) =
+            counted_report(&tree, &package, &pdk, none(), scoped(Vec::new()));
+        let (untested, untested_stats) =
+            counted_report(&tree, &package, &pdk, none(), Coverage::Flat);
+        let (imported, untested) = (imported.unwrap(), untested.unwrap());
+        let case = format!("copies={copies}");
+        assert_eq!(Ok(&imported), again.as_ref(), "{case}");
+        assert_eq!(
+            imported_stats,
+            ReportStats {
+                reads: 1,
+                reconstructed: 0,
+                networks: 0
+            },
+            "{case}"
+        );
+        assert_eq!(
+            again_stats,
+            ReportStats {
+                reads: 2,
+                reconstructed: 1,
+                networks: 1
+            },
+            "{case}"
+        );
+        assert_eq!(
+            untested_stats,
+            ReportStats {
+                reads: 1,
+                reconstructed: 0,
+                networks: 1
+            },
+            "{case}"
+        );
+        assert_eq!(imported.groups.len(), copies, "{case}");
+        let theirs = evidence_rule(&leaf_evidence, "", &["M0", "M1"], "equal_wiring");
+        for k in 0..copies {
+            let group = format!("XA{k}/M0+M1");
+            let found = rule_of_group(&imported, &group, "equal_wiring");
+            assert_eq!(
+                (found.value, found.passed, found.inner, &found.detail),
+                (
+                    theirs.value,
+                    theirs.passed,
+                    !theirs.passed,
+                    &format!("{} (names of XA{k})", theirs.detail)
+                ),
+                "{case}: {group}"
+            );
+            let here = rule_of_group(&untested, &group, "equal_wiring");
+            assert!(
+                (here.detail).starts_with("each member's wiring on vss to its pin") && !here.inner,
+                "{case}: {group}: {here:?}"
+            );
+        }
+    }
+}
+
+/// A sweep's point: a parent that places `child`, a leaf of `leaf_drawn`'s
+/// drawn `apart`, at XA, its `s` on the parent's `s`, whose pin is by the
+/// leaf's; with the scope of its target, whose direct child is the leaf's
+/// target, by the leaf's name, and the leaf's evidence.
+fn sweep_point(
+    contact_cut: &str,
+    pdk: &Pdk,
+    child: &str,
+    apart: i64,
+) -> (Tree, Package, Scope, Imported) {
+    let (leaf, leaf_module) = leaf_drawn(contact_cut, child, apart);
+    let top = cell_of(
+        "top",
+        Vec::new(),
+        vec![placement_of("XA", child, 0)],
+        vec![m1_pin("s", 0, 200, 200, 800)],
+    );
+    let top_module = module_of(
+        "top",
+        &["s"],
+        Vec::new(),
+        vec![instance_of("XA", child, &[("s", "s")])],
+        Vec::new(),
+    );
+    let package = Package {
+        modules: vec![leaf_module, top_module],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let tree = tree_of(vec![leaf, top]);
+    let prints = fingerprints(&tree).unwrap();
+    let at = cell_at(&tree, child);
+    let scope = Scope::of(
+        "gf180mcuD",
+        &index_of("top", Some(("top", &prints[0])), &[child]),
+        &[index_of(child, Some((child, &prints[at])), &[])],
+    )
+    .unwrap();
+    let cells = subtree(&tree, at).unwrap();
+    let own = own_evidence(
+        &cells,
+        &below(&package, child, &cells),
+        pdk,
+        &scope,
+        child,
+        Vec::new(),
+    )
+    .unwrap();
+    (tree, package, scope, own)
+}
+
+/// A sweep's points, each a parent that places a variant of the child that
+/// the sweep declares, a target with its own evidence, as `ledare_sweep`
+/// makes them: each point's same wiring is its own variant's, the block at
+/// its own parameters' or the variant's drawn 40 um apart, and its
+/// shortfall the variant's, which the sweep doesn't count; where a point's
+/// child is told to no report as tested, as a direct caller's, the parent
+/// measures it to its own pin and the sweep counts its shortfall.
+#[test]
+fn a_sweep_s_points_inherit_their_own_child_variants_same_wiring() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let mut values = Vec::new();
+    for (child, apart) in [("leaf", 25_000), ("leaf_far", 40_000)] {
+        let (tree, package, scope, own) = sweep_point(&cut, &pdk, child, apart);
+        let (found, stats) = counted_report(
+            &tree,
+            &package,
+            &pdk,
+            HashSet::new(),
+            Coverage::Scoped(Scoped {
+                scope: &scope,
+                target: label_of("top"),
+                evidence: vec![own.clone()],
+                inputs: Some(digested_inputs()),
+            }),
+        );
+        let found = found.unwrap();
+        assert_eq!(stats.networks, 0, "{child}");
+        let theirs = evidence_rule(&own, "", &["M0", "M1"], "equal_wiring");
+        let inherited = rule_of_group(&found, "XA/M0+M1", "equal_wiring");
+        assert_eq!(
+            (inherited.value, inherited.passed, inherited.inner),
+            (theirs.value, false, true),
+            "{child}"
+        );
+        values.push(theirs.value);
+        let counted = sweep_counted(&found);
+        assert!(
+            !counted.iter().any(|item| item.ends_with("equal_wiring")),
+            "{child}: {counted:?}"
+        );
+        let (measured, measured_stats) =
+            counted_report(&tree, &package, &pdk, HashSet::new(), Coverage::Flat);
+        let measured = measured.unwrap();
+        assert_eq!(measured_stats.networks, 1, "{child}");
+        let here = rule_of_group(&measured, "XA/M0+M1", "equal_wiring");
+        assert!(
+            !here.passed && !here.inner && here.detail.starts_with("each member's wiring on s"),
+            "{child}: {here:?}"
+        );
+        assert!(
+            sweep_counted(&measured).contains(&"XA/M0+M1: equal_wiring".to_string()),
+            "{child}"
+        );
+    }
+    assert!(values[1] > values[0], "{values:?}");
+}
+
+/// A cell drawn elsewhere, which the same wiring's network can't read
+/// flat, refuses the wiring only where a group that the report measures
+/// asks for it: where every group that asks for it is a tested block's,
+/// whose same wiring is its own, the parent builds no network and
+/// measures the rest; where the block is untested, its group's wiring is
+/// measured in the parent, and refused.
+#[test]
+fn a_cell_drawn_elsewhere_refuses_the_wiring_only_where_the_parent_measures_it() {
+    use cell_rust_proto::ledare::ExternalGds;
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (leaf, leaf_module) = leaf_of(&cut);
+    let external = CellMessage {
+        name: "ext".to_string(),
+        body: Some(cell_body::Body::ExternalGds(Box::new(ExternalGds {
+            gds: b"gds".to_vec(),
+            cell: "ext".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = cell_of(
+        "top",
+        Vec::new(),
+        vec![
+            placement_of("XA", "leaf", 0),
+            placement_of("XE", "ext", 100_000),
+        ],
+        vec![m1_pin("s", 0, 200, 200, 800)],
+    );
+    let top_module = module_of(
+        "top",
+        &["s"],
+        Vec::new(),
+        vec![
+            instance_of("XA", "leaf", &[("s", "s")]),
+            instance_of("XE", "ext", &[]),
+        ],
+        Vec::new(),
+    );
+    let package = Package {
+        modules: vec![
+            leaf_module,
+            module_of("ext", &[], Vec::new(), Vec::new(), Vec::new()),
+            top_module,
+        ],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let tree = tree_of(vec![leaf, external, top]);
+    let prints = fingerprints(&tree).unwrap();
+    let tested: HashSet<String> = [prints[cell_at(&tree, "leaf")].clone()].into();
+    let (found, stats) = counted_report(&tree, &package, &pdk, tested, Coverage::Flat);
+    let found = found.unwrap();
+    assert!(found.error.is_empty(), "{}", found.error);
+    assert_eq!(stats.networks, 1, "the leaf's own, by itself");
+    assert!(rule_of_group(&found, "XA/M0+M1", "equal_wiring").inner);
+    let (refused, _) = counted_report(&tree, &package, &pdk, HashSet::new(), Coverage::Flat);
+    let refused = refused.unwrap();
+    assert!(
+        refused.error.contains("drawn elsewhere"),
+        "{}",
+        refused.error
     );
 }
