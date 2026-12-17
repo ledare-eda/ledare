@@ -405,7 +405,7 @@ fn group(
         let valid = match word.as_str() {
             SAME_CONTACTS if !inapplicable => pair("value", "count"),
             COMPACTNESS => pair("gap", "others"),
-            NO_MIM | NO_UNRELATED => {
+            NO_MIM | NO_UNRELATED if !inapplicable => {
                 floats()
                     && seen.len() == expected.members.len()
                     && expected.members.iter().all(|m| seen.contains(m.as_str()))
