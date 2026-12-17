@@ -1335,6 +1335,10 @@ pub fn measurement<'f>(
     prints: Option<Vec<String>>,
     poly: impl FnOnce() -> Result<Option<f64>, Fault> + 'f,
 ) -> Result<Measurement, String> {
+    if matches!(given.coverage, Coverage::Scoped(_)) {
+        evidence::check_placements(tree, given.package)
+            .map_err(|words| line("ValueError", &words))?;
+    }
     let mut poly = Poly::of(poly);
     let mut made = Made::new();
     match measured(tree, given, prints, &mut poly, &mut made) {

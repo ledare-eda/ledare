@@ -256,10 +256,6 @@ fn run(given: &Arguments) -> Result<(), String> {
             ),
         ));
     }
-    if given.self_index.is_some() {
-        matching_check::evidence::check_placements(&tree, &package)
-            .map_err(|words| line("ValueError", &words))?;
-    }
     // The configuration and its bytes, of which the evidence's digest is;
     // none of either without it.
     let (config, config_bytes): (MatchingConfig, Vec<u8>) = match &given.config {
