@@ -22,10 +22,24 @@ rust_library(
     srcs = [
         "lib.rs",
         "registry.rs",
+        "symmetry_items.rs",
     ],
     crate_name = "signoff_checks",
     crate_root = "lib.rs",
     edition = RUST_EDITION,
+    deps = [
+        "//ledare/circuit:names_rust",
+        "//ledare/circuit:references_rust",
+    ],
+)
+
+rust_test(
+    name = "symmetry_items_test",
+    size = "small",
+    srcs = ["symmetry_items_tests.rs"],
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [":checks_rust"],
 )
 
 rust_test(

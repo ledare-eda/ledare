@@ -586,8 +586,8 @@ fn contract_problems_with_list(line: &Line, list: Option<&PdkList>) -> Vec<Strin
         found.push("what checked it names a rule, as only the diode bias's does".into());
     }
     // What each bound bounds, of the line's check (`Line.bound`, set by
-    // `accepts::link_for` from `PdkList` and `COUNTS`), set exactly where a
-    // bound is; each item's item of its acceptance, the first that names it,
+    // `accepts::link_for` from `PdkList` and `signoff_checks::counted`), set
+    // exactly where a bound is; each item's item of its acceptance, the first
     // and its bound in that item's words; and words of a bound only in an
     // acceptance whose words state them, the exceptions file's entries' by
     // item (`acceptance_problems` makes them again), but a spec's.

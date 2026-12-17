@@ -314,6 +314,29 @@ fn item_checks_matches_pdk_lists_and_invariants_exactly() {
     );
 }
 
+#[test]
+fn symmetry_formatted_items_round_trip_through_validator() {
+    use signoff_checks::symmetry_items::{
+        SUBSTRATE, format_capacitance, format_resistance, format_resistance_terminal, with_paths,
+    };
+
+    let validate = crate::items::builtin_item_validator("symmetry").expect("symmetry validator");
+    let pin = format_resistance_terminal::<&str>(&[]);
+    let multi = format_resistance_terminal(&["X1/X3/M1a.d", "X1/X3/M1b.d"]);
+    let plain_res = format_resistance("vss", "M1.s", &pin, None);
+    let samples = [
+        format_capacitance(&["M1.d", "vss"]),
+        format_capacitance(&[SUBSTRATE, "outn"]),
+        format_capacitance(&["X1/mid"]),
+        plain_res.clone(),
+        with_paths(&plain_res, 2),
+        format_resistance("X1/X3/n", &multi, &pin, Some(3)),
+    ];
+    for sample in &samples {
+        assert_eq!(validate(sample), None, "validator rejected `{sample}`");
+    }
+}
+
 // =========================================================================
 // ItemFormsTest
 // =========================================================================

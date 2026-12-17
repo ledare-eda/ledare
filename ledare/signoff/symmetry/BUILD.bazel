@@ -133,6 +133,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:format_um_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff/checks:checks_rust",
         "//ledare/signoff/sparse",
         "//third_party/cpython:math",
         "//third_party/numpy:signoff_numpy",

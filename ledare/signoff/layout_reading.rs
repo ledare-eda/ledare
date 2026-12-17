@@ -46,7 +46,7 @@ const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, whe
 /// name of every order of the same members, by which the verdict keys a
 /// group of the report and of the listing alike.
 pub fn group_name(name: &str) -> String {
-    matching_rules::normal_name(name)
+    signoff_checks::symmetry_items::canonical_group_name(name)
 }
 
 /// Whether `group` is a placed block's: a path before its members,
@@ -72,20 +72,7 @@ pub struct Listing {
 /// block's, `X1/M1+M2`), as the block accepts that the check doesn't
 /// compare it; a parasitic's words and a group's rule are none.
 pub fn names_a_group(item: &str) -> bool {
-    matches!(
-        circuit_references::Reference::parse(item),
-        Ok((_, circuit_references::Leaf::Group(_)))
-    )
-}
-
-/// The group, its members in order, and the rule that `item` names; None
-/// of an item that names a parasitic (`_group_and_rule`).
-fn group_and_rule(item: &str) -> Option<(String, String)> {
-    let (group, rule) = item.rsplit_once(": ")?;
-    if group.is_empty() || group.contains(' ') {
-        return None;
-    }
-    Some((group_name(group), rule.to_string()))
+    signoff_checks::symmetry_items::is_group_ref(item)
 }
 
 /// A `SymmetryListing` of the `symmetry` and `drops` entries
@@ -95,21 +82,28 @@ pub fn listing_of(
     symmetry: &[(String, String)],
     drops: &[(String, String)],
 ) -> Result<Listing, String> {
+    use signoff_checks::symmetry_items::{SymmetryListingItem, classify_symmetry_item};
+
     let mut found = Listing::default();
     let mut rule_at: HashSet<(String, String)> = HashSet::new();
     let mut group_at: HashSet<String> = HashSet::new();
     // The entries are a mapping's, each item once.
     for (item, why) in symmetry {
-        match group_and_rule(item) {
-            None if names_a_group(item) => {
-                let group = group_name(item);
-                if !group_at.insert(group.clone()) {
-                    return Err(format!("{SYMMETRY} lists {group} twice"));
+        match classify_symmetry_item(item) {
+            SymmetryListingItem::WholeGroup { canonical_group } => {
+                if !group_at.insert(canonical_group.clone()) {
+                    return Err(format!("{SYMMETRY} lists {canonical_group} twice"));
                 }
                 found.groups.push((item.clone(), why.clone()));
             }
-            None => found.parasitics.push((item.clone(), why.clone())),
-            Some(named) => {
+            SymmetryListingItem::Parasitic(_) => {
+                found.parasitics.push((item.clone(), why.clone()));
+            }
+            SymmetryListingItem::GroupRule {
+                canonical_group,
+                rule,
+            } => {
+                let named = (canonical_group, rule.to_string());
                 if !rule_at.insert(named.clone()) {
                     return Err(format!("{SYMMETRY} lists {}: {} twice", named.0, named.1));
                 }

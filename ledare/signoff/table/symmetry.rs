@@ -39,9 +39,8 @@
 use std::collections::{HashMap, HashSet};
 
 use layout_reading::{
-    COUPLING, DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name,
-    group_problems, listing_of, names_a_group, names_sides, no_two_elements, parasitic_problems,
-    rule_problems,
+    COUPLING, DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_problems,
+    listing_of, names_sides, no_two_elements, parasitic_problems, rule_problems,
 };
 use pool_reading::first_upper;
 use python_format::format_general;
@@ -194,17 +193,6 @@ fn units_rest(report: &SymmetryReport, drops: bool) -> (String, Vec<Resting>) {
         })
         .collect();
     (found.join("; "), clauses)
-}
-
-/// A group of `name` and rule `rule` that `item` of the `symmetry` listing
-/// names, its members in order, as the symmetry test's listing reads it
-/// (`_group_and_rule`); None of a parasitic's item.
-fn group_and_rule(item: &str) -> Option<(String, &str)> {
-    let (group, rule) = item.rsplit_once(": ")?;
-    if group.is_empty() || group.contains(' ') {
-        return None;
-    }
-    Some((group_name(group), rule))
 }
 
 /// Each entry that accepts an item of the report, its name as the block
@@ -946,7 +934,8 @@ fn symmetry_made(
     }
     // Whether the block accepts a parasitic or a group's rule, of which the
     // others are met.
-    let others = (listed.entries(SYMMETRY).items.iter()).any(|(item, _)| !names_a_group(item));
+    let others = (listed.entries(SYMMETRY).items.iter())
+        .any(|(item, _)| !signoff_checks::symmetry_items::is_group_ref(item));
     let lead = if others {
         "Every other rule met"
     } else {
@@ -1346,25 +1335,6 @@ fn placed_by_compared(item: &Item, drops: bool) -> bool {
     of_members(sides, &members) && names_sides(&item.detail, &item.unit, &first, &second, net)
 }
 
-/// The devices that a terminal's words name, as the check words it: none
-/// of "the pin", and each of "M1.d or M2.d", read as references,
-/// "X1/X3/M1a.d" as the device "X1/X3/M1a"; None of words that aren't a
-/// device's pin.
-fn terminal_devices(words: &str) -> Option<Vec<String>> {
-    if words == "the pin" {
-        return Some(Vec::new());
-    }
-    words
-        .split(" or ")
-        .map(|one| match circuit_references::Reference::parse(one) {
-            Ok((path, circuit_references::Leaf::Pin(pin))) => Some(circuit_references::join(
-                path.iter().copied().chain([pin.part]),
-            )),
-            _ => None,
-        })
-        .collect()
-}
-
 /// Whether the words of a parasitic, as the check words it, are of
 /// `place`'s nets and devices, each by its name in the circuit
 /// (`FlatMirror.net_names`, `device_names`): a capacitance's words of its
@@ -1372,15 +1342,15 @@ fn terminal_devices(words: &str) -> Option<Vec<String>> {
 /// net, and of the devices of its two terminals, in order, each once, each
 /// that a terminal's card may be ("M1.d or M2.d"), the pin's none.
 fn words_of(words: &str, place: &Place) -> bool {
-    if let Some(rest) = words.strip_prefix("capacitance between ") {
+    use signoff_checks::symmetry_items::{
+        CAPACITANCE_PREFIX, RESISTANCE_PREFIX, format_capacitance, parse_resistance_terminal,
+    };
+    if words.starts_with(CAPACITANCE_PREFIX) {
         return place.devices.is_empty()
-            && match place.nets.as_slice() {
-                [net] => net == rest,
-                [a, b] => format!("{a} and {b}") == rest,
-                _ => false,
-            };
+            && matches!(place.nets.len(), 1 | 2)
+            && format_capacitance(&place.nets) == words;
     }
-    let Some(rest) = words.strip_prefix("resistance on ") else {
+    let Some(rest) = words.strip_prefix(RESISTANCE_PREFIX) else {
         return false;
     };
     let [net] = place.nets.as_slice() else {
@@ -1397,10 +1367,10 @@ fn words_of(words: &str, place: &Place) -> bool {
     };
     let mut named: Vec<String> = Vec::new();
     for terminal in [a, b] {
-        let Some(devices) = terminal_devices(terminal) else {
+        let Ok(parsed) = parse_resistance_terminal(terminal) else {
             return false;
         };
-        for device in devices {
+        for device in parsed.device_names() {
             if !named.contains(&device) {
                 named.push(device);
             }
@@ -1412,11 +1382,7 @@ fn words_of(words: &str, place: &Place) -> bool {
 /// The words of a mismatch of paths that number differently, less their
 /// count, " (2 paths)"; others as they are.
 fn without_paths(words: &str) -> &str {
-    words
-        .strip_suffix(" paths)")
-        .and_then(|w| w.rsplit_once(" ("))
-        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        .map_or(words, |(w, _)| w)
+    signoff_checks::symmetry_items::without_paths(words)
 }
 
 /// The words of a mirror image's item's mirror image, as its detail gives
@@ -1475,13 +1441,7 @@ fn mirror_place_problems(item: &Item) -> Option<String> {
 /// the group. A Symmetry group's own item and a Drops rule of the same
 /// group have one name, which their lines and their roles tell apart.
 pub(crate) fn report_name(item: &str, drops: bool) -> String {
-    if drops || names_a_group(item) {
-        return group_name(item);
-    }
-    match group_and_rule(item) {
-        Some((group, rule)) => format!("{group}: {rule}"),
-        None => item.to_string(),
-    }
+    signoff_checks::symmetry_items::canonical_symmetry_key(item, drops)
 }
 
 fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {

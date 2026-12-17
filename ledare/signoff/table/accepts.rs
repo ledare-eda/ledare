@@ -111,9 +111,9 @@ pub fn counted_singular(check: &str) -> Option<&'static str> {
 }
 
 /// What an entry of `check` bounds (signoff_table.proto's `Bound`), and of
-/// a count what it counts: a count of a check that pins one (`COUNTS`), a
-/// ratio of one whose PDK list entry states `shortfall_uses_figure`, else
-/// nothing that a test reads.
+/// a count what it counts: a count of a check that pins one
+/// (`signoff_checks::counted`), a ratio of one whose PDK list entry states
+/// `shortfall_uses_figure`, else nothing that a test reads.
 pub fn bound_for(check: &str, entry: Option<&CheckEntry>) -> (Bound, &'static str) {
     if let Some(counts) = counted_singular(check) {
         return (Bound::COUNT, counts);
@@ -499,7 +499,8 @@ pub fn accepting(line: &Line, item: &Item) -> Option<u32> {
 /// (`Item.acceptance`) and its item there (`Item.accepted_item`), with the
 /// bound in that item's words (`Item.bound_words`), and each bound, of the
 /// line, its items, and its acceptances' items, saying what it bounds
-/// (`Bound`, `counts`, from `entry`'s `shortfall_uses_figure` and `COUNTS`).
+/// (`Bound`, `counts`, from `entry`'s `shortfall_uses_figure` and
+/// `signoff_checks::counted`).
 pub fn link_for(line: Line, entry: Option<&CheckEntry>) -> Line {
     let (kind, counts) = bound_for(check_of(&line), entry);
     link_with_bound(line, kind, counts)

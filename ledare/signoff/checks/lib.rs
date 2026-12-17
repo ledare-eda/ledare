@@ -12,6 +12,7 @@
 //! pulling in measuring code, judging code, or PDK data.
 
 pub mod registry;
+pub mod symmetry_items;
 
 pub use registry::{
     BUILTIN_CHECKS, BuiltinCheck, CountedKind, CountedNoun, INVARIANT_CHECK_KEYS, INVARIANT_CHECKS,
