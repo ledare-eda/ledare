@@ -433,10 +433,13 @@ index `at` is a **verified tested direct child** if and only if:
      1. Reject an unknown evidence format, missing cell identity, empty
         fingerprint or wrong PDK. Require an explicit success or error outcome.
         A report is never a valid evidence input.
-     2. Resolve the effective target for each placement before indexing by cell
-        and fingerprint. Reject ambiguous target bindings with different
-        coverage. Within a target, if two supplied evidence files share the same
-        key and disagree, refuse with `ValueError`.
+     2. Match each level-1 placement's cell name and fingerprint against
+        effective direct children named by the root index. Placements carry no
+        target label. Reject ambiguous matches with differing coverage or
+        measurement inputs. Use deterministic target order for equivalent
+        matches. Bind evidence to its declared target before reuse. Within a
+        target, if two supplied evidence files share the same key and disagree,
+        refuse with `ValueError`.
      3. Distinguish unused declared children from stale evidence for placed
         cells: a `--child-evidence` whose `baseline.cell` is not placed as a
         level-1 verified tested instance in `tree` (for example, an unused
@@ -448,12 +451,14 @@ index `at` is a **verified tested direct child** if and only if:
         baseline rather than silently falling back.
    - **Per-child validation order (error before schema) for a matched
      `(tree.name(at), prints[at])` baseline:**
-     1. Check `!baseline.error.is_empty()` **before** validating complete group
+     1. Validate target, cell, PDK, fingerprint and full provenance as below.
+        Refuse stale evidence with `ValueError` even if it carries an error.
+     2. Check `!baseline.error.is_empty()` **before** validating complete group
         lists (a child that hit a wiring/recognition error can carry a partial
         `groups` list): surface `baseline.error` in deterministic
         first-instance-name order so a broken child can never silently pass in a
         parent.
-     2. Validate that `baseline.groups` matches the exact relative group set
+     3. Validate that `baseline.groups` matches the exact relative group set
         `(rest_name, module, level, members, unchecked, expected_rules)`
         discovered under `H` in `tree` (including exact relative
         `MatchingGroup.members` consumed by `view/signoff/`, `non_minimum_size`
@@ -468,10 +473,10 @@ index `at` is a **verified tested direct child** if and only if:
      identity and the child's own tested coverage. Exclude parent judgment
      overrides. Compute canonical digests bottom-up per definition. Validate
      against the expected inputs for that child, including the separately
-     supplied scoped coverage, before accepting a successful baseline. Reject
-     missing dependencies or mismatches even for direct callers. Exercise
-     unchanged geometry with changed source/drain connections, class,
-     configuration and descendant coverage.
+     supplied scoped coverage, before inspecting either outcome. Reject missing
+     dependencies or mismatches even for direct callers. Exercise unchanged
+     geometry with changed source/drain connections, class, configuration and
+     descendant coverage.
 3. Without supplied evidence, compute the standalone result lazily once per
    distinct cell and coverage context. Use the same recursive measurement
    routine. A failing child rule, including one inherited from a grandchild,
@@ -549,7 +554,7 @@ bboxes):
 | `metal_layers(H)` | Set of layers in `METALS` on which any non-`H` shape strictly overlaps `B_H` | `equal_metal_coverage` (only if `metal_layers(H)` intersects the group's applicable `over` layers), `no_mim_above` (only if `"capm" ∈ metal_layers(H)`) |
 | `under_or_alias(H)` | Any non-`H` shape on `METALS ∪ UNDER_METALS` strictly overlaps `B_H`, **or** parent net connections alias two distinct ports of `H` to the same parent net while `H`'s baseline has non-zero `no_unrelated_conductors` (failing or non-empty `crossings`) | `no_unrelated_conductors` |
 | `nwell_halo(H)` | Any non-`H` `nwell` shape overlaps or touches `B_H` expanded by `WELL_REACH_NM` (`20_000 nm`) | `equal_well_edges`, `same_well` |
-| `device_overlap(H)` | Any non-`H` cell or top-level geometry containing MOSFET channels or passive units has its device bounding box overlapping or touching `B_H` | `compact_placement`, passive `end_dummies` |
+| `device_overlap(H)` | Any non-`H` geometry whose `device_bbox` overlaps or touches `B_H` | `compact_placement`, passive `end_dummies` |
 | `active_fallback(H)` | Any non-`H` shape on `diff`, `poly`, or diffusion-contact cut layers overlaps or touches `B_H`, **or** parent port aliasing touches a child with MOSFET groups requesting `same_contact_positions` | **Independent full-flat fallback** for MOSFET `equal_diffusion_lengths`, `same_contact_positions`, and MOSFET `end_dummies` |
 
 #### Soundness of every trigger and explicit semantic changes
@@ -568,9 +573,9 @@ bboxes):
   - *Child-frame `detail` wording (intentional change):* Inherited intrinsic
     rules keep the child's own `detail` text in the canonical frame (consistent
     with [inherited_shortfalls.md](done/inherited_shortfalls.md)). A 90°-rotated
-    tested child's `gate_direction` detail stays `"every gate along y"` as in
-    the child's own report rather than rewriting to `"every gate along x"`. Both
-    `docs/layout.md:99-104` and
+    tested child's raw `gate_direction` evidence keeps `"every gate along y"`.
+    For instance `X1`, the parent emits `"every gate along y (axes of X1)"` in
+    `MatchingRule.detail`. Both `docs/layout.md:99-104` and
     `ledare/tests/stick_block_test/turned_checks_test.py:113-118` are updated
     accordingly, adding a companion test on an untested turned cell to verify
     that `tree_fingers` and `matching_measures` still read rotated gates across.
@@ -744,10 +749,10 @@ the boundary.
 
 Compute each measurement once. Serialize two projections of the same result.
 Keep `matching_report.proto` for the report. Define a separate matching-owned
-`MatchingEvidence` with a versioned identity, the cell fingerprint, PDK and an
-explicit outcome. On measurement error carry the failure even if the group list
-is incomplete. A failed rule with a measurement is a successful measurement,
-available for comparison.
+`MatchingEvidence` with a versioned format, target identity, cell name and
+fingerprint, PDK and an explicit outcome. On measurement error carry the failure
+even if the group list is incomplete. A failed rule with a measurement is a
+successful measurement, available for comparison.
 
 For each group record its relative path, module, level, ordered members,
 unchecked status and canonical frame. For each rule record its identity,
@@ -757,9 +762,14 @@ originating namespace path. Never parse it or use it for decisions. Inherited
 text retains local net and device names. Prefix its source path on placement and
 identify that scope in the report. Freshly measured text uses the measuring
 block's names. Track axis frame separately from naming scope. Apply labels once
-at report emission. Regenerate waivers, shortfall ownership, estimate judgments
-and table ratings locally. This avoids serializing every rule's formatting
-inputs. A wording change may invalidate ancestor actions through evidence.
+at report emission in `MatchingRule.detail`, before any judgment suffix. Use the
+exhaustive rule classification and device kind to label axis-bearing details
+only on axis swaps. For inherited `no_unrelated_conductors`, `compact_placement`
+and `equal_wiring` details carrying non-member names, append the originating
+namespace path. Leave group-relative names alone. Keep both labels out of the
+evidence text. Regenerate waivers, shortfall ownership, estimate judgments and
+table ratings locally. This avoids serializing every rule's formatting inputs. A
+wording change may invalidate ancestor actions through evidence.
 
 Publish the resulting measurements of the **whole subtree in this assembly** as
 the next baseline, including unchanged groups. If the comparator changes the
@@ -793,14 +803,19 @@ The matching invocation becomes
 ```text
 matching_report report --pdk=<pdk> --descriptor=<path>
     --cells=<path> --circuit=<path> [--tested=<path> ...]
-    [--tested-index=<path> ...] [--child-evidence=<path> ...]
+    [--self-index=<path>] [--tested-index=<path> ...] [--child-evidence=<path> ...]
     [--origins=<path>] [--config=<path>] [--evidence=<path>] --report=<path>
 ```
 
 Preserve report-only callers. Use plain paths and the build decoder. Accept
 legacy libraries or scoped indices, refusing mixed coverage modes. Require
 scoped indices with imported evidence. A flat fingerprint set cannot validate
-which descendants the producer tested.
+which descendants the producer tested. In scoped mode require one `--self-index`
+identifying the root and its effective direct children even when reconstructing
+measurements without imported evidence. Resolve its references through the
+transitive `--tested-index` files. Reject missing references. Test that adding a
+direct edge from `P` to `G` alongside `P -> H -> G` changes the root coverage
+digest even though the same descendant files are supplied.
 
 ### 3. Bazel build graph wiring
 
@@ -808,15 +823,18 @@ which descendants the producer tested.
   evidence from that same action. Expose it through a lightweight matching-only
   provider and same-package forwarding target with child-cell visibility. Follow
   effective variant overrides, sweep targets, unfinished library aliases and
-  external repositories. Layoutless variants supply no drawn evidence.
-- Generate a compact tested index per drawn target from its own drawn identity
-  and effective child references. Include target identity, cell, PDK,
-  fingerprint and references to its own children. Preserve target boundaries
-  even for identical drawings. Pass a deduplicated transitive set of index files
-  and only direct children's evidence. Resolve scoped coverage from the declared
-  target graph, reject conflicting identities and retain the transitive
-  membership check for `untested`. Do not decode and hash every descendant
-  library again via `--tested`.
+  external repositories. Layoutless targets also publish the provider and
+  forwarding target with `evidence = None`. Test that in `P -> L -> G` a
+  layoutless `L` forwards drawn `G` for transitive membership without promoting
+  it to a direct child of `P`.
+- Generate a compact tested index per target with target identity, PDK and
+  effective child references. Include cell name and fingerprint for drawn
+  targets only. Preserve target boundaries even for identical drawings. Pass a
+  deduplicated transitive set of index files and only direct children's
+  evidence. Resolve scoped coverage from the declared target graph, reject
+  conflicting identities and retain the transitive membership check for
+  `untested`. Do not decode and hash every descendant library again via
+  `--tested`.
 - Bypass `LedareChildBaselinesInfo` for matching. Its sign-off dependencies cost
   analysis even when those actions never execute. Test the configured target
   graph as well as action inputs. The matching path must introduce no
@@ -837,8 +855,9 @@ a `CellSummary` per unique cell index `c` in `tree` (children before parents):
   PDK passive unit body/plate layers).
 - `device_bbox: Option<Rect>` — conservative bounds of device layers including
   diffusion, poly, resistor bodies and capacitor plates. Use presence of bounds
-  for `device_overlap`, including layout-only dummy passives even when the
-  schematic has no devices. Test a dummy-only sibling touching the box.
+  for `device_overlap`. Include layout-only MOSFET dummies and passive dummies
+  with shorted schematic terminals (`a == b`). Test a dummy-only sibling
+  touching the box.
 - Checked 64-bit `Transform::checked_rect` arithmetic propagates `Overflow`
   identically to `tree.flat(0)`.
 
@@ -921,7 +940,9 @@ in full):
        subtrees whose `device_bbox` intersects `B_D`, keep only external devices
        whose channel/body overlaps or touches `B_D` (so non-overlapping external
        passives outside `B_D` never heal passive `end_dummies`), and transform
-       them into `D`'s local frame.
+       them into `D`'s local frame. Preserve `Finger.dummy` from both
+       `Geometry.dummies` and schematic `s == d && g == b`. Exercise both
+       sources in the external `compact_placement` test.
      - Net names of all shapes (both `D`'s and non-`D`'s) are resolved through
        the top cell's `Nets` so parent net names and port aliasing work
        identically, and every shape carries its exact top-level `scope`
@@ -1143,7 +1164,9 @@ regression gates and record time and memory separately.
   - Baseline validation tests: unused declared child ignored, stale
     `--child-evidence` for a placed cell refused, report supplied as evidence
     refused, mismatched `MatchingGroup.members` refused, and errored child with
-    partial group list surfaced before schema validation.
+    partial group list surfaced before schema validation. Change poly resistance
+    after a child error and verify that the stale input is rejected before its
+    error can be propagated.
   - Parent estimate tests (`as_taken`) with stricter, looser, and declined
     `estimated_matched_sizes` overrides on inherited `non_minimum_size` rules.
   - Exact parity between full-cell and interference-scoped evaluation under all
