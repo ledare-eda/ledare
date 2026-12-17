@@ -5581,29 +5581,30 @@ placed block's text is the block's net `s`, which the parent may call `vss`; and
 turned a quarter and the text names them (`reuse::axes_of`: a gate's direction,
 a source's side, the centroids' and second moments' axes, and of plates, their
 sizes and the compactness's rows), as "every gate along y" in a turned block's
-text runs along the parent's x. Mirrored, x stays x and the text is shown as it
-is. *Rejected:* the labels in the evidence (each level would label it again,
-"(names of X3) (names of X1)"); the text rewritten in the parent's names or
-along its axes (it would be parsed, and a child's local net, `clk_in`, can be
-the parent's `sys_clk`); a label of the axes wherever a frame isn't the report's
-cell (most placements aren't turned, and their words read as they stand). Beside
-the cell, the evidence says what the measurement was made of
-(`MatchingProvenance`), each a SHA-256 digest that a reader holding the same
-inputs derives again: the circuit, bottom up by module (`evidence::circuit`:
-each module's message, then each module that it places, in the order first
-placed, by its name and digest; a module that the package lacks by its name), so
-that a parent derives a placed child's digest from its own circuit, which holds
-the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
-the evidence of a target below it agreed); the PDK's descriptor and matching
-configuration as the action read them, the figures, fills and poly's resistance;
-and the target's coverage (`Scope::coverage`). The drawing is bound by its
-fingerprint. Scoped matching checks each drawn placement against the
-corresponding schematic instance. Otherwise a drawing could select a module
-outside the schematic digest, allowing changed terminals to go unnoticed. The
-origins, the exceptions and a parent's declines and overrides of estimates are
-no input of a measurement. The report's action (`_matching_report`) declares the
-evidence, `<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays
-its default output, and gives it by a provider of its package
+text runs along the parent's x. Inapplicable rules name no axis and receive no
+axis label. Mirrored, x stays x and the text is shown as it is. *Rejected:* the
+labels in the evidence (each level would label it again, "(names of X3) (names
+of X1)"); the text rewritten in the parent's names or along its axes (it would
+be parsed, and a child's local net, `clk_in`, can be the parent's `sys_clk`); a
+label of the axes wherever a frame isn't the report's cell (most placements
+aren't turned, and their words read as they stand). Beside the cell, the
+evidence says what the measurement was made of (`MatchingProvenance`), each a
+SHA-256 digest that a reader holding the same inputs derives again: the circuit,
+bottom up by module (`evidence::circuit`: each module's message, then each
+module that it places, in the order first placed, by its name and digest; a
+module that the package lacks by its name), so that a parent derives a placed
+child's digest from its own circuit, which holds the child's modules alike (on
+2026-12-17, each of the 148 pairs of a report and the evidence of a target below
+it agreed); the PDK's descriptor and matching configuration as the action read
+them, the figures, fills and poly's resistance; and the target's coverage
+(`Scope::coverage`). The drawing is bound by its fingerprint. Scoped matching
+checks each drawn placement against the corresponding schematic instance.
+Otherwise a drawing could select a module outside the schematic digest, allowing
+changed terminals to go unnoticed. The origins, the exceptions and a parent's
+declines and overrides of estimates are no input of a measurement. The report's
+action (`_matching_report`) declares the evidence,
+`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
+default output, and gives it by a provider of its package
 (`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
 optional `report`, given where the target has a layout, fills
 `LedareMatchingEvidenceInfo.evidence`, None without one; its default files are
@@ -5659,61 +5660,62 @@ in the order of the instances' names, before the cell is read or a group
 measured, so that a broken child never passes in its parent whatever its partial
 groups. Last, the evidence is to hold the groups that the report finds below the
 placement, in their order: each group's path in the cell, module, level, members
-in their order, why it isn't checked, a frame and each rule's namespace that
-hold its path, its rules in their order (the non-minimum size where the PDK
-states it), the non-minimum size's limit and estimate, which rules don't apply
-to its kind of device, and each rule's parts, each named once with its expected
-amount type and required components; anything else is refused. A rule that the
-group falls short of where the parent places it is then the child's (`inner`)
-where the child's rule fell short too and no part is larger in the parent beyond
-rounding (`adds`), as before. Which direct placements are verified is the
-scope's: a placement whose cell, by name and fingerprint, is the drawn cell of a
-direct child; where two children draw it alike, the first by its label, if their
-equivalences agree (matching_scope.rs's `Scope::equivalence`, the coverage's
-digest without labels and of the drawn children alone, which says that their own
-reports take the same placed cells for their children's), else the placement is
-refused. Where no evidence is given, a direct caller's, the child's measurement
-by itself is made again by the same routine (report.rs's `reconstructed`): of
-the cell's own hierarchy, the circuit of its module and those below it, the
-parent's PDK, figures and estimates, and the child's own coverage, its target's
-children of the scope, whose evidence is made again in turn, or, given
-`--tested`, the same flat set at every level, which can't say which descendants
-each child's test covered, so that it agrees only where the coverage is the
-same. It is made once per cell's fingerprint and coverage (its target's label),
-however often and at whatever depth the cell is placed, and only of a verified
-child that holds a checked group, as a child without one measures nothing that
-can fail. On 2026-12-17 all 483 reports and their evidence were the same byte
-for byte before and after; the 128 reports that read their children's evidence,
-run again without it, gave the same report and evidence; and the DAC
-comparator's program took 0.72 s given its children's evidence, reading no
-child's cell, and 1.03 s measuring them again (fastbuild). The parent inherits
-the same wiring and the rules of the child's drawing of a verified child's group
-from that measurement, and measures the rest again, where its surroundings reach
-them, along the frame that the measurement names or where it places the child
-(steps 3 and 4; "A placed block's groups are measured in the parent, ...",
-above). matching_test.py's program test holds the given and the made again
-alike, and alike to `--tested`, and each refusal above with a failed and a stale
-child; report_tests.rs holds the 200 seeded parents' reports alike given their
-siblings' evidence, made again of a scope and of `--tested`, and three levels
-each turned a quarter, with the middle block's and the top's wires worsening a
-shortfall and a directly placed leaf's drains tied, alike in the three, with the
-evidence's words in the child's names and the report's in the parent's;
-baselines_tests.rs each refusal; `grandparent_drawn_matching_report_test` that a
-report reads its direct child's evidence and not its grandchild's, and
-`chain_replaced_matching_report_test` a variant's replacement's and not the
-replaced child's. *Rejected:* the children's reports as what a parent compares
-with (their judgments and display would become its input); the evidence of every
-target below (a grandchild's placements are its parent's comparison, and a
-child's evidence already measures them as its child places them); making a
-child's measurement again only where a rule falls short, as the parent's `alone`
-reading did (given evidence's failure is known before anything is measured, so
-the two would part on a broken child; and that reading, in the parent's process,
-took the parent's passive recognition, wiring and groups, not the child's own);
-ignoring stale evidence and measuring again (a stale input would pass unseen);
-ambiguity judged by the coverage itself (two targets' coverages always differ,
-by their labels); and a target below a child without a layout taken for the
-parent's child, as `--tested` takes it (the parent declares no such child, and
-its index can't name what that target's test covered).
+in their order, why it isn't checked, the expected frame and each rule's
+namespace that holds its path, its rules in their order (the non-minimum size
+where the PDK states it), the non-minimum size's limit and estimate, which rules
+don't apply to its kind of device, and each rule's parts, each named once with
+its expected amount type and required components; anything else is refused. A
+rule that the group falls short of where the parent places it is then the
+child's (`inner`) where the child's rule fell short too and no part is larger in
+the parent beyond rounding (`adds`), as before. Which direct placements are
+verified is the scope's: a placement whose cell, by name and fingerprint, is the
+drawn cell of a direct child; where two children draw it alike, the first by its
+label, if their equivalences agree (matching_scope.rs's `Scope::equivalence`,
+the coverage's digest without labels and of the drawn children alone, which says
+that their own reports take the same placed cells for their children's), else
+the placement is refused. Where no evidence is given, a direct caller's, the
+child's measurement by itself is made again by the same routine (report.rs's
+`reconstructed`): of the cell's own hierarchy, the circuit of its module and
+those below it, the parent's PDK, figures and estimates, and the child's own
+coverage, its target's children of the scope, whose evidence is made again in
+turn, or, given `--tested`, the same flat set at every level, which can't say
+which descendants each child's test covered, so that it agrees only where the
+coverage is the same. It is made once per cell's fingerprint and coverage (its
+target's label), however often and at whatever depth the cell is placed, and
+only of a verified child that holds a checked group, as a child without one
+measures nothing that can fail. On 2026-12-17 all 483 reports and their evidence
+were the same byte for byte before and after; the 128 reports that read their
+children's evidence, run again without it, gave the same report and evidence;
+and the DAC comparator's program took 0.72 s given its children's evidence,
+reading no child's cell, and 1.03 s measuring them again (fastbuild). The parent
+inherits the same wiring and the rules of the child's drawing of a verified
+child's group from that measurement, and measures the rest again, where its
+surroundings reach them, along the frame that the measurement names or where it
+places the child (steps 3 and 4; "A placed block's groups are measured in the
+parent, ...", above). matching_test.py's program test holds the given and the
+made again alike, and alike to `--tested`, and each refusal above with a failed
+and a stale child; report_tests.rs holds the 200 seeded parents' reports alike
+given their siblings' evidence, made again of a scope and of `--tested`, and
+three levels each turned a quarter, with the middle block's and the top's wires
+worsening a shortfall and a directly placed leaf's drains tied, alike in the
+three, with the evidence's words in the child's names and the report's in the
+parent's; baselines_tests.rs each refusal;
+`grandparent_drawn_matching_report_test` that a report reads its direct child's
+evidence and not its grandchild's, and `chain_replaced_matching_report_test` a
+variant's replacement's and not the replaced child's. *Rejected:* the children's
+reports as what a parent compares with (their judgments and display would become
+its input); the evidence of every target below (a grandchild's placements are
+its parent's comparison, and a child's evidence already measures them as its
+child places them); making a child's measurement again only where a rule falls
+short, as the parent's `alone` reading did (given evidence's failure is known
+before anything is measured, so the two would part on a broken child; and that
+reading, in the parent's process, took the parent's passive recognition, wiring
+and groups, not the child's own); ignoring stale evidence and measuring again (a
+stale input would pass unseen); ambiguity judged by the coverage itself (two
+targets' coverages always differ, by their labels); and a target below a child
+without a layout taken for the parent's child, as `--tested` takes it (the
+parent declares no such child, and its index can't name what that target's test
+covered).
 
 **What the shapes around a placed block could change of its groups is found from
 each cell's bounds of its shapes by layer, without flattening the cell, and the
@@ -5789,47 +5791,58 @@ instance's path before it: `X1` where the block measured it along its own axes,
 `H` places `G`, each tested, `G`'s groups are measured along `G`'s axes at every
 level; where `H` places `G` inside a helper `U` that no test checks, `H`'s own
 test measures them along `H`'s axes, and so does `P`, whatever `P` declares
-besides, as the frame comes from `H`'s evidence. A rule's value can depend on
-the axes: the compactness of plates, which run no way, groups them in rows along
-x, so three 5 um plates at (0, 0), (6, 6) and (0, 12) um make rows 1 um apart,
-and turned a quarter, two plates in a row 7 um apart; a plate's sizes are its
-extents along x and y, against a class whose least width and length differ; and
-the well edges sum floats over points of the channel. Measured along a parent's
-axes, a turned block would show a shortfall that no shape of the parent's adds,
-or hide one, and `adds` would charge it to the parent. A rule measured along a
-frame reads what `frame::framed` (matching_cell's frame.rs) keeps of the cell
-read whole, in the report's coordinates, moved into the frame's coordinates,
-exactly, in 128 bits: the frame's own devices and those whose channel or body
-meets the frame's box, the box of its cell's shapes (`matching_surroundings`'
-bounds), each ordered as a reading in those coordinates orders them, a finger's
-n-wells' edges nearest first; and each conductor that meets the box, clipped to
-it. The reference evaluator reads the cell whole and frames that reading; the
-report frames the same reading made of the frame's cell read by itself and of
-what the rule reads around it ("A parent measures a rule of a placed block's
-group again only where its surroundings reach it, ...", below). That is exact
-for every rule measured along a frame: the members' units lie inside the box,
-and the conductors are read only over them, the other devices only where their
-centres lie inside the members' array. The diffusion with a net and the contacts
-aren't moved: a transistor group's diffusion lengths, contact positions and end
-dummies, whose runs and same-net diffusion a parent's diffusion joins anywhere,
-are measured where the parent places the cell, along its axes, which change none
-of their quantities (a mirror swaps SA and SB, whose sum is the same; the
-contacts' offset is exact before it is a float, "Every matched group asks for
-the same contact positions, ...", above). Each frame is read once per report
-(report.rs's `Framings`, scoped.rs's `Readings`, `ReportStats::frames`). A
-passive group's end dummies read the frame's units and those that meet its box:
-a unit beyond the box can't come between two of the frame's, so it can only heal
-a shortfall of the block's, never add one. A frame whose place, or a device or
-conductor that it keeps, passes 64 bits in its coordinates stops the report,
-naming the group, its rules and the frame (`Framings::read`,
-`Readings::reading`); no layout comes near. On 2026-12-17, of the 483 reports, 4
-changed: `turned_checks`' turned pair's gate direction, on both PDKs, now the
-pair's own words labelled by its axes, "every gate along y (axes of XM)", and
-the DAC comparator's two placements of the CDAC, whose end dummies the other
-array beyond each box had healed by a plate, 16 of the plates short where the
-CDAC's own test finds 17, now 17, still the CDAC's shortfall. No verdict, owner,
-level met, error or exceptions file changed; 53 of the evidence files changed,
-by their frames, the inherited rules' namespaces and those counts.
+besides, as the frame comes from `H`'s evidence.
+
+With scoped coverage, the parent independently derives the expected frame
+(`Frames` in report.rs). Starting at `H`'s target, follow the group's path while
+each placement matches a direct child under the same selection rules as above.
+Stop at the first untested helper. Reject a different frame, even a valid path
+prefix. Omitting a tested boundary or continuing through an untested helper can
+change compactness by changing the measurement axes. Cache instance lookups per
+cell and child selections per target and cell. Legacy `--tested` rebuilds the
+evidence locally and checks only that the frame contains the group.
+
+A rule's value can depend on the axes: the compactness of plates, which run no
+way, groups them in rows along x, so three 5 um plates at (0, 0), (6, 6) and (0,
+12\) um make rows 1 um apart, and turned a quarter, two plates in a row 7 um
+apart; a plate's sizes are its extents along x and y, against a class whose
+least width and length differ; and the well edges sum floats over points of the
+channel. Measured along a parent's axes, a turned block would show a shortfall
+that no shape of the parent's adds, or hide one, and `adds` would charge it to
+the parent. A rule measured along a frame reads what `frame::framed`
+(matching_cell's frame.rs) keeps of the cell read whole, in the report's
+coordinates, moved into the frame's coordinates, exactly, in 128 bits: the
+frame's own devices and those whose channel or body meets the frame's box, the
+box of its cell's shapes (`matching_surroundings`' bounds), each ordered as a
+reading in those coordinates orders them, a finger's n-wells' edges nearest
+first; and each conductor that meets the box, clipped to it. The reference
+evaluator reads the cell whole and frames that reading; the report frames the
+same reading made of the frame's cell read by itself and of what the rule reads
+around it ("A parent measures a rule of a placed block's group again only where
+its surroundings reach it, ...", below). That is exact for every rule measured
+along a frame: the members' units lie inside the box, and the conductors are
+read only over them, the other devices only where their centres lie inside the
+members' array. The diffusion with a net and the contacts aren't moved: a
+transistor group's diffusion lengths, contact positions and end dummies, whose
+runs and same-net diffusion a parent's diffusion joins anywhere, are measured
+where the parent places the cell, along its axes, which change none of their
+quantities (a mirror swaps SA and SB, whose sum is the same; the contacts'
+offset is exact before it is a float, "Every matched group asks for the same
+contact positions, ...", above). Each frame is read once per report (report.rs's
+`Framings`, scoped.rs's `Readings`, `ReportStats::frames`). A passive group's
+end dummies read the frame's units and those that meet its box: a unit beyond
+the box can't come between two of the frame's, so it can only heal a shortfall
+of the block's, never add one. A frame whose place, or a device or conductor
+that it keeps, passes 64 bits in its coordinates stops the report, naming the
+group, its rules and the frame (`Framings::read`, `Readings::reading`); no
+layout comes near. On 2026-12-17, of the 483 reports, 4 changed:
+`turned_checks`' turned pair's gate direction, on both PDKs, now the pair's own
+words labelled by its axes, "every gate along y (axes of XM)", and the DAC
+comparator's two placements of the CDAC, whose end dummies the other array
+beyond each box had healed by a plate, 16 of the plates short where the CDAC's
+own test finds 17, now 17, still the CDAC's shortfall. No verdict, owner, level
+met, error or exceptions file changed; 53 of the evidence files changed, by
+their frames, the inherited rules' namespaces and those counts.
 report_frames_tests.rs holds a block placed alone under all eight turns and
 mirrors to every rule's value, verdict, parts and crossings of its own
 measurement, to the bit, its turned gate direction labelled, and the same cell
@@ -5897,9 +5910,10 @@ short.
   device shapes meet the box, each cell's own devices read by itself without the
   cells that it places (`Surroundings::devices`); and, for the well rules, every
   device's n-well facts of every n-well in `Tree::flat`'s order
-  (`local::rewell`, of the recognition's own `fingers::Wells`). `frame::framed`
-  keeps of it what it keeps of the cell read whole: the reference's reading of
-  the frame, to the bit.
+  (`local::rewell`, of the recognition's own `fingers::Wells`, whose outline and
+  connected parts the report builds once and lends to every frame).
+  `frame::framed` keeps of it what it keeps of the cell read whole: the
+  reference's reading of the frame, to the bit.
 - A reopened active rule is measured where the parent places the cell, on the
   cell read whole, which reads no passive and builds no network unless a group
   measured in full asks for it. The cell is read whole only for a group of the
@@ -5909,13 +5923,17 @@ short.
   themselves (a recognition refused, a box past 64 bits), the report reads the
   cell whole as the reference does, and reports the reference's error.
 - The report recognises the devices of the cells that it reads. A block that
-  nothing reaches isn't read, and its fingers and passives are recognised by its
-  own sign-off and its parent's, which read every cell of their hierarchy
-  (`signoff`'s tap distance and routing over resistors, "Every pinned layout
-  golden test recognises its layouts' fingers, ...", above), and by its own
-  matching test where it has a group. Before, a parent's matching test also
-  refused an unread block's or helper's malformed devices; the sign-off owns
-  that.
+  nothing reaches isn't read: its own matching test recognises its devices where
+  it has a group, and its own sign-off and its parent's, which read every cell
+  of their hierarchy, hold what every layout must, whatever its groups: its
+  fingers, through the tap distance ("Every pinned layout golden test recognises
+  its layouts' fingers, ...", above), and each cell's record of its strips and
+  plates, through the matched cuts ("Every cell that records its strips and
+  plates is held to that record once, ...", below). A cell that records no
+  strips or plates has its passives read by their nets only where a check
+  measures them, and LVS holds its devices. Before, a parent's matching test
+  also refused an unread block's or helper's malformed devices wherever any of
+  its groups was checked.
 - An inherited rule's words are labelled `(names of X1)` only where they name
   the cell's nets or devices: no unrelated conductors' where it has a value, the
   compactness's where it counted other devices, and the same wiring's
@@ -12202,6 +12220,51 @@ devices are drawn as a matched device's, to their first vias, schematics.md, "A
 block states its resistance-critical nets, ...", and no block's spec names a
 path whose upper vias' variation matters); every cut at the figure, as
 proposals/done/signoff.md's step 8b's probe drew it (its decision 15).
+
+**Every cell that records its strips and plates is held to that record once, by
+the sign-off, whatever its groups and the PDK's answers; a record that falls
+short is the matched cuts' error.** A record names each unit's device for its
+readers: the block under test's annotation of extracted cards, the symmetry
+check's drops, the matching test and the routing over resistors
+(layout_library.md, "A cell records each strip and each top plate that it draws,
+..."). Each of those checks reads a record only where it measures something. The
+matching test reads only the cells that its rules need ("A parent measures a
+rule of a placed block's group again only where its surroundings reach it, ...",
+proposals/hierarchical_matching.md's whole-tree recognition boundary). The
+routing over resistors reads none on gf180mcuD, which answers it unchecked, and
+on sky130A only where a `poly_high` resistor is in the circuit. The matched cuts
+read only the cells whose module holds a matched or resistance-critical
+resistor. So a groupless block whose plates were drawn right but recorded as
+each other's could pass every check on both PDKs. The sign-off checks' action
+now holds every cell of the tree that records any strip or plate
+(`Cells::recorded_units`, matched.rs's `recorded_units_of`). It reads each such
+cell once, by itself and in its own frame, from its own shapes, module, record
+and turned plates, using the same passives' units that hold a placed cell's
+record wherever it stands (passive_units.rs; "A group of resistors or of
+capacitors is measured by the same rules, ..."). A record holds to its drawing
+the same way under any placement, so a cell placed many times or turned costs
+one reading. The error names each cell by its name, with rectangles in its own
+frame. It is reported as the matched cuts' error, after the fingers' error and
+the check's own `StripError`, because the matched cuts read the record, and both
+PDKs check them by their figures. Where a PDK doesn't check the matched cuts,
+the action fails with the passives' `UnitError` instead, so no PDK's answers
+leave a record unchecked. A cell that records nothing isn't held: the record is
+optional, a cell drawn before it or built by hand has its passives read by their
+nets where a check measures them, and LVS holds its devices. Tests:
+matched_tests.rs holds records on both PDKs: plates recorded as each other's
+beside a matched sibling and without one, refused once however often and however
+turned the cell is placed; a turn recorded of another device than the plate's
+record; a record-less cell of parallel plates accepted, which the whole tree's
+units refuse; and records that are their drawings' accepted. program_test.py
+runs each PDK's own configuration through the action. *Rejected:* the matching
+test (it reads what its rules need, which is step 4's point, and reads nothing
+where a block has no group); the units of every placement, as the routing over
+resistors reads them (a cell placed many times read at each, and a record-less
+cell's parallel plates refused where no check measures them); a hazard of its
+own (a catalogue entry and a row of every PDK's list for an error that holds no
+figure); failing the action on every PDK (a fault of the block's own layout
+belongs in its report, "A report action fails where its check can't run; ...");
+the tap distance, which carries the fingers' error (it reads no passive).
 
 ## The butted taps
 

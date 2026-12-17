@@ -11,7 +11,7 @@ use cell_rust_proto::ledare::{
 use circuit_rust_proto::ledare::{
     Device, Instance, Mosfet, Netlist, Package, Polarity, device, module,
 };
-use geometry::Transform;
+use geometry::{Rect, Transform};
 
 use super::*;
 use crate::frame::{self, Frame};
@@ -189,7 +189,7 @@ fn a_cell_read_by_itself_and_placed_is_the_parent_s_reading_of_it() {
                 .filter(|s| s.message(&tree).layer == "nwell")
                 .map(|s| s.rect)
                 .collect();
-            local::rewell(&mut placed, parents);
+            local::rewell(&mut placed, &local::Wells::new(parents));
             placed
                 .fingers
                 .sort_by_key(|f| (f.path.clone(), f.channel.y0, f.channel.x0));

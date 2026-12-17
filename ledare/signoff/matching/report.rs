@@ -749,6 +749,9 @@ struct ReportStats {
     /// The cells whose own devices are read by themselves around a frame,
     /// each once, by name, in the order read.
     around: Vec<String>,
+    /// The parent's n-wells built for the frames' well rules
+    /// (`scoped::Readings`), at most once per report.
+    wells: usize,
 }
 
 #[cfg(test)]
@@ -1583,39 +1586,128 @@ fn verified<'t>(
             let drawn: Vec<&matching_scope::Target> =
                 scope.children(own).filter(|c| c.cell.is_some()).collect();
             for (head, at) in instances {
-                let candidates: Vec<&matching_scope::Target> = (drawn.iter().copied())
-                    .filter(|child| {
-                        child.cell.as_ref().is_some_and(|cell| {
-                            cell.name == tree.name(at) && cell.fingerprint == prints[at]
-                        })
-                    })
-                    .collect();
-                let Some(first) = candidates.first() else {
-                    continue;
-                };
-                let alike = scope.equivalence(&first.label);
-                if let Some(other) =
-                    (candidates.iter()).find(|c| scope.equivalence(&c.label) != alike)
-                {
-                    return Err(raised(
-                        "ValueError",
-                        &format!(
-                            "{head} is the cell that both {} and {} draw, whose own tests take \
-                             other cells below them for their children's, so that which of them \
-                             it is would change what its groups are compared with",
-                            first.label, other.label
-                        ),
-                    ));
+                if let Some(first) = drawn_child(scope, &drawn, tree, prints, at, head)? {
+                    found.push(Verified {
+                        head,
+                        at,
+                        target: Some(first.label.clone()),
+                    });
                 }
-                found.push(Verified {
-                    head,
-                    at,
-                    target: Some(first.label.clone()),
-                });
             }
         }
     }
     Ok(found)
+}
+
+/// The child of `drawn`, a target's direct children with a layout in
+/// `scope`, whose drawn cell is `at` of `tree`, the cell of the instance
+/// `head`, by name and fingerprint (`prints`): the first by its label,
+/// None where none draws it; or the refusal where two that draw it differ
+/// in their equivalences (`verified`).
+fn drawn_child<'s>(
+    scope: &'s Scope,
+    drawn: &[&'s matching_scope::Target],
+    tree: &Tree,
+    prints: &[String],
+    at: usize,
+    head: &str,
+) -> Result<Option<&'s matching_scope::Target>, Fault> {
+    let candidates: Vec<&matching_scope::Target> = (drawn.iter().copied())
+        .filter(|child| {
+            child
+                .cell
+                .as_ref()
+                .is_some_and(|cell| cell.name == tree.name(at) && cell.fingerprint == prints[at])
+        })
+        .collect();
+    let Some(&first) = candidates.first() else {
+        return Ok(None);
+    };
+    let alike = scope.equivalence(&first.label);
+    if let Some(other) = (candidates.iter()).find(|c| scope.equivalence(&c.label) != alike) {
+        return Err(raised(
+            "ValueError",
+            &format!(
+                "{head} is the cell that both {} and {} draw, whose own tests take other cells \
+                 below them for their children's, so that which of them it is would change \
+                 what its groups are compared with",
+                first.label, other.label
+            ),
+        ));
+    }
+    Ok(Some(first))
+}
+
+/// The frame that a verified child's own measurement gives a group below
+/// its cell, by the group's path there: the instances along the path, from
+/// the child's cell down, while each places the drawn cell of a direct
+/// child of the target above it in the scope (`drawn_child`), as each
+/// level's own report takes its verified children; the walk stops at a
+/// cell of the block's own code, which its own report measures along its
+/// axes. Each cell's instances and each target's child of a cell are found
+/// once, however many groups ask.
+struct Frames<'s, 't> {
+    scope: &'s Scope,
+    tree: &'t Tree,
+    prints: &'t [String],
+    drawn: HashMap<&'s str, Vec<&'s matching_scope::Target>>,
+    instances: HashMap<usize, HashMap<&'t str, usize>>,
+    children: HashMap<(&'s str, usize), Option<&'s matching_scope::Target>>,
+}
+
+impl<'s, 't> Frames<'s, 't> {
+    fn new(scope: &'s Scope, tree: &'t Tree, prints: &'t [String]) -> Frames<'s, 't> {
+        Frames {
+            scope,
+            tree,
+            prints,
+            drawn: HashMap::new(),
+            instances: HashMap::new(),
+            children: HashMap::new(),
+        }
+    }
+
+    /// The frame of a group at `path` in the cell `at`, the drawn cell of
+    /// the target `label`.
+    fn of(&mut self, label: &str, mut at: usize, path: &str) -> Result<String, Fault> {
+        let (scope, tree, prints) = (self.scope, self.tree, self.prints);
+        let mut target = scope.target(label).expect("a verified child's target");
+        let mut frame: Vec<&str> = Vec::new();
+        for name in path.split('/').filter(|name| !name.is_empty()) {
+            // The first instance of a name, as `placement` finds it.
+            let named = self.instances.entry(at).or_insert_with(|| {
+                let mut named = HashMap::new();
+                for instance in &tree.cells()[at].instances {
+                    named.entry(instance.name.as_str()).or_insert(instance.cell);
+                }
+                named
+            });
+            let Some(&inner) = named.get(name) else {
+                break;
+            };
+            let key = (target.label.as_str(), inner);
+            let child = match self.children.get(&key) {
+                Some(&child) => child,
+                None => {
+                    let drawn = self.drawn.entry(key.0).or_insert_with(|| {
+                        scope
+                            .children(target)
+                            .filter(|c| c.cell.is_some())
+                            .collect()
+                    });
+                    let child = drawn_child(scope, drawn, tree, prints, inner, name)?;
+                    self.children.insert(key, child);
+                    child
+                }
+            };
+            let Some(child) = child else {
+                break;
+            };
+            frame.push(name);
+            (target, at) = (child, inner);
+        }
+        Ok(frame.join("/"))
+    }
 }
 
 /// The circuit that the block of `top`, a module of `package`, holds of
@@ -2048,6 +2140,13 @@ fn measured(
     let unmeasured_size = given.sizes.is_none();
     let estimate = sizes_estimate(&given.estimated);
     let mut compared: HashMap<usize, Vec<baselines::Group>> = HashMap::new();
+    // Of a scope, the frame that each child's measurement gives a checked
+    // group, derived of the child's own target, never taken from its
+    // evidence: "" of an unchecked group, which isn't measured.
+    let mut frames = match &given.coverage {
+        Coverage::Scoped(scoped) => Some(Frames::new(scoped.scope, tree, &prints)),
+        Coverage::Flat => None,
+    };
     for child in &first_of {
         let Some(found) = alone_of.get(&child.at) else {
             continue;
@@ -2056,24 +2155,30 @@ fn measured(
             .get(child.head)
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let expected: Vec<baselines::Expected<'_>> = (held.iter())
-            .map(|&k| {
-                let group = &every[k];
-                baselines::Expected {
-                    path: head_of(group).1,
-                    module: &group.module.name,
-                    level: &group.level,
-                    members: &group.members,
-                    unchecked: &why[k],
-                    rules: (group.rules.iter().copied())
-                        .filter(|&r| r != NON_MINIMUM || !unmeasured_size)
-                        .collect(),
-                    inapplicable: inapplicable_of(&kind_of(group)),
-                    size_limit: given.sizes.as_ref().map(|s| s.multiple),
-                    estimate,
-                }
-            })
-            .collect();
+        let mut expected: Vec<baselines::Expected<'_>> = Vec::with_capacity(held.len());
+        for &k in held {
+            let group = &every[k];
+            let path = head_of(group).1;
+            let frame = match (&mut frames, &child.target) {
+                (Some(_), _) if !why[k].is_empty() => Some(String::new()),
+                (Some(frames), Some(label)) => Some(frames.of(label, child.at, &path)?),
+                (Some(_), None) | (None, _) => None,
+            };
+            expected.push(baselines::Expected {
+                path,
+                module: &group.module.name,
+                level: &group.level,
+                members: &group.members,
+                unchecked: &why[k],
+                rules: (group.rules.iter().copied())
+                    .filter(|&r| r != NON_MINIMUM || !unmeasured_size)
+                    .collect(),
+                inapplicable: inapplicable_of(&kind_of(group)),
+                size_limit: given.sizes.as_ref().map(|s| s.multiple),
+                estimate,
+                frame,
+            });
+        }
         let groups = baselines::baseline(&found.source, &found.evidence, &expected)
             .map_err(|words| raised("ValueError", &words))?;
         compared.insert(child.at, groups);

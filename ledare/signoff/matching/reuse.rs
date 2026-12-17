@@ -232,9 +232,11 @@ fn names_axes(property: Geometry, devices: Devices) -> bool {
 /// The cell whose axes `found`'s detail is to be labelled by, of a group of
 /// `devices` measured along the axes of `frame`, the path of a cell placed
 /// in the cell measured, turned a quarter from it where `turned`: `frame`
-/// where its detail names the axes, "" where they are the cell measured's.
+/// where its detail names the axes, "" where they are the cell measured's
+/// or it says why the rule doesn't apply to the devices, naming none.
 pub fn axes_of(found: &MeasuredRule, devices: Devices, frame: &str, turned: bool) -> String {
-    let named = property(&found.rule).is_some_and(|p| names_axes(p, devices));
+    let named = found.inapplicable.is_empty()
+        && property(&found.rule).is_some_and(|p| names_axes(p, devices));
     if turned && named && !frame.is_empty() {
         frame.to_string()
     } else {

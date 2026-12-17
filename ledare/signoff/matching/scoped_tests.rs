@@ -718,6 +718,76 @@ fn a_parent_s_n_well_within_reach_reopens_the_well_rules() {
     }
 }
 
+/// The pair placed twice, turned and mirrored, X1 and X2, each with the
+/// parent's n-wells over M0's channel and over M1's, apart, and where
+/// `bridged` a well drawn first that overlaps both: the two frames' well
+/// rules are measured again on the parent's wells built once, and the
+/// members lie in one connected well only through the bridge, so the same
+/// well passes only where it is drawn. The reference agrees, and the pair
+/// is read by itself once.
+#[test]
+fn repeated_frames_share_the_parent_s_wells_and_their_bridges() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (cell, module) = every_rule(&cut);
+    let places = [("X1", 0, 0, 90, false), ("X2", 60_000, 20_000, 270, true)];
+    for bridged in [true, false] {
+        let mut shapes = Vec::new();
+        let mut placements = Vec::new();
+        let mut instances = Vec::new();
+        for (name, x, y, rotation, mirror) in places {
+            let transform = geometry::Transform::checked(x, y, rotation.into(), mirror).unwrap();
+            let mut wells = vec![
+                geometry::Rect::new(0, -500, 1_500, 3_000),
+                geometry::Rect::new(3_000, -500, 4_500, 3_000),
+            ];
+            if bridged {
+                wells.insert(0, geometry::Rect::new(1_000, 2_500, 3_500, 3_500));
+            }
+            for well in wells {
+                let r = transform.rect(&well);
+                shapes.push(shape_msg("nwell", "", r.x0, r.y0, r.x1, r.y1));
+            }
+            placements.push(placed(name, "pair", x, y, rotation, mirror));
+            instances.push(instance_of(name, "pair", &[]));
+        }
+        let tree = tree_of(vec![
+            cell.clone(),
+            cell_of("top", shapes, placements, Vec::new()),
+        ]);
+        let package = Package {
+            modules: vec![
+                module.clone(),
+                module_of("top", &[], Vec::new(), instances, Vec::new()),
+            ],
+            top: "top".to_string(),
+            ..Default::default()
+        };
+        let (found, stats, again, whole) =
+            around_three_ways(&tree, &package, &pdk, &["pair"], &["pair"]);
+        let case = format!("bridged={bridged}");
+        assert_eq!(found, again, "{case}");
+        agree(&found, &whole, &case);
+        let found = found.unwrap();
+        for (name, ..) in places {
+            let members = ["M0", "M1"];
+            for word in ["equal_well_edges", "same_well"] {
+                assert!(
+                    reopened(&found, name, &members, word),
+                    "{case}: {name} {word}"
+                );
+            }
+            let same = rule_in(group_of(&found, name, &members), "same_well");
+            assert_eq!(same.measured.passed, bridged, "{case}: {name}");
+        }
+        assert_eq!(
+            (stats.frames, stats.wells, stats.canonical),
+            (2, 1, vec!["pair".to_string()]),
+            "{case}"
+        );
+    }
+}
+
 /// A parent's MIM plate in the staggered array's empty corner lies in the
 /// group's array: the compactness and the end dummies are measured again,
 /// and the compactness falls short, the parent's. A plate 1 um beyond the
@@ -934,5 +1004,250 @@ fn a_rule_taken_as_it_stands_keeps_the_block_s_words() {
                 "{shown}"
             );
         }
+    }
+}
+
+/// The `every_rule` pair placed `copies` times as X0, X1, ..., 50 um apart,
+/// unturned, each on nets of its own but `vss`, by a parent `name` of no
+/// group of its own; where `crossed` names a copy, with the parent's m3
+/// over that copy's M0 gate, clear of the others: the pair's and the
+/// parent's cells and modules.
+fn amplifiers(
+    cut: &str,
+    name: &str,
+    copies: usize,
+    crossed: Option<usize>,
+) -> (Vec<CellMessage>, Vec<Module>) {
+    let (cell, module) = every_rule(cut);
+    let mut placements = Vec::new();
+    let mut instances = Vec::new();
+    for k in 0..copies {
+        let copy = format!("X{k}");
+        placements.push(placed(&copy, "pair", k as i64 * 50_000, 0, 0, false));
+        let (s, x) = (format!("s{k}"), format!("x{k}"));
+        instances.push(instance_of(
+            &copy,
+            "pair",
+            &[("s", &s), ("x", &x), ("b", "vss")],
+        ));
+    }
+    let shapes = (crossed.into_iter())
+        .map(|k| {
+            let x = k as i64 * 50_000;
+            shape_msg("m3", "agg", x + 400, -200, x + 900, 1200)
+        })
+        .collect();
+    (
+        vec![cell, cell_of(name, shapes, placements, Vec::new())],
+        vec![
+            module,
+            module_of(name, &[], Vec::new(), instances, Vec::new()),
+        ],
+    )
+}
+
+/// The tree and package of `cells` and `modules`, the last their top.
+fn assembled(cells: Vec<CellMessage>, modules: Vec<Module>) -> (Tree, Package) {
+    let top = modules.last().expect("a top").name.clone();
+    let package = Package {
+        modules,
+        top,
+        ..Default::default()
+    };
+    (tree_of(cells), package)
+}
+
+/// The serialized bytes of `found`, a child's or a parent's evidence.
+fn bytes_of(found: &Imported) -> usize {
+    found.evidence.encode_to_vec().len()
+}
+
+/// The amplifier placed 1, 10 and 100 times, each copy untouched and then
+/// one crossed by an unrelated wire, given the amplifier's evidence, its one
+/// file: the report builds no wiring network, makes no child's measurement
+/// again and reads no cell whole; it visits every placement and reports every
+/// copy's group; it reads the amplifier's cell by itself and measures a
+/// frame only for the crossed copy, whose metal rules alone are measured
+/// again and whose added shortfall is the parent's. The reference, measuring
+/// every rule of every copy again, has the same semantics. The work counts
+/// are the gates; the wall times and the evidence's bytes are printed, a
+/// benchmark's record (proposals/hierarchical_matching.md, "Verification").
+#[test]
+fn a_repeated_amplifier_measures_again_only_the_copy_that_a_wire_crosses() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let metal = ["equal_metal_coverage", "no_unrelated_conductors"];
+    let mut untouched_bytes: Vec<(usize, usize)> = Vec::new();
+    for copies in [1, 10, 100] {
+        for crossed in [None, Some(copies / 2)] {
+            let case = format!("{copies} copies, crossed {crossed:?}");
+            let (cells, modules) = amplifiers(&cut, "top", copies, crossed);
+            let (tree, package) = assembled(cells, modules);
+            let scope = scope_of(
+                &tree,
+                &[("top", Some("top"), &["pair"]), ("pair", Some("pair"), &[])],
+            );
+            let child = evidence_of(&tree, &package, &pdk, None, &scope, "pair", Vec::new());
+            let given = |evidence: Vec<Imported>| Given {
+                package: &package,
+                pdk: &pdk,
+                sizes: None,
+                estimated: Vec::new(),
+                tested: HashSet::new(),
+                foreign: None,
+                coverage: scoped(&scope, "top", evidence),
+            };
+            let poly = || Ok(Some(10.0));
+            REPORT_STATS.with(|s| *s.borrow_mut() = Some(ReportStats::default()));
+            let started = std::time::Instant::now();
+            let found = measurement(&tree, &given(vec![child.clone()]), None, poly);
+            let scoped_time = started.elapsed();
+            let stats = REPORT_STATS.with(|s| s.borrow_mut().take().expect("stats"));
+            let started = std::time::Instant::now();
+            let whole = reference_measurement(&tree, &given(Vec::new()), None, poly);
+            let whole_time = started.elapsed();
+            agree(&found, &whole, &case);
+            let found = found.expect("measured");
+            assert!(found.error.is_empty(), "{case}: {}", found.error);
+            assert_eq!(found.groups.len(), copies, "{case}");
+            let touched = usize::from(crossed.is_some());
+            assert_eq!(
+                stats,
+                ReportStats {
+                    frames: touched,
+                    placements: copies,
+                    untouched: copies - touched,
+                    canonical: vec!["pair".to_string(); touched],
+                    ..Default::default()
+                },
+                "{case}"
+            );
+            for k in 0..copies {
+                let path = format!("X{k}");
+                let here = crossed == Some(k);
+                let group = group_of(&found, &path, &["M0", "M1"]);
+                let mut reopened: Vec<_> = group
+                    .rules
+                    .iter()
+                    .filter(|rule| rule.measured.namespace.is_empty())
+                    .map(|rule| rule.measured.rule.as_str())
+                    .collect();
+                reopened.sort_unstable();
+                let expected = if here { &metal[..] } else { &[] };
+                assert_eq!(reopened, expected, "{case}: {path}");
+                let unrelated = rule_in(group, "no_unrelated_conductors");
+                // Short by itself, the pair's own m2 across M1's gate; the
+                // wire over M0's adds to it, the parent's.
+                assert!(!unrelated.measured.passed, "{case}: {path}");
+                assert_eq!(unrelated.inner, !here, "{case}: {path}");
+            }
+            let parent = evidence_of(
+                &tree,
+                &package,
+                &pdk,
+                None,
+                &scope,
+                "top",
+                vec![child.clone()],
+            );
+            assert_eq!(parent.evidence.groups.len(), copies, "{case}");
+            eprintln!(
+                "{case}: report {scoped_time:?}, reference {whole_time:?}; \
+                 evidence: the amplifier's {} bytes, the parent's {} bytes",
+                bytes_of(&child),
+                bytes_of(&parent),
+            );
+            if crossed.is_none() {
+                untouched_bytes.push((copies, bytes_of(&parent)));
+            }
+        }
+    }
+    // The parent's evidence grows by one group's record per copy.
+    let [(_, one), (_, ten), (_, hundred)] = untouched_bytes[..] else {
+        panic!("{untouched_bytes:?}");
+    };
+    let few = (ten - one) as f64 / 9.0;
+    let many = (hundred - ten) as f64 / 90.0;
+    assert!(
+        few > 0.0 && (many / few - 1.0).abs() < 0.05,
+        "{few} bytes a copy to 10, {many} to 100"
+    );
+}
+
+/// `levels` blocks nested, `w1` placing the amplifier `copies` times and
+/// each `wk` above it placing `w(k-1)` once, unturned, as XW, each its own
+/// target: each level's evidence, read by the next, has one record per
+/// copy's group, and grows by its longer names alone; the top visits one
+/// placement, builds no network, makes no measurement again and reads no
+/// cell. The bytes of each
+/// level's evidence are printed, a benchmark's record
+/// (proposals/hierarchical_matching.md, "Measure serialized bytes across
+/// array sizes and hierarchy depths").
+#[test]
+fn nested_evidence_holds_one_record_per_group_per_level() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (levels, copies) = (4, 10);
+    let names: Vec<String> = (1..=levels).map(|level| format!("w{level}")).collect();
+    let (mut cells, mut modules) = amplifiers(&cut, &names[0], copies, None);
+    for k in 1..levels {
+        let (name, below) = (&names[k], &names[k - 1]);
+        let placements = vec![placed("XW", below, 0, 0, 0, false)];
+        cells.push(cell_of(name, Vec::new(), placements, Vec::new()));
+        let instances = vec![instance_of("XW", below, &[])];
+        modules.push(module_of(name, &[], Vec::new(), instances, Vec::new()));
+    }
+    let (tree, package) = assembled(cells, modules);
+    // Each level's target placing the one below, the top's first.
+    let children: Vec<[&str; 1]> = (0..levels)
+        .map(|k| {
+            [if k == 0 {
+                "pair"
+            } else {
+                names[k - 1].as_str()
+            }]
+        })
+        .collect();
+    let mut targets: Vec<(&str, Option<&str>, &[&str])> = (0..levels)
+        .rev()
+        .map(|k| (names[k].as_str(), Some(names[k].as_str()), &children[k][..]))
+        .collect();
+    targets.push(("pair", Some("pair"), &[]));
+    let scope = scope_of(&tree, &targets);
+    let mut below = evidence_of(&tree, &package, &pdk, None, &scope, "pair", Vec::new());
+    let mut total = bytes_of(&below);
+    eprintln!("the amplifier: {total} bytes");
+    let mut sizes = Vec::new();
+    for (k, name) in names.iter().enumerate() {
+        REPORT_STATS.with(|s| *s.borrow_mut() = Some(ReportStats::default()));
+        let found = evidence_of(&tree, &package, &pdk, None, &scope, name, vec![below]);
+        let stats = REPORT_STATS.with(|s| s.borrow_mut().take().expect("stats"));
+        let placements = if k == 0 { copies } else { 1 };
+        assert_eq!(
+            stats,
+            ReportStats {
+                placements,
+                untouched: placements,
+                ..Default::default()
+            },
+            "{name}"
+        );
+        assert_eq!(found.evidence.groups.len(), copies, "{name}");
+        let bytes = bytes_of(&found);
+        total += bytes;
+        eprintln!(
+            "{name}, depth {}: {bytes} bytes, {total} bytes in all",
+            k + 1
+        );
+        sizes.push(bytes);
+        below = found;
+    }
+    // Each level's names are `XW/` longer for each copy's group, and
+    // nothing else grows.
+    for pair in sizes.windows(2) {
+        assert!(
+            pair[1] > pair[0] && pair[1] - pair[0] < copies * 100,
+            "{sizes:?}"
+        );
     }
 }
