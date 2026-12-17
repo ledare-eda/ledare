@@ -2970,8 +2970,11 @@ many times reads that copy alone. A passive group's end dummies count the units
 of the block and those that meet its box: an identical unit of the parent's
 beyond the box doesn't make up for one that the block lacks. The matching test
 recognises the devices of the cells that it reads, so a block that nothing
-reaches has its fingers and passives recognised by its own sign-off and its
-parent's, not by its parent's matching test. A parent's wiring to a block's
+reaches has its devices recognised by its own matching test where it has a
+group, not by its parent's. The sign-off of the block and of its parent
+recognises every cell's fingers, and holds every cell that records its strips
+and plates to that record, whatever groups the block declares: a record that
+isn't the cell's drawing fails the matched cuts. A parent's wiring to a block's
 ports is the parent's to check, by its own simulation: a block's test meets a
 long pin whole, and the matching test doesn't see a parent feeding one end of
 it. A rule that such a group falls short of is the placed block's, not the

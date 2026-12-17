@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
 after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
 `425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. Steps 1 to 3 have landed (2026-12-17); step 4's reference evaluator
-and its interference-scoped measurement have landed, and its hierarchical
-scaling fixture and repeated-placement benchmark are pending.
+questions. The implementation stack includes all four steps, the reference
+evaluator and the scaling tests. Independent passive recognition in sign-off is
+being checked separately.
 
 ## What changes for a block author
 
@@ -1226,9 +1226,37 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      group of two; joined ports; an n-well at the reach; a device in an array
      and beyond it; abutting diffusion; a malformed block unread, read and
      beside a group of the parent's own; `ReportStats` (whole readings, frames,
-     cells read by themselves, placements, untouched, active fallbacks). Next:
-     the hierarchical MIM scaling fixture, the repeated-placement benchmark (1,
-     10 and 100 copies) and the combined-trigger regressions.
+     cells read by themselves, placements, untouched, active fallbacks).
+
+### Measurements on the implementation stack
+
+The repeated-placement test places 1, 10 and 100 copies of a matched pair. With
+child evidence available, the parent visited every placement and reported every
+group. It built no wiring networks and reconstructed no child baselines. With no
+crossing it read no frames. Crossing one copy reopened only that copy's metal
+coverage and unrelated conductor checks. All six cases agreed with the full
+evaluator. With ten groups carried through four levels, the evidence grew from
+21,967 to 23,777 bytes per file as the paths grew longer.
+
+For a separate downstream GF180MCU SAR ADC probe, the original parent report
+passed the CDAC's wiring at 7.29% spread. Common resistance in the parent hid a
+shortfall. Inheriting the CDAC's own 11.63% measurement exposed the ninth failed
+rule. All nine belong to the child.
+
+On macOS arm64, the probe's matching action took 0.228 s and peaked at 327 MiB
+with child evidence available (three runs, median wall time and maximum RSS,
+revision `68addaa73`). The original action took 3.27 s and 591 MiB
+(`9a6be6104`). The intermediate wiring-only implementation used less memory (250
+MiB). These measurements exclude the separate actions that build indices and
+child evidence. The CDAC's own report still took 2.83 s and 460 MiB. The 256 MiB
+regression limit applies to the synthetic hierarchical MIM test.
+
+The optimized hierarchical MIM benchmark places a 1,024-unit array alongside a
+digital block and matched transistor pairs. The parent took 0.10 s and 124.7 MiB
+with the wire clear, then 0.17 s and 229.2 MiB with the wire crossing the array.
+Only the crossed array needed a frame read. Neither case rebuilt a wiring
+network, read the whole parent or repeated a child measurement. The test checks
+work counts and peak memory, leaving elapsed time as a diagnostic.
 
 ## Verification
 
