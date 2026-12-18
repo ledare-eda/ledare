@@ -158,6 +158,11 @@ message CheckEntry {
     UnimplementedCheck unimplemented = 15;
     SpecHeldCheck spec_held = 16;
   }
+
+  // Guideline purposes for a `tool` check with `basis == CHECK_BASIS_GUIDELINE`,
+  // in display order, shown after "What checked it" in the sign-off table's
+  // Guidelines part.
+  repeated SpecHeldPurposeKind purposes = 17;
 }
 
 // One simulation pool listed by a PDK (`ledare_pool`).

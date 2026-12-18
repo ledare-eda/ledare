@@ -484,6 +484,7 @@ fn an_unanswered_guidelines_line() {
                 key: "well_bias".to_string(),
                 title: "Well bias".to_string(),
                 basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+                purposes: vec![SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RELIABILITY.into()],
                 ..Default::default()
             },
             CheckEntry {
@@ -551,7 +552,7 @@ fn the_guideline_step() {
     line.by = "Its report".into();
     line.rating = Rating::NOT_OK.into();
     let preferred = as_guideline(
-        "preferred_resistor_currents",
+        &crate::pool_shared::testing::entry("sky130A", "preferred_resistor_currents"),
         &SignoffToolConfig::default(),
         line.clone(),
     )
@@ -564,6 +565,19 @@ fn the_guideline_step() {
         Slot::line(preferred).listed().map(|l| l.rating.as_known()),
         Some(Some(Rating::NOT_FOLLOWED))
     );
+    // A custom PDK guideline check declaring `purposes` on its `CheckEntry`
+    // renders them in declaration order without any hardcoded table.
+    let custom_entry = CheckEntry {
+        key: "custom_guideline".into(),
+        purposes: vec![
+            SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RF_NOISE.into(),
+            SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RELIABILITY.into(),
+        ],
+        ..Default::default()
+    };
+    let custom = as_guideline(&custom_entry, &SignoffToolConfig::default(), line.clone())
+        .expect("custom guideline");
+    assert_eq!(custom.by, "Its report; for rf noise and reliability");
     let coverage = SignoffToolConfig {
         contact_coverage: buffa::MessageField::some(signoff_rust_proto::ledare::ContactCoverage {
             guideline: true,
@@ -576,16 +590,19 @@ fn the_guideline_step() {
         }),
         ..Default::default()
     };
+    let cc_entry = CheckEntry {
+        key: "contact_coverage".into(),
+        ..Default::default()
+    };
     let mut unsaid = no_spec_line();
     unsaid.by = String::new();
-    let covered = as_guideline("contact_coverage", &coverage, unsaid.clone()).expect("a guideline");
+    let covered = as_guideline(&cc_entry, &coverage, unsaid.clone()).expect("a guideline");
     assert_eq!(
         covered.by,
         "For electrical performance (the drc package's reading)"
     );
     assert!(covered.checked_by.purposes[0].package_reading);
-    let none = as_guideline("contact_coverage", &SignoffToolConfig::default(), unsaid)
-        .expect("a guideline");
+    let none = as_guideline(&cc_entry, &SignoffToolConfig::default(), unsaid).expect("a guideline");
     assert_eq!(
         (none.basis.as_known(), none.by.as_str()),
         (Some(Basis::GUIDELINE), "")

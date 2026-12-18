@@ -817,7 +817,8 @@ fn taking(declined: &[&str], overridden: &[(&str, &str, f64)]) -> Taken {
 fn estimated_line(hazard: &str, found: &SignoffReport, taken: Taken) -> Line {
     let line = line_of("sky130A", hazard, found, &listed(&[], false, taken));
     let line = if answer("sky130A", hazard).2 {
-        as_guideline(hazard, &signoff_tool("sky130A"), line).expect("a guideline's")
+        as_guideline(&entry("sky130A", hazard), &signoff_tool("sky130A"), line)
+            .expect("a guideline's")
     } else {
         line
     };
@@ -2718,7 +2719,12 @@ fn inherited_redundant_cuts_table_line_gate_and_intro() {
         )
         .expect("line");
         if guideline {
-            l = as_guideline("redundant_cuts", &signoff_tool("gf180mcuD"), l).expect("guideline");
+            l = as_guideline(
+                &entry("gf180mcuD", "redundant_cuts"),
+                &signoff_tool("gf180mcuD"),
+                l,
+            )
+            .expect("guideline");
         }
         match Slot::line(l).composed {
             Composed::Listed(line) => *line,
@@ -3129,7 +3135,12 @@ fn inherited_matched_cuts_finding_waiver_and_worse_in_parent() {
         )
         .expect("line");
         if guideline {
-            l = as_guideline("matched_cuts", &signoff_tool("gf180mcuD"), l).expect("guideline");
+            l = as_guideline(
+                &entry("gf180mcuD", "matched_cuts"),
+                &signoff_tool("gf180mcuD"),
+                l,
+            )
+            .expect("guideline");
         }
         match Slot::line(l).composed {
             Composed::Listed(line) => *line,
@@ -3269,7 +3280,12 @@ fn inherited_instances_with_leading_zeros_match_gate_natural_order() {
     )
     .expect("line");
     if guideline {
-        line = as_guideline("well_bias", &signoff_tool("gf180mcuD"), line).expect("guideline");
+        line = as_guideline(
+            &entry("gf180mcuD", "well_bias"),
+            &signoff_tool("gf180mcuD"),
+            line,
+        )
+        .expect("guideline");
     }
     let composed = match Slot::line(line).composed {
         Composed::Listed(l) => *l,
@@ -3383,7 +3399,7 @@ fn inherited_step_3_cell_geometry_checks_pass_table_and_gate() {
         )
         .expect("line");
         if guideline {
-            l = as_guideline(hazard, &signoff_tool(pdk), l).expect("guideline");
+            l = as_guideline(&entry(pdk, hazard), &signoff_tool(pdk), l).expect("guideline");
         }
         let composed = match Slot::line(l).composed {
             Composed::Listed(line) => *line,

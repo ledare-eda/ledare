@@ -664,6 +664,7 @@ ledare_check(
     name = "well_bias",
     basis = "guideline",
     circuit_mode = True,
+    purposes = ["reliability"],
     title = "Well bias",
     tool = ":signoff_tool",
 )
@@ -694,6 +695,10 @@ ledare_check(
     circuit_mode = True,
     opt_out = True,
     opt_out_follows = "electromigration",
+    purposes = [
+        "reliability",
+        "electrical_performance",
+    ],
     shortfall_uses_figure = True,
     title = "Preferred resistor currents",
     tool = ":preferred_resistor_currents_tool",
@@ -713,6 +718,7 @@ ledare_check(
     basis = "guideline",
     opt_out = True,
     opt_out_follows = "electromigration",
+    purposes = ["electrical_performance"],
     shortfall_uses_figure = True,
     title = "Narrow poly",
     tool = ":narrow_poly_tool",
@@ -737,6 +743,7 @@ ledare_check(
 ledare_check(
     name = "tap_contacts",
     basis = "guideline",
+    purposes = ["reliability"],
     shortfall_uses_figure = True,
     title = "Tap contacts",
     tool = ":signoff_tool",
@@ -753,6 +760,10 @@ ledare_check(
 ledare_check(
     name = "redundant_cuts",
     basis = "guideline",
+    purposes = [
+        "manufacturing_yield",
+        "reliability",
+    ],
     title = "Redundant cuts",
     tool = ":signoff_tool",
 )
@@ -760,6 +771,10 @@ ledare_check(
 ledare_check(
     name = "matched_cuts",
     basis = "guideline",
+    purposes = [
+        "matching_variation",
+        "electrical_performance",
+    ],
     shortfall_uses_figure = True,
     title = "Matched cuts",
     tool = ":signoff_tool",
@@ -777,6 +792,7 @@ ledare_check(
     name = "mos_capacitor_area",
     basis = "guideline",
     circuit_mode = True,
+    purposes = ["manufacturing_yield"],
     shortfall_uses_figure = True,
     title = "MOS capacitors' gate area",
     tool = ":signoff_tool",
@@ -788,6 +804,7 @@ ledare_check(
     circuit_mode = True,
     opt_out = True,
     opt_out_follows = "electromigration",
+    purposes = ["reliability"],
     shortfall_uses_figure = True,
     title = "Hot carriers",
     tool = ":hot_carriers_tool",
@@ -797,6 +814,7 @@ ledare_check(
     name = "speed_critical_fanout",
     basis = "guideline",
     circuit_mode = True,
+    purposes = ["reliability"],
     shortfall_uses_figure = True,
     title = "Speed-critical fanout",
     tool = ":signoff_tool",
@@ -826,6 +844,7 @@ ledare_check(
 ledare_check(
     name = "routing_over_resistors",
     basis = "guideline",
+    purposes = ["electrical_performance"],
     title = "Routing over resistors",
     tool = ":signoff_tool",
 )
