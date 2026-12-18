@@ -6,6 +6,7 @@
 //! them until 16i-15i deleted both.
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use list_rust_proto::ledare::CheckBasis;
 use report_rust_proto::ledare::{
     AloneVias, CutConflict, CutEdit, EntryEdit, FindingNet, FindingVia, SignoffError,
     StatedMatchedCuts, StatedSingleCuts, WholeNets, cut_edit,

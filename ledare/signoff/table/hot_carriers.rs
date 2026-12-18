@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use hot_carriers_reading::{
     AGING_CRITICAL, BIDIRECTIONAL, CURRENT_FIELD, DIVISION_BY_ZERO, DRAIN, Which, applied, finding,
-    findings, known_problems_with_notes, preflight,
+    findings, known_problems_with_section, preflight_with_section,
 };
 use hot_carriers_report_rust_proto::ledare::{HotCarrierFinding, HotCarriersReport as Report};
 use pool_inheritance::{
@@ -253,6 +253,20 @@ pub fn hot_carriers_line_with_inheritance(
     listed: &Listed,
     inheritance: &PoolInheritanceInputs<'_, Report>,
 ) -> Result<Line, String> {
+    hot_carriers_line_with_section(report, block, listed, inheritance, &|_| {
+        pool_reading::Section::GuidelineDeclines
+    })
+}
+
+/// Like [`hot_carriers_line_with_inheritance`], naming each item's exceptions
+/// section via `section` (`Section::listed` against `PdkList`).
+pub fn hot_carriers_line_with_section(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let taken = taken(listed, block, READER, &report.pdk, "");
     let estimated = report.estimated.clone();
@@ -266,13 +280,14 @@ pub fn hot_carriers_line_with_inheritance(
     let mut report = report.clone();
     let entries = known(listed, CHECK);
     let mut events = Vec::new();
-    let (problems, outcome) = match preflight(
+    let (problems, outcome) = match preflight_with_section(
         &mut report,
         &block.label,
         listed.why_unchecked(CHECK),
         &entries,
         &taken,
         &mut events,
+        section,
     )
     .map_err(|_| DIVISION_BY_ZERO.to_string())?
     {
@@ -280,11 +295,12 @@ pub fn hot_carriers_line_with_inheritance(
         Ok(mut problems) => {
             let mut out = inherit_hot_carriers(&report, inheritance);
             let notes = out.notes();
-            problems.extend(known_problems_with_notes(
+            problems.extend(known_problems_with_section(
                 &mut out.residual,
                 &entries,
                 &notes,
                 &mut events,
+                section,
             ));
             (problems, out)
         }

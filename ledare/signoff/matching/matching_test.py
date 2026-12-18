@@ -2061,18 +2061,40 @@ def _report(
     report = matching_program.report(
         cell, package, pdk_testing.load(pdk), tested, foreign
     )
-    return judged_testing.judged(report, known, status=status)
+    guideline_rules = pdk_testing.pdk_list(pdk).guideline_matching_rules
+    return judged_testing.judged(
+        report, known, guideline_rules=guideline_rules, status=status
+    )
 
 
 def _unlisted(report: judged_testing.Judged) -> list[str]:
     """The problems of `report`'s shortfalls that the block doesn't list,
-    group by group, as the test words them."""
-    return [
-        f"{group.name}: {rule} falls short, which known_violations doesn't list for "
-        f"matching on {report.report.pdk}"
-        for group in report.groups
-        for rule in report.shortfalls(group)
-    ]
+    group by group, as the test words them (naming `guideline_declines` and
+    appending the pasteable `guideline_decline` entry for guideline rules)."""
+    pdk = report.report.pdk
+    guideline_rules = set(pdk_testing.pdk_list(pdk).guideline_matching_rules)
+    problems: list[str] = []
+    decline_items: list[str] = []
+    for group in report.groups:
+        for rule in report.shortfalls(group):
+            is_guideline = rule == NON_MINIMUM or rule in guideline_rules
+            section = "guideline_declines" if is_guideline else "known_violations"
+            problems.append(
+                f"{group.name}: {rule} falls short, which {section} doesn't "
+                f"list for matching on {pdk}"
+            )
+            if is_guideline:
+                item = f"{group.name}: {rule}"
+                if item not in decline_items:
+                    decline_items.append(item)
+    if decline_items:
+        items_str = " ".join(f'item {{ name: "{item}" }}' for item in decline_items)
+        problems.append(
+            "matching: decline what guideline_declines doesn't list in the "
+            f'target\'s exceptions file: guideline_decline {{ check: "matching" '
+            f'pdk: "{pdk}" target: "<target>" why: "<why>" {items_str} }}'
+        )
+    return problems
 
 
 def _assert_problems(

@@ -189,6 +189,34 @@ impl Workspace {
         .unwrap_or_else(|raised| panic!("{}", raised.line()))
     }
 
+    fn run_reading(&self, argv: &[String]) -> (i32, String, String) {
+        let manifest = self.dir.join("MANIFEST");
+        let mut text = String::new();
+        for (rloc, path) in &self.entries {
+            text.push_str(&format!("{rloc} {}\n", path.display()));
+        }
+        std::fs::write(&manifest, text).unwrap();
+        let outputs = self.dir.join("reading_outputs");
+        let _ = std::fs::remove_dir_all(&outputs);
+        std::fs::create_dir_all(&outputs).unwrap();
+        let manifest_s = manifest.display().to_string();
+        let outputs_s = outputs.display().to_string();
+        let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let ended = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&manifest_s)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&outputs_s)),
+            ],
+            || reading_program::run(&os_argv),
+        );
+        (
+            ended.status,
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
+            String::from_utf8_lossy(&ended.stderr).into_owned(),
+        )
+    }
+
     fn run_judge(
         &self,
         argv: &[String],
@@ -2271,18 +2299,29 @@ fn a_problem_s_kind_is_given_where_it_is_built() {
     );
 }
 
-/// The real gf180mcuD list's bytes and its message, read from the test's
-/// runfiles before a run of the judge replaces their manifest.
-fn gf180mcud_list() -> (Vec<u8>, PdkList) {
+/// A real PDK's list bytes and message, read from the test's runfiles before a
+/// run replaces their manifest.
+fn pdk_list_from_env(var: &str, expected_pdk: &str) -> (Vec<u8>, PdkList) {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let rlocation = std::env::var("GF180MCUD_LIST").expect("the test names the list");
+    let rlocation = std::env::var(var).unwrap_or_else(|_| panic!("missing {var}"));
     let path = runfiles
         .rlocation(&rlocation)
         .unwrap_or_else(|| panic!("runfile {rlocation} not found"));
     let bytes = std::fs::read(&path).unwrap();
     let list = PdkList::decode_from_slice(&bytes).unwrap();
-    assert_eq!(list.name, "gf180mcuD");
+    assert_eq!(list.name, expected_pdk);
     (bytes, list)
+}
+
+/// The real gf180mcuD list's bytes and its message, read from the test's
+/// runfiles before a run of the judge replaces their manifest.
+fn gf180mcud_list() -> (Vec<u8>, PdkList) {
+    pdk_list_from_env("GF180MCUD_LIST", "gf180mcuD")
+}
+
+/// The real sky130A list's bytes and its message.
+fn sky130a_list() -> (Vec<u8>, PdkList) {
+    pdk_list_from_env("SKY130A_LIST", "sky130A")
 }
 
 /// The entries to paste that a run of the judge printed, each from
@@ -5858,4 +5897,720 @@ fn step_5_drc_package_deck_guideline_and_g13_inheritance() {
         "stdout={stdout}"
     );
     assert!(!stdout.contains("drc: takes"), "stdout={stdout}");
+}
+
+/// Matching's guideline shortfalls name `guideline_declines` (both
+/// `non_minimum_size` and the PDK's `guideline_matching_rules`), rule
+/// shortfalls keep `known_violations`, and the pasteable `guideline_decline`
+/// entry validates against the real PDK list and passes on re-run.
+#[test]
+fn matching_entry_to_paste_is_valid_and_accepted() {
+    use ledare_exceptions::{PdkChecks, TargetSpec, ValidationContext};
+    use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    for (pdk, (_, list), expected_guideline_items) in [
+        (
+            "gf180mcuD",
+            gf180mcud_list(),
+            vec!["MNSN+MNSP: non_minimum_size", "M1+M2: same_well"],
+        ),
+        (
+            "sky130A",
+            sky130a_list(),
+            vec!["MNSN+MNSP: non_minimum_size"],
+        ),
+    ] {
+        let mut ws = Workspace::new(&format!("matching_entry_to_paste_{pdk}"));
+        let report_rloc = ws.write_proto(
+            "_main/matching.binpb",
+            &MatchingReport {
+                cell: "charge_pump".into(),
+                pdk: pdk.into(),
+                groups: vec![
+                    MatchingGroup {
+                        name: "MNSN+MNSP".into(),
+                        level: "precise".into(),
+                        meets: "none".into(),
+                        members: vec!["MNSN".into(), "MNSP".into()],
+                        rules: vec![MatchingRule {
+                            rule: "non_minimum_size".into(),
+                            value: 1.25,
+                            limit: 2.0,
+                            passed: false,
+                            detail: "the L of MNSN and MNSP, 0.35 um, 1.25 times the least".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    MatchingGroup {
+                        name: "M1+M2".into(),
+                        level: "moderate".into(),
+                        meets: "none".into(),
+                        members: vec!["M1".into(), "M2".into()],
+                        rules: vec![
+                            MatchingRule {
+                                rule: "same_well".into(),
+                                value: 1.0,
+                                limit: 0.0,
+                                passed: false,
+                                detail: "in 2 wells".into(),
+                                ..Default::default()
+                            },
+                            MatchingRule {
+                                rule: "end_dummies".into(),
+                                value: 1.0,
+                                limit: 0.0,
+                                passed: false,
+                                detail: "1 missing".into(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        );
+        let run = |ws: &Workspace, listed: Option<&str>| {
+            let mut argv = vec!["matching".into(), format!("--report={report_rloc}")];
+            if let Some(rloc) = listed {
+                argv.push(format!("--listed=matching|{rloc}"));
+            }
+            for rule in &list.guideline_matching_rules {
+                argv.push(format!("--guideline-rule={rule}"));
+            }
+            ws.run_reading(&argv)
+        };
+
+        let (status, stdout, stderr) = run(&ws, None);
+        assert_eq!(status, 1, "{pdk}:\nstdout={stdout}\nstderr={stderr}");
+        assert!(
+            stdout.contains(&format!(
+                "MNSN+MNSP: non_minimum_size falls short, which guideline_declines doesn't \
+                     list for matching on {pdk}"
+            )),
+            "{pdk}: {stdout}"
+        );
+        let same_well_section = if pdk == "gf180mcuD" {
+            "guideline_declines"
+        } else {
+            "known_violations"
+        };
+        assert!(
+            stdout.contains(&format!(
+                "M1+M2: same_well falls short, which {same_well_section} doesn't list for \
+                 matching on {pdk}"
+            )),
+            "{pdk}: {stdout}"
+        );
+        assert!(
+            stdout.contains(&format!(
+                "M1+M2: end_dummies falls short, which known_violations doesn't list for matching \
+                 on {pdk}"
+            )),
+            "{pdk}: {stdout}"
+        );
+        let pasted = entries_to_paste(&stdout);
+        assert_eq!(pasted.len(), 1, "{pdk}: {stdout}");
+        let expected_items = expected_guideline_items
+            .iter()
+            .map(|item| format!("item {{ name: \"{item}\" }}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            pasted[0],
+            format!(
+                "guideline_decline {{ check: \"matching\" pdk: \"{pdk}\" target: \"<target>\" \
+                 why: \"<why>\" {expected_items} }}"
+            ),
+            "{pdk}"
+        );
+
+        // Paste the emitted guideline_decline plus known_violation entries for
+        // the rule shortfalls, validate against the real PDK list, and re-run.
+        let mut rule_items = vec!["item { name: \"M1+M2: end_dummies\" }"];
+        if pdk == "sky130A" {
+            rule_items.push("item { name: \"M1+M2: same_well\" }");
+        }
+        let text = format!(
+            "target: \"t\"\n{}\nknown_violation {{ check: \"matching\" pdk: \"{pdk}\" target: \
+             \"t\" why: \"rule test\" {} }}\n",
+            pasted[0]
+                .replace("\"<target>\"", "\"t\"")
+                .replace("\"<why>\"", "\"guideline test\""),
+            rule_items.join(" ")
+        );
+        let pdk_checks = BTreeMap::from([(
+            pdk.to_string(),
+            PdkChecks::from_pdk_list(&list).expect("PDK checks"),
+        )]);
+        let readers = BTreeMap::from([("t".to_string(), TargetSpec::new([pdk]))]);
+        let known_pdks = BTreeSet::from([pdk.to_string()]);
+        let ctx = ValidationContext {
+            source: "pasted_matching_exceptions.txtpb",
+            target: "t",
+            readers: &readers,
+            pdk_checks: &pdk_checks,
+            known_pdks: Some(&known_pdks),
+            unfinished_pdks: &BTreeSet::new(),
+            item_checks: None,
+            estimates: None,
+        };
+        let extracted = ledare_exceptions::parse_and_extract(&text, &ctx)
+            .unwrap_or_else(|refused| panic!("{pdk}:\n{text}\n{refused}"));
+        let matching_rloc = ws.write_proto(
+            "_main/matching_exc.binpb",
+            &extracted.checks[&(pdk.to_string(), "matching".to_string())],
+        );
+        let (status, stdout, stderr) = run(&ws, Some(&matching_rloc));
+        assert_eq!(status, 0, "{pdk}:\nstdout={stdout}\nstderr={stderr}");
+        assert!(entries_to_paste(&stdout).is_empty(), "{pdk}: {stdout}");
+    }
+}
+
+/// Pool guideline checks (`preferred_resistor_currents` on sky130A and
+/// `narrow_poly` on gf180mcuD) name `guideline_declines` and print pasteable
+/// `guideline_decline` entries that validate against the real PDK lists and
+/// pass on re-run.
+#[test]
+fn pool_entries_to_paste_are_valid_and_accepted() {
+    use ledare_exceptions::{PdkChecks, TargetSpec, ValidationContext};
+    use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
+    use resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    // 1. sky130A `preferred_resistor_currents`
+    {
+        let (bytes, list) = sky130a_list();
+        let mut ws = Workspace::new("pool_paste_preferred_resistors");
+        let list_rloc = ws.write_bytes("_main/sky130_list.binpb", &bytes);
+        let report_rloc = ws.write_proto(
+            "_main/pref_res.binpb",
+            &ResistorCurrentsReport {
+                cell: "bias".into(),
+                pdk: "sky130A".into(),
+                source: "SkyWater device details".into(),
+                guideline: true,
+                declared: vec!["the DC state typical".into()],
+                states: vec!["typical".into()],
+                conditions: "tt".into(),
+                resistor_count: 1,
+                resistors: vec![ResistorCurrentFinding {
+                    item: "R1".into(),
+                    width_um: 0.7,
+                    ma: 0.406,
+                    ma_per_um: 0.58,
+                    limit_ma_per_um: 0.5,
+                    ratio: 1.161,
+                    over: true,
+                    state: "typical".into(),
+                    condition: "tt".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let run = |ws: &Workspace, listed: Option<&str>| {
+            let mut argv = vec![
+                format!("--pdk-list={list_rloc}"),
+                "--block=//b:bias".into(),
+                "--entry=preferred_resistor_currents".into(),
+                format!("--report={report_rloc}"),
+            ];
+            if let Some(rloc) = listed {
+                argv.push(format!("--listed=preferred_resistor_currents|{rloc}"));
+            }
+            ws.run_judge(&argv, Some("preferred_resistor_currents"), None)
+        };
+        let (status, stdout, _) = run(&ws, None);
+        assert_eq!(status, 1, "{stdout}");
+        assert!(
+            stdout.contains(
+                "R1 is over its figure, which guideline_declines doesn't list on sky130A"
+            ),
+            "{stdout}"
+        );
+        let pasted = entries_to_paste(&stdout);
+        assert_eq!(
+            pasted,
+            [
+                "guideline_decline { check: \"preferred_resistor_currents\" pdk: \"sky130A\" \
+                 target: \"<target>\" why: \"<why>\" item { name: \"R1\" at_most: 1.17 } }"
+            ],
+            "{stdout}"
+        );
+        let text = format!(
+            "target: \"t\"\n{}\n",
+            pasted[0]
+                .replace("\"<target>\"", "\"t\"")
+                .replace("\"<why>\"", "\"verified preferred current\"")
+        );
+        let pdk_checks = BTreeMap::from([(
+            "sky130A".to_string(),
+            PdkChecks::from_pdk_list(&list).expect("sky130A checks"),
+        )]);
+        let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(["sky130A"]))]);
+        let known_pdks = BTreeSet::from(["sky130A".to_string()]);
+        let ctx = ValidationContext {
+            source: "pasted_pool_exceptions.txtpb",
+            target: "t",
+            readers: &readers,
+            pdk_checks: &pdk_checks,
+            known_pdks: Some(&known_pdks),
+            unfinished_pdks: &BTreeSet::new(),
+            item_checks: None,
+            estimates: None,
+        };
+        let extracted = ledare_exceptions::parse_and_extract(&text, &ctx)
+            .unwrap_or_else(|refused| panic!("{text}\n{refused}"));
+        let exc_rloc = ws.write_proto(
+            "_main/pref_res_exc.binpb",
+            &extracted.checks[&(
+                "sky130A".to_string(),
+                "preferred_resistor_currents".to_string(),
+            )],
+        );
+        let (status, stdout, _) = run(&ws, Some(&exc_rloc));
+        assert_eq!(status, 0, "{stdout}");
+        assert!(entries_to_paste(&stdout).is_empty(), "{stdout}");
+    }
+
+    // 2. gf180mcuD `narrow_poly`
+    {
+        let (bytes, list) = gf180mcud_list();
+        let mut ws = Workspace::new("pool_paste_narrow_poly");
+        let list_rloc = ws.write_bytes("_main/gf_list.binpb", &bytes);
+        let report_rloc = ws.write_proto(
+            "_main/narrow.binpb",
+            &PolyCurrentsReport {
+                cell: "bias".into(),
+                pdk: "gf180mcuD".into(),
+                source: "GF180MCU design manual".into(),
+                guideline: true,
+                declared: vec!["the DC state typical".into()],
+                states: vec!["typical".into()],
+                conditions: "tt".into(),
+                poly_shapes: 1,
+                least_um: 0.18,
+                drop_limit_mv: 1.0,
+                nets: vec![PolyNet {
+                    item: "gate_bias".into(),
+                    limit: 0.36,
+                    ratio: 2.0,
+                    over: true,
+                    runs: vec![PolyRun {
+                        narrowest_um: 0.18,
+                        width_um: 0.18,
+                        ma: 0.1,
+                        ma_per_um: 0.5,
+                        drop_mv: 2.0,
+                        ratio: 2.0,
+                        critical: true,
+                        over: true,
+                        state: "typical".into(),
+                        condition: "tt".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let run = |ws: &Workspace, listed: Option<&str>| {
+            let mut argv = vec![
+                format!("--pdk-list={list_rloc}"),
+                "--block=//b:bias".into(),
+                "--entry=narrow_poly".into(),
+                format!("--report={report_rloc}"),
+            ];
+            if let Some(rloc) = listed {
+                argv.push(format!("--listed=narrow_poly|{rloc}"));
+            }
+            ws.run_judge(&argv, Some("narrow_poly"), None)
+        };
+        let (status, stdout, _) = run(&ws, None);
+        assert_eq!(status, 1, "{stdout}");
+        assert!(
+            stdout.contains(
+                "gate_bias's poly is over its figure, which guideline_declines doesn't list on \
+                 gf180mcuD"
+            ),
+            "{stdout}"
+        );
+        let pasted = entries_to_paste(&stdout);
+        assert_eq!(
+            pasted,
+            [
+                "guideline_decline { check: \"narrow_poly\" pdk: \"gf180mcuD\" target: \
+                 \"<target>\" why: \"<why>\" item { name: \"gate_bias\" at_most: 2.00 } }"
+            ],
+            "{stdout}"
+        );
+        let text = format!(
+            "target: \"t\"\n{}\n",
+            pasted[0]
+                .replace("\"<target>\"", "\"t\"")
+                .replace("\"<why>\"", "\"narrow poly gate run\"")
+        );
+        let pdk_checks = BTreeMap::from([(
+            "gf180mcuD".to_string(),
+            PdkChecks::from_pdk_list(&list).expect("gf180mcuD checks"),
+        )]);
+        let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(["gf180mcuD"]))]);
+        let known_pdks = BTreeSet::from(["gf180mcuD".to_string()]);
+        let ctx = ValidationContext {
+            source: "pasted_narrow_poly_exceptions.txtpb",
+            target: "t",
+            readers: &readers,
+            pdk_checks: &pdk_checks,
+            known_pdks: Some(&known_pdks),
+            unfinished_pdks: &BTreeSet::new(),
+            item_checks: None,
+            estimates: None,
+        };
+        let extracted = ledare_exceptions::parse_and_extract(&text, &ctx)
+            .unwrap_or_else(|refused| panic!("{text}\n{refused}"));
+        let exc_rloc = ws.write_proto(
+            "_main/narrow_exc.binpb",
+            &extracted.checks[&("gf180mcuD".to_string(), "narrow_poly".to_string())],
+        );
+        let (status, stdout, _) = run(&ws, Some(&exc_rloc));
+        assert_eq!(status, 0, "{stdout}");
+        assert!(entries_to_paste(&stdout).is_empty(), "{stdout}");
+    }
+}
+
+/// Pool checks honor `PdkList` `basis` and per-item `item_basis` (including
+/// opted-out unmeasured items and excluding inherited child findings from
+/// pasteable `guideline_decline` entries).
+#[test]
+fn pool_check_item_basis_and_inheritance_decline_entry() {
+    use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport, WellFinding};
+    use resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding;
+    use std::collections::BTreeMap;
+
+    let mut ws = Workspace::new("pool_item_basis_and_inheritance");
+    let mut em_entry = tool_entry(
+        "electromigration",
+        CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK,
+    );
+    em_entry.shortfall_uses_figure = true;
+    em_entry.item_basis =
+        BTreeMap::from([("vdd: m1".into(), CheckBasis::CHECK_BASIS_GUIDELINE.into())]);
+    let mut hvw_entry = tool_entry(
+        "high_voltage_wells",
+        CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK,
+    );
+    hvw_entry.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+    hvw_entry.opt_out = true;
+    let mut pref_entry = tool_entry(
+        "preferred_resistor_currents",
+        CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK,
+    );
+    pref_entry.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+    pref_entry.shortfall_uses_figure = true;
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![em_entry, hvw_entry, pref_entry],
+            ..Default::default()
+        },
+    );
+
+    // 1. EM with `item_basis` guideline override on `vdd: m1`, rule on `gnd: m1`.
+    let em_rloc = ws.write_proto(
+        "_main/em.binpb",
+        &ElectromigrationReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state typical".into()],
+            states: vec!["typical".into()],
+            nets: vec![
+                NetCurrent {
+                    net: "vdd".into(),
+                    layers: vec![LayerCurrent {
+                        layer: "m1".into(),
+                        worst: Some(WireCurrent {
+                            limit_ma: 1.0,
+                            ratio: 1.42,
+                            value_ma: 1.42,
+                            state: "typical".into(),
+                            ..Default::default()
+                        })
+                        .into(),
+                        over: vec![WireCurrent {
+                            limit_ma: 1.0,
+                            ratio: 1.42,
+                            value_ma: 1.42,
+                            state: "typical".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                NetCurrent {
+                    net: "gnd".into(),
+                    layers: vec![LayerCurrent {
+                        layer: "m1".into(),
+                        worst: Some(WireCurrent {
+                            limit_ma: 1.0,
+                            ratio: 1.5,
+                            value_ma: 1.5,
+                            state: "typical".into(),
+                            ..Default::default()
+                        })
+                        .into(),
+                        over: vec![WireCurrent {
+                            limit_ma: 1.0,
+                            ratio: 1.5,
+                            value_ma: 1.5,
+                            state: "typical".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:top".into(),
+            "--entry=electromigration".into(),
+            format!("--report={em_rloc}"),
+        ],
+        Some("electromigration"),
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        stdout.contains("vdd: m1 is over its limit, which guideline_declines doesn't list on toy"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("gnd: m1 is over its limit, which known_violations doesn't list on toy"),
+        "{stdout}"
+    );
+    assert_eq!(
+        entries_to_paste(&stdout),
+        [
+            "guideline_decline { check: \"electromigration\" pdk: \"toy\" target: \"<target>\" \
+             why: \"<why>\" item { name: \"vdd: m1\" at_most: 1.42 } }"
+        ],
+        "{stdout}"
+    );
+
+    // 2. Guideline `high_voltage_wells` when opted out with a stale listed item
+    //    names `guideline_declines` in the unmeasured error.
+    let hvw_rloc = ws.write_proto(
+        "_main/hvw.binpb",
+        &HighVoltageWellsReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            well_count: 1,
+            wells: vec![WellFinding {
+                item: "vhi".into(),
+                falls_short: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let hvw_exc = ws.write_proto(
+        "_main/hvw_exc.binpb",
+        &CheckExceptions {
+            check: "high_voltage_wells".into(),
+            unchecked_why: Some("no operating point".into()),
+            items: vec![ExtractedItem {
+                name: "vhi".into(),
+                why: "stale".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:top".into(),
+            "--entry=high_voltage_wells".into(),
+            format!("--report={hvw_rloc}"),
+            format!("--listed=high_voltage_wells|{hvw_exc}"),
+        ],
+        Some("high_voltage_wells"),
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        stdout.contains(
+            "guideline_declines lists vhi, which the check doesn't measure on toy: no operating \
+             point"
+        ),
+        "{stdout}"
+    );
+    assert!(entries_to_paste(&stdout).is_empty(), "{stdout}");
+
+    // 3. Inherited child findings are excluded from parent's pasteable
+    //    `guideline_decline` entry on `preferred_resistor_currents`.
+    let empty_inputs = ws.write_proto(
+        "_main/eff.binpb",
+        &exceptions_rust_proto::ledare::EffectiveInputs::default(),
+    );
+    let parent_signoff = ws.write_proto(
+        "_main/parent_so.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            tested_children: vec![report_rust_proto::ledare::TestedChild {
+                instance: "X1".into(),
+                field: "c1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let child_res = ws.write_proto(
+        "_main/child_res.binpb",
+        &ResistorCurrentsReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state typical".into()],
+            states: vec!["typical".into()],
+            conditions: "tt".into(),
+            resistor_count: 1,
+            resistors: vec![ResistorCurrentFinding {
+                item: "R1".into(),
+                width_um: 0.7,
+                ma: 0.406,
+                ma_per_um: 0.58,
+                limit_ma_per_um: 0.5,
+                ratio: 1.16,
+                over: true,
+                state: "typical".into(),
+                condition: "tt".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_res = ws.write_proto(
+        "_main/parent_res.binpb",
+        &ResistorCurrentsReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state typical".into()],
+            states: vec!["typical".into()],
+            conditions: "tt".into(),
+            resistor_count: 2,
+            resistors: vec![
+                // Inherited from X1 at equal ratio -> must NOT appear in parent's paste!
+                ResistorCurrentFinding {
+                    item: "X1/R1".into(),
+                    local_item: "R1".into(),
+                    instance: "X1".into(),
+                    field: "c1".into(),
+                    child: "//b:child".into(),
+                    width_um: 0.7,
+                    ma: 0.406,
+                    ma_per_um: 0.58,
+                    limit_ma_per_um: 0.5,
+                    ratio: 1.16,
+                    over: true,
+                    state: "typical".into(),
+                    condition: "tt".into(),
+                    ..Default::default()
+                },
+                // Parent's own resistor -> MUST appear in parent's paste!
+                ResistorCurrentFinding {
+                    item: "R_TOP".into(),
+                    width_um: 0.7,
+                    ma: 0.45,
+                    ma_per_um: 0.64,
+                    limit_ma_per_um: 0.5,
+                    ratio: 1.28,
+                    over: true,
+                    state: "typical".into(),
+                    condition: "tt".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=preferred_resistor_currents".into(),
+            format!("--report={parent_res}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_res}"),
+        ],
+        Some("preferred_resistor_currents"),
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}");
+    assert_eq!(
+        entries_to_paste(&stdout),
+        [
+            "guideline_decline { check: \"preferred_resistor_currents\" pdk: \"toy\" target: \
+             \"<target>\" why: \"<why>\" item { name: \"R_TOP\" at_most: 1.28 } }"
+        ],
+        "{stdout}"
+    );
+}
+
+/// An opted-out guideline sign-off check names `guideline_declines` when the
+/// target still lists an item for it.
+#[test]
+fn opted_out_guideline_signoff_check_unmeasured_names_guideline_declines() {
+    let mut ws = Workspace::new("opted_out_guideline_signoff");
+    let mut opted = tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    opted.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+    opted.opt_out = true;
+    let list = PdkList {
+        name: "toy".into(),
+        checks: vec![opted],
+        ..Default::default()
+    };
+    let list_rloc = ws.write_proto("_main/list.binpb", &list);
+    let report_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            ..Default::default()
+        },
+    );
+    let listed = ws.write_proto(
+        "_main/well_bias.binpb",
+        &check_exceptions("well_bias", &[("nwell", "why", None)], Some("opted out")),
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            "--entry=well_bias".into(),
+            format!("--report={report_rloc}"),
+            format!("--listed=well_bias|{listed}"),
+        ],
+        Some("well_bias"),
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        stdout.contains(
+            "guideline_declines lists nwell, which the check doesn't measure on toy: opted out"
+        ),
+        "{stdout}"
+    );
 }

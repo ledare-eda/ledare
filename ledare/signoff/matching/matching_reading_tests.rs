@@ -1038,3 +1038,134 @@ fn a_groups_name_edge_cases() {
         format!("M2+M{}", "1".repeat(4301))
     );
 }
+
+#[test]
+fn guideline_rules_name_guideline_declines_and_build_pasteable_entry() {
+    let mut found = Report {
+        cell: "charge_pump".into(),
+        pdk: "gf180mcuD".into(),
+        groups: vec![
+            Group {
+                name: "MNSN+MNSP".into(),
+                level: "precise".into(),
+                meets: "none".into(),
+                rules: vec![
+                    // Unlisted guideline via NON_MINIMUM (always guideline).
+                    rule("non_minimum_size", false),
+                    // Unlisted guideline via PDK's guideline_matching_rules.
+                    rule("same_well", false),
+                    // Unlisted non-guideline rule.
+                    rule("end_dummies", false),
+                    // Stale guideline listing (group meets it).
+                    Rule {
+                        known: "old".into(),
+                        ..rule("no_mim_above", true)
+                    },
+                    // Stale non-guideline listing.
+                    Rule {
+                        known: "old".into(),
+                        ..rule("common_centroid", true)
+                    },
+                ],
+                ..Default::default()
+            },
+            Group {
+                name: "X1/M1+M2".into(),
+                level: "moderate".into(),
+                meets: "none".into(),
+                rules: vec![
+                    // Inner guideline shortfall listed on parent.
+                    Rule {
+                        inner: true,
+                        known: "child".into(),
+                        ..rule("non_minimum_size", false)
+                    },
+                    // Inner unlisted guideline shortfall (excluded from paste).
+                    Rule {
+                        inner: true,
+                        ..rule("same_well", false)
+                    },
+                    // Inner non-guideline shortfall listed on parent.
+                    Rule {
+                        inner: true,
+                        known: "child".into(),
+                        ..rule("end_dummies", false)
+                    },
+                ],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let marks = mark_known(
+        &found,
+        &[(
+            "M9+M10".into(),
+            vec![
+                ("non_minimum_size".into(), "gone".into()),
+                ("same_well".into(), "gone".into()),
+                ("end_dummies".into(), "gone".into()),
+            ],
+        )],
+    );
+    apply_known(&mut found, &marks).unwrap();
+
+    let gf_guides: Vec<String> = ["no_mim_above", "same_contact_positions", "same_well"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        problems_with_guidelines(&found, &gf_guides),
+        [
+            "MNSN+MNSP: non_minimum_size falls short, which guideline_declines doesn't list for \
+             matching on gf180mcuD",
+            "MNSN+MNSP: same_well falls short, which guideline_declines doesn't list for matching \
+             on gf180mcuD",
+            "MNSN+MNSP: end_dummies falls short, which known_violations doesn't list for matching \
+             on gf180mcuD",
+            "guideline_declines lists MNSN+MNSP: no_mim_above for matching, which MNSN+MNSP \
+             meets: remove it from the list",
+            "known_violations lists MNSN+MNSP: common_centroid for matching, which MNSN+MNSP \
+             meets: remove it from the list",
+            "guideline_declines lists X1/M1+M2: non_minimum_size for matching, which falls short \
+             as much in X1's cell by itself, which its block's own test checks: list it there, \
+             not in this block's guideline_declines",
+            "known_violations lists X1/M1+M2: end_dummies for matching, which falls short as much \
+             in X1's cell by itself, which its block's own test checks: list it there, not in \
+             this block's known_violations",
+            "known_violations lists M9+M10: end_dummies for matching, but M9+M10 is no matched \
+             group of charge_pump",
+            "guideline_declines lists M9+M10: non_minimum_size for matching, but M9+M10 is no \
+             matched group of charge_pump",
+            "guideline_declines lists M9+M10: same_well for matching, but M9+M10 is no matched \
+             group of charge_pump",
+        ]
+    );
+    assert_eq!(
+        guideline_decline_entry(&found, &gf_guides).as_deref(),
+        Some(
+            "matching: decline what guideline_declines doesn't list in the target's exceptions \
+             file: guideline_decline { check: \"matching\" pdk: \"gf180mcuD\" target: \"<target>\" \
+             why: \"<why>\" item { name: \"MNSN+MNSP: non_minimum_size\" } item { name: \
+             \"MNSN+MNSP: same_well\" } }"
+        )
+    );
+
+    // Without PDK guideline_matching_rules (as on sky130A), only non_minimum_size
+    // is a guideline; same_well and no_mim_above name known_violations.
+    let sky_problems = problems_with_guidelines(&found, &[]);
+    assert!(sky_problems.iter().any(|p| p == "MNSN+MNSP: non_minimum_size falls short, which guideline_declines doesn't list for matching on gf180mcuD"));
+    assert!(sky_problems.iter().any(|p| p == "MNSN+MNSP: same_well falls short, which known_violations doesn't list for matching on gf180mcuD"));
+    assert_eq!(
+        guideline_decline_entry(&found, &[]).as_deref(),
+        Some(
+            "matching: decline what guideline_declines doesn't list in the target's exceptions \
+             file: guideline_decline { check: \"matching\" pdk: \"gf180mcuD\" target: \"<target>\" \
+             why: \"<why>\" item { name: \"MNSN+MNSP: non_minimum_size\" } }"
+        )
+    );
+
+    // Error reports emit no pasteable decline.
+    found.error = "unrecognised".into();
+    assert_eq!(guideline_decline_entry(&found, &gf_guides), None);
+}

@@ -55,6 +55,7 @@ rust_library(
     deps = [
         ":high_voltage_wells_report_rust_proto",
         "//ledare:python_format_rust",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:pool_reading_rust",
     ],

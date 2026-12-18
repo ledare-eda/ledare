@@ -24,8 +24,8 @@ use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
 use listing::{Dict, Entry};
 use poly_currents_reading::{
-    CHECK, DROP_FIELD, NARROW, Raised, describe_run, judged_of, known_problems_with_notes,
-    preflight,
+    CHECK, DROP_FIELD, NARROW, Raised, describe_run, judged_of, known_problems_with_section,
+    preflight_with_section,
 };
 use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
 use pool_inheritance::{
@@ -262,6 +262,21 @@ pub fn poly_currents_line_with_inheritance(
     check: &str,
     inheritance: &PoolInheritanceInputs<'_, PolyCurrentsReport>,
 ) -> Result<Line, String> {
+    poly_currents_line_with_section(report, listed, block, check, inheritance, &|_| {
+        pool_reading::Section::of(check == NARROW)
+    })
+}
+
+/// Like [`poly_currents_line_with_inheritance`], naming each item's exceptions
+/// section via `section` (`Section::listed` against `PdkList`).
+pub fn poly_currents_line_with_section(
+    report: &PolyCurrentsReport,
+    listed: &Listed,
+    block: &Block,
+    check: &str,
+    inheritance: &PoolInheritanceInputs<'_, PolyCurrentsReport>,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(check)?;
     let narrow = check == NARROW;
     let taken = taken(listed, block, check, &report.pdk, "");
@@ -301,7 +316,7 @@ pub fn poly_currents_line_with_inheritance(
         .collect();
     let mut marked = report.clone();
     let mut events = Vec::new();
-    let (problems, outcome) = match preflight(
+    let (problems, outcome) = match preflight_with_section(
         &mut marked,
         &block.label,
         listed.why_unchecked(check),
@@ -309,6 +324,7 @@ pub fn poly_currents_line_with_inheritance(
         check,
         &taken,
         &mut events,
+        section,
     )
     .map_err(raised)?
     {
@@ -317,8 +333,15 @@ pub fn poly_currents_line_with_inheritance(
             let mut out = inherit_poly_currents(&marked, check, inheritance);
             let notes = out.notes();
             problems.extend(
-                known_problems_with_notes(&mut out.residual, &known, check, &notes, &mut events)
-                    .map_err(raised)?,
+                known_problems_with_section(
+                    &mut out.residual,
+                    &known,
+                    check,
+                    &notes,
+                    &mut events,
+                    section,
+                )
+                .map_err(raised)?,
             );
             (problems, out)
         }

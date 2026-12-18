@@ -3473,3 +3473,125 @@ fn in_the_smallest_unit_below_1000() {
         assert_eq!(duration(seconds), text, "{seconds}");
     }
 }
+
+/// `known_issues_with_section`, `preflight_with_section`, and
+/// `to_list_with_section` route items into `known_violations` or
+/// `guideline_declines` according to the caller's section function.
+#[test]
+fn section_override_names_guideline_declines_and_splits_to_list() {
+    let mut found = report();
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    let section = |item: &str| {
+        if item.starts_with("y:") || item == "M1: V_GS" {
+            pool_reading::Section::GuidelineDeclines
+        } else {
+            pool_reading::Section::KnownViolations
+        }
+    };
+    let mut marks = Vec::new();
+    let issues = known_issues_with_section(
+        &mut found,
+        &entries_of(&[
+            ("y: overshoot", "too low", Some(1.0)),
+            ("M9: V_GS", "gone", None),
+        ]),
+        &pool_reading::InheritanceNotes::default(),
+        &mut marks,
+        &section,
+    )
+    .expect("known_issues_with_section");
+    let texts: Vec<&str> = issues.iter().map(|(_, text)| text.as_str()).collect();
+    assert!(
+        texts.iter().any(|t| {
+            t.contains(
+                "M1: V_GS is 1.5 of its figure, more than the 1 that guideline_declines accepts",
+            )
+        }),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| {
+            t.contains(
+                "M2: V_GS is over its figure, which no node puts there and known_violations doesn't list on gf180mcuD"
+            )
+        }),
+        "{texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|t| { t.contains("known_violations lists M9: V_GS, which") }),
+        "{texts:?}"
+    );
+    let mut unlisted_marks = Vec::new();
+    let unlisted_issues = known_issues_with_section(
+        &mut found,
+        &entries_of(&[]),
+        &pool_reading::InheritanceNotes::default(),
+        &mut unlisted_marks,
+        &section,
+    )
+    .expect("known_issues_with_section unlisted");
+    let unlisted_texts: Vec<&str> = unlisted_issues
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert!(
+        unlisted_texts.iter().any(|t| {
+            t.contains(
+                "M1: V_GS is over its figure, which y puts there by overshoot, which guideline_declines doesn't list on gf180mcuD"
+            )
+        }),
+        "{unlisted_texts:?}"
+    );
+
+    let to_list_out = to_list_with_section(&found, &[], &Taken::default(), TARGET, &section)
+        .expect("to_list_with_section");
+    let expected_known_block = concat!(
+        "For voltages on gf180mcuD, the new known_violation items for the target's exceptions ",
+        "file would be:\n",
+        "known_violation {\n",
+        "  check: \"voltages\"\n",
+        "  pdk: \"gf180mcuD\"\n",
+        "  target: \"//t:block\"\n",
+        "  why: \"<why>\"\n",
+        "  item { name: \"M2: V_GS\" at_most: 1.21 }  # no node puts it over its figure\n",
+        "}",
+    );
+    let expected_guideline_block = concat!(
+        "For voltages on gf180mcuD, the new guideline_decline items for the target's exceptions ",
+        "file would be:\n",
+        "guideline_decline {\n",
+        "  check: \"voltages\"\n",
+        "  pdk: \"gf180mcuD\"\n",
+        "  target: \"//t:block\"\n",
+        "  why: \"<why>\"\n",
+        "  item { name: \"y: overshoot\" at_most: 1.51 }\n",
+        "}",
+    );
+    assert!(
+        to_list_out.starts_with(&format!(
+            "{expected_known_block}\n{expected_guideline_block}"
+        )),
+        "{to_list_out}"
+    );
+
+    // Opt-out preflight names `guideline_declines` for guideline-classified items.
+    let mut opted = report();
+    opted.device_count = 2;
+    let mut opt_marks = Vec::new();
+    let pre = preflight_with_section(
+        &mut opted,
+        TARGET,
+        "opted out",
+        &entries_of(&[("M1: V_GS", "why", None)]),
+        &mut opt_marks,
+        &section,
+    );
+    let err = pre.expect("opt-out with listed item fails");
+    assert!(
+        err.iter()
+            .any(|p| p.contains("guideline_declines lists M1: V_GS")),
+        "{err:?}"
+    );
+}

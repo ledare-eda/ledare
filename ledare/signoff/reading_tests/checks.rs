@@ -18,11 +18,13 @@ use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use exceptions_rust_proto::ledare::EffectiveInputs;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
+use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Entry};
 use lvs_report_rust_proto::ledare::LvsReport;
 use matching_report_rust_proto::ledare::MatchingReport;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use pool_inheritance::{InheritedChildSummary, PoolChildBaseline, PoolInheritanceInputs};
+use pool_reading::Section;
 use report_rust_proto::ledare::TestedChild;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use symmetry_report_rust_proto::ledare::SymmetryReport;
@@ -100,6 +102,23 @@ pub struct PoolRequest<'a> {
     pub circuit_only: bool,
     /// Laid-out child baseline context for pool-check inheritance (rules 1–6).
     pub inheritance: Option<PoolInheritanceContext<'a>>,
+    /// The PDK's list entry for this check (`PdkList.checks`), naming each
+    /// item's exceptions section (`basis` and `item_basis`) and whether
+    /// shortfalls take `at_most` (`shortfall_uses_figure`). `None` in
+    /// standalone `reading` subcommands without a PDK list.
+    pub check_entry: Option<&'a CheckEntry>,
+}
+
+/// Resolves an item's exceptions section from `entry` (`Section::listed`), or
+/// falls back to `default_guideline` when no `CheckEntry` was provided.
+fn pool_section<'a>(
+    entry: Option<&'a CheckEntry>,
+    default_guideline: bool,
+) -> impl Fn(&str) -> Section + 'a {
+    move |item| match entry {
+        Some(entry) => Section::listed(entry, item),
+        None => Section::of(default_guideline),
+    }
 }
 
 /// The opt-out that a check of a target without a layout reads, `no_check`,
@@ -339,8 +358,17 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         &outputs.join("matching_report.txtpb"),
         out,
     )?;
+    let guideline_rules: Vec<String> = args
+        .all("--guideline-rule")
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     print(out, &matching::summary(&report))?;
-    problems.extend(matching::problems(&report));
+    problems.extend(matching::problems_with_guidelines(
+        &report,
+        &guideline_rules,
+    ));
+    problems.extend(matching::guideline_decline_entry(&report, &guideline_rules));
     print_problems(out, "The matching check fails:", &problems)?;
     Ok(problems.is_empty())
 }
@@ -540,8 +568,16 @@ fn judge_electromigration(
         em::as_taken(&mut report, &taken, &mut events).map_err(electromigration_raised)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let wires = wires_of(&entries)?;
+    let section = pool_section(req.check_entry, false);
     let mut inherited_children = Vec::new();
-    if let Some(verdict) = em::preflight(&mut report, req.block, &no_check, &wires, &mut events) {
+    if let Some(verdict) = em::preflight_with_section(
+        &mut report,
+        req.block,
+        &no_check,
+        &wires,
+        &mut events,
+        &section,
+    ) {
         problems.extend(verdict);
     } else {
         let loaded = load_child_reports::<ElectromigrationReport>(
@@ -560,12 +596,20 @@ fn judge_electromigration(
                 .into_iter()
                 .map(str::to_owned),
         );
-        problems.extend(em::known_problems_with_notes(
+        problems.extend(em::known_problems_with_section(
             &mut outcome.residual,
             &wires,
             &notes,
             &mut events,
+            &section,
         ));
+        if let Some(entry) = req.check_entry {
+            problems.extend(em::guideline_decline_entry(
+                &outcome.residual,
+                &wires,
+                entry,
+            ));
+        }
         for (n, net) in outcome.residual.nets.iter().enumerate() {
             for (l, layer) in net.layers.iter().enumerate() {
                 if !layer.known.is_empty() {
@@ -622,6 +666,7 @@ fn run_pool_command(
         expected_pdk: None,
         circuit_only: false,
         inheritance: None,
+        check_entry: None,
     };
     let verdict = judge_pool(&req, |pdk, _| taken(args, pdk), outputs, out)?;
     Ok(verdict.problems.is_empty())
@@ -680,10 +725,11 @@ fn judge_poly_currents(
         &report.no_activity,
         report.unanswered,
     );
+    let section = pool_section(req.check_entry, req.kind == poly::NARROW);
     let mut events = Vec::new();
     let known = known(&entries);
     let mut inherited_children = Vec::new();
-    let problems = match poly::preflight(
+    let problems = match poly::preflight_with_section(
         &mut report,
         req.block,
         &no_check,
@@ -691,6 +737,7 @@ fn judge_poly_currents(
         req.kind,
         &taken,
         &mut events,
+        &section,
     )
     .map_err(poly_raised)?
     {
@@ -709,15 +756,23 @@ fn judge_poly_currents(
             inherited_children = outcome.inherited_children.clone();
             let notes = outcome.notes();
             problems.extend(
-                poly::known_problems_with_notes(
+                poly::known_problems_with_section(
                     &mut outcome.residual,
                     &known,
                     req.kind,
                     &notes,
                     &mut events,
+                    &section,
                 )
                 .map_err(poly_raised)?,
             );
+            if let Some(entry) = req.check_entry {
+                problems.extend(poly::guideline_decline_entry(
+                    &outcome.residual,
+                    &known,
+                    entry,
+                ));
+            }
             for (n, net) in outcome.residual.nets.iter().enumerate() {
                 if !net.known.is_empty() {
                     report.nets[n].known = net.known.clone();
@@ -790,16 +845,18 @@ fn judge_hot_carriers(
         .map(|e| e.estimate.as_str())
         .collect();
     let taken = resolve_taken(&report.pdk, &estimated)?;
+    let section = pool_section(req.check_entry, true);
     let mut events = Vec::new();
     let mut inherited_children = Vec::new();
     let to_list_report;
-    let problems = match hot::preflight(
+    let problems = match hot::preflight_with_section(
         &mut report,
         req.block,
         &no_check,
         &known,
         &taken,
         &mut events,
+        &section,
     )
     .map_err(|_| Raised::new("ZeroDivisionError", hot::DIVISION_BY_ZERO))?
     {
@@ -819,11 +876,12 @@ fn judge_hot_carriers(
             let mut outcome = pool_inheritance::inherit_hot_carriers(&report, &inh_inputs);
             inherited_children = outcome.inherited_children.clone();
             let notes = outcome.notes();
-            problems.extend(hot::known_problems_with_notes(
+            problems.extend(hot::known_problems_with_section(
                 &mut outcome.residual,
                 &known,
                 &notes,
                 &mut events,
+                &section,
             ));
             for (d, dev) in outcome.residual.devices.iter().enumerate() {
                 for which in hot::of(dev) {
@@ -872,10 +930,12 @@ fn judge_hot_carriers(
             .block
             .rsplit_once(':')
             .map_or(req.block, |(_, after)| after);
-        let listed = hot::to_list(&to_list_report, &known, target).map_err(|raised| {
-            let (class, said) = raised.python();
-            Raised::new(class, said)
-        })?;
+        let listed = hot::to_list_with_section(&to_list_report, &known, target, &section).map_err(
+            |raised| {
+                let (class, said) = raised.python();
+                Raised::new(class, said)
+            },
+        )?;
         if !listed.is_empty() {
             print(out, &format!("\n{listed}"))?;
         }
@@ -955,11 +1015,19 @@ fn judge_voltages(
         }
     }
     problems.extend(held.figure_problems.iter().cloned());
+    let section = pool_section(req.check_entry, false);
     let known = known(&entries);
     let mut marks = Vec::new();
     let mut inherited_children = Vec::new();
     let to_list_report;
-    if let Some(verdict) = volts::preflight(&mut report, req.block, &no_check, &known, &mut marks) {
+    if let Some(verdict) = volts::preflight_with_section(
+        &mut report,
+        req.block,
+        &no_check,
+        &known,
+        &mut marks,
+        &section,
+    ) {
         problems.extend(verdict);
         to_list_report = report.clone();
     } else {
@@ -974,9 +1042,14 @@ fn judge_voltages(
         let mut outcome = pool_inheritance::inherit_voltages(&report, &inh_inputs);
         inherited_children = outcome.inherited_children.clone();
         let notes = outcome.notes();
-        let issues =
-            volts::known_issues_with_notes(&mut outcome.residual, &known, &notes, &mut marks)
-                .map_err(|raised| python_raised(raised.python()))?;
+        let issues = volts::known_issues_with_section(
+            &mut outcome.residual,
+            &known,
+            &notes,
+            &mut marks,
+            &section,
+        )
+        .map_err(|raised| python_raised(raised.python()))?;
         problems.extend(issues.into_iter().map(|(_, message)| message));
 
         // Copy residual `known` marks back onto non-inherited findings of
@@ -1045,7 +1118,7 @@ fn judge_voltages(
             .block
             .rsplit_once(':')
             .map_or(req.block, |(_, after)| after);
-        let listed = volts::to_list(&to_list_report, &known, &taken, target)
+        let listed = volts::to_list_with_section(&to_list_report, &known, &taken, target, &section)
             .map_err(|raised| python_raised(raised.python()))?;
         if !listed.is_empty() {
             print(out, &format!("\n{listed}"))?;
@@ -1085,9 +1158,11 @@ fn judge_resistor_currents(
         &report.no_activity,
         report.unanswered,
     );
+    let section = pool_section(req.check_entry, req.kind == resistors::PREFERRED);
     let known = known(&entries);
-    let (verdict, unchecked) =
-        resistors::preflight(&report, req.block, &no_check, &known, req.kind);
+    let (verdict, unchecked) = resistors::preflight_with_section(
+        &report, req.block, &no_check, &known, req.kind, &section,
+    );
     let mut marks = resistors::Marks {
         unchecked,
         ..resistors::Marks::default()
@@ -1106,13 +1181,21 @@ fn judge_resistor_currents(
         let inh_inputs = build_inheritance_inputs(req, &loaded);
         let outcome = pool_inheritance::inherit_resistor_currents(&report, req.kind, &inh_inputs);
         inherited_children = outcome.inherited_children.clone();
-        let (problems, known_marks) = resistors::known_problems_with_notes(
+        let (mut problems, known_marks) = resistors::known_problems_with_section(
             &outcome.residual,
             &known,
             req.kind,
             &outcome.notes(),
+            &section,
         )
         .expect("a resistor current check, by the command's name");
+        if let Some(entry) = req.check_entry {
+            problems.extend(resistors::guideline_decline_entry(
+                &outcome.residual,
+                &known,
+                entry,
+            ));
+        }
         marks.known = known_marks;
         problems
     };
@@ -1176,8 +1259,10 @@ fn judge_high_voltage_wells(
         &report.no_activity,
         report.unanswered,
     );
+    let section = pool_section(req.check_entry, false);
     let known = known(&entries);
-    let (verdict, unchecked) = wells::preflight(&report, req.block, &no_check, &known);
+    let (verdict, unchecked) =
+        wells::preflight_with_section(&report, req.block, &no_check, &known, &section);
     let mut marks = wells::Marks {
         unchecked,
         ..wells::Marks::default()
@@ -1196,8 +1281,19 @@ fn judge_high_voltage_wells(
         let inh_inputs = build_inheritance_inputs(req, &loaded);
         let outcome = pool_inheritance::inherit_high_voltage_wells(&report, &inh_inputs);
         inherited_children = outcome.inherited_children.clone();
-        let (problems, known_marks) =
-            wells::known_problems_with_notes(&outcome.residual, &known, &outcome.notes());
+        let (mut problems, known_marks) = wells::known_problems_with_section(
+            &outcome.residual,
+            &known,
+            &outcome.notes(),
+            &section,
+        );
+        if let Some(entry) = req.check_entry {
+            problems.extend(wells::guideline_decline_entry(
+                &outcome.residual,
+                &known,
+                entry,
+            ));
+        }
         marks.known = known_marks;
         problems
     };
@@ -1277,8 +1373,15 @@ fn judge_diode_bias(
             .collect(),
         figures: taken.figures,
     };
-    let (problems, marks) =
-        diodes::judge(&mut report, req.block, &no_check, &known(&entries), &taken);
+    let section = pool_section(req.check_entry, false);
+    let (problems, marks) = diodes::judge_with_section(
+        &mut report,
+        req.block,
+        &no_check,
+        &known(&entries),
+        &taken,
+        &section,
+    );
     diodes::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
     write_report(
         DESCRIPTORS,

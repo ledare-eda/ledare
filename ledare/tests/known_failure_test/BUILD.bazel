@@ -1656,6 +1656,9 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/matching.binpb"),
+        "--guideline-rule=no_mim_above",
+        "--guideline-rule=same_contact_positions",
+        "--guideline-rule=same_well",
     ],
     files = [
         "--listed",
@@ -2772,6 +2775,9 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/matching.binpb"),
+        "--guideline-rule=no_mim_above",
+        "--guideline-rule=same_contact_positions",
+        "--guideline-rule=same_well",
     ],
     files = [
         "--listed",
@@ -2851,6 +2857,9 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_groups_exceptions_extract/gf180mcuD/matching.binpb"),
+        "--guideline-rule=no_mim_above",
+        "--guideline-rule=same_contact_positions",
+        "--guideline-rule=same_well",
     ],
     files = [
         "--listed",
@@ -3220,6 +3229,9 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/matching.binpb"),
+        "--guideline-rule=no_mim_above",
+        "--guideline-rule=same_contact_positions",
+        "--guideline-rule=same_well",
     ],
     files = [
         "--listed",

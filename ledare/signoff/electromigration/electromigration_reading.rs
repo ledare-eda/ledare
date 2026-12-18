@@ -27,8 +27,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport as Report, LayerCurrent, SteeredSplit, WireCurrent,
 };
+use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
-use pool_reading::{Declared, OptOut};
+use pool_reading::{
+    CheckSection, Declared, OptOut, Section, decline_ratio_item, guideline_decline_snippet,
+};
 use python_format::{format_fixed, format_g, format_general, splitlines};
 
 #[cfg(test)]
@@ -491,6 +494,18 @@ pub fn known_problems_with_notes(
     notes: &pool_reading::InheritanceNotes,
     events: &mut Vec<Event>,
 ) -> Vec<String> {
+    known_problems_with_section(report, known, notes, events, &|_| Section::KnownViolations)
+}
+
+/// Like [`known_problems_with_notes`], naming each item's exceptions section
+/// via `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_problems_with_section(
+    report: &mut Report,
+    known: &Wires,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     // The last net of each name, as a dict of them keeps it.
     let mut nets: HashMap<String, usize> = HashMap::new();
@@ -499,16 +514,17 @@ pub fn known_problems_with_notes(
     }
     for ((net, layer), entry) in sorted(known) {
         let listed = item(net, layer);
+        let list_name = section(&listed).name();
         let Some(&n) = nets.get(net) else {
             problems.push(format!(
-                "known_violations lists {listed}, but {net} carries no current in {}'s wires",
+                "{list_name} lists {listed}, but {net} carries no current in {}'s wires",
                 report.cell
             ));
             continue;
         };
         let Some(l) = report.nets[n].layers.iter().position(|m| m.layer == *layer) else {
             problems.push(format!(
-                "known_violations lists {listed}, but {net} has no current on {layer}"
+                "{list_name} lists {listed}, but {net} has no current on {layer}"
             ));
             continue;
         };
@@ -525,23 +541,23 @@ pub fn known_problems_with_notes(
         let (_, limit, ratio) = judged_of(&measured.worst);
         if !measured.declined.is_empty() {
             problems.push(format!(
-                "known_violations lists {listed}, but the target declines {}, which alone limits \
+                "{list_name} lists {listed}, but the target declines {}, which alone limits \
                  {layer}",
                 measured.estimate
             ));
         } else if limit == 0.0 {
             problems.push(format!(
-                "known_violations lists {listed}, but no source limits {layer}"
+                "{list_name} lists {listed}, but no source limits {layer}"
             ));
         } else if measured.over.is_empty() {
             if let Some(children) = notes.inherited_items.get(&listed) {
                 problems.push(format!(
-                    "known_violations lists {listed}, {}",
+                    "{list_name} lists {listed}, {}",
                     pool_reading::stale_inherited_clause(children)
                 ));
             } else {
                 problems.push(format!(
-                    "known_violations lists {listed}, whose worst wire is {} of its limit: remove \
+                    "{list_name} lists {listed}, whose worst wire is {} of its limit: remove \
                      it from the list",
                     format_general(ratio, 3)
                 ));
@@ -553,7 +569,7 @@ pub fn known_problems_with_notes(
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its limit, more than the {} that known_violations accepts: \
+                "{listed} is {} of its limit, more than the {} that {list_name} accepts: \
                  {}{worse}",
                 format_general(ratio, 3),
                 format_g(entry.at_most),
@@ -571,13 +587,14 @@ pub fn known_problems_with_notes(
                 && !listed.contains(&(net.net.as_str(), measured.layer.as_str()))
             {
                 let key = item(&net.net, &measured.layer);
+                let list_name = section(&key).name();
                 let worse = notes
                     .worse_than_child
                     .get(&key)
                     .map(String::as_str)
                     .unwrap_or_default();
                 problems.push(format!(
-                    "{key} is over its limit, which known_violations doesn't list on {}: {}{worse}",
+                    "{key} is over its limit, which {list_name} doesn't list on {}: {}{worse}",
                     report.pdk,
                     describe(&measured.worst, &measured.layer)
                 ));
@@ -585,6 +602,45 @@ pub fn known_problems_with_notes(
         }
     }
     problems
+}
+
+/// Pasteable `guideline_decline` entry for every unlisted over-limit net and
+/// layer of `report` that `entry` assigns a guideline basis.
+pub fn guideline_decline_entry(
+    report: &Report,
+    known: &Wires,
+    entry: &CheckEntry,
+) -> Option<String> {
+    if !report.error.is_empty() || !report.steering.is_empty() {
+        return None;
+    }
+    let listed: HashSet<(&str, &str)> = known
+        .iter()
+        .map(|((net, layer), _)| (net.as_str(), layer.as_str()))
+        .collect();
+    let mut order: Vec<String> = Vec::new();
+    let mut by_item: HashMap<String, f64> = HashMap::new();
+    for net in &report.nets {
+        for measured in &net.layers {
+            if !measured.over.is_empty()
+                && !listed.contains(&(net.net.as_str(), measured.layer.as_str()))
+            {
+                let key = item(&net.net, &measured.layer);
+                if Section::listed(entry, &key) == Section::GuidelineDeclines {
+                    let (_, _, ratio) = judged_of(&measured.worst);
+                    if !by_item.contains_key(&key) {
+                        order.push(key.clone());
+                    }
+                    by_item.insert(key, ratio);
+                }
+            }
+        }
+    }
+    let items: Vec<String> = order
+        .into_iter()
+        .map(|key| decline_ratio_item(&key, entry.shortfall_uses_figure, by_item[&key]))
+        .collect();
+    guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }
 
 /// A figure of a wire's current in words, after its value; none for the
@@ -836,6 +892,21 @@ pub fn preflight(
     known: &Wires,
     events: &mut Vec<Event>,
 ) -> Option<Vec<String>> {
+    preflight_with_section(report, target, no_check, known, events, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+pub fn preflight_with_section(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Wires,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Option<Vec<String>> {
     let listed: Vec<String> = sorted(known)
         .iter()
         .map(|((net, layer), _)| item(net, layer))
@@ -847,8 +918,14 @@ pub fn preflight(
         absent: "",
         unanswered: false,
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared(report),
+        CHECK,
+        READS,
+        given,
+        &listed,
+        section,
+    );
     if let Some(why) = unchecked {
         events.push(Event::Unchecked(why.clone()));
         report.unchecked = why;

@@ -24,11 +24,14 @@
 
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
+use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
 use poly_currents_report_rust_proto::ledare::{
     PolyCurrentsReport as Report, PolyNet as Net, PolyRun as Run,
 };
-use pool_reading::{Declared, OptOut};
+use pool_reading::{
+    CheckSection, Declared, OptOut, Section, decline_ratio_item, guideline_decline_snippet,
+};
 use python_format::{format_g, format_general};
 use std::cmp::Reverse;
 
@@ -102,18 +105,6 @@ impl Raised {
 
 fn named(check: &str) -> Result<&'static str, Raised> {
     name(check).ok_or_else(|| Raised::Key(check.to_string()))
-}
-
-/// The exceptions file's statement that accepts a shortfall of `check`:
-/// `guideline_decline` for narrow poly, a guideline on every PDK that lists
-/// it (the PDK's `guideline_checks`), and `known_violations` for poly
-/// current, a rule.
-fn statement(check: &str) -> &'static str {
-    if check == NARROW {
-        "guideline_decline"
-    } else {
-        "known_violations"
-    }
 }
 
 /// A mark of the verdict's on the report, in the order that the Python made
@@ -518,6 +509,21 @@ pub fn known_problems_with_notes(
     notes: &pool_reading::InheritanceNotes,
     events: &mut Vec<Event>,
 ) -> Result<Vec<String>, Raised> {
+    known_problems_with_section(report, known, check, notes, events, &|_| {
+        Section::of(check == NARROW)
+    })
+}
+
+/// Like [`known_problems_with_notes`], naming each item's exceptions section
+/// via `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_problems_with_section(
+    report: &mut Report,
+    known: &Known,
+    check: &str,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Result<Vec<String>, Raised> {
     let mut problems = Vec::new();
     // The last net of each item, as a dict of them keeps it.
     let mut found: HashMap<String, usize> = HashMap::new();
@@ -525,11 +531,11 @@ pub fn known_problems_with_notes(
         found.insert(net.item.clone(), n);
     }
     for (listed, entry) in pool_reading::sorted(known) {
+        let list_name = section(listed).name();
         let Some(&n) = found.get(listed) else {
             problems.push(format!(
-                "{} lists {listed}, whose poly the {} check doesn't measure a DC current in, in \
-                 {} on {}",
-                statement(check),
+                "{list_name} lists {listed}, whose poly the {} check doesn't measure a DC current \
+                 in, in {} on {}",
                 named(check)?,
                 report.cell,
                 report.pdk
@@ -554,14 +560,13 @@ pub fn known_problems_with_notes(
         if !net.over {
             if let Some(children) = notes.inherited_items.get(listed) {
                 problems.push(format!(
-                    "{} lists {listed}, {}",
-                    statement(check),
+                    "{list_name} lists {listed}, {}",
                     pool_reading::stale_inherited_clause(children)
                 ));
             } else {
                 problems.push(format!(
-                    "{} lists {listed}, which is {} of its figure: remove it from the list",
-                    statement(check),
+                    "{list_name} lists {listed}, which is {} of its figure: remove it from the \
+                     list",
                     format_general(net.ratio, 3)
                 ));
             }
@@ -572,10 +577,10 @@ pub fn known_problems_with_notes(
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that {} accepts: {}{worse}",
+                "{listed} is {} of its figure, more than the {} that {list_name} accepts: \
+                 {}{worse}",
                 format_general(net.ratio, 3),
                 format_g(at_most),
-                statement(check),
                 describe(net, check)?
             ));
         }
@@ -583,21 +588,52 @@ pub fn known_problems_with_notes(
     let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for net in &report.nets {
         if net.over && !listed.contains(net.item.as_str()) {
+            let list_name = section(&net.item).name();
             let worse = notes
                 .worse_than_child
                 .get(&net.item)
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{}'s poly is over its figure, which {} doesn't list on {}: {}{worse}",
+                "{}'s poly is over its figure, which {list_name} doesn't list on {}: {}{worse}",
                 net.item,
-                statement(check),
                 report.pdk,
                 describe(net, check)?
             ));
         }
     }
     Ok(problems)
+}
+
+/// Pasteable `guideline_decline` entry for every unlisted over-figure poly net
+/// of `report` that `entry` assigns a guideline basis.
+pub fn guideline_decline_entry(
+    report: &Report,
+    known: &Known,
+    entry: &CheckEntry,
+) -> Option<String> {
+    if !report.error.is_empty() {
+        return None;
+    }
+    let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
+    let mut order: Vec<&str> = Vec::new();
+    let mut by_item: HashMap<&str, f64> = HashMap::new();
+    for net in &report.nets {
+        if net.over
+            && !listed.contains(net.item.as_str())
+            && Section::listed(entry, &net.item) == Section::GuidelineDeclines
+        {
+            if !by_item.contains_key(net.item.as_str()) {
+                order.push(net.item.as_str());
+            }
+            by_item.insert(net.item.as_str(), net.ratio);
+        }
+    }
+    let items: Vec<String> = order
+        .into_iter()
+        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, by_item[item]))
+        .collect();
+    guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }
 
 /// What `report` declares and refuses, as the opt-out's verdict reads it.
@@ -625,6 +661,31 @@ pub fn preflight(
     taken: &Taken,
     events: &mut Vec<Event>,
 ) -> Result<Result<Vec<String>, Vec<String>>, Raised> {
+    preflight_with_section(
+        report,
+        target,
+        no_check,
+        known,
+        check,
+        taken,
+        events,
+        &|_| Section::of(check == NARROW),
+    )
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+#[allow(clippy::too_many_arguments)]
+pub fn preflight_with_section(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    check: &str,
+    taken: &Taken,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Result<Result<Vec<String>, Vec<String>>, Raised> {
     let listed: Vec<&str> = pool_reading::sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -635,8 +696,14 @@ pub fn preflight(
         absent: if report.poly_shapes != 0 { "" } else { SUBJECT },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), check, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared(report),
+        check,
+        READS,
+        given,
+        &listed,
+        section,
+    );
     if let Some(why) = unchecked {
         events.push(Event::Unchecked(why.clone()));
         report.unchecked = why;

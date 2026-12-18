@@ -170,6 +170,7 @@ rust_library(
         "//ledare:listing_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_inheritance_rust",
         "//ledare/signoff:pool_reading_rust",

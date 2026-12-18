@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use diode_bias_reading::{Taken as DiodeTaken, apply_marks, judge};
+use diode_bias_reading::{Taken as DiodeTaken, apply_marks, judge_with_section};
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport as Report;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use python_format::format_g;
@@ -129,6 +129,19 @@ fn figures_words(
 /// without a figure or a reason (`given`), the title, and an item's place
 /// in the natural order and a ratio (`worst`).
 pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Result<Line, String> {
+    diode_bias_line_with_section(report, block, listed, &|_| {
+        pool_reading::Section::KnownViolations
+    })
+}
+
+/// Like [`diode_bias_line`], naming each item's exceptions section via
+/// `section` (`Section::listed` against `PdkList`).
+pub fn diode_bias_line_with_section(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     // Each estimate's own figure of a junction, the last of each, before
     // the test holds the diodes to the block's.
@@ -147,12 +160,13 @@ pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Resul
     estimated.sort_by(|a, b| a.0.cmp(&b.0));
     let taken = taken(listed, block, READER, &report.pdk, "");
     let mut report = report.clone();
-    let (problems, marks) = judge(
+    let (problems, marks) = judge_with_section(
         &mut report,
         &block.label,
         listed.why_unchecked(CHECK),
         &known(listed, CHECK),
         &diode_taken(&taken),
+        section,
     );
     apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let mut by = String::new();

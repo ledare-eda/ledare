@@ -26,7 +26,7 @@ use hot_carriers_report_rust_proto::ledare::{
     HotCarrierPoint as Point, HotCarriersReport as Report,
 };
 use listing::{Dict, Taken};
-use pool_reading::{Declared, Known, OptOut, sorted};
+use pool_reading::{CheckSection, Declared, Known, OptOut, Section, sorted};
 use python_format::{format_g, format_general};
 
 /// The key that names the check in `known_violations` and `unchecked`.
@@ -481,6 +481,20 @@ pub fn known_problems_with_notes(
     notes: &pool_reading::InheritanceNotes,
     events: &mut Vec<Event>,
 ) -> Vec<String> {
+    known_problems_with_section(report, known, notes, events, &|_| {
+        Section::GuidelineDeclines
+    })
+}
+
+/// Like [`known_problems_with_notes`], naming each item's exceptions section
+/// via `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_problems_with_section(
+    report: &mut Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     // The last finding of an item, as a dict of them keeps it.
     let found: HashMap<String, (usize, Which)> = findings(report)
@@ -488,9 +502,10 @@ pub fn known_problems_with_notes(
         .map(|(d, w)| (finding(&report.devices[d], w).item.clone(), (d, w)))
         .collect();
     for (listed, entry) in sorted(known) {
+        let list_name = section(listed).name();
         let Some(&(d, which)) = found.get(listed) else {
             problems.push(format!(
-                "the exceptions file lists {listed}, which the {NAME} check doesn't measure in {} \
+                "{list_name} lists {listed}, which the {NAME} check doesn't measure in {} \
                  on {}: it measures the MOSFETs at their classes' least lengths, an NMOS's \
                  bidirectional too, and a stated one's aging-critical",
                 report.cell, report.pdk
@@ -513,19 +528,19 @@ pub fn known_problems_with_notes(
         let it = finding(device, which);
         if !it.unchecked.is_empty() {
             problems.push(format!(
-                "the exceptions file lists {listed}, which nothing judges: {}: remove it from the \
+                "{list_name} lists {listed}, which nothing judges: {}: remove it from the \
                  list",
                 it.unchecked
             ));
         } else if !it.over {
             if let Some(children) = notes.inherited_items.get(listed) {
                 problems.push(format!(
-                    "the exceptions file lists {listed}, {}",
+                    "{list_name} lists {listed}, {}",
                     pool_reading::stale_inherited_clause(children)
                 ));
             } else {
                 problems.push(format!(
-                    "the exceptions file lists {listed}, which is {} of its figure: remove it from \
+                    "{list_name} lists {listed}, which is {} of its figure: remove it from \
                      the list",
                     format_general(it.ratio, 3)
                 ));
@@ -537,7 +552,7 @@ pub fn known_problems_with_notes(
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that the exceptions file accepts: \
+                "{listed} is {} of its figure, more than the {} that {list_name} accepts: \
                  {}{worse}",
                 format_general(it.ratio, 3),
                 format_g(pin),
@@ -550,13 +565,14 @@ pub fn known_problems_with_notes(
         let device = &report.devices[d];
         let it = finding(device, which);
         if it.over && !names.contains(it.item.as_str()) {
+            let list_name = section(&it.item).name();
             let worse = notes
                 .worse_than_child
                 .get(&it.item)
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{} is over its figure, which the exceptions file doesn't list on {}: {}{worse}",
+                "{} is over its figure, which {list_name} doesn't list on {}: {}{worse}",
                 it.item,
                 report.pdk,
                 describe(device, it)
@@ -590,6 +606,22 @@ pub fn preflight(
     taken: &Taken,
     events: &mut Vec<Event>,
 ) -> Result<Result<Vec<String>, Vec<String>>, DivisionByZero> {
+    preflight_with_section(report, target, no_check, known, taken, events, &|_| {
+        Section::GuidelineDeclines
+    })
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+pub fn preflight_with_section(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    taken: &Taken,
+    events: &mut Vec<Event>,
+    section: &CheckSection<'_>,
+) -> Result<Result<Vec<String>, Vec<String>>, DivisionByZero> {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -600,8 +632,14 @@ pub fn preflight(
         absent: if report.mosfets != 0 { "" } else { SUBJECT },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared(report),
+        CHECK,
+        READS,
+        given,
+        &listed,
+        section,
+    );
     if let Some(why) = unchecked {
         report.unchecked = why.clone();
         events.push(Event::Unchecked(why));
@@ -686,11 +724,23 @@ pub fn at_most(finding: &Finding) -> Result<f64, Raised> {
 /// `known` doesn't accept (`to_list`), each item with `at_most`, scoped to
 /// `target` where it is given; empty where there is none.
 pub fn to_list(report: &Report, known: &Known, target: &str) -> Result<String, Raised> {
+    to_list_with_section(report, known, target, &|_| Section::GuidelineDeclines)
+}
+
+/// Like [`to_list`], placing each unlisted item into `guideline_decline` or
+/// `known_violation` according to `section` (`Section::listed`).
+pub fn to_list_with_section(
+    report: &Report,
+    known: &Known,
+    target: &str,
+    section: &CheckSection<'_>,
+) -> Result<String, Raised> {
     let by: HashMap<&str, &pool_reading::Listed> = known
         .iter()
         .map(|(name, entry)| (name.as_str(), entry))
         .collect();
-    let mut new_items: Vec<String> = Vec::new();
+    let mut new_guidelines: Vec<String> = Vec::new();
+    let mut new_rules: Vec<String> = Vec::new();
     let mut update_items: Vec<String> = Vec::new();
     for (d, which) in findings(report) {
         let it = finding(&report.devices[d], which);
@@ -698,36 +748,60 @@ pub fn to_list(report: &Report, known: &Known, target: &str) -> Result<String, R
             continue;
         }
         let line = format!(
-            "  item {{ name: \"{}\" at_most: {} }}",
-            it.item,
+            "  item {{ name: {} at_most: {} }}",
+            pool_reading::textproto_string(&it.item),
             format_g(at_most(it)?)
         );
         match by.get(it.item.as_str()) {
-            None => new_items.push(line),
+            None => match section(&it.item) {
+                Section::GuidelineDeclines => new_guidelines.push(line),
+                Section::KnownViolations => new_rules.push(line),
+            },
             Some(entry) if it.ratio > at_most_or_zero(entry.at_most) => {
                 update_items.push(format!("{line}  # listed: \"{}\"", entry.why));
             }
             Some(_) => {}
         }
     }
-    if new_items.is_empty() && update_items.is_empty() {
+    if new_guidelines.is_empty() && new_rules.is_empty() && update_items.is_empty() {
         return Ok(String::new());
     }
     let mut lines: Vec<String> = Vec::new();
-    if !new_items.is_empty() {
+    let emit_block = |lines: &mut Vec<String>, statement: &str, items: &[String]| {
+        lines.push(format!("{statement} {{"));
+        lines.push(format!(
+            "  check: {}",
+            pool_reading::textproto_string(CHECK)
+        ));
+        lines.push(format!(
+            "  pdk: {}",
+            pool_reading::textproto_string(&report.pdk)
+        ));
+        if !target.is_empty() {
+            lines.push(format!(
+                "  target: {}",
+                pool_reading::textproto_string(target)
+            ));
+        }
+        lines.push("  why: \"<why>\"".to_string());
+        lines.extend(items.iter().cloned());
+        lines.push("}".to_string());
+    };
+    if !new_guidelines.is_empty() || !new_rules.is_empty() {
         lines.push(format!(
             "To accept them on {}, in the target's exceptions file:",
             report.pdk
         ));
-        lines.push("guideline_decline {".to_string());
-        lines.push(format!("  check: \"{CHECK}\""));
-        lines.push(format!("  pdk: \"{}\"", report.pdk));
-        if !target.is_empty() {
-            lines.push(format!("  target: \"{target}\""));
+        if !new_guidelines.is_empty() {
+            emit_block(
+                &mut lines,
+                Section::GuidelineDeclines.statement(),
+                &new_guidelines,
+            );
         }
-        lines.push("  why: \"<why>\"".to_string());
-        lines.extend(new_items);
-        lines.push("}".to_string());
+        if !new_rules.is_empty() {
+            emit_block(&mut lines, Section::KnownViolations.statement(), &new_rules);
+        }
     }
     if !update_items.is_empty() {
         lines.push(format!(

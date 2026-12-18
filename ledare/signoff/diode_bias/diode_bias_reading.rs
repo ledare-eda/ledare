@@ -22,7 +22,7 @@ use std::collections::HashSet;
 
 use diode_bias_report_rust_proto::ledare::{DiodeBiasReport as Report, DiodeFinding as Finding};
 use listing::Dict;
-use pool_reading::{Declared, Known, OptOut, first_upper, reads, sorted};
+use pool_reading::{CheckSection, Declared, Known, OptOut, Section, first_upper, reads, sorted};
 use python_format::format_general;
 
 /// The check's key in `unchecked`.
@@ -225,6 +225,21 @@ pub fn judge(
     known: &Known,
     taken: &Taken,
 ) -> (Vec<String>, Marks) {
+    judge_with_section(report, target, no_check, known, taken, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`judge`], naming each listed item's exceptions section via `section`
+/// when the check measures nothing.
+pub fn judge_with_section(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    taken: &Taken,
+    section: &CheckSection<'_>,
+) -> (Vec<String>, Marks) {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -243,8 +258,9 @@ pub fn judge(
         pdk: report.pdk.clone(),
         unchecked: report.unchecked.clone(),
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared, CHECK, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared, CHECK, READS, given, &listed, section,
+    );
     let mut marks = Marks {
         unchecked,
         ..Marks::default()

@@ -96,13 +96,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":judge_rust",
-    # gf180mcuD's list, against which the exceptions' validation holds the
-    # sign-off entries that the judge prints to paste
-    # (`signoff_entry_to_paste_is_valid_and_accepted`).
-    data = ["//pdks/gf180mcuD:list"],
+    # gf180mcuD's and sky130A's lists, against which the exceptions' validation
+    # holds the sign-off, pool, and matching entries that the judges print to
+    # paste (`signoff_entry_to_paste_is_valid_and_accepted`,
+    # `pool_entries_to_paste_are_valid_and_accepted`,
+    # `matching_entry_to_paste_is_valid_and_accepted`).
+    data = [
+        "//pdks/gf180mcuD:list",
+        "//pdks/sky130A:list",
+    ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
+        "SKY130A_LIST": "$(rlocationpath //pdks/sky130A:list)",
     },
     deps = [
         "//ledare:exceptions_rust_proto",
@@ -119,6 +125,7 @@ rust_test(
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
         "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",

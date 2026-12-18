@@ -382,6 +382,22 @@ pub fn in_words<S: AsRef<str>>(items: &[S]) -> String {
     }
 }
 
+/// The non-minimum size rule (`non_minimum_size`), which every PDK classifies
+/// as a guideline (`guideline_declines`) in addition to the rules listed in
+/// `PdkList.guideline_matching_rules`.
+pub const NON_MINIMUM_SIZE_WORD: &str = geometry(Geometry::NON_MINIMUM_SIZE).word;
+
+/// Whether matching rule `rule` belongs in `guideline_declines` rather than
+/// `known_violations` on a PDK whose `PdkList.guideline_matching_rules` is
+/// `guideline_rules`: `non_minimum_size` always, plus every rule in
+/// `guideline_rules`.
+pub fn is_guideline_rule<S: AsRef<str>>(
+    rule: &str,
+    guideline_rules: impl IntoIterator<Item = S>,
+) -> bool {
+    rule == NON_MINIMUM_SIZE_WORD || guideline_rules.into_iter().any(|r| r.as_ref() == rule)
+}
+
 /// The label of a group's geometric intents, `properties` by their
 /// numbers, from the set alone (intents.py's `geometric_grade`): the preset
 /// that it is, "minimal", or that preset less some of its intents,

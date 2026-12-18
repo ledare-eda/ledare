@@ -1,23 +1,183 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the tests of the checks that read the electromigration check's pool
-//! share of their verdicts (pool_reading.py; proposals/done/layout_in_rust.md,
-//! step 16i): what the target lists for a check (`read`), the verdict on a
-//! target's opt-out, the electromigration check's, which each of the others
-//! follows (`OPT_OUT`, `opt_out_problem`), and the verdict where the opt-out
-//! or the block's want of what the check holds decides it
-//! (`opt_out_verdict`). A judge's crate (decisions/signoff.md, "No
-//! action's program contains a test's judging code"), which the tests'
-//! program and the sign-off table link; its binding went with
-//! pool_reading.py, which gave it (16i-15j).
+//! Shared judging helpers for pool checks and exceptions-section formatting
+//! (pool_reading.py; proposals/done/layout_in_rust.md, step 16i): what the
+//! target lists for a check (`read`), the verdict on a target's opt-out, the
+//! electromigration check's, which each of the others follows (`OPT_OUT`,
+//! `opt_out_problem`, `opt_out_verdict`), and the shared exceptions-section
+//! (`Section`), ratio-bound (`ratio_bound`), textproto string quoting
+//! (`textproto_string`), and `guideline_decline` paste helpers used by
+//! sign-off, pool, and matching checks. A judge's crate
+//! (decisions/signoff.md, "No action's program contains a test's judging
+//! code"), which the tests' program and the sign-off table link; its binding
+//! went with pool_reading.py, which gave it (16i-15j).
 //!
 //! Every str that a caller gives, the target among them, is UTF-8, as
 //! listing.rs takes an argument, and so are the words that hold one.
 
 use std::collections::BTreeMap;
 
+use list_rust_proto::ledare::{CheckBasis, CheckEntry};
 use listing::{Dict, Entry, Failure, Reader};
+
+/// The part of a target's exceptions file that lists an item of a check on a
+/// process: `guideline_declines` where the PDK's list gives the item a
+/// guideline's basis there, else `known_violations`, as the exceptions'
+/// validation holds the entries (decisions/signoff.md, "A sign-off, pool, or
+/// matching check's failure names the part of the exceptions file that the
+/// PDK's list gives its item").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    KnownViolations,
+    GuidelineDeclines,
+}
+
+impl Section {
+    /// The part that lists a check or item whose basis is a guideline's where
+    /// `guideline`, else a rule's.
+    pub fn of(guideline: bool) -> Section {
+        if guideline {
+            Section::GuidelineDeclines
+        } else {
+            Section::KnownViolations
+        }
+    }
+
+    /// The part that lists `item` of the PDK's list's `entry`: the item's
+    /// own basis where the list gives one (`item_basis`), else the check's,
+    /// as the exceptions' validation reads them (`is_guideline_item`).
+    pub fn listed(entry: &CheckEntry, item: &str) -> Section {
+        let basis = entry.item_basis.get(item).copied().unwrap_or(entry.basis);
+        Section::of(basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE))
+    }
+
+    /// Its name, as the file's readers call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Section::KnownViolations => "known_violations",
+            Section::GuidelineDeclines => "guideline_declines",
+        }
+    }
+
+    /// The name of one of its entries, as the file writes it.
+    pub fn statement(self) -> &'static str {
+        match self {
+            Section::KnownViolations => "known_violation",
+            Section::GuidelineDeclines => "guideline_decline",
+        }
+    }
+}
+
+/// The part of the exceptions file that lists one check's item, by item name.
+pub type CheckSection<'a> = dyn Fn(&str) -> Section + 'a;
+
+/// What an entry to paste writes for a bound that a check's test can't give,
+/// for the block's author to fill in, as `<target>` and `<why>`.
+pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
+
+/// The `at_most` of an entry that accepts a finding of a check that holds a
+/// figure, of its `ratio`, as the exceptions file writes it: the ratio
+/// rounded up to two decimals, so that the entry that a block pastes accepts
+/// the finding. That is the hundredth at or below the ratio's exact value
+/// where it parses to the ratio, as 1.10 of 1.1's double, a hair above
+/// 1.1, does, else the hundredth above it, which parses to the ratio or
+/// above, as rounding to the nearest double keeps the order. None of a
+/// ratio that isn't a finite number above 1, which the exceptions'
+/// validation refuses as a bound (ledare/exceptions/validate.rs,
+/// `check_at_most`).
+pub fn ratio_bound(ratio: f64) -> Option<String> {
+    if !ratio.is_finite() || ratio <= 1.0 {
+        return None;
+    }
+    // A double above 1 has at most 52 binary places, which as many decimal
+    // places write exactly; its digits cut after two are the hundredth at
+    // or below it, a whole number's ".00".
+    let exact = format!("{ratio:.52}");
+    let (whole, places) = exact.split_once('.').expect("a fixed point's places");
+    let mut digits: Vec<u8> = format!("{whole}{}", &places[..2]).into_bytes();
+    let written = |digits: &[u8]| {
+        let (whole, places) = digits.split_at(digits.len() - 2);
+        format!(
+            "{}.{}",
+            String::from_utf8_lossy(whole),
+            String::from_utf8_lossy(places)
+        )
+    };
+    let below = written(&digits);
+    if below.parse::<f64>().is_ok_and(|bound| bound >= ratio) {
+        return Some(below);
+    }
+    // A hundredth more, carried through the digits.
+    match digits.iter().rposition(|digit| *digit != b'9') {
+        Some(at) => {
+            digits[at] += 1;
+            digits[at + 1..].fill(b'0');
+        }
+        None => {
+            digits.fill(b'0');
+            digits.insert(0, b'1');
+        }
+    }
+    Some(written(&digits))
+}
+
+/// `text` as a textproto string, quoted: its `"` and `\` escaped, and each
+/// control character by its escape, as the exceptions file reads it.
+pub fn textproto_string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            c if c.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", u32::from(c))),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// One `item { ... }` clause of a pasteable `guideline_decline` entry: bare
+/// when `at_most` is `None`, or with `at_most: <bound>` (or `<at_most>` where
+/// `Some(None)`).
+pub fn decline_item(name: &str, at_most: Option<Option<&str>>) -> String {
+    let bound = at_most.map_or(String::new(), |bound| {
+        format!(" at_most: {}", bound.unwrap_or(AT_MOST_PLACEHOLDER))
+    });
+    format!("item {{ name: {}{bound} }}", textproto_string(name))
+}
+
+/// One `item { ... }` clause for a ratio-bounded check: includes `at_most`
+/// rounded up via [`ratio_bound`] (or `<at_most>`) when `uses_figure` is true,
+/// else bare.
+pub fn decline_ratio_item(name: &str, uses_figure: bool, ratio: f64) -> String {
+    if uses_figure {
+        let bound = ratio_bound(ratio);
+        decline_item(name, Some(bound.as_deref()))
+    } else {
+        decline_item(name, None)
+    }
+}
+
+/// The entry to paste of `check` on `pdk` that declines `items`, each as
+/// the file writes one; None of none.
+pub fn guideline_decline_snippet(check: &str, pdk: &str, items: &[String]) -> Option<String> {
+    if items.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
+         guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
+        textproto_string(check),
+        textproto_string(pdk),
+        items.join(" ")
+    ))
+}
 
 /// Shared inheritance context passed by `pool_inheritance` into each pool
 /// check's `known_problems_with_notes` / `known_issues_with_notes` so a stale
@@ -182,9 +342,18 @@ pub fn absent_problem(item: &str, check: &str, cell: &str, absent: &str, pdk: &s
 }
 
 /// The refusal of an entry, `item`, of a check that measures nothing, for
+/// the report's reason, `unchecked`, naming `section`.
+pub fn unmeasured_problem_in(section: Section, item: &str, pdk: &str, unchecked: &str) -> String {
+    format!(
+        "{} lists {item}, which the check doesn't measure on {pdk}: {unchecked}",
+        section.name()
+    )
+}
+
+/// The refusal of an entry, `item`, of a check that measures nothing, for
 /// the report's reason, `unchecked`.
 pub fn unmeasured_problem(item: &str, pdk: &str, unchecked: &str) -> String {
-    format!("known_violations lists {item}, which the check doesn't measure on {pdk}: {unchecked}")
+    unmeasured_problem_in(Section::KnownViolations, item, pdk, unchecked)
 }
 
 /// What is wrong with why a target's `unchecked` says that `check` has
@@ -232,6 +401,21 @@ pub fn opt_out_verdict(
     given: OptOut<'_>,
     listed: &[&str],
 ) -> (Option<Vec<String>>, Option<String>) {
+    opt_out_verdict_with_section(report, check, reads, given, listed, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`opt_out_verdict`], naming each listed item's part of the exceptions
+/// file (`section`) when the check measures nothing.
+pub fn opt_out_verdict_with_section(
+    report: &Declared,
+    check: &str,
+    reads: &str,
+    given: OptOut<'_>,
+    listed: &[&str],
+    section: &CheckSection<'_>,
+) -> (Option<Vec<String>>, Option<String>) {
     if !given.absent.is_empty() {
         let verdict = listed
             .iter()
@@ -255,7 +439,7 @@ pub fn opt_out_verdict(
     if !why.is_empty() {
         let verdict = listed
             .iter()
-            .map(|item| unmeasured_problem(item, &report.pdk, why))
+            .map(|item| unmeasured_problem_in(section(item), item, &report.pdk, why))
             .collect();
         return (Some(verdict), unchecked);
     }

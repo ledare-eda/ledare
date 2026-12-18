@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use listing::Taken;
-use pool_reading::{Declared, Known, Listed, OptOut, sorted};
+use pool_reading::{CheckSection, Declared, Known, Listed, OptOut, Section, sorted};
 use python_format::{format_fixed, format_g, format_general};
 use voltages_report_rust_proto::ledare::{
     VoltageCause, VoltageFinding as Finding, VoltagesReport as Report,
@@ -654,6 +654,18 @@ pub fn known_issues_with_notes(
     notes: &pool_reading::InheritanceNotes,
     marks: &mut Vec<Mark>,
 ) -> Result<Vec<(String, String)>, Raised> {
+    known_issues_with_section(report, known, notes, marks, &|_| Section::KnownViolations)
+}
+
+/// Like [`known_issues_with_notes`], naming each item's exceptions section via
+/// `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_issues_with_section(
+    report: &mut Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+    marks: &mut Vec<Mark>,
+    section: &CheckSection<'_>,
+) -> Result<Vec<(String, String)>, Raised> {
     for k in each(report, &ALL) {
         let f = &mut list_mut(report, k.0)[k.1];
         f.known.clear();
@@ -744,9 +756,10 @@ pub fn known_issues_with_notes(
                 format!(
                     "{} is forward-biased past its figure{figure}; {latchup_source} asks a block \
                      to state such a junction (ForwardBiased), marking its diffusion and ringing \
-                     it, and on {} no known_violations entry can accept it, so {}: {}",
+                     it, and on {} no {} entry can accept it, so {}: {}",
                     finding.item,
                     report.pdk,
+                    section(&finding.item).name(),
                     ways_out(&overridden, &[finding], false),
                     describe(finding)
                 ),
@@ -779,6 +792,7 @@ pub fn known_issues_with_notes(
         if stale_items.contains(listed) {
             continue;
         }
+        let list_name = section(listed).name();
         if let Some((node, what)) = node_entry(listed) {
             let mut puts = false;
             for &k in &over {
@@ -801,7 +815,7 @@ pub fn known_issues_with_notes(
                         problems.push((
                             listed.clone(),
                             format!(
-                                "known_violations lists {listed}, {}",
+                                "{list_name} lists {listed}, {}",
                                 pool_reading::stale_inherited_clause(children)
                             ),
                         ));
@@ -809,7 +823,7 @@ pub fn known_issues_with_notes(
                         problems.push((
                             listed.clone(),
                             format!(
-                                "known_violations lists {listed}, but {node} puts no item over its \
+                                "{list_name} lists {listed}, but {node} puts no item over its \
                                  figure by {what} in {cell} on {pdk}: remove it from the list"
                             ),
                         ));
@@ -819,7 +833,7 @@ pub fn known_issues_with_notes(
                     problems.push((
                         listed.clone(),
                         format!(
-                            "known_violations lists {listed}, which can't accept {} on {pdk}: \
+                            "{list_name} lists {listed}, which can't accept {} on {pdk}: \
                              {node} puts {} past {} figure, and {latchup_source} asks a block to \
                              state such a junction (ForwardBiased): remove it from the list, and \
                              {}",
@@ -838,7 +852,7 @@ pub fn known_issues_with_notes(
                 problems.push((
                     listed.clone(),
                     format!(
-                        "known_violations lists {listed}, {}",
+                        "{list_name} lists {listed}, {}",
                         pool_reading::stale_inherited_clause(children)
                     ),
                 ));
@@ -846,7 +860,7 @@ pub fn known_issues_with_notes(
                 problems.push((
                     listed.clone(),
                     format!(
-                        "known_violations lists {listed}, which the voltage check doesn't measure in \
+                        "{list_name} lists {listed}, which the voltage check doesn't measure in \
                          {cell} on {pdk}"
                     ),
                 ));
@@ -860,7 +874,7 @@ pub fn known_issues_with_notes(
             problems.push((
                 listed.clone(),
                 format!(
-                    "known_violations lists {listed}, which can't accept it on {pdk}: it is \
+                    "{list_name} lists {listed}, which can't accept it on {pdk}: it is \
                      forward-biased past its figure, and {latchup_source} asks a block to state \
                      such a junction (ForwardBiased): remove it from the list, and {}",
                     ways_out(&overridden, &[finding], false)
@@ -881,7 +895,7 @@ pub fn known_issues_with_notes(
             problems.push((
                 listed.clone(),
                 format!(
-                    "known_violations lists {listed}, which the block states forward-biased \
+                    "{list_name} lists {listed}, which the block states forward-biased \
                      (ForwardBiased), so that its forward bias past its figure is the block's \
                      and needs no entry on {pdk}: remove it from the list"
                 ),
@@ -890,7 +904,7 @@ pub fn known_issues_with_notes(
         }
         mark(report, listed, listed, entry, marks);
         let finding = at(report, k);
-        let lists = |rest: String| format!("known_violations lists {listed}{rest}");
+        let lists = |rest: String| format!("{list_name} lists {listed}{rest}");
         if !finding.unchecked.is_empty() {
             problems.push((
                 listed.clone(),
@@ -901,7 +915,7 @@ pub fn known_issues_with_notes(
                 problems.push((
                     listed.clone(),
                     format!(
-                        "known_violations lists {listed}, {}",
+                        "{list_name} lists {listed}, {}",
                         pool_reading::stale_inherited_clause(children)
                     ),
                 ));
@@ -934,7 +948,7 @@ pub fn known_issues_with_notes(
             problems.push((
                 listed.clone(),
                 format!(
-                    "{listed} is {} of its figure, more than the {} that known_violations \
+                    "{listed} is {} of its figure, more than the {} that {list_name} \
                      accepts: {}{worse}",
                     format_general(finding.ratio, 4),
                     format_g(or_zero(entry.at_most)),
@@ -970,6 +984,7 @@ pub fn known_issues_with_notes(
                 |v| v,
             )
             .expect("an entry");
+            let list_name = section(first).name();
             let worse = notes
                 .worse_than_child
                 .get(item)
@@ -978,7 +993,7 @@ pub fn known_issues_with_notes(
             problems.push((
                 item.to_string(),
                 format!(
-                    "{item} is {} of its figure, more than the {} that known_violations accepts \
+                    "{item} is {} of its figure, more than the {} that {list_name} accepts \
                      of {}: {}{worse}",
                     format_general(finding.ratio, 4),
                     format_g(most),
@@ -987,6 +1002,9 @@ pub fn known_issues_with_notes(
                 ),
             ));
         } else if !by.is_empty() {
+            let what = cause(&finding)?;
+            let node_key = signoff_checks::item_keys::format_voltage_node_cause(&by[0], what);
+            let list_name = section(&node_key).name();
             let worse = notes
                 .worse_than_child
                 .get(item)
@@ -995,14 +1013,14 @@ pub fn known_issues_with_notes(
             problems.push((
                 item.to_string(),
                 format!(
-                    "{item} is over its figure, which {} puts there by {}, which known_violations \
+                    "{item} is over its figure, which {} puts there by {what}, which {list_name} \
                      doesn't list on {pdk}: {}{worse}",
                     or(by),
-                    cause(&finding)?,
                     describe(&finding)
                 ),
             ));
         } else if !entries.contains_key(item) {
+            let list_name = section(item).name();
             let worse = notes
                 .worse_than_child
                 .get(item)
@@ -1011,7 +1029,7 @@ pub fn known_issues_with_notes(
             problems.push((
                 item.to_string(),
                 format!(
-                    "{item} is over its figure, which no node puts there and known_violations \
+                    "{item} is over its figure, which no node puts there and {list_name} \
                      doesn't list on {pdk}: {}{worse}",
                     describe(&finding)
                 ),
@@ -1042,6 +1060,21 @@ pub fn preflight(
     known: &Known,
     marks: &mut Vec<Mark>,
 ) -> Option<Vec<String>> {
+    preflight_with_section(report, target, no_check, known, marks, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+pub fn preflight_with_section(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    marks: &mut Vec<Mark>,
+    section: &CheckSection<'_>,
+) -> Option<Vec<String>> {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -1056,8 +1089,14 @@ pub fn preflight(
         },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared(report),
+        CHECK,
+        READS,
+        given,
+        &listed,
+        section,
+    );
     if let Some(why) = unchecked {
         report.unchecked = why.clone();
         marks.push(Mark::Unchecked(why));
@@ -1691,6 +1730,18 @@ pub fn to_list(
     taken: &Taken,
     target: &str,
 ) -> Result<String, Raised> {
+    to_list_with_section(report, known, taken, target, &|_| Section::KnownViolations)
+}
+
+/// Like [`to_list`], placing each new item into `known_violation` or
+/// `guideline_decline` according to `section` (`Section::listed`).
+pub fn to_list_with_section(
+    report: &Report,
+    known: &Known,
+    taken: &Taken,
+    target: &str,
+    section: &CheckSection<'_>,
+) -> Result<String, Raised> {
     let covers = Covers::of(report);
     let entries: HashMap<&str, &Listed> = known
         .iter()
@@ -1772,7 +1823,8 @@ pub fn to_list(
             }
         }
     }
-    let mut new_items: Vec<String> = Vec::new();
+    let mut new_rules: Vec<String> = Vec::new();
+    let mut new_guidelines: Vec<String> = Vec::new();
     for (node, causes) in cover_findings(report, &node_found, &covers)? {
         for what in causes {
             let mut most: Option<f64> = None;
@@ -1787,48 +1839,75 @@ pub fn to_list(
                 }
             }
             let most = most.ok_or(Raised::Value(EMPTY_MAX))?;
-            new_items.push(format!(
-                "  item {{ name: \"{node}: {what}\" at_most: {} }}",
+            let key = signoff_checks::item_keys::format_voltage_node_cause(&node, what);
+            let line = format!(
+                "  item {{ name: {} at_most: {} }}",
+                pool_reading::textproto_string(&key),
                 format_g(most)
-            ));
+            );
+            match section(&key) {
+                Section::KnownViolations => new_rules.push(line),
+                Section::GuidelineDeclines => new_guidelines.push(line),
+            }
         }
     }
     for &k in &individual {
         let f = at(report, k);
         let most = entry_at_most(report, &f.item)?;
-        new_items.push(format!(
-            "  item {{ name: \"{}\" at_most: {} }}  # no node puts it over its figure",
-            f.item,
+        let line = format!(
+            "  item {{ name: {} at_most: {} }}  # no node puts it over its figure",
+            pool_reading::textproto_string(&f.item),
             format_g(most)
-        ));
+        );
+        match section(&f.item) {
+            Section::KnownViolations => new_rules.push(line),
+            Section::GuidelineDeclines => new_guidelines.push(line),
+        }
     }
     update.sort_by(|a, b| a.0.cmp(&b.0));
     let update_items: Vec<String> = update
         .iter()
         .map(|(key, bound)| {
             format!(
-                "  item {{ name: \"{key}\" at_most: {} }}  # listed: \"{}\"",
+                "  item {{ name: {} at_most: {} }}  # listed: \"{}\"",
+                pool_reading::textproto_string(key),
                 format_g(*bound),
                 entries[key.as_str()].why
             )
         })
         .collect();
     let mut lines: Vec<String> = Vec::new();
-    if !new_items.is_empty() {
+    let emit_block = |lines: &mut Vec<String>, statement: &str, items: &[String]| {
         lines.push(format!(
-            "For voltages on {}, the new known_violation items for the target's exceptions \
+            "For voltages on {}, the new {statement} items for the target's exceptions \
              file would be:",
             report.pdk
         ));
-        lines.push("known_violation {".to_string());
+        lines.push(format!("{statement} {{"));
         lines.push("  check: \"voltages\"".to_string());
-        lines.push(format!("  pdk: \"{}\"", report.pdk));
+        lines.push(format!(
+            "  pdk: {}",
+            pool_reading::textproto_string(&report.pdk)
+        ));
         if !target.is_empty() {
-            lines.push(format!("  target: \"{target}\""));
+            lines.push(format!(
+                "  target: {}",
+                pool_reading::textproto_string(target)
+            ));
         }
         lines.push("  why: \"<why>\"".to_string());
-        lines.extend(new_items);
+        lines.extend(items.iter().cloned());
         lines.push("}".to_string());
+    };
+    if !new_rules.is_empty() {
+        emit_block(&mut lines, Section::KnownViolations.statement(), &new_rules);
+    }
+    if !new_guidelines.is_empty() {
+        emit_block(
+            &mut lines,
+            Section::GuidelineDeclines.statement(),
+            &new_guidelines,
+        );
     }
     if !update_items.is_empty() {
         lines.push(format!(

@@ -21,7 +21,9 @@ use pool_inheritance::{
     InheritedResistor, PoolInheritanceInputs, PoolOutcome, inherit_resistor_currents,
 };
 use python_format::format_g;
-use resistor_currents_reading::{Marks, apply_marks, kind, known_problems_with_notes, preflight};
+use resistor_currents_reading::{
+    Marks, PREFERRED, apply_marks, kind, known_problems_with_section, preflight_with_section,
+};
 use resistor_currents_report_rust_proto::ledare::{
     ResistorCurrentFinding as Finding, ResistorCurrentsReport as Report,
 };
@@ -214,15 +216,31 @@ pub fn resistor_currents_line_with_inheritance(
     check: &str,
     inheritance: &PoolInheritanceInputs<'_, Report>,
 ) -> Result<Line, String> {
+    resistor_currents_line_with_section(report, block, listed, check, inheritance, &|_| {
+        pool_reading::Section::of(check == PREFERRED)
+    })
+}
+
+/// Like [`resistor_currents_line_with_inheritance`], naming each item's
+/// exceptions section via `section` (`Section::listed` against `PdkList`).
+pub fn resistor_currents_line_with_section(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    check: &str,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(check)?;
     let mut report = report.clone();
     let entries = known(listed, check);
-    let (verdict, unchecked) = preflight(
+    let (verdict, unchecked) = preflight_with_section(
         &report,
         &block.label,
         listed.why_unchecked(check),
         &entries,
         check,
+        section,
     );
     let mut marks = Marks {
         unchecked,
@@ -234,7 +252,7 @@ pub fn resistor_currents_line_with_inheritance(
         let out = inherit_resistor_currents(&report, check, inheritance);
         let notes = out.notes();
         let (problems, known_marks) =
-            known_problems_with_notes(&out.residual, &entries, check, &notes)
+            known_problems_with_section(&out.residual, &entries, check, &notes, section)
                 // `NAMES[check]`'s KeyError, of the check.
                 .map_err(|_| quoted(check))?;
         marks.known = known_marks;

@@ -19,7 +19,11 @@
 use std::collections::{HashMap, HashSet};
 
 use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport as Report, WellFinding};
-use pool_reading::{Declared, Known, OptOut, first_upper, reads, sorted};
+use list_rust_proto::ledare::CheckEntry;
+use pool_reading::{
+    CheckSection, Declared, Known, OptOut, Section, decline_item, first_upper,
+    guideline_decline_snippet, reads, sorted,
+};
 use python_format::{format_g, format_general};
 
 /// The check's key in `known_violations` and `unchecked`.
@@ -107,13 +111,25 @@ pub fn known_problems_with_notes(
     known: &Known,
     notes: &pool_reading::InheritanceNotes,
 ) -> (Vec<String>, Vec<(usize, String)>) {
+    known_problems_with_section(report, known, notes, &|_| Section::KnownViolations)
+}
+
+/// Like [`known_problems_with_notes`], naming each item's exceptions section
+/// via `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_problems_with_section(
+    report: &Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+    section: &CheckSection<'_>,
+) -> (Vec<String>, Vec<(usize, String)>) {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
     let at = by_item(report);
     for (listed, entry) in sorted(known) {
+        let list_name = section(listed).name();
         let Some(&k) = at.get(listed.as_str()) else {
             problems.push(format!(
-                "known_violations lists {listed}, which no well that the check measures is on in \
+                "{list_name} lists {listed}, which no well that the check measures is on in \
                  {} on {}",
                 report.cell, report.pdk
             ));
@@ -124,12 +140,12 @@ pub fn known_problems_with_notes(
         if !finding.falls_short {
             if let Some(children) = notes.inherited_items.get(listed) {
                 problems.push(format!(
-                    "known_violations lists {listed}, {}",
+                    "{list_name} lists {listed}, {}",
                     pool_reading::stale_inherited_clause(children)
                 ));
             } else {
                 problems.push(format!(
-                    "known_violations lists {listed}, which no longer falls short: {}; remove it from \
+                    "{list_name} lists {listed}, which no longer falls short: {}; remove it from \
                      the list",
                     describe(finding)
                 ));
@@ -140,13 +156,14 @@ pub fn known_problems_with_notes(
     let marker = report.rule.as_option().map_or("", |r| r.marker.as_str());
     for finding in &report.wells {
         if finding.falls_short && !names.contains(finding.item.as_str()) {
+            let list_name = section(&finding.item).name();
             let worse = notes
                 .worse_than_child
                 .get(&finding.item)
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{}'s wells are above {} V without {marker} over them, which known_violations \
+                "{}'s wells are above {} V without {marker} over them, which {list_name} \
                  doesn't list on {}: {}{worse}",
                 finding.item,
                 format_g(finding.above_v),
@@ -158,6 +175,32 @@ pub fn known_problems_with_notes(
     (problems, marks)
 }
 
+/// Pasteable `guideline_decline` entry for every unlisted failing net of
+/// `report` that `entry` assigns a guideline basis.
+pub fn guideline_decline_entry(
+    report: &Report,
+    known: &Known,
+    entry: &CheckEntry,
+) -> Option<String> {
+    if !report.error.is_empty() {
+        return None;
+    }
+    let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut items: Vec<String> = Vec::new();
+    for finding in &report.wells {
+        if finding.falls_short
+            && !listed.contains(finding.item.as_str())
+            && Section::listed(entry, &finding.item) == Section::GuidelineDeclines
+            && seen.insert(finding.item.as_str())
+        {
+            let at_most = entry.shortfall_uses_figure.then_some(None);
+            items.push(decline_item(&finding.item, at_most));
+        }
+    }
+    guideline_decline_snippet(&entry.key, &report.pdk, &items)
+}
+
 /// Opt-out and report-error preflight for [`judge`]: returns `(Some(verdict),
 /// unchecked)` when opt-out, absent wells, or `report.error` decides the check
 /// without judging individual findings.
@@ -166,6 +209,20 @@ pub fn preflight(
     target: &str,
     no_check: &str,
     known: &Known,
+) -> (Option<Vec<String>>, Option<String>) {
+    preflight_with_section(report, target, no_check, known, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+pub fn preflight_with_section(
+    report: &Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    section: &CheckSection<'_>,
 ) -> (Option<Vec<String>>, Option<String>) {
     let listed: Vec<&str> = sorted(known)
         .iter()
@@ -177,8 +234,14 @@ pub fn preflight(
         absent: if report.well_count != 0 { "" } else { SUBJECT },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared(report),
+        CHECK,
+        READS,
+        given,
+        &listed,
+        section,
+    );
     if let Some(verdict) = verdict {
         return (Some(verdict), unchecked);
     }

@@ -19,12 +19,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
+use circuit_rust_proto::ledare::match_group::Electrical;
 use listing::{Dict, Taken};
 use matching_report_rust_proto::ledare::{
     MatchingGroup as Group, MatchingReport as Report, MatchingRule as Rule,
 };
 use matching_rules::{in_words, is_rule, meets, normal_name, three_digits};
+use pool_reading::{Section, decline_item, guideline_decline_snippet};
 use python_format::{format_g, is_space};
 
 /// The key that names the check in `known_violations`.
@@ -47,9 +48,37 @@ fn parasitic(rule: &str) -> Option<&'static str> {
 const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
 const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
+/// The non-minimum size rule, which every PDK's exceptions validation holds in
+/// `guideline_declines` (`match_properties::NON_MINIMUM_SIZE_WORD`).
+pub const NON_MINIMUM: &str = match_properties::NON_MINIMUM_SIZE_WORD;
+
 /// The rules whose figure an estimate may give, each a least that a
 /// group's value must reach (`_LEAST`).
-const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word];
+const LEAST: [&str; 1] = [NON_MINIMUM];
+
+/// Whether `rule` belongs in `guideline_declines` rather than
+/// `known_violations` on a PDK whose `PdkList.guideline_matching_rules` is
+/// `guideline_rules` (`match_properties::is_guideline_rule`).
+pub fn is_guideline_rule(rule: &str, guideline_rules: &[String]) -> bool {
+    match_properties::is_guideline_rule(rule, guideline_rules)
+}
+
+/// The exceptions section that lists matching rule `rule` under
+/// `guideline_rules`.
+pub fn section_of(rule: &str, guideline_rules: &[String]) -> Section {
+    Section::of(is_guideline_rule(rule, guideline_rules))
+}
+
+/// The exceptions section for a `report.unknown` entry produced by
+/// `mark_known` (`"<group>: <rule> for matching, ..."`).
+fn unknown_section(entry: &str, guideline_rules: &[String]) -> Section {
+    let suffix = format!(" for {CHECK},");
+    let item = entry
+        .split_once(&suffix)
+        .map_or(entry, |(before, _)| before);
+    let rule = item.rsplit_once(": ").map_or("", |(_, rule)| rule);
+    section_of(rule, guideline_rules)
+}
 
 /// How `known_violations` names a group's rule for the check (`item`):
 /// "M1+M2: end_dummies".
@@ -580,8 +609,19 @@ pub fn summary(report: &Report) -> String {
 /// placed that no test of its own checks, a rule that falls short that
 /// the target doesn't list, a listed one that doesn't fall short or that a
 /// placed block's cell falls short of as much by itself, and an entry that
-/// names nothing measured; none if it passes.
+/// names nothing measured; none if it passes. Names `guideline_declines` for
+/// `non_minimum_size` and `known_violations` for other rules; use
+/// [`problems_with_guidelines`] when the PDK's `guideline_matching_rules` are
+/// known.
 pub fn problems(report: &Report) -> Vec<String> {
+    problems_with_guidelines(report, &[])
+}
+
+/// Like [`problems`], naming `guideline_declines` for `non_minimum_size` and
+/// every rule in `guideline_rules` (`PdkList.guideline_matching_rules`), and
+/// `known_violations` for every other rule, matching
+/// `ledare/exceptions/validate.rs`.
+pub fn problems_with_guidelines(report: &Report, guideline_rules: &[String]) -> Vec<String> {
     let mut found: Vec<String> = report
         .untested
         .iter()
@@ -601,34 +641,63 @@ pub fn problems(report: &Report) -> Vec<String> {
     for g in &report.groups {
         for r in &g.rules {
             let listed = format!("{}: {}", g.name, r.rule);
+            let section = section_of(&r.rule, guideline_rules).name();
             if !r.passed && !r.inner && r.known.is_empty() {
                 found.push(format!(
-                    "{listed} falls short, which known_violations doesn't list for {CHECK} on {}",
+                    "{listed} falls short, which {section} doesn't list for {CHECK} on {}",
                     report.pdk
                 ));
             } else if !r.known.is_empty() && r.passed {
                 found.push(format!(
-                    "known_violations lists {listed} for {CHECK}, which {} meets: remove it \
+                    "{section} lists {listed} for {CHECK}, which {} meets: remove it \
                      from the list",
                     g.name
                 ));
             } else if !r.known.is_empty() && r.inner {
                 found.push(format!(
-                    "known_violations lists {listed} for {CHECK}, which falls short as much in \
+                    "{section} lists {listed} for {CHECK}, which falls short as much in \
                      {}'s cell by itself, which its block's own test checks: list it there, not \
-                     in this block's known_violations",
+                     in this block's {section}",
                     holder(g)
                 ));
             }
         }
     }
-    found.extend(
-        report
-            .unknown
-            .iter()
-            .map(|entry| format!("known_violations lists {entry}")),
-    );
+    found.extend(report.unknown.iter().map(|entry| {
+        format!(
+            "{} lists {entry}",
+            unknown_section(entry, guideline_rules).name()
+        )
+    }));
     found
+}
+
+/// The pasteable `guideline_decline` entry declining every unlisted non-inner
+/// failing guideline rule of `report` under `guideline_rules`
+/// (`non_minimum_size` plus `PdkList.guideline_matching_rules`). Returns
+/// `None` when `report.error` is non-empty or no unlisted guideline rule
+/// falls short.
+pub fn guideline_decline_entry(report: &Report, guideline_rules: &[String]) -> Option<String> {
+    if !report.error.is_empty() {
+        return None;
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut items: Vec<String> = Vec::new();
+    for g in &report.groups {
+        for r in &g.rules {
+            if !r.passed
+                && !r.inner
+                && r.known.is_empty()
+                && is_guideline_rule(&r.rule, guideline_rules)
+            {
+                let name = item(&g.name, &r.rule);
+                if seen.insert(name.clone()) {
+                    items.push(decline_item(&name, None));
+                }
+            }
+        }
+    }
+    guideline_decline_snippet(CHECK, &report.pdk, &items)
 }
 
 #[cfg(test)]

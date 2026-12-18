@@ -9375,10 +9375,14 @@ def _matching_arguments_impl(ctx):
         if reasons.files:
             estimate_args = reasons.args + ["--owns-estimate=" + name for name in matching_estimates]
             estimate_files = reasons.files
+    guideline_args = [
+        "--guideline-rule=" + rule
+        for rule in info.pdks[pdk].guideline_matching_rules
+    ]
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + estimate_args)
+    ] + listed.args + estimate_args + guideline_args)
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report] + listed.files + estimate_files),
@@ -9386,9 +9390,10 @@ def _matching_arguments_impl(ctx):
 
 # The matching test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see signoff/reading_tests):
-# the check's report, and the target's extracted exceptions for `matching` on
-# the process, from its LedareBlockInfo. With the report and extracted
-# exceptions in its runfiles.
+# the check's report, the target's extracted exceptions and estimate
+# decisions for `matching` on the process, and one `--guideline-rule=<rule>`
+# per entry in `PdkInfo.guideline_matching_rules`, from its LedareBlockInfo.
+# With the report, extracted exceptions, and estimate files in its runfiles.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {

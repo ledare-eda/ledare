@@ -26,12 +26,6 @@ use crate::textproto::{
 
 const MAX_EXACT_DOUBLE_INT: u64 = 1u64 << 53;
 
-/// The matching rule that the PDK's matched sizes are a guideline of, where
-/// its sign-off file says so: the non-minimum size, GF180MCU's MP.9.
-const NON_MINIMUM: &str =
-    match_properties::geometry(circuit_rust_proto::ledare::match_group::Geometry::NON_MINIMUM_SIZE)
-        .word;
-
 /// One or more syntax or semantic problems in an exceptions file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExceptionsError {
@@ -396,7 +390,7 @@ impl PdkChecks {
     pub fn is_guideline_item(&self, check: &str, item: &str) -> bool {
         if check == "matching" {
             let rule = item.rsplit_once(": ").map_or(item, |(_, after)| after);
-            return rule == NON_MINIMUM || self.guideline_matching_rules.contains(rule);
+            return match_properties::is_guideline_rule(rule, &self.guideline_matching_rules);
         }
         match self.entries.get(check) {
             Some(PdkCheckEntry::Implemented {

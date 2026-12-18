@@ -2126,6 +2126,7 @@ fn circuit_request(circuit_only: bool) -> PoolRequest<'static> {
         expected_pdk: None,
         circuit_only,
         inheritance: None,
+        check_entry: None,
     }
 }
 

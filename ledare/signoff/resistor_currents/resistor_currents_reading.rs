@@ -18,7 +18,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use pool_reading::{Declared, Known, OptOut, first_upper, sorted};
+use list_rust_proto::ledare::CheckEntry;
+use pool_reading::{
+    CheckSection, Declared, Known, OptOut, Section, decline_ratio_item, first_upper,
+    guideline_decline_snippet, sorted,
+};
 use python_format::{format_g, format_general};
 use resistor_currents_report_rust_proto::ledare::{
     ResistorCurrentFinding as Finding, ResistorCurrentsReport as Report,
@@ -139,6 +143,20 @@ pub fn known_problems_with_notes(
     check: &str,
     notes: &pool_reading::InheritanceNotes,
 ) -> Result<(Vec<String>, KnownMarks), NotACheck> {
+    known_problems_with_section(report, known, check, notes, &|_| {
+        Section::of(check == PREFERRED)
+    })
+}
+
+/// Like [`known_problems_with_notes`], naming each item's exceptions section
+/// via `section` (`Section::listed` against the PDK's `CheckEntry`).
+pub fn known_problems_with_section(
+    report: &Report,
+    known: &Known,
+    check: &str,
+    notes: &pool_reading::InheritanceNotes,
+    section: &CheckSection<'_>,
+) -> Result<(Vec<String>, KnownMarks), NotACheck> {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
     let at: HashMap<&str, usize> = report
@@ -148,9 +166,10 @@ pub fn known_problems_with_notes(
         .map(|(k, f)| (f.item.as_str(), k))
         .collect();
     for (listed, entry) in sorted(known) {
+        let list_name = section(listed).name();
         let Some(&k) = at.get(listed.as_str()) else {
             problems.push(format!(
-                "known_violations lists {listed}, which the {} check doesn't measure at a DC state \
+                "{list_name} lists {listed}, which the {} check doesn't measure at a DC state \
                  in {} on {}",
                 name(check).ok_or(NotACheck)?,
                 report.cell,
@@ -162,18 +181,18 @@ pub fn known_problems_with_notes(
         let finding = &report.resistors[k];
         if !finding.unchecked.is_empty() {
             problems.push(format!(
-                "known_violations lists {listed}, which no figure holds: {}",
+                "{list_name} lists {listed}, which no figure holds: {}",
                 finding.unchecked
             ));
         } else if !finding.over {
             if let Some(children) = notes.inherited_items.get(listed) {
                 problems.push(format!(
-                    "known_violations lists {listed}, {}",
+                    "{list_name} lists {listed}, {}",
                     pool_reading::stale_inherited_clause(children)
                 ));
             } else {
                 problems.push(format!(
-                    "known_violations lists {listed}, which is {} of its figure: remove it from the \
+                    "{list_name} lists {listed}, which is {} of its figure: remove it from the \
                      list",
                     format_general(finding.ratio, 3)
                 ));
@@ -185,7 +204,7 @@ pub fn known_problems_with_notes(
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that known_violations accepts: \
+                "{listed} is {} of its figure, more than the {} that {list_name} accepts: \
                  {}{worse}",
                 format_general(finding.ratio, 3),
                 format_g(at_most_or_zero(entry.at_most)),
@@ -196,13 +215,14 @@ pub fn known_problems_with_notes(
     let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for finding in &report.resistors {
         if finding.over && !names.contains(finding.item.as_str()) {
+            let list_name = section(&finding.item).name();
             let worse = notes
                 .worse_than_child
                 .get(&finding.item)
                 .map(String::as_str)
                 .unwrap_or_default();
             problems.push(format!(
-                "{} is over its figure, which known_violations doesn't list on {}: {}{worse}",
+                "{} is over its figure, which {list_name} doesn't list on {}: {}{worse}",
                 finding.item,
                 report.pdk,
                 describe(finding)
@@ -210,6 +230,38 @@ pub fn known_problems_with_notes(
         }
     }
     Ok((problems, marks))
+}
+
+/// Pasteable `guideline_decline` entry for every unlisted over-figure resistor
+/// of `report` that `entry` assigns a guideline basis.
+pub fn guideline_decline_entry(
+    report: &Report,
+    known: &Known,
+    entry: &CheckEntry,
+) -> Option<String> {
+    if !report.error.is_empty() {
+        return None;
+    }
+    let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
+    // Deduplicate by item, keeping the last finding at its first position (matching `at`).
+    let mut order: Vec<&str> = Vec::new();
+    let mut by_item: HashMap<&str, f64> = HashMap::new();
+    for finding in &report.resistors {
+        if finding.over
+            && !listed.contains(finding.item.as_str())
+            && Section::listed(entry, &finding.item) == Section::GuidelineDeclines
+        {
+            if !by_item.contains_key(finding.item.as_str()) {
+                order.push(finding.item.as_str());
+            }
+            by_item.insert(finding.item.as_str(), finding.ratio);
+        }
+    }
+    let items: Vec<String> = order
+        .into_iter()
+        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, by_item[item]))
+        .collect();
+    guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }
 
 /// Opt-out and report-error preflight for [`judge`]: returns `(Some(verdict),
@@ -221,6 +273,21 @@ pub fn preflight(
     no_check: &str,
     known: &Known,
     check: &str,
+) -> (Option<Vec<String>>, Option<String>) {
+    preflight_with_section(report, target, no_check, known, check, &|_| {
+        Section::of(check == PREFERRED)
+    })
+}
+
+/// Like [`preflight`], naming each listed item's exceptions section via
+/// `section`.
+pub fn preflight_with_section(
+    report: &Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    check: &str,
+    section: &CheckSection<'_>,
 ) -> (Option<Vec<String>>, Option<String>) {
     let listed: Vec<&str> = sorted(known)
         .iter()
@@ -244,8 +311,9 @@ pub fn preflight(
         pdk: report.pdk.clone(),
         unchecked: report.unchecked.clone(),
     };
-    let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared, check, READS, given, &listed);
+    let (verdict, unchecked) = pool_reading::opt_out_verdict_with_section(
+        &declared, check, READS, given, &listed, section,
+    );
     if let Some(verdict) = verdict {
         return (Some(verdict), unchecked);
     }

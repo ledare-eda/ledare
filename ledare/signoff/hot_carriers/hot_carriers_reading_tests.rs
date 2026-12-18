@@ -135,7 +135,7 @@ fn a_listed_finding_is_marked() {
     assert_eq!(
         verdict,
         [
-            "M1: bidirectional is 1.38 of its figure, more than the 0 that the exceptions file \
+            "M1: bidirectional is 1.38 of its figure, more than the 0 that guideline_declines \
           accepts: M1: bidirectional, 1.38 of 1.815 V: 2.5 V while it conducts 1 uA its weaker \
           way (core nmos, 1 / 0.28 um, conducting at 0.3571 uA)"
         ]
@@ -580,7 +580,7 @@ fn more_over_than_the_entry_accepts_fails() {
     );
     assert_eq!(verdict.len(), 1, "{verdict:?}");
     assert!(
-        verdict[0].contains("more than the 1.5 that the exceptions file accepts"),
+        verdict[0].contains("more than the 1.5 that guideline_declines accepts"),
         "{}",
         verdict[0]
     );
@@ -997,5 +997,53 @@ fn a_block_without_a_mosfet() {
     assert_eq!(
         summary(&found),
         "Hot carriers of toy on gf180mcuD, held to s, a guideline\n  No MOSFET"
+    );
+}
+
+#[test]
+fn hot_carriers_section_respects_item_basis_in_problems_and_to_list() {
+    let mut found = report();
+    let section = |item: &str| {
+        if item == "M1: V_DS" {
+            Section::KnownViolations
+        } else {
+            Section::GuidelineDeclines
+        }
+    };
+    let problems = known_problems_with_section(
+        &mut found,
+        &[],
+        &pool_reading::InheritanceNotes::default(),
+        &mut Vec::new(),
+        &section,
+    );
+    assert!(
+        problems[0].contains("which known_violations doesn't list on gf180mcuD"),
+        "{problems:?}"
+    );
+    assert!(
+        problems[1].contains("which guideline_declines doesn't list on gf180mcuD"),
+        "{problems:?}"
+    );
+    let listed = to_list_with_section(&found, &[], "stage_fast", &section).unwrap();
+    assert_eq!(
+        listed.lines().collect::<Vec<_>>(),
+        [
+            "To accept them on gf180mcuD, in the target's exceptions file:",
+            "guideline_decline {",
+            "  check: \"hot_carriers\"",
+            "  pdk: \"gf180mcuD\"",
+            "  target: \"stage_fast\"",
+            "  why: \"<why>\"",
+            "  item { name: \"M1: bidirectional\" at_most: 1.39 }",
+            "}",
+            "known_violation {",
+            "  check: \"hot_carriers\"",
+            "  pdk: \"gf180mcuD\"",
+            "  target: \"stage_fast\"",
+            "  why: \"<why>\"",
+            "  item { name: \"M1: V_DS\" at_most: 1.66 }",
+            "}",
+        ]
     );
 }

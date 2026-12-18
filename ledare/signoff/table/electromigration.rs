@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use buffa::Message;
 use electromigration_reading::{
     CHECK, DIVISION_BY_ZERO, Refusal, as_taken, columns, describe, item, judged_of,
-    known_problems_with_notes, preflight, wires_of,
+    known_problems_with_section, preflight_with_section, wires_of,
 };
 use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport, LayerCurrent, WireCurrent,
@@ -272,6 +272,28 @@ pub fn electromigration_line_with_inheritance(
     block: &Block,
     inheritance: &PoolInheritanceInputs<'_, ElectromigrationReport>,
 ) -> Result<Line, String> {
+    electromigration_line_with_section(
+        report,
+        source,
+        guideline,
+        listed,
+        block,
+        inheritance,
+        &|_| pool_reading::Section::KnownViolations,
+    )
+}
+
+/// Like [`electromigration_line_with_inheritance`], naming each item's
+/// exceptions section via `section` (`Section::listed` against `PdkList`).
+pub fn electromigration_line_with_section(
+    report: &ElectromigrationReport,
+    source: &str,
+    guideline: bool,
+    listed: &Listed,
+    block: &Block,
+    inheritance: &PoolInheritanceInputs<'_, ElectromigrationReport>,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let taken = taken(listed, block, READER, &report.pdk, "");
     // Ledare's figure of each estimate of a layer's, before the block's own
@@ -292,12 +314,13 @@ pub fn electromigration_line_with_inheritance(
         .map(|(item, entry)| (item.clone(), entry.why.clone(), entry.at_most))
         .collect();
     let wires = wires_of(&given_entries)?;
-    let outcome = if let Some(pre) = preflight(
+    let outcome = if let Some(pre) = preflight_with_section(
         &mut marked,
         &block.label,
         listed.why_unchecked(CHECK),
         &wires,
         &mut events,
+        section,
     ) {
         found.extend(pre);
         PoolOutcome::default()
@@ -305,11 +328,12 @@ pub fn electromigration_line_with_inheritance(
         found.extend(splitlines(&marked.error).into_iter().map(str::to_owned));
         let mut out = inherit_electromigration(&marked, inheritance);
         let notes = out.notes();
-        found.extend(known_problems_with_notes(
+        found.extend(known_problems_with_section(
             &mut out.residual,
             &wires,
             &notes,
             &mut events,
+            section,
         ));
         out
     };

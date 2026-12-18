@@ -678,7 +678,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     // block doesn't list.
     assert_eq!(
         size.result,
-        "Fails: M1+M2: non_minimum_size falls short, which known_violations doesn't list for \
+        "Fails: M1+M2: non_minimum_size falls short, which guideline_declines doesn't list for \
          matching on sky130A. Intent scope: devices in matched groups; other devices are outside \
          this guideline check"
     );
