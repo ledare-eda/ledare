@@ -88,6 +88,8 @@ use placed::centroids;
 pub(super) struct Made {
     pub nodes: Vec<Landed>,
     pub range: Span,
+    /// Whether any join at this point narrowed pins with `only`/`without`.
+    pub filtered: bool,
 }
 
 /// What a join made of one contact of a point: its node, `None` where it
@@ -489,14 +491,21 @@ const ALIKE_WHY: &str = "the diagram's symmetry statements keep the gaps each ot
 
 impl Expander<'_> {
     /// Records what a join made of `point`, a node for each of its contacts
-    /// in turn; the first join that makes it holds it.
-    pub(super) fn made_point(&mut self, point: Point, landed: Landed, range: Span) {
+    /// in turn; the first join that makes it holds it, except that separate
+    /// filtered joins (`only`/`without`) of disjoint contacts on the same
+    /// point contribute each contact once so symmetry compares every taken
+    /// pin.
+    pub(super) fn made_point(&mut self, point: Point, landed: Landed, range: Span, filtered: bool) {
         let made = self.points.entry(point).or_insert_with(|| Made {
             nodes: Vec::new(),
             range,
+            filtered: false,
         });
-        if made.range == range {
+        let merge_filtered =
+            made.filtered && filtered && !made.nodes.iter().any(|n| n.contact == landed.contact);
+        if made.range == range || merge_filtered {
             made.nodes.push(landed);
+            made.filtered |= filtered;
         }
     }
 
@@ -681,9 +690,7 @@ impl Expander<'_> {
                 let centre = written
                     .as_ref()
                     .map(|(a, b)| window(a).x0 + window(a).x1 + window(b).x0 + window(b).x1);
-                if let Some(centre) = centre {
-                    self.over_images(s, centre);
-                }
+                self.over_images(s, centre);
                 let Paired {
                     pairs,
                     heads,
@@ -941,6 +948,8 @@ impl Expander<'_> {
                         let centre_y = self.written_centre_y(s, band_a, band_b);
                         let matched = if a.line == Line::Line(set.of.band)
                             && b.line == Line::Line(other.of.band)
+                            && !self.points.get(a).is_some_and(|m| m.filtered)
+                            && !self.points.get(b).is_some_and(|m| m.filtered)
                         {
                             let ours = self.contacts_of(set);
                             let theirs = self.contacts_of(other);
@@ -1017,14 +1026,33 @@ impl Expander<'_> {
                             }
                         }
                     }
-                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
-                        continue;
+                    let (x, y) = match (self.points.get(a), self.points.get(b)) {
+                        (Some(x), Some(y)) => (x, y),
+                        // A filtered whole-row strap on a mirrored row may
+                        // select pins from one half alone, leaving the
+                        // image half's point absent; list those pins as
+                        // unpaired rather than silently dropping them.
+                        (Some(x), None) if x.filtered => {
+                            for p in &x.nodes {
+                                unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
+                            }
+                            continue;
+                        }
+                        (None, Some(y)) if y.filtered => {
+                            for q in &y.nodes {
+                                unpaired.push((q.contact.clone(), other.net.clone(), y.range, ""));
+                            }
+                            continue;
+                        }
+                        _ => continue,
                     };
-                    let cells = |set: &Set| {
-                        matches!(
-                            self.variant.thing(self.lines.band(set.of.band)).def,
-                            Def::Cells(_) | Def::CapacitorUnits(_)
-                        )
+                    let list_unpaired = |set: &Set| {
+                        x.filtered
+                            || y.filtered
+                            || matches!(
+                                self.variant.thing(self.lines.band(set.of.band)).def,
+                                Def::Cells(_) | Def::CapacitorUnits(_)
+                            )
                     };
                     let mut any = false;
                     // The first contact that makes a node and has no
@@ -1061,7 +1089,7 @@ impl Expander<'_> {
                                 any = true;
                                 push(n.clone(), m.clone());
                             }
-                            (_, None) if cells(set) => {
+                            (_, None) if list_unpaired(set) => {
                                 unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
                             }
                             _ => {}
@@ -1085,7 +1113,7 @@ impl Expander<'_> {
                     // A pin of the image set that has none in the first is
                     // listed as well, as the front end lists each two sets
                     // once.
-                    if cells(other) {
+                    if list_unpaired(other) {
                         for q in &y.nodes {
                             let image = x
                                 .nodes
@@ -1677,7 +1705,7 @@ impl Expander<'_> {
             let Err((part, given)) = self.about_contacts(set, written).map(|_| ()) else {
                 continue;
             };
-            let words = self.set_words(&set.of, "contacts", &set.net);
+            let words = self.set_words(&set.of, "contacts", &set.net, written.pins.as_ref());
             self.fail(
                 part.range,
                 format!(
@@ -1710,34 +1738,38 @@ impl Expander<'_> {
         set: &Set,
         written: &stick_frontend::variant::ContactSet,
     ) -> Result<Vec<&Contact>, (Part, usize)> {
-        let members = self.contacts_of(set);
+        let mut members = self.contacts_of(set);
+        if let Some(filter) = &written.pins {
+            members.retain(|c| filter.matches(&c.device, &c.terminal));
+        }
         match set.of.half.filter(|_| !written.parts.is_empty()) {
             Some(half) => contacts::part(&members, half, &written.parts),
             None => Ok(members),
         }
     }
 
-    /// Under a `half_turn` whose centre `about` gives, `centre` its x four
-    /// times over, which may stand off the frame's axis, so that `resolve`
-    /// can't judge a part's image from its word and count, that each two
-    /// columns that it pairs, of which one stands over a part of a set,
-    /// stand over contacts at each other's mirror places, as many as each
-    /// other, as the rows place them: refused at the image's `over`
-    /// otherwise (stick_format.md, "Symmetry").
-    fn over_images(&mut self, s: &Symmetry, centre: i64) {
+    /// Checks that each pair of columns under `s` whose `over` can't be judged
+    /// syntactically by `resolve` — either under a `half_turn` with a written
+    /// `about` (whose centre may stand off the frame's axis) when one stands
+    /// over a part or pin-filtered set, or under any symmetry when one narrows
+    /// `over` with `only`/`without` — stands over contacts at each other's
+    /// mirror places, as many as each other, as the rows place them: refused
+    /// at the image's `over` otherwise (stick_format.md, "Symmetry").
+    fn over_images(&mut self, s: &Symmetry, centre: Option<i64>) {
         let variant = self.variant;
         for &(a, b) in &s.columns {
             let (x, y) = (&variant.column(a).over, &variant.column(b).over);
-            let parted = |over: &Option<stick_frontend::variant::ContactSet>| {
-                over.as_ref().is_some_and(|o| !o.parts.is_empty())
+            let check = |over: &Option<stick_frontend::variant::ContactSet>| {
+                over.as_ref()
+                    .is_some_and(|o| o.pins.is_some() || (centre.is_some() && !o.parts.is_empty()))
             };
-            if !parted(x) && !parted(y) {
+            if !check(x) && !check(y) {
                 continue;
             }
             let range = [y, x]
                 .into_iter()
                 .flatten()
-                .find(|o| !o.parts.is_empty())
+                .find(|o| o.pins.is_some() || (centre.is_some() && !o.parts.is_empty()))
                 .map_or(s.range, |o| o.range);
             let found = match (x, y) {
                 (Some(x), Some(y)) => match (
@@ -1750,6 +1782,18 @@ impl Expander<'_> {
                 },
                 _ => None,
             };
+            let mirror = Mirror {
+                centre: if s.kind.swaps_x() {
+                    centre.or_else(|| {
+                        x.as_ref()
+                            .or(y.as_ref())
+                            .and_then(|o| self.axis_of_band(o.of.band).map(|axis| 4 * axis))
+                    })
+                } else {
+                    None
+                },
+                level: s.kind == SymmetryKind::MirrorX,
+            };
             let images = found.is_some_and(|(p, q)| {
                 p.len() == q.len()
                     && p.iter().all(|c| {
@@ -1759,21 +1803,23 @@ impl Expander<'_> {
                                 contacts::layer_of(c),
                                 &window(d),
                                 contacts::layer_of(d),
-                                Mirror {
-                                    centre: Some(centre),
-                                    level: false,
-                                },
+                                mirror,
                             )
                         })
                     })
             });
             if !images {
+                let statement = if centre.is_some() {
+                    "half_turn, whose centre its `about` gives".to_string()
+                } else {
+                    s.kind.word().to_string()
+                };
                 self.fail(
                     range,
                     format!(
-                        "{} and {} are images under this half_turn, whose centre its `about` \
-                         gives, but the contacts that their `over` names don't stand at each \
-                         other's mirror places as the rows place them",
+                        "{} and {} are images under this {statement}, but the contacts that \
+                         their `over` names don't stand at each other's mirror places as the rows \
+                         place them",
                         variant.name(a),
                         variant.name(b)
                     ),
@@ -1782,11 +1828,16 @@ impl Expander<'_> {
         }
     }
 
-    /// The x of the axis of the frame of `set`'s row as placed.
-    fn axis(&self, set: &Set) -> Option<i64> {
-        let band = self.lines.band(set.of.band);
+    /// The x of the axis of the frame of `band`'s row as placed.
+    fn axis_of_band(&self, band: Id) -> Option<i64> {
+        let band = self.lines.band(band);
         let name = self.variant.thing(band).label.clone().unwrap_or_default();
         self.placed.row(&name).map(|row| self.placed.axis(row))
+    }
+
+    /// The x of the axis of the frame of `set`'s row as placed.
+    fn axis(&self, set: &Set) -> Option<i64> {
+        self.axis_of_band(set.of.band)
     }
 
     /// The first contact of `set`, a set that `about` names as `written`,
@@ -1798,7 +1849,7 @@ impl Expander<'_> {
         set: &Set,
         written: &stick_frontend::variant::ContactSet,
     ) -> Option<String> {
-        let words = self.set_words(&set.of, "contacts", &set.net);
+        let words = self.set_words(&set.of, "contacts", &set.net, written.pins.as_ref());
         // A part that takes too many is refused before ([`Self::about_parts`]).
         let first = self
             .about_contacts(set, written)
@@ -1835,7 +1886,7 @@ impl Expander<'_> {
         let (kinds, _) = super::kinds(&variant.thing(band).def, &set.net, set.gate);
         let name = variant.thing(band).label.clone().unwrap_or_default();
         match self.placed.row(&name) {
-            Some(row) => self.placed.select(row, kinds, &set.net, set.of.half),
+            Some(row) => self.placed.select(row, kinds, &set.net, set.of.half, None),
             None => Vec::new(),
         }
     }

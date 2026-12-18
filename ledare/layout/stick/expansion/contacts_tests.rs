@@ -70,14 +70,18 @@ fn selects_by_kind_and_net_left_to_right() {
     let placed = Placed::new(&rows);
     let row = placed.row("pair").unwrap();
     assert_eq!(
-        names(&placed.select(row, &[Kind::SD], "tail", None)),
+        names(&placed.select(row, &[Kind::SD], "tail", None, None)),
         ["a", "b", "c"]
     );
     assert_eq!(
-        names(&placed.select(row, &[Kind::GATE], "tail", None)),
+        names(&placed.select(row, &[Kind::GATE], "tail", None, None)),
         ["g"]
     );
-    assert!(placed.select(row, &[Kind::GATE], "out", None).is_empty());
+    assert!(
+        placed
+            .select(row, &[Kind::GATE], "out", None, None)
+            .is_empty()
+    );
     assert!(placed.row("tail").is_none());
 }
 
@@ -88,8 +92,8 @@ fn a_half_is_its_side_of_the_frames_axis_and_both_hold_one_on_it() {
         let placed = Placed::new(&rows);
         let row = placed.row("pair").unwrap();
         assert_eq!(placed.axis(row), offset);
-        let left = placed.select(row, &[Kind::SD], "tail", Some(Half::Left));
-        let right = placed.select(row, &[Kind::SD], "tail", Some(Half::Right));
+        let left = placed.select(row, &[Kind::SD], "tail", Some(Half::Left), None);
+        let right = placed.select(row, &[Kind::SD], "tail", Some(Half::Right), None);
         assert_eq!(names(&left), ["a", "b"]);
         assert_eq!(names(&right), ["b", "c"]);
     }
@@ -122,11 +126,11 @@ fn a_row_of_cells_pins_are_its_terminals_and_rails_together() {
     let placed = Placed::new(&rows);
     let row = placed.row("stages").unwrap();
     assert_eq!(
-        names(&placed.select(row, &[Kind::TERMINAL, Kind::RAIL], "vdd", None)),
+        names(&placed.select(row, &[Kind::TERMINAL, Kind::RAIL], "vdd", None, None)),
         ["stages.X1.vdd", "stages.X1.y", "stages.X2.vdd"]
     );
     assert_eq!(
-        names(&placed.select(row, &[Kind::TERMINAL], "vdd", None)),
+        names(&placed.select(row, &[Kind::TERMINAL], "vdd", None, None)),
         ["stages.X1.y"]
     );
 }
@@ -184,4 +188,75 @@ fn a_contacts_support_is_the_one_named_after_it_though_another_shares_its_place(
     assert!(placed.support("other", &low).is_none());
     let lone = contact("stages.X4.y", Kind::TERMINAL, "out", 0, 600);
     assert!(placed.support("stages", &lone).is_none());
+}
+
+#[test]
+fn select_filters_by_structured_device_and_terminal() {
+    use stick_frontend::Span;
+    use stick_frontend::variant::{PinEntry, PinFilter, PinFilterKind};
+
+    let pin_contact = |name: &str, device: &str, terminal: &str, x0: i64, x1: i64| {
+        let mut c = contact(name, Kind::TERMINAL, "fb", x0, x1);
+        c.device = device.to_string();
+        c.terminal = terminal.to_string();
+        c
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "cells".to_string(),
+            contacts: vec![
+                pin_contact("cells.X1.d", "X1", "d", -400, -200),
+                pin_contact("cells.X3.y.0", "X3", "y", 100, 300),
+                pin_contact("cells.X3.y.1", "X3", "y", 350, 550),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let placed = Placed::new(&rows);
+    let row = placed.row("cells").unwrap();
+    let filter = |kind: PinFilterKind, dev: &str, term: &str| PinFilter {
+        kind,
+        pins: vec![PinEntry {
+            device: dev.to_string(),
+            terminal: term.to_string(),
+            range: Span::default(),
+        }],
+        range: Span::default(),
+    };
+
+    // Multi-shape port: `only = ["X3.y"]` selects both shapes.
+    let only_x3 = filter(PinFilterKind::Only, "X3", "y");
+    assert_eq!(
+        names(&placed.select(row, &[Kind::TERMINAL], "fb", None, Some(&only_x3))),
+        ["cells.X3.y.0", "cells.X3.y.1"]
+    );
+    // `without = ["X3.y"]` keeps only `X1.d`.
+    let without_x3 = filter(PinFilterKind::Without, "X3", "y");
+    assert_eq!(
+        names(&placed.select(row, &[Kind::TERMINAL], "fb", None, Some(&without_x3))),
+        ["cells.X1.d"]
+    );
+    // Half + filter intersect cleanly.
+    assert!(
+        placed
+            .select(
+                row,
+                &[Kind::TERMINAL],
+                "fb",
+                Some(Half::Left),
+                Some(&only_x3)
+            )
+            .is_empty()
+    );
+    assert_eq!(
+        names(&placed.select(
+            row,
+            &[Kind::TERMINAL],
+            "fb",
+            Some(Half::Right),
+            Some(&only_x3)
+        )),
+        ["cells.X3.y.0", "cells.X3.y.1"]
+    );
 }

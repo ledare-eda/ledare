@@ -130,8 +130,8 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
-    ColumnsEntry, ContactSet, Def, Edge, Half, Id, Item, Join, Landing, Of, Part, Point, Side,
-    Strap, StrapJoin, Variant,
+    ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of, Part,
+    PinFilter, Point, Side, Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -500,6 +500,8 @@ struct Taken<'a> {
     /// join that takes the set, or a part of it, which the set's point of
     /// the symmetry statements holds for every part of it in the run.
     key: Span,
+    /// Whether the join narrowed pins with `only`/`without`.
+    filtered: bool,
     /// Its set in the diagram's words: "`pair`'s contacts of \"tail\"".
     set: String,
     /// Its set, as the symmetry statements' points name it.
@@ -926,15 +928,19 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// `of`'s set of `what` on `net`, in the diagram's words.
-    fn set_words(&self, of: &Of, what: &str, net: &str) -> String {
+    /// `of`'s set of `what` on `net`, narrowed by `pins` when given, in the
+    /// diagram's words.
+    fn set_words(&self, of: &Of, what: &str, net: &str, pins: Option<&PinFilter>) -> String {
         let band = self.variant.name(of.band);
         let half = match of.half {
             None => "",
             Some(Half::Left) => " in its left half",
             Some(Half::Right) => " in its right half",
         };
-        format!("{band}'s {what} of {net:?}{half}")
+        match pins {
+            None => format!("{band}'s {what} of {net:?}{half}"),
+            Some(filter) => format!("{band}'s {what} of {net:?}{half} ({})", filter.words()),
+        }
     }
 
     /// The name of wire `id`: its label, or its track's and its net, and
@@ -968,11 +974,26 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// A `contacts` join in a wire's or a strap's name: its `of`, plus its
+    /// pin filter when narrowed so distinct filtered wires or straps on one
+    /// track or row keep distinct names.
+    fn contacts_join_name(&self, contacts: &Contacts) -> String {
+        let base = self.of_name(&contacts.of);
+        match &contacts.pins {
+            None => base,
+            Some(filter) => {
+                let pins: Vec<String> =
+                    filter.sorted_pins().into_iter().map(|p| p.name()).collect();
+                format!("{base}.{}.{}", filter.kind.word(), pins.join(","))
+            }
+        }
+    }
+
     /// A join in a wire's name.
     fn join_name(&self, join: &Join) -> String {
         match join {
             Join::Via(via) => self.via_name(*via),
-            Join::Contacts(contacts) => self.of_name(&contacts.of),
+            Join::Contacts(contacts) => self.contacts_join_name(contacts),
             Join::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),
             Join::End(_) => "end".to_string(),
         }
@@ -983,7 +1004,7 @@ impl<'a> Expander<'a> {
         match join {
             StrapJoin::Rail(Landing { rail, .. }) => self.label(*rail),
             StrapJoin::Via(via) => self.via_name(*via),
-            StrapJoin::Contacts(contacts) => self.of_name(&contacts.of),
+            StrapJoin::Contacts(contacts) => self.contacts_join_name(contacts),
             StrapJoin::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),
         }
     }
@@ -1085,6 +1106,7 @@ impl<'a> Expander<'a> {
         net: &str,
         gate: bool,
         parts: &[Part],
+        pins: Option<&PinFilter>,
         range: Span,
         (item, part): (usize, usize),
         by: &str,
@@ -1097,7 +1119,7 @@ impl<'a> Expander<'a> {
             _ => None,
         };
         let (kinds, what) = kinds(def, net, gate);
-        let set = self.set_words(of, what, net);
+        let set = self.set_words(of, what, net, pins);
         let side = match track {
             Some(track) if transistor => {
                 let at = |id: Id| self.lines.at.get(&id).copied();
@@ -1123,7 +1145,7 @@ impl<'a> Expander<'a> {
         let Some(row) = self.row(of.band, range) else {
             return Vec::new();
         };
-        let mut contacts = self.placed.select(row, kinds, net, of.half);
+        let mut contacts = self.placed.select(row, kinds, net, of.half, pins);
         if contacts.is_empty() {
             let refused = (!gate)
                 .then(|| self.uncontacted(&row.name, net, &set, by))
@@ -1168,6 +1190,7 @@ impl<'a> Expander<'a> {
                 part,
                 range,
                 key: range,
+                filtered: pins.is_some(),
                 set: set.clone(),
                 of: *of,
                 net: net.to_string(),
@@ -1217,9 +1240,11 @@ impl<'a> Expander<'a> {
     /// a row that isn't placed.
     fn set_contacts(&mut self, set: &ContactSet, by: &str) -> Result<Vec<&'a Contact>, Untaken> {
         let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, &set.net, false);
-        let words = self.set_words(&set.of, what, &set.net);
+        let words = self.set_words(&set.of, what, &set.net, set.pins.as_ref());
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
-        let members = self.placed.select(row, kinds, &set.net, set.of.half);
+        let members = self
+            .placed
+            .select(row, kinds, &set.net, set.of.half, set.pins.as_ref());
         if members.is_empty() {
             return Err(match self.uncontacted(&row.name, &set.net, &words, by) {
                 Some(refusal) => Untaken::Uncontacted(refusal),

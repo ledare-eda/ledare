@@ -1087,7 +1087,7 @@ provenance:
   metal.strips.XV.4: cells_flush_track.stk:13:17: the metal on "bias" of `strips`'s cells on a metal of the routing, as the rows place it
 
 == cells_flush_two.stk
-refused: cells_flush_two.stk:16:56: `up` is on m3, the layer of the strap strap.vss.strips-up, so it stands on one of the pins in its brackets, on its metal, but they are 2 as placed: name the one that it stands on by a part of its set in `over`
+refused: cells_flush_two.stk:16:56: `up` is on m3, the layer of the strap strap.vss.strips-up, so it stands on one of the pins in its brackets, on its metal, but they are 2 as placed: name the one that it stands on by `only`/`without` or a part of its set in `over`
                 strap("vss", [contacts(strips, "vss"), up], layer = "m3"),
                                                        ^^
 

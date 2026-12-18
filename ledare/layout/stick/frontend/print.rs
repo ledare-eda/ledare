@@ -611,14 +611,28 @@ fn contacts_of(of: &ContactsOf) -> P {
     }
 }
 
+fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
+    let filter = filter.as_ref()?;
+    let items: Vec<P> = filter
+        .sorted_pins()
+        .into_iter()
+        .map(|p| P::Text(quote(&p.name())))
+        .collect();
+    Some((filter.kind.word(), list(items, false)))
+}
+
 fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
+    let mut kw = Keywords::new();
+    if let Some((word, value)) = pin_filter(&contacts.pins) {
+        kw = kw.p(word, Some(value));
+    }
     labelled(
         &contacts.label,
         parts(
             call(
                 "contacts",
                 vec![of(&contacts.of), string(&contacts.net)],
-                Keywords::new().formula("cuts", &contacts.cuts).done(),
+                kw.formula("cuts", &contacts.cuts).done(),
             ),
             &contacts.parts,
         ),
@@ -643,11 +657,15 @@ fn gate(gate: &Gate) -> P {
 }
 
 fn contact_set(set: &ContactSet) -> P {
+    let mut kw = Keywords::new();
+    if let Some((word, value)) = pin_filter(&set.pins) {
+        kw = kw.p(word, Some(value));
+    }
     parts(
         call(
             "contact_set",
             vec![contacts_of(&set.of), string(&set.net)],
-            Vec::new(),
+            kw.done(),
         ),
         &set.parts,
     )

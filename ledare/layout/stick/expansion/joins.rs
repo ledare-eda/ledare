@@ -43,7 +43,8 @@ use std::collections::BTreeMap;
 use graph_rust_proto::ledare::routing::{Junction, node, segment};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Id, Item, Join, Landing, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
+    Def, Edge, Id, Item, Join, Landing, Line, Of, Pin, Place, Point, RailJoin, Set, Strap,
+    StrapJoin,
 };
 
 use super::run::{Made, Part, Run};
@@ -87,6 +88,7 @@ impl<'a> Expander<'a> {
                             net: c.net.clone(),
                             gate: false,
                             parts: c.parts.clone(),
+                            pins: c.pins.clone(),
                             range: c.range,
                         },
                         Join::Gate(g) => Part::Set {
@@ -94,6 +96,7 @@ impl<'a> Expander<'a> {
                             net: g.net.clone(),
                             gate: true,
                             parts: g.parts.clone(),
+                            pins: None,
                             range: g.range,
                         },
                         Join::Via(via) => Part::Column(*via),
@@ -359,7 +362,8 @@ impl<'a> Expander<'a> {
                         (Some((_, r, rs)), Some((_, b, bs))) => (r, rs) > (b, bs),
                         _ => true,
                     };
-                    let found = self.take(None, &of, net, gate, &[], range, (0, 0), "the rail");
+                    let found =
+                        self.take(None, &of, net, gate, &[], None, range, (0, 0), "the rail");
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -385,6 +389,7 @@ impl<'a> Expander<'a> {
                             point,
                             super::symmetry::landed(Some(at.clone()), t.contact),
                             range,
+                            false,
                         );
                         let strap = format!("{at}.strap");
                         if !self.claim(&strap, range) {
@@ -645,6 +650,7 @@ impl<'a> Expander<'a> {
                                         net: c.net.clone(),
                                         gate: false,
                                         parts: Vec::new(),
+                                        pins: c.pins.clone(),
                                         range: c.range,
                                     },
                                     StrapJoin::Gate(g) => Part::Set {
@@ -652,6 +658,7 @@ impl<'a> Expander<'a> {
                                         net: g.net.clone(),
                                         gate: true,
                                         parts: Vec::new(),
+                                        pins: None,
                                         range: g.range,
                                     },
                                     StrapJoin::Via(via) => Part::Column(*via),
@@ -738,12 +745,12 @@ impl<'a> Expander<'a> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
             return false;
         };
-        let (of, net, gate, range) = match join {
-            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.range),
-            StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
+        let (of, net, gate, pins, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, None, g.range),
             _ => return false,
         };
-        let taken = self.take(None, &of, net, gate, &[], range, (0, 0), "the strap");
+        let taken = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
         let [t] = &taken[..] else {
             return false;
         };
@@ -816,16 +823,19 @@ impl<'a> Expander<'a> {
     /// written.
     fn strap_sets(&mut self, strap: &Strap) -> Vec<(Id, Vec<Taken<'a>>)> {
         let mut bands: Vec<(Id, Vec<Taken<'a>>)> = Vec::new();
+        let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
         for join in strap.joins.iter().flat_map(Item::joins) {
-            let (of, net, gate, range) = match join {
-                StrapJoin::Contacts(c) => (c.of, &c.net, false, c.range),
-                StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
+            let (of, net, gate, pins, range) = match join {
+                StrapJoin::Contacts(c) => (c.of, c.net.as_str(), false, c.pins.as_ref(), c.range),
+                StrapJoin::Gate(g) => (g.of, g.net.as_str(), true, None, g.range),
                 _ => continue,
             };
-            let found = self.take(None, &of, net, gate, &[], range, (0, 0), "the strap");
+            let key = *keys.entry((of, net, gate)).or_insert(range);
+            let found = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
+            let found = found.into_iter().map(|t| Taken { key, ..t });
             match bands.last_mut() {
                 Some((band, taken)) if *band == of.band => taken.extend(found),
-                _ => bands.push((of.band, found)),
+                _ => bands.push((of.band, found.collect())),
             }
         }
         for (_, taken) in &mut bands {
@@ -955,6 +965,7 @@ impl<'a> Expander<'a> {
                             point,
                             super::symmetry::landed(node.clone(), t.contact),
                             t.key,
+                            t.filtered,
                         );
                     }
                 }

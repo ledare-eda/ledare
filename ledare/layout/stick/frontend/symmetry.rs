@@ -78,6 +78,10 @@ struct Found {
     /// part's words and counts, the same.
     heads: Option<(Option<HeadCuts>, Span)>,
     head_parts: BTreeMap<Words, (Option<HeadCuts>, Span)>,
+    /// Whether any join at this point narrows pins with `only`/`without`.
+    /// When set, per-via cut and `no_end_pads` symmetry is checked by the
+    /// lowering on the paired vias rather than at the coarse set level.
+    filtered: bool,
     pin_end: bool,
 }
 
@@ -125,6 +129,7 @@ impl<'a> Points<'a> {
             released: BTreeMap::new(),
             heads: None,
             head_parts: BTreeMap::new(),
+            filtered: false,
             pin_end: false,
         });
         point.layers.extend(layers.iter().map(|l| l.to_string()));
@@ -534,36 +539,30 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 p.release(&key, Vec::new(), v.thing(*via).range);
                 key
             }
-            Join::Contacts(Contacts {
-                of,
-                net,
-                cuts,
-                parts,
-                range,
-            })
-            | Join::Gate(Gate {
-                of,
-                net,
-                cuts,
-                parts,
-                range,
-                ..
-            }) => {
+            Join::Contacts(_) | Join::Gate(_) => {
+                let (of, net, cuts, parts, filtered, range) = match join {
+                    Join::Contacts(c) => {
+                        (c.of, &c.net, c.cuts, &c.parts, c.pins.is_some(), c.range)
+                    }
+                    Join::Gate(g) => (g.of, &g.net, g.cuts, &g.parts, false, g.range),
+                    _ => unreachable!("contacts or gate join"),
+                };
                 let gate = matches!(join, Join::Gate(_));
                 let toward = p.toward(wire.track, of.band);
                 dirs.extend(&toward);
-                let what = format!("{:?} at {} {on}", wire.net, p.set_name(*of, net, gate));
+                let what = format!("{:?} at {} {on}", wire.net, p.set_name(of, net, gate));
                 let key = (
                     line,
                     Place::Set(Set {
-                        of: *of,
+                        of,
                         net: net.clone(),
                         gate,
                     }),
                 );
-                // A part's join states its cuts of its part alone: the
-                // set's point holds them by the part.
-                let whole = parts.is_empty().then_some(*cuts);
+                // A part's or pin-filtered join states its cuts of its subset
+                // alone: a part's point holds them by the part, and a
+                // pin-filtered join's per-via symmetry is checked by lowering.
+                let whole = (parts.is_empty() && !filtered).then_some(cuts);
                 // A cell's pin is on a layer of its child's, which the
                 // front end doesn't know; a row's contact is on m1.
                 let layers: Vec<&str> = if matches!(v.thing(of.band).def, Def::Cells(_)) {
@@ -577,22 +576,27 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                     &wire.net,
                     &layers,
                     &dirs,
-                    *range,
+                    range,
                     || what,
                     whole,
                 );
                 let words = words(parts);
+                if filtered && let Some(point) = p.points.get_mut(&key) {
+                    point.filtered = true;
+                }
                 if !parts.is_empty()
                     && let Some(point) = p.points.get_mut(&key)
                 {
-                    point.parts.insert(words.clone(), (*cuts, *range));
+                    point.parts.insert(words.clone(), (cuts, range));
                 }
                 if let Join::Gate(g) = join {
-                    p.heads(&key, words.clone(), g.head_cuts, *range);
+                    p.heads(&key, words.clone(), g.head_cuts, range);
                 }
-                p.release(&key, words, *range);
+                if !filtered {
+                    p.release(&key, words, range);
+                }
                 for dir in toward {
-                    p.reach_row(*of, net, gate, opposite(dir));
+                    p.reach_row(of, net, gate, opposite(dir));
                 }
                 key
             }
@@ -1020,15 +1024,22 @@ fn strap_points(p: &mut Points, strap: &Strap) {
     // join's `head_cuts` states its heads there, on every strap, one that
     // stands along no line, upright or a diode's, among them.
     for join in &joins {
-        let (of, net, gate, parts, range) = match join {
-            StrapJoin::Contacts(c) => (c.of, &c.net, false, &c.parts, c.range),
-            StrapJoin::Gate(g) => (g.of, &g.net, true, &g.parts, g.range),
+        let (of, net, gate, parts, filtered, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, &c.parts, c.pins.is_some(), c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, &g.parts, false, g.range),
             _ => continue,
         };
         for of in p.row_sets(of) {
-            p.release(&set_key(of, net, gate), words(parts), range);
+            let key = set_key(of, net, gate);
+            if filtered {
+                if let Some(point) = p.points.get_mut(&key) {
+                    point.filtered = true;
+                }
+            } else {
+                p.release(&key, words(parts), range);
+            }
             if let StrapJoin::Gate(g) = join {
-                p.heads(&set_key(of, net, gate), words(parts), g.head_cuts, range);
+                p.heads(&key, words(parts), g.head_cuts, range);
             }
         }
     }
@@ -1366,7 +1377,11 @@ fn part_cuts(
     say: impl Fn(Option<Cuts>) -> String,
 ) -> Vec<Diagnostic> {
     let mut found = Vec::new();
-    if s.about.is_some() || (point.parts.is_empty() && other.parts.is_empty()) {
+    if s.about.is_some()
+        || point.filtered
+        || other.filtered
+        || (point.parts.is_empty() && other.parts.is_empty())
+    {
         return found;
     }
     let image = |words: &Words| -> String {
@@ -1510,6 +1525,9 @@ fn released_alike(
     metals: &BTreeSet<String>,
 ) -> Vec<Diagnostic> {
     let mut found = Vec::new();
+    if point.filtered || other.filtered {
+        return found;
+    }
     let say = |layers: &BTreeSet<String>| -> String {
         if layers == metals {
             "on every metal".to_string()

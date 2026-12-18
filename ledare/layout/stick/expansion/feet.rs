@@ -537,7 +537,7 @@ impl Expander<'_> {
                 continue;
             };
             for net in &units.feet {
-                for contact in self.placed.select(row, &[Kind::TERMINAL], net, None) {
+                for contact in self.placed.select(row, &[Kind::TERMINAL], net, None, None) {
                     feet.insert(
                         contact.name.clone(),
                         unit_feet::Foot {

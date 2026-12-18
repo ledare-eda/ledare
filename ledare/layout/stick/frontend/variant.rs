@@ -16,8 +16,8 @@ use std::fmt;
 
 use formulas::EdgePin;
 
-pub use crate::document::PartEnd;
 use crate::document::Span;
+pub use crate::document::{PartEnd, PinEntry, PinFilter, PinFilterKind};
 
 /// A thing of a variant: its index in [`Variant::things`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -550,8 +550,8 @@ pub struct Of {
     pub half: Option<Half>,
 }
 
-/// `contacts(of, net)`, or a part of it, `inner(contacts(...), n)` or
-/// `outer(...)`, which only a wire takes.
+/// `contacts(of, net)`, optionally narrowed by `only`/`without`, or a part of
+/// it, `inner(contacts(...), n)` or `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contacts {
     /// Whose.
@@ -564,6 +564,9 @@ pub struct Contacts {
     /// one before leaves: none for the whole set. A part's set is a half,
     /// and the parts of one set that a wire joins cover it exactly once.
     pub parts: Vec<Part>,
+    /// `only = [...]` or `without = [...]` on a row of schematic instances or
+    /// a passive row; always `None` on a rail or with `parts`.
+    pub pins: Option<PinFilter>,
     /// The join, its words of parts included.
     pub range: Span,
 }
@@ -587,8 +590,8 @@ pub struct Gate {
     pub range: Span,
 }
 
-/// `contact_set(of, net)`, or a part of it, `inner(set, n)` or
-/// `outer(set, n)`.
+/// `contact_set(of, net)`, optionally narrowed by `only`/`without`, or a part
+/// of it, `inner(set, n)` or `outer(set, n)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactSet {
     /// Whose.
@@ -598,6 +601,9 @@ pub struct ContactSet {
     /// The parts taken of the set, innermost word first, each of what the
     /// one before leaves: none for the whole set. A part's set is a half.
     pub parts: Vec<Part>,
+    /// `only = [...]` or `without = [...]` on a row of schematic instances or
+    /// a passive row; always `None` with `parts`.
+    pub pins: Option<PinFilter>,
     /// The whole reference, its words of parts included.
     pub range: Span,
 }

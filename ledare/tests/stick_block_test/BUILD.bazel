@@ -2265,4 +2265,62 @@ py_test(
     ],
 )
 
+# End-to-end drawing checks of `only`/`without` pin filters on Stick
+# `contacts(...)` joins, reusing `tapping`'s two-cell row and `placing`'s
+# mirrored two-row layout (`pin_filter_test.py`). Small: draws two `tapping`
+# variants and checks a `placing` lowering refusal on gf180mcuD.
+rules_for_tests.golden_arguments(
+    name = "tapping_drawer_arguments",
+    testonly = True,
+    block = ":tapping",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    source = "ledare/tests/stick_block_test/pin_filter_test.py",
+    tags = ["manual"],
+    target = "//ledare/tests/stick_block_test:pin_filter_test",
+)
+
+rules_for_tests.golden_arguments(
+    name = "placing_drawer_arguments",
+    testonly = True,
+    block = ":placing",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    source = "ledare/tests/stick_block_test/pin_filter_test.py",
+    tags = ["manual"],
+    target = "//ledare/tests/stick_block_test:pin_filter_test",
+)
+
+py_test(
+    name = "pin_filter_test",
+    size = "small",
+    srcs = ["pin_filter_test.py"],
+    args = [
+        "$(rlocationpath :tapping_drawer_arguments)",
+        "$(rlocationpath :placing_drawer_arguments)",
+    ],
+    data = [
+        ":placing_drawer_arguments",
+        ":tapping_drawer_arguments",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":placing",
+        ":placing_py_pb2",
+        ":tapping",
+        "//ledare:parameters",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:references",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")
