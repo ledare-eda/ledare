@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 **Draft for review.** The examples below propose a language change. Today
 [Stick](../stick_format.md#edges-and-pins) exports pins on the objects that draw
-them. This draft builds on [ordered schematic port groups](port_groups.md). It
-changes no implementation or block.
+them. This draft builds on
+[ordered schematic port groups](https://github.com/ledare-eda/ledare/pull/543).
+It changes no implementation or block.
 
 Review the [complete layout examples](physical_interface_examples.md) alongside
 the six design cases. The [implementation study](physical_interface_checks.md)
@@ -469,7 +470,8 @@ See the [complete assembly](physical_interface_examples.md#dac-comparator).
 #### A variable number of bottom plates
 
 The [array's schematic](../../blocks/cdac/cdac.schi.star) declares
-`bottom_plates` under the [port group proposal](port_groups.md). Its
+`bottom_plates` under the
+[port group proposal](https://github.com/ledare-eda/ledare/pull/543). Its
 [parent schematic](../../blocks/dac_comparator/dac_comparator.schi.star) reads
 `array.port_group("bottom_plates")`. The fixed Stick parent selects that same
 group on each instance.
@@ -735,9 +737,11 @@ refused.
 
 ## Delivery and acceptance
 
-Implement [ordered schematic port groups](port_groups.md) first. That project
-supplies membership, order, queries and review in the existing views. This one
-adds site-aware forwarding and the Interface projection.
+Implement
+[ordered schematic port groups](https://github.com/ledare-eda/ledare/pull/543)
+first. That project supplies membership, order, queries and review in the
+existing views. This one adds site-aware forwarding and the Interface
+projection.
 
 Each step should be reviewable on its own. Update the relevant decisions, public
 language references and examples with the implementation of each step. Take the

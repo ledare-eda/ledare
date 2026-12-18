@@ -223,11 +223,11 @@ layout(
 
 ## DAC comparator
 
-Use the [proposed port groups](port_groups.md#parent-schematic) with
-[the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam makes
-two local joins. The array columns still serve as the external top-plate pins.
-Forward the columns once each, never the mating comparator inputs too. The m1
-supplies are new exports. Choose both wings as required here to exercise the
+Use the [proposed port groups](https://github.com/ledare-eda/ledare/pull/543)
+with [the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam
+makes two local joins. The array columns still serve as the external top-plate
+pins. Forward the columns once each, never the mating comparator inputs too. The
+m1 supplies are new exports. Choose both wings as required here to exercise the
 policy. The existing drawing establishes their extent only. Taking the entire
 extension on each side preserves the ground metal beyond the intermediate
 columns without exposing the comparator rail. The two bottom-plate groups expand
