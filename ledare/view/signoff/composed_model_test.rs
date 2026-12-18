@@ -7,7 +7,7 @@
 //! `signoff_table::gate::consistent`. Test-only target: `signoff_view_library`
 //! itself links no judging crate.
 
-use cell_rust_proto::ledare::Rect;
+use cell_rust_proto::ledare::{Rect, RelaxedKind};
 use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
 };
@@ -933,6 +933,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
                 .into(),
                 target_width_nm: 300,
                 drawn_width_nm: 230,
+                kind: RelaxedKind::RELAXED_WIDTH.into(),
                 ..G13LineFinding::default()
             },
             G13LineFinding {
@@ -949,6 +950,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
                 .into(),
                 target_width_nm: 320,
                 drawn_width_nm: 260,
+                kind: RelaxedKind::RELAXED_WIDTH.into(),
                 ..G13LineFinding::default()
             },
         ],
@@ -973,7 +975,16 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
         .expect("signoff_line"),
     );
     lines.push(gaps_alike_line(&signoff_report));
-    lines.push(g13_line(&signoff_report, &[], 20, "SkyWater's G13", "").expect("g13_line"));
+    lines.push(
+        g13_line(
+            &signoff_report,
+            &[],
+            20,
+            "SkyWater's G13",
+            RelaxedKind::RELAXED_WIDTH,
+        )
+        .expect("g13_line"),
+    );
 
     let slots: Vec<Slot> = lines.into_iter().map(Slot::line).collect();
     let processes = vec![process_table(PDK, &slots)];

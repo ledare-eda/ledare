@@ -53,14 +53,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use cell_rust_proto::ledare::Rect;
+use cell_rust_proto::ledare::{Rect, RelaxedExplanation};
 use drc_proto::drc::Place;
 use drc_report_rust_proto::ledare::{DirectPlacement, DrcReport};
 use exceptions_rust_proto::ledare::EffectiveInputs;
 use placement_transform_rust_proto::ledare::PlacementTransform;
 use report_rust_proto::ledare::{G13LineFinding, SignoffReport, TestedChild};
 
-use crate::{G13_EXPLAINED, Package, corners, finding, grouped_at};
+use crate::{Package, corners, finding, grouped_at, known_relaxed_kind};
 
 #[cfg(test)]
 #[path = "inheritance_tests.rs"]
@@ -255,7 +255,14 @@ fn excluded_from_deck_inheritance(package: Package<'_>, gid: &str) -> bool {
 /// Returns whether `finding` is an unexplained `G13LineFinding` (requiring a
 /// `G13` decline unless inherited).
 pub fn is_unexplained_g13(finding: &G13LineFinding) -> bool {
-    finding.why.is_empty() || !G13_EXPLAINED.contains(&finding.statement.as_str())
+    finding.why.is_empty()
+        || !matches!(
+            finding.explanation.as_known(),
+            Some(
+                RelaxedExplanation::RELAXED_EXPLANATION_STATED
+                    | RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME
+            )
+        )
 }
 
 /// Parses an ASCII decimal number string in µm into exact integer femtometres
@@ -593,7 +600,7 @@ struct G13Key {
     line: (i64, i64, i64, i64),
     target_width_nm: i64,
     drawn_width_nm: i64,
-    kind: String,
+    kind: i32,
     scope: String,
 }
 
@@ -605,7 +612,7 @@ fn g13_key(line: &G13LineFinding) -> G13Key {
         line: corners(line.line.as_option()),
         target_width_nm: line.target_width_nm,
         drawn_width_nm: line.drawn_width_nm,
-        kind: line.kind.clone(),
+        kind: line.kind.to_i32(),
         scope: line.scope.clone(),
     }
 }
@@ -1069,6 +1076,9 @@ pub fn inherit_g13(
 
     let mut summary_entries: Vec<(String, Vec<String>)> = Vec::new();
     for (idx, line) in parent_signoff.g13_lines.iter().enumerate() {
+        if known_relaxed_kind(line.kind).is_none() {
+            continue;
+        }
         if !is_unexplained_g13(line) {
             continue;
         }

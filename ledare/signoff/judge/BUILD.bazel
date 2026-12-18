@@ -245,6 +245,7 @@ rust_test(
     deps = [
         ":judge_rust",
         "//ledare:exceptions_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:manifest_rust_proto",

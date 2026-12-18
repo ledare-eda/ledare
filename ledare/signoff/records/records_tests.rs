@@ -144,13 +144,18 @@ fn turned(t: Transform, s: &ShapeMessage) -> ShapeMessage {
 
 // An m3 line of `a`, which the cell's own drawing states and X1's copy on
 // it doesn't (g13_findings_test.py).
-fn g13_line(scope: &str, statement: &str, why: &str) -> G13Line {
+fn g13_line(
+    scope: &str,
+    explanation: cell_rust_proto::ledare::RelaxedExplanation,
+    why: &str,
+) -> G13Line {
     G13Line {
         line: MessageField::some(scoped("m3", rect(0, -2000, 280, 2000), "a", scope)),
         target_width_nm: 310,
         drawn_width_nm: 280,
-        statement: statement.to_string(),
+        explanation: explanation.into(),
         why: why.to_string(),
+        kind: cell_rust_proto::ledare::RelaxedKind::RELAXED_WIDTH.into(),
         ..Default::default()
     }
 }
@@ -171,26 +176,57 @@ fn g13_cell(findings: Vec<G13Line>) -> Tree {
 /// first.
 #[test]
 fn two_drawings_findings_at_one_line_stay_two() {
-    let own = || g13_line("", "least_widths", "measured load");
-    let copy = || g13_line("X1", "", "");
+    use cell_rust_proto::ledare::RelaxedExplanation;
+    let own = || {
+        g13_line(
+            "",
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured load",
+        )
+    };
+    let copy = || {
+        g13_line(
+            "X1",
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+        )
+    };
     for findings in [vec![own(), copy()], vec![copy(), own()]] {
         let found = records(&g13_cell(findings), &gf180()).unwrap();
-        let mut read: Vec<(&str, &str, &str)> = found
+        let mut read: Vec<(&str, i32, &str)> = found
             .g13_lines
             .iter()
-            .map(|f| (f.scope.as_str(), f.statement.as_str(), f.why.as_str()))
+            .map(|f| (f.scope.as_str(), f.explanation.to_i32(), f.why.as_str()))
             .collect();
         read.sort_unstable();
         assert_eq!(
             read,
-            [("", "least_widths", "measured load"), ("X1", "", "")]
+            [
+                (
+                    "",
+                    RelaxedExplanation::RELAXED_EXPLANATION_STATED as i32,
+                    "measured load"
+                ),
+                (
+                    "X1",
+                    RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED as i32,
+                    ""
+                ),
+            ]
         );
     }
 }
 
 #[test]
 fn a_finding_is_recorded_once() {
-    let copy = || g13_line("X1", "", "");
+    use cell_rust_proto::ledare::RelaxedExplanation;
+    let copy = || {
+        g13_line(
+            "X1",
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+        )
+    };
     let found = records(&g13_cell(vec![copy(), copy()]), &gf180()).unwrap();
     let scopes: Vec<&str> = found.g13_lines.iter().map(|f| f.scope.as_str()).collect();
     assert_eq!(scopes, ["X1"]);

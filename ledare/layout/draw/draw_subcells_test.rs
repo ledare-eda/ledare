@@ -2003,18 +2003,20 @@ fn the_cells_finishing_takes_a_subcells_cuts_as_foreign() {
         .filter(|s| s.layer == "m1" && s.relaxed_strip)
         .map(|s| rect_of(s.rect.as_option()))
         .collect();
-    let enc_findings: Vec<(&str, Rect, &str, &str, &str)> = top1_drawing
+    let enc_findings: Vec<_> = top1_drawing
         .cell
         .g13_lines
         .iter()
-        .filter(|l| l.kind == "enclosure")
+        .filter(|l| {
+            l.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_ENCLOSURE)
+        })
         .map(|l| {
             let s = l.line.as_option().expect("enc line");
             (
                 s.layer.as_str(),
                 rect_of(s.rect.as_option()),
                 s.scope.as_str(),
-                l.statement.as_str(),
+                l.explanation.as_known(),
                 l.why.as_str(),
             )
         })
@@ -2023,12 +2025,18 @@ fn the_cells_finishing_takes_a_subcells_cuts_as_foreign() {
     assert_eq!(
         enc_findings,
         vec![
-            ("m1", own_cut1, "", "least_enclosures", "parent tight"),
+            (
+                "m1",
+                own_cut1,
+                "",
+                Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_STATED),
+                "parent tight"
+            ),
             (
                 "m1",
                 foreign_cut1,
                 "first",
-                "least_enclosures",
+                Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_STATED),
                 "in subcell"
             ),
         ]
@@ -2569,7 +2577,9 @@ fn a_pair_that_a_subcell_keeps_at_the_least_space_is_its_own() {
         .cell
         .g13_lines
         .iter()
-        .filter(|line| line.kind == "space")
+        .filter(|line| {
+            line.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_SPACE)
+        })
         .map(|line| {
             let s = line.line.as_option().expect("space shape");
             (
@@ -2577,7 +2587,7 @@ fn a_pair_that_a_subcell_keeps_at_the_least_space_is_its_own() {
                 s.net.as_str(),
                 rect_of(s.rect.as_option()),
                 s.scope.as_str(),
-                line.statement.as_str(),
+                line.explanation.as_known(),
                 line.why.as_str(),
                 line.target_width_nm,
                 line.drawn_width_nm,
@@ -2591,7 +2601,7 @@ fn a_pair_that_a_subcell_keeps_at_the_least_space_is_its_own() {
             "p",
             Rect::new(-275, 0, -45, 3_000),
             "first",
-            "least_spaces",
+            Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_STATED),
             "pinned pins",
             255,
             230,

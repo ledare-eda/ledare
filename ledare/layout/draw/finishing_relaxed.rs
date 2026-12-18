@@ -14,11 +14,13 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use cell_rust_proto::ledare::{EndPadOutcome, G13Line, G13Outcome, shape::Source};
+use cell_rust_proto::ledare::{
+    EndPadOutcome, G13Line, G13Outcome, RelaxedExplanation, RelaxedKind, shape::Source,
+};
 use draw_inputs::Failure;
 use draw_rows::Object;
 use geometry::{Intervals, Rect, Side};
-use relaxed_room::{KeepOff, Kept, Room};
+use relaxed_room::{Explained, KeepOff, Kept, Room};
 use statements::{Relaxation, Relaxed, Stated};
 
 use crate::cells::{self, Flat};
@@ -26,12 +28,23 @@ use crate::checks::{raised_in, rules_stop};
 use crate::techniques_checks::metal;
 use crate::{Finishing, Stop, devices, intents};
 
-/// The old relaxed_rules.py's words that the records carry.
-const STATED: &str = "least_widths";
-const OUTCOME: &str = "outcome";
+/// The old relaxed_rules.py's words that the pass rounds and records carry.
 const STATED_PADS: &str = "no_end_pads";
 const STATED_ENCLOSURES: &str = "least_enclosures";
 const STATED_FILL: &str = "no_notch_fill";
+
+/// Converts a finishing pass's typed [`Explained`] into the wire proto enum and
+/// reason string.
+fn wire_explanation(explained: Explained) -> (RelaxedExplanation, String) {
+    match explained {
+        Explained::Unexplained => (
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            String::new(),
+        ),
+        Explained::Stated(why) => (RelaxedExplanation::RELAXED_EXPLANATION_STATED, why),
+        Explained::Outcome(why) => (RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME, why),
+    }
+}
 
 /// Each net's mirror image, by net.
 type Images = HashMap<String, String>;
@@ -1616,11 +1629,7 @@ impl Finishing<'_, '_> {
         .map_err(|f| self.room_failed(f))?
         {
             let line = &lines[f.line];
-            let (statement, why) = match f.explained {
-                relaxed_widths::Explained::Unexplained => ("", String::new()),
-                relaxed_widths::Explained::Stated(why) => (STATED, why),
-                relaxed_widths::Explained::Outcome(why) => (OUTCOME, why),
-            };
+            let (explanation, why) = wire_explanation(f.explained);
             g13.push(G13Line {
                 line: buffa::MessageField::some(shape_message(
                     &line.layer,
@@ -1630,8 +1639,9 @@ impl Finishing<'_, '_> {
                 )),
                 target_width_nm: f.target,
                 drawn_width_nm: f.drawn,
-                statement: statement.to_string(),
+                explanation: explanation.into(),
                 why,
+                kind: RelaxedKind::RELAXED_WIDTH.into(),
                 ..Default::default()
             });
         }
@@ -1679,6 +1689,7 @@ impl Finishing<'_, '_> {
             relaxed_pads::Unread::NoFigure => self.raised("AssertionError", ""),
         })?;
         for f in found {
+            let (explanation, why) = wire_explanation(f.explained);
             g13.push(G13Line {
                 line: buffa::MessageField::some(shape_message(
                     &f.line.layer,
@@ -1690,9 +1701,9 @@ impl Finishing<'_, '_> {
                 drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
                     self.raised("OverflowError", "a width past the 64 bits of a record")
                 })?,
-                statement: f.statement.to_string(),
-                why: f.why,
-                kind: "enclosure".to_string(),
+                explanation: explanation.into(),
+                why,
+                kind: RelaxedKind::RELAXED_ENCLOSURE.into(),
                 ..Default::default()
             });
         }
@@ -1712,6 +1723,7 @@ impl Finishing<'_, '_> {
         .map_err(|f| self.room_failed(f))?
         {
             let gate = &gates[f.shape];
+            let (explanation, why) = wire_explanation(f.explained);
             g13.push(G13Line {
                 line: buffa::MessageField::some(shape_message(
                     &gate.layer,
@@ -1723,9 +1735,9 @@ impl Finishing<'_, '_> {
                 drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
                     self.raised("OverflowError", "a width past the 64 bits of a record")
                 })?,
-                statement: f.statement.to_string(),
-                why: f.why,
-                kind: "end_cap".to_string(),
+                explanation: explanation.into(),
+                why,
+                kind: RelaxedKind::RELAXED_END_CAP.into(),
                 ..Default::default()
             });
         }
@@ -1746,6 +1758,7 @@ impl Finishing<'_, '_> {
             .map_err(|f| self.room_failed(f))?
         {
             let (_, shape) = &by_instance[f.shape];
+            let (explanation, why) = wire_explanation(f.explained);
             g13.push(G13Line {
                 line: buffa::MessageField::some(shape_message(
                     &shape.layer,
@@ -1757,9 +1770,9 @@ impl Finishing<'_, '_> {
                 drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
                     self.raised("OverflowError", "a width past the 64 bits of a record")
                 })?,
-                statement: f.statement.to_string(),
-                why: f.why,
-                kind: "space".to_string(),
+                explanation: explanation.into(),
+                why,
+                kind: RelaxedKind::RELAXED_SPACE.into(),
                 ..Default::default()
             });
         }

@@ -20,13 +20,18 @@ fn signoff() -> SignoffReport {
     }
 }
 
-fn finding(layer: &str, kind: &str, statement: &str, why: &str) -> G13LineFinding {
+fn finding(
+    layer: &str,
+    kind: RelaxedKind,
+    explanation: RelaxedExplanation,
+    why: &str,
+) -> G13LineFinding {
     G13LineFinding {
         cell: "toy".into(),
         net: "clk".into(),
         layer: layer.into(),
         kind: kind.into(),
-        statement: statement.into(),
+        explanation: explanation.into(),
         why: why.into(),
         ..Default::default()
     }
@@ -44,20 +49,20 @@ fn g13_end_caps_and_enclosures_have_lines_of_their_own() {
     let mut report = signoff();
     report.g13_lines.push(finding(
         "poly",
-        "end_cap",
-        "least_end_caps",
+        RelaxedKind::RELAXED_END_CAP,
+        RelaxedExplanation::RELAXED_EXPLANATION_STATED,
         "measured gate load",
     ));
     report.g13_lines.push(G13LineFinding {
         net: "a".into(),
         ..finding(
             "m2",
-            "enclosure",
-            "outcome",
+            RelaxedKind::RELAXED_ENCLOSURE,
+            RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
             "a neighbouring cut's pad wants the same room, and neither takes it",
         )
     });
-    let caps = g13_line(&report, &[], 10, SOURCE, "end_cap").expect("a kind");
+    let caps = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_END_CAP).expect("a kind");
     assert_eq!(caps.check, "Relaxed gate end cap");
     assert_eq!(
         caps.result,
@@ -68,7 +73,7 @@ fn g13_end_caps_and_enclosures_have_lines_of_their_own() {
         "{}",
         caps.by
     );
-    let cuts = g13_line(&report, &[], 10, SOURCE, "enclosure").expect("a kind");
+    let cuts = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_ENCLOSURE).expect("a kind");
     assert_eq!(cuts.check, "Relaxed cut enclosure");
     assert!(
         cuts.result
@@ -76,7 +81,7 @@ fn g13_end_caps_and_enclosures_have_lines_of_their_own() {
         "{}",
         cuts.result
     );
-    let widths = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let widths = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         (widths.result.as_str(), rating(&widths)),
         ("No findings", Some(Rating::OK))
@@ -108,9 +113,14 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
         .into(),
         target_width_nm: 310,
         drawn_width_nm: 280,
-        ..finding("m3", "", "least_widths", "measured clock coupling")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured clock coupling",
+        )
     });
-    let stated = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let stated = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert!(
         stated
             .result
@@ -124,7 +134,7 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
             .contains("(Ledare's reading of the low end of a range)")
     );
     assert!(
-        g13_line(&report, &[], 20, SOURCE, "")
+        g13_line(&report, &[], 20, SOURCE, RelaxedKind::RELAXED_WIDTH)
             .expect("a kind")
             .by
             .contains("20 % above the least width")
@@ -137,27 +147,37 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
         why: "measured clock coupling".into(),
         ..Default::default()
     });
-    let without_room = g13_line(&sparse, &[], 10, SOURCE, "").expect("a kind");
+    let without_room =
+        g13_line(&sparse, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         (without_room.result.as_str(), rating(&without_room)),
         ("No findings", Some(Rating::OK))
     );
     assert_eq!(
-        rating(&g13_line(&SignoffReport::default(), &[], 10, SOURCE, "").expect("a kind")),
+        rating(
+            &g13_line(
+                &SignoffReport::default(),
+                &[],
+                10,
+                SOURCE,
+                RelaxedKind::RELAXED_WIDTH
+            )
+            .expect("a kind")
+        ),
         Some(Rating::OK)
     );
-    report.g13_lines[0].statement = "outcome".into();
+    report.g13_lines[0].explanation = RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME.into();
     report.g13_lines[0].why = "its mirror image has no room for the same addition".into();
-    let explained = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let explained = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         explained.result,
         "1 line with room left at the least width: its mirror image has no room for the same \
          addition"
     );
     assert_eq!(rating(&explained), Some(Rating::NOT_FOLLOWED));
-    report.g13_lines[0].statement = String::new();
+    report.g13_lines[0].explanation = RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED.into();
     report.g13_lines[0].why = String::new();
-    let uncovered = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let uncovered = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(uncovered.result, "1 line with room and no recorded outcome");
     assert_eq!(rating(&uncovered), Some(Rating::NOT_FOLLOWED));
     let decline: Decline = (
@@ -165,15 +185,16 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
         vec![("G13_m3".into(), 1)],
         "measured load".into(),
     );
-    let declined = g13_line(&report, &[decline], 10, SOURCE, "").expect("a kind");
+    let declined =
+        g13_line(&report, &[decline], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         declined.result,
         "Accepts guideline_decline (1): measured load"
     );
     assert_eq!(rating(&declined), Some(Rating::NOT_FOLLOWED));
     // Two nets' metal nearer than the relaxed space, which nothing explains.
-    report.g13_lines[0].kind = "space".into();
-    let space = g13_line(&report, &[], 10, SOURCE, "space").expect("a kind");
+    report.g13_lines[0].kind = RelaxedKind::RELAXED_SPACE.into();
+    let space = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_SPACE).expect("a kind");
     assert_eq!(
         space.result,
         "1 pair nearer than the relaxed space and no recorded outcome"
@@ -285,10 +306,16 @@ fn a_g13_items_comparison_and_its_acceptance() {
     report.g13_lines.push(G13LineFinding {
         target_width_nm: 310,
         drawn_width_nm: 280,
-        ..finding("m3", "", "", "")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+        )
     });
     let decline: Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
-    let line = g13_line(&report, &[decline], 10, SOURCE, "").expect("a kind");
+    let line =
+        g13_line(&report, &[decline], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     let item = &line.items[0];
     assert_eq!(
         (
@@ -314,10 +341,11 @@ fn a_g13_items_comparison_and_its_acceptance() {
     );
     let found = contract(&bounded);
     assert!(found.contains(&refused), "{found:?}");
-    // A statement's and an outcome's reasons are theirs; nothing's, none.
-    report.g13_lines[0].statement = "least_widths".into();
+    // A statement's and an outcome's reasons are theirs; unexplained or an
+    // unrecognized wire explanation yields none.
+    report.g13_lines[0].explanation = RelaxedExplanation::RELAXED_EXPLANATION_STATED.into();
     report.g13_lines[0].why = "measured".into();
-    let stated = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let stated = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         (
             stated.items[0].accepted_by.as_str(),
@@ -325,8 +353,8 @@ fn a_g13_items_comparison_and_its_acceptance() {
         ),
         ("least_widths", "measured")
     );
-    report.g13_lines[0].statement = "least_end_caps".into();
-    let other = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    report.g13_lines[0].explanation = 99.into();
+    let other = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         (
             other.items[0].accepted_by.as_str(),
@@ -344,21 +372,40 @@ fn a_g13_items_comparison_and_its_acceptance() {
 #[test]
 fn a_mixed_lines_items_are_explained_as_it_counts_them() {
     let mut report = signoff();
-    for (statement, why) in [
-        ("least_widths", "measured"),
-        ("outcome", "its mirror image has no room"),
-        ("", ""),
-        ("least_end_caps", "another kind's"),
-        ("outcome", ""),
+    for (explanation, why) in [
+        (
+            buffa::EnumValue::from(RelaxedExplanation::RELAXED_EXPLANATION_STATED),
+            "measured",
+        ),
+        (
+            buffa::EnumValue::from(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME),
+            "its mirror image has no room",
+        ),
+        (
+            buffa::EnumValue::from(RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED),
+            "",
+        ),
+        (buffa::EnumValue::Unknown(99), "unrecognized"),
+        (
+            buffa::EnumValue::from(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME),
+            "",
+        ),
     ] {
         report.g13_lines.push(G13LineFinding {
             target_width_nm: 310,
             drawn_width_nm: 280,
-            ..finding("m3", "", statement, why)
+            explanation,
+            ..finding(
+                "m3",
+                RelaxedKind::RELAXED_WIDTH,
+                RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+                why,
+            )
         });
     }
     let decline: Decline = ("G13".into(), vec![("G13_m3".into(), 3)], "load".into());
-    let line = g13_line(&report, &[decline], 10, SOURCE, "").expect("a kind");
+    let line =
+        g13_line(&report, &[decline], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     let explained: Vec<(&str, &str)> = line
         .items
         .iter()
@@ -381,7 +428,8 @@ fn a_mixed_lines_items_are_explained_as_it_counts_them() {
          mirror image has no room. Accepts guideline_decline (3): load"
     );
     // Without the decline, nothing explains the three.
-    let undeclined = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let undeclined =
+        g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     assert_eq!(
         undeclined.items[2..]
             .iter()
@@ -401,15 +449,25 @@ fn a_drawn_width_of_zero_and_a_target_of_zero() {
     report.g13_lines.push(G13LineFinding {
         target_width_nm: 310,
         drawn_width_nm: 0,
-        ..finding("m3", "", "", "")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+        )
     });
     report.g13_lines.push(G13LineFinding {
         target_width_nm: 0,
         drawn_width_nm: 0,
         net: "a".into(),
-        ..finding("m3", "", "", "")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+        )
     });
-    let line = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let line = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     let zero = &line.items[0];
     assert_eq!(
         (zero.held, zero.least, zero.over, zero.ratio),
@@ -460,7 +518,12 @@ fn the_items_contract() {
         target_width_nm: 310,
         drawn_width_nm: 280,
         line: line.clone().into(),
-        ..finding("m3", "", "least_widths", "measured")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured",
+        )
     });
     report.g13_lines.push(G13LineFinding {
         cell: "inv_1a2b".into(),
@@ -468,9 +531,14 @@ fn the_items_contract() {
         target_width_nm: 310,
         drawn_width_nm: 280,
         line: line.into(),
-        ..finding("m3", "", "outcome", "its mirror image has no room")
+        ..finding(
+            "m3",
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+            "its mirror image has no room",
+        )
     });
-    let g13 = g13_line(&report, &[], 10, SOURCE, "").expect("a kind");
+    let g13 = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
     let shown: Vec<(&str, &str, bool, &str, &str, &str)> = g13
         .items
         .iter()
@@ -503,9 +571,13 @@ fn the_items_contract() {
     assert_eq!(contract(&g13), Vec::<String>::new());
     // An end cap's finding, which no figure holds, falls short all the same.
     let mut caps = signoff();
-    caps.g13_lines
-        .push(finding("poly", "end_cap", "least_end_caps", "tight"));
-    let caps = g13_line(&caps, &[], 10, SOURCE, "end_cap").expect("a kind");
+    caps.g13_lines.push(finding(
+        "poly",
+        RelaxedKind::RELAXED_END_CAP,
+        RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+        "tight",
+    ));
+    let caps = g13_line(&caps, &[], 10, SOURCE, RelaxedKind::RELAXED_END_CAP).expect("a kind");
     assert_eq!((caps.items[0].held, caps.items[0].over), (false, true));
     assert_eq!(contract(&caps), Vec::<String>::new());
     type Change = fn(&mut Line);
@@ -687,28 +759,78 @@ fn the_contract_on_edge_inputs() {
     // G13: nets "a", "ab" and "" in the top cell, another and one again;
     // statements, outcomes, a decline, empty reasons; widths of 0.
     let mut report = signoff();
-    for (net, cell, statement, why, target, drawn) in [
-        ("a", "toy", "least_widths", "measured", 310, 280),
-        ("a", "inner", "least_widths", "measured", 310, 280),
-        ("ab", "inner", "outcome", "kept", 310, 280),
-        ("", "", "outcome", "", 0, 0),
-        ("a", "toy", "least_widths", "measured", 310, 280),
-        ("b", "toy", "", "", 310, 0),
-        ("b", "toy", "least_widths", "", 0, 0),
+    for (net, cell, explanation, why, target, drawn) in [
+        (
+            "a",
+            "toy",
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured",
+            310,
+            280,
+        ),
+        (
+            "a",
+            "inner",
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured",
+            310,
+            280,
+        ),
+        (
+            "ab",
+            "inner",
+            RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+            "kept",
+            310,
+            280,
+        ),
+        (
+            "",
+            "",
+            RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+            "",
+            0,
+            0,
+        ),
+        (
+            "a",
+            "toy",
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "measured",
+            310,
+            280,
+        ),
+        (
+            "b",
+            "toy",
+            RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+            "",
+            310,
+            0,
+        ),
+        (
+            "b",
+            "toy",
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "",
+            0,
+            0,
+        ),
     ] {
         report.g13_lines.push(G13LineFinding {
             net: net.into(),
             cell: cell.into(),
             target_width_nm: target,
             drawn_width_nm: drawn,
-            ..finding("m1", "", statement, why)
+            ..finding("m1", RelaxedKind::RELAXED_WIDTH, explanation, why)
         });
     }
     for decline in [
         Vec::new(),
         vec![("G13".to_string(), Vec::new(), String::new())],
     ] {
-        let line = g13_line(&report, &decline, 10, SOURCE, "").expect("a kind");
+        let line =
+            g13_line(&report, &decline, 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
         holds(&line, "g13");
     }
     // Rows: the block's own, "X1" and "X1/X3", one again, of empty reasons.
@@ -805,13 +927,23 @@ fn the_contract_on_hostile_names() {
                     scope: name.into(),
                     target_width_nm: 310,
                     drawn_width_nm: 280,
-                    ..finding("m1", "", "outcome", why)
+                    ..finding(
+                        "m1",
+                        RelaxedKind::RELAXED_WIDTH,
+                        RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+                        why,
+                    )
                 },
                 G13LineFinding {
                     net: name.into(),
                     target_width_nm: 310,
                     drawn_width_nm: 280,
-                    ..finding("m1", "", "least_widths", why)
+                    ..finding(
+                        "m1",
+                        RelaxedKind::RELAXED_WIDTH,
+                        RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+                        why,
+                    )
                 },
             ];
             for decline in [
@@ -819,7 +951,8 @@ fn the_contract_on_hostile_names() {
                 vec![("G13".to_string(), Vec::new(), why.to_string())],
             ] {
                 holds(
-                    &g13_line(&report, &decline, 10, SOURCE, "").expect("a kind"),
+                    &g13_line(&report, &decline, 10, SOURCE, RelaxedKind::RELAXED_WIDTH)
+                        .expect("a kind"),
                     "g13",
                 );
             }
@@ -959,6 +1092,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         .into(),
         target_width_nm: 300,
         drawn_width_nm: 230,
+        kind: RelaxedKind::RELAXED_WIDTH.into(),
         scope: "sub".into(),
         ..Default::default()
     };
@@ -966,7 +1100,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         cell: "child_c".into(),
         net: "local_a".into(),
         layer: "m2".into(),
-        kind: "space".into(),
+        kind: RelaxedKind::RELAXED_SPACE.into(),
         ..Default::default()
     };
     let child_so = SignoffReport {
@@ -993,8 +1127,9 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
                 layer: "m1".into(),
                 target_width_nm: 300,
                 drawn_width_nm: 230,
-                statement: "least_widths".into(),
+                explanation: RelaxedExplanation::RELAXED_EXPLANATION_STATED.into(),
                 why: "own width".into(),
+                kind: RelaxedKind::RELAXED_WIDTH.into(),
                 ..Default::default()
             },
         ],
@@ -1035,7 +1170,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         &[],
         10,
         SOURCE,
-        "",
+        RelaxedKind::RELAXED_WIDTH,
         &block,
         &inh,
     )
@@ -1067,7 +1202,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         &[],
         10,
         SOURCE,
-        "space",
+        RelaxedKind::RELAXED_SPACE,
         &block,
         &inh,
     )
@@ -1098,6 +1233,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         .into(),
         target_width_nm: 300,
         drawn_width_nm: 230,
+        kind: RelaxedKind::RELAXED_WIDTH.into(),
         ..Default::default()
     };
     let mid_so = SignoffReport {
@@ -1153,7 +1289,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         &[],
         10,
         SOURCE,
-        "",
+        RelaxedKind::RELAXED_WIDTH,
         &block,
         &mid_inh,
     )

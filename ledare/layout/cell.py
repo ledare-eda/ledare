@@ -293,11 +293,11 @@ class G13Line:
     line: Shape
     target_width_nm: int
     drawn_width_nm: int
-    statement: str = ""
+    explanation: cell_pb2.RelaxedExplanation.ValueType = (
+        cell_pb2.RELAXED_EXPLANATION_UNEXPLAINED
+    )
     why: str = ""
-    # "" for a line's width, "end_cap", "enclosure" or "space"
-    # (cell.proto).
-    kind: str = ""
+    kind: cell_pb2.RelaxedKind.ValueType = cell_pb2.RELAXED_WIDTH
 
 
 @dataclass(frozen=True)
@@ -569,7 +569,7 @@ class Cell(CellBase):
                 ),
                 target_width_nm=finding.target_width_nm,
                 drawn_width_nm=finding.drawn_width_nm,
-                statement=finding.statement,
+                explanation=finding.explanation,
                 why=finding.why,
                 kind=finding.kind,
             )
@@ -681,7 +681,7 @@ class Cell(CellBase):
                 ),
                 f.target_width_nm,
                 f.drawn_width_nm,
-                f.statement,
+                f.explanation,
                 f.why,
                 f.kind,
             )

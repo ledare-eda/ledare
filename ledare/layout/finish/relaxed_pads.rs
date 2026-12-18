@@ -31,8 +31,8 @@ use relaxed_fill::{
     notch_fill, notched_with_space, on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, narrow_corner, near_plate,
-    near_wide_stub, pair_wide_stub, plate_breaks, reach, wide_stub_breaks,
+    Explained, Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, narrow_corner,
+    near_plate, near_wide_stub, pair_wide_stub, plate_breaks, reach, wide_stub_breaks,
 };
 use relaxed_widths::{Axis, mirror, mirror_axes};
 use statements::{Relaxation, Relaxed};
@@ -55,8 +55,6 @@ pub const STATED_FILL: &str = "no_notch_fill";
 pub const IMAGE_FILL: &str = "its mirror image's pad isn't filled alike";
 pub const MATCHED_FILL: &str = "its matched group's pads aren't filled alike";
 pub const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
-pub const STATED_ENCLOSURES: &str = "least_enclosures";
-pub const OUTCOME: &str = "outcome";
 const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
 
@@ -2576,18 +2574,15 @@ fn tied_pads(
     Ok(tied)
 }
 
-/// A finding of G13's check of the finished cell's relaxed enclosures:
-/// the cut on the metal's layer, the relaxed ends' figure, the enclosure
-/// that its nearer ends reach, and what explains it, a statement's words
-/// or the pass's outcome, with its kind, `STATED_ENCLOSURES` or `OUTCOME`,
-/// or neither.
+/// A finding of the finished cell's relaxed enclosures check: the cut on the
+/// metal's layer, the relaxed ends' figure, the enclosure that its nearer ends
+/// reach, and what explains it (`Explained`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub line: Kept,
     pub target: i64,
     pub drawn: i128,
-    pub statement: &'static str,
-    pub why: String,
+    pub explained: Explained,
 }
 
 /// Why the findings stopped: as `Stop`, or a landing on a metal whose
@@ -2685,19 +2680,18 @@ pub fn enclosure_findings<E>(
                     && cut.scope.is_empty()
                     && line.scope.is_empty()
             });
-            let finding = |statement: &'static str, why: &str| Finding {
-                line: target.clone(),
+            let explained = match statement {
+                Some(s) if !s.why.is_empty() => Explained::Stated(s.why.clone()),
+                _ => match why.get(&(&cut.shape, line.shape.layer.as_str())) {
+                    Some(reason) => Explained::Outcome((*reason).to_string()),
+                    None => Explained::Unexplained,
+                },
+            };
+            result.push(Finding {
+                line: target,
                 target: relaxed.ends,
                 drawn,
-                statement,
-                why: why.into(),
-            };
-            result.push(match statement {
-                Some(s) if !s.why.is_empty() => finding(STATED_ENCLOSURES, &s.why),
-                _ => match why.get(&(&cut.shape, line.shape.layer.as_str())) {
-                    Some(reason) => finding(OUTCOME, reason),
-                    None => finding("", ""),
-                },
+                explained,
             });
         }
     }

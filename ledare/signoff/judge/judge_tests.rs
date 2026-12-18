@@ -5475,6 +5475,7 @@ fn step_5_drc_package_deck_guideline_and_g13_inheritance() {
         .into(),
         target_width_nm: 300,
         drawn_width_nm: 230,
+        kind: cell_rust_proto::ledare::RelaxedKind::RELAXED_WIDTH.into(),
         ..Default::default()
     };
     let child_so = ws.write_proto(

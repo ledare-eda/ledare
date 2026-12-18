@@ -124,7 +124,9 @@ def _records(cell: Cell, cut: Shape, via: Shape) -> None:
     cell.no_end_pads = [RelaxationStatement(("n",), (), "no room")]
     cell.least_widths = [RelaxationStatement(("n",), ("m1",), "narrow")]
     cell.least_rows = [RelaxationStatement((), ("poly",), "least poly")]
-    cell.g13_lines = [G13Line(line, 280, 230, "least_widths", "narrow")]
+    cell.g13_lines = [
+        G13Line(line, 280, 230, cell_pb2.RELAXED_EXPLANATION_STATED, "narrow")
+    ]
     cell.g13_outcomes = [G13Outcome(line, "no room")]
     cell.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "no room", along="x")]
     cell.no_matched_enclosures = [NoMatchedEnclosuresStatement(("M1",), "tight")]
@@ -269,7 +271,13 @@ class FlattenTest(unittest.TestCase):
         sub = Cell("top/first")
         sub.add(line.layer, line.rect, line.net)
         sub.g13_lines = [
-            G13Line(line, 310, 280, "stated", "measured load"),
+            G13Line(
+                line,
+                310,
+                280,
+                cell_pb2.RELAXED_EXPLANATION_STATED,
+                "measured load",
+            ),
             G13Line(line.replace(scope="X1"), 310, 280),
         ]
         sub.place("X1", block)

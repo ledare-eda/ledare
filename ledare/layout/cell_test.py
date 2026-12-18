@@ -1674,7 +1674,15 @@ class ProtoTest(unittest.TestCase):
         cell.gaps_alike = [
             GapsAlikeStatement((("a", "b", 600), ("c", "d", 600)), "images")
         ]
-        cell.g13_lines = [G13Line(line, 310, 280, "outcome", "its mirror image")]
+        cell.g13_lines = [
+            G13Line(
+                line,
+                310,
+                280,
+                cell_pb2.RELAXED_EXPLANATION_OUTCOME,
+                "its mirror image",
+            )
+        ]
         cell.g13_outcomes = [G13Outcome(line, "a facing line wants the room")]
         cell.end_pad_outcomes = [
             EndPadOutcome(cut, "m2", False, "same-net notch spacing"),
@@ -2294,7 +2302,7 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
                     ),
                     f.target_width_nm,
                     f.drawn_width_nm,
-                    f.statement,
+                    f.explanation,
                     f.why,
                     f.kind,
                 )

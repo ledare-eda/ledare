@@ -541,23 +541,35 @@ fn the_verdict_s_words() {
         ),
         ["G6: decline has no findings"]
     );
-    // G13's lines that nothing explains, by kind, and its decline's counts.
-    let line = |kind: &str, statement: &str, why: &str| G13LineFinding {
+    // G13's lines that nothing explains, by kind, and its decline's counts;
+    // unspecified or unrecognized kinds always fail closed.
+    let line = |kind: RelaxedKind, explanation: RelaxedExplanation, why: &str| G13LineFinding {
         cell: "top".into(),
         net: "n".into(),
         layer: "m1".into(),
         line: Some(rect(3, 4, 5, 6)).into(),
         kind: kind.into(),
-        statement: statement.into(),
+        explanation: explanation.into(),
         why: why.into(),
         ..Default::default()
     };
     let signoff = SignoffReport {
         g13_lines: vec![
-            line("", "", ""),
-            line("space", "outcome", ""),
-            line("", "least_widths", "stated"),
-            line("other", "", ""),
+            line(
+                RelaxedKind::RELAXED_WIDTH,
+                RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
+                "",
+            ),
+            line(
+                RelaxedKind::RELAXED_SPACE,
+                RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+                "",
+            ),
+            line(
+                RelaxedKind::RELAXED_WIDTH,
+                RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+                "stated",
+            ),
         ],
         ..Default::default()
     };
@@ -580,11 +592,7 @@ fn the_verdict_s_words() {
     };
     assert_eq!(
         words(
-            &with_g13(vec![
-                ("G13_m1", 1),
-                ("G13_space_m1", 1),
-                ("G13_other_m1", 1)
-            ]),
+            &with_g13(vec![("G13_m1", 1), ("G13_space_m1", 1)]),
             Some(&signoff)
         ),
         Vec::<String>::new()
@@ -593,9 +601,37 @@ fn the_verdict_s_words() {
         words(&with_g13(vec![("G13_m1", 1)]), Some(&signoff)),
         [
             "G13: findings differ from the block's pinned output counts {'G13_m1': 1}; found \
-          {'G13_m1': 1, 'G13_space_m1': 1, 'G13_other_m1': 1}"
+          {'G13_m1': 1, 'G13_space_m1': 1}"
         ]
     );
+    // An unspecified or unrecognized wire `RelaxedKind` fails closed whether or
+    // not G13 is declined.
+    for bad_kind in [
+        EnumValue::from(RelaxedKind::RELAXED_KIND_UNSPECIFIED),
+        EnumValue::Unknown(99),
+    ] {
+        let mut bogus = line(
+            RelaxedKind::RELAXED_WIDTH,
+            RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+            "even with a reason",
+        );
+        bogus.kind = bad_kind;
+        let bad_signoff = SignoffReport {
+            g13_lines: vec![bogus],
+            ..Default::default()
+        };
+        let with_empty_g13 = with_g13(vec![]);
+        let with_m1_g13 = with_g13(vec![("G13_m1", 1)]);
+        for accepted_case in [declined, with_empty_g13.as_slice(), with_m1_g13.as_slice()] {
+            let found_errors = words(accepted_case, Some(&bad_signoff));
+            assert!(
+                found_errors
+                    .iter()
+                    .any(|e| e.contains("unspecified or unrecognized kind")),
+                "{accepted_case:?}: {found_errors:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1348,6 +1384,7 @@ fn a_g13_finding_needs_a_statement_an_outcome_or_a_decline() {
             line: Some(rect(0, 0, 280, 2000)).into(),
             target_width_nm: 310,
             drawn_width_nm: 280,
+            kind: RelaxedKind::RELAXED_WIDTH.into(),
             ..Default::default()
         }],
         ..signoff_of("top")
@@ -1358,12 +1395,15 @@ fn a_g13_finding_needs_a_statement_an_outcome_or_a_decline() {
     assert_eq!(gf(&found, declined, Some(&signoff)), none());
     let words = gf(&found, &[("G13", vec![("G13_m3", 2)])], Some(&signoff)).join(" ");
     assert!(words.contains("differ"), "{words}");
-    for statement in ["least_widths", "outcome"] {
-        signoff.g13_lines[0].statement = statement.into();
+    for explanation in [
+        RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+        RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+    ] {
+        signoff.g13_lines[0].explanation = explanation.into();
         signoff.g13_lines[0].why = "measured clock coupling".into();
-        assert_eq!(gf(&found, &[], Some(&signoff)), none(), "{statement}");
+        assert_eq!(gf(&found, &[], Some(&signoff)), none(), "{explanation:?}");
         let words = gf(&found, declined, Some(&signoff)).join(" ");
-        assert!(words.contains("differ"), "{statement}: {words}");
+        assert!(words.contains("differ"), "{explanation:?}: {words}");
     }
     signoff.g13_lines[0].why = String::new();
     let words = gf(&found, &[], Some(&signoff)).join(" ");
@@ -1384,7 +1424,7 @@ fn g13_s_end_caps_and_enclosures_count_by_kind() {
             line: Some(rect(0, 0, 280, 1440)).into(),
             target_width_nm: 245,
             drawn_width_nm: 220,
-            kind: "end_cap".into(),
+            kind: RelaxedKind::RELAXED_END_CAP.into(),
             ..Default::default()
         }],
         ..signoff_of("top")
@@ -1396,14 +1436,14 @@ fn g13_s_end_caps_and_enclosures_count_by_kind() {
     );
     let declined: &Accepted<'_> = &[("G13", vec![("G13_end_cap_poly", 1)])];
     assert_eq!(gf(&found, declined, Some(&signoff)), none());
-    signoff.g13_lines[0].statement = "least_end_caps".into();
+    signoff.g13_lines[0].explanation = RelaxedExplanation::RELAXED_EXPLANATION_STATED.into();
     signoff.g13_lines[0].why = "measured gate load".into();
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
     signoff.g13_lines.push(G13LineFinding {
         cell: "top".into(),
         net: "a".into(),
         layer: "m2".into(),
-        kind: "enclosure".into(),
+        kind: RelaxedKind::RELAXED_ENCLOSURE.into(),
         target_width_nm: 70,
         ..Default::default()
     });

@@ -37,6 +37,18 @@ pub const WIDE_STUB_SPACE: &str = "the wide metal's space";
 /// The side of a grid square that `Near` files shapes by.
 const BIN: i64 = 2000;
 
+/// What explains a finding of Ledare's post-draw relaxation check (widths,
+/// cut enclosures, gate end caps, or metal spaces).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Explained {
+    /// The block's relaxation statement for this kind, with its reason.
+    Stated(String),
+    /// The finishing pass's recorded outcome for this shape, with its reason.
+    Outcome(String),
+    /// Nothing, which sign-off fails unless the block declines it.
+    Unexplained,
+}
+
 /// An answer that Python's would have raised instead.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {

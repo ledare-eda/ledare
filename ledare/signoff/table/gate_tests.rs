@@ -492,6 +492,7 @@ fn the_drc_familys_structure() {
 /// without its listing's bound (the review of MR 4, cases 1 and 2).
 #[test]
 fn the_drc_familys_items() {
+    use cell_rust_proto::ledare::RelaxedKind;
     use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
     let report = SignoffReport {
         g13_lines: vec![G13LineFinding {
@@ -499,12 +500,20 @@ fn the_drc_familys_items() {
             layer: "m3".into(),
             target_width_nm: 310,
             drawn_width_nm: 280,
+            kind: RelaxedKind::RELAXED_WIDTH.into(),
             ..Default::default()
         }],
         ..Default::default()
     };
     let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
-    let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
+    let line = crate::relaxed::g13_line(
+        &report,
+        &[decline],
+        10,
+        "a range",
+        RelaxedKind::RELAXED_WIDTH,
+    )
+    .expect("a kind");
     assert_eq!(drc_family_and_contract(&line), Vec::<String>::new());
     // The item as the reviewed commit made it.
     let mut old = line.clone();
@@ -586,27 +595,48 @@ fn the_drc_familys_items() {
 /// refused, as the first is.
 #[test]
 fn the_drc_familys_items_rechecked() {
+    use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind};
     use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
-    let finding = |statement: &str, why: &str, drawn: i64| G13LineFinding {
+    let finding = |explanation: RelaxedExplanation, why: &str, drawn: i64| G13LineFinding {
         net: "clk".into(),
         layer: "m3".into(),
-        statement: statement.into(),
+        explanation: explanation.into(),
         why: why.into(),
+        kind: RelaxedKind::RELAXED_WIDTH.into(),
         target_width_nm: 310,
         drawn_width_nm: drawn,
         ..Default::default()
     };
     let report = SignoffReport {
         g13_lines: vec![
-            finding("least_widths", "measured", 280),
-            finding("outcome", "no room", 280),
-            finding("", "", 0),
-            finding("least_widths", "measured", 300),
+            finding(
+                RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+                "measured",
+                280,
+            ),
+            finding(
+                RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME,
+                "no room",
+                280,
+            ),
+            finding(RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED, "", 0),
+            finding(
+                RelaxedExplanation::RELAXED_EXPLANATION_STATED,
+                "measured",
+                300,
+            ),
         ],
         ..Default::default()
     };
     let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
-    let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
+    let line = crate::relaxed::g13_line(
+        &report,
+        &[decline],
+        10,
+        "a range",
+        RelaxedKind::RELAXED_WIDTH,
+    )
+    .expect("a kind");
     assert_eq!(drc_family_and_contract(&line), Vec::<String>::new());
     let mut miscounted = line.clone();
     miscounted.items[3].accepted = "other".into();
@@ -839,6 +869,7 @@ fn the_reviews_contract_cases() {
     });
 
     // G13: an outcome, an acceptance of its count, named by its item.
+    use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind};
     let g13 = SignoffReport {
         cell: "toy".into(),
         g13_lines: vec![G13LineFinding {
@@ -846,13 +877,15 @@ fn the_reviews_contract_cases() {
             layer: "m1".into(),
             cell: "inner".into(),
             scope: "first".into(),
-            statement: "outcome".into(),
+            explanation: RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME.into(),
             why: "kept".into(),
+            kind: RelaxedKind::RELAXED_WIDTH.into(),
             ..Default::default()
         }],
         ..Default::default()
     };
-    let g13 = crate::relaxed::g13_line(&g13, &[], 10, "source", "").expect("a kind");
+    let g13 = crate::relaxed::g13_line(&g13, &[], 10, "source", RelaxedKind::RELAXED_WIDTH)
+        .expect("a kind");
     assert_eq!(
         crate::accepts::link(g13.clone()).items[0].acceptance,
         Some(0)
