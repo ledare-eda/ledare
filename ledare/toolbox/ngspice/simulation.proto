@@ -210,6 +210,16 @@ message RestoredMismatch {
   ledare.Quantity pair_coefficient = 4 [(ledare.dimension) = "%*um"];
 }
 
+// Which kind of PDK passive device a `PassiveCorner`'s library section
+// parameterizes. Unset (`PASSIVE_KIND_UNSPECIFIED`) for combined sections
+// that vary resistors and capacitors together (e.g. SKY130's r+c sections)
+// and for all sections outside `PassiveCorner.libs`.
+enum PassiveKind {
+  PASSIVE_KIND_UNSPECIFIED = 0;
+  PASSIVE_KIND_RESISTOR = 1;
+  PASSIVE_KIND_CAPACITOR = 2;
+}
+
 // A section of a model library, which a deck includes from its own file in
 // Ledare's copies of the models (ledare/toolbox/ngspice/models/sections.py),
 // not with `.lib`, with which ngspice reads every section of the library and
@@ -218,6 +228,11 @@ message LibSection {
   // Relative to the PDK root.
   string file = 1;
   string section = 2;
+  // Valid only on `PassiveCorner.libs`: when set, the section varies only
+  // that PDK passive kind, so a circuit without any device of that kind (and
+  // without SPICE card modules) substitutes the typical passive corner's
+  // matching section(s) in its place.
+  PassiveKind only_for = 3;
 }
 
 // A MOSFET corner of the models, and the corners of their resistors and

@@ -35,6 +35,17 @@ pub fn gf180_without(missing: &[&str]) -> SimulatorFacts {
             corner
                 .passive_corners
                 .retain(|found| !missing.contains(&found.as_str()));
+            for groups in [
+                &mut corner.resistor_only_groups,
+                &mut corner.capacitor_only_groups,
+            ] {
+                for group in groups.iter_mut() {
+                    group
+                        .passive_corners
+                        .retain(|found| !missing.contains(&found.as_str()));
+                }
+                groups.retain(|group| group.passive_corners.len() >= 2);
+            }
         }
     }
     facts

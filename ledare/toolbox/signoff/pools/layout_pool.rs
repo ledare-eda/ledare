@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the two pools that a check of a layout plans from its circuit share
-//! (simulation.bzl's `_layout_pool`), the electromigration check's and the
-//! hot carrier check's of channels, beside the stages that every sign-off
-//! pool shares (the crate `signoff_prepared`):
+//! What the layout sign-off pool (simulation.bzl's `_layout_pool`, the
+//! electromigration check's) plans from a block's circuit, beside the stages
+//! that every sign-off pool shares (the crate `signoff_prepared`):
 //!
 //! - what a pool is planned of, its files (`Given`), which its identity
 //!   binds (`Given::identity`), the block's spec's hooks of it
@@ -25,6 +24,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use buffa::Message;
+use circuit::devices::{PassiveKinds, pdk_passive_kinds};
 use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
@@ -38,7 +38,7 @@ use signoff_prepared::{
     Fault, Measurement, Next, Simulation, Start, decoded, last_stage, plan_stage, read,
     value_error, write_simulations,
 };
-use signoff_readings::{Class, Condition, Failure, Raised};
+use signoff_readings::{Class, Condition, Failure, Raised, TYPICAL_PASSIVE_CORNER};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::Unread;
 use spec_decode::stages::Stages;
@@ -48,9 +48,10 @@ use tech::Tech;
 /// The version of how a pool's logical entries are grouped into stored
 /// ones, which its identity carries (identity.proto's `grouping`), so that
 /// a plan of entries grouped otherwise, or of none, as before, is another
-/// pool's: 1, the conditions that differ only in a passive corner that
-/// changes nothing (`pooled`).
-pub const GROUPING: u32 = 1;
+/// pool's: 1 grouped only passive-free benches; 2 also groups resistor-only
+/// and capacitor-only benches by `SimulatorFacts`'s per-kind passive-corner
+/// equivalence groups (`pooled`).
+pub const GROUPING: u32 = 2;
 
 /// Whether a class of the Python's is a `ValueError`, which the planners
 /// take as the check's to report where they find the conditions of a use.
@@ -330,6 +331,10 @@ pub struct Pooled {
     /// Of each stored entry, the positions of the logical entries that it
     /// holds, in their order, its own first.
     pub stored: Vec<Vec<usize>>,
+    /// Of each stored entry, the PDK passive kinds allowed in every stage
+    /// of that stored entry (`PassiveKinds::ALL` for singleton entries, or
+    /// the stage-0 passive kinds that justified grouping when `stored[k].len() > 1`).
+    pub kinds: Vec<PassiveKinds>,
 }
 
 /// The id of the `k`th stored entry of a pool, `bench/<k>`.
@@ -346,6 +351,7 @@ impl Pooled {
             logical,
             of: (0..count).collect(),
             stored: (0..count).map(|k| vec![k]).collect(),
+            kinds: vec![PassiveKinds::ALL; count],
         }
     }
 
@@ -383,19 +389,27 @@ fn grouped_by(entry: &Entry) -> Grouped {
     )
 }
 
-/// Whether every package that `simulations` submit places no PDK passive
-/// (`circuit::devices::pdk_passives`, which takes a module of cards, as an
-/// extracted netlist, as one that may), of the package that the compiler
-/// tests: the fixture's testbench, which no drive of a sign-off pool's
-/// simulations replaces. A fixture without one may place one.
+/// The union of PDK passive kinds placed across every package submitted by
+/// `simulations` (`circuit::devices::pdk_passive_kinds`, which treats a
+/// module of cards as `PassiveKinds::ALL`). A simulation without a testbench
+/// is conservatively treated as `PassiveKinds::ALL`.
+pub fn passive_kinds_of(simulations: &[Simulation]) -> PassiveKinds {
+    let mut found = PassiveKinds::NONE;
+    for simulation in simulations {
+        let Some(testbench) = simulation.fixture.testbench.as_option() else {
+            return PassiveKinds::ALL;
+        };
+        found = found.union(pdk_passive_kinds(testbench));
+        if found == PassiveKinds::ALL {
+            return found;
+        }
+    }
+    found
+}
+
+/// Whether every package that `simulations` submit places no PDK passive.
 pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
-    simulations.iter().all(|simulation| {
-        simulation
-            .fixture
-            .testbench
-            .as_option()
-            .is_some_and(|testbench| !circuit::devices::pdk_passives(testbench))
-    })
+    !passive_kinds_of(simulations).any()
 }
 
 /// Whether the simulator holds `condition` as a condition that it
@@ -411,36 +425,80 @@ pub fn held_to_pdk(condition: &Condition, facts: &SimulatorFacts) -> bool {
     })
 }
 
+/// Whether `facts` defines the typical passive corner (`TYPICAL_PASSIVE_CORNER`)
+/// for `corner_name`, which deck compilation needs whenever passive substitution
+/// occurs.
+fn has_typical_passive_corner(corner_name: &str, facts: &SimulatorFacts) -> bool {
+    facts
+        .corners
+        .iter()
+        .find(|corner| corner.name == corner_name)
+        .is_some_and(|corner| {
+            corner
+                .passive_corners
+                .iter()
+                .any(|p| p == TYPICAL_PASSIVE_CORNER)
+        })
+}
+
+/// Equivalence-group key for `condition` given the circuit's `kinds` and the
+/// simulator's `facts`:
+/// - `!kinds.any()`: every passive corner shares one group (`Some("")`).
+/// - `kinds == PassiveKinds::ALL`: no grouping (`None`).
+/// - Resistor-only or capacitor-only: looks up `condition.passive_corner` in
+///   `resistor_only_groups` / `capacitor_only_groups`, returning the group's
+///   first member name when `len >= 2` and all group members are listed in
+///   `corner.passive_corners`.
+fn passive_group_of<'f>(
+    condition: &Condition,
+    kinds: PassiveKinds,
+    facts: &'f SimulatorFacts,
+) -> Option<&'f str> {
+    if !kinds.any() {
+        return Some("");
+    }
+    if kinds == PassiveKinds::ALL {
+        return None;
+    }
+    let corner = facts
+        .corners
+        .iter()
+        .find(|corner| corner.name == condition.corner)?;
+    let groups = if kinds.resistors {
+        &corner.resistor_only_groups
+    } else {
+        &corner.capacitor_only_groups
+    };
+    groups.iter().find_map(|group| {
+        (group.passive_corners.len() >= 2
+            && group.passive_corners.contains(&condition.passive_corner)
+            && group
+                .passive_corners
+                .iter()
+                .all(|member| corner.passive_corners.contains(member)))
+        .then(|| group.passive_corners[0].as_str())
+    })
+}
+
 /// `logical`, a pool's logical entries in their order, grouped
-/// (`GROUPING`): the logical entries that differ only in their condition's
-/// passive corner share the stored entry of the first of them, where the
-/// passive corner changes nothing, which holds where every package that the
-/// entry's stages submit places no PDK passive, so that the compiler
-/// simulates each at the typical passive corner whatever its condition
-/// names. That is the first stage's simulations, `first`'s of the group's
-/// first logical entry (`place_no_pdk_passive`); a DC state's second
-/// stage's package holds copies of the first's devices and ideal sources
-/// alone (transform.rs's `held_devices`), and the stages' catalog refuses
-/// a group's stage that would place one (`Catalog`). And every logical
-/// entry of a group is held to `pdk` as the compiler would hold its
-/// condition (`held_to_pdk`), so that a passive corner that the PDK lacks
-/// is refused as before.
+/// (`GROUPING`): logical entries that differ only in their condition's
+/// passive corner share the stored entry of the first of them where the
+/// simulator's deck compiler produces identical decks for those passive
+/// corners:
+/// - All passive corners share one stored entry when stage 0 places no PDK
+///   passive (`PassiveKinds::NONE`).
+/// - Passive corners in the same `SimulatorFacts` `resistor_only_groups` or
+///   `capacitor_only_groups` entry share one stored entry when stage 0 places
+///   only PDK resistors or only PDK capacitors (and no SPICE cards).
+/// - Each logical entry stays its own stored entry when stage 0 places both
+///   resistors and capacitors (or SPICE cards), when any member of the
+///   `(measure, corner, temperature, supply)` set is not held to `facts` or
+///   the corner lacks `"tt"`, or when building stage 0 fails.
 ///
-/// Grouping reports nothing: where any of these checks fails, the first
-/// stage not built, a package that places a PDK passive or a condition
-/// that the PDK doesn't hold, the entries form no group, each its own
-/// stored entry, as every logical entry was, so that the pool's planning
-/// and binding meet what failed in their own order and words. A logical
-/// entry that no other shares a group with is a stored entry of its own,
-/// and its first stage isn't built here.
-///
-/// What else makes the passive corner change nothing, each held by a test:
-/// what a spec's hooks read of a condition has no passive corner
-/// (ledare/spec/runner/scope.rs), so that a group's benches, transients,
-/// periods and steered inputs are one; no check that reads the pool has a
-/// limit, a supply or a choice of conditions of the passive corner; and
-/// the devices' placement in a bench and what a session reads back of its
-/// stress are its package's, which a group shares.
+/// Grouping reports nothing: any refusal or build failure falls back to
+/// singleton entries so planning and compilation meet errors in their own
+/// order and words. A singleton `(measure, corner, temperature, supply)` set
+/// does not build stage 0 here.
 pub fn pooled(
     logical: Vec<Entry>,
     mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
@@ -451,36 +509,65 @@ pub fn pooled(
     for (index, key) in keys.iter().enumerate() {
         members.entry(key).or_default().push(index);
     }
-    // Of each key seen, in the logical entries' order, the stored entry
-    // that its later logical entries share, none where they are each their
-    // own.
-    let mut open: HashMap<&Grouped, Option<usize>> = HashMap::new();
+    // Stage-0 passive kinds for each multi-entry `(measure, corner, temp, supply)`
+    // set whose conditions are all held to `facts` and whose corner has `"tt"`.
+    let mut key_kinds: HashMap<&Grouped, Option<PassiveKinds>> = HashMap::new();
+    // Of each `(base_key, passive_group_rep)` seen, the stored entry shared by
+    // later logical entries in the same equivalence class.
+    let mut open: HashMap<(&Grouped, &str), usize> = HashMap::new();
     let mut of = Vec::with_capacity(logical.len());
     let mut stored: Vec<Vec<usize>> = Vec::new();
+    let mut kinds: Vec<PassiveKinds> = Vec::new();
     for (index, key) in keys.iter().enumerate() {
-        if let Some(&Some(group)) = open.get(key) {
-            stored[group].push(index);
-            of.push(group);
+        let resolved_kinds = *key_kinds.entry(key).or_insert_with(|| {
+            let found = &members[key];
+            if found.len() <= 1 {
+                return None;
+            }
+            if !has_typical_passive_corner(&logical[index].condition.corner, facts)
+                || !found
+                    .iter()
+                    .all(|&member| held_to_pdk(&logical[member].condition, facts))
+            {
+                return None;
+            }
+            first(&logical[index])
+                .ok()
+                .map(|simulations| passive_kinds_of(&simulations))
+        });
+        if let Some(entry_kinds) = resolved_kinds
+            && let Some(rep) = passive_group_of(&logical[index].condition, entry_kinds, facts)
+        {
+            if let Some(&group) = open.get(&(key, rep)) {
+                stored[group].push(index);
+                of.push(group);
+                continue;
+            }
+            let own = stored.len();
+            stored.push(vec![index]);
+            kinds.push(entry_kinds);
+            of.push(own);
+            open.insert((key, rep), own);
             continue;
         }
         let own = stored.len();
         stored.push(vec![index]);
+        kinds.push(PassiveKinds::ALL);
         of.push(own);
-        if !open.contains_key(key) {
-            let found = &members[key];
-            let shared = found.len() > 1
-                && found
-                    .iter()
-                    .all(|&member| held_to_pdk(&logical[member].condition, facts))
-                && first(&logical[index])
-                    .is_ok_and(|simulations| place_no_pdk_passive(&simulations));
-            open.insert(key, shared.then_some(own));
+    }
+    // Any stored entry that ended up holding only one logical entry (e.g.
+    // under `--max-conditions`) is a singleton and places no group constraint
+    // on later stages.
+    for (entry, allowed) in stored.iter().zip(kinds.iter_mut()) {
+        if entry.len() <= 1 {
+            *allowed = PassiveKinds::ALL;
         }
     }
     Pooled {
         logical,
         of,
         stored,
+        kinds,
     }
 }
 
@@ -509,8 +596,8 @@ pub trait Measuring {
 /// logical entry, which `measuring` measures and whose id names it in
 /// words, its workflows' states each a message of `type_name`. A stage of
 /// a stored entry that holds a group's logical entries is refused where a
-/// package that it submits places a PDK passive, as the group would then
-/// simulate apart (`pooled`).
+/// package that it submits places a PDK passive kind its group doesn't
+/// allow, as the group would then simulate apart (`pooled`).
 pub struct Catalog<'c> {
     pooled: &'c Pooled,
     by_id: HashMap<String, usize>,
@@ -537,13 +624,16 @@ impl<'c> Catalog<'c> {
     }
 
     /// `simulations`, of a stage of the `k`th stored entry, held to its
-    /// group: a group's stored entry may submit no package that places a
-    /// PDK passive.
+    /// group: a group's stored entry may submit only PDK passive kinds
+    /// allowed by the group (`PassiveKinds::subset_of`).
     fn submitted(&self, k: usize, simulations: &[Simulation]) -> Result<(), Fault> {
-        if self.pooled.stored[k].len() > 1 && !place_no_pdk_passive(simulations) {
+        if self.pooled.stored[k].len() > 1
+            && !passive_kinds_of(simulations).subset_of(self.pooled.kinds[k])
+        {
             return Err(value_error(format!(
-                "{}: a stage of its group places a PDK passive, so that its conditions, which \
-                 differ only in their passive corner, would simulate apart",
+                "{}: a stage of its group places a PDK passive kind its group doesn't allow, so \
+                 that its conditions, which differ only in their passive corner, would simulate \
+                 apart",
                 self.pooled.own(k).id
             )));
         }

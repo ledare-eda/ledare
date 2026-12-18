@@ -155,3 +155,91 @@ fn placing_keeps_the_values_fields_and_fails_on_a_missing_terminal() {
         Err(Missing("MN's terminal s".to_string()))
     );
 }
+
+#[test]
+fn pdk_passive_kinds_distinguishes_resistors_capacitors_and_cards() {
+    use circuit_rust_proto::ledare::{Module, Netlist};
+
+    let netlist_pkg = |devices: Vec<Device>| Package {
+        top: "t".to_string(),
+        modules: vec![Module {
+            name: "t".to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let dev = |name: &str, kind: device::Kind| Device {
+        name: name.to_string(),
+        kind: Some(kind),
+        ..Default::default()
+    };
+
+    // Ideal elements, MOSFETs, and PDK diodes count as neither.
+    let none = netlist_pkg(vec![
+        dev("M1", Mosfet::default().into()),
+        dev("D1", PdkDiode::default().into()),
+        dev("R1", IdealResistor::default().into()),
+        dev("C1", IdealCapacitor::default().into()),
+    ]);
+    assert_eq!(pdk_passive_kinds(&none), PassiveKinds::NONE);
+    assert!(!pdk_passives(&none));
+
+    let res_only = netlist_pkg(vec![
+        dev("M1", Mosfet::default().into()),
+        dev("R1", PdkResistor::default().into()),
+    ]);
+    assert_eq!(
+        pdk_passive_kinds(&res_only),
+        PassiveKinds {
+            resistors: true,
+            capacitors: false,
+        }
+    );
+    assert!(pdk_passives(&res_only));
+
+    let cap_only = netlist_pkg(vec![
+        dev("M1", Mosfet::default().into()),
+        dev("C1", PdkCapacitor::default().into()),
+    ]);
+    assert_eq!(
+        pdk_passive_kinds(&cap_only),
+        PassiveKinds {
+            resistors: false,
+            capacitors: true,
+        }
+    );
+    assert!(pdk_passives(&cap_only));
+
+    let both = netlist_pkg(vec![
+        dev("R1", PdkResistor::default().into()),
+        dev("C1", PdkCapacitor::default().into()),
+    ]);
+    assert_eq!(pdk_passive_kinds(&both), PassiveKinds::ALL);
+    assert!(pdk_passives(&both));
+
+    let cards = Package {
+        top: "t".to_string(),
+        modules: vec![Module {
+            name: "t".to_string(),
+            body: Some(module::Body::Cards(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(pdk_passive_kinds(&cards), PassiveKinds::ALL);
+    assert!(pdk_passives(&cards));
+
+    assert!(PassiveKinds::NONE.subset_of(PassiveKinds::NONE));
+    assert!(PassiveKinds::NONE.subset_of(pdk_passive_kinds(&res_only)));
+    assert!(pdk_passive_kinds(&res_only).subset_of(PassiveKinds::ALL));
+    assert!(!pdk_passive_kinds(&res_only).subset_of(pdk_passive_kinds(&cap_only)));
+    assert!(!pdk_passive_kinds(&cap_only).subset_of(pdk_passive_kinds(&res_only)));
+    assert_eq!(
+        pdk_passive_kinds(&res_only).union(pdk_passive_kinds(&cap_only)),
+        PassiveKinds::ALL
+    );
+}

@@ -81,16 +81,17 @@ message PoolIdentity {
   // selector says which of their units the comparison reads.
   optional bytes cells_sha256 = 19;
 
-  // Of an electromigration or a channels' pool: the version of how its
-  // logical entries are grouped into stored ones (layout_pool.rs's
-  // `GROUPING`), so that a plan of entries made the old way, which no
-  // identity of a version held, is another pool's.
+  // Of an electromigration pool: the version of how its logical entries are
+  // grouped into stored ones (layout_pool.rs's `GROUPING`: 1 grouped only
+  // passive-free entries; 2 also groups resistor-only and capacitor-only
+  // entries by SimulatorFacts's per-kind equivalence groups), so that a plan
+  // made with an earlier grouping is another pool's.
   uint32 grouping = 13;
-  // Of an electromigration or a channels' pool: how many of the use's
+  // Of an electromigration pool: how many of the use's
   // conditions it plans, of a fixture's `--max-conditions`, counted before
   // they are grouped; unset where it plans every one.
   optional uint64 max_conditions = 14;
-  // Of an electromigration or a channels' pool: its logical entries, in
+  // Of an electromigration pool: its logical entries, in
   // their order, each with the stored entry that holds it, so that a plan
   // of another logical catalog, or of other groups, with the same stored
   // entries' names is another pool's.

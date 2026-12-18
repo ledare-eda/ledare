@@ -259,24 +259,91 @@ pub fn placed(
 #[path = "devices_tests.rs"]
 mod tests;
 
-/// Exhaustive check for PDK resistors/capacitors.
-fn cornered_passive(device: &Device) -> bool {
-    match &device.kind {
-        Some(device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_)) => true,
-        Some(
-            device::Kind::Mosfet(_)
-            | device::Kind::PdkDiode(_)
-            | device::Kind::IdealResistor(_)
-            | device::Kind::IdealCapacitor(_)
-            | device::Kind::IdealInductor(_)
-            | device::Kind::VoltageSource(_)
-            | device::Kind::CurrentSource(_)
-            | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_)
-            | device::Kind::Switch(_),
-        )
-        | None => false,
+/// Which PDK passive device kinds a circuit package may place.
+///
+/// A module of SPICE cards (such as an extracted netlist) is conservatively
+/// treated as placing both resistors and capacitors (`PassiveKinds::ALL`),
+/// since its text is not parsed here for passive devices.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PassiveKinds {
+    /// Whether the circuit may place a PDK resistor.
+    pub resistors: bool,
+    /// Whether the circuit may place a PDK capacitor.
+    pub capacitors: bool,
+}
+
+impl PassiveKinds {
+    /// Neither PDK resistors nor PDK capacitors.
+    pub const NONE: PassiveKinds = PassiveKinds {
+        resistors: false,
+        capacitors: false,
+    };
+
+    /// Both PDK resistors and PDK capacitors (including SPICE card modules).
+    pub const ALL: PassiveKinds = PassiveKinds {
+        resistors: true,
+        capacitors: true,
+    };
+
+    /// Whether the circuit may place any PDK resistor or capacitor.
+    pub const fn any(self) -> bool {
+        self.resistors || self.capacitors
     }
+
+    /// The union of passive kinds across two circuits or simulations.
+    pub const fn union(self, other: PassiveKinds) -> PassiveKinds {
+        PassiveKinds {
+            resistors: self.resistors || other.resistors,
+            capacitors: self.capacitors || other.capacitors,
+        }
+    }
+
+    /// Whether every passive kind in `self` is also allowed by `other`.
+    pub const fn subset_of(self, other: PassiveKinds) -> bool {
+        (!self.resistors || other.resistors) && (!self.capacitors || other.capacitors)
+    }
+}
+
+/// Which PDK passive device kinds `package` may hold across `package.modules`:
+/// `resistors` for any `pdk_resistor`, `capacitors` for any `pdk_capacitor`,
+/// and both (`PassiveKinds::ALL`) for any module of SPICE cards, which an
+/// extracted block's are. A fact of the circuit, which the ngspice
+/// simulator's deck compiler reads to choose passive corner library sections
+/// and the layout pools' grouping reads to find conditions whose passive
+/// corner changes nothing.
+pub fn pdk_passive_kinds(package: &Package) -> PassiveKinds {
+    let mut found = PassiveKinds::NONE;
+    for module in &package.modules {
+        match &module.body {
+            Some(module::Body::Cards(_)) => return PassiveKinds::ALL,
+            Some(module::Body::Netlist(netlist)) => {
+                for device in &netlist.devices {
+                    match &device.kind {
+                        Some(device::Kind::PdkResistor(_)) => found.resistors = true,
+                        Some(device::Kind::PdkCapacitor(_)) => found.capacitors = true,
+                        Some(
+                            device::Kind::Mosfet(_)
+                            | device::Kind::PdkDiode(_)
+                            | device::Kind::IdealResistor(_)
+                            | device::Kind::IdealCapacitor(_)
+                            | device::Kind::IdealInductor(_)
+                            | device::Kind::VoltageSource(_)
+                            | device::Kind::CurrentSource(_)
+                            | device::Kind::Vcvs(_)
+                            | device::Kind::Vccs(_)
+                            | device::Kind::Switch(_),
+                        )
+                        | None => {}
+                    }
+                    if found == PassiveKinds::ALL {
+                        return found;
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+    found
 }
 
 /// Whether `package` may hold the PDK's resistors or capacitors: any module
@@ -287,16 +354,5 @@ fn cornered_passive(device: &Device) -> bool {
 /// whose passive corner changes nothing (proposals/done/pdk_packages.md, "What
 /// planning reads of the simulator").
 pub fn pdk_passives(package: &Package) -> bool {
-    for module in &package.modules {
-        match &module.body {
-            Some(module::Body::Cards(_)) => return true,
-            Some(module::Body::Netlist(netlist))
-                if netlist.devices.iter().any(cornered_passive) =>
-            {
-                return true;
-            }
-            Some(module::Body::Netlist(_)) | None => {}
-        }
-    }
-    false
+    pdk_passive_kinds(package).any()
 }

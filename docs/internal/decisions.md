@@ -543,9 +543,12 @@ supported process. Corners vary MOSFETs only, and mixed corners are named NMOS
 first: "fs" is a fast NMOS with a slow PMOS. The resistors' and capacitors'
 corners are a dimension of their own, the resistance's letter first ("hl"), as
 SKY130 pairs them; a condition that names none has typical resistors and
-capacitors, and a circuit without the PDK's simulates at the typical ones
-whichever it names, which holds while no MOSFET's model reads their parameters
-(a conformance case on each PDK). [Details](decisions/pdks_and_tools.md#pdks).
+capacitors, and a circuit without the PDK's resistors or capacitors simulates
+the absent kind at the typical passive corner whichever it names (collapsing all
+five corners when neither kind is placed, and per-kind equivalence groups where
+a PDK tags sections by passive kind), which holds while no placed device's model
+reads an absent kind's parameters (a conformance case on each PDK).
+[Details](decisions/pdks_and_tools.md#pdks).
 
 **Ledare's Python names no PDK.** What differs between PDKs is in their files,
 so that a new PDK is added by data alone, and the DRC package's readings in its

@@ -678,10 +678,10 @@ resistors and the capacitors together, with the metals' resistances and widths,
 way; its high-resistance poly resistors' spread is the same in both, but generic
 poly, its contacts and the diffusion and well resistances differ. A deck at a
 MOSFET corner and typical passives is the deck that the MOSFET corner alone was,
-and a circuit without the PDK's resistors and capacitors simulates at the
-typical passive corner whichever its condition names
+and a circuit without the PDK's resistors or capacitors simulates the absent
+kind at the typical passive corner whichever its condition names
 (ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
-resistors and capacitors ..."). pdk_test.py checks that every descriptor has the
+resistors or capacitors ..."). pdk_test.py checks that every descriptor has the
 MOSFET corners and, with each, the passive corners that conditions.py names, and
 conformance_test.py that a passive corner moves the resistor and the capacitor
 as its letters say, the same to the bit at every MOSFET corner, and leaves the
@@ -978,33 +978,38 @@ simulator's package writes from its configuration
 (proposals/done/pdk_packages.md, step 6.2).** `ledare.SimulatorFacts`
 (ledare/pdk/simulator_facts.proto, a framework format) holds how many Monte
 Carlo samples the simulator simulates in a session (`samples`, 1 where it
-batches none), its corners with their passive corners, the cells whose mismatch
-its models add with the coefficient that they deal (`added`), and the cells
-whose mismatch its models draw, add or restore (`mismatch_cells`); its messages
-are nested, as `ledare.AddedMismatch` is the ngspice configuration's.
-`ledare_simulator` takes it as `facts` (`.txtpb` compiled, or `.binpb`; required
-of `kind = "ngspice"`), `PdkSimulatorInfo.facts` carries it and both of the
-PDK's manifests name it (`PdkManifest.simulator_facts`), so that
-`pdk.simulator_facts_of` loads it as `simulation_of` loads the configuration.
-The ngspice simulator's macro, `ngspice_simulator`, declares `<name>_facts`
-beside the simulator: an action (`LedareSimulatorFacts`) of a program in Rust,
+batches none), its corners with their passive corners and per-kind passive
+equivalence groups (`resistor_only_groups` and `capacitor_only_groups`, computed
+from `LibSection.only_for` where passive corners tag sections by kind), the
+cells whose mismatch its models add with the coefficient that they deal
+(`added`), and the cells whose mismatch its models draw, add or restore
+(`mismatch_cells`); its messages are nested, as `ledare.AddedMismatch` is the
+ngspice configuration's. `ledare_simulator` takes it as `facts` (`.txtpb`
+compiled, or `.binpb`; required of `kind = "ngspice"`), `PdkSimulatorInfo.facts`
+carries it and both of the PDK's manifests name it
+(`PdkManifest.simulator_facts`), so that `pdk.simulator_facts_of` loads it as
+`simulation_of` loads the configuration. The ngspice simulator's macro,
+`ngspice_simulator`, declares `<name>_facts` beside the simulator: an action
+(`LedareSimulatorFacts`) of a program in Rust,
 `//ledare/toolbox/ngspice/facts:simulator_facts`, that writes the facts of the
-configuration, `monte_carlo_session` or 1, the corners' names, the added cells'
-coefficients and every mismatch cell, each in the configuration's order. Its
-readers that don't compile read it: the spec's conditions (`conditions.py`'s
-session size), the block under test's places
-(`ledare/spec/dut/places/places.rs`), the runner's report of the added mismatch
-(`record_chosen`, of `BlockUnderTest.facts`, which
-`//ledare/spec/dut:block_under_test` writes) and the sign-off table's spec-held
-line of drawn mismatch (`spec_held.rs`'s `drawn`, `--simulator-facts`), and,
-since step 6.3, the words in which a passive unit rests on the PDK's documented
-matching (`estimates.rs`'s `resting_of_cell`, of `added`, which estimates.py
-passes it). The readers that compile in their process keep `ledare.Simulation`
-until the planners write simulations (step 6.6): the symmetry calibration, which
-gives `resting_of_cell` the added cells of its configuration as the facts'
-program writes them (symmetry_plan.rs's `added_mismatch`), and the layout pools'
-planner. *Rejected:* the facts as `ledare_simulator` attributes, which the
-proposal sketched (each would be stated twice, in the BUILD file and in the
+configuration, `monte_carlo_session` or 1, the corners' names, passive corners
+and per-kind passive equivalence groups, the added cells' coefficients and every
+mismatch cell, each in the configuration's order. Its readers that don't compile
+read it: the spec's conditions (`conditions.py`'s session size), the block under
+test's places (`ledare/spec/dut/places/places.rs`), the runner's report of the
+added mismatch (`record_chosen`, of `BlockUnderTest.facts`, which
+`//ledare/spec/dut:block_under_test` writes), the sign-off table's spec-held
+line of drawn mismatch (`spec_held.rs`'s `drawn`, `--simulator-facts`), the
+layout pools' passive-corner grouping (`layout_pool.rs`'s `pooled`, reading the
+corners' passive corners and per-kind groups), and, since step 6.3, the words in
+which a passive unit rests on the PDK's documented matching (`estimates.rs`'s
+`resting_of_cell`, of `added`, which estimates.py passes it). The readers that
+compile in their process keep `ledare.Simulation` until the planners write
+simulations (step 6.6): the symmetry calibration, which gives `resting_of_cell`
+the added cells of its configuration as the facts' program writes them
+(symmetry_plan.rs's `added_mismatch`), and the layout pools' planner.
+*Rejected:* the facts as `ledare_simulator` attributes, which the proposal
+sketched (each would be stated twice, in the BUILD file and in the
 configuration, and could disagree with what the simulator reads); the framework
 reading the ngspice configuration for them, as it did (the framework would read
 a format that step 6 moves into the toolbox, and a simulator of another kind

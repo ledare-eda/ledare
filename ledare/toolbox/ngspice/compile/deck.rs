@@ -303,10 +303,10 @@ pub fn corner_sections<'a>(
     Ok((mosfets, passives))
 }
 
-/// Whether `package` may hold the PDK's resistors or capacitors, a fact of
-/// the circuit's (`circuit::devices::pdk_passives`), which the layout pools'
-/// grouping reads too.
-pub use circuit::devices::pdk_passives;
+/// Which PDK passive kinds `package` may hold, a fact of the circuit's
+/// (`circuit::devices::{PassiveKinds, pdk_passive_kinds, pdk_passives}`),
+/// which the layout pools' grouping reads too.
+pub use circuit::devices::{PassiveKinds, pdk_passive_kinds, pdk_passives};
 
 /// Whether `package` holds one of `pdk`'s diodes:
 /// any `pdk_diode` device or any `X`/`D` card in a module of cards
@@ -1273,13 +1273,40 @@ pub fn emit_metered_deck(
 
     if let Some(pdk) = pdk {
         let simulation = &pdk.simulation;
+        for section in &simulation.always {
+            simulator_facts::check_untagged_section(section, "always")?;
+        }
+        for section in &simulation.diodes {
+            simulator_facts::check_untagged_section(section, "diodes")?;
+        }
+        if let Some(stress) = simulation.stress_subcircuits.as_option()
+            && let Some(section) = stress.section.as_option()
+        {
+            simulator_facts::check_untagged_section(section, "stress_subcircuits")?;
+        }
         for include in &simulation.includes {
             lines.push(model_include(pdk, root, include)?);
         }
-        let (mut corner, mut passives) = corner_sections(pdk, &sim.corner, &sim.passive_corner)?;
-        if !pdk_passives(&fixture.testbench) {
-            (corner, passives) = corner_sections(pdk, &sim.corner, TYPICAL_PASSIVE_CORNER)?;
+        let (corner, passives) = corner_sections(pdk, &sim.corner, &sim.passive_corner)?;
+        for section in &corner.libs {
+            simulator_facts::check_untagged_section(section, &format!("corner '{}'", corner.name))?;
         }
+        let kinds = pdk_passive_kinds(&fixture.testbench);
+        let typical = if simulator_facts::needs_typical_passive_corner(
+            passives,
+            kinds.resistors,
+            kinds.capacitors,
+        )? {
+            Some(corner_sections(pdk, &sim.corner, TYPICAL_PASSIVE_CORNER)?.1)
+        } else {
+            None
+        };
+        let passive_libs = simulator_facts::effective_passive_libs(
+            passives,
+            typical,
+            kinds.resistors,
+            kinds.capacitors,
+        )?;
         let include_diodes = pdk_diodes(&fixture.testbench, pdk, cache)?;
         let diode_libs = if include_diodes {
             simulation.diodes.as_slice()
@@ -1291,7 +1318,7 @@ pub fn emit_metered_deck(
             .iter()
             .chain(diode_libs.iter())
             .chain(corner.libs.iter())
-            .chain(passives.libs.iter())
+            .chain(passive_libs)
         {
             let own = section_file(&section.file, &section.section);
             lines.push(model_include(pdk, root, &own)?);

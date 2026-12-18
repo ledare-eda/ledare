@@ -8,7 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{MessageField, MessageName};
-use circuit_rust_proto::ledare::{Device, Package, PdkResistor, device, module};
+use circuit::devices::PassiveKinds;
+use circuit_rust_proto::ledare::{Device, Package, PdkCapacitor, PdkResistor, device, module};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use preparation_rust_proto::ledare::spec::{PreparedInvocation, WorkflowState};
 use signoff_measure::extract::Analysis;
@@ -302,7 +303,7 @@ fn a_pools_identity_of_its_inputs() {
         ..Default::default()
     });
     assert_ne!(mirror.identity(Kind::ELECTROMIGRATION, &apart(&[])), before);
-    assert_eq!(GROUPING, 1);
+    assert_eq!(GROUPING, 2);
 }
 
 /// Every condition of the use of the mirror's spec `hooks` on gf180mcuD,
@@ -334,6 +335,34 @@ fn with_resistor(mut hooks: Fixed) -> Fixed {
                 device_class: "poly_high".to_string(),
                 width_nm: 1000,
                 length_nm: 10000,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    hooks
+}
+
+/// `hooks`, its testbench placing a capacitor of the PDK's beside the
+/// mirror, from its supply to ground.
+fn with_capacitor(mut hooks: Fixed) -> Fixed {
+    let top = hooks.bench.top.clone();
+    for found in &mut hooks.bench.modules {
+        if found.name != top {
+            continue;
+        }
+        let Some(module::Body::Netlist(netlist)) = &mut found.body else {
+            panic!("a testbench of a netlist");
+        };
+        netlist.devices.push(Device {
+            name: "C1".to_string(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "vdd".to_string(),
+                b: "gnd".to_string(),
+                cell: "cap_mim_2f0fF".to_string(),
+                width_nm: 10_000,
+                length_nm: 10_000,
                 multiplier: 1,
                 ..Default::default()
             }))),
@@ -391,23 +420,115 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
     }
 }
 
-/// A bench that places a PDK passive stores an entry for each logical one,
-/// as its deck reads each passive corner's sections: of the DC state's
-/// testbench and of the activity's metered one alike; and of the hot carrier
-/// check's pool.
+/// A bench placing only PDK resistors or only PDK capacitors on gf180mcuD
+/// groups passive corners that share effective library sections (5 -> 3 per
+/// MOSFET corner: {tt}, {ll, lh}, {hh, hl} for resistors; {tt}, {ll, hl},
+/// {hh, lh} for capacitors). A bench placing both a resistor and a capacitor,
+/// a module of SPICE cards, or a PDK without per-kind groups stores an entry
+/// for each logical entry.
 #[test]
 fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
-    let hooks = with_resistor(Fixed::of(&["rest"], &["cycling"]));
-    let at = use_of(&hooks);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
-    assert_eq!(pooled, Pooled::apart(em_plan::catalog(Some(&hooks), &at)));
-    // So does a DC state alone, its testbench's, or an activity alone, its
-    // metered testbench's.
+    let at = use_of(&Fixed::of(&["rest"], &["cycling"]));
+    // Resistor-only on gf180mcuD: 30 stored entries (3 per corner * 2 benches),
+    // grouping {ll, lh} and {hh, hl}, leaving {tt} singleton.
+    let res_hooks = with_resistor(Fixed::of(&["rest"], &["cycling"]));
+    let res_pooled = em_plan::pooled(Some(&res_hooks), &mirror(), &at, &gf180_facts());
+    assert_eq!(
+        (res_pooled.logical.len(), res_pooled.stored.len()),
+        (50, 30)
+    );
+    let res_groups: BTreeSet<Vec<&str>> = res_pooled
+        .stored
+        .iter()
+        .map(|members| {
+            members
+                .iter()
+                .map(|&i| res_pooled.logical[i].condition.passive_corner.as_str())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        res_groups,
+        BTreeSet::from([vec!["tt"], vec!["ll", "lh"], vec!["hh", "hl"]])
+    );
+    // Single DC state or single activity collapses 25 -> 15.
     for (states, activities) in [(&["rest"][..], &[][..]), (&[], &["cycling"])] {
         let hooks = with_resistor(Fixed::of(states, activities));
         let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
-        assert_eq!(pooled.stored.len(), 25, "{states:?} {activities:?}");
+        assert_eq!(pooled.stored.len(), 15, "{states:?} {activities:?}");
     }
+
+    // Capacitor-only on gf180mcuD: 30 stored entries, grouping {ll, hl} and {hh, lh}.
+    let cap_hooks = with_capacitor(Fixed::of(&["rest"], &["cycling"]));
+    let cap_pooled = em_plan::pooled(Some(&cap_hooks), &mirror(), &at, &gf180_facts());
+    assert_eq!(
+        (cap_pooled.logical.len(), cap_pooled.stored.len()),
+        (50, 30)
+    );
+    let cap_groups: BTreeSet<Vec<&str>> = cap_pooled
+        .stored
+        .iter()
+        .map(|members| {
+            members
+                .iter()
+                .map(|&i| cap_pooled.logical[i].condition.passive_corner.as_str())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        cap_groups,
+        BTreeSet::from([vec!["tt"], vec!["ll", "hl"], vec!["hh", "lh"]])
+    );
+
+    // Both resistor and capacitor -> all 50 apart.
+    let both_hooks = with_capacitor(with_resistor(Fixed::of(&["rest"], &["cycling"])));
+    let both_pooled = em_plan::pooled(Some(&both_hooks), &mirror(), &at, &gf180_facts());
+    assert_eq!(
+        both_pooled,
+        Pooled::apart(em_plan::catalog(Some(&both_hooks), &at))
+    );
+
+    // A module of SPICE cards instantiated in the testbench -> all 50 apart.
+    let mut cards_hooks = Fixed::of(&["rest"], &["cycling"]);
+    let top = cards_hooks.bench.top.clone();
+    for m in &mut cards_hooks.bench.modules {
+        if m.name == top
+            && let Some(module::Body::Netlist(netlist)) = &mut m.body
+        {
+            netlist
+                .instances
+                .push(circuit_rust_proto::ledare::Instance {
+                    name: "XEXT".to_string(),
+                    module: "extracted_leaf".to_string(),
+                    ..Default::default()
+                });
+        }
+    }
+    cards_hooks
+        .bench
+        .modules
+        .push(circuit_rust_proto::ledare::Module {
+            name: "extracted_leaf".to_string(),
+            body: Some(module::Body::Cards(Box::default())),
+            ..Default::default()
+        });
+    let cards_pooled = em_plan::pooled(Some(&cards_hooks), &mirror(), &at, &gf180_facts());
+    assert_eq!(
+        cards_pooled,
+        Pooled::apart(em_plan::catalog(Some(&cards_hooks), &at))
+    );
+
+    // A PDK without per-kind groups (like sky130A) keeps resistor-only apart.
+    let mut ungrouped_facts = gf180_facts();
+    for corner in &mut ungrouped_facts.corners {
+        corner.resistor_only_groups.clear();
+        corner.capacitor_only_groups.clear();
+    }
+    let sky_like = em_plan::pooled(Some(&res_hooks), &mirror(), &at, &ungrouped_facts);
+    assert_eq!(
+        sky_like,
+        Pooled::apart(em_plan::catalog(Some(&res_hooks), &at))
+    );
 }
 
 /// Conditions that differ in their supply store an entry each, even where
@@ -560,6 +681,27 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
                 .all(|(_, words)| words.contains("no passive corner 'xx'")),
         "{found:?}"
     );
+    // Even when every condition in the use is held to the PDK, a corner that
+    // lacks `"tt"` cannot substitute typical passive sections, so its entries
+    // form no group and each fails at compile time in the same words as apart.
+    let no_tt_use: Vec<Condition> = at
+        .iter()
+        .filter(|c| c.corner == "tt" && c.passive_corner != "tt")
+        .cloned()
+        .collect();
+    assert_eq!(no_tt_use.len(), 4);
+    let no_tt_pdk = gf180_without(&["tt"]);
+    let no_tt_grouped = em_plan::pooled(Some(&hooks()), &dut, &no_tt_use, &no_tt_pdk);
+    assert_eq!(
+        no_tt_grouped,
+        Pooled::apart(em_plan::catalog(Some(&hooks()), &no_tt_use))
+    );
+    let no_tt_res = with_resistor(hooks());
+    let no_tt_res_grouped = em_plan::pooled(Some(&no_tt_res), &dut, &no_tt_use, &no_tt_pdk);
+    assert_eq!(
+        no_tt_res_grouped,
+        Pooled::apart(em_plan::catalog(Some(&no_tt_res), &no_tt_use))
+    );
 }
 
 /// A pool's measurement that submits the package `bench` at its entry's
@@ -614,11 +756,13 @@ fn a_groups_stage_that_places_a_pdk_passive_is_refused() {
         logical: logical.clone(),
         of: vec![0, 0],
         stored: vec![vec![0, 1]],
+        kinds: vec![PassiveKinds::NONE],
     };
     let placing = Submitting(with_resistor(Fixed::of(&["rest"], &[])).bench);
     let catalog = Catalog::new(&grouped, &placing, "");
-    let words = "bench/0: a stage of its group places a PDK passive, so that its conditions, \
-                 which differ only in their passive corner, would simulate apart";
+    let words = "bench/0: a stage of its group places a PDK passive kind its group doesn't allow, \
+                 so that its conditions, which differ only in their passive corner, would simulate \
+                 apart";
     assert_eq!(
         catalog.start("bench/0"),
         Err(Fault::Raised(Raised::new(Class::ValueError, words)))
@@ -627,10 +771,41 @@ fn a_groups_stage_that_places_a_pdk_passive_is_refused() {
         catalog.advance("bench/0", &WorkflowState::default(), Vec::new()),
         Err(Fault::Raised(Raised::new(Class::ValueError, words)))
     );
-    let apart = Pooled::apart(logical);
+    let apart = Pooled::apart(logical.clone());
     assert!(Catalog::new(&apart, &placing, "").start("bench/1").is_ok());
     let free = Submitting(hooks.bench.clone());
     assert!(Catalog::new(&grouped, &free, "").start("bench/0").is_ok());
+
+    // A resistor-only group allows passive-free and resistor-only stages,
+    // and refuses a stage that introduces a PDK capacitor.
+    let res_grouped = Pooled {
+        logical,
+        of: vec![0, 0],
+        stored: vec![vec![0, 1]],
+        kinds: vec![PassiveKinds {
+            resistors: true,
+            capacitors: false,
+        }],
+    };
+    assert!(
+        Catalog::new(&res_grouped, &free, "")
+            .start("bench/0")
+            .is_ok()
+    );
+    assert!(
+        Catalog::new(&res_grouped, &placing, "")
+            .start("bench/0")
+            .is_ok()
+    );
+    let placing_cap = Submitting(with_capacitor(Fixed::of(&["rest"], &[])).bench);
+    assert_eq!(
+        Catalog::new(&res_grouped, &placing_cap, "").advance(
+            "bench/0",
+            &WorkflowState::default(),
+            Vec::new()
+        ),
+        Err(Fault::Raised(Raised::new(Class::ValueError, words)))
+    );
 }
 
 /// What the compile program and the readings rely on of a group: its
@@ -691,6 +866,68 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
         .collect();
     assert_eq!(stored, every);
     assert_eq!(every.len(), 10);
+
+    // Same invariant for resistor-only and capacitor-only benches on gf180mcuD:
+    // each grouped stored entry's logical entries compile to identical session
+    // members (30 unique members across 50 logical entries).
+    for kind_hooks in [
+        with_resistor(Fixed::of(&["rest"], &["cycling"])),
+        with_capacitor(Fixed::of(&["rest"], &["cycling"])),
+    ] {
+        let kind_pooled = em_plan::pooled(Some(&kind_hooks), &dut, &at, &pdk);
+        let kind_apart = Pooled::apart(kind_pooled.logical.clone());
+        let kind_stage = first_stage(&kind_apart, kind_hooks).expect("the stage");
+        let kind_output = compiled(
+            &kind_stage.simulations,
+            gf180_config_without(&[]),
+            gf180_facts(),
+        )
+        .expect("the stage compiled");
+        let kind_members = |invocation: &PreparedInvocation| -> Vec<String> {
+            invocation
+                .history
+                .last()
+                .expect("its stage")
+                .simulations
+                .iter()
+                .map(|&at| {
+                    let located = &kind_output.compiled.simulations[at as usize];
+                    kind_output.compiled.members[located.member as usize]
+                        .key
+                        .clone()
+                })
+                .collect()
+        };
+        let kind_by_id: BTreeMap<&str, _> = kind_stage
+            .plan
+            .invocations
+            .iter()
+            .map(|found| (found.id.as_str(), found))
+            .collect();
+        let kind_of = |index: usize| kind_by_id[stored_id(index).as_str()];
+        let mut kind_stored = BTreeSet::new();
+        for group in &kind_pooled.stored {
+            let own = kind_of(group[0]);
+            kind_stored.extend(kind_members(own));
+            for &index in &group[1..] {
+                let found = kind_of(index);
+                assert_eq!(
+                    (kind_members(found), &found.state),
+                    (kind_members(own), &own.state),
+                    "{}",
+                    kind_pooled.logical[index].id
+                );
+            }
+        }
+        let kind_every: BTreeSet<String> = kind_output
+            .compiled
+            .members
+            .iter()
+            .map(|member| member.key.clone())
+            .collect();
+        assert_eq!(kind_stored, kind_every);
+        assert_eq!(kind_every.len(), 30);
+    }
 }
 
 /// Every stage's plan is bound to the catalog that made it: a stage after
@@ -781,10 +1018,16 @@ fn a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does() {
     );
     let placed = |dut: &Package, bench: &Package| {
         let held = held_devices(bench, dut, &point).expect("the held devices");
-        (deck::pdk_passives(bench), deck::pdk_passives(&held))
+        (
+            deck::pdk_passive_kinds(bench),
+            deck::pdk_passive_kinds(&held),
+        )
     };
     let dut = mirror();
-    assert_eq!(placed(&dut, &fed(&dut)), (false, false));
+    assert_eq!(
+        placed(&dut, &fed(&dut)),
+        (PassiveKinds::NONE, PassiveKinds::NONE)
+    );
     let mut resistive = mirror();
     let Some(module::Body::Netlist(netlist)) = &mut resistive.modules[0].body else {
         panic!("the mirror's netlist");
@@ -804,7 +1047,11 @@ fn a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does() {
         }))),
         ..Default::default()
     });
-    assert_eq!(placed(&resistive, &fed(&resistive)), (true, true));
+    let res_only = PassiveKinds {
+        resistors: true,
+        capacitors: false,
+    };
+    assert_eq!(placed(&resistive, &fed(&resistive)), (res_only, res_only));
     let beside = with_resistor(Fixed::of(&["rest"], &[])).bench;
-    assert_eq!(placed(&dut, &beside), (true, false));
+    assert_eq!(placed(&dut, &beside), (res_only, PassiveKinds::NONE));
 }
