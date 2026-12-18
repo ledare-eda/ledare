@@ -66,7 +66,7 @@ Read the child's interface as the author of its parent.
 | `landmarks` | What can I align to? | Resolve in the child and transform on placement |
 | `ports` | Where can I connect? | Check correspondence and physical support in the child, then actual attachments in the assembly |
 | `guarantees` | What can I rely on? | On the child alone |
-| `requires_from_parent` | What must I do? | On each placement, or explicitly forward the remaining obligation |
+| `requires_from_parent` | What must I do? | Check each placement under every hookup the assembly permits |
 
 A **landmark** is a named geometric feature the parent can use to place or align
 something. Start with axes. Exporting an axis neither obliges the parent to
@@ -271,50 +271,76 @@ on m1. Selecting just `stacks` requests one, even across a subdivision. For a
 strap with **disconnected** arms, name each exported arm separately. See the
 [selection rules](physical_interface_checks.md#selecting-one-region).
 
-A port declaring multiple sites must name all of them and state exactly one
-connection policy in `requires_from_parent`. For the earlier two-column example
-choose one of these.
+### What must the parent connect?
+
+**Wire the net as though the sites were separate terminals.** The parent can use
+the whole of one site as a conductor. It cannot rely on the child's internal
+short between distinct sites. Make the same distinction at every instance on the
+net, including siblings.
+
+For the two-column supply choose one of these requirements in
+`requires_from_parent`.
 
 ```python
 connect("vdd", all_of = ["left", "right"])
 connect("vdd", any_of = ["left", "right"])
 ```
 
-- `all_of` requires attachment at each site. `any_of` requires at least one, and
-  permits both. Both forms list the entire set. Reject duplicates, omissions,
-  unknown names and multiple policies. Adding a third site makes either list
-  stale. Alternatively, `connect("vdd", all_sites = True)` requires every
-  declared site, including any added later. Choose an explicit list when adding
-  a site should prompt a policy review. Whole-port forwarding carries the
-  declared policy.
-- The designer decides what integrations to support. Requiring both feeds needs
-  no demonstration that a single feed would fail. Check the stated policy even
-  if a simulation passes with a feed missing.
-- Use a site's name to target it individually. Even under `any_of`, a bare pin
-  selects every site. A policy never instructs the router to pick one. Bulk
-  `contacts(row, net)` keeps selecting the whole set. A single site needs no
-  policy declaration. Where the schematic requires a connection, one attachment
-  suffices. Existing rules for unused instance pins still apply. A schematic
-  port with `no_connect = True` still needs a physical export, as
-  [today](../schematic_format.md#ports).
-- Require exactly one port entry for every schematic port in each variant,
-  including forwarded ones. Reject extra exports and a support on the wrong net.
-  Keep schematic edge commitments. Each declared region must be supported by
-  actual metal of that port and layer. A label rectangle in GDS can be narrower
-  than the run. Never widen access by following arbitrary connected metal.
-  Preserve the existing electrical connectivity checks, including where the
-  child itself has to join pieces.
+With `all_of`, bring both columns onto the same external network. One strap with
+two landings works. With `any_of`, bring at least one onto that network. Using
+both also works. Imagine two instances with their left columns fed and their
+right columns wired only to each other. LVS can pass through the internal
+shorts. Under `all_of` the right branch fails at both instances. Each right
+column reaches a sibling but neither reaches the feed.
 
-In the parent, count a real via, continuation or direct seam join at the
-declared region. Check the resulting shapes and their provenance. A net of the
-right name, a projected crossing on another layer or connectivity through the
-child's own internal short cannot stand in for the missing second feed. Require
-an external connection to the assembly's net, so an isolated stub cannot satisfy
-a feed. Two arms of one strap touching distinct regions can. Reject ambiguous
-overlapping exports that let one contact count twice. These are geometric
-obligations. They say nothing about current sharing. The
-[attachment test](physical_interface_checks.md#checking-a-placement) defines the
-external path, including the case of two sites on one continuous run.
+The [Miller OTA](../../blocks/miller_ota/README.md) illustrates when to keep one
+site. Its output serves a feedback capacitor above and an array below. Expose
+the [Sky130 output column](../../blocks/miller_ota/miller_ota.stk) as one site.
+The parent can attach at both ends and use the column to carry the signal.
+Splitting it into two sites and requiring both would demand a path around the
+amplifier.
+
+**Repeat `connect` when several requirements apply to the same port.** For a
+bank with a choice of two feeds per bit, write one line per bit.
+
+```python
+requires_from_parent = [
+    connect("vref", any_of = ["bit0_a", "bit0_b"]),
+    connect("vref", any_of = ["bit1_a", "bit1_b"]),
+]
+```
+
+Every active line must hold. Feeding only `bit0_a` fails the second line.
+Putting all four names in one `any_of` would let a single feed satisfy the
+entire bank. A site named in two choices can satisfy both. Use disjoint lists
+when each choice needs a separate feed. To require every feed including future
+additions, write `connect("vref", all_sites = True)` alone.
+
+- Name all sites of a multi-site port. The active requirements together must
+  mention every site. Explicit lists make a new site prompt review. When sites
+  are missing, list them and suggest adding another `connect` for an independent
+  requirement or extending an existing list for another choice. Never silently
+  weaken a requirement. See the
+  [example diagnostic](physical_interface_checks.md#checking-declarations).
+- A single site needs no declaration. Where the schematic requires a connection,
+  that site must join the network. Existing rules for unused instance pins still
+  apply. A port with `no_connect = True` still needs a physical export, as
+  [today](../schematic_format.md#ports).
+- A requirement never instructs the router to pick a site. Even under `any_of`,
+  a bare pin selects every site. Bulk `contacts(row, net)` keeps selecting the
+  whole set. Name a site to select it individually.
+- Require exactly one port entry for every schematic port in each variant,
+  including forwarded ones. Reject extra exports and supports on the wrong net.
+  Keep schematic edge commitments. Each region needs actual metal of that port
+  and layer. A GDS label rectangle can be narrower than the run. Never widen
+  access by following arbitrary connected metal.
+
+Check real vias, continuations and seams on the finished drawing. A projected
+crossing, an isolated stub or two labels for one landing cannot supply a second
+feed. The designer need not demonstrate that a single feed would fail. Check the
+requirement even if simulation passes. It promises neither independent paths nor
+a particular resistance or current split. See the
+[placement check](physical_interface_checks.md#checking-a-placement).
 
 ### Guarantees and implementation statements
 
@@ -526,23 +552,29 @@ ports = [
 `forward` exports the named child pin under the connected parent port. Keep site
 identity, transformed access and provenance.
 
-**Requirements survive forwarding.** The wrapper inherits the policy without
-repeating it. A wrapper cannot turn two required feeds into alternatives.
+**Every hookup the wrapper permits must satisfy its children.** With `forward`,
+inherit the complete pin's names and requirements unchanged, even if the wrapper
+also uses it. To change the public names, combine pins or route only some sites
+locally, declare a new `port` and state its own requirements. The same check
+applies in either spelling.
+
+Suppose X requires both left and right. Extend each independently to a new
+wrapper site, A and B respectively. Requiring both works. Offering either fails
+because the next parent could legally use A alone, leaving right fed only
+through X. Join the extensions with a strap and either choice works. The
+[procedural parent](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
+already joins two feeds and exports one site on the strap.
+
+The wrapper can also expose one child site directly and a new track serving the
+other. Requiring both exports works without a second local strap. The wrapper
+must still pass ordinary connectivity checks in isolation. Passing on a feed
+requirement never licenses an open net. At the outer boundary show the wrapper's
+own requirements as open for the next integrator.
 
 **Guarantees must be established again.** If the wrapper advertises abutment,
 check its own edge margins. A forwarded pin position must satisfy any `pins_at`
 the wrapper publishes in its own coordinates. Preserving access geometry does
 not reserve the space above it for a future via.
-
-A strap attached to both sites can discharge both physical obligations and offer
-a new single site. For example, the
-[procedural parent](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
-already makes this strap. Attaching only one and exporting a new single site
-fails, even if LVS passes. In the first revision allow whole-port forwarding or
-complete local discharge. Reject partial discharge with a diagnostic until the
-residual policy and names can be expressed. At the outer boundary list every
-forwarded obligation as open for the next integrator. Forwarding alone proves no
-final attachment.
 
 ### 5. Comparator with a charge pump
 
@@ -572,7 +604,8 @@ requires_from_parent = [
 
 In the parent, let `axis_of` select a placed landmark by schematic instance. The
 parent declares the alignment in its own frame and can route the two branches on
-different tracks. Here `pump` is the row containing XC.
+different tracks. Both branches join the same receiver on parent wiring. Here
+`pump` is the row containing XC.
 
 ```python
 align_axes(
@@ -603,10 +636,9 @@ this assembly.
 ### 6. Repeated DAC drivers
 
 The ADC bank joins twelve drivers and a reset cell with m4 tracks. Each supply
-has 37 sites, three per bit and one on the reset cell. First satisfy each
-child's policy inside the bank. Then choose the names the bank offers. Here is
-the start of its reference supply declaration, assuming the bit publishes `a`,
-`b` and `right`.
+has 37 sites, three per bit and one on the reset cell. Choose public names and a
+supply policy for the bank. Here is the start of its reference supply
+declaration, assuming the bit publishes `a`, `b` and `right`.
 
 ```python
 ports = [
@@ -634,11 +666,18 @@ number of sites. Both forms produce ordinary names. A consumer writes
 so if the bank renames X1, changes the bit's internal implementation or routes
 that site itself. The inspector can still show the origin.
 
-This is a new port built from locally connected sites. To pass an outstanding
-obligation up instead, use `forward` on a complete pin and preserve its names
-and policy. Selecting a child site alone cannot satisfy that child's duty.
-Require all bank feeds here as a design choice for the example. Nothing about
-the number of columns implies that choice.
+The bank's m4 tracks already join the columns. Even if one export on each track
+would satisfy the bits' connection requirements, the bank author can require all
+37 feeds again. The downstream driver experiment at `55beaf244` explains why.
+Exposing just the two tracks changed where the bench fed the supplies. LVS
+passed, but the reported post-layout static error rose from 9.2 µV to 24 µV
+against a 10 µV limit. This motivates distributed feeds without establishing
+that every column is essential.
+
+A bank may also rely on its own `all_sites` requirement to cover branches that
+remain separate outside the bits. There is no need to join them twice. See the
+[partial ground export](physical_interface_examples.md#partial-ground-export)
+for a case where merely wiring a branch to two more loads would be insufficient.
 
 A broad m3 column and m4 track can still produce too few cuts. Inspect the
 actual cut count at each attachment. Feeding every column does **not** establish
@@ -688,9 +727,13 @@ covers how to place these features in the existing scene.
 
 A child guarantee can pass, fail or lack evidence. A valid standalone block can
 have open integration obligations. On a placement, show each obligation as
-satisfied, forwarded with its destination, violated or unchecked. A failed
-drawing may have no geometry. In that case retain the named declaration and
-diagnostic without inventing a picture.
+satisfied locally, covered by a public requirement, violated or unchecked. Group
+repeated `connect` lines under their port. Show “one of A, B” and “one of C, D”
+on separate rows with independent results. Selecting a row highlights its sites
+and the wiring or public requirement that covers it. For a failure show a
+permitted hookup that leaves the branch unfed when one exists. A failed drawing
+may have no geometry. In that case retain the named declaration and diagnostic
+without inventing a picture.
 
 ## Proposed build boundary
 
@@ -709,8 +752,9 @@ parent never asks its children to redraw.
    declaration inputs. Changing policy alone must invalidate consumers. Store
    local bounds, landmarks (axes in doubled grid coordinates), ports with their
    schematic group membership and order, sites, access regions, guarantees and
-   remaining obligations. Use schematic order for ports, authored order for site
-   names and separate fields for their origins.
+   the block's own requirements, including whole forwards. Use schematic order
+   for ports, authored order for site names and separate fields for their
+   origins.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
    geometry once per placement and resolve port aliases separately. Preserve
@@ -718,11 +762,11 @@ parent never asks its children to redraw.
    and the cell libraries it already places. Its router must not need a child's
    source, matching reports or sign-off tests.
 4. Check declared supports and local guarantees independently against the
-   finished cell. Check attachments and residual obligations on the assembly.
-   Tie failures to the declaring and using locations. Keep actual attachments,
-   cut counts and diagnostics in check outputs. Report pass/fail separately from
-   public promises. Keep matching invalidation regions private to matching. No
-   inferred keepout comes from a checker's search radius.
+   finished cell. Check the assembly against its children under its published
+   requirements. Tie failures to the declaring and using locations. Keep actual
+   attachments, cut counts and diagnostics in check outputs. Report pass/fail
+   separately from public promises. Keep matching invalidation regions private
+   to matching. No inferred keepout comes from a checker's search radius.
 5. The viewer can draw a child boundary from its interface alone. The parent
    contributes placement, routing and integration results. Share the same region
    geometry between routing, scripts, verification and inspection. The child
@@ -763,10 +807,10 @@ electrical results even when the child drawing is unchanged.
    eight orientations, half-grid axes, renamed nets and the two-branch
    comparator without axis wrappers or sorting private pins.
 3. **Forward and check.** Add attachment validation, explicit bank exports and
-   per-instance diagnostics. Test an obligation through two wrappers and
-   separately one satisfied inside the first wrapper. Reject dropped, duplicate,
-   wrong-net and inaccessible exports. Verify that neither a same-net shortcut
-   nor a forwarded label masks a missing feed.
+   diagnostics by net, occurrence and requirement. Compare the component test to
+   exhaustive hookups on small assemblies. Exercise both drawing paths. Reject
+   duplicate, wrong-net and inaccessible exports. Verify that neither an
+   internal short nor a forwarded label masks a missing feed.
 4. **Access and solver.** Test the digital row and driver examples against
    exhaustive placements on small grids for both PDKs. Include a legal
    alternative when the first landing is blocked and a full-width continuation
@@ -792,6 +836,15 @@ electrical results even when the child drawing is unchanged.
   declaration. Reflect the pump and swap declaration order. The missing site
   must still be `lower`. Keep the old voltage reading and one bulk contact per
   site.
+- **Composition.** Through two wrappers test a whole forward, a renamed partial
+  export and two branches that merge on a local strap. Changing only the outer
+  policy to `any_of` must expose a missing branch when the strap is absent.
+  Accept feedback between two pins of one instance. Reject the two siblings'
+  isolated branch. Allow two loads on a single through site.
+- **Repeated requirements.** Exercise one choice per bit. Fail when only one bit
+  gets a feed. Check the diagnostic and inspector for the other bit. Add a site
+  in just one variant and verify that explicit lists flag the omission there and
+  `all_sites` includes it.
 - **Access.** Compare the tapered pump's four m3 records and separate m1 end
   before and after migration. Check two public sites, two bulk contacts and
   unchanged extraction points. Test both DAC supply wings and a split strap with

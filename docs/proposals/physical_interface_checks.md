@@ -72,9 +72,10 @@ rectangle, parent use and original source span. Compare with the new expansion.
   selects only some by layer and position. Give independently usable supports
   names, then review the policy with the designer. A parent choosing both
   columns does not prove that the child requires both. If it needs a specific
-  subset and other sites are optional, the two proposed policies cannot express
-  that. Block that conversion pending a real policy decision. Never approximate
-  it with `any_of` or remove unused access to make tests pass.
+  subset and other sites are optional, the requirement to account for every site
+  leaves no explicit spelling for an optional extra. Block that conversion
+  pending a real policy decision. Never approximate it with `any_of` or remove
+  unused access to make tests pass.
 
 ### How often straps are pins
 
@@ -135,16 +136,14 @@ connect(port, *, all_of | any_of | all_sites = True, when = True)
    joins nor adds a symmetry. Keep references live through a track edit.
 2. Remove inactive declarations first. Require exactly one active definition of
    each referenced label. Check each expanded port against the active circuit,
-   resolve the declared sites and require exactly one policy form on every
-   locally defined multi-site port. Allow `all_sites = True` on any such port.
-   Whole forwards inherit their policy and reject a replacement. A single named
-   site needs no policy. Reject empty dictionaries of sites.
+   resolve its sites and collect **all** active `connect` calls by port. Keep
+   the source of each call. Check the rules below after group expansion.
 3. Accept a run or piece, a singleton private subcell contact set, or a selected
-   site on a locally connected child pin. Reject ambiguous sets, mismatched
-   nets, ends the run does not reach and inactive joins. Check the union of
-   selected metal after lowering. Keep the existing pin selection's effects on
-   construction, pad sizing, shield checks and symmetry pairing. Route and copy
-   the metal as today, including physical pins for passed ports.
+   site on a direct child's pin. Reject ambiguous sets, mismatched nets, ends
+   the run does not reach and inactive joins. Check the union of selected metal
+   after lowering. Keep the existing pin selection's effects on construction,
+   pad sizing, shield checks and symmetry pairing. Route and copy the metal as
+   today, including physical pins for passed ports.
 4. Filter the row's contacts by public identity as described below. Keep the
    existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
@@ -167,6 +166,33 @@ owning block. Private row copies do not discharge an obligation. Resolve
 complete pin through unchanged. Reject hidden or ambiguous occurrences. For a
 local reroute check the actual attachment inside the private drawing. Keep the
 same rule for procedural subcells.
+
+### Checking declarations
+
+Require a nonempty site dictionary when using `sites`. A locally declared
+multi-site port needs at least one active `connect`. Each call specifies exactly
+one of `all_of`, `any_of` or `all_sites = True`. The last form stands alone.
+Lists are nonempty and contain distinct known site names. Together they must
+cover every site of the active port. Reject a repeated identical requirement
+regardless of name order. Different requirements may share alternatives. A feed
+at a shared site can satisfy both. Every requirement applies simultaneously. A
+single site defaults to one required connection where the schematic connects the
+pin. Whole forwards inherit all requirements and reject replacements.
+
+Diagnose omissions at the port with the active declarations alongside it. For
+example, after adding the second bit to a bank, show a repair that preserves the
+first bit's requirement.
+
+```text
+vref has two sites outside its connection requirements: bit1_a, bit1_b
+  existing: connect("vref", any_of = ["bit0_a", "bit0_b"])
+  For a separate feed, add another connect on vref. Both lines must hold.
+  Example: connect("vref", any_of = ["bit1_a", "bit1_b"])
+  Extend the existing any_of only if one feed can serve the entire port.
+```
+
+With no requirement at all, show both `all_sites = True` and an explicit
+`any_of` listing the available names. Do not select a policy automatically.
 
 ### Selecting one region
 
@@ -316,113 +342,168 @@ incompatible residues, disconnected alignment groups and a changed rail height.
 
 ## Checking a placement
 
-Take a pump whose two sites already short together inside it. Give the parent
-one branch from the upper site to a receiver and an isolated via on the lower.
-The flat net is connected. The lower branch still fails. Now join the lower via
-to the upper branch on parent metal. Both sites pass even though the two
-branches share the rest of the route.
+**Check the whole net together.** A legal hookup connects all required sites to
+one network outside the children. A choice needs at least one of its sites on
+that network. If the net leaves the assembly, the assembly can rely on exactly
+the connections its interface requires of the next parent. Prove this for every
+permitted choice. The test needs no designated source, current direction or path
+resistance.
 
-Define the claim narrowly. Each required site reaches at least one other
-endpoint of this assembly's net without using the placed instance. The other
-endpoint can be a load. This is deliberately weaker than reaching a designated
-supply source or having independent paths.
+For example, a pump requires both sites on `busy`. Join the upper branch to a
+receiver and give the lower an isolated via. The flat net is connected through
+the pump, but the lower feed fails. Joining the branches anywhere on parent
+wiring works. Joining the lower branch only to another isolated branch on a
+sibling still fails. Checking each instance against the presence of a neighbour
+would miss that case.
 
-### A check on finished shapes
+### Build the external wiring once
 
-1. Preserve the origin of metal, cuts, copied pins and finishing additions
-   before merging shapes. Use the same conductor components and cut overlap
-   tests as [finish](../../ledare/layout/finish/connectivity.rs). Check opens
-   and shorts first. Keep occurrence identity even for identical cells.
-2. For occurrence H remove **all** its conductors, including other ports aliased
-   onto this net, descendants and copies of H's metal made solely for pin
-   forwarding. Retain independently drawn parent metal, even where it overlaps
-   H. A copied rectangle is never an independent conductor. Split a merged
-   rectangle by provenance or use its contributing pieces.
-3. Mark the remaining components that reach an actual parent device terminal, a
-   different instance's exported pin on this net, or an independently drawn
-   public support of the parent. Respect the sibling's exported access at entry.
-   Treat a direct seam between two public pins as a join to the opposite
-   endpoint. Include real parent connections inside private rows. Mere proximity
-   to another instance or a pin label supplies no endpoint.
-4. Intersect each site's transformed access with the external components. Check
-   each event against the exact union. A via's required footprint on the site
-   layer can span a subdivision but cannot span a notch. For same-layer joins
-   require overlap of the correct width or a positive-length legal seam. A
-   corner touch alone cannot count. A via owned entirely by H cannot count. For
-   a parent cut landing directly on H, test the other conductor for
-   reachability. Attribute one landing event to at most one site of this pin.
-   Reject overlapping site interiors on one layer and an indivisible landing
-   spanning two sites. Two distinct contacts from one strap are two events.
-   Report the attachment location and the reached endpoint or the missing path.
-5. Apply the child's policy to the resulting set. An ordinary connected pin
-   needs one attachment or a forward. A pin deliberately left open in the parent
-   schematic has no default attachment duty. Reject leaving an explicit policy
-   open that way. A child's [`no_connect = True`](../schematic_format.md#ports)
-   describes its internal schematic only. Preserve its physical obligations in a
-   parent that connects it.
+1. Check ordinary opens and shorts on the actual finished drawing first. Keep
+   [finish's components](../../ledare/layout/finish/connectivity.rs) and the
+   [existing exception for private layout parts](../../ledare/layout/draw/finishing_checks.rs).
+   A schematic block must still connect each net internally. A future feed
+   cannot repair an open. The following second graph checks distribution.
+2. Keep the provenance of conductors, cuts, copied pins and finishing additions
+   before merging shapes. Build components of independently drawn parent metal
+   with the same conductor and cut tests as finish. Include the parent's private
+   rows. Retain parent metal even where it overlaps a child. Split merged
+   rectangles by origin or use their contributing pieces. Exclude all direct
+   child interiors and copies made solely for forwarding, simultaneously.
+3. Give each (occurrence, pin, site) one node. Preserve continuity within its
+   exact public region, including across subdivisions. Two parent wires can
+   communicate through one such node. Never add an edge between different sites
+   merely because the child connects them, even on one continuous rail. Keep
+   distinct pins tied to the same parent net separate too. A real parent strap
+   landing at both can join them. Treat each connected parent device terminal as
+   an endpoint on its actual conductor. Preserve distinct terminal identities
+   even when two terminals belong to one device.
+4. Join nodes to parent components at legal attachments. Use the transformed
+   region. A via's required footprint on the site layer can span a subdivision
+   but cannot span a notch. For a parent cut landing directly on the site,
+   connect to the opposite conductor. A child-owned via supplies no parent edge.
+   For same-layer joins require overlap of the correct width or a
+   positive-length legal seam. A corner touch cannot count. Link two mating
+   public sites directly at a valid seam between instances. Attribute one
+   landing to at most one site of a pin. Reject overlapping site interiors on
+   one layer and an indivisible landing spanning two sites. Two distinct
+   contacts from one strap are two events.
+5. Associate each public export with the component of its support. A selected
+   child site maps directly to its node even without local routing. A copy adds
+   no edge. Verify that every point of the advertised access region is supported
+   by the same component. Reject an export that would manufacture a bridge
+   across two child sites. Preserve the binding for diagnostics.
 
-Use this removal test as the small-case oracle. For production, partition by net
-and occurrence. Build the connected pieces of the parent's own routing once,
-with incident endpoints indexed by occurrence and site. A sibling already counts
-at entry. No traversal through sibling internals is needed. A component with
-only endpoints of H and no independent parent endpoint cannot feed H. Keep two
-distinct incident occurrence IDs per component for this existence test, plus
-traceable contacts for diagnostics. Account for direct seams separately. Compare
-to the oracle on repeated placements and tied pins. Avoid a whole-tree
-connectivity pass per occurrence.
+A deliberately open instance pin in the parent schematic has no default
+connection duty. Reject leaving an explicit requirement open this way. A child's
+[`no_connect = True`](../schematic_format.md#ports) describes its internal
+schematic only. Preserve its physical obligations when the parent connects it.
 
-| Physical change | Sites credited | `all_of` | `any_of` |
-| -- | -- | -- | -- |
-| Upper arm to a receiver, lower open or just a stub | upper | Fail | Pass |
-| One strap to a receiver with two actual landings | upper and lower | Pass | Pass |
-| Isolated strap between the two sites, no other endpoint | none | Fail | Fail |
-| Two stubs joined only via a third pin of the same instance | none | Fail | Fail |
-| Two landings on a new strap exported as a parent pin | upper and lower | Pass | Pass |
+### Decide which requirements hold
 
-A small graph experiment varied the two direct arms, a bridge between them,
-reflection and declaration order (32 cases). Flooding from the external endpoint
-after removing H gave the expected sets in every case. The bridge only helped if
-at least one arm reached the endpoint. This tests the graph rule. Shape
-attribution still needs fixtures in both drawing paths.
+Reduce the declarations to lists of choices. Each `all_of` or `all_sites`
+produces one singleton choice per named site. Each `any_of` produces one choice
+containing the listed sites. An ordinary connected single site or parent device
+terminal produces one singleton. Replace each member by its component, keeping
+the site and declaration for inspection. Within one choice repeated components
+collapse. Gather the choices required by the placed pins and parent terminals on
+this net. Call these the **internal choices**.
+
+**Internal net.** One component must occur in every internal choice. Intersect
+the sets. Require another logical endpoint for a pin that needs a connection.
+Two sites of that pin alone joined by an isolated strap do not suffice. Two
+distinct pins do, even on the same occurrence. A parent feedback wire joining
+`X.out` and `X.inn` works without a third endpoint.
+
+**Exported net.** Reduce the assembly's own published requirements in the same
+way, including the default for a single export. Each **public choice** requires
+the next parent to put at least one of those sites on its common network. For
+each internal choice there must be a public choice wholly contained in it,
+comparing component sets. Different internal choices may use different public
+choices.
+
+```text
+for each internal choice I:
+    find a public choice P with P contained in I
+    if found, record the covering declaration and paths
+    otherwise, report an allowed hookup that misses I
+```
+
+Every way of meeting P reaches I. Conversely, if no P is contained in I, select
+one site outside I from each P. This meets every published requirement while
+missing I. Report those sites as the counterexample. It describes a permission
+in the contract. The checker need not find a legal route for a hypothetical next
+parent. It adds no metal to the drawing.
+
+For a concrete example let the left feed reach only export A and the right only
+B. The two internal choices are `{A}` and `{B}`. A public choice `{A, B}` fits
+neither. Two singleton public choices cover both. Joining the branches on parent
+metal makes A and B one component, so either export then works alone.
+
+Show the actual missing path even when every site has a landing. For the wrapper
+above, point to both declarations and show one failing hookup.
+
+```text
+X.vdd requires both left and right.
+  The wrapper permits A alone under connect("vdd", any_of = ["A", "B"]).
+  A reaches left. The branch at right reaches only B.
+  Join the branches in the wrapper or require both A and B.
+```
+
+Build components once per net. For singleton choices index mandatory public
+components directly, so an `all_sites` bank needs no pairwise scan. For larger
+choices index each public choice by one representative component. Try the
+candidates indexed under **each** component of the internal choice and check
+full containment. Keep one witness per internal choice and reconstruct paths or
+a missing hookup on demand. No enumeration of the product of choices is
+necessary.
 
 ### What crosses the next boundary
 
-Treat the unit of forwarding as a complete pin. Evaluate the policy once per
-placement. Keep a forwarded pin's original site keys through any number of
-wrappers. Preserve the policy even when local wiring also touches the pin. This
-makes forwarding a strong, explicit choice by the wrapper author.
+Use `forward("X.p")` as shorthand for reproducing the complete connected pin,
+including its site keys and all its requirements. Keep those requirements even
+when local wiring also uses the pin. A group expands into whole forwards. Two
+declarations for the same destination still collide. To combine several sources,
+select a subset, change keys or change policy, write one new `port` with its own
+requirements. Apply the same component test in all cases.
 
-| Wrapper operation | Check in wrapper | What the next parent sees |
-| -- | -- | -- |
-| Whole forward, including after a rename | All sites preserved with their supports and accessible edges as declared by the wrapper | Same policy, new instance and port name |
-| Whole forward plus a local join | Check the join. Give no partial credit across the boundary | Same full policy |
-| Local joining followed by a new export | All child duties met locally | New support and its own policy |
-| Forward with a site dropped or renamed | Reject, even if a copied pin still connects | No usable interface |
-| Many sources collected into one bank port | Every source duty met locally. Check all selected pins present | Bank-authored names and explicit bank policy |
-| Two separate forwards to one destination | Reject at expansion | Use an intentional bank or a local join |
+Check every selected source against the direct instance, active interface and
+destination net. Reject duplicate sources, absent sites, internal destinations
+and overlapping exports. Keep origins separate from public keys. Selecting
+`site("XR.vref")` requires an unnamed site. A change to named sites requires an
+explicit selection. In a script,
+`export("vref", bit.port("vref").site("a"), site = "bit0_a")` makes the same
+selection as the bank dictionary entry when `bit` is X0. Never infer names from
+a loop over raw pin records.
 
-Thus the array can meet the comparator and still forward the complete `XP.top`.
-The schematic's edge rule applies to the exposed copy. Keep the
-[existing DAC seam](../../blocks/dac_comparator/README.md) and its extraction
-points. Do not copy the comparator input that terminates inside. A wrapper may
-offer a new endpoint only on independently constructed routing. A second name
-for a copied pin cannot make it a new endpoint.
+The array can meet the comparator and still forward `XP.top`. The public site
+carries the connection from the seam to the array's other end. Keep the
+[existing DAC seam](../../blocks/dac_comparator/README.md), schematic edge rule
+and extraction points. The comparator input terminates inside.
 
-A bank can reuse a child's site as physical support for a newly declared port
-only after meeting the child's duties locally. A strap joining several children
-can do so because each occurrence sees another occurrence. Evaluate that proof
-without crediting any re-exported copy. Check every source against a direct
-instance, its active physical interface and the destination net. Reject
-duplicate sources, absent sites, internal destinations and overlapping exports.
-`site("XR.vref")` requires an unnamed site. A child switching to named sites
-requires an explicit selection. Keep the origin separately for inspection.
-Renaming a bank site never changes what must be checked below it.
+Publish only the wrapper's requirements to the next parent. A wrapper may
+require more feeds than its children need. Store how it covered its children in
+the local report. This is what allows checking one boundary at a time.
 
-In a script, `export("vref", bit.port("vref").site("a"), site = "bit0_a")` names
-the same reuse as the bank dictionary entry when `bit` is X0. Check the selected
-site and every local duty just as in Stick. Use `forward` for a whole pin with
-outstanding obligations. Never interpret a loop over raw pin records as a public
-naming scheme.
+### Test the composition rule
+
+As a small graph experiment, partition four internal sites a–d and three exports
+e–g into connected components in all 877 ways. Let parentheses denote a choice
+and require every group. Try `(a)(b)(c)(d)`, `(a)(b)(cd)` and `(ab)(cd)` against
+an internal net or exports with `(e)`, `(e)(f)(g)`, `(efg)`, `(ef)(g)` or
+`(ef)(fg)`. Compare the set test to trying each component for an internal net or
+every subset of exports meeting the public requirements. The results agreed in
+all 15,786 cases. This tests the logic given the components. It does not test
+their construction.
+
+Build real fixtures in both drawing paths. Include two separate loads on a
+through site, feedback on one occurrence, the two siblings' isolated branch, a
+bank with one choice per bit, and the
+[partly exported ground](physical_interface_examples.md#partial-ground-export).
+Check a strap feeding both required sites through a single export, then remove
+one landing while retaining flat connectivity. Try two separately exported
+branches with both policies through two wrappers. Include private rows,
+reflection, declaration order, real seams, duplicated pin metal and parent metal
+overlapping a copied pin. Check ordinary opens independently.
 
 Expanding the two bottom-plate groups at four and twelve bits in a small mapping
 experiment produced 10 and 26 distinct destinations including both dummies,
@@ -635,7 +716,7 @@ drawing and checking, the third is for inspection and judgment.
 | -- | -- |
 | Physical interface | Version, identity, outline, ordered landmarks, ordered ports and group membership, guarantees and requirements |
 | Drawing bindings | Source spans and local handles, run-to-shape contributions, actual instance placements and their child bindings, forwarded copies and finishing provenance |
-| Interface report | Declaration or occurrence, result, actual attachments and external endpoints, forwarded destination, diagnostics |
+| Interface report | Declaration or occurrence, result, attachment events, component paths, covering requirements or a counterexample, diagnostics |
 
 Store an axis by name, orientation and doubled coordinate. A port names a
 schematic port and has either one unnamed site or an ordered list of uniquely
@@ -684,10 +765,10 @@ associated check fails.
    that consumes the report and candidate interface and publishes the usable
    interface only on success. A failed drawing can still lack geometry. A
    successful child with obligations open to its next parent is valid. Require
-   local guarantees and the obligations on its own children to have passed or,
-   for obligations, to be explicitly forwarded. An unchecked result blocks
-   publication. Provide inspection targets for the unvalidated drawing and
-   report. Never require the successful validation output to build them.
+   local guarantees to pass and every permitted hookup to satisfy the
+   obligations on its own children. An unchecked result blocks publication.
+   Provide inspection targets for the unvalidated drawing and report. Never
+   require the successful validation output to build them.
 4. Bind target label, PDK and rule digest, circuit identity including parameter
    and group choices, top cell name and fingerprint, format and semantics
    version, and digest of resolved declarations and consumed child interfaces.
@@ -714,10 +795,12 @@ child's matching judgment, bench or simulation.
 ### Drawing a boundary
 
 Use the interface as the stable selection model. A selection is an occurrence
-path, a resource kind and its public key. Map it to the originating declaration,
-to its sites or group members and to attachment events. Draw warnings on
-collapsed groups. Restore selection on return from a child by this key. Keep
-selection of a landmark separate from selection of a pin of the same name.
+path, a resource kind and its public key. Identify a requirement within a port
+by its form and sorted site keys. Preserve authored order for presentation. Map
+it to the originating declaration, to its sites or group members and to
+attachment events. Draw warnings on collapsed groups. Restore selection on
+return from a child by this key. Keep selection of a landmark separate from
+selection of a pin of the same name.
 
 In [the row scene](../../ledare/view/layout/scene/rows.rs) replace the empty
 instance box with a boundary whose contact points participate in the parent's

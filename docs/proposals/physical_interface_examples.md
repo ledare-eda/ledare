@@ -375,3 +375,34 @@ For this example add `connect("vref", all_sites = True)` to
 the order of the row leaves every mapping alone. A consumer of
 `site("XB.vref", "bit1_a")` knows nothing about X1. These keys are ordinary
 identifiers. The digits and underscores have no meaning to the reader.
+
+### Partial ground export
+
+The ADC probe at `55beaf244` takes the first of the driver's 37 ground columns
+to a local track serving the sampler and array. It exports the remaining 36
+columns. Consider migrating that drawing **if** the driver requires all 37 feeds
+and the local track has no further external connection. The following reduced
+example keeps just three columns.
+
+```python
+ports = [
+    port("vss", sites = {
+        "sampler_bus": ground_track,
+        "middle": site("XDRV.vss", "middle"),
+        "right": site("XDRV.vss", "right"),
+    }),
+    ...
+],
+requires_from_parent = [
+    connect("vss", all_sites = True),
+    ...
+],
+```
+
+Here `ground_track` lands on the driver's left site and the other two blocks.
+Omit `sampler_bus` and feeding every remaining export can still leave the track
+connected to ground only through XDRV. The sampler and array are loads. Adding
+the mandatory track export as shown above covers the left site. Another solution
+is to join the track to a mandatory feed with parent metal. Preserve ordinary
+connectivity in both drawings. This is a proposed contract test, not a claim
+about the electrical performance of the probe.
