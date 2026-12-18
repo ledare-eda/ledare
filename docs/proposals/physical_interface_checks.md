@@ -125,7 +125,6 @@ axis(mirror) | axis_of(instance, landmark)
 site(pin, key) -> named site in a filter or access expression
 site(pin) -> unnamed site in an access expression
 connect(port, *, all_of | any_of | all_sites = True, when = True)
-landing(port, *, from_layer, min_cuts, when = True)
 ```
 
 1. Check both dictionary literals before evaluating their values. Require
@@ -142,24 +141,24 @@ landing(port, *, from_layer, min_cuts, when = True)
    site needs no policy. Reject empty dictionaries of sites.
 3. Accept a run or piece, a singleton private subcell contact set, or a selected
    site on a locally connected child pin. Reject ambiguous sets, mismatched
-   nets, ends the run does not reach and inactive joins. Check the rectangle
-   after lowering. Keep the existing pin selection's effects on construction,
-   pad sizing, shield checks and symmetry pairing. Route and copy the metal as
-   today, including physical pins for passed ports.
+   nets, ends the run does not reach and inactive joins. Check the union of
+   selected metal after lowering. Keep the existing pin selection's effects on
+   construction, pad sizing, shield checks and symmetry pairing. Route and copy
+   the metal as today, including physical pins for passed ports.
 4. Filter the row's contacts by public identity as described below. Keep the
    existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
    Accept a single unnamed export or one export per named site. Use `run` or
    `parts` in that call to describe a compound run. Reject a repeated name even
-   where two calls would cover one rectangle. Let
+   where two calls would form a connected region. Let
    `interface(landmarks = ..., guarantees = ..., requires_from_parent = ...)`
    register the other sections once in the script, with ports supplied by those
    calls. Omit it only when those sections are empty. Validate the collected
    declarations as for Stick. A script's `.site()` returns the sole site or
    reports the available names. A named lookup is stable under every placement
-   transform. One `terminal` with that site as its source selects one window
-   covering the declared rectangle. Retain all backing records for obstruction
-   checks and provenance.
+   transform. A `terminal` with that site as its source has the entire region
+   available. Multiple graph nodes for opposite continuations still refer to one
+   site. Retain all backing records for obstruction checks and provenance.
 
 A private layout subcell has no independent block contract. If it places a
 schematic instance, trace that occurrence through the private scope to its
@@ -169,7 +168,7 @@ complete pin through unchanged. Reject hidden or ambiguous occurrences. For a
 local reroute check the actual attachment inside the private drawing. Keep the
 same rule for procedural subcells.
 
-### Selecting one rectangle
+### Selecting one region
 
 Resolve access against the routing graph before consulting coordinates. Reuse
 the [existing pin expansion](../../ledare/layout/stick/expansion/joins.rs). Each
@@ -177,9 +176,11 @@ access expression selects a particular terminal, continuous run or portion.
 Preserve its contributions through lowering.
 
 - A whole strap on one terminal exports the terminal's metal under the
-  [current pad and ownership rules](../stick_format.md#edges-and-pins). A strap
-  that forms a single straight link, including a diode connection, needs only
-  its label. Reject a bare handle with several separate arms.
+  [current pad and ownership rules](../stick_format.md#edges-and-pins). A
+  labelled diode strap exports all its selected pieces together, including bends
+  and branches. Reject a bare handle only for disconnected or mixed-layer
+  support under the region check below. Never require a name for an internal
+  elbow.
 - `edge_part` stops at the first join. `run_at_end` selects the entire straight
   run reaching that local edge. Stop where the run ends, including where a
   child's rail takes over. The DAC ground wire crosses an intermediate column on
@@ -217,20 +218,23 @@ Stick cannot distinguish. Test a mirrored pair, a third arm making one selection
 ambiguous, a missing arm and a strap with several stops in series.
 
 After lowering, require all selected contributions on the declared net and one
-layer. Check positive area and exact coverage of their bounding rectangle, as
-for
-[multipart exports](../../ledare/layout/routing/lowering/program/realization.rs).
-Count overlap once. Unselected metal cannot repair a gap. Check disjoint site
-interiors separately. Distinct ends of one continuous conductor can be separate
-sites if each has its own declared rectangle.
+layer. Form their exact union in block coordinates. Reject empty or degenerate
+contributions. Connect two rectangles if their interiors overlap or they share
+an edge of positive length. Require one connected component. Report separated
+components and their contributing runs at the declaration. A corner touch, metal
+on another layer or an unselected bridge cannot repair a gap. Check the region
+against the finished metal. Reject intersecting site interiors on the same layer
+of a pin. Distinct ends of one conductor may be separate sites.
 
-A landing query uses the complete site rectangle, even across a subdivision. It
-still checks obstacles and existing cuts. Keep the original contacts for bulk
-joins and the original pin records for labels and extraction. A single
-attachment anywhere on the site suffices for that site. In the pump test, verify
-the four column contacts survive filtering together, a pad can span a clear
-subdivision in a synthetic case and the number and weights of voltage
-observations stay unchanged. Check a blocked join as well.
+For each placed block project the public sites into
+[row contacts](../../ledare/layout/rows/native.rs) once, before filtering. Keep
+the original pin records for labels, physical provenance and extraction. In the
+pump test, check that selecting the column produces **one** contact in both
+languages and that the number and weights of voltage observations remain
+unchanged. Check that the parent can straddle a clear subdivision and must
+respect an obstruction at a join. Review old loops over numbered row pins and
+old assertions about via counts. The number of generated attachments may change
+even when the child geometry is identical.
 
 ### Resolving pin and site filters
 
@@ -253,12 +257,12 @@ block layout interface.
    particular two joins naming the same pin need not overlap.
 3. At placement look up each key in the selected variant's interface. A stale
    `without` key is an error too. Use the contacts of this row or half on this
-   net as the universe. A bare pin denotes all its contacts. A site denotes all
-   contacts belonging to that site. Take the union for `only` or its complement
-   within that universe for `without`. Reject an empty result. Preserve the
-   row's physical order and existing multiplicity. Distinct windows for landing
-   on one contact remain solver alternatives. They never create new contacts or
-   selector keys.
+   net as the universe. For a block instance a bare pin selects one contact per
+   public site. A keyed selector takes exactly one of them. Take the union for
+   `only` or its complement within that universe for `without`. Reject an empty
+   result. Preserve the row's physical order. Neither backing records nor
+   alternative landing positions add contacts. Leave the existing multiplicity
+   of device and private subcell rows alone.
 4. Check disjointness of the resulting contacts across joins of one wire or
    strap. Reject a whole pin beside one of its sites. Accept two distinct sites
    or an exclusion and its exact complement. Preserve the restriction on mixing
@@ -269,9 +273,8 @@ block layout interface.
    specific exact filter. If one choice covers the whole pin, keep the bare
    string. If only one site differs, name it and keep all other selected
    contacts. A suggestion must partition the **original filtered set**, never
-   reintroducing a previously excluded pin. If cuts differ within one site and
-   no selector separates them, report that limitation. Never suggest weakening
-   the entire site.
+   reintroducing a previously excluded pin. Do not generate a selector for an
+   individual backing piece or a landing alternative.
 
 Test a pin with two sites on a renamed net, a second pin tied to it, a mirrored
 copy, a missing key on one PDK and a changed `without` remainder after adding a
@@ -341,15 +344,16 @@ supply source or having independent paths.
    Treat a direct seam between two public pins as a join to the opposite
    endpoint. Include real parent connections inside private rows. Mere proximity
    to another instance or a pin label supplies no endpoint.
-4. Intersect each site's transformed access with the external components.
-   Require a checked via footprint, an overlapping continuation with valid
-   width, or a positive-length legal seam. A corner touch alone cannot count. A
-   via owned entirely by H cannot count. For a parent cut landing directly on H,
-   test the other conductor for reachability. Attribute one landing event to at
-   most one site of this pin. Reject overlapping site interiors on one layer and
-   an indivisible landing spanning two sites. Two distinct contacts from one
-   strap are two events. Report the attachment location and the reached endpoint
-   or the missing path.
+4. Intersect each site's transformed access with the external components. Check
+   each event against the exact union. A via's required footprint on the site
+   layer can span a subdivision but cannot span a notch. For same-layer joins
+   require overlap of the correct width or a positive-length legal seam. A
+   corner touch alone cannot count. A via owned entirely by H cannot count. For
+   a parent cut landing directly on H, test the other conductor for
+   reachability. Attribute one landing event to at most one site of this pin.
+   Reject overlapping site interiors on one layer and an indivisible landing
+   spanning two sites. Two distinct contacts from one strap are two events.
+   Report the attachment location and the reached endpoint or the missing path.
 5. Apply the child's policy to the resulting set. An ordinary connected pin
    needs one attachment or a forward. A pin deliberately left open in the parent
    schematic has no default attachment duty. Reject leaving an explicit policy
@@ -426,48 +430,117 @@ identical to explicit enumeration. An extra calibration pin was ignored. Tying
 the positive dummy to the first positive plate collided at `b0p`. The real tests
 must exercise the schematic resolver and actual mirrored placements too.
 
-## Landing on a pin
+## Routing to a site
 
-There are three different questions.
+The child establishes the net, layer, exact region and any declared edge
+properties. It need not find a legal via to another layer. Keep the existing
+[pin length rules](../../ledare/layout/routing/lowering/passes/graph_footprints.rs)
+that help size a run for a via when its width permits one. Those rules leave
+narrower pins available for same-layer use.
 
-- Does at least one local construction exist on the child alone? This is
-  `landing`. It is a check after drawing. It does not choose a route.
-- Where could the parent put that construction? This needs the complete set
-  within a stated family. A single witness cannot answer it.
-- Can the parent use it together with its other wires? Only the parent solve and
-  finished assembly can answer that.
+The parent supplies the actual construction and the other constraints on its
+position. Two sites can each admit a via in isolation and still have no common
+track height. Conversely, failing to fit a via says little about a same-layer
+route. Omit both a standalone `landing` guarantee and a public query for all
+possible via positions. A library author can build a representative parent to
+test an intended use, as the buffer does for the inverter.
 
-### Scope of the first guarantee
+### Containment in the parent solve
 
-Start with ordinary rectangular signal metal and one adjacent via level up. Use
-positive integer `min_cuts`. Enumerate the finite constructions offered by
-[via choices](../../ledare/layout/routing/lowering/rules/via_choices.rs) on that
-pair, including supported array orientations and pad alternatives. Publish the
-supported family per PDK. A request outside the implemented family is
-unsupported. No substitution of another layer, relaxation or lower count.
-Exclude complete stacks, special device cuts and a claim about entry direction.
+Keep today's rectangular window path for any union that fills its bounding
+rectangle. For other regions start with **maximal rectangles**. These are all
+axis-aligned rectangles contained in the union that cannot be enlarged in any
+direction. They can overlap. Do not use a disjoint tiling as the set of choices.
+A pad crossing a tile boundary could be fully supported by the union.
 
-A candidate specifies the support, the construction, a grid translation, both
-pad footprints and the cut rectangles. Require full lower-pad containment in the
-declared support and verify its backing metal against the drawing. Check cut
-dimensions, pitch, enclosures, local widths, area, spacing to fixed shapes,
-neighbouring cuts, applicable stack restrictions and same-net notches. Use the
-child's own net identities. Treat replaceable fill exactly as in assembly.
-Include fixed fill. Include no hypothetical route to extend an undersized pad.
-Record which local checks and fill assumptions the certificate uses. Global
-density, other placements, parent routing, extraction, EM and full DRC remain
-assembly checks.
+For a reference implementation, take every pair of distinct x edges of the
+region. Across that span intersect the covered y intervals of every vertical
+slab. Emit the resulting positive-height rectangles and discard duplicates and
+strictly contained rectangles. Sort deterministically. Each contained
+rectangular footprint can grow out to one of these rectangles. Compute the cover
+once in child coordinates and transform it with the placement. Keep the cover
+private to routing.
 
-Where satisfying a check needs neighbouring geometry the query cannot model,
-return **unchecked** for that candidate. An independently verified witness
-suffices for the existential guarantee. A failed exhaustive search is a
-**failure** only if every candidate was rejected on a known rule. An incomplete
-search with no witness stays **unchecked**. Both prevent a certified export.
-Reserve a hard error for malformed declarations or incompatible data. A complete
-window query with even one unresolved candidate cannot return an apparently
-exhaustive set.
+For a rectangle `[l,r] × [b,t]` and pad offsets `[u,v] × [s,q]` relative to the
+contact, the allowed centre satisfies both bounds in **one** rectangle.
 
-### Two processes
+```text
+l - u <= x <= r - v
+b - s <= y <= t - q
+```
+
+Keep equality, snap inward to grid and discard empty options. For a fixed
+footprint, use the existing
+[choice of sets of differences](../../ledare/layout/routing/lowering/solve/constraints.rs)
+when several options remain. Keep the frame and row offsets in the bounds. A
+construction with no option is unavailable. Diagnose the instance, port, site,
+layer and required dimensions if none of the requested constructions fit.
+
+Constrain each required rectangular footprint at the same contact separately.
+The current
+[window](../../ledare/layout/routing/lowering/passes/graph_footprints.rs) uses
+their bounding rectangle. That is exact on rectangular support. On a plus-shaped
+site a horizontal and a vertical pad centred together can fit in different arms
+while their enclosing rectangle covers four empty corners.
+
+Where a [via choice](../../ledare/layout/routing/lowering/passes/via_rows.rs)
+changes the footprint, use the selected construction to fix the pad edges
+relative to the contact. Constrain those edges to fit one maximal rectangle.
+This lets the solver choose a construction and a position together without
+enumerating all pairs in the graph. Guard optional footprints by the choice that
+introduces them. Keep ordinary single-window differences cheap. Test settling
+and replay, mirrored choices and conflict explanations. Measure rectangle
+counts, extra variables, solver work and memory on repeated rows. Do not
+truncate a cover or fall back to a bounding box on budget exhaustion.
+
+The other encoding tested below bounds the pad by the site's box and makes it
+avoid every rectangle of missing metal inside that box. These exclusions apply
+only to the landing footprint and have zero clearance. They would be incorrect
+as obstacles to other routing. Prefer maximal rectangles initially because they
+let us discard undersized options and explain fit directly.
+
+### Solver experiment
+
+At `35b72cc26` I redrew the [OTA](../../blocks/ota/ota.stk) with its default
+parameters and the `bias fingers*2` size variant. The nominal m1 export is a
+rectangle. The variant's four records form an inverted U. Its maximal rectangles
+are the two legs and the full crossbar, with overlap at the elbows. The bounding
+box centre is off the metal. The table gives dimensions in nm. The crossbar and
+both legs have the same thickness.
+
+| PDK | Nominal width × height | U width × height | Thickness | Bare via1 cut |
+| -- | -- | -- | -- | -- |
+| [GF180](../../pdks/gf180mcuD/gf180mcuD.txtpb) | 230 × 715 | 3270 × 715 | 230 | 260 |
+| [Sky130](../../pdks/sky130A/sky130A.txtpb) | 140 × 675 | 2700 × 705 | 140 | 150 |
+
+Even the bare square cut cannot fit inside either version on either PDK. That
+conclusion uses containment alone. It does not certify any same-layer route.
+
+I compared the two encodings against direct coverage for every nonempty subset
+of a 3 × 3 grid and each of its 36 possible positive-area grid rectangles. All
+18,396 comparisons agreed. This includes disconnected inputs for testing the
+geometry independently of the declaration rules.
+
+I then used Ledare's native constraint solver on a 5 nm grid in a scratch
+experiment. Both encodings agreed with the expected feasibility of 192
+individual cases, including nominal and doubled OTA regions, a subdivided pump
+column and the synthetic plus. The trials varied pad size and position bounds. A
+further 64 paired cases per encoding used a common track height and two
+independently oriented rectangular pads. I checked the coordinates again after
+settling choices and solving again. These trials exercise containment and
+differences only. They bypass the full routing and finishing pipeline.
+
+To reproduce the paired cases, put the U's lower left at the origin. Write `W`
+and `H` for its width and height and `a` for half its thickness. Place a second
+copy beside it, flipped top to bottom and shifted vertically by
+`−5, 0, a, 2a, 3a, H−2a−5, H−2a, H−2a+5` nm in turn. Use each combination of
+local x coordinates `a` and `W/2` for the two centres. Each pad is `2a × 4a` or
+`4a × 2a`. At the leg the first orientation admits heights from `2a` to `H−2a`.
+At the middle only the second orientation fits, centred in the crossbar. Reflect
+and shift the second set of heights and intersect the sets. Exactly 23 of the 64
+pairs admit a common height. These pads are synthetic.
+
+### Inverter and buffer on two processes
 
 I built the existing inverter and buffer layouts and decoded their
 `_cells.binpb` libraries. The inverter's m3 input is 280 by 7440 nm on
@@ -523,35 +596,33 @@ beside a GF180 m4 pad, overlapping it in height. Ignoring same-net obstacles
 admits a gap below 280 nm. Treating every such piece as foreign also rejects the
 case where joining or filling the gap is legal. The DAC
 [clock pin example](../../blocks/dac_comparator/README.md) actually needs notch
-filling. Run the existing finishing rule on a candidate and its affected
-neighbourhood, including any added metal. Mark unsupported interactions
-unchecked until the result agrees with finishing on the whole cell.
+filling. Keep notch filling with the existing finishing rules. This is one
+reason the simplified experiment cannot serve as a standalone landing checker.
 
-### From the probe to the router
+### Other consumers of a site
 
-Keep the existing
-[window constraints](../../ledare/layout/routing/lowering/passes/via_rows.rs)
-and [cut accounting](../../ledare/layout/routing/lowering/rules/cuts.rs). Share
-construction and rule data. Verify the resulting shapes separately, including
-the [finished pads](../../ledare/layout/finish/relaxed_pads.rs). Never count an
-existing child cut a second time. A support may be wider than its pin label only
-when the author exports the wider run and the finished metal supports it.
-
-Use per-layer bounds and the [spatial index](../../ledare/signoff/static_bvh.rs)
-behind a shared geometry dependency. Lift its visibility deliberately before
-using it in layout. Query local obstacles once per support and construction.
-Cache in child coordinates with the interface, drawing, PDK rules and query as
-key. Transform the results and filter by the parent's grid and context. Preserve
-the construction ID on every window. Group adjacent x positions with identical
-intervals. For wide runs sweep obstacle events instead of walking every x.
-Complex finishing can force pointwise checks. Bound work, report exhaustion as
-unchecked and measure visited obstacles, candidates, interval count and peak
-memory on the repeated driver row.
-
-Pass disjoint alternatives through the solver as guarded choices. Taking the
-convex hull would put the blocked middle back. A route may instead use the
-existing same-layer continuation and put the via beyond the child. Keep that
-choice available to a parent even if no on-pin via was promised.
+- In
+  [pad orientation and pin windows](../../ledare/layout/routing/lowering/passes/graph_footprints.rs)
+  use region containment before committing to an orientation. Retain the
+  existing via and obstacle checks. When
+  [adding cuts](../../ledare/layout/routing/lowering/rules/cuts.rs) after
+  solving, clip to the exact region and check the enclosure of each cut. Never
+  count an existing child cut a second time. Independently check the
+  [finished pads](../../ledare/layout/finish/relaxed_pads.rs) against the
+  selected site. The region may be wider than its label only where the author
+  exports the wider metal.
+- For [row placement](../../ledare/layout/rows/instances.rs), use the middle of
+  each site's bounds for ordering and `line_up`. Keep the existing midpoint
+  alignment for `meet`, then check actual metal on the seam. A midpoint can lie
+  in empty space. A rail continuation needs a straight run of the required width
+  reaching the selected end. Spanning the cell in bounding coordinates alone
+  cannot establish one.
+- For `pins_at`, keep the check on the actual exported end at the specified
+  edge. Never substitute the midpoint of the entire site's bounds for that end.
+  Check a bent strap with an off-centre end.
+- Compare exact transformed regions for symmetry, independent of subdivision.
+  Reflect a U and test both an equivalent split crossbar and a missing leg. Use
+  the same geometry for scripts and Stick.
 
 ## Data and build boundary
 
@@ -564,18 +635,21 @@ drawing and checking, the third is for inspection and judgment.
 | -- | -- |
 | Physical interface | Version, identity, outline, ordered landmarks, ordered ports and group membership, guarantees and requirements |
 | Drawing bindings | Source spans and local handles, run-to-shape contributions, actual instance placements and their child bindings, forwarded copies and finishing provenance |
-| Interface report | Declaration or occurrence, result, witness or limiting obstacle, actual attachments and external endpoints, forwarded destination, diagnostics |
+| Interface report | Declaration or occurrence, result, actual attachments and external endpoints, forwarded destination, diagnostics |
 
 Store an axis by name, orientation and doubled coordinate. A port names a
 schematic port and has either one unnamed site or an ordered list of uniquely
-named sites. Each site records one layer, one rectangle in integer nm, oriented
-ends and references to its backing pieces and pin indices in the bound cell.
-Keep routing graph handles in drawing bindings. A name is local to the port.
-Record an origin for forwarding and for selected child sites used in new
-exports. Store it as a direct instance, port and site key. Follow successive
-interfaces for the full breadcrumb. Retain the original requirement's source for
-diagnostics. Keep identities independent of rectangle order. Keep report
-evidence out of these records even when the two are emitted by the same program.
+named sites. Each site records one layer, a nonempty union of rectangles in
+integer nm and any accessible straight ends. Use a deterministic representation,
+for example disjoint vertical slabs with merged y intervals, coalescing adjacent
+slabs with identical intervals. Compare regions by coverage. Keep the
+contributing pieces, pin indices and routing graph handles in drawing bindings.
+A name is local to the port. Record an origin for forwarding and for selected
+child sites used in new exports. Store it as a direct instance, port and site
+key. Follow successive interfaces for the full breadcrumb. Retain the original
+requirement's source for diagnostics. Keep identities independent of rectangle
+order. Keep report evidence out of these records even when the two are emitted
+by the same program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.
@@ -590,7 +664,7 @@ requires_from_parent connect vdd all_of [left, right]
 A wrapper can move and reflect X. It can never make the second record by looking
 for whatever column happens to be on the right. A guarantee gets a new source
 and a new check if declared again. Preserve declarations even when their
-associated report has no witness.
+associated check fails.
 
 ### Action dependencies
 
@@ -657,8 +731,10 @@ coincidence promised by the parent is a hard equality. Incidental equal
 coordinates can separate.
 
 Proportional and Mask use the actual placed shapes. Interface uses the same
-boundary with no internal routes. A witness is a marker, a complete window is a
-region and an unchecked search has no implied empty window. Include keyboard
-selection and text for every state. Test an off-centre child, a reflected bank,
-sites on opposite ends of one run, two aliases on a single wire and a failed
-placement with only declaration data available.
+boundary with no internal routes. Draw the union as one selectable site,
+preserving holes and notches. Suppress internal seams. Mark actual attachments
+separately. Test that selecting either leg of the OTA highlights the whole U and
+that its empty centre is outside the hit region. Include keyboard selection and
+text for every state. Test an off-centre child, a reflected bank, sites on
+opposite ends of one run, two aliases on a single wire and a failed placement
+with only declaration data available.

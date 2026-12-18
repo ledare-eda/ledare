@@ -12,10 +12,10 @@ changes no implementation or block.
 
 Review the [complete layout examples](physical_interface_examples.md) alongside
 the six design cases. The [implementation study](physical_interface_checks.md)
-gives the attachment algorithm, the scope of the landing guarantee, measurements
-on both PDKs, the data flow and the migration audit. These are parts of one
-proposal. The main decisions are which physical names to publish, what counts as
-feeding them and how much routability a child can promise on its own.
+gives the attachment algorithm, the routing constraints, measurements on both
+PDKs, the data flow and the migration audit. These are parts of one proposal.
+The main decisions are which physical names to publish, what counts as feeding
+them and which decisions belong to the parent route.
 
 Open [the interactive study](physical_interface.html) locally. Select `topp` and
 follow it from Interface to Logical to Proportional. Inspect XC, go back and
@@ -29,8 +29,10 @@ faults. It runs no layout checks.
 Start with [the inverter](../../blocks/inverter/inverter.stk). Its author
 already sizes the pin columns for the pads of vias that **another block** will
 draw. Its [buffer](../../blocks/buffer/buffer.stk) places two inverters and
-joins their pins from m4. If an edit leaves no room for a promised m4 landing,
-the inverter's own build should fail, even if nobody builds the buffer.
+joins their pins from m4. The inverter checks that its exported columns exist on
+the right nets and that it can abut its neighbours. The buffer checks whether
+its m4 route fits both instances. Keep the buffer as a test of that use of the
+inverter.
 
 ```python
 layout(
@@ -43,7 +45,6 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
-            landing("a", from_layer = "m4", min_cuts = 1),
         ],
     ),
     frames = [
@@ -112,8 +113,10 @@ the destination and both sources, regardless of declaration order.
 The [naming rules](../concepts.md#names-inside-a-block) stay as they are. A
 block declares a **port**. An instance of that block has a **pin** of that name.
 A **connection site** is a place on that pin the parent can address separately.
-Each site offers **one rectangle on one layer**. An **attachment** is what the
-parent actually joins there.
+Each site offers **one contiguous region of conductor on one layer**. A join
+selects one logical contact per site. An **attachment** is the physical
+connection the parent actually makes there. A site may receive several
+attachments. A join request alone proves none.
 
 For example, the charge pump declares `busy` once. Its parent sees one pin
 `XC.busy`. It can route to the two sites independently.
@@ -210,34 +213,65 @@ duplicate keys at the second occurrence before constructing the mapping, as
 declaration order for editing and source locations for each key and value. Order
 assigns no priority, geometry or identity. Scripts make one `export` per site.
 
-**One site can have several backing pieces.** The pieces selected by one
-expression must cover exactly one nonempty rectangle on one layer of the port.
-They may overlap. Never bridge a gap with a bounding box, fill a notch or follow
-connected metal beyond the selection. Reject an expression that gives several
-separate runs and show which runs need names. Keep the underlying pin records
-for extraction and existing routing operations. Splitting a column at an
-internal join should never force its parent to rename a site.
+**The author chooses the sites.** One access expression selects all the pieces
+contributing to one site. Their union must have positive area and be connected
+through overlap or shared edges of positive length. A corner alone does not
+connect two pieces. Preserve notches and holes. Never follow unselected metal to
+bridge a gap. On one layer the interiors of distinct sites must be disjoint.
 
-For example, the ADC's tapered charge pump selects the part of its supply column
-between two tracks. Intermediate joins divide it into four overlapping m3 pin
-records. A separate rail ends on m1. This is a two-site declaration.
+Consider [the OTA](../../blocks/ota/ota.stk). Give the bias strap a label and
+use the same declaration for every finger count.
 
 ```python
-port("vdd", sites = {
-    "stacks": between_joins(vdd_a, t_vdd, b_vdd),
-    "axis": edge_part(vdd_c, "left"),
-})
+layout(
+    interface = interface(
+        ports = [port("ibias", bias_link), ...],
+    ),
+    frames = [
+        frame(
+            ...,
+            straps = [
+                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+            ],
+        ),
+    ],
+)
 ```
 
-A strap follows the same rule. Give the
-[OTA's bias strap](../../blocks/ota/ota.stk) a label and write
-`port("ibias", bias_link)`. A strap with parallel arms can export each arm by
-selecting its two endpoints with `between_joins`. The
-[selection rules and examples](physical_interface_checks.md#selecting-one-rectangle)
-also cover a strap on a single terminal and a wire continuing a child's rail.
+With the nominal parameters the export is a rectangle. Doubling the bias fingers
+gives four overlapping rectangles forming an inverted U on both PDKs. The parent
+still requests one contact with `contacts(stages, "ibias")` for a row containing
+just this instance on that net. A same-layer join may target either leg or the
+crossbar wherever it fits. Even the bare via1 cut is wider than the metal on
+both PDKs, so requesting an m2 landing directly on this site would fail. Neither
+the child author nor the parent has to name a piece of the diode connection.
+Keep the original pin records for labels and extraction. Their subdivision must
+never multiply the requested contacts.
+
+The ADC's tapered charge pump selects the part of its supply column between two
+tracks. Intermediate joins divide it into four overlapping m3 pin records. A
+separate rail ends on m1. Here the designer chooses to require both feeds.
+
+```python
+interface(
+    ports = [
+        port("vdd", sites = {
+            "stacks": between_joins(vdd_a, t_vdd, b_vdd),
+            "axis": edge_part(vdd_c, "left"),
+        }),
+        ...
+    ],
+    requires_from_parent = [connect("vdd", all_of = ["stacks", "axis"])],
+)
+```
+
+Selecting the whole pin requests two contacts, one on the entire m3 run and one
+on m1. Selecting just `stacks` requests one, even across a subdivision. For a
+strap with **disconnected** arms, name each exported arm separately. See the
+[selection rules](physical_interface_checks.md#selecting-one-region).
 
 A port declaring multiple sites must name all of them and state exactly one
-connection policy in `requires_from_parent`. For the left and right columns
+connection policy in `requires_from_parent`. For the earlier two-column example
 choose one of these.
 
 ```python
@@ -291,7 +325,7 @@ time of checking determines where a declaration belongs.
 | Declaration | Where it belongs |
 | -- | -- |
 | `abut` at a block boundary | `guarantees`. The parent placer already relies on this promise |
-| `pins_at`, `landing` | `statements` for a local check or `guarantees` to publish the checked property |
+| `pins_at` | `statements` for a local check or `guarantees` to publish the checked property |
 | `connect` | `requires_from_parent`. Check the placement or carry the duty forward |
 | `pass_through` | Replace at a block boundary with explicit exports. Retain inside private subcells |
 | Other [implementation statements](../stick_format.md#other-statements) | Keep their existing locations, order, reasons and checks. Keep symmetry declarations in their own section |
@@ -319,39 +353,21 @@ have enough clearance supplies no such promise. The parent may leave a gap. Keep
 private subcell abutment local to its placer. No example needs a mandatory
 neighbour or a special termination cell.
 
-**Landing.** For each addressed site there must exist a local via construction
-to the specified next higher routing layer with at least the requested cut
-count. The [landing test](physical_interface_checks.md#landing-on-a-pin) defines
-the supported constructions and local checks. For a port, check every site
-independently, even under `any_of`. The parent can rely on either advertised
-choice. Try the PDK's supported pad and cut constructions on the drawing grid
-against the exported support, fixed obstructions and applicable spacing,
-enclosure and stack rules. Use the existing fill policy, including where parent
-metal displaces fill. State which local rules were checked. Retain a possible
-landing for inspection. Report a failed search with the limiting region or
-obstacle. Distinguish a complete search that found no landing (failed) from an
-unsupported rule or incomplete search (unchecked). Neither certifies the
-guarantee.
+**Access.** Exporting a site authorizes a connection on its actual metal. It
+promises no particular via, cut count or approach layer. A site narrow enough to
+exclude every via can still accept a same-layer connection. Even two columns
+that each accept a via may have no common track height. Keep the existing
+construction rules that help a child draw useful pins. Solve the requested route
+in the assembly and check its finished geometry there. The
+[solver study](physical_interface_checks.md#routing-to-a-site) explains why this
+proposal omits a standalone landing search and a public query for all legal
+positions.
 
-Start by extracting the local via and pad checks from lowering. Have the solver,
-script query, guarantee check and viewer use the same definition of a candidate.
-First return one concrete witness with layer, position, pads and cuts. Check its
-actual shapes against the finished cell independently of the search. Before
-exposing a query for **all** windows, compare it with exhaustive construction on
-small grids. A search that finds one witness can still miss the only position
-that works in a row.
-
-A four-cut guarantee does **not** make every height available, require the
-parent to draw four cuts, or prove that two sites can share a straight track.
-For instance, one site may accept a via only near the top and the other only
-near the bottom. Show both windows. The parent must still solve its own route
-and pass its own cut, DRC and current checks. The inverter's one-cut example
-grants no waiver.
-
-**Continuation.** Export the physical run, layer, width and accessible ends. A
-same-layer extension must fit that support. A narrow label on a wider exported
-column must not throttle its continuation. Defer a separate guarantee word until
-we can specify what extra shape the child promises beyond the exported end.
+**Continuation.** For a straight run export its layer, width and accessible
+ends. A same-layer extension must fit that support. A narrow label on a wider
+exported column must not throttle its continuation. Defer a separate guarantee
+word until we can specify what extra shape the child promises beyond the
+exported end.
 
 ## Six designs to try before freezing the language
 
@@ -367,11 +383,11 @@ For the inverter above, leave the
 wire itself, e.g. `y_out := wire("y", ..., to = ["left", "right"])`, then
 `port("y", y_out)`. A track can contain multiple wires.
 
-Narrow `a_pin` until no pad fits. The child should fail with the site, requested
-layer and limiting width. Move the column sideways and retain access. The child
-should pass and the parent should route to its new location. Switch the PDK or
-the well tap variant. Resolve the same public name against the active definition
-only.
+Try a legal m3 column too narrow for the buffer's m4 pad. The site remains
+valid. The buffer diagnostic should name the instance, pin, requested layer and
+limiting width. Move a sufficiently wide column sideways and check that the
+parent can route to its new location. Switch the PDK or the well tap variant.
+Resolve the same public name against the active definition only.
 
 ### 2. Digital gates and a procedural logic row
 
@@ -384,18 +400,14 @@ list of forbidden heights in a library README.
 ```python
 gate = placed.instance("X4")
 output = gate.port("y").site()
-windows = output.landings(from_layer = "m4", min_cuts = 1)
-ends = output.continuations()
+join = terminal("driver_output", source = output)
 ```
 
-Make the complete `landings` query available only after proving completeness for
-its stated domain. Return exact grid regions for that domain, transformed into
-the parent frame, with the pad choice for each region. Distinguish an
-unsupported query from an empty result. A script can extend a column to a
-channel and land there instead. The parent still checks the extension and all
-other routes together. For Stick, keep alternative windows in the solve until
-the track position is chosen. Test a mirrored row, a shorter neighbour, a
-blocked middle band and two disjoint sets of feasible heights.
+The script selects a site. Its terminal and the corresponding Stick contact use
+the same region in the solve. Keep alternative positions available until the
+track and the construction are chosen together. A script can instead continue a
+straight column to a channel and land there. Test a mirrored row, a shorter
+neighbour, a blocked middle band and two disjoint sets of feasible heights.
 
 ### 3. StrongARM on the two DAC arrays
 
@@ -515,10 +527,10 @@ identity, transformed access and provenance.
 **Requirements survive forwarding.** The wrapper inherits the policy without
 repeating it. A wrapper cannot turn two required feeds into alternatives.
 
-**Guarantees must be established again.** Recompute usable access after wrapper
-routing. Placing an obstacle above a child's pin can invalidate a landing in the
-wrapper. A wrapper that publishes the same guarantee must pass the check against
-its whole drawing.
+**Guarantees must be established again.** If the wrapper advertises abutment,
+check its own edge margins. A forwarded pin position must satisfy any `pins_at`
+the wrapper publishes in its own coordinates. Preserving access geometry does
+not reserve the space above it for a future via.
 
 A strap attached to both sites can discharge both physical obligations and offer
 a new single site. For example, the
@@ -626,9 +638,9 @@ and policy. Selecting a child site alone cannot satisfy that child's duty.
 Require all bank feeds here as a design choice for the example. Nothing about
 the number of columns implies that choice.
 
-A broad m3 column and m4 track can still produce too few cuts. Compare the
-available landing with the actual cut count. Feeding every column does **not**
-establish equal current per feed. Keep the existing conservative
+A broad m3 column and m4 track can still produce too few cuts. Inspect the
+actual cut count at each attachment. Feeding every column does **not** establish
+equal current per feed. Keep the existing conservative
 [electromigration checks](../writing_a_block.md) until a separate proposal can
 justify different current assumptions from verified electrical evidence.
 
@@ -662,12 +674,12 @@ group, with the instance, port and site one step away.
 
 Show axis landmarks as named dashed lines, ends as marks on the actual run, and
 abutting edges as a second outline. Selecting a port highlights its sites. Draw
-each site as a single rectangle on its layer, even when several pin records back
-it. For a requested via type show feasible centres and, on selection, a pad and
-cuts or a limiting obstacle. Distinguish a witness from the complete set of
-possibilities. Overlay actual parent connections only for a placement. A textual
-inspector gives the rule, source, owner, units and status independently of
-colour.
+the exact outline of each site as one selectable region. Keep the gap between
+the OTA's arms visible. Highlight both arms and the crossbar together. In a
+placement show the actual attachment, including its pad and cuts where present.
+Leave any unoccupied metal visible without suggesting a via fits there. A
+textual inspector gives the rule, source, owner, units and status independently
+of colour.
 
 [The implementation study](physical_interface_checks.md#drawing-a-boundary)
 covers how to place these features in the existing scene.
@@ -694,9 +706,9 @@ parent never asks its children to redraw.
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
    local bounds, landmarks (axes in doubled grid coordinates), ports with their
-   schematic group membership and order, sites, access rectangles, guarantees
-   and remaining obligations. Use schematic order for ports, authored order for
-   site names and separate fields for their origins.
+   schematic group membership and order, sites, access regions, guarantees and
+   remaining obligations. Use schematic order for ports, authored order for site
+   names and separate fields for their origins.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
    geometry once per placement and resolve port aliases separately. Preserve
@@ -706,14 +718,13 @@ parent never asks its children to redraw.
 4. Check declared supports and local guarantees independently against the
    finished cell. Check attachments and residual obligations on the assembly.
    Tie failures to the declaring and using locations. Keep actual attachments,
-   via witnesses and obstruction details in check outputs. Report pass/fail
-   separately from public promises. Keep matching invalidation regions private
-   to matching. No inferred keepout comes from a checker's search radius.
+   cut counts and diagnostics in check outputs. Report pass/fail separately from
+   public promises. Keep matching invalidation regions private to matching. No
+   inferred keepout comes from a checker's search radius.
 5. The viewer can draw a child boundary from its interface alone. The parent
-   contributes placement, routing and integration results. Use the same access
-   queries in verification, placement, scripts and inspection. Query the placed
-   cell geometry and PDK for detailed obstructions on demand. Avoid serializing
-   a separate map per hypothetical via construction.
+   contributes placement, routing and integration results. Share the same region
+   geometry between routing, scripts, verification and inspection. The child
+   interface carries no map of possible via placements.
 
 Preserve drawn cells, GDS pin labels and extraction points when only the
 authored spelling changes. A wider region authorized for access is a separate
@@ -731,7 +742,10 @@ adds site-aware forwarding and the Interface projection.
 Each step should be reviewable on its own. Update the relevant decisions, public
 language references and examples with the implementation of each step. Take the
 per-pin `only` and `without` selectors as a prerequisite. Extend their selector
-type for sites. Preserve every whole-pin use.
+type for sites. A whole pin still selects everything exported. Review joins that
+used to contact each backing piece. Where the designer needs independent feeds,
+declare sites and a policy explicitly. Compare the resulting parent routes and
+electrical results even when the child drawing is unchanged.
 
 1. **Identity and build products.** Project today's pins into interfaces
    alongside cells. Exercise variants, unfinished library aliases, cross-repo
@@ -739,8 +753,10 @@ type for sites. Preserve every whole-pin use.
    drawing goldens and reports for this step. Do not silently guess multi-feed
    policies during migration.
 2. **Author and consume.** Add explicit exports, landmarks and selection in both
-   languages. Migrate the inverter, buffer, StrongARM and DAC assembly first.
-   Test all eight orientations, half-grid axes, renamed nets and the two-branch
+   languages. Carry regions through both paths. Until the solver step, refuse
+   routing to a nonrectangular site explicitly. Never substitute its bounds.
+   Migrate the inverter, buffer, StrongARM and DAC assembly first. Test all
+   eight orientations, half-grid axes, renamed nets and the two-branch
    comparator without axis wrappers or sorting private pins.
 3. **Forward and check.** Add attachment validation, explicit bank exports and
    per-instance diagnostics. Test an obligation through two wrappers and
@@ -770,11 +786,15 @@ type for sites. Preserve every whole-pin use.
 - **Connection policy.** With the same pump drawing and only the upper feed,
   `all_of` fails and `any_of` passes. Removing the policy must fail at the
   declaration. Reflect the pump and swap declaration order. The missing site
-  must still be `lower`. Keep the old voltage reading and bulk joins intact.
+  must still be `lower`. Keep the old voltage reading and one bulk contact per
+  site.
 - **Access.** Compare the tapered pump's four m3 records and separate m1 end
-  before and after migration. Check the two public sites, original bulk contacts
-  and extracted points. Test both DAC supply wings and a split strap with a
-  missing arm. Reject a gap, notch or mixed layers within one site.
+  before and after migration. Check two public sites, two bulk contacts and
+  unchanged extraction points. Test both DAC supply wings and a split strap with
+  a missing arm. Accept a notch. Reject a gap, corner-only connection or mixed
+  layers within one site. Redraw the OTA at both finger counts on each PDK.
+  Require one site and one contact in Stick and scripts. Subdivide a straight
+  run and check that the same parent attachments remain possible.
 - **Bank.** Check 37 sites per supply, then reorder the drivers, mirror the bank
   and rename a contributing instance while preserving the public names. Remove
   one feed and check the reported site. Forward the whole bank through two
@@ -782,12 +802,11 @@ type for sites. Preserve every whole-pin use.
 - **Grouped forwarding.** Compare expanded and explicit forwards at two bit
   counts, with an unrelated port added. Fail if one required site disappears or
   two members alias a single export. Check the inspector after mirroring.
-- **Landing.** Extend the
-  [bounded placement experiment](physical_interface_checks.md#two-processes) to
-  the real pad constructors and a digital row before releasing the complete
-  query. Include a narrow corner, a blocked band and a case where filling a
-  notch changes the legal pad. If a PDK condition requires full context, spell
-  out the narrower property and retain final DRC.
+- **Parent routing.** Extend the
+  [solver experiments](physical_interface_checks.md#routing-to-a-site) to real
+  pad constructors and a digital row. Include a narrow corner, a blocked band, a
+  via straddling a subdivision and a case where filling a notch changes the
+  legal pad. Check the finished assembly and retain final DRC.
 
 ### Separate projects
 

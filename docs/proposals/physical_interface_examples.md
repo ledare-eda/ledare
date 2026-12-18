@@ -14,9 +14,9 @@ which stay with the assembly.
 ## Inverter
 
 In [the source](../../blocks/inverter/inverter.stk) the same supply column label
-has two conditional definitions. Its interface uses that label once. The
-`landing` is a new commitment. The trial calculation in the proposal does not
-certify it.
+has two conditional definitions. Its interface uses that label once. Keep the
+column widths chosen for a parent's vias. The buffer below exercises the m4
+connection in a real placement.
 
 ```python
 layout(
@@ -29,7 +29,6 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
-            landing("a", from_layer = "m4", min_cuts = 1),
         ],
     ),
     frames = [
