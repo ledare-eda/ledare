@@ -2821,13 +2821,15 @@ What follows from the statements:
   place, by every statement that gives it one.
 - A `mirror_y` or `half_turn` that pairs points holds each gap between two
   adjacent bands of its frame equal (envelope to envelope) to the gap between
-  their image bands, as `alike` does in a procedural layout (listed under "Gaps
+  their image bands whenever those images are also adjacent within the
+  statement's scope, as `alike` does in a procedural layout (listed under "Gaps
   held equal" in the sign-off table). Because those gap equalities cancel across
-  image bands, image bands between paired native pins (or an axis rail) must
-  have equal heights for the points on both sides to stand at mirror heights:
-  the expansion refuses a statement whose derived equal gaps make its paired
-  native pins contradictory over unequal image band heights, naming the
-  conflicting bands and the unequal rows' heights.
+  intervening bands, they fix the relative vertical sum of each image band pair
+  from the bands' placed heights alone; when unequal image band heights push
+  paired native pins (or an axis rail) past what their pin windows can absorb
+  (without another unequal pair canceling the difference), no choice of gaps can
+  put both sides at mirror heights, and the expansion refuses the statement,
+  naming the conflicting bands and the unequal rows' heights.
 - Two points that are each other's image say the same of their vias: a `cuts`
   written for one is written for the other, alike, and of a set joined in parts,
   for the image part's join (today a statement that names a via must name its

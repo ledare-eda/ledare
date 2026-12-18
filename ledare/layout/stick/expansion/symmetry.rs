@@ -2218,6 +2218,28 @@ impl Expander<'_> {
             .iter()
             .filter_map(|a| Some((a.name.as_str(), *row_at.get(a.row.as_str())?)))
             .collect();
+
+        // Rows whose gate heads are named by a `head_cuts` join will be
+        // re-placed in `draw/lowering.rs` once the expansion's single-cut
+        // statements are applied, which can change their envelope height and
+        // gate pin windows; conservatively skip any span containing one.
+        let mut head_cut_rows: BTreeSet<usize> = BTreeSet::new();
+        for g in written::gate_joins(variant) {
+            if g.head_cuts.is_none() {
+                continue;
+            }
+            let band = self.lines.band(g.of.band);
+            if let Some(label) = variant.thing(band).label.as_deref()
+                && let Some(&r_idx) = row_at.get(label)
+            {
+                head_cut_rows.insert(r_idx);
+            }
+            for head in self.join_heads.get(&g.range).into_iter().flatten() {
+                if let Some(&r_idx) = anchor_row.get(head.as_str()) {
+                    head_cut_rows.insert(r_idx);
+                }
+            }
+        }
         let mut pin_terminal: BTreeMap<&str, (usize, (i64, i64), &str)> = BTreeMap::new();
         for pin in &rows.pins {
             if let (Some(&r_idx), Some(shape)) =
@@ -2570,7 +2592,10 @@ impl Expander<'_> {
 
                     // Keep only band pairs whose own pin bounds are mutually
                     // consistent, then find minimal cross-band spans whose
-                    // contradiction is explained by unequal image row heights.
+                    // contradiction is explained by unequal image row heights
+                    // (checking the signed contribution of intervening rows so
+                    // cancelling height differences aren't blamed, and skipping
+                    // any span whose row geometry `head_cuts` will re-place).
                     let consistent: Vec<(usize, i128, i128)> = per_t
                         .into_iter()
                         .filter(|&(_, (lo, hi))| lo <= hi)
@@ -2580,7 +2605,26 @@ impl Expander<'_> {
                         let (e0, e1) = envelope_of(r_idx).expect("checked envelope");
                         e1 - e0
                     };
-                    let mut conflicts: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+                    let mut prefix_diff = vec![0i128; run.len() + 1];
+                    let mut prefix_head_cut = vec![0usize; run.len() + 1];
+                    for (t, &(_, _, r_top, r_bot)) in run.iter().enumerate() {
+                        prefix_diff[t + 1] = prefix_diff[t] + (height_of(r_top) - height_of(r_bot));
+                        let touched = usize::from(
+                            head_cut_rows.contains(&r_top) || head_cut_rows.contains(&r_bot),
+                        );
+                        prefix_head_cut[t + 1] = prefix_head_cut[t] + touched;
+                    }
+                    let endpoint_bound = |t: usize| -> i128 {
+                        let (_, _, r_top, r_bot) = run[t];
+                        if r_top == r_bot {
+                            0
+                        } else {
+                            2 * (height_of(r_top) - height_of(r_bot)).abs()
+                        }
+                    };
+                    // For each `t_outer`, only the tightest conflicting
+                    // `t_inner` can be minimal.
+                    let mut min_right: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
                     for &(t_i, lo_i, _) in &consistent {
                         for &(t_j, _, hi_j) in &consistent {
                             if t_i == t_j || lo_i <= hi_j {
@@ -2588,32 +2632,46 @@ impl Expander<'_> {
                             }
                             let excess = lo_i - hi_j;
                             let (t_outer, t_inner) = (t_i.min(t_j), t_i.max(t_j));
-                            let mut unequal_in_span = Vec::new();
-                            let mut max_height_shift = 0i128;
-                            for (t, &(_, _, r_top, r_bot)) in
-                                run.iter().enumerate().take(t_inner + 1).skip(t_outer)
-                            {
-                                if r_top == r_bot {
-                                    continue;
-                                }
-                                let diff = (height_of(r_top) - height_of(r_bot)).abs();
-                                if diff > 0 {
-                                    unequal_in_span.push(t);
-                                    max_height_shift += 2 * diff;
-                                }
-                            }
-                            if unequal_in_span.is_empty() || max_height_shift < excess {
+                            if prefix_head_cut[t_inner + 1] > prefix_head_cut[t_outer] {
                                 continue;
                             }
-                            conflicts
-                                .entry((t_outer, t_inner))
-                                .or_insert(unequal_in_span);
+                            // Interior rows strictly between `t_outer` and
+                            // `t_inner` shift `lo_outer - hi_inner` by
+                            // `+2 * sum(H_top - H_bot)` and `lo_inner - hi_outer`
+                            // by `-2 * sum(H_top - H_bot)`.
+                            let dir: i128 = if t_i < t_j { 1 } else { -1 };
+                            let signed_interior = prefix_diff[t_inner] - prefix_diff[t_outer + 1];
+                            let interior_contrib = 2 * dir * signed_interior;
+                            let max_explained = interior_contrib
+                                + endpoint_bound(t_outer)
+                                + endpoint_bound(t_inner);
+                            if max_explained < excess {
+                                continue;
+                            }
+                            let include_interior = interior_contrib > 0;
+                            min_right
+                                .entry(t_outer)
+                                .and_modify(|cur| {
+                                    if t_inner < cur.0 {
+                                        *cur = (t_inner, include_interior);
+                                    }
+                                })
+                                .or_insert((t_inner, include_interior));
                         }
                     }
 
-                    // Report only minimal conflicting spans so each diagnostic's
-                    // named rows are strictly the unequal rows inside its span.
-                    let spans: Vec<(usize, usize)> = conflicts.keys().copied().collect();
+                    // Retain only minimal spans (no strictly contained span
+                    // with `t_outer < c < d <= t_inner`) in a single reverse
+                    // sweep, then format the unequal rows inside each span.
+                    let mut minimal: Vec<(usize, usize, bool)> = Vec::new();
+                    let mut best_right = usize::MAX;
+                    for (&t_outer, &(t_inner, include_interior)) in min_right.iter().rev() {
+                        if t_inner < best_right {
+                            best_right = t_inner;
+                            minimal.push((t_outer, t_inner, include_interior));
+                        }
+                    }
+                    minimal.reverse();
                     let format_pair = |u: usize, v: usize| -> String {
                         if u == v {
                             format!("`{}`", placed[u].name)
@@ -2621,18 +2679,16 @@ impl Expander<'_> {
                             format!("`{}`/`{}`", placed[u].name, placed[v].name)
                         }
                     };
-                    for (&(t_outer, t_inner), unequal_in_span) in &conflicts {
-                        let subsumed = spans.iter().any(|&(c, d)| {
-                            (c, d) != (t_outer, t_inner) && t_outer <= c && d <= t_inner
-                        });
-                        if subsumed {
-                            continue;
-                        }
+                    for (t_outer, t_inner, include_interior) in minimal {
                         let (_, _, a_top, a_bot) = run[t_outer];
                         let (_, _, b_top, b_bot) = run[t_inner];
-                        let rows_text: Vec<String> = unequal_in_span
-                            .iter()
-                            .map(|&t| {
+                        let rows_text: Vec<String> = (t_outer..=t_inner)
+                            .filter(|&t| {
+                                (t == t_outer || t == t_inner || include_interior)
+                                    && run[t].2 != run[t].3
+                                    && height_of(run[t].2) != height_of(run[t].3)
+                            })
+                            .map(|t| {
                                 let (_, _, r_top, r_bot) = run[t];
                                 format!(
                                     "`{}` ({} nm) and `{}` ({} nm)",
@@ -2643,6 +2699,9 @@ impl Expander<'_> {
                                 )
                             })
                             .collect();
+                        if rows_text.is_empty() {
+                            continue;
+                        }
                         refused.push((
                             s.range,
                             format!(

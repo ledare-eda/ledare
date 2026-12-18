@@ -7156,30 +7156,32 @@ chain of image band pairs into exact row-sum offsets, projects `about` (when `y`
 is not free) and each paired native pin's y-window (shrunk by the guaranteed
 minimum half-width of any incident segment or via pad on its native layer, and
 propagated across `Via.at` and horizontal segments) into a common reference
-frame, and refuses each minimal conflicting cross-band span explained by unequal
-image row heights, naming the conflicting bands and every unequal image row pair
-in the span with its heights in nm. `finish` records each with its gaps' widths
-as drawn, measured between the rows' envelopes as the rows finally stand in the
-cell, not the statement's or the solve's value (cell.proto's `gaps_alike`), and
-the sign-off table lists them in Rules beside Symmetry, on a line of their own,
-"Gaps held equal" (signoff.md, "A layout's gaps held equal have a line of the
-sign-off table, ..."). *Rejected:* the gaps by their places among the rows, as
-an argument of the lowering's (`alike`), as before (an argument that no request
-names, and an index that a placement's other rows shift); the statement by the
-picture's declaration (the lowering can't read a declaration, and no other
-client has one); a statement that only `draw` makes, which the sign-off leaves
-out (another client may hold gaps equal as well, and what the lowering held
-should be read where its result is); relaxing `Alike` around unequal image rows
-(rows mixing a matched pair with a taller unpaired device already stretch the
-matched device's S/D straps in `mos_row` and break symmetry, while dropping
-`Alike` around unpaired rows re-opens the free-row tie-break drift that
-motivated `Alike` and breaks `check_centroids` and the sign-off table's
-equal-gap contract); refusing any two image bands of unequal height
-unconditionally (false positives on 2-band statements with no `Alike` gaps,
-outermost bands whose facing inner edges still mirror, and statements with only
-one constrained band pair); and leaving the contradiction to lowering (which
-built a full MILP and spent up to 90 s and 7 GB narrowing 17 linear constraints
-whose per-gap RHS constants hide which image rows differ in height).
+frame, and refuses each minimal conflicting cross-band span whose contradiction
+is explained by the signed contribution of unequal image row heights (skipping
+any span containing a row whose gate heads `head_cuts` will re-place in
+`draw/lowering.rs`), naming the conflicting bands and every unequal image row
+pair in the span with its heights in nm. `finish` records each with its gaps'
+widths as drawn, measured between the rows' envelopes as the rows finally stand
+in the cell, not the statement's or the solve's value (cell.proto's
+`gaps_alike`), and the sign-off table lists them in Rules beside Symmetry, on a
+line of their own, "Gaps held equal" (signoff.md, "A layout's gaps held equal
+have a line of the sign-off table, ..."). *Rejected:* the gaps by their places
+among the rows, as an argument of the lowering's (`alike`), as before (an
+argument that no request names, and an index that a placement's other rows
+shift); the statement by the picture's declaration (the lowering can't read a
+declaration, and no other client has one); a statement that only `draw` makes,
+which the sign-off leaves out (another client may hold gaps equal as well, and
+what the lowering held should be read where its result is); relaxing `Alike`
+around unequal image rows (rows mixing a matched pair with a taller unpaired
+device already stretch the matched device's S/D straps in `mos_row` and break
+symmetry, while dropping `Alike` around unpaired rows re-opens the free-row
+tie-break drift that motivated `Alike` and breaks `check_centroids` and the
+sign-off table's equal-gap contract); refusing any two image bands of unequal
+height unconditionally (false positives on 2-band statements with no `Alike`
+gaps, outermost bands whose facing inner edges still mirror, and statements with
+only one constrained band pair); and leaving the contradiction to lowering
+(which built a full MILP and spent up to 90 s and 7 GB narrowing 17 linear
+constraints whose per-gap RHS constants hide which image rows differ in height).
 
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,

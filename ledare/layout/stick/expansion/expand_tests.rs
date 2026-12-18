@@ -8263,4 +8263,89 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             );
         }
     }
+
+    // 5. `head_cuts = "one"` on a row inside the span re-places that row in
+    //    `draw/lowering.rs`, where its shrunk gate head can cancel an initial
+    //    imbalance (M9 with `head_cuts = "one"` drops by 470 nm, canceling
+    //    bar_p=710 vs bar_n=500 and M9 vs MF); expansion must not refuse it.
+    let head_cuts_cancels = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
+                right_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
+            ],
+            rows = [
+                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                outer_p := row("M4", sd = "up"),
+                mid_p := row("M9", sd = "up"),
+                take_bias := track(wire("bias", gate(mid_p, "bias", head_cuts = "one"))),
+                bar_p := rail("vss", width = 710),
+                inner_p := row("M0", sd = "down"),
+                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                inner_n := row("M0", sd = "up"),
+                bar_n := rail("vss", width = 500),
+                mid_n := row("MF", sd = "down"),
+                outer_n := row("M3", sd = "down"),
+                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outp": "outn"}),
+            ],
+        ),
+    ],
+)
+"#;
+    let (ok, _) = expanded_with_circuit(head_cuts_cancels, |_| {})
+        .expect("head_cuts re-places mid_p in draw/lowering so span must be skipped");
+    closed(&ok);
+
+    // 6. Canceling interior height differences (mid: +600 nm, bar: -600 nm)
+    //    expand cleanly when orientations match, and are not falsely blamed
+    //    when an orientation mismatch (`outer_p` `sd = "down"`) breaks
+    //    symmetry.
+    let canceling_rails = |outer_p_sd: &str| {
+        format!(
+            r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
+                right_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
+            ],
+            rows = [
+                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                outer_p := row("M4", sd = "{outer_p_sd}"),
+                mid_p := rail("vss", width = 1100),
+                bar_p := rail("vss", width = 500),
+                inner_p := row("M0", sd = "down"),
+                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                inner_n := row("M0", sd = "up"),
+                bar_n := rail("vss", width = 1100),
+                mid_n := rail("vss", width = 500),
+                outer_n := row("M3", sd = "down"),
+                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+            ],
+            symmetry = [
+                mirror_y(nets = {{"outp": "outn"}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let (ok, _) = expanded_with_circuit(&canceling_rails("up"), |_| {})
+        .expect("canceling interior heights expand cleanly");
+    closed(&ok);
+    let flipped = expanded_with_circuit(&canceling_rails("down"), |_| {});
+    if let Err(diags) = flipped {
+        for d in &diags {
+            assert!(
+                !d.message.contains("differ in height"),
+                "canceling interior heights must not be blamed for an orientation mismatch: {}",
+                d.message
+            );
+        }
+    }
 }
