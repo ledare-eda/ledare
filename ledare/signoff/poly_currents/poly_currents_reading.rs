@@ -617,21 +617,21 @@ pub fn guideline_decline_entry(
     }
     let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     let mut order: Vec<&str> = Vec::new();
-    let mut worst: HashMap<&str, f64> = HashMap::new();
+    let mut by_item: HashMap<&str, f64> = HashMap::new();
     for net in &report.nets {
         if net.over
             && !listed.contains(net.item.as_str())
             && Section::listed(entry, &net.item) == Section::GuidelineDeclines
         {
-            if !worst.contains_key(net.item.as_str()) {
+            if !by_item.contains_key(net.item.as_str()) {
                 order.push(net.item.as_str());
             }
-            worst.insert(net.item.as_str(), net.ratio);
+            by_item.insert(net.item.as_str(), net.ratio);
         }
     }
     let items: Vec<String> = order
         .into_iter()
-        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, worst[item]))
+        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, by_item[item]))
         .collect();
     guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }

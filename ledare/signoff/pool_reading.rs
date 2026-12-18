@@ -1,16 +1,17 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the tests of the checks that read the electromigration check's pool
-//! share of their verdicts (pool_reading.py; proposals/done/layout_in_rust.md,
-//! step 16i): what the target lists for a check (`read`), the verdict on a
-//! target's opt-out, the electromigration check's, which each of the others
-//! follows (`OPT_OUT`, `opt_out_problem`), and the verdict where the opt-out
-//! or the block's want of what the check holds decides it
-//! (`opt_out_verdict`). A judge's crate (decisions/signoff.md, "No
-//! action's program contains a test's judging code"), which the tests'
-//! program and the sign-off table link; its binding went with
-//! pool_reading.py, which gave it (16i-15j).
+//! Shared judging helpers for pool checks and exceptions-section formatting
+//! (pool_reading.py; proposals/done/layout_in_rust.md, step 16i): what the
+//! target lists for a check (`read`), the verdict on a target's opt-out, the
+//! electromigration check's, which each of the others follows (`OPT_OUT`,
+//! `opt_out_problem`, `opt_out_verdict`), and the shared exceptions-section
+//! (`Section`), ratio-bound (`ratio_bound`), textproto string quoting
+//! (`textproto_string`), and `guideline_decline` paste helpers used by
+//! sign-off, pool, and matching checks. A judge's crate
+//! (decisions/signoff.md, "No action's program contains a test's judging
+//! code"), which the tests' program and the sign-off table link; its binding
+//! went with pool_reading.py, which gave it (16i-15j).
 //!
 //! Every str that a caller gives, the target among them, is UTF-8, as
 //! listing.rs takes an argument, and so are the words that hold one.
@@ -23,9 +24,9 @@ use listing::{Dict, Entry, Failure, Reader};
 /// The part of a target's exceptions file that lists an item of a check on a
 /// process: `guideline_declines` where the PDK's list gives the item a
 /// guideline's basis there, else `known_violations`, as the exceptions'
-/// validation holds the entries (decisions/signoff.md, "A sign-off check's
-/// failure names the part of the exceptions file that the PDK's list gives
-/// its item").
+/// validation holds the entries (decisions/signoff.md, "A sign-off, pool, or
+/// matching check's failure names the part of the exceptions file that the
+/// PDK's list gives its item").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     KnownViolations,

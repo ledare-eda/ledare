@@ -245,21 +245,21 @@ pub fn guideline_decline_entry(
     let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     // Deduplicate by item, keeping the last finding at its first position (matching `at`).
     let mut order: Vec<&str> = Vec::new();
-    let mut worst: HashMap<&str, f64> = HashMap::new();
+    let mut by_item: HashMap<&str, f64> = HashMap::new();
     for finding in &report.resistors {
         if finding.over
             && !listed.contains(finding.item.as_str())
             && Section::listed(entry, &finding.item) == Section::GuidelineDeclines
         {
-            if !worst.contains_key(finding.item.as_str()) {
+            if !by_item.contains_key(finding.item.as_str()) {
                 order.push(finding.item.as_str());
             }
-            worst.insert(finding.item.as_str(), finding.ratio);
+            by_item.insert(finding.item.as_str(), finding.ratio);
         }
     }
     let items: Vec<String> = order
         .into_iter()
-        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, worst[item]))
+        .map(|item| decline_ratio_item(item, entry.shortfall_uses_figure, by_item[item]))
         .collect();
     guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }

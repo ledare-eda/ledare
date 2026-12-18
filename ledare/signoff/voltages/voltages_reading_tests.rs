@@ -3547,19 +3547,34 @@ fn section_override_names_guideline_declines_and_splits_to_list() {
 
     let to_list_out = to_list_with_section(&found, &[], &Taken::default(), TARGET, &section)
         .expect("to_list_with_section");
-    assert!(
-        to_list_out.contains("known_violation {\n  check: \"voltages\""),
-        "{to_list_out}"
+    let expected_known_block = concat!(
+        "For voltages on gf180mcuD, the new known_violation items for the target's exceptions ",
+        "file would be:\n",
+        "known_violation {\n",
+        "  check: \"voltages\"\n",
+        "  pdk: \"gf180mcuD\"\n",
+        "  target: \"//t:block\"\n",
+        "  why: \"<why>\"\n",
+        "  item { name: \"M2: V_GS\" at_most: 1.21 }  # no node puts it over its figure\n",
+        "}",
+    );
+    let expected_guideline_block = concat!(
+        "For voltages on gf180mcuD, the new guideline_decline items for the target's exceptions ",
+        "file would be:\n",
+        "guideline_decline {\n",
+        "  check: \"voltages\"\n",
+        "  pdk: \"gf180mcuD\"\n",
+        "  target: \"//t:block\"\n",
+        "  why: \"<why>\"\n",
+        "  item { name: \"y: overshoot\" at_most: 1.51 }\n",
+        "}",
     );
     assert!(
-        to_list_out.contains("guideline_decline {\n  check: \"voltages\""),
+        to_list_out.starts_with(&format!(
+            "{expected_known_block}\n{expected_guideline_block}"
+        )),
         "{to_list_out}"
     );
-    assert!(
-        to_list_out.contains("name: \"y: overshoot\""),
-        "{to_list_out}"
-    );
-    assert!(to_list_out.contains("name: \"M2: V_GS\""), "{to_list_out}");
 
     // Opt-out preflight names `guideline_declines` for guideline-classified items.
     let mut opted = report();

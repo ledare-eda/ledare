@@ -293,6 +293,8 @@ class ResistorsTest(unittest.TestCase):
         cell.freeze()
         filled = matching_program.answers(self.pdk)
 
+        guideline_rules = pdk_testing.pdk_list(self.pdk.name).guideline_matching_rules
+
         def problems(rule: str, expected: list[str]) -> list[str]:
             """What the test printed of `expected`, the problems that it
             should fail with, `rule` listed (`Judged.printed_problems`)."""
@@ -300,7 +302,10 @@ class ResistorsTest(unittest.TestCase):
                 cell, block.package, self.pdk, filled=filled
             )
             judged = judged_testing.judged(
-                report, {"R2+R1": {rule: "why"}}, status=1 if expected else 0
+                report,
+                {"R2+R1": {rule: "why"}},
+                guideline_rules=guideline_rules,
+                status=1 if expected else 0,
             )
             return judged.printed_problems(expected)
 
@@ -308,8 +313,12 @@ class ResistorsTest(unittest.TestCase):
         expected = [
             "known_violations lists R1+R2: unit_devices for matching, which "
             "R1+R2 meets: remove it from the list",
-            "R1+R2: same_well falls short, which known_violations doesn't list "
+            "R1+R2: same_well falls short, which guideline_declines doesn't list "
             "for matching on gf180mcuD",
+            "matching: decline what guideline_declines doesn't list in the "
+            'target\'s exceptions file: guideline_decline { check: "matching" '
+            'pdk: "gf180mcuD" target: "<target>" why: "<why>" '
+            'item { name: "R1+R2: same_well" } }',
         ]
         self.assertEqual(problems("unit_devices", expected), expected)
 
@@ -719,16 +728,26 @@ class CapacitorsTest(unittest.TestCase):
         self.assertEqual(
             rule.inapplicable, "a MIM's plates are metal, with no well of their own"
         )
-        report = judged_testing.judged(
-            report, {"C1+C2": {"same_well": "why"}}, status=1
-        ).report
+        guideline_rules = pdk_testing.pdk_list(self.pdk.name).guideline_matching_rules
+        judged = judged_testing.judged(
+            report,
+            {"C1+C2": {"same_well": "why"}},
+            guideline_rules=guideline_rules,
+            status=1,
+        )
         self.assertEqual(
-            list(report.unknown),
+            list(judged.report.unknown),
             [
                 "C1+C2: same_well for matching, which doesn't apply to C1+C2: a "
                 "MIM's plates are metal, with no well of their own"
             ],
         )
+        expected_unknown = [
+            "guideline_declines lists C1+C2: same_well for matching, which "
+            "doesn't apply to C1+C2: a MIM's plates are metal, with no well "
+            "of their own"
+        ]
+        self.assertEqual(judged.printed_problems(expected_unknown), expected_unknown)
 
     def test_dummies_on_every_side(self) -> None:
         """A plate's four sides need identical plates beside them: a row of

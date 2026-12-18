@@ -4,8 +4,9 @@
 //! The sign-off judge run in a test's process on a check's fixture report,
 //! as a block's sign-off test runs it (`signoff_test.bzl`): by a PDK's real
 //! list, so that each item's part of the exceptions file is the list's
-//! (decisions/signoff.md, "A sign-off check's failure names the part of the
-//! exceptions file that the PDK's list gives its item"), and by its sign-off
+//! (decisions/signoff.md, "A sign-off, pool, or matching check's failure
+//! names the part of the exceptions file that the PDK's list gives its
+//! item"), and by its sign-off
 //! tool's configuration filled from the PDK package's estimates, whose
 //! hazards' sources the summary names. Each check's verdict tests use it
 //! (`signoff_verdict_test`, verdict_test.bzl), which names the list and the

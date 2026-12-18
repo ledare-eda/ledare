@@ -702,22 +702,22 @@ as does a failing finding swapped for another of its kind in its entry, and a
 passing entry's findings may still change within their figures: holding those
 would pin the reports' words and places, which the conformance golden rewrites
 with the sign-off program's output. `judge_report` requires the list's entry, so
-an item's part of the exceptions file is the list's alone ("A sign-off check's
-failure names the part of the exceptions file that the PDK's list gives its
-item"). *Why:* the mode was the one judge that guessed an item's part of the
-exceptions file from the configuration's `guideline`, which says how a source is
-worded, and that judged hazards that a PDK's list may not name, so its tests
-held a verdict that no block's test gives; a test of the judge holds the block's
-own. Its Python tests ran it as a process, where Rust tests read the same
-fixtures through `signoff_fixtures`. *Rejected:* keeping the mode for tests (two
-judgements of one report, one of which no block runs); the mode reading a PDK
-list (a second judge of the same entries); the Python tests running the judge as
-a process (Python kept in the check's tests to drive a Rust judge); the recorded
-reports held to the mode's words, recorded as text (the judge printed each of
-them, and its entries' outcomes hold the verdicts); a test of a check judging
-the report's every hazard, as the mode did (each check's test then lists the
-other checks' shortfalls, as the guard rings' did, and breaks when one of them
-changes).
+an item's part of the exceptions file is the list's alone ("A sign-off, pool, or
+matching check's failure names the part of the exceptions file that the PDK's
+list gives its item"). *Why:* the mode was the one judge that guessed an item's
+part of the exceptions file from the configuration's `guideline`, which says how
+a source is worded, and that judged hazards that a PDK's list may not name, so
+its tests held a verdict that no block's test gives; a test of the judge holds
+the block's own. Its Python tests ran it as a process, where Rust tests read the
+same fixtures through `signoff_fixtures`. *Rejected:* keeping the mode for tests
+(two judgements of one report, one of which no block runs); the mode reading a
+PDK list (a second judge of the same entries); the Python tests running the
+judge as a process (Python kept in the check's tests to drive a Rust judge); the
+recorded reports held to the mode's words, recorded as text (the judge printed
+each of them, and its entries' outcomes hold the verdicts); a test of a check
+judging the report's every hazard, as the mode did (each check's test then lists
+the other checks' shortfalls, as the guard rings' did, and breaks when one of
+them changes).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -1804,29 +1804,31 @@ list gives a guideline's basis on the process, else `known_violations`
 one (`CheckEntry.item_basis`), else its check's (`basis`), read through the
 shared `pool_reading::Section::listed` (re-exported by `answers_reading`); for
 `matching`, a rule is a guideline when it is `non_minimum_size` or named in
-`PdkList.guideline_matching_rules`, matching `ledare/exceptions/validate.rs`'s
-`is_guideline_item`. `signoff_judge` gives both `judge_report` and `judge_pool`
-the list's `CheckEntry`, while `_matching_arguments` passes each rule in
-`PdkInfo.guideline_matching_rules` as `--guideline-rule=<rule>` to
+`PdkList.guideline_matching_rules`, shared through
+`match_properties::is_guideline_rule` between `ledare/exceptions/validate.rs`
+and `matching_reading`. `signoff_judge` gives both `judge_report` and
+`judge_pool` the list's `CheckEntry`, while `_matching_arguments` passes each
+rule in `PdkInfo.guideline_matching_rules` as `--guideline-rule=<rule>` to
 `reading matching` (so edits to unrelated entries in `PdkList` do not invalidate
-`_matching` tests or rerun any report action), and the sign-off table passes the
-same list entry or `guideline_matching_rules` to its line builders. Nothing
-takes the section from a tool configuration's `guideline`, which describes how a
-hazard's source is worded and may differ from the list's basis; the answers
-program's whole-report `signoff` mode, which read no list and fell back to it,
-is gone ("The answers program judges no whole sign-off report, ..."). *Why:* a
-block copies a check's failure into its exceptions file ("each item as the
-check's failure names it"), and a failure that names the wrong part sends it a
-round of the build that the extraction refuses — as happened for gf180mcuD's
-`well_bias` and `source_tap_distance`, `matching`'s `non_minimum_size` and
-guideline rules, and sky130A's `preferred_resistor_currents`, while
-`narrow_poly` hardcoded singular `guideline_decline` and `hot_carriers` said
-"the exceptions file". *Rejected:* a check's part by its key (it differs between
-PDKs and between items); passing the whole `PdkList` file to `reading matching`
-(would re-run every block's matching test on edits to unrelated checks in
-`PdkList`); the configuration's `guideline` (it says how a source is worded, and
-it has no item's basis); the finding's `guideline` (the configuration's,
-copied).
+`_matching` tests), and the sign-off table passes the same list entry or
+`guideline_matching_rules` to its line builders. Production judging
+(`signoff_judge`, `reading matching`, and `signoff_table`) never takes the
+section from a tool configuration's or report's `guideline` flag, which
+describes how a hazard's source is worded and may differ from the list's basis;
+the answers program's whole-report `signoff` mode, which read no list and fell
+back to it, is gone ("The answers program judges no whole sign-off report,
+..."). *Why:* a block copies a check's failure into its exceptions file ("each
+item as the check's failure names it"), and a failure that names the wrong part
+sends it a round of the build that the extraction refuses — as happened for
+gf180mcuD's `well_bias` and `source_tap_distance`, `matching`'s
+`non_minimum_size` and guideline rules, and sky130A's
+`preferred_resistor_currents`, while `narrow_poly` hardcoded singular
+`guideline_decline` and `hot_carriers` said "the exceptions file". *Rejected:* a
+check's part by its key (it differs between PDKs and between items); passing the
+whole `PdkList` file to `reading matching` (would re-run every block's matching
+test on edits to unrelated checks in `PdkList`); the configuration's `guideline`
+(it says how a source is worded, and it has no item's basis); the finding's
+`guideline` (the configuration's, copied).
 
 The judge's failure of a check also ends with one entry to paste that declines
 every item that falls short, that the target doesn't list and that the list
@@ -1836,10 +1838,7 @@ gives a guideline's basis,
 `matching_reading::guideline_decline_entry`, and the pool checks'
 `guideline_decline_entry` helpers over the shared
 `pool_reading::guideline_decline_snippet`, `ratio_bound`, and
-`textproto_string`; `hot_carriers` and `voltages` keep their own multi-line
-`to_list_with_section` suggestions with tolerance-padded bounds and update
-lines, splitting items into `guideline_decline` and `known_violation` by
-`Section::listed`), each name a quoted textproto string, its `at_most` as the
+`textproto_string`), each name a quoted textproto string, its `at_most` as the
 exceptions' validation takes one (`check_at_most`): of a check whose list entry
 holds a figure (`shortfall_uses_figure`), the ratio rounded up to two decimals
 across the whole finite range, its exact value cut to hundredths where that
@@ -1848,37 +1847,46 @@ and `<at_most>` where the ratio isn't a finite number above 1, which the
 validation refuses; of a counted check (`signoff_checks::finding_counted`), the
 exact count; of any other (including `matching`), none. Inherited child findings
 (and `matching`'s `inner` shortfalls) are omitted so a parent declines only its
-own residual items. A rule's items get no entry, and the redundant cuts'
-findings get none either: a single cut that no statement covers has no count for
-a pin, and a listing accepts none of it. The redundant cuts' entry declines
-instead the stated single cuts that the file doesn't, a statement's or a size's
-(`SignoffReport.stated`), each item with its exact count, summed over its
-reasons, which the stated cuts' problem asks for and names the reasons of
-without an entry of its own, so that one entry covers the check (the user's
-decision of 2026-12-06; "The redundant cuts hold every connection to two cuts
-..."). Only the judge and matching test print it: the sign-off table, which
-reads the list's entry for each item's statement, prints none. The user decided
-on 2026-12-06 the guidelines alone, the rounded-up figure, the placeholder and
-one entry per check. The sign-off table names the entry that accepts a sign-off
-check's listed item by the same part: its `Item.accepted_by` and its
-acceptance's statement are `guideline_decline` of an item that the list gives a
-guideline's basis, else `known_violation` (`accepts::accepts_as`, a sentence
-each statement and reason). The gate holds each item to its acceptance's
-statement, each such acceptance to naming its items and counting none, and takes
-a bound and its words of a sign-off check's finding's decline
-(`accepts::bounds`, `of_entries`), so that a guideline's item declined with an
-`at_most` passes and the view reads it "declined". G13's and a guideline deck's
-declines still count their findings and bound none, and the other families still
-name every entry of the file `known_violation`. *Why:* the failure is what a
-block copies into its file, and a whole entry with a bound that holds saves a
-round of the build per item; the table and the view say the part that the
-block's file lists the item in. *Rejected:* an entry of `known_violations` too
-(a rule's shortfall is read and fixed, not pasted); the ratio as the failure
-prints it, to the nearest hundredth (pasted below the ratio, it fails); a
-placeholder for every bound (each needs a look-up); an entry of each item (one
-`why` is written over the check's items); `known_violation` of every sign-off
-item (the view read a guideline's decline as a known violation); the check's
-basis for the table's statement (an item's own basis may differ).
+own residual items. For these checks, a rule's items get no entry, and the
+redundant cuts' findings get none either: a single cut that no statement covers
+has no count for a pin, and a listing accepts none of it. The redundant cuts'
+entry declines instead the stated single cuts that the file doesn't, a
+statement's or a size's (`SignoffReport.stated`), each item with its exact
+count, summed over its reasons, which the stated cuts' problem asks for and
+names the reasons of without an entry of its own, so that one entry covers the
+check (the user's decision of 2026-12-06; "The redundant cuts hold every
+connection to two cuts ..."). By exception, `hot_carriers` and `voltages` keep
+their own pre-existing multi-line `to_list_with_section` suggestions (which
+include the block's real `target`, tolerance-padded `at_most` bounds, update
+lines for pinned items, and `voltages`'s `ForwardBiased` / `transient_figure`
+guidance), splitting unlisted items into `guideline_decline` and
+`known_violation` blocks according to `Section::listed` with textproto-quoted
+strings. Only the judge and matching test print pasteable entries: the sign-off
+table, which reads the list's entry for each item's statement, prints none. The
+user decided on 2026-12-06 the guidelines alone for the single-line paste
+entries, the rounded-up figure, the placeholder and one entry per check. The
+sign-off table names the entry that accepts a sign-off check's listed item by
+the same part: its `Item.accepted_by` and its acceptance's statement are
+`guideline_decline` of an item that the list gives a guideline's basis, else
+`known_violation` (`accepts::accepts_as`, a sentence each statement and reason).
+The gate holds each item to its acceptance's statement, each such acceptance to
+naming its items and counting none, and takes a bound and its words of a
+sign-off check's finding's decline (`accepts::bounds`, `of_entries`), so that a
+guideline's item declined with an `at_most` passes and the view reads it
+"declined". G13's and a guideline deck's declines still count their findings and
+bound none, and the other families still name every entry of the file
+`known_violation`. *Why:* the failure is what a block copies into its file, and
+a whole entry with a bound that holds saves a round of the build per item; the
+table and the view say the part that the block's file lists the item in.
+*Rejected:* a single-line `known_violation` paste entry for rule-only checks (a
+rule's shortfall is read and fixed, not pasted; `voltages` and `hot_carriers`
+already have their multi-line `to_list` guidance with tolerance padding and
+update items); the ratio as the failure prints it, to the nearest hundredth
+(pasted below the ratio, it fails); a placeholder for every bound (each needs a
+look-up); an entry of each item (one `why` is written over the check's items);
+`known_violation` of every sign-off item (the view read a guideline's decline as
+a known violation); the check's basis for the table's statement (an item's own
+basis may differ).
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an

@@ -1840,7 +1840,11 @@ pub fn to_list_with_section(
             }
             let most = most.ok_or(Raised::Value(EMPTY_MAX))?;
             let key = signoff_checks::item_keys::format_voltage_node_cause(&node, what);
-            let line = format!("  item {{ name: \"{key}\" at_most: {} }}", format_g(most));
+            let line = format!(
+                "  item {{ name: {} at_most: {} }}",
+                pool_reading::textproto_string(&key),
+                format_g(most)
+            );
             match section(&key) {
                 Section::KnownViolations => new_rules.push(line),
                 Section::GuidelineDeclines => new_guidelines.push(line),
@@ -1851,8 +1855,8 @@ pub fn to_list_with_section(
         let f = at(report, k);
         let most = entry_at_most(report, &f.item)?;
         let line = format!(
-            "  item {{ name: \"{}\" at_most: {} }}  # no node puts it over its figure",
-            f.item,
+            "  item {{ name: {} at_most: {} }}  # no node puts it over its figure",
+            pool_reading::textproto_string(&f.item),
             format_g(most)
         );
         match section(&f.item) {
@@ -1865,7 +1869,8 @@ pub fn to_list_with_section(
         .iter()
         .map(|(key, bound)| {
             format!(
-                "  item {{ name: \"{key}\" at_most: {} }}  # listed: \"{}\"",
+                "  item {{ name: {} at_most: {} }}  # listed: \"{}\"",
+                pool_reading::textproto_string(key),
                 format_g(*bound),
                 entries[key.as_str()].why
             )
@@ -1880,9 +1885,15 @@ pub fn to_list_with_section(
         ));
         lines.push(format!("{statement} {{"));
         lines.push("  check: \"voltages\"".to_string());
-        lines.push(format!("  pdk: \"{}\"", report.pdk));
+        lines.push(format!(
+            "  pdk: {}",
+            pool_reading::textproto_string(&report.pdk)
+        ));
         if !target.is_empty() {
-            lines.push(format!("  target: \"{target}\""));
+            lines.push(format!(
+                "  target: {}",
+                pool_reading::textproto_string(target)
+            ));
         }
         lines.push("  why: \"<why>\"".to_string());
         lines.extend(items.iter().cloned());

@@ -619,7 +619,7 @@ pub fn guideline_decline_entry(
         .map(|((net, layer), _)| (net.as_str(), layer.as_str()))
         .collect();
     let mut order: Vec<String> = Vec::new();
-    let mut worst: HashMap<String, f64> = HashMap::new();
+    let mut by_item: HashMap<String, f64> = HashMap::new();
     for net in &report.nets {
         for measured in &net.layers {
             if !measured.over.is_empty()
@@ -628,17 +628,17 @@ pub fn guideline_decline_entry(
                 let key = item(&net.net, &measured.layer);
                 if Section::listed(entry, &key) == Section::GuidelineDeclines {
                     let (_, _, ratio) = judged_of(&measured.worst);
-                    if !worst.contains_key(&key) {
+                    if !by_item.contains_key(&key) {
                         order.push(key.clone());
                     }
-                    worst.insert(key, ratio);
+                    by_item.insert(key, ratio);
                 }
             }
         }
     }
     let items: Vec<String> = order
         .into_iter()
-        .map(|key| decline_ratio_item(&key, entry.shortfall_uses_figure, worst[&key]))
+        .map(|key| decline_ratio_item(&key, entry.shortfall_uses_figure, by_item[&key]))
         .collect();
     guideline_decline_snippet(&entry.key, &report.pdk, &items)
 }

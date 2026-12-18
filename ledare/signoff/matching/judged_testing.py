@@ -120,10 +120,12 @@ def judged(
 ) -> Judged:
     """`report` as the matching test judges it, of what the target lists:
     `known`, the matching check's entries by group (its members in any
-    order) and rule, each with its reason, and `listed`, extracted
-    exceptions as they are, of any check. Raises AssertionError where the
-    test exits other than `status`, which every caller states, 0 where the
-    case passes and 1 where it fails; and where `counts` fails."""
+    order) and rule, each with its reason, `listed`, extracted exceptions as
+    they are, of any check, and `guideline_rules`, the PDK's
+    `PdkList.guideline_matching_rules` passed as `--guideline-rule`. Raises
+    AssertionError where the test exits other than `status`, which every
+    caller states, 0 where the case passes and 1 where it fails; and where
+    `counts` fails."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         path = root / "matching_report.binpb"

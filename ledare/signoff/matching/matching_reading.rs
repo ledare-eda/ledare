@@ -19,7 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
+use circuit_rust_proto::ledare::match_group::Electrical;
 use listing::{Dict, Taken};
 use matching_report_rust_proto::ledare::{
     MatchingGroup as Group, MatchingReport as Report, MatchingRule as Rule,
@@ -49,8 +49,8 @@ const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).
 const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// The non-minimum size rule, which every PDK's exceptions validation holds in
-/// `guideline_declines` (`ledare/exceptions/validate.rs`, `NON_MINIMUM`).
-pub const NON_MINIMUM: &str = match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word;
+/// `guideline_declines` (`match_properties::NON_MINIMUM_SIZE_WORD`).
+pub const NON_MINIMUM: &str = match_properties::NON_MINIMUM_SIZE_WORD;
 
 /// The rules whose figure an estimate may give, each a least that a
 /// group's value must reach (`_LEAST`).
@@ -58,11 +58,9 @@ const LEAST: [&str; 1] = [NON_MINIMUM];
 
 /// Whether `rule` belongs in `guideline_declines` rather than
 /// `known_violations` on a PDK whose `PdkList.guideline_matching_rules` is
-/// `guideline_rules` (matching `ledare/exceptions/validate.rs`'s
-/// `is_guideline_item`): `non_minimum_size` always, and every rule named in
-/// `guideline_rules`.
+/// `guideline_rules` (`match_properties::is_guideline_rule`).
 pub fn is_guideline_rule(rule: &str, guideline_rules: &[String]) -> bool {
-    rule == NON_MINIMUM || guideline_rules.iter().any(|r| r == rule)
+    match_properties::is_guideline_rule(rule, guideline_rules)
 }
 
 /// The exceptions section that lists matching rule `rule` under

@@ -748,8 +748,8 @@ pub fn to_list_with_section(
             continue;
         }
         let line = format!(
-            "  item {{ name: \"{}\" at_most: {} }}",
-            it.item,
+            "  item {{ name: {} at_most: {} }}",
+            pool_reading::textproto_string(&it.item),
             format_g(at_most(it)?)
         );
         match by.get(it.item.as_str()) {
@@ -769,10 +769,19 @@ pub fn to_list_with_section(
     let mut lines: Vec<String> = Vec::new();
     let emit_block = |lines: &mut Vec<String>, statement: &str, items: &[String]| {
         lines.push(format!("{statement} {{"));
-        lines.push(format!("  check: \"{CHECK}\""));
-        lines.push(format!("  pdk: \"{}\"", report.pdk));
+        lines.push(format!(
+            "  check: {}",
+            pool_reading::textproto_string(CHECK)
+        ));
+        lines.push(format!(
+            "  pdk: {}",
+            pool_reading::textproto_string(&report.pdk)
+        ));
         if !target.is_empty() {
-            lines.push(format!("  target: \"{target}\""));
+            lines.push(format!(
+                "  target: {}",
+                pool_reading::textproto_string(target)
+            ));
         }
         lines.push("  why: \"<why>\"".to_string());
         lines.extend(items.iter().cloned());
