@@ -76,8 +76,9 @@ each child.
 
 A complete block layout declares its interface once. Only `ports` is mandatory.
 The interface can come first because Stick already knows a thing above its
-label. A layoutless block has no physical interface. Keep internal subcells
-private and keep their existing cut and connectivity rules.
+label. A layoutless block has no physical interface. Each
+[private subcell](#private-subcells) declares the same physical access for the
+nets crossing its cut. Only blocks impose wiring requirements on their parents.
 
 ### Why only two dictionaries?
 
@@ -179,6 +180,49 @@ child layout determines which site keys exist on this variant. Neither the
 circuit grammar nor a schematic-only reader has to know them. The
 [filter rules](physical_interface_checks.md#resolving-pin-and-site-filters)
 cover disjoint joins, mirrored rows and suggestions for cut choices.
+
+### Private subcells
+
+A [subcell](../stick_format.md#subcells) partitions the drawing of one circuit.
+Its immediate caller needs to know where it can make a connection, just as a
+block placing a child does. Use the same `interface`, `ports`, `landmarks` and
+`guarantees` in both places. The circuit determines the block ports. The
+existing cut determines the private ports, exactly the nets crossing the cut in
+that variant, including internal nets. A private port adds no schematic name.
+Private layouts have no `requires_from_parent`, optional sites or independent
+open-port judgment. The enclosing block owns the wiring across all its cuts.
+
+For example, the ADC preamp's private core exposes `busy` on a column at the
+bottom and a wire at the side. Give the wire the local label `busy_side`. These
+are fragments of the two interfaces.
+
+```python
+# Inside core().
+port("busy", sites = {
+    "bottom": edge_part(busy_c, "bottom"),
+    "side": edge_part(busy_side, "right"),
+})
+
+# In the enclosing preamp, with kc := cells(core()).
+port("busy", sites = {
+    "bottom": contact_set(kc, "busy", site = "bottom"),
+    "side": contact_set(kc, "busy", site = "side"),
+})
+```
+
+Only the preamp owes a policy for these two sites. For example, declare
+`connect("busy", any_of = ["bottom", "side"])` if either feed suffices. The next
+layout can take `site("XA.busy", "side")` without testing for m2 or looking
+inside `core`. The two dictionaries can use different names.
+
+Use `contacts(kc, "vdd")` for all supply sites of the private row and
+`contacts(kc, "vdd", site = "outer")` for the one called `outer` on each
+participating private pin. A `contact_set` used for an export must resolve to
+one site. A set of several sites needs separate entries or an explicit `union`
+of individually selected contributions. No private function name becomes a
+circuit path. See the
+[nested tiles](physical_interface_examples.md#nested-private-tiles) for two
+levels of selection.
 
 ### When to name a site
 
@@ -362,9 +406,9 @@ leave this request unchanged. The drawing can still change if new metal
 obstructs a route. Whole forwards, script enumeration and the viewer retain
 **every** site, including optional ones.
 
-- Account for every site of a multi-site port, either in the active requirements
-  or in `optional_sites`. Keep at least one required choice. Reject a choice
-  already guaranteed by another. For example, requiring `col_l` makes
+- Account for every site of a multi-site block port, either in the active
+  requirements or in `optional_sites`. Keep at least one required choice. Reject
+  a choice already guaranteed by another. For example, requiring `col_l` makes
   `any_of = ["col_l", "rail_l"]` redundant. Point to both lines and suggest
   marking the extra access explicitly. See the
   [declaration checks](physical_interface_checks.md#checking-declarations).
@@ -412,10 +456,11 @@ time of checking determines where a declaration belongs.
 
 | Declaration | Where it belongs |
 | -- | -- |
-| `abut` at a block boundary | `guarantees`. The parent placer already relies on this promise |
+| `abut` at a block or subcell boundary | `guarantees`. The parent placer already relies on this promise |
 | `pins_at` | `statements` for a local check or `guarantees` to publish the checked property |
 | `connect` | `requires_from_parent`. Check the placement or carry the duty forward |
-| `pass_through` | Replace at a block boundary with explicit exports. Retain inside private subcells |
+| `continuable` | `guarantees`. The caller decides whether to use the offered end |
+| Inline `pin` and `pass_through` | Replace both with explicit interface exports at every level of Stick |
 | Other [implementation statements](../stick_format.md#other-statements) | Keep their existing locations, order, reasons and checks. Keep symmetry declarations in their own section |
 
 For example, `exact_gap` and `single_cuts` both fix choices the solver would
@@ -427,10 +472,10 @@ implementation.
 For a property with both uses, moving the declaration between sections changes
 only what the block advertises. Reuse its spelling, solver effects, independent
 check and diagnostics. Reject duplicate active declarations across sections.
-Require public claims to use public objects. A private `pins_at` can hold a
-layout stable without promising a parent those coordinates across revisions. The
-parent may still discover usable geometry. A private conductor alone is never an
-attachment site.
+Require public claims to use public objects. A block-local `pins_at` statement
+can hold a layout stable without promising a parent those coordinates across
+revisions. The parent may still discover usable geometry. A private conductor
+alone is never an attachment site.
 
 **Abutment.** Check
 [the existing margins](../layout.md#cells-that-abut-their-neighbours) on the
@@ -451,11 +496,72 @@ in the assembly and check its finished geometry there. The
 proposal omits a standalone landing search and a public query for all legal
 positions.
 
-**Continuation.** For a straight run export its layer, width and accessible
-ends. A same-layer extension must fit that support. A narrow label on a wider
-exported column must not throttle its continuation. Defer a separate guarantee
-word until we can specify what extra shape the child promises beyond the
-exported end.
+### Continuing a conductor
+
+An ordinary connection lets the parent choose its own track, subject to a legal
+attachment. A **continuation** extends the child's conductor beyond its edge on
+the same layer, at the same width and on the same centreline. A narrow pin label
+cannot set that width. Neither operation requires continuing every other
+conductor on the net.
+
+```python
+# Child
+interface = interface(
+    ports = [
+        port("vdd", sites = {"upper": top_rail, "lower": bottom_rail}),
+    ],
+    guarantees = [
+        continuable("vdd", site = "upper"),
+        continuable("vdd", site = "lower"),
+    ],
+    requires_from_parent = [
+        connect("vdd", any_of = ["upper", "lower"]),
+    ],
+)
+
+# Parent
+wire(
+    "vdd",
+    contacts(stages, "vdd", only = [site("X1.vdd", "upper")], continues = True),
+    layer = "m1",
+    to = ["left", "right"],
+)
+```
+
+Omit `continues` for an ordinary connection, even to the same site. Adding a
+guarantee leaves existing ordinary requests unchanged. A full-width track or a
+full-height column alone offers no continuation. Keep the existing behaviour of
+a layout's own tap rails. In scripts use the existing
+[`segment(..., continues = True)`](../procedural_layouts.md#rows-of-cells) on a
+terminal of the selected site.
+
+- `continuable("vdd")` promises a straight conductor reaching both opposite cell
+  edges. Losing one end fails the child's layout. For one end use
+  `continuable("vdd", to = "top")`. Directions are local to the child. The
+  parent uses the transformed end in the direction its route leaves the site.
+- For a rectangular site the compiler can read the strip from its coverage, even
+  when several pieces supply it. For a branch or bend identify the conductor
+  explicitly, e.g. `port("vdd", union(supply, branch))` with
+  `continuable("vdd", along = supply)`. An L's entire edge can be much wider
+  than the run. Two offset runs may share only a thin strip. Neither gives a
+  reliable rule for inferring the author's intended width.
+- Offer at most **one straight conductor per site**. For several, give them
+  separate sites as above. The existing names, selectors and policies then
+  suffice. The solver cannot silently switch rails. The trade-off is real. A
+  parent cannot rely on connectivity between those sites through the child. To
+  offer a whole frame for conduction, export its union and designate a single
+  run for continuation. We cannot express several independently continuable runs
+  on that one through site.
+- A continuation request applies to every selected contact. An ordinary
+  connection and a continuation can share a wire through disjoint selections. A
+  via along the extension leaves its width intact. An ordinary terminal on that
+  layer ends the continuation. If two requested continuations meet on one
+  straight run, the run must satisfy both. See the
+  [routing rules](physical_interface_checks.md#resolving-continuations).
+
+The guarantee establishes the child's end geometry. The parent must still fit
+and verify the actual extension. Offering a continuation imposes no duty to use
+it and establishes no current capacity.
 
 ## Six designs to try before freezing the language
 
@@ -493,9 +599,11 @@ join = terminal("driver_output", source = output)
 
 The script selects a site. Its terminal and the corresponding Stick contact use
 the same region in the solve. Keep alternative positions available until the
-track and the construction are chosen together. A script can instead continue a
-straight column to a channel and land there. Test a mirrored row, a shorter
-neighbour, a blocked middle band and two disjoint sets of feasible heights.
+track and the construction are chosen together. If the child offers
+continuation, a script can extend a straight column to a channel and land there.
+An ordinary same-layer connection can use a different width. Test a mirrored
+row, a shorter neighbour, a blocked middle band and two disjoint sets of
+feasible heights.
 
 ### 3. StrongARM on the two DAC arrays
 
@@ -523,6 +631,8 @@ interface = interface(
     guarantees = [
         abut("top", "bottom", "left", "right"),
         pins_at(p().pins),
+        continuable("vdd"),
+        continuable("vss"),
     ],
     requires_from_parent = [
         connect("clkb", all_of = ["left", "right"]),
@@ -550,7 +660,8 @@ clock attachment of its own.
 
 #### One rail through a wrapper
 
-The assembly continues XC's supply rail in both directions. Today
+The assembly requests both extensions with
+`contacts(comparator, "vdd", continues = True)`. Today
 [Stick exports just the two wings](../stick_format.md#rows-of-cells). To give
 the next parent one continuous rail, include XC's public rail too.
 
@@ -562,10 +673,11 @@ port("vdd", union(
 ))
 ```
 
-A parent sees one unnamed site. It can land on the middle, continue either end
-or conduct through the rail to another instance. It needs no knowledge of XC.
-Publishing the middle is a deliberate change in access. To demand a separate
-feed at each wing instead, see the
+The assembly declares `continuable("vdd")` on this union after checking the
+strip against its own edges. Its parent sees one unnamed site. It can land on
+the middle, continue either end or conduct through the rail to another instance.
+It needs no knowledge of XC. Publishing the middle is a deliberate change in
+access. To demand a separate feed at each wing instead, see the
 [two versions of the assembly](physical_interface_examples.md#dac-comparator).
 
 When a parent uses the rail to feed another instance, the assembly's
@@ -663,7 +775,9 @@ own requirements as open for the next integrator.
 
 **Guarantees must be established again.** If the wrapper advertises abutment,
 check its own edge margins. A forwarded pin position must satisfy any `pins_at`
-the wrapper publishes in its own coordinates. Preserving access geometry does
+the wrapper publishes in its own coordinates. A forwarded rail may stop inside a
+wider wrapper. To offer continuation, declare it again and verify the new
+boundary, extending the rail first if necessary. Preserving access geometry does
 not reserve the space above it for a future via.
 
 ### 5. Comparator with a charge pump
@@ -817,6 +931,12 @@ of colour.
 [The implementation study](physical_interface_checks.md#drawing-a-boundary)
 covers how to place these features in the existing scene.
 
+Mark continuable ends with short outward arrows at the conductor's actual width.
+Distinguish an offered end from an extension the parent uses. Inspect its layer,
+width, centreline and directions before and after placement. For a private
+subcell show the same access and landmarks, omit the block obligations and link
+to the enclosing block's wiring check.
+
 A child guarantee can pass, fail or lack evidence. A valid standalone block can
 have open integration obligations. On a placement, show each obligation as
 satisfied locally, covered by a public requirement, deliberately unused,
@@ -874,8 +994,7 @@ Preserve drawn cells, GDS pin labels and extraction points when only the
 authored spelling changes. A wider region authorized for access is a separate
 decision from moving an extraction point. Check changes to electrical results
 explicitly. Moving a local check into guarantees must preserve the drawing and
-check result. Test that a private abutment declaration at block scope is
-refused.
+check result. Reject `abut` outside `guarantees` at either boundary.
 
 ## Delivery and acceptance
 
@@ -898,7 +1017,8 @@ language while it is still easy to change.
    blocks, repeated placements and cold builds. Keep existing drawings and
    reports unchanged.
 2. **Author and consume.** Add explicit exports, unions, landmarks, guarantees
-   and selection in both languages. Carry regions through both paths. Until the
+   and selection in both languages, including private cuts and explicit
+   continuation offers and requests. Carry regions through both paths. Until the
    solver step, refuse routing to a nonrectangular site explicitly. Never
    substitute its bounds. Try the inverter, buffer, StrongARM and DAC assembly.
    Test all eight orientations, half-grid axes, renamed nets and the two-branch
@@ -920,8 +1040,9 @@ language while it is still easy to change.
    electrical results even when child metal is unchanged. The old reader can
    coexist during development. Give old layouts no inferred policy or interim
    interface format. Switch each hierarchy to checked interfaces with its
-   dependencies. Remove public inline `pin` and implicit `pass_through`,
-   preserving the private subcell forms.
+   dependencies. Remove inline Stick `pin` and `pass_through` in blocks and
+   private subcells together. Replace each use of automatic rail detection with
+   a reviewed offer and request where the route needs continuation.
 6. **Review and qualify.** Build the three projections with shared identity.
    Check the migrated corpus, keyboard navigation, standalone and embedded
    rendering, selection across modes and Mask-only operation. Trace a forward
@@ -956,6 +1077,16 @@ language while it is still easy to change.
   Leave the output open directly and through a wrapper. Contrast a forward that
   would strand internal loads with the same wrapper after it joins the branches
   locally.
+- **Continuation.** Change the child width and move the track. Ordinary and
+  continued connections can start identical. Only the latter must follow both
+  changes. Remove an end, rotate a one-ended column and try two incompatible
+  rails. Test the
+  [full matrix](physical_interface_checks.md#resolving-continuations) in Stick
+  and scripts.
+- **Private cuts.** Migrate the nested tiles and a two-layer preamp analogue.
+  Select one of two same-net sites, join both locally and expose them
+  separately. Verify that private copies cannot satisfy a child obligation. Move
+  a cut without changing the block interface or the placement verdict.
 - **Through rails.** Abut two wrappers with a feed at the first one's left end.
   Compare one continuous supply site with independently required wings. Only the
   former can carry that feed across both wrappers without additional straps.

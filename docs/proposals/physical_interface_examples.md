@@ -99,7 +99,10 @@ layout(
 
 [The parent](../../blocks/buffer/buffer.stk) still selects both contacts of
 `mid`. The two placements of the conditional track do not affect its public
-interface. Each export names a particular wire, even on a single-wire track.
+interface. Each export names a particular wire, even on a single-wire track. All
+four tracks span the buffer. This example offers them for ordinary access only.
+A parent relying on today's automatic rail behaviour needs an explicit offer
+here and a matching request there.
 
 ```python
 layout(
@@ -227,10 +230,13 @@ Use the [proposed port groups](https://github.com/ledare-eda/ledare/pull/543)
 with [the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam
 makes two local joins. The array columns still serve as the external top-plate
 pins. Forward the columns once each, never the mating comparator inputs too. The
-m1 supplies continue the StrongARM's rails. Here the assembly offers the entire
-rail for access, including the middle. Taking each whole extension preserves the
-ground metal beyond the intermediate columns. The two bottom-plate groups expand
-through the actual connections, independently of the mirrored row.
+m1 supplies request the
+[StrongARM's declared continuations](physical_interface.md#3-strongarm-on-the-two-dac-arrays).
+The assembly checks its own offers again at its wider boundary. Here the
+assembly offers the entire rail for access, including the middle. Taking each
+whole extension preserves the ground metal beyond the intermediate columns. The
+two bottom-plate groups expand through the actual connections, independently of
+the mirrored row.
 
 ```python
 layout(
@@ -255,6 +261,10 @@ layout(
                 run_at_end(ground_run, "right"),
             )),
         ],
+        guarantees = [
+            continuable("vdd"),
+            continuable("vss"),
+        ],
     ),
     frames = [
         frame(
@@ -273,7 +283,7 @@ layout(
                         t_vdd := track(
                             supply_run := wire(
                                 "vdd",
-                                contacts(comparator, "vdd"),
+                                contacts(comparator, "vdd", continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),
@@ -284,7 +294,7 @@ layout(
                             ground_run := wire(
                                 "vss",
                                 vss_left,
-                                contacts(comparator, "vss"),
+                                contacts(comparator, "vss", continues = True),
                                 vss_right,
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -321,9 +331,10 @@ layout(
 ### The same drawing with separate feeds
 
 To retain today's two exposed wings per supply, replace the two `union`
-declarations with these entries and add the requirements to the interface.
-Requiring both wings is a design choice here. The old pin records tell us only
-where the metal is.
+declarations with these entries and replace the guarantees below as well. Keep
+the requests on XC unchanged. Each wing reaches only one outer edge. Requiring
+both wings is a design choice here. The old pin records tell us only where the
+metal is.
 
 ```python
 ports = [
@@ -336,6 +347,12 @@ ports = [
         "left": run_at_end(ground_run, "left"),
         "right": run_at_end(ground_run, "right"),
     }),
+],
+guarantees = [
+    continuable("vdd", site = "left", to = "left"),
+    continuable("vdd", site = "right", to = "right"),
+    continuable("vss", site = "left", to = "left"),
+    continuable("vss", site = "right", to = "right"),
 ],
 requires_from_parent = [
     connect("vdd", all_of = ["left", "right"]),
@@ -356,6 +373,87 @@ abutment guarantee. Use an abuttable fixture for the seam test if the assembly
 needs space for other layers. Compare the DAC exports and parent routes on both
 PDKs, including changes to labels, extraction and excitation when the middle
 becomes public.
+
+## Nested private tiles
+
+In the
+[paired tiles fixture](../../ledare/tests/paired_tiles_test/diagram_paired_through.stk)
+each of `t0()` and `t1()` draws half the capacitor pair. Both use the same local
+column labels. Give each tile's anonymous top strap the label `top_link`. Remove
+the three inline pin declarations per tile. The same interface works in both
+scopes.
+
+```python
+interface = interface(
+    ports = [
+        port("bn", bn_col),
+        port("bp", bp_col),
+        port("top", top_link),
+    ],
+)
+```
+
+The next private layout, `tiles()`, places the tiles as `upper` and `lower`.
+Keep the six straps that join their pins to the three columns. Replace
+`pass_through(upper, lower)` with these exports. Each contact set selects the
+sole site of a different occurrence. There is no need to reach into the tiles to
+find the columns or distinguish the identically named straps.
+
+```python
+interface = interface(
+    ports = [
+        port("bn", sites = {
+            "upper": contact_set(upper, "bn"),
+            "lower": contact_set(lower, "bn"),
+        }),
+        port("bp", sites = {
+            "upper": contact_set(upper, "bp"),
+            "lower": contact_set(lower, "bp"),
+        }),
+        port("top", sites = {
+            "upper": contact_set(upper, "top"),
+            "lower": contact_set(lower, "top"),
+        }),
+    ],
+)
+```
+
+Only the outer layout chooses a public policy. Here the designer accepts either
+entry to each already joined net. Remove `pass_through(col)` and the `pin` on
+the substrate tie. Keep the two exact gaps, tile ordering, fill exclusions and
+symmetries unchanged.
+
+```python
+interface = interface(
+    ports = [
+        port("top", sites = {
+            "upper": contact_set(col, "top", site = "upper"),
+            "lower": contact_set(col, "top", site = "lower"),
+        }),
+        port("bn", sites = {
+            "upper": contact_set(col, "bn", site = "upper"),
+            "lower": contact_set(col, "bn", site = "lower"),
+        }),
+        port("bp", sites = {
+            "upper": contact_set(col, "bp", site = "upper"),
+            "lower": contact_set(col, "bp", site = "lower"),
+        }),
+        port("vss", tie),
+    ],
+    requires_from_parent = [
+        connect("top", any_of = ["upper", "lower"]),
+        connect("bn", any_of = ["upper", "lower"]),
+        connect("bp", any_of = ["upper", "lower"]),
+    ],
+)
+```
+
+Removing the named selection from `contact_set(col, "bn", site = "upper")`
+should report two sites, `upper` and `lower`, at the exporting line. Removing a
+joining strap must still expose any resulting open in the block. The six private
+exports supply access and add no straps. A later parent sees only the public
+site keys, even if the private columns are renamed or the layout is redrawn
+without subcells.
 
 ## Driver bank supply
 
