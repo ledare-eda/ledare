@@ -8224,6 +8224,50 @@ fn mirror_y_image_height_check_has_no_false_positives() {
     .expect("outermost rows with differing outer heights still mirror on facing edges");
     closed(&ok);
 
+    // 3b. When outermost unequal rows DO fix `about` through their outer S/D
+    //     straps (which stretch to each row's full height), directional
+    //     endpoint attribution catches the mismatch and blames `outer_p`/`outer_n`.
+    let outermost_sd_about = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(outer_p, inner_p, ax, inner_n, outer_n),
+                o_c := column("outp"),
+                n_c := column("outn"),
+                right_end(outer_p, inner_p, ax, inner_n, outer_n),
+            ],
+            rows = [
+                t_up := track(wire("outp", contacts(outer_p, "outp"), o_c)),
+                outer_p := row("ME", sd = "up"),
+                inner_p := row("M0", sd = "down"),
+                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                inner_n := row("M0", sd = "up"),
+                outer_n := row("MF", sd = "down"),
+                t_dn := track(wire("outn", contacts(outer_n, "outn"), n_c)),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outp": "outn"}, columns = {o_c: n_c}),
+            ],
+        ),
+    ],
+)
+"#;
+    let diags = expanded_with_circuit(outermost_sd_about, |pkg| {
+        set_mos_finger_width(pkg, "ME", 1000);
+        set_mos_finger_width(pkg, "MF", 2000);
+    })
+    .unwrap_err();
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    let msg = &diags[0].message;
+    assert!(
+        msg.contains("`outer_p`/`outer_n`") && msg.contains("`ax`"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("`outer_p` (") && msg.contains("`outer_n` ("),
+        "{msg}"
+    );
+
     // 4. Equal-height rows with mismatched `sd` orientation are not falsely
     //    blamed on unequal image row heights.
     let equal_heights_same_sd = r#"layout(
@@ -8344,6 +8388,23 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             assert!(
                 !d.message.contains("differ in height"),
                 "canceling interior heights must not be blamed for an orientation mismatch: {}",
+                d.message
+            );
+        }
+    }
+    // Same flipped orientation with M4 wider than M3 (1100 vs 1000 nm): making
+    // outer_p taller moves its fixed mirror centre closer to ax rather than
+    // causing the mismatch, so directional endpoint attribution must not blame
+    // outer_p/outer_n either.
+    let flipped_wider = expanded_with_circuit(&canceling_rails("down"), |pkg| {
+        set_mos_finger_width(pkg, "M4", 1100);
+    });
+    if let Err(diags) = flipped_wider {
+        for d in &diags {
+            assert!(
+                !d.message.contains("differ in height"),
+                "an endpoint height difference that reduces an orientation mismatch must not be \
+                 blamed: {}",
                 d.message
             );
         }

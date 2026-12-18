@@ -2828,8 +2828,9 @@ What follows from the statements:
   from the bands' placed heights alone; when unequal image band heights push
   paired native pins (or an axis rail) past what their pin windows can absorb
   (without another unequal pair canceling the difference), no choice of gaps can
-  put both sides at mirror heights, and the expansion refuses the statement,
-  naming the conflicting bands and the unequal rows' heights.
+  put both sides at mirror heights, and the expansion refuses the statement
+  (leaving spans whose rows carry `head_cuts`, which drawing re-places, to
+  lowering), naming the conflicting bands and the unequal rows' heights.
 - Two points that are each other's image say the same of their vias: a `cuts`
   written for one is written for the other, alike, and of a set joined in parts,
   for the image part's join (today a statement that names a via must name its

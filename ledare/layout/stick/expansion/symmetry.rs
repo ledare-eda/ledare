@@ -2614,17 +2614,13 @@ impl Expander<'_> {
                         );
                         prefix_head_cut[t + 1] = prefix_head_cut[t] + touched;
                     }
-                    let endpoint_bound = |t: usize| -> i128 {
+                    let endpoint_contrib = |t: usize, dir: i128| -> i128 {
                         let (_, _, r_top, r_bot) = run[t];
-                        if r_top == r_bot {
-                            0
-                        } else {
-                            2 * (height_of(r_top) - height_of(r_bot)).abs()
-                        }
+                        (2 * dir * (height_of(r_top) - height_of(r_bot))).max(0)
                     };
                     // For each `t_outer`, only the tightest conflicting
                     // `t_inner` can be minimal.
-                    let mut min_right: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
+                    let mut min_right: BTreeMap<usize, (usize, i128)> = BTreeMap::new();
                     for &(t_i, lo_i, _) in &consistent {
                         for &(t_j, _, hi_j) in &consistent {
                             if t_i == t_j || lo_i <= hi_j {
@@ -2638,37 +2634,39 @@ impl Expander<'_> {
                             // Interior rows strictly between `t_outer` and
                             // `t_inner` shift `lo_outer - hi_inner` by
                             // `+2 * sum(H_top - H_bot)` and `lo_inner - hi_outer`
-                            // by `-2 * sum(H_top - H_bot)`.
+                            // by `-2 * sum(H_top - H_bot)`. Mirror-oriented
+                            // endpoints shift in the same direction by at most
+                            // `max(0, 2 * dir * (H_top - H_bot))`.
                             let dir: i128 = if t_i < t_j { 1 } else { -1 };
                             let signed_interior = prefix_diff[t_inner] - prefix_diff[t_outer + 1];
                             let interior_contrib = 2 * dir * signed_interior;
                             let max_explained = interior_contrib
-                                + endpoint_bound(t_outer)
-                                + endpoint_bound(t_inner);
+                                + endpoint_contrib(t_outer, dir)
+                                + endpoint_contrib(t_inner, dir);
                             if max_explained < excess {
                                 continue;
                             }
-                            let include_interior = interior_contrib > 0;
                             min_right
                                 .entry(t_outer)
                                 .and_modify(|cur| {
                                     if t_inner < cur.0 {
-                                        *cur = (t_inner, include_interior);
+                                        *cur = (t_inner, dir);
                                     }
                                 })
-                                .or_insert((t_inner, include_interior));
+                                .or_insert((t_inner, dir));
                         }
                     }
 
                     // Retain only minimal spans (no strictly contained span
                     // with `t_outer < c < d <= t_inner`) in a single reverse
-                    // sweep, then format the unequal rows inside each span.
-                    let mut minimal: Vec<(usize, usize, bool)> = Vec::new();
+                    // sweep, then format the contributing unequal rows inside
+                    // each span.
+                    let mut minimal: Vec<(usize, usize, i128)> = Vec::new();
                     let mut best_right = usize::MAX;
-                    for (&t_outer, &(t_inner, include_interior)) in min_right.iter().rev() {
+                    for (&t_outer, &(t_inner, dir)) in min_right.iter().rev() {
                         if t_inner < best_right {
                             best_right = t_inner;
-                            minimal.push((t_outer, t_inner, include_interior));
+                            minimal.push((t_outer, t_inner, dir));
                         }
                     }
                     minimal.reverse();
@@ -2679,14 +2677,20 @@ impl Expander<'_> {
                             format!("`{}`/`{}`", placed[u].name, placed[v].name)
                         }
                     };
-                    for (t_outer, t_inner, include_interior) in minimal {
+                    for (t_outer, t_inner, dir) in minimal {
                         let (_, _, a_top, a_bot) = run[t_outer];
                         let (_, _, b_top, b_bot) = run[t_inner];
+                        let include_interior =
+                            2 * dir * (prefix_diff[t_inner] - prefix_diff[t_outer + 1]) > 0;
                         let rows_text: Vec<String> = (t_outer..=t_inner)
                             .filter(|&t| {
-                                (t == t_outer || t == t_inner || include_interior)
-                                    && run[t].2 != run[t].3
-                                    && height_of(run[t].2) != height_of(run[t].3)
+                                if t == t_outer {
+                                    endpoint_contrib(t_outer, dir) > 0
+                                } else if t == t_inner {
+                                    endpoint_contrib(t_inner, dir) > 0
+                                } else {
+                                    include_interior && height_of(run[t].2) != height_of(run[t].3)
+                                }
                             })
                             .map(|t| {
                                 let (_, _, r_top, r_bot) = run[t];
