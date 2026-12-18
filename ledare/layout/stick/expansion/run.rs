@@ -1164,7 +1164,8 @@ impl<'a> Expander<'a> {
                     (None, None) => format!("the via of {words} over one of {}", t.set),
                 };
                 let kind = self.via(&via, &layer, &via_top, None);
-                self.node(kind, &via, t.range, what);
+                let pin = self.origin_pin(t);
+                self.node_on_pin(kind, &via, t.range, what, pin);
                 stop_of[k] = Some(Stop {
                     node: via.clone(),
                     key: contact.clone(),
@@ -1322,7 +1323,8 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let kind = self.via(&via, &layer, &via_top, Some(contact));
-                self.node(kind, &via, t.range, what);
+                let pin = self.origin_pin(t);
+                self.node_on_pin(kind, &via, t.range, what, pin);
                 stop_of[k] = Some(Stop {
                     node: via,
                     key: contact.clone(),
@@ -2250,6 +2252,7 @@ impl<'a> Expander<'a> {
             };
             let end = |k: usize| super::opposing::End {
                 pin: taken[k].contact.name.clone(),
+                origin_pin: self.origin_pin(&taken[k]),
                 joins: std::iter::once(taken[k].range)
                     .chain(twice.iter().filter(|(_, u)| *u == k).map(|(t, _)| t.range))
                     .collect(),
@@ -2323,6 +2326,7 @@ impl<'a> Expander<'a> {
                 site: site.clone(),
                 net: run.net.clone(),
                 pin: t.contact.name.clone(),
+                origin_pin: self.origin_pin(t),
                 range: t.range,
                 set: t.set.clone(),
                 bottom: layer,

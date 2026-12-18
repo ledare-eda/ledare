@@ -223,7 +223,8 @@ impl Expander<'_> {
                     return None;
                 }
                 let kind = self.via(&via, &layer, &run.layer, None);
-                self.node(
+                let pin = self.origin_pin(t);
+                self.node_on_pin(
                     kind,
                     &via,
                     t.range,
@@ -233,6 +234,7 @@ impl Expander<'_> {
                         self.variant.name(t.band),
                         t.set
                     ),
+                    pin,
                 );
                 via
             }

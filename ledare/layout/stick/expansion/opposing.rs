@@ -71,7 +71,7 @@ use statements_rust_proto::ledare::{Statement, statement, two_cuts};
 use stick_frontend::variant::{Bound, Cuts, Def, Id, Join, Released, Side, StatementKind};
 use stick_frontend::{DeviceKind, PdkLayers, Span};
 
-use super::{Expander, Taken, origin};
+use super::{Expander, Taken, origin, origin_on_pin};
 use crate::contacts::{layer_of, window};
 
 /// Whether `family`'s vias land on a run of the wire's track between two of
@@ -179,6 +179,8 @@ pub(crate) struct Escaping {
 #[derive(Clone, Debug)]
 pub(super) struct End {
     pub pin: String,
+    /// The `"<device>.<terminal>"` pin for `Origin.pin`, or `""`.
+    pub origin_pin: String,
     pub joins: Vec<Span>,
     pub set: String,
 }
@@ -1210,12 +1212,17 @@ impl Expander<'_> {
             } else {
                 o.upper.range()
             };
+            let pin = if lower {
+                o.lower.origin_pin.clone()
+            } else {
+                o.upper.origin_pin.clone()
+            };
             let words = if lower {
                 "the via that the lower join lands on"
             } else {
                 "the via that the upper join lands on"
             };
-            found.push(origin(slot, range, what(words)));
+            found.push(origin_on_pin(slot, range, what(words), pin));
         }
         for alternative in &site.alternatives {
             let prefix = format!("{}.{}.", site.name, alternative.name);
@@ -1223,28 +1230,51 @@ impl Expander<'_> {
                 .nodes
                 .iter()
                 .map(|n| match &n.kind {
-                    Some(node::Kind::Via(v)) => v.name.as_str(),
-                    Some(node::Kind::Junction(j)) => j.name.as_str(),
-                    Some(node::Kind::Pin(p)) => p.name.as_str(),
-                    Some(node::Kind::Boundary(b)) => b.name.as_str(),
-                    None => "",
+                    Some(node::Kind::Via(v)) => (v.name.as_str(), true),
+                    Some(node::Kind::Junction(j)) => (j.name.as_str(), false),
+                    Some(node::Kind::Pin(p)) => (p.name.as_str(), false),
+                    Some(node::Kind::Boundary(b)) => (b.name.as_str(), false),
+                    None => ("", false),
                 })
-                .chain(alternative.segments.iter().map(|s| s.name.as_str()))
-                .chain(alternative.accesses.iter().map(|a| a.name.as_str()))
-                .chain(alternative.copper_groups.iter().map(|g| g.name.as_str()));
-            for name in names {
+                .chain(
+                    alternative
+                        .segments
+                        .iter()
+                        .map(|s| (s.name.as_str(), false)),
+                )
+                .chain(
+                    alternative
+                        .accesses
+                        .iter()
+                        .map(|a| (a.name.as_str(), false)),
+                )
+                .chain(
+                    alternative
+                        .copper_groups
+                        .iter()
+                        .map(|g| (g.name.as_str(), false)),
+                );
+            for (name, is_via) in names {
                 let id = name.strip_prefix(&prefix).unwrap_or(name);
-                let range = if lower_own(id) {
+                let is_lower = lower_own(id);
+                let range = if is_lower {
                     o.lower.range()
                 } else {
                     o.upper.range()
+                };
+                let pin = if !is_via {
+                    String::new()
+                } else if is_lower {
+                    o.lower.origin_pin.clone()
+                } else {
+                    o.upper.origin_pin.clone()
                 };
                 let words = format!(
                     "{}, if the lowering joins them {}",
                     item_words(id),
                     alternative.name
                 );
-                found.push(origin(name, range, what(&words)));
+                found.push(origin_on_pin(name, range, what(&words), pin));
             }
         }
         self.site_provenance.extend(found);
@@ -1257,27 +1287,35 @@ impl Expander<'_> {
             .nodes
             .iter()
             .map(|n| match &n.kind {
-                Some(node::Kind::Via(v)) => v.name.clone(),
-                Some(node::Kind::Junction(j)) => j.name.clone(),
-                Some(node::Kind::Pin(p)) => p.name.clone(),
-                Some(node::Kind::Boundary(b)) => b.name.clone(),
-                None => String::new(),
+                Some(node::Kind::Via(v)) => (v.name.clone(), true),
+                Some(node::Kind::Junction(j)) => (j.name.clone(), false),
+                Some(node::Kind::Pin(p)) => (p.name.clone(), false),
+                Some(node::Kind::Boundary(b)) => (b.name.clone(), false),
+                None => (String::new(), false),
             })
-            .chain(items.segments.iter().map(|s| s.name.clone()))
-            .chain(items.accesses.iter().map(|a| a.name.clone()))
-            .chain(items.copper_groups.iter().map(|g| g.name.clone()))
+            .chain(items.segments.iter().map(|s| (s.name.clone(), false)))
+            .chain(items.accesses.iter().map(|a| (a.name.clone(), false)))
+            .chain(items.copper_groups.iter().map(|g| (g.name.clone(), false)))
             .collect::<Vec<_>>();
-        for name in names {
+        for (name, is_via) in names {
             let rest = name.strip_prefix(&format!("{site}.")).unwrap_or(&name);
             let id = match rest {
                 "upper_via" => "vu",
                 "lower_via" => "vl",
                 other => other,
             };
-            let range = if lower_own(id) {
+            let is_lower = lower_own(id);
+            let range = if is_lower {
                 o.lower.range()
             } else {
                 o.upper.range()
+            };
+            let pin = if !is_via {
+                String::new()
+            } else if is_lower {
+                o.lower.origin_pin.clone()
+            } else {
+                o.upper.origin_pin.clone()
             };
             let what = format!(
                 "{} of {}'s construction {chosen} of one of {} and one of {}, as they stand too \
@@ -1287,7 +1325,8 @@ impl Expander<'_> {
                 o.upper.set,
                 o.lower.set
             );
-            self.site_provenance.push(origin(&name, range, what));
+            self.site_provenance
+                .push(origin_on_pin(&name, range, what, pin));
         }
     }
 }

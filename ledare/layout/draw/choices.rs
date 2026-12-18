@@ -16,7 +16,7 @@
 //! identifiers use `file_format::is_identifier` (`_` or `XID_Start` followed
 //! by `XID_Continue`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, LazyLock};
 
 use buffa::{Enumeration, Message};
@@ -237,12 +237,82 @@ fn writes_cuts(arguments: &str) -> bool {
     false
 }
 
+/// Whether a single top-level argument `arg` (already trimmed) is an `only =`
+/// or `without =` keyword argument of `contacts(...)`.
+fn is_filter_arg(arg: &str) -> bool {
+    ["only", "without"].iter().any(|keyword| {
+        arg.strip_prefix(keyword).is_some_and(|rest| {
+            rest.trim_start_matches(python_format::is_space)
+                .starts_with('=')
+        })
+    })
+}
+
+/// `arguments` of a `contacts(...)` call with any top-level `only = ...` or
+/// `without = ...` keyword argument removed, preserving the remaining
+/// arguments in their written order.
+fn strip_filter_args(arguments: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    let bytes = arguments.as_bytes();
+    let mut start = 0;
+    let mut depth: usize = 0;
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'\'' | b'"' => quote = Some(b),
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                let part = arguments[start..i].trim_matches(python_format::is_space);
+                if !part.is_empty() && !is_filter_arg(part) {
+                    kept.push(part);
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let tail = arguments[start..].trim_matches(python_format::is_space);
+    if !tail.is_empty() && !is_filter_arg(tail) {
+        kept.push(tail);
+    }
+    kept.join(", ")
+}
+
 /// The join that makes a via, at `origin` in `text`, with `cuts` written
 /// on it, on one line: a `contacts`, `gate` or `via` call with the keyword
 /// after its arguments, or a column's label, in a `via` of its own; "" where
 /// it is neither, or writes a `cuts` already (`_join`); refused where its
 /// text doesn't decode.
+#[cfg(test)]
 pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<String, Undecoded> {
+    join_with_pins(text, origin, cuts, None)
+}
+
+/// Like [`join`], and when `only_pins` names pins on a `contacts(...)` call
+/// whose vias split across multiple cut choices, narrows the suggestion with
+/// `only = [...]` (stripping any existing `only`/`without` and omitting any
+/// join label so split rooms don't duplicate it).
+fn join_with_pins(
+    text: &[u8],
+    origin: Option<&Origin>,
+    cuts: &str,
+    only_pins: Option<&[&str]>,
+) -> Result<String, Undecoded> {
     let Some(origin) = origin else {
         return Ok(String::new());
     };
@@ -261,6 +331,20 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
         .is_some_and(|label| !file_format::is_identifier(label))
     {
         return Ok(String::new());
+    }
+    if call.word == "contacts"
+        && let Some(pins) = only_pins
+        && !pins.is_empty()
+    {
+        let base = strip_filter_args(call.arguments);
+        if !base.is_empty() {
+            let listed = pins
+                .iter()
+                .map(|pin| format!("{pin:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Ok(format!("contacts({base}, only = [{listed}], {cuts})"));
+        }
     }
     let labelled = call
         .label
@@ -365,16 +449,65 @@ pub fn reported(
         source: source.to_string(),
         ..Default::default()
     };
+    // Spans whose vias split across more than one cut choice (`room.way`), and
+    // per-(span, pin) ways so multi-shape ports or capacitor units whose own
+    // contacts split across ways aren't suggested with contradictory `only`.
+    let mut span_ways: HashMap<(u32, u32), BTreeSet<i32>> = HashMap::new();
+    let mut span_pin_ways: HashMap<((u32, u32), &str), BTreeSet<i32>> = HashMap::new();
+    for room in &choices.rooms {
+        let way = room.way.to_i32();
+        for v in &room.vias {
+            if let Some(o) = traced.get(v.via.as_str()) {
+                let span = (o.start, o.end);
+                span_ways.entry(span).or_default().insert(way);
+                if !o.pin.is_empty() {
+                    span_pin_ways
+                        .entry((span, o.pin.as_str()))
+                        .or_default()
+                        .insert(way);
+                }
+            }
+        }
+    }
     for room in &choices.rooms {
         // Its choice placed first, then each via and its join, as the
         // Python's arguments are evaluated.
         let choice = place(&room.choice)?;
         let cuts = format!("cuts = \"{}\"", cuts_of(room.way.to_i32()));
+        let mut room_pins: HashMap<(u32, u32), Option<BTreeSet<&str>>> = HashMap::new();
+        for v in &room.vias {
+            let Some(o) = traced.get(v.via.as_str()) else {
+                continue;
+            };
+            let span = (o.start, o.end);
+            if span_ways.get(&span).is_none_or(|ways| ways.len() <= 1) {
+                continue;
+            }
+            let entry = room_pins
+                .entry(span)
+                .or_insert_with(|| Some(BTreeSet::new()));
+            if o.pin.is_empty()
+                || span_pin_ways
+                    .get(&(span, o.pin.as_str()))
+                    .is_none_or(|ways| ways.len() > 1)
+            {
+                *entry = None;
+            } else if let Some(pins) = entry {
+                pins.insert(o.pin.as_str());
+            }
+        }
         let mut vias = Vec::with_capacity(room.vias.len());
         for v in &room.vias {
+            let origin = traced.get(v.via.as_str()).copied();
+            let only: Option<Vec<&str>> = origin.and_then(|o| {
+                room_pins
+                    .get(&(o.start, o.end))
+                    .and_then(|pins| pins.as_ref())
+                    .map(|pins| pins.iter().copied().collect())
+            });
             vias.push(RoomJoin {
                 via: buffa::MessageField::some(place(&v.via)?),
-                join: join(text, traced.get(v.via.as_str()).copied(), &cuts)?,
+                join: join_with_pins(text, origin, &cuts, only.as_deref())?,
                 ..Default::default()
             });
         }

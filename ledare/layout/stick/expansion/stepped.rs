@@ -42,7 +42,7 @@ use stick_frontend::Span;
 use stick_frontend::variant::{Def, Id};
 
 use super::opposing::Aligned;
-use super::{Expander, origin};
+use super::{Expander, origin, origin_on_pin};
 
 /// A join that opens as a stepped via stack, which
 /// [`Expander::stepped_constructions`] makes a site once every statement is
@@ -55,6 +55,8 @@ pub(super) struct Stepped {
     pub net: String,
     /// The contact's pin.
     pub pin: String,
+    /// The `"<device>.<terminal>"` pin for `Origin.pin`, or `""`.
+    pub origin_pin: String,
     /// The join's place.
     pub range: Span,
     /// Its set, in the diagram's words.
@@ -336,7 +338,12 @@ impl Expander<'_> {
             } else {
                 "the upper via, on the track,"
             };
-            found.push(origin(slot, s.range, what(words)));
+            found.push(origin_on_pin(
+                slot,
+                s.range,
+                what(words),
+                s.origin_pin.clone(),
+            ));
         }
         for alternative in &site.alternatives {
             let prefix = format!("{}.{}.", site.name, alternative.name);
@@ -344,23 +351,43 @@ impl Expander<'_> {
                 .nodes
                 .iter()
                 .map(|n| match &n.kind {
-                    Some(node::Kind::Via(v)) => v.name.as_str(),
-                    Some(node::Kind::Junction(j)) => j.name.as_str(),
-                    Some(node::Kind::Pin(p)) => p.name.as_str(),
-                    Some(node::Kind::Boundary(b)) => b.name.as_str(),
-                    None => "",
+                    Some(node::Kind::Via(v)) => (v.name.as_str(), true),
+                    Some(node::Kind::Junction(j)) => (j.name.as_str(), false),
+                    Some(node::Kind::Pin(p)) => (p.name.as_str(), false),
+                    Some(node::Kind::Boundary(b)) => (b.name.as_str(), false),
+                    None => ("", false),
                 })
-                .chain(alternative.segments.iter().map(|x| x.name.as_str()))
-                .chain(alternative.accesses.iter().map(|a| a.name.as_str()))
-                .chain(alternative.copper_groups.iter().map(|g| g.name.as_str()));
-            for name in names {
+                .chain(
+                    alternative
+                        .segments
+                        .iter()
+                        .map(|x| (x.name.as_str(), false)),
+                )
+                .chain(
+                    alternative
+                        .accesses
+                        .iter()
+                        .map(|a| (a.name.as_str(), false)),
+                )
+                .chain(
+                    alternative
+                        .copper_groups
+                        .iter()
+                        .map(|g| (g.name.as_str(), false)),
+                );
+            for (name, is_via) in names {
                 let id = name.strip_prefix(&prefix).unwrap_or(name);
                 let words = format!(
                     "{}, if the lowering stacks them {}",
                     item_words(id),
                     alternative.name
                 );
-                found.push(origin(name, s.range, what(&words)));
+                let pin = if is_via {
+                    s.origin_pin.clone()
+                } else {
+                    String::new()
+                };
+                found.push(origin_on_pin(name, s.range, what(&words), pin));
             }
         }
         self.site_provenance.extend(found);

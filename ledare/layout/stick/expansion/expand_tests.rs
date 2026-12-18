@@ -7677,3 +7677,119 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
         "expected both pair.X1.vss and pair.XN.vss in Expanded.unpaired, got {strap_unpaired:?}"
     );
 }
+
+#[test]
+fn origin_pin_populated_for_cell_and_passive_vias_and_empty_for_transistors_and_subcells() {
+    // 1. Cell row (`X1 X2`), passive row (`R1 R2`), transistor row (`M1 M2`),
+    //    and a column: cell and passive pin vias carry `Origin.pin = "<device>.<terminal>"`,
+    //    while transistor vias and column vias leave `Origin.pin` empty.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages, pair, tie, chain, body),
+                c_mid := column(\"mid\", layer = \"m3\", to = \"top\"),
+                right_end(stages, pair, tie, chain, body),
+            ],
+            rows = [
+                t_vss := track(
+                    wire(\"vss\", contacts(stages, \"vss\"), layer = \"m4\"),
+                ),
+                stages := cells(\"X1 X2\"),
+                t_tail := track(
+                    wire(\"tail\", contacts(pair, \"tail\"), layer = \"m2\"),
+                ),
+                pair := row(\"M1 M2\", sd = \"up\"),
+                tie := rail(\"vss\"),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+            ],
+            straps = [
+                strap(\"mid\", contacts(chain, \"mid\"), c_mid, layer = \"m2\"),
+            ],
+        ),
+    ],
+)
+";
+    let exp = expanded(text).expect("mixed layout expands");
+    let pin_of = |exp: &Expanded, suffix: &str| -> String {
+        exp.provenance
+            .iter()
+            .find(|o| o.name == suffix || o.name.ends_with(suffix))
+            .unwrap_or_else(|| panic!("missing provenance for {suffix}"))
+            .pin
+            .clone()
+    };
+    assert_eq!(pin_of(&exp, "t_vss.vss/stages.X1.vss.via"), "X1.vss");
+    assert_eq!(pin_of(&exp, "t_vss.vss/stages.X2.vss.via"), "X2.vss");
+    assert_eq!(pin_of(&exp, "/chain.R1.b.via"), "R1.b");
+    assert_eq!(pin_of(&exp, "/chain.R2.a.via"), "R2.a");
+    // Transistor vias and column vias carry no `Origin.pin`.
+    let tail_vias: Vec<_> = exp
+        .provenance
+        .iter()
+        .filter(|o| o.name.starts_with("t_tail.tail/") && o.name.ends_with(".via"))
+        .collect();
+    assert!(!tail_vias.is_empty());
+    for o in tail_vias {
+        assert_eq!(o.pin, "", "transistor via {} must have empty pin", o.name);
+    }
+    let col_vias: Vec<_> = exp
+        .provenance
+        .iter()
+        .filter(|o| o.name.starts_with("c_mid/") || o.name.ends_with("/c_mid"))
+        .collect();
+    assert!(!col_vias.is_empty(), "expected c_mid station in provenance");
+    for o in col_vias {
+        assert_eq!(o.pin, "", "column via {} must have empty pin", o.name);
+    }
+
+    // 2. When `stages` is a subcell's row (`cells.subcell = Some(...)`),
+    //    `Origin.pin` is left empty because `only`/`without` is refused on
+    //    subcell rows.
+    let subcell_text = "layout(
+    frames = [
+        frame(
+            columns = [left_end(stages), right_end(stages)],
+            rows = [
+                t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m4\")),
+                stages := cells(\"X1 X2\"),
+            ],
+        ),
+    ],
+)
+";
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(subcell_text, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let mut variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", subcell_text).unwrap();
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+    let stages = variant
+        .things
+        .iter_mut()
+        .find(|t| t.label.as_deref() == Some("stages"))
+        .unwrap();
+    let stick_frontend::variant::Def::Cells(cells) = &mut stages.def else {
+        panic!("expected Cells");
+    };
+    cells.subcell = Some("child".into());
+    let sub_exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).unwrap();
+    assert_eq!(pin_of(&sub_exp, "t_vss.vss/stages.X1.vss.via"), "");
+    assert_eq!(pin_of(&sub_exp, "t_vss.vss/stages.X2.vss.via"), "");
+}

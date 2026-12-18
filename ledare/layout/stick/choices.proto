@@ -77,7 +77,12 @@ message RoomJoin {
   // stands in the join's place: a `contacts`, `gate` or `via` call with
   // the keyword added, or a column's label in a wire's or a rail's list
   // as `via(<label>, cuts = ...)`; "" where the join is no such text, or
-  // where it writes a `cuts` of its own already.
+  // where it writes a `cuts` of its own already. When rooms sharing one
+  // `contacts(...)` join choose different `cuts` and `only`/`without` is
+  // allowed on that row and separates the room's pins, the suggestion
+  // narrows the join with `only = [...]` (and omits any join label to
+  // avoid duplicating it across split joins); the join's other pins stay
+  // on a join of their own, such as the original with `without = [...]`.
   string join = 2;
 }
 
