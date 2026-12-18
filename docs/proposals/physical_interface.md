@@ -11,9 +11,10 @@ them. No implementation or block migration is part of this proposal.
 
 Open [the interactive study](physical_interface.html) locally. Select `topp` and
 follow it from Interface to Logical to Proportional. Inspect XC, go back and
-offset the array. Then try the four-stage comparator and remove one feed. Which
-block needs changing in each case? The HTML is self-contained and uses selected
-ports and illustrative faults. It runs no layout checks.
+offset the array. Then try the four-stage comparator, remove one feed and change
+the pump's policy without changing the drawing. Which block needs changing in
+each case? The HTML is self-contained and uses selected ports and illustrative
+faults. It runs no layout checks.
 
 ## Reading a block's interface
 
@@ -62,53 +63,88 @@ The interface can come first because Stick already knows a thing above its
 label. A layoutless block has no physical interface. Keep internal subcells
 private and keep their existing cut and connectivity rules.
 
-### Ports, terminals and access
+### One pin can have several connection sites
 
-A **port** is the schematic net at the boundary. A **terminal** is a separately
-addressable place to connect that port. An **access region** is a piece of metal
-a parent can use to reach a terminal. A physical **attachment** belongs to a
-particular placement. Two possible via positions give no information about how
-many attachments the designer requires.
+The [naming rules](../concepts.md#names-inside-a-block) stay as they are. A
+block declares a **port**. An instance of that block has a **pin** of that name.
+A **connection site** is a place on that pin the parent can address separately.
+Each site offers one or more **access regions** on the drawing. An
+**attachment** is what the parent actually joins there.
 
-Consider three ways to expose a supply. These are alternatives, each showing
-just one port.
+For example, the charge pump declares `busy` once. Its parent sees one pin
+`XC.busy`. It can route to the two sites independently.
 
 ```python
+contact("XC.busy", site = "upper")
+contact("XC.busy", site = "lower")
+```
+
+- Keep the circuit reference and the site in separate fields in the API, build
+  products, diagnostics and viewer. A report might say
+  `X1/XC.busy: missing attachment at site lower`. Only `X1/XC.busy` is the
+  reference. The [reference grammar](../../ledare/circuit/references.rs)
+  reserves the dot for a device terminal or instance pin and rejects a second
+  dot. Brackets already occur in net names.
+- A site name is an identifier local to a port, stable under rotation,
+  reflection, reordering and local wire renames. Resolve it on the instance pin
+  before mapping that pin to a parent net. Two pins tied together still have
+  distinct sites. A parent can select only the sites the direct child exports.
+  Keep a forwarded site's origin for diagnostics.
+- The [row's numbered pins](../layout.md), such as `stages.X1.a.0`, are local
+  layout handles. Their order supplies no public identity. A procedural
+  `terminal` is a routing graph node. A single site may need two such nodes to
+  continue a rail in opposite directions. Keep the solver's existing
+  construction choices (`Site`) independent of these public connection sites.
+- Leave `v("DUT/XC.busy")` and the
+  [mean over the pin's points](../bench_format.md#a-terminals-or-a-pins-voltage)
+  unchanged. Naming or regrouping access to unchanged pin shapes must neither
+  move nor reweight extraction points. Measuring a voltage at one site would
+  require separate semantics.
+
+### When to name a site
+
+Ask whether a parent should be able to request one place in particular. A single
+column whose middle is obstructed can have two legal landing windows and still
+be one site. If the parent needs to address the left and right columns
+separately, name both even if either suffices electrically.
+
+```python
+# One unnamed site.
 port("vdd", supply_column)
 
-port("vdd", access = [edge_part(supply_column, "top"),
-                      edge_part(supply_column, "bottom")])
-
-port("vdd", terminals = [
-    terminal("left", vdd_left),
-    terminal("right", vdd_right),
+# Two named sites on the same port.
+port("vdd", sites = [
+    site("left", vdd_left),
+    site("right", vdd_right),
 ])
 ```
 
-The first exports a whole run. The second offers a choice of two ends of one
-terminal. The third gives the parent two stable names. The author could require
-both feeds.
+A port declaring multiple sites must name all of them and state exactly one
+connection policy in `requires_from_parent`. Choose one of these.
 
 ```python
-requires_from_parent = [
-    connect("vdd", all_of = ["left", "right"]),
-]
+connect("vdd", all_of = ["left", "right"])
+connect("vdd", any_of = ["left", "right"])
 ```
 
-- A single terminal needs no policy declaration. Where the schematic requires a
-  connection, one attachment suffices. Existing schematic rules for unused
-  instance pins still apply. A schematic port with `no_connect = True` still
-  needs a physical export, as [today](../schematic_format.md#ports).
-- For multiple named terminals, require an explicit policy covering the set.
-  `all_of` needs an attachment at each, `any_of` at least one, with additional
-  attachments permitted. Start with one of these over the entire set, or
-  `all_terminals = True` for an elaborated family. Reject omissions, duplicates,
-  unknown names and contradictory policies. Adding a terminal to a literal list
-  requires revisiting the policy. Name a terminal within its port.
+- `all_of` requires attachment at each site. `any_of` requires at least one, and
+  permits both. Both forms list the entire set. Reject duplicates, omissions,
+  unknown names and multiple policies. Adding a third site makes either list
+  stale. A generated family may explicitly require `all_sites = True`.
+  Whole-port forwarding carries the declared policy.
+- The designer decides what integrations to support. Requiring both feeds needs
+  no demonstration that a single feed would fail. Check the stated policy even
+  if a simulation passes with a feed missing.
+- Selecting one site of several always requires its name, including under
+  `any_of`. Bulk `contacts(row, net)` keeps selecting the whole set. A single
+  site needs no policy declaration. Where the schematic requires a connection,
+  one attachment suffices. Existing rules for unused instance pins still apply.
+  A schematic port with `no_connect = True` still needs a physical export, as
+  [today](../schematic_format.md#ports).
 - The shorthand second argument is one access region. `edge_part` selects
   today's pin from the edge to the nearest join. `between_joins(run, a, b)`
-  preserves today's two-join selection. Keep `to` on the run. A label used as a
-  public name survives a local wire rename. A wire label alone exports nothing.
+  preserves today's two-join selection. Keep `to` on the run. A wire label alone
+  exports nothing.
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and a support on the wrong net.
   Keep schematic edge commitments. Each declared region must be supported by
@@ -116,12 +152,6 @@ requires_from_parent = [
   than the run. Never widen access by following arbitrary connected metal.
   Preserve the existing electrical connectivity checks, including where the
   child itself has to join pieces.
-- Use the declared instance, child port and terminal for lookup. Resolve the
-  parent net through the schematic connection. Turning a child changes where
-  `left` stands. Tying two ports to one net leaves both identities intact.
-  Ordinary `contacts(row, net)` keeps selecting the whole set for bulk joins.
-  Select one named terminal for a particular route. An access choice within it
-  must be legal for that route.
 
 In the parent, count a real via, continuation or direct seam join at the
 declared region. Check the resulting shapes and their provenance. A net of the
@@ -164,22 +194,32 @@ named local edges. The parent may leave a gap. A shared edge by itself proves
 neither compatible net identities nor DRC. No example needs a mandatory
 neighbour or a special termination cell.
 
-**Landing.** For each addressed terminal there must exist a placement of a via
-to the specified adjacent routing layer with at least the requested cut count.
-For a port, check every terminal independently. Try the PDK's supported pad and
-cut constructions on the drawing grid against the exported support, fixed
-obstructions and applicable spacing, enclosure and stack rules. Use the existing
-fill policy, including where parent metal displaces fill. State which local
-rules were checked. Retain a possible landing for inspection. Report a failed
-search with the limiting region or obstacle. An unsupported rule or incomplete
-search is unchecked and cannot certify a guarantee.
+**Landing.** For each addressed site there must exist a placement of a via to
+the specified adjacent routing layer with at least the requested cut count. For
+a port, check every site independently, even under `any_of`. The parent can rely
+on either advertised choice. Try the PDK's supported pad and cut constructions
+on the drawing grid against the exported support, fixed obstructions and
+applicable spacing, enclosure and stack rules. Use the existing fill policy,
+including where parent metal displaces fill. State which local rules were
+checked. Retain a possible landing for inspection. Report a failed search with
+the limiting region or obstacle. Distinguish a complete search that found no
+landing (failed) from an unsupported rule or incomplete search (unchecked).
+Neither certifies the guarantee.
+
+Start by extracting the local via and pad checks from lowering. Have the solver,
+script query, guarantee check and viewer use the same definition of a candidate.
+First return one concrete witness with layer, position, pads and cuts. Check its
+actual shapes against the finished cell independently of the search. Before
+exposing a query for **all** windows, compare it with exhaustive construction on
+small grids. A search that finds one witness can still miss the only position
+that works in a row.
 
 A four-cut guarantee does **not** make every height available, require the
-parent to draw four cuts, or prove that two terminals can share a straight
-track. For instance, one terminal may accept a via only near the top and the
-other only near the bottom. Show both windows. The parent must still solve its
-own route and pass its own cut, DRC and current checks. The inverter's one-cut
-example grants no waiver.
+parent to draw four cuts, or prove that two sites can share a straight track.
+For instance, one site may accept a via only near the top and the other only
+near the bottom. Show both windows. The parent must still solve its own route
+and pass its own cut, DRC and current checks. The inverter's one-cut example
+grants no waiver.
 
 **Continuation.** Export the physical run, layer, width and accessible ends. A
 same-layer extension must fit that support. A narrow label on a wider exported
@@ -200,11 +240,11 @@ For the inverter above, leave the
 wire itself, e.g. `y_out := wire("y", ..., to = ["left", "right"])`, then
 `port("y", y_out)`. A track can contain multiple wires.
 
-Narrow `a_pin` until no pad fits. The child should fail with the terminal,
-requested layer and limiting width. Move the column sideways and retain access.
-The child should pass and the parent should route to its new location. Switch
-the PDK or the well tap variant. Resolve the same public name against the active
-definition only.
+Narrow `a_pin` until no pad fits. The child should fail with the site, requested
+layer and limiting width. Move the column sideways and retain access. The child
+should pass and the parent should route to its new location. Switch the PDK or
+the well tap variant. Resolve the same public name against the active definition
+only.
 
 ### 2. Digital gates and a procedural logic row
 
@@ -216,7 +256,7 @@ list of forbidden heights in a library README.
 
 ```python
 gate = placed.instance("X4")
-output = gate.port("y").terminal()
+output = gate.port("y").site()
 windows = output.landings(from_layer = "m4", min_cuts = 1)
 ends = output.continuations()
 ```
@@ -232,9 +272,10 @@ blocked middle band and two disjoint sets of feasible heights.
 ### 3. StrongARM on the two DAC arrays
 
 Move [the StrongARM's](../../blocks/strongarm/strongarm.stk) existing edge and
-position commitments into its interface. In this example the two `clkb` ends are
-alternative access to one terminal. Confirm that choice with the block author
-before migration. Preserve both regions even when a caller needs only one.
+position commitments into its interface. The
+[two clock columns](../../blocks/strongarm/README.md) already join on an
+internal track. Give the parent a name for each feed and require both in this
+design.
 
 ```python
 interface = interface(
@@ -244,9 +285,9 @@ interface = interface(
         port("outn", edge_part(outn, "top")),
         port("outp", edge_part(outp, "top")),
         port("clk", edge_part(clk, "top")),
-        port("clkb", access = [
-            edge_part(clkb_left, "top"),
-            edge_part(clkb_right, "top"),
+        port("clkb", sites = [
+            site("left", edge_part(clkb_left, "top")),
+            site("right", edge_part(clkb_right, "top")),
         ]),
         port("vdd", vdd),
         port("vss", vss),
@@ -254,6 +295,9 @@ interface = interface(
     guarantees = [
         abut("top", "bottom", "left", "right"),
         pins_at(p().pins),
+    ],
+    requires_from_parent = [
+        connect("clkb", all_of = ["left", "right"]),
     ],
 )
 ```
@@ -272,9 +316,42 @@ constraints = [
 `XP.top` meets `XC.inp` at the seam. The parent exports `topp` from the array at
 the bottom. Mirror XP, keep XN upright and preserve the layer, extent and
 extraction point of each forwarded clock pin. A displacement that breaks a meet
-belongs to the assembly. For the parameter-sized bottom-plate family, expand a
-forwarding entry over each named array's declared plate ports using the
-schematic instance map. Reject collisions and missing ports before placement.
+belongs to the assembly. The assembly declares `forward("XC.clkb")`. This passes
+both sites and their outstanding requirement to the next parent. It makes no
+clock attachment of its own.
+
+#### A variable number of bottom plates
+
+The [assembly's schematic](../../blocks/dac_comparator/dac_comparator.schi.star)
+currently takes every array port except `top` and `vss`. Adding a calibration
+pin would silently add it to the bottom plates. Try a named, ordered group in
+[the array's schematic](../../blocks/cdac/cdac.schi.star) instead.
+
+```python
+ports([
+    out("top"),
+    group("bottom_plates", [inp("b" + bit) for bit in bits] + [inp("bd")]),
+    ground("vss", no_connect = True),
+])
+```
+
+The group expands in place. Preserve each port's name, direction and SPICE
+order. It creates no net or extra pin. The schematic script can read
+`array.port_group("bottom_plates")`. The fixed Stick parent can then say
+
+```python
+ports = [
+    forward_group("XP", "bottom_plates"),
+    forward_group("XN", "bottom_plates"),
+    ...
+]
+```
+
+Use the schematic instance map to export `XP.b0` as `b0p` and `XN.b0` as `b0n`,
+and likewise through the dummy plate. Reject collisions and missing ports before
+placement. A new calibration port stays outside this group. Compare the result
+with a procedural layout that explicitly enumerates the group. Keep arbitrary
+repetition in scripts. This experiment only selects a declared set of ports.
 
 The study uses the GF180 outer dimensions from the
 [array](../../blocks/cdac/cdac_layout_golden.txtpb),
@@ -286,9 +363,9 @@ measurements.
 
 ### 4. Resistor preamp and a wrapper
 
-Give [the preamp](../../blocks/resistor_preamp/resistor_preamp.stk) the
-two-terminal `vdd` example above, and likewise for `vss`. This is a test of a
-proposed policy, not a claim that this circuit needs four feeds. In
+Give [the preamp](../../blocks/resistor_preamp/resistor_preamp.stk) the two-site
+`vdd` example above, and likewise for `vss`. Choose `all_of` for both supplies
+to exercise forwarding through a wrapper. In
 [the wrapper](../../blocks/resistor_preamp/resistor_preamp_parent.stk), name the
 wires on the signal tracks and forward the supplies.
 
@@ -299,25 +376,29 @@ ports = [
     port("outp", out_p),
     port("outn", out_n),
     port("ibias", bias),
-    forward("vdd", from_instance = "X"),
-    forward("vss", from_instance = "X"),
+    forward("X.vdd"),
+    forward("X.vss"),
 ]
 ```
 
-`forward` exports the named child port under the connected parent port. Keep
-terminal identity, transformed access, provenance and outstanding requirements.
-A wrapper cannot turn two required feeds into alternatives. Recompute usable
-access after wrapper routing. Check any guarantee the wrapper publishes against
-the whole wrapper. Placing an obstacle above a child's pin can invalidate a
-landing in the wrapper.
+`forward` exports the named child pin under the connected parent port. Keep site
+identity, transformed access and provenance.
 
-A strap attached to both terminals can discharge both physical obligations and
-offer a new single terminal. Attaching only one and exporting a new single
-terminal fails, even if LVS passes. In the first revision allow whole-port
-forwarding or complete local discharge. Reject partial discharge with a
-diagnostic until the residual policy and names can be expressed. At the outer
-boundary list every forwarded obligation as open for the next integrator.
-Forwarding alone proves no final attachment.
+**Requirements survive forwarding.** The wrapper inherits the policy without
+repeating it. A wrapper cannot turn two required feeds into alternatives.
+
+**Guarantees must be established again.** Recompute usable access after wrapper
+routing. Placing an obstacle above a child's pin can invalidate a landing in the
+wrapper. A wrapper that publishes the same guarantee must pass the check against
+its whole drawing.
+
+A strap attached to both sites can discharge both physical obligations and offer
+a new single site. Attaching only one and exporting a new single site fails,
+even if LVS passes. In the first revision allow whole-port forwarding or
+complete local discharge. Reject partial discharge with a diagnostic until the
+residual policy and names can be expressed. At the outer boundary list every
+forwarded obligation as open for the next integrator. Forwarding alone proves no
+final attachment.
 
 ### 5. Comparator with a charge pump
 
@@ -334,9 +415,9 @@ that the design needs both feeds.
 ```python
 references = [axis("signal", halves)],
 ports = [
-    port("busy", terminals = [
-        terminal("upper", upper_wire),
-        terminal("lower", lower_wire),
+    port("busy", sites = [
+        site("upper", upper_wire),
+        site("lower", lower_wire),
     ]),
     ...
 ],
@@ -356,23 +437,24 @@ align_axes(
     axis_of("XL", "signal"),
     axis_of("XC", "signal"),
 )
-wire("busy", contact("XC", "busy", terminal = "upper"), up, layer = "m2")
-wire("busy", contact("XC", "busy", terminal = "lower"), down, layer = "m2")
+wire("busy", contact("XC.busy", site = "upper"), up, layer = "m2")
+wire("busy", contact("XC.busy", site = "lower"), down, layer = "m2")
 ```
 
-A script can use `placed.instance("XC").port("busy").terminal("upper")`. Keep
-the procedural graph's existing `terminal(name, source = ...)` for creating a
+A script can use `placed.instance("XC").port("busy").site("upper")`. Keep the
+procedural graph's existing `terminal(name, source = ...)` for creating a
 routing node. Let it accept the selected handle as `source`. For authors of
-procedural children, let `export` group supports under a terminal name, e.g.
-`export("busy", up, terminal = "upper")`, and publish references and policies
+procedural children, let `export` group supports under a site name, e.g.
+`export("busy", up, site = "upper")`, and publish references and policies
 through the same typed declarations as Stick.
 
 No synthetic subcell is needed to reconstruct an axis from two pins. Moving an
 unrelated clock pin off axis leaves alignment intact. Turning the pump moves its
-named terminals with it. The parent may route according to their current heights
+named sites with it. The parent may route according to their current heights
 without using height as identity. Remove the lower branch. Report
-`XC.busy.lower`, its declaring line and the instance, even if the child connects
-both internally. `busy` stays private to this assembly.
+`XC.busy: missing attachment at site lower`, its declaring line and the
+instance, even if the child connects both internally. `busy` stays private to
+this assembly.
 
 ### 6. Repeated DAC drivers
 
@@ -386,18 +468,23 @@ ports = [
     ...
 ],
 requires_from_parent = [
-    connect("vref", all_terminals = True),
-    connect("vss", all_terminals = True),
+    connect("vref", all_sites = True),
+    connect("vss", all_sites = True),
 ],
 ```
 
-For a row, collect whole child ports mapped to that parent net. Qualify each
-exported terminal by instance and child port, including the implicit single
-terminal. Never key by order in the row. Preserve each child's grouping and
-local names. The bank can add an obligation on its own exports even if a local
-strap already satisfied the children's requirements. Its parent can use a bulk
-join or feed the terminals separately. Check a reordered row, a missing end feed
-and two instances of the same bit type.
+For a row, collect whole child ports mapped to that parent net. A generated site
+key pairs a source pin reference with its optional local site name. For example,
+a bank placing two drivers can expose both `X0.vref` and `X1.vref` under `vref`,
+each with a site called `left`. A parent of the bank could write
+`contact("XB.vref", site = from_pin("X1.vref", "left"))`. This selects a key
+exported by the bank. It cannot reach an unexported grandchild pin. Never key by
+order in the row.
+
+The bank can add an obligation on its own exports even if a local strap already
+satisfied the children's requirements. Its parent can use a bulk join or feed
+the sites separately. Check a reordered row, a missing end feed and two
+instances of the same bit type.
 
 A broad m3 column and m4 track can still produce too few cuts. Compare the
 available landing with the actual cut count. Feeding every column does **not**
@@ -423,12 +510,12 @@ Mask-only path. Use one drawing of a block's interface in three contexts.
   away from the wire attached to it. A parent's internal `busy` appears here and
   disappears when the assembly is collapsed.
 - **Proportional** uses the same identities with transformed physical
-  coordinates. Track the selected terminal through a view change, reflection,
+  coordinates. Track the selected site through a view change, reflection,
   drill-down and return. Distinguish a child-local name from its parent net. In
   a dense row label the selection and group the rest until zoomed.
 
 Show axes as named dashed lines, ends as marks on the actual run, and abutting
-edges as a second outline. Selecting a port highlights its terminal groups. Show
+edges as a second outline. Selecting a port highlights its sites. Show
 alternative access regions together. For a requested via type show feasible
 centres and, on selection, a pad and cuts or a limiting obstacle. Distinguish a
 witness from the complete set of possibilities. Overlay actual parent
@@ -456,8 +543,8 @@ parent never asks its children to redraw.
    each PDK. Reuse [cell](../../ledare/layout/cell.proto) and placement
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
-   local bounds, named axes in doubled grid coordinates, ports, terminals,
-   access supports, public constraints and remaining obligations. Sort by stable
+   local bounds, named axes in doubled grid coordinates, ports, sites, access
+   supports, public constraints and remaining obligations. Sort by stable
    identity. Keep ordered language constructs ordered.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
@@ -511,10 +598,10 @@ individual pin selection for scripts predates the comparator case.
    and extraction comparisons. Document any intentional golden changes.
 5. **Reviewer workflow.** Build the three projections with shared identity. Test
    that every selected logical contact meets its parent's route, that
-   proportional coordinates agree with placed geometry and that a forwarded
-   terminal can be traced through both wrappers. Check keyboard navigation,
-   standalone and embedded rendering, selection across modes and Mask-only
-   operation. Inspect the two examples by eye.
+   proportional coordinates agree with placed geometry and that a forwarded site
+   can be traced through both wrappers. Check keyboard navigation, standalone
+   and embedded rendering, selection across modes and Mask-only operation.
+   Inspect the two examples by eye.
 6. **Finish migration.** Audit all in-tree block layouts, templates and
    fixtures. Replace top-level inline `pin` and implicit `pass_through` with
    explicit declarations. Preserve the supported private subcell forms. Remove
@@ -522,18 +609,21 @@ individual pin selection for scripts predates the comparator case.
    manual layout goldens. Check that editing a parent repeats no child work and
    that changing an interface alone reruns the affected parent.
 
-### Decisions to test before implementation
+### Experiments before implementation
 
-- **Are two access regions interchangeable?** Use one terminal only when either
-  region suffices. Confirm the StrongARM clock case before assigning policy.
-  Existing bulk joins must retain their current geometry.
-- **How should a diagram forward a variable family?** Prefer an explicit
-  selector of a declared port group over catching every port left over. Test a
-  newly added schematic port that should have been routed locally. Keep a
-  procedural enumeration available as a reference.
-- **What can be certified cheaply?** Prototype adjacent-layer landing on the
-  digital gates before committing to richer guarantees. If a PDK condition
-  requires full context, spell out the narrower property and retain final DRC.
+- **Connection policy.** With the same pump drawing and only the upper feed,
+  `all_of` fails and `any_of` passes. Removing the policy must fail at the
+  declaration. Reflect the pump and swap declaration order. The missing site
+  must still be `lower`. Keep the old voltage reading and bulk joins intact.
+- **Port groups.** Try the CDAC with two bit counts and an unrelated added port.
+  Check that the schematic, layout and bench can share the same group without
+  changing order. Decide whether this one language addition earns its place
+  before depending on it for migration.
+- **Landing.** Prototype the witness check for the inverter and a digital row on
+  both PDKs before promising complete window queries. Include a narrow corner, a
+  blocked band and a case where filling a notch changes the legal pad. If a PDK
+  condition requires full context, spell out the narrower property and retain
+  final DRC.
 
 ### Separate projects
 

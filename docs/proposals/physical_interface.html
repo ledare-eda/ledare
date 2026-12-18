@@ -34,6 +34,9 @@ SPDX-License-Identifier: Apache-2.0
       flex-wrap: wrap;
       gap: 5px;
     }
+    [hidden] {
+      display: none;
+    }
     header,
     nav,
     footer {
@@ -149,6 +152,14 @@ SPDX-License-Identifier: Apache-2.0
     <strong id="title"></strong>
     <p id="detail"></p>
   </article>
+  <div id="policy" class="group" hidden>
+    <label for="rule">Pump requirement on busy</label>
+    <select id="rule">
+      <option value="all_of">all_of · Both sites</option>
+      <option value="any_of">any_of · At least one</option>
+    </select>
+    <strong id="result"></strong>
+  </div>
   <footer>
     <span id="scale"></span>
     <button id="child"></button>
@@ -252,11 +263,11 @@ SPDX-License-Identifier: Apache-2.0
             (!physical ? pad(x, y, dx ? amber : color) : ""),
         );
       }
-      const clockPins = ["clkb", "outn", "clk", "outp", "clkb"];
+      const clockPins = ["clkb · left", "outn", "clk", "outp", "clkb · right"];
       if (!physical)
         clockPins.forEach((v, i) => {
-          const x = cx + (i - 2) * 59;
-          s += pad(x, top, grey) + label(x, top - 10, v, grey, 12);
+          const x = cx + (i - 2) * 68;
+          s += pad(x, top, grey) + label(x, top - 10, v, grey, 11);
         });
       if (physical) {
         s += box(465, 60, 205, 188) + label(568, 86, "Seam detail", grey);
@@ -293,10 +304,10 @@ SPDX-License-Identifier: Apache-2.0
     function comparator() {
       const exposed = mode === 0,
         scaled = mode === 2;
-      const upper = pick === 0,
-        color = upper ? mint : amber;
+      const upper = pick === 0;
       const id = upper ? "upper" : "lower";
       const missing = changed >= 0 && !exposed;
+      const both = byId("rule").value === "all_of";
       let s = "";
       if (exposed) {
         s += box(75, 42, 530, 260) + label(340, 132, "Comparator", "#ebf4ff", 20);
@@ -327,12 +338,13 @@ SPDX-License-Identifier: Apache-2.0
         s += wire(`M${start} 172H${branch}`, grey, 5) + pad(start, 172, grey);
         for (const i of [0, 1]) {
           const y = 172 + (i ? 1 : -1) * (scaled ? 44 : 53);
-          const c = i === pick ? color : grey,
+          const c = missing && changed === i ? amber : i === pick ? mint : grey,
             stop = missing && i === changed ? end - 21 : end;
           s += selectable(
             i,
             wire(`M${branch} 172V${y}H${stop}`, c, 4) +
               pad(end, y, c) +
+              (missing && changed === i ? label(end - 11, y + 4, "×", amber, 16) : "") +
               label(end + 52, y + 1, i ? "lower" : "upper", c) +
               label((branch + end) / 2, y - 7, "busy", c, 12),
           );
@@ -353,18 +365,26 @@ SPDX-License-Identifier: Apache-2.0
       describe(
         exposed
           ? "Comparator · Public boundary"
-          : "Pump · busy." + id + " · " + (missing && changed === pick ? "Open" : "Attached"),
+          : "XC.busy · Site " +
+              id +
+              " · " +
+              (missing && changed === pick ? "Unattached" : "Attached"),
         exposed
-          ? "The parent sees the signal axis and external pins. The two busy terminals belong to the pump inside."
-          : missing && changed === pick
-            ? "One feed is missing. Even if the two terminals connect inside the pump, the parent owes a separate attachment to each."
-            : missing
-              ? "This terminal is fed. Select the other terminal to inspect the open."
-              : "The pump exports two named terminals on one port. Its parent feeds both. The dashed axis aligns all four stages independently of their heights.",
-        "Illustrative geometry and two-feed requirement · Selected signals",
+          ? "The parent sees the signal axis and external pins. The two busy sites belong to the pump inside."
+          : missing
+            ? both
+              ? "XC.busy: missing attachment at site " +
+                (changed ? "lower" : "upper") +
+                ". The pump’s internal connection cannot supply the missing parent feed."
+              : "The " +
+                (changed ? "upper" : "lower") +
+                " feed satisfies the requirement. The other site can stay unused."
+            : "The parent feeds both sites on one pin. Remove a feed and change the pump requirement to compare policies on the same drawing.",
+        "Illustrative geometry · Selected signals",
         [
           [violet, "Signal axis"],
-          ...(exposed ? [] : [[color, "Selected terminal"]]),
+          ...(!exposed && changed !== pick ? [[mint, "Selected feed"]] : []),
+          ...(missing ? [[amber, "Unattached site"]] : []),
           [grey, "Other contacts"],
         ],
       );
@@ -377,19 +397,21 @@ SPDX-License-Identifier: Apache-2.0
         s += '<path class="axis" d="M75 175H605"/>' + label(340, 165, "signal", violet);
         for (const [i, name] of ["upper", "lower"].entries()) {
           const y = 110 + i * 130,
-            c = pick === i ? (i ? amber : mint) : grey;
+            c = pick === i ? mint : grey;
           s += selectable(
             i,
             wire(`M114 ${y}h62`, c, 6) + pad(114, y, c) + label(60, y + 5, name, c),
           );
         }
         describe(
-          "busy · Both terminals required",
-          "Open until placed. A parent can route to each terminal or explicitly forward the obligation. The local names stay fixed when the pump turns.",
+          "busy · Site " + (pick ? "lower" : "upper"),
+          "The parent must attach to " +
+            (byId("rule").value === "all_of" ? "both sites" : "at least one site") +
+            " or forward the obligation. The local names stay fixed when the pump turns.",
           "Standalone · Logical interface",
           [
             [violet, "Signal axis"],
-            [grey, "Two terminals on one port"],
+            [mint, "Selected site"],
           ],
         );
       } else {
@@ -397,9 +419,9 @@ SPDX-License-Identifier: Apache-2.0
         s += label(340, 175, "Input positions fixed by parameters", grey);
         s +=
           '<rect x="107" y="37" width="466" height="276" fill="none" stroke="#c4a0ff" stroke-dasharray="6 5"/>';
-        ["clkb", "outn", "clk", "outp", "clkb"].forEach((v, i) => {
-          const x = 340 + (i - 2) * 87;
-          s += pad(x, 44, grey) + label(x, 26, v, grey);
+        ["clkb · left", "outn", "clk", "outp", "clkb · right"].forEach((v, i) => {
+          const x = 340 + (i - 2) * 96;
+          s += pad(x, 44, grey) + label(x, 26, v, grey, 12);
         });
         for (const [i, name] of ["inp", "inn"].entries()) {
           const x = 286 + i * 108,
@@ -408,7 +430,7 @@ SPDX-License-Identifier: Apache-2.0
         }
         describe(
           "XC · Abutment margins on all sides",
-          "The child keeps its edge margins and fixes the two input positions. The parent chooses which pins meet them.",
+          "The input positions are fixed. XC.clkb requires feeds at both left and right sites. The DAC assembly forwards both sites and the requirement to its own parent.",
           "Standalone · Logical interface",
           [
             [violet, "Abutting edges"],
@@ -421,6 +443,12 @@ SPDX-License-Identifier: Apache-2.0
     }
     function render() {
       const adc = byId("example").selectedIndex === 1;
+      byId("policy").hidden = !adc || !mode;
+      byId("result").textContent = alone
+        ? "Open until placed"
+        : changed >= 0 && byId("rule").value === "all_of"
+          ? "Violated · 1 of 2 attached"
+          : "Satisfied · " + (changed >= 0 ? 1 : 2) + " of 2 attached";
       buttons("views", alone ? ["Interface"] : modes, alone ? 0 : mode, (i) => {
         if (!alone) mode = i;
       });
@@ -452,6 +480,7 @@ SPDX-License-Identifier: Apache-2.0
           }),
       );
     }
+    byId("rule").onchange = render;
     byId("example").onchange = () => {
       pick = 0;
       changed = -1;
