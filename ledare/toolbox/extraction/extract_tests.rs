@@ -778,6 +778,79 @@ node \"inner\" 1 2 30 40 m1 0 0
 }
 
 #[test]
+fn named_nets_keeps_suffix_shaped_ext_nets_apart_and_refuses_subnode_collisions() {
+    // An `ext` net `foo.a0` is its own net, not a resistor-network subnode of
+    // `foo`: even with more capacitance than `foo`'s own network nodes, it
+    // keeps its own label (`bar`) and is not merged into `foo`.
+    let ext = "\
+node \"foo\" 1 2 10 20 m1 0 0
+node \"foo.a0\" 1 2 30 40 m1 0 0
+";
+    let named_ext = "\
+node \"top_foo\" 1 2 10 20 m1 0 0
+node \"bar\" 1 2 30 40 m1 0 0
+";
+    let netlist = spice(
+        "vss",
+        &[
+            "R1 foo.t0 foo.n1 5",
+            "C1 foo.t0 vss 1f",
+            "C2 foo.a0 vss 10f",
+        ],
+    );
+    let found = named::named_nets(&netlist, ext, named_ext).expect("named");
+    assert_eq!(
+        texts(&found),
+        [
+            "R1 top_foo top_foo.n1 5",
+            "C1 top_foo vss 1f",
+            "C2 bar vss 10f",
+        ]
+    );
+
+    // If renaming a split net's subnode (`a_1_2.n0` -> `XCTL.n0`) would
+    // collide with another net (`a_3_4#` -> `XCTL.n0`), `named_nets` refuses
+    // instead of silently shorting the two nets together.
+    let ext = "\
+node \"a_1_2#\" 1 2 10 20 m1 0 0
+node \"a_3_4#\" 1 2 30 40 m1 0 0
+";
+    let named_ext = "\
+node \"XCTL\" 1 2 10 20 m1 0 0
+node \"XCTL.n0\" 1 2 30 40 m1 0 0
+";
+    let colliding = spice(
+        "vss",
+        &[
+            "R1 a_1_2.t0 a_1_2.n0 5",
+            "C1 a_1_2.t0 vss 2f",
+            "C2 a_3_4# vss 1f",
+        ],
+    );
+    let err = named::named_nets(&colliding, ext, named_ext).unwrap_err();
+    assert_eq!(err.class, net_names::NAMES_ERROR);
+    assert_eq!(
+        err.words,
+        "nodes a_1_2.n0 and a_3_4# are both named XCTL.n0: a resistor network's node collides \
+         with another net"
+    );
+
+    // Case-only collisions (`XCTL.n0` vs `XCTL.N0`) are identical in SPICE and
+    // are refused alike.
+    let named_ext_case = "\
+node \"XCTL\" 1 2 10 20 m1 0 0
+node \"XCTL.N0\" 1 2 30 40 m1 0 0
+";
+    let err = named::named_nets(&colliding, ext, named_ext_case).unwrap_err();
+    assert_eq!(err.class, net_names::NAMES_ERROR);
+    assert_eq!(
+        err.words,
+        "nodes a_1_2.n0 (XCTL.n0) and a_3_4# (XCTL.N0) differ only in case, which SPICE does not \
+         distinguish: a resistor network's node collides with another net"
+    );
+}
+
+#[test]
 fn a_diode_s_area_is_in_the_netlists_units() {
     let netlist = spice(
         "a b",

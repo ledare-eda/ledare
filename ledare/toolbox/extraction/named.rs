@@ -20,12 +20,13 @@ fn names_error(words: String) -> Raised {
     Raised::new(NAMES_ERROR, words)
 }
 
-/// The net whose resistor network `word` is a node of, as
-/// `rpartition(".")` and `^\.[a-z]\d+$` part it: the word before its last
-/// dot where what follows is a lower-case letter and decimal digits, one
-/// newline at most after them; none else (`net_names::net`'s reading).
-fn network(word: &str) -> Option<&str> {
-    let net = net_names::net(word, &HashSet::new());
+/// The net whose resistor network `word` is a node of, where `word` isn't
+/// itself one of `known` (`ext`'s nets), as `rpartition(".")` and
+/// `^\.[a-z]\d+$` part it: the word before its last dot where what follows is
+/// a lower-case letter and decimal digits, one newline at most after them;
+/// none else (`net_names::net`'s reading).
+fn network<'a>(word: &'a str, known: &HashSet<String>) -> Option<&'a str> {
+    let net = net_names::net(word, known);
     (net != word).then(|| &word[..net.len()])
 }
 
@@ -109,9 +110,10 @@ pub fn named_nets_renaming(
             *held += femtofarads;
         }
     }
+    let ext_nets: HashSet<String> = net_at.keys().cloned().collect();
     let mut networks: HashMap<&str, Vec<&str>> = HashMap::new();
     for &word in &used {
-        if let Some(net) = network(word)
+        if let Some(net) = network(word, &ext_nets)
             && net_at.contains_key(net)
         {
             networks.entry(net).or_default().push(word);
@@ -141,13 +143,46 @@ pub fn named_nets_renaming(
         if let Some(name) = names_of.get(bare(word)) {
             return (*name).to_string();
         }
-        if let Some(net) = network(word)
+        if let Some(net) = network(word, &ext_nets)
             && let Some(name) = names_of.get(net)
         {
             return format!("{name}{}", &word[net.len()..]);
         }
         word.to_string()
     };
+    // Distinct nodes (modulo Magic's trailing `#`) must keep distinct
+    // case-insensitive names after renaming: a split net's subnode (`XCTL.n0`)
+    // must not collide with another net (`XCTL.n0` or `XCTL.N0`, which SPICE
+    // treats as one node) and silently short them.
+    let mut ordered_used: Vec<&str> = used.iter().copied().collect();
+    ordered_used.sort_unstable();
+    let mut by_target: HashMap<String, (&str, String)> = HashMap::with_capacity(ordered_used.len());
+    let mut renaming: HashMap<String, String> = HashMap::new();
+    for &word in &ordered_used {
+        let name = rename(word);
+        let key = name.to_ascii_lowercase();
+        if let Some((earlier, earlier_name)) = by_target.get(&key) {
+            if bare(earlier) != bare(word) {
+                return Err(names_error(if *earlier_name == name {
+                    format!(
+                        "nodes {earlier} and {word} are both named {name}: a resistor network's \
+                         node collides with another net"
+                    )
+                } else {
+                    format!(
+                        "nodes {earlier} ({earlier_name}) and {word} ({name}) differ only in \
+                         case, which SPICE does not distinguish: a resistor network's node \
+                         collides with another net"
+                    )
+                }));
+            }
+        } else {
+            by_target.insert(key, (word, name.clone()));
+        }
+        if name != word {
+            renaming.insert(word.to_string(), name);
+        }
+    }
     let mut body = Vec::with_capacity(spice.body.len());
     for item in &spice.body {
         let Item::Card(card) = item else {
@@ -164,12 +199,6 @@ pub fn named_nets_renaming(
         }
         body.push(Item::Card(card));
     }
-    let renaming = (used.iter())
-        .filter_map(|&word| {
-            let name = rename(word);
-            (name != word).then(|| (word.to_string(), name))
-        })
-        .collect();
     Ok((
         Spice {
             pins: spice.pins.iter().map(|pin| rename(pin)).collect(),
