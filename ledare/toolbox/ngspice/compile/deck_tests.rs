@@ -4573,18 +4573,13 @@ fn unsaved_nets_are_omitted_from_saves_and_refused_when_invalid() {
     let amp = extract_fixture(&amplified(&gf)).unwrap();
     let terminals = ["DUT/M1.d".to_string()];
     let (metered_amp, amp_meters) = crate::meters::metered(&amp, &terminals).expect("metered amp");
-    let added_net = amp_meters
-        .added
-        .iter()
-        .next()
-        .expect("meter added net")
-        .clone();
+    let added_net = amp_meters.added.first().expect("meter added net").clone();
     assert!(
         crate::deck::saved_metered(
             &metered_amp.testbench,
             &[],
             &[],
-            &[added_net.clone()],
+            std::slice::from_ref(&added_net),
             Some(&amp_meters),
             None,
             &mut cache,
