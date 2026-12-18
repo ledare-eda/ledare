@@ -38,7 +38,7 @@ on the table ([Reading the tables](#reading-the-tables)) or a measurement type
 either: to perturb a session's deck, its options, its netlist or its analyses,
 run the deck by hand
 ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), from the
-digest in the look's `session` column.
+digest in `plots.arrow`'s `session` column.
 
 ## Quick start
 

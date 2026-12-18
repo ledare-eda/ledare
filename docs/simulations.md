@@ -430,8 +430,9 @@ A session is named by its request's digest, 64 hexadecimal digits:
 
 - **A look's tables** name each plot's session (`plots.arrow`'s `session`
   column, and of a `failed after` call, `calls.arrow`'s `abort`,
-  `<session>/<file>`), and `<name>_plan` lists the first round's sessions of a
-  look's own pool ([looks.md](looks.md#the-tables)).
+  `<session>/<file>`; [looks.md](looks.md#the-tables)), and of a pool of the
+  look's own, `<name>_plan` lists its first round's sessions
+  ([looks.md, A query of the look's own](looks.md#a-query-of-the-looks-own)).
 - **A failing build** names it: a call of an aborted analysis gives
   `session 5997f0bf0878...:` before ngspice's words, and a solver action's
   progress and failure name its request, `<digest>.binpb`.
