@@ -28,7 +28,8 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    Geometry, Library, Pin, Rect, RelaxationStatement, Shape, shape::Source as ShapeSource,
+    EndPadStatus, Geometry, Library, Pin, Rect, RelaxationStatement, Shape,
+    shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -837,8 +838,9 @@ fn parent_poly_at_child_contact_far_station_is_judged() {
         1,
         "expected 1 poly outcome: {poly_outcomes:?}"
     );
-    assert!(
-        poly_outcomes[0].drawn,
+    assert_eq!(
+        poly_outcomes[0].status.as_known(),
+        Some(EndPadStatus::END_PAD_DRAWN),
         "expected parent to draw poly end pad on foreign contact: {:?}",
         poly_outcomes[0]
     );
@@ -1111,7 +1113,7 @@ fn end_pad_discovers_neighboring_foreign_cut_in_later_round() {
         "EndPads pass must discover both via1 cuts across rounds: {pass1_y0s:?}; outcomes={:?}",
         drawing.cell.end_pad_outcomes
     );
-    let outcome_y0s: Vec<(i64, bool)> = drawing
+    let outcome_y0s: Vec<(i64, Option<EndPadStatus>)> = drawing
         .cell
         .end_pad_outcomes
         .iter()
@@ -1119,11 +1121,12 @@ fn end_pad_discovers_neighboring_foreign_cut_in_later_round() {
         .map(|o| {
             let cut = o.cut.as_option().expect("cut");
             let r = cut.rect.as_option().expect("rect");
-            (r.y0 - dy, o.drawn)
+            (r.y0 - dy, o.status.as_known())
         })
         .collect();
     assert!(
-        outcome_y0s.contains(&(-130, true)) && outcome_y0s.contains(&(690, true)),
+        outcome_y0s.contains(&(-130, Some(EndPadStatus::END_PAD_DRAWN)))
+            && outcome_y0s.contains(&(690, Some(EndPadStatus::END_PAD_DRAWN))),
         "expected both via1 cuts padded on m1 across rounds, got {outcome_y0s:?}"
     );
 }
@@ -1253,7 +1256,7 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m3" && o.drawn),
+            .any(|o| o.metal == "m3" && o.status.as_known() == Some(EndPadStatus::END_PAD_DRAWN)),
         "unscoped parent m3 must draw end pad on child via2: outcomes={:?}; shapes={:?}; p={:?}",
         with_own.cell.end_pad_outcomes,
         with_own.cell.shapes,
@@ -1419,7 +1422,7 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m3" && o.drawn),
+            .any(|o| o.metal == "m3" && o.status.as_known() == Some(EndPadStatus::END_PAD_DRAWN)),
         "parent widening strip must cause EndPads to judge child via2: {:?}",
         widened_pt.cell.end_pad_outcomes
     );
@@ -1565,7 +1568,7 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m1" && o.drawn),
+            .any(|o| o.metal == "m1" && o.status.as_known() == Some(EndPadStatus::END_PAD_DRAWN)),
         "parent must pad the via1 end created by its local bridge: {:?}",
         local_draw.cell.end_pad_outcomes
     );
@@ -1632,7 +1635,9 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m1" && !o.drawn && !o.blocker.is_empty()),
+            .any(|o| o.metal == "m1"
+                && o.status.as_known() == Some(EndPadStatus::END_PAD_BLOCKED)
+                && !o.why.is_empty()),
         "parent must record a blocker on the bridged via1 end: {:?}",
         blocked_draw.cell.end_pad_outcomes
     );
@@ -1780,7 +1785,7 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m1" && o.drawn),
+            .any(|o| o.metal == "m1" && o.status.as_known() == Some(EndPadStatus::END_PAD_DRAWN)),
         "parent must pad the via1 end created by its remote bridge: {:?}",
         remote_draw.cell.end_pad_outcomes
     );
@@ -1854,7 +1859,9 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
             .cell
             .end_pad_outcomes
             .iter()
-            .any(|o| o.metal == "m1" && !o.drawn && !o.blocker.is_empty()),
+            .any(|o| o.metal == "m1"
+                && o.status.as_known() == Some(EndPadStatus::END_PAD_BLOCKED)
+                && !o.why.is_empty()),
         "parent must record a blocker on the remotely bridged via1 end: {:?}",
         remote_blocked_draw.cell.end_pad_outcomes
     );
@@ -1868,10 +1875,9 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
     let tree = Tree::read(cells_bytes).expect("read remote blocked parent Tree");
     let signoff = signoff_records::records(&tree, &tech).expect("remote signoff records");
     assert!(
-        signoff
-            .end_pads
-            .iter()
-            .any(|e| e.metal == "m1" && !e.drawn && !e.blocker.is_empty()),
+        signoff.end_pads.iter().any(|e| e.metal == "m1"
+            && e.status.as_known() == Some(EndPadStatus::END_PAD_BLOCKED)
+            && !e.why.is_empty()),
         "sign-off records must preserve parent blocker across remote bridge: {:?}",
         signoff.end_pads
     );

@@ -2374,6 +2374,7 @@ py_test(
         ":report_golden_py_pb2",
         ":report_goldens",
         ":report_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
         "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
         "//third_party/python:protobuf",

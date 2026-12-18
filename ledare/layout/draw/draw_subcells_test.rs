@@ -19,7 +19,8 @@ use buffa_descriptor::generated::descriptor::{
 };
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{
-    Cell, Library, Pin, Placement, RelaxationStatement, Shape, cell, shape::Source as ShapeSource,
+    Cell, EndPadStatus, Library, Pin, Placement, RelaxationStatement, Shape, cell,
+    shape::Source as ShapeSource,
 };
 use cell_tree::Tree;
 use child_cells::{Child, Children};
@@ -2195,7 +2196,7 @@ fn the_cells_finishing_takes_a_subcells_cuts_as_foreign() {
             "pass2[{idx}] must include parent-scoped m1 obstacles"
         );
     }
-    let pad_outcomes: Vec<(Rect, bool, &str, &str, &str)> = top2_drawing
+    let pad_outcomes: Vec<(Rect, Option<EndPadStatus>, &str, &str)> = top2_drawing
         .cell
         .end_pad_outcomes
         .iter()
@@ -2203,9 +2204,8 @@ fn the_cells_finishing_takes_a_subcells_cuts_as_foreign() {
         .map(|o| {
             (
                 rect_of(o.cut.as_option().and_then(|c| c.rect.as_option())),
-                o.drawn,
-                o.blocker.as_str(),
-                o.statement_why.as_str(),
+                o.status.as_known(),
+                o.why.as_str(),
                 o.along.as_str(),
             )
         })
@@ -2213,13 +2213,17 @@ fn the_cells_finishing_takes_a_subcells_cuts_as_foreign() {
     assert_eq!(
         pad_outcomes,
         vec![
-            (Rect::new(130, 60, 390, 320), true, "", "", "x"),
+            (
+                Rect::new(130, 60, 390, 320),
+                Some(EndPadStatus::END_PAD_DRAWN),
+                "",
+                "x",
+            ),
             (
                 Rect::new(130, 3_060, 390, 3_320),
-                false,
-                "",
+                Some(EndPadStatus::END_PAD_STATED_NO_END_PADS),
                 "parent short",
-                "x"
+                "x",
             ),
         ]
     );
@@ -2342,7 +2346,7 @@ fn the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not() {
     );
     finish_ok(&mut top_drawing, &mut top_inputs);
 
-    let theirs: Vec<(Rect, bool, &str, &str, &str, &str)> = top_drawing
+    let theirs: Vec<(Rect, Option<EndPadStatus>, &str, &str, &str)> = top_drawing
         .cell
         .end_pad_outcomes
         .iter()
@@ -2355,9 +2359,8 @@ fn the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not() {
         .map(|o| {
             (
                 rect_of(o.cut.as_option().and_then(|c| c.rect.as_option())),
-                o.drawn,
-                o.blocker.as_str(),
-                o.statement_why.as_str(),
+                o.status.as_known(),
+                o.why.as_str(),
                 o.along.as_str(),
                 o.scope.as_str(),
             )
@@ -2366,12 +2369,17 @@ fn the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not() {
     assert_eq!(
         theirs,
         vec![
-            (Rect::new(130, 60, 390, 320), true, "", "", "x", "",),
+            (
+                Rect::new(130, 60, 390, 320),
+                Some(EndPadStatus::END_PAD_DRAWN),
+                "",
+                "x",
+                "",
+            ),
             (
                 Rect::new(-390, 60, -130, 320),
-                false,
+                Some(EndPadStatus::END_PAD_BLOCKED),
                 "cell boundary",
-                "",
                 "x",
                 "first",
             ),
@@ -2432,7 +2440,7 @@ fn the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not() {
         vec![no_end_pads_stmt(&["p"], &["m1"], "measured load")],
     );
     finish_ok(&mut own_drawing, &mut own_inputs);
-    let own_outcomes: Vec<(bool, &str)> = own_drawing
+    let own_outcomes: Vec<(Option<EndPadStatus>, &str)> = own_drawing
         .cell
         .end_pad_outcomes
         .iter()
@@ -2442,13 +2450,13 @@ fn the_cells_finishing_pads_a_subcells_cut_its_statement_covers_not() {
                     .as_option()
                     .is_some_and(|c| own_cuts.contains(&rect_of(c.rect.as_option())))
         })
-        .map(|o| (o.drawn, o.statement_why.as_str()))
+        .map(|o| (o.status.as_known(), o.why.as_str()))
         .collect();
     assert!(!own_outcomes.is_empty());
     assert!(
-        own_outcomes
-            .iter()
-            .all(|&(drawn, why)| !drawn && why == "measured load"),
+        own_outcomes.iter().all(|&(status, why)| status
+            == Some(EndPadStatus::END_PAD_STATED_NO_END_PADS)
+            && why == "measured load"),
         "expected parent statement to waive own cut: {own_outcomes:?}"
     );
 }

@@ -43,8 +43,6 @@ _DRAW = own_path("ledare/layout/draw/draw")
 _STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
 _PLACED_CHILD = own_path("ledare/layout/testdata/placed_child.stk")
-# Matches `finishing_relaxed.rs`'s `STATED_FILL`.
-_STATED_FILL = "no_notch_fill"
 
 
 @dataclass(frozen=True)
@@ -435,11 +433,13 @@ class PlacedLandingTest(unittest.TestCase):
         cell = lands_layout(pdk)
         (placed,) = cell.instances
         block = {
-            o.metal: o.statement_why
+            o.metal: (o.status, o.why)
             for o in placed.cell.end_pad_outcomes
             if o.cut.layer == "via1"
         }
-        self.assertEqual(block.get("m1"), "the block's")
+        self.assertEqual(
+            block.get("m1"), (cell_pb2.END_PAD_STATED_NO_END_PADS, "the block's")
+        )
         cuts = {
             placed.transform.rect(s.rect)
             for s in placed.cell.shapes
@@ -449,7 +449,17 @@ class PlacedLandingTest(unittest.TestCase):
         self.assertNotIn("m1", {o.metal for o in theirs})
         self.assertEqual([s for s in cell.shapes if s.layer == "m1"], [])
         self.assertEqual(
-            [o.statement_why for o in theirs if o.statement_why], [], theirs
+            [
+                o
+                for o in theirs
+                if o.status
+                in (
+                    cell_pb2.END_PAD_STATED_NO_END_PADS,
+                    cell_pb2.END_PAD_STATED_NO_NOTCH_FILL,
+                )
+            ],
+            [],
+            theirs,
         )
 
 
@@ -476,7 +486,18 @@ class OwnViaOnABlocksRailTest(unittest.TestCase):
         # says its direction, along x, as the sign-off finds it by the
         # block's metal (`finishing_relaxed`).
         theirs = self._theirs(rails_layout)
-        self.assertEqual([o.statement_why for o in theirs if o.statement_why], [])
+        self.assertEqual(
+            [
+                o
+                for o in theirs
+                if o.status
+                in (
+                    cell_pb2.END_PAD_STATED_NO_END_PADS,
+                    cell_pb2.END_PAD_STATED_NO_NOTCH_FILL,
+                )
+            ],
+            [],
+        )
         self.assertEqual({o.along for o in theirs}, {"x"})
 
     def test_an_end_that_both_draw_is_not_the_parents_alone(self) -> None:
@@ -484,23 +505,35 @@ class OwnViaOnABlocksRailTest(unittest.TestCase):
         # the line: the end is both drawings', so the parent's statement
         # gives it no reason either.
         theirs = self._theirs(mixed_rails_layout)
-        self.assertEqual([o.statement_why for o in theirs if o.statement_why], [])
+        self.assertEqual(
+            [
+                o
+                for o in theirs
+                if o.status
+                in (
+                    cell_pb2.END_PAD_STATED_NO_END_PADS,
+                    cell_pb2.END_PAD_STATED_NO_NOTCH_FILL,
+                )
+            ],
+            [],
+        )
 
     def test_a_parents_fill_statement_explains_not_the_blocks_rail(self) -> None:
         # The pad leaves a notch beside the parent's metal, which a fill
         # closes; the parent's `no_notch_fill`, stated alone, keeps it out
         # not, as the end is the block's: the pad is drawn, with its fill.
         theirs = self._theirs(filled_rails_layout)
-        self.assertEqual([o.statement_why for o in theirs if o.statement_why], [])
-        self.assertNotIn(_STATED_FILL, {o.blocker for o in theirs})
-        self.assertEqual([(o.drawn, o.blocker) for o in theirs], [(True, "")])
+        self.assertEqual(
+            [(o.status, o.why) for o in theirs], [(cell_pb2.END_PAD_DRAWN, "")]
+        )
 
     def test_a_blocked_end_of_the_blocks_says_its_direction(self) -> None:
         # q's wire leaves the rail's end no room for its pad: the parent
         # records the blocker it measured, along x, the end's direction.
         theirs = self._theirs(crowded_rails_layout)
         self.assertEqual(
-            [(o.drawn, bool(o.blocker), o.along) for o in theirs], [(False, True, "x")]
+            [(o.status, bool(o.why), o.along) for o in theirs],
+            [(cell_pb2.END_PAD_BLOCKED, True, "x")],
         )
 
 

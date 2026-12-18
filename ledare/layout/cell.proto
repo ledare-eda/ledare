@@ -500,12 +500,45 @@ message G13Outcome {
   string reason = 2;
 }
 
+// What Ledare's end-pad pass decided for one narrow line end at a cut
+// (`EndPadOutcome`, `EndPadFinding`).
+//
+// `END_PAD_DRAWN` is field value 1 and `EndPadOutcome.status` reuses the old
+// `bool drawn = 3` tag (with `why` reusing `string blocker = 4` and old
+// `string statement_why = 5` reserved): an old `drawn = true` decodes as
+// `END_PAD_DRAWN`, while an old `drawn = false` with a `blocker` decodes as
+// `END_PAD_STATUS_UNSPECIFIED` and fails closed.
+enum EndPadStatus {
+  // Unset or unexplained padless end (fails sign-off on generated landings).
+  END_PAD_STATUS_UNSPECIFIED = 0;
+  // The pass drew a pad at this end.
+  END_PAD_DRAWN = 1;
+  // Existing metal already covers the pad; no marker is expected.
+  END_PAD_ALREADY_COVERED = 2;
+  // Kept without a pad by a `no_end_pads` statement (`why` carries its
+  // reason; an empty `why` fails closed as unexplained in sign-off).
+  END_PAD_STATED_NO_END_PADS = 3;
+  // Kept without a pad because a `no_notch_fill` statement kept out its
+  // required same-net fill (`why` carries the statement's reason; an empty
+  // `why` fails closed as unexplained in sign-off).
+  END_PAD_STATED_NO_NOTCH_FILL = 4;
+  // Kept without a pad by a measured geometric or symmetry blocker (`why`
+  // carries the human-readable blocker prose; an empty `why` fails closed as
+  // unexplained in sign-off).
+  END_PAD_BLOCKED = 5;
+}
+
 message EndPadOutcome {
   Shape cut = 1;
   string metal = 2;
-  bool drawn = 3;
-  string blocker = 4;
-  string statement_why = 5;
+  // Was `bool drawn = 3`; now carries the explicit end-pad outcome status.
+  EndPadStatus status = 3;
+  // Human-readable reason (was `string blocker = 4`): the statement's reason
+  // for `END_PAD_STATED_NO_END_PADS` / `END_PAD_STATED_NO_NOTCH_FILL`, or the
+  // measured blocker prose for `END_PAD_BLOCKED`; empty otherwise.
+  string why = 4;
+  // Was `string statement_why = 5`.
+  reserved 5;
   // In a cell that a flatten can meet two outcomes of one cut in, a
   // subcell's own drawing's or its placer's (`Geometry.subcells`): the
   // direction of the line whose end it is, "x" or "y", as the pass tells

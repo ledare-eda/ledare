@@ -319,9 +319,8 @@ class EndPadOutcome:
 
     cut: Shape
     metal: str
-    drawn: bool
-    blocker: str = ""
-    statement_why: str = ""
+    status: cell_pb2.EndPadStatus.ValueType
+    why: str = ""
     along: str = ""
     scope: str = ""
 
@@ -595,9 +594,8 @@ class Cell(CellBase):
                     rect=outcome.cut.rect.proto(),
                 ),
                 metal=outcome.metal,
-                drawn=outcome.drawn,
-                blocker=outcome.blocker,
-                statement_why=outcome.statement_why,
+                status=outcome.status,
+                why=outcome.why,
                 along=outcome.along,
                 scope=outcome.scope,
             )
@@ -700,9 +698,8 @@ class Cell(CellBase):
             EndPadOutcome(
                 Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
                 o.metal,
-                o.drawn,
-                o.blocker,
-                o.statement_why,
+                o.status,
+                o.why,
                 o.along,
                 o.scope,
             )

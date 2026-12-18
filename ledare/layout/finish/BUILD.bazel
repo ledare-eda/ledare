@@ -494,8 +494,8 @@ rust_test(
 # the end-pad guideline and the relaxed enclosures read, where another
 # drawing draws one, what stops a pad, and the same-net fill that closes the
 # notches that a pad leaves, in the room (`relaxed_room`); the drawing
-# program's passes call it (draw/finishing_relaxed.rs), and the sign-off's
-# records its `draws_end` and `COVERED` (signoff/records/records.rs).
+# program's passes call it (draw/finishing_relaxed.rs, including `COVERED`),
+# and the sign-off's records call its `draws_end` (signoff/records/records.rs).
 rust_library(
     name = "relaxed_fill_rust",
     srcs = [

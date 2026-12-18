@@ -456,9 +456,8 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
             .map(|o| EndPadOutcome {
                 cut: MessageField::some(shape_again(o.cut.as_option(), false)),
                 metal: o.metal.clone(),
-                drawn: o.drawn,
-                blocker: o.blocker.clone(),
-                statement_why: o.statement_why.clone(),
+                status: o.status,
+                why: o.why.clone(),
                 along: o.along.clone(),
                 scope: o.scope.clone(),
                 ..Default::default()

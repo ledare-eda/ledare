@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import notch_fill_case
+from ledare.layout import cell_pb2, notch_fill_case
 from ledare.pdk import testing as pdk_testing
 from ledare.toolbox.drc import drc_check
 
@@ -30,7 +30,10 @@ class NotchFillCheckTest(unittest.TestCase):
         )
         case = notch_fill_case.build(pdk)
         drawn = [o for o in case.cell.end_pad_outcomes if o.metal == "m1"]
-        self.assertEqual([o.drawn for o in drawn], [True, True])
+        self.assertEqual(
+            [o.status for o in drawn],
+            [cell_pb2.END_PAD_DRAWN, cell_pb2.END_PAD_DRAWN],
+        )
         added = [s for s in case.cell.shapes if s.layer == "m1" and s.relaxed_strip]
         pads = [s for s in added if any(s.rect.contains(c) for c in case.cuts)]
         self.assertEqual((len(pads), len(added) - len(pads)), (2, 2), added)

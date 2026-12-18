@@ -18,7 +18,7 @@
 entries {
   name: "ota_low_offset gf180mcuD"
   drawn {
-    sha256: "ca0aaa28812ebd8d0f19f416d9807f6f0646c44bb41b94c88bd3e69433f6f18b"
+    sha256: "4ebca1dd9522ec55f72101215c8880555f449b52d3be718f9747310d4413779a"
     shapes: 1848
     pins: 6
     cells: 1
@@ -26,6 +26,6 @@ entries {
     description_sha256: "7e60e4386a5d95b1830c7f58907c4bed781a8c357c5dc6e45a4c676423ca3784"
     pins_sha256: "f7c6230f8b8cce1863846a6f217b7a923e2d514317f6ad02412d6b157f7ec24e"
     shapes_sha256: "4038a017ae61e27bf29f8226c1f3a8651c44abf1a0e15a39c81cbc6decda59bd"
-    other_sha256: "5370fcafdfc52c0dfe6d3dea7469a7eefd07de784996d7726dcd324b6212b2d2"
+    other_sha256: "8b573316d9209a615e0c997b38ed6d9256e4c059f124f74bfddf0b4c960eb1ed"
   }
 }

@@ -32,8 +32,9 @@ use buffa::{EnumValue, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage};
 use cell_rust_proto::ledare::{
-    AllowUnrelatedConductors, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike, Geometry,
-    Library, Pin, RelaxationStatement, Shape, cell, shape::Source as ShapeSource,
+    AllowUnrelatedConductors, EndPadOutcome, EndPadStatus, G13Line, G13Outcome, GapAlike,
+    GapsAlike, Geometry, Library, Pin, RelaxationStatement, Shape, cell,
+    shape::Source as ShapeSource,
 };
 use child_cells::Children;
 use circuit_rust_proto::ledare::{
@@ -1458,34 +1459,37 @@ fn g13_records_the_direction_of_each_of_two_ends() {
         .collect();
     assert_eq!(ends.len(), geom.end_pad_outcomes.len());
 
-    let mut m1_ends: Vec<(String, bool, String)> = ends
+    let mut m1_ends: Vec<(String, Option<EndPadStatus>, String)> = ends
         .iter()
         .filter(|o| o.metal == "m1")
-        .map(|o| (o.along.clone(), o.drawn, o.blocker.clone()))
+        .map(|o| (o.along.clone(), o.status.as_known(), o.why.clone()))
         .collect();
-    m1_ends.sort();
+    m1_ends.sort_by(|a, b| (&a.0, &a.2).cmp(&(&b.0, &b.2)));
     assert_eq!(
         m1_ends,
         vec![
             (
                 "x".into(),
-                false,
+                Some(EndPadStatus::END_PAD_BLOCKED),
                 "metal or cut spacing, or abutment".into()
             ),
             (
                 "y".into(),
-                false,
+                Some(EndPadStatus::END_PAD_BLOCKED),
                 "metal or cut spacing, or abutment".into()
             ),
         ]
     );
 
-    let m2_ends: Vec<(String, bool)> = ends
+    let m2_ends: Vec<(String, Option<EndPadStatus>)> = ends
         .iter()
         .filter(|o| o.metal == "m2")
-        .map(|o| (o.along.clone(), o.drawn))
+        .map(|o| (o.along.clone(), o.status.as_known()))
         .collect();
-    assert_eq!(m2_ends, vec![("".into(), true)]);
+    assert_eq!(
+        m2_ends,
+        vec![("".into(), Some(EndPadStatus::END_PAD_DRAWN))]
+    );
 }
 
 #[test]
@@ -1541,26 +1545,43 @@ fn g13_direct_via_end_pad_uses_existing_rail() {
             .count();
         assert_eq!(via1_count, 2, "{tag}: expected 2 via1 cuts");
 
-        let m1_outcomes: Vec<(bool, &str, &str)> = geom
+        let m1_outcomes: Vec<(Option<EndPadStatus>, &str)> = geom
             .end_pad_outcomes
             .iter()
             .filter(|o| o.metal == "m1" && o.cut.as_option().is_some_and(|c| c.net == "p"))
-            .map(|o| (o.drawn, o.blocker.as_str(), o.statement_why.as_str()))
+            .map(|o| (o.status.as_known(), o.why.as_str()))
             .collect();
         match (width, opted) {
             (500, false) => {
-                assert_eq!(m1_outcomes, vec![(true, "", "")], "{tag}");
+                assert_eq!(
+                    m1_outcomes,
+                    vec![(Some(EndPadStatus::END_PAD_DRAWN), "")],
+                    "{tag}"
+                );
             }
             (500, true) => {
-                assert_eq!(m1_outcomes, vec![(false, "", "measured load")], "{tag}");
+                assert_eq!(
+                    m1_outcomes,
+                    vec![(
+                        Some(EndPadStatus::END_PAD_STATED_NO_END_PADS),
+                        "measured load"
+                    )],
+                    "{tag}"
+                );
             }
             (600, false) => {
-                assert_eq!(m1_outcomes, Vec::<(bool, &str, &str)>::new(), "{tag}");
+                assert_eq!(
+                    m1_outcomes,
+                    Vec::<(Option<EndPadStatus>, &str)>::new(),
+                    "{tag}"
+                );
             }
             _ => unreachable!(),
         }
         assert_eq!(
-            m1_outcomes.iter().any(|(drawn, _, _)| *drawn),
+            m1_outcomes
+                .iter()
+                .any(|(status, _)| *status == Some(EndPadStatus::END_PAD_DRAWN)),
             pad_expected,
             "{tag}"
         );
@@ -1628,8 +1649,18 @@ fn g13_fills_the_notch_between_two_pads_unless_declined() {
             .collect();
         assert_eq!(m1.len(), 2, "{tag}");
         assert_eq!(
-            m1.iter().map(|o| o.drawn).collect::<Vec<_>>(),
-            vec![!declined, !declined],
+            m1.iter().map(|o| o.status.as_known()).collect::<Vec<_>>(),
+            if declined {
+                vec![
+                    Some(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL),
+                    Some(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL),
+                ]
+            } else {
+                vec![
+                    Some(EndPadStatus::END_PAD_DRAWN),
+                    Some(EndPadStatus::END_PAD_DRAWN),
+                ]
+            },
             "{tag}"
         );
         let fills: Vec<Rect> = geom
@@ -1646,22 +1677,15 @@ fn g13_fills_the_notch_between_two_pads_unless_declined() {
         if declined {
             assert_eq!(fills, Vec::<Rect>::new(), "{tag}");
             assert_eq!(
-                m1.iter()
-                    .map(|o| (o.blocker.as_str(), o.statement_why.as_str()))
-                    .collect::<Vec<_>>(),
-                vec![
-                    ("no_notch_fill", "measured load"),
-                    ("no_notch_fill", "measured load"),
-                ],
+                m1.iter().map(|o| o.why.as_str()).collect::<Vec<_>>(),
+                vec!["measured load", "measured load"],
                 "{tag}"
             );
         } else {
             assert_eq!(fills.len(), 1, "{tag}");
             assert_eq!(
-                m1.iter()
-                    .map(|o| (o.blocker.as_str(), o.statement_why.as_str()))
-                    .collect::<Vec<_>>(),
-                vec![("", ""), ("", "")],
+                m1.iter().map(|o| o.why.as_str()).collect::<Vec<_>>(),
+                vec!["", ""],
                 "{tag}"
             );
         }

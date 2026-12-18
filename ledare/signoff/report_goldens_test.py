@@ -28,6 +28,7 @@ from unittest import mock
 from google.protobuf import descriptor_pb2, descriptor_pool, text_format
 from google.protobuf.descriptor import Descriptor
 
+from ledare.layout import cell_pb2
 from ledare.signoff import report_golden_pb2, report_goldens, report_pb2
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
@@ -230,7 +231,12 @@ class MadeTest(unittest.TestCase):
         report = report_pb2.SignoffReport(cell="probe", pdk="gf180mcuD")
         report.findings.add(hazard="tap_distance", item="MN")
         report.checked.append("tap_distance")
-        report.end_pads.add(cell="probe", metal="m1", blocker="no room")
+        report.end_pads.add(
+            cell="probe",
+            metal="m1",
+            status=cell_pb2.END_PAD_BLOCKED,
+            why="no room",
+        )
         path = directory / "report.binpb"
         path.write_bytes(report.SerializeToString())
         args = report_goldens.parser().parse_args(
@@ -247,7 +253,10 @@ class MadeTest(unittest.TestCase):
         """A package of no hazard's checks keeps the records that it names,
         and no hazard's findings."""
         (golden,) = self._made("--record=end_pads").reports
-        self.assertEqual([e.blocker for e in golden.report.end_pads], ["no room"])
+        self.assertEqual(
+            [(e.status, e.why) for e in golden.report.end_pads],
+            [(cell_pb2.END_PAD_BLOCKED, "no room")],
+        )
         self.assertEqual(list(golden.report.findings), [])
         self.assertEqual(list(golden.report.checked), [])
 

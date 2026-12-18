@@ -15,7 +15,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cell_rust_proto::ledare::{
-    EndPadOutcome, G13Line, G13Outcome, RelaxedExplanation, RelaxedKind, shape::Source,
+    EndPadOutcome, EndPadStatus, G13Line, G13Outcome, RelaxedExplanation, RelaxedKind,
+    shape::Source,
 };
 use draw_inputs::Failure;
 use draw_rows::Object;
@@ -31,7 +32,44 @@ use crate::{Finishing, Stop, devices, intents};
 /// The old relaxed_rules.py's words that the pass rounds and records carry.
 const STATED_PADS: &str = "no_end_pads";
 const STATED_ENCLOSURES: &str = "least_enclosures";
-const STATED_FILL: &str = "no_notch_fill";
+
+/// Maps one end-pad pass outcome (`drawn`, `pass_why`) plus lazy statement
+/// reason lookups into the wire `(EndPadStatus, why)` pair.
+///
+/// When `pass_why == relaxed_pads::STATED_FILL` but no `no_notch_fill`
+/// statement directly covers this cut/line (e.g., an unscoped partner held
+/// padless by another pad's statement in a shared notch-fill cluster or
+/// mirror pair), emits `END_PAD_BLOCKED` with
+/// `relaxed_pads::PARTNER_FILL_STATED` so the partner carries an explicit
+/// blocker rather than a statement status with an empty `why`.
+fn wire_end_pad_status(
+    drawn: bool,
+    pass_why: &str,
+    pad_why: impl FnOnce() -> String,
+    fill_why: impl FnOnce() -> String,
+) -> (EndPadStatus, String) {
+    if drawn {
+        (EndPadStatus::END_PAD_DRAWN, String::new())
+    } else if pass_why == relaxed_fill::COVERED {
+        (EndPadStatus::END_PAD_ALREADY_COVERED, String::new())
+    } else if pass_why == STATED_PADS {
+        (EndPadStatus::END_PAD_STATED_NO_END_PADS, pad_why())
+    } else if pass_why == relaxed_pads::STATED_FILL {
+        let why = fill_why();
+        if why.is_empty() {
+            (
+                EndPadStatus::END_PAD_BLOCKED,
+                relaxed_pads::PARTNER_FILL_STATED.to_string(),
+            )
+        } else {
+            (EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL, why)
+        }
+    } else if !pass_why.is_empty() {
+        (EndPadStatus::END_PAD_BLOCKED, pass_why.to_string())
+    } else {
+        (EndPadStatus::END_PAD_STATUS_UNSPECIFIED, String::new())
+    }
+}
 
 /// Converts a finishing pass's typed [`Explained`] into the wire proto enum and
 /// reason string.
@@ -1524,6 +1562,12 @@ impl Finishing<'_, '_> {
                 } else {
                     ""
                 };
+                let (status, why) = wire_end_pad_status(
+                    outcome.pad.is_some(),
+                    &outcome.why,
+                    || stated_why(cut, line, &pads),
+                    || stated_why(cut, line, &unfilled),
+                );
                 EndPadOutcome {
                     cut: buffa::MessageField::some(shape_message(
                         &cut.shape.layer,
@@ -1532,19 +1576,8 @@ impl Finishing<'_, '_> {
                         "",
                     )),
                     metal: line.shape.layer.clone(),
-                    drawn: outcome.pad.is_some(),
-                    blocker: if outcome.why == STATED_PADS {
-                        String::new()
-                    } else {
-                        outcome.why.clone()
-                    },
-                    statement_why: if outcome.why == STATED_PADS {
-                        stated_why(cut, line, &pads)
-                    } else if outcome.why == STATED_FILL {
-                        stated_why(cut, line, &unfilled)
-                    } else {
-                        String::new()
-                    },
+                    status: status.into(),
+                    why,
                     along: along.to_string(),
                     ..Default::default()
                 }

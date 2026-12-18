@@ -32,7 +32,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from ledare.layout import statements_messages
+from ledare.layout import cell_pb2, statements_messages
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.drawers import diagram_drawer
@@ -168,7 +168,11 @@ class WidthsTest(unittest.TestCase):
                     for _, shape in lowered.shapes
                     if layout.tech.is_cut(shape.layer)
                 }
-                pads = [o for o in layout.cell.end_pad_outcomes if o.drawn]
+                pads = [
+                    o
+                    for o in layout.cell.end_pad_outcomes
+                    if o.status == cell_pb2.END_PAD_DRAWN
+                ]
                 self.assertEqual(bool(pads), pdk == "gf180mcuD")
                 if pads:
                     self.assertTrue(

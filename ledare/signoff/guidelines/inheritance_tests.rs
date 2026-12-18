@@ -4,7 +4,7 @@
 //! Unit tests for the shared package-deck guideline and G13 inheritance
 //! engine (`inheritance.rs`).
 
-use cell_rust_proto::ledare::{Rect, RelaxedExplanation, RelaxedKind, Shape};
+use cell_rust_proto::ledare::{EndPadStatus, Rect, RelaxedExplanation, RelaxedKind, Shape};
 use drc_proto::drc::{Place, Rule, Violation};
 use drc_report_rust_proto::ledare::{DirectPlacement, DrcReport, GuidelineOrigin};
 use exceptions_rust_proto::ledare::EffectiveInputs;
@@ -1238,7 +1238,8 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
         cut: Some(shape_cut("via1", cell_rect(1000, 2000, 1260, 2260))).into(),
         metal: "m1".into(),
         along: "x".into(),
-        blocker: "same-net notch spacing".into(),
+        status: EndPadStatus::END_PAD_BLOCKED.into(),
+        why: "same-net notch spacing".into(),
         ..Default::default()
     });
     let res_gen =
@@ -1276,7 +1277,8 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
         cut: Some(shape_cut("via1", cell_rect(5000, 5000, 5260, 5260))).into(),
         metal: "m1".into(),
         along: "x".into(),
-        blocker: "drc".into(),
+        status: EndPadStatus::END_PAD_BLOCKED.into(),
+        why: "drc".into(),
         ..Default::default()
     });
     let res = problems_with_inheritance(
