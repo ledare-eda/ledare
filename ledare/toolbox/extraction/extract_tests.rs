@@ -834,6 +834,20 @@ node \"XCTL.n0\" 1 2 30 40 m1 0 0
         "nodes a_1_2.n0 and a_3_4# are both named XCTL.n0: a resistor network's node collides \
          with another net"
     );
+
+    // Case-only collisions (`XCTL.n0` vs `XCTL.N0`) are identical in SPICE and
+    // are refused alike.
+    let named_ext_case = "\
+node \"XCTL\" 1 2 10 20 m1 0 0
+node \"XCTL.N0\" 1 2 30 40 m1 0 0
+";
+    let err = named::named_nets(&colliding, ext, named_ext_case).unwrap_err();
+    assert_eq!(err.class, net_names::NAMES_ERROR);
+    assert_eq!(
+        err.words,
+        "nodes a_1_2.n0 (XCTL.n0) and a_3_4# (XCTL.N0) differ only in case, which SPICE does not \
+         distinguish: a resistor network's node collides with another net"
+    );
 }
 
 #[test]

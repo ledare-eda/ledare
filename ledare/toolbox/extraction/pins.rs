@@ -391,14 +391,21 @@ pub fn recorded(
             .collect(),
         None => vec![None; shapes.len()],
     };
-    // The schematic's flat nets, so a net whose name ends like a resistor
-    // network's node (`XXCTL.a0`) isn't taken as a node of another net
-    // (`XXCTL`). Includes each shape's `pin_net` too, as `net_names::flat_nets`
-    // omits child nets that have no schematic device.
-    let mut known_nets: HashSet<String> = package
-        .and_then(|p| net_names::flat_nets(p).ok())
-        .unwrap_or_default();
-    known_nets.extend(pin_nets.iter().flatten().cloned());
+    // When the netlist's nets are named as the schematic's, pass the
+    // schematic's flat nets to `net_names::net` so a net whose name ends like
+    // a resistor network's node (`XXCTL.a0`) isn't taken as a node of another
+    // net (`XXCTL`). Includes each shape's `pin_net` too, as
+    // `net_names::flat_nets` omits child nets that have no schematic device.
+    // When `named` is false, renaming may have failed and `spice` may hold
+    // Magic's raw names, so `known_nets` stays empty to avoid suppressing
+    // `split` on a genuine Magic subnode.
+    let mut known_nets: HashSet<String> = HashSet::new();
+    if named && let Some(p) = package {
+        if let Ok(flat) = net_names::flat_nets(p) {
+            known_nets.extend(flat);
+        }
+        known_nets.extend(pin_nets.iter().flatten().cloned());
+    }
     // The nets that resistor networks split, each by its nodes' net
     // (`net_names::net`).
     let split: HashSet<String> = (nodes.iter())

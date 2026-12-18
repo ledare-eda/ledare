@@ -150,24 +150,34 @@ pub fn named_nets_renaming(
         }
         word.to_string()
     };
-    // Distinct nodes (modulo Magic's trailing `#`) must keep distinct names
-    // after renaming: a split net's subnode (`XCTL.n0`) must not collide with
-    // another net of that name (`XCTL.n0`) and silently short them.
+    // Distinct nodes (modulo Magic's trailing `#`) must keep distinct
+    // case-insensitive names after renaming: a split net's subnode (`XCTL.n0`)
+    // must not collide with another net (`XCTL.n0` or `XCTL.N0`, which SPICE
+    // treats as one node) and silently short them.
     let mut ordered_used: Vec<&str> = used.iter().copied().collect();
     ordered_used.sort_unstable();
-    let mut by_target: HashMap<String, &str> = HashMap::with_capacity(ordered_used.len());
+    let mut by_target: HashMap<String, (&str, String)> = HashMap::with_capacity(ordered_used.len());
     let mut renaming: HashMap<String, String> = HashMap::new();
     for &word in &ordered_used {
         let name = rename(word);
-        if let Some(&earlier) = by_target.get(&name) {
+        let key = name.to_ascii_lowercase();
+        if let Some((earlier, earlier_name)) = by_target.get(&key) {
             if bare(earlier) != bare(word) {
-                return Err(names_error(format!(
-                    "nodes {earlier} and {word} are both named {name}: a resistor network's node \
-                     collides with another net"
-                )));
+                return Err(names_error(if *earlier_name == name {
+                    format!(
+                        "nodes {earlier} and {word} are both named {name}: a resistor network's \
+                         node collides with another net"
+                    )
+                } else {
+                    format!(
+                        "nodes {earlier} ({earlier_name}) and {word} ({name}) differ only in \
+                         case, which SPICE does not distinguish: a resistor network's node \
+                         collides with another net"
+                    )
+                }));
             }
         } else {
-            by_target.insert(name.clone(), word);
+            by_target.insert(key, (word, name.clone()));
         }
         if name != word {
             renaming.insert(word.to_string(), name);

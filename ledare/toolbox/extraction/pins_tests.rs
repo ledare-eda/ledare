@@ -436,9 +436,11 @@ fn a_child_net_named_like_a_network_suffix_is_held_and_not_taken_as_split() {
     use circuit_rust_proto::ledare::{Device, PdkResistor, device::Kind};
 
     // Parent has unsplit net `XXCTL` (on `XCTL.q`), and child `XCTL` has
-    // internal nets `a0` (`XXCTL.a0`, on `XCTL/XPX.a`) and `b0` (`XXCTL.b0`,
-    // only on a schematic device with no pin shape). Both child nets match
-    // `\.[a-z][0-9]+$`.
+    // internal nets `a0` (`XXCTL.a0`, on both a device and `XCTL/XPX.a`),
+    // `b0` (`XXCTL.b0`, only on a schematic device with no pin shape), and
+    // `c0` (`XXCTL.c0`, only on `XCTL/XPX.c` with no schematic device,
+    // exercising the `pin_nets` union independently of `flat_nets`). All three
+    // child nets match `\.[a-z][0-9]+$`.
     let instance = |name: &str, module: &str, connections: &[(&str, &str)]| Instance {
         name: name.to_string(),
         module: module.to_string(),
@@ -495,40 +497,50 @@ fn a_child_net_named_like_a_network_suffix_is_held_and_not_taken_as_split() {
                 "control",
                 &["q", "vss"],
                 vec![resistor("R1", "a0", "b0")],
-                vec![instance("XPX", "leaf", &[("a", "a0")])],
+                vec![instance("XPX", "leaf", &[("a", "a0"), ("c", "c0")])],
             ),
-            module("leaf", &["a"], Vec::new(), Vec::new()),
+            module("leaf", &["a", "c"], Vec::new(), Vec::new()),
         ],
         ..Default::default()
     };
 
     // `XXCTL.a0` is split into `XXCTL.a0` (its probed node) and `XXCTL.a0.t1`;
-    // `XXCTL` and `XXCTL.b0` are unsplit single nodes.
+    // `XXCTL`, `XXCTL.b0`, and device-less `XXCTL.c0` are unsplit single nodes.
     let netlist = spice(
         ".subckt top XXCTL vss\n\
          R0 XXCTL.a0 XXCTL.a0.t1 2\n\
          C0 XXCTL vss 1f\n\
          C1 XXCTL.b0 vss 1f\n\
+         C2 XXCTL.c0 vss 1f\n\
          .ends\n",
     );
     let shapes = [
         shape(&["XCTL", "XPX"], "a", 0),
         shape(&["XCTL"], "q", 0),
         shape(&["XCTL", "XPX"], "a", 1),
+        shape(&["XCTL", "XPX"], "c", 0),
     ];
     let read = Records {
-        points: vec![Point {
-            shape: 0,
-            x: 2,
-            y: 4,
-            read: Read::Nodes(vec![
-                ("XXCTL.a0".into(), 0.25),
-                ("XXCTL.a0.t1".into(), 0.75),
-            ]),
-        }],
-        // Shape 1 is on unsplit `XXCTL` (must bind despite `XXCTL.a0` and
-        // `XXCTL.b0` being in the netlist); shape 2 is on split `XXCTL.a0`
-        // (must stay unbound).
+        points: vec![
+            Point {
+                shape: 0,
+                x: 2,
+                y: 4,
+                read: Read::Nodes(vec![
+                    ("XXCTL.a0".into(), 0.25),
+                    ("XXCTL.a0.t1".into(), 0.75),
+                ]),
+            },
+            Point {
+                shape: 3,
+                x: 6,
+                y: 8,
+                read: Read::Nodes(vec![("XXCTL.c0".into(), 1.0)]),
+            },
+        ],
+        // Shape 1 is on unsplit `XXCTL` (must bind despite `XXCTL.a0`,
+        // `XXCTL.b0`, and `XXCTL.c0` being in the netlist); shape 2 is on
+        // split `XXCTL.a0` (must stay unbound).
         missing: vec![1, 2],
     };
     let pins = recorded(&shapes, &read, &netlist, Some(&pkg), true, 0.005).expect("recorded");
@@ -548,6 +560,24 @@ fn a_child_net_named_like_a_network_suffix_is_held_and_not_taken_as_split() {
     assert_eq!(pins[1].points[0].unbound, "");
     assert_eq!(pins[1].points[0].nodes.len(), 1);
     assert_eq!(pins[1].points[0].nodes[0].node, "XXCTL");
+    assert_eq!(pins[2].instance, "XCTL/XPX");
+    assert_eq!(pins[2].pin, "c");
+    assert_eq!(pins[2].points[0].unbound, "");
+    assert_eq!(pins[2].points[0].nodes[0].node, "XXCTL.c0");
+
+    // When `named` is false (e.g. renaming failed and `spice` holds Magic's
+    // raw names), a schematic child net must not suppress split detection:
+    // `XXCTL.n0` (or here `XXCTL.a0`) still marks `XXCTL` as split, leaving a
+    // missing shape on `XXCTL` conservatively unbound.
+    let unnamed = recorded(&shapes, &read, &netlist, Some(&pkg), false, 0.005).expect("unnamed");
+    assert!(unnamed[1].points[0].nodes.is_empty());
+    assert!(
+        unnamed[1].points[0]
+            .unbound
+            .contains("on its net XXCTL's network"),
+        "{:?}",
+        unnamed[1].points[0]
+    );
 
     // Conversely, a point on `XCTL.q` (net `XXCTL`) that reads `XXCTL.a0` or
     // `XXCTL.b0` must be refused, not stripped to `XXCTL`.
