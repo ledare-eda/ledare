@@ -326,3 +326,67 @@ fn summary_what_it_says() {
         ]
     );
 }
+
+#[test]
+fn preferred_resistor_currents_names_guideline_declines_and_builds_entry() {
+    use list_rust_proto::ledare::{CheckBasis, CheckEntry};
+
+    let found = sky130_report();
+    let (verdict, _) = judge(&found, "//t:block", "", &[], PREFERRED).unwrap();
+    assert_eq!(
+        verdict,
+        [
+            "R1 is over its figure, which guideline_declines doesn't list on sky130A: R1, 580 \
+             uA/um (406 uA in 0.7 um), 1.16 of 500 uA/um; steered at fs, passives ll, 90 °C, \
+             vdd 1.949 V"
+        ]
+    );
+    let (stale, _) = judge(
+        &found,
+        "//t:block",
+        "",
+        &[
+            ("R1".into(), entry(Some(1.1), "low")),
+            ("X1/R2".into(), entry(Some(1.2), "ok")),
+            ("R9".into(), entry(Some(1.2), "missing")),
+        ],
+        PREFERRED,
+    )
+    .unwrap();
+    assert!(stale[0].contains("more than the 1.1 that guideline_declines accepts"));
+    assert!(
+        stale[1]
+            .starts_with("guideline_declines lists R9, which the preferred resistor current check")
+    );
+    assert!(stale[2].starts_with("guideline_declines lists X1/R2, which is 0.7 of its figure"));
+
+    let mut check_entry = CheckEntry {
+        key: PREFERRED.into(),
+        basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+        shortfall_uses_figure: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        guideline_decline_entry(&found, &[], &check_entry).as_deref(),
+        Some(
+            "preferred_resistor_currents: decline what guideline_declines doesn't list in the \
+             target's exceptions file: guideline_decline { check: \"preferred_resistor_currents\" \
+             pdk: \"sky130A\" target: \"<target>\" why: \"<why>\" item { name: \"R1\" at_most: \
+             1.16 } }"
+        )
+    );
+    // Per-item rule override switches R1 back to known_violations and omits it from paste.
+    check_entry
+        .item_basis
+        .insert("R1".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    let (overridden, _) = known_problems_with_section(
+        &found,
+        &[],
+        PREFERRED,
+        &pool_reading::InheritanceNotes::default(),
+        &|item| Section::listed(&check_entry, item),
+    )
+    .unwrap();
+    assert!(overridden[0].contains("which known_violations doesn't list on sky130A"));
+    assert_eq!(guideline_decline_entry(&found, &[], &check_entry), None);
+}

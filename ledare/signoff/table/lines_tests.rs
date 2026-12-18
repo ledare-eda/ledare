@@ -4153,3 +4153,155 @@ fn pool_rating_gate_rejects_unjustified_cross_basis_mutations() {
         assert_mutation_rejected(&found, "voltages", Some("junctions"), mutated, label);
     }
 }
+
+/// Sign-off table failure lines for matching guidelines (`same_well` on
+/// gf180mcuD) and pool guideline checks (`preferred_resistor_currents` on
+/// sky130A, `narrow_poly` on gf180mcuD) name `guideline_declines` and omit
+/// pasteable decline entries.
+#[test]
+fn table_pool_and_matching_failures_name_pdk_list_section_without_paste() {
+    // 1. gf180mcuD: matching `same_well` guideline + `narrow_poly`.
+    let mut gf = inputs("gf180mcuD");
+    let matching = gf.reports.matching.as_mut().expect("matching report");
+    matching.pdk = "gf180mcuD".into();
+    matching
+        .groups
+        .push(matching_report_rust_proto::ledare::MatchingGroup {
+            name: "M1+M2".into(),
+            members: vec!["M1".into(), "M2".into()],
+            level: "precise".into(),
+            rules: vec![matching_report_rust_proto::ledare::MatchingRule {
+                rule: "same_well".into(),
+                value: 1.0,
+                limit: 0.0,
+                passed: false,
+                detail: "in 2 wells".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    gf.reports.narrow_poly = Some(
+        poly_currents_report_rust_proto::ledare::PolyCurrentsReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            source: "GF180MCU design manual".into(),
+            guideline: true,
+            declared: vec!["the DC state typical".into()],
+            states: vec!["typical".into()],
+            conditions: "tt".into(),
+            poly_shapes: 1,
+            least_um: 0.18,
+            drop_limit_mv: 1.0,
+            nets: vec![poly_currents_report_rust_proto::ledare::PolyNet {
+                item: "gate_bias".into(),
+                limit: 0.36,
+                ratio: 2.0,
+                over: true,
+                runs: vec![poly_currents_report_rust_proto::ledare::PolyRun {
+                    narrowest_um: 0.18,
+                    width_um: 0.18,
+                    ma: 0.1,
+                    ma_per_um: 0.5,
+                    drop_mv: 2.0,
+                    ratio: 2.0,
+                    critical: true,
+                    over: true,
+                    state: "typical".into(),
+                    condition: "tt".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let gf_slots = slots(&block(true, false), &gf).expect("gf slots");
+    let guidance = gf_slots
+        .iter()
+        .find_map(|s| match &s.composed {
+            Composed::Listed(line) if s.key == "matching_guidance" => Some(line),
+            _ => None,
+        })
+        .expect("matching_guidance line");
+    assert!(
+        guidance.result.contains(
+            "same_well falls short, which guideline_declines doesn't list for matching on \
+             gf180mcuD"
+        ),
+        "{}",
+        guidance.result
+    );
+    assert!(
+        !guidance.result.contains("guideline_decline {"),
+        "{}",
+        guidance.result
+    );
+    let narrow = gf_slots
+        .iter()
+        .find_map(|s| match &s.composed {
+            Composed::Listed(line) if s.key == "narrow_poly" => Some(line),
+            _ => None,
+        })
+        .expect("narrow_poly line");
+    assert!(
+        narrow
+            .result
+            .contains("which guideline_declines doesn't list on gf180mcuD"),
+        "{}",
+        narrow.result
+    );
+    assert!(
+        !narrow.result.contains("guideline_decline {"),
+        "{}",
+        narrow.result
+    );
+
+    // 2. sky130A: `preferred_resistor_currents` guideline.
+    let mut sky = inputs("sky130A");
+    sky.reports.preferred_resistor_currents = Some(
+        resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport {
+            cell: "toy".into(),
+            pdk: "sky130A".into(),
+            source: "SkyWater device details".into(),
+            guideline: true,
+            declared: vec!["the DC state typical".into()],
+            states: vec!["typical".into()],
+            conditions: "tt".into(),
+            resistor_count: 1,
+            resistors: vec![
+                resistor_currents_report_rust_proto::ledare::ResistorCurrentFinding {
+                    item: "R1".into(),
+                    width_um: 0.7,
+                    ma: 0.406,
+                    ma_per_um: 0.58,
+                    limit_ma_per_um: 0.5,
+                    ratio: 1.16,
+                    over: true,
+                    state: "typical".into(),
+                    condition: "tt".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let sky_slots = slots(&block(true, false), &sky).expect("sky slots");
+    let pref = sky_slots
+        .iter()
+        .find_map(|s| match &s.composed {
+            Composed::Listed(line) if s.key == "preferred_resistor_currents" => Some(line),
+            _ => None,
+        })
+        .expect("preferred_resistor_currents line");
+    assert!(
+        pref.result
+            .contains("R1 is over its figure, which guideline_declines doesn't list on sky130A"),
+        "{}",
+        pref.result
+    );
+    assert!(
+        !pref.result.contains("guideline_decline {"),
+        "{}",
+        pref.result
+    );
+}

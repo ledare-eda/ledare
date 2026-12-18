@@ -46,23 +46,23 @@ use crate::arguments::Block;
 use crate::deck_guidelines::{
     intent_scope_and_disagreements, package_guidelines_with_inheritance, package_of, scoped,
 };
-use crate::diode_bias::diode_bias_line;
+use crate::diode_bias::diode_bias_line_with_section;
 use crate::drc::{deck_line, drc_line_with_omissions, drc_verdict};
-use crate::electromigration::electromigration_line_with_inheritance;
+use crate::electromigration::electromigration_line_with_section;
 use crate::fill::{fill_mirrored_line, fill_removed_line};
 use crate::heading::marked;
-use crate::high_voltage_wells::high_voltage_wells_line_with_inheritance;
-use crate::hot_carriers::hot_carriers_line_with_inheritance;
+use crate::high_voltage_wells::high_voltage_wells_line_with_section;
+use crate::hot_carriers::hot_carriers_line_with_section;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
-use crate::poly::poly_currents_line_with_inheritance;
+use crate::poly::poly_currents_line_with_section;
 use crate::relaxed::{g13_line_with_inheritance, gaps_alike_line, rows_line};
-use crate::resistor_currents::resistor_currents_line_with_inheritance;
+use crate::resistor_currents::resistor_currents_line_with_section;
 use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::{coupling_placement_line, symmetry_lines};
-use crate::voltages::voltages_lines_with_inheritance;
+use crate::voltages::voltages_lines_with_section;
 use crate::words::{
     UNLISTED, and, capitalize, failing, note, purpose_name, purposes, single, title,
 };
@@ -368,31 +368,35 @@ fn pool_inheritance_for<'a, R>(
 /// 12's: both resistor currents, the high-voltage wells, hot carriers and
 /// diode bias; MR 13's: electromigration, poly currents and narrow poly).
 /// None of a hazard that isn't one of the pool's (`OWN`).
-fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Line>, String> {
+fn own(entry: &CheckEntry, block: &Block, inputs: &ProcessInputs) -> Result<Option<Line>, String> {
+    let hazard = entry.key.as_str();
     let reports = &inputs.reports;
+    let section = |item: &str| Section::listed(entry, item);
     Ok(Some(match hazard {
         "electromigration" => {
             let report = need(&reports.electromigration, "electromigration")?;
             let limits = &inputs.electromigration;
             let inh = pool_inheritance_for(inputs, |cb| cb.electromigration.as_ref());
-            electromigration_line_with_inheritance(
+            electromigration_line_with_section(
                 report,
                 &limits.source,
                 limits.guideline,
                 &inputs.listed,
                 block,
                 &inh,
+                &section,
             )?
         }
         "resistor_currents" => {
             let report = need(&reports.resistor_currents, "resistor_currents")?;
             let inh = pool_inheritance_for(inputs, |cb| cb.resistor_currents.as_ref());
-            resistor_currents_line_with_inheritance(
+            resistor_currents_line_with_section(
                 report,
                 block,
                 &inputs.listed,
                 resistor_currents_reading::CHECK,
                 &inh,
+                &section,
             )?
         }
         "preferred_resistor_currents" => {
@@ -401,43 +405,52 @@ fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Lin
                 "preferred_resistor_currents",
             )?;
             let inh = pool_inheritance_for(inputs, |cb| cb.preferred_resistor_currents.as_ref());
-            resistor_currents_line_with_inheritance(
+            resistor_currents_line_with_section(
                 report,
                 block,
                 &inputs.listed,
                 resistor_currents_reading::PREFERRED,
                 &inh,
+                &section,
             )?
         }
         "high_voltage_wells" => {
             let report = need(&reports.high_voltage_wells, "high_voltage_wells")?;
             let inh = pool_inheritance_for(inputs, |cb| cb.high_voltage_wells.as_ref());
-            high_voltage_wells_line_with_inheritance(report, block, &inputs.listed, &inh)?
+            high_voltage_wells_line_with_section(report, block, &inputs.listed, &inh, &section)?
         }
         "poly_currents" => {
             let report = need(&reports.poly_currents, "poly_currents")?;
             let inh = pool_inheritance_for(inputs, |cb| cb.poly_currents.as_ref());
-            poly_currents_line_with_inheritance(
+            poly_currents_line_with_section(
                 report,
                 &inputs.listed,
                 block,
                 "poly_currents",
                 &inh,
+                &section,
             )?
         }
         "narrow_poly" => {
             let report = need(&reports.narrow_poly, "narrow_poly")?;
             let inh = pool_inheritance_for(inputs, |cb| cb.narrow_poly.as_ref());
-            poly_currents_line_with_inheritance(report, &inputs.listed, block, "narrow_poly", &inh)?
+            poly_currents_line_with_section(
+                report,
+                &inputs.listed,
+                block,
+                "narrow_poly",
+                &inh,
+                &section,
+            )?
         }
         "hot_carriers" => {
             let report = need(&reports.hot_carriers, "hot_carriers")?;
             let inh = pool_inheritance_for(inputs, |cb| cb.hot_carriers.as_ref());
-            hot_carriers_line_with_inheritance(report, block, &inputs.listed, &inh)?
+            hot_carriers_line_with_section(report, block, &inputs.listed, &inh, &section)?
         }
         "diode_bias" => {
             let report = need(&reports.diode_bias, "diode_bias")?;
-            diode_bias_line(report, block, &inputs.listed)?
+            diode_bias_line_with_section(report, block, &inputs.listed, &section)?
         }
         _ => return Ok(None),
     }))
@@ -751,12 +764,13 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                     let report = need(&reports.voltages, "voltages")?;
                     let circuit = reports.circuit.as_ref();
                     let inh = pool_inheritance_for(inputs, |cb| cb.voltages.as_ref());
-                    for line in voltages_lines_with_inheritance(
+                    for line in voltages_lines_with_section(
                         report,
                         block,
                         &inputs.listed,
                         circuit,
                         &inh,
+                        &|item| Section::listed(entry, item),
                     )? {
                         let line = titled_voltage_line(line, &entry.title);
                         found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
@@ -765,7 +779,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 } else {
                     match tool.shape.as_known() {
                         Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
-                            own(hazard, block, inputs)?
+                            own(entry, block, inputs)?
                                 .ok_or_else(|| format!("no line of the pool's check {hazard}"))?
                         }
                         Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => {

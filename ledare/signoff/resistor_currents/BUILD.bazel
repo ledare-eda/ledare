@@ -48,6 +48,7 @@ rust_library(
     deps = [
         ":resistor_currents_report_rust_proto",
         "//ledare:python_format_rust",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/signoff:pool_reading_rust",
     ],
 )

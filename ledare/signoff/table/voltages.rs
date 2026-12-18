@@ -30,7 +30,7 @@ use listing::{Dict, Taken};
 use pool_inheritance::{
     InheritedChildSummary, PoolInheritanceInputs, inherit_voltages, summarize_inherited,
 };
-use pool_reading::{Declared, OptOut, opt_out_verdict};
+use pool_reading::{CheckSection, Declared, OptOut, Section, opt_out_verdict_with_section};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Bound, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line,
@@ -39,7 +39,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 use voltages_reading::{
     CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, applied_figure,
-    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues_with_notes,
+    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues_with_section,
     node_entry, percent,
 };
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
@@ -1089,6 +1089,21 @@ pub fn voltages_lines_with_inheritance(
     circuit: Option<&Package>,
     inheritance: &PoolInheritanceInputs<'_, Report>,
 ) -> Result<Vec<Line>, String> {
+    voltages_lines_with_section(report, block, listed, circuit, inheritance, &|_| {
+        Section::KnownViolations
+    })
+}
+
+/// Like [`voltages_lines_with_inheritance`], naming each item's exceptions
+/// section via `section` (`Section::listed` against `PdkList`).
+pub fn voltages_lines_with_section(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    circuit: Option<&Package>,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+    section: &CheckSection<'_>,
+) -> Result<Vec<Line>, String> {
     let taken = taken_of(listed, block, READER, &report.pdk, "");
     let mut estimated: BTreeMap<(String, String), f64> = BTreeMap::new();
     for f in report.terminals.iter().chain(&report.transients) {
@@ -1127,7 +1142,8 @@ pub fn voltages_lines_with_inheritance(
             absent,
             unanswered: held.unanswered,
         };
-        let (verdict, unchecked) = opt_out_verdict(&declared(held), CHECK, READS, given, entries);
+        let (verdict, unchecked) =
+            opt_out_verdict_with_section(&declared(held), CHECK, READS, given, entries, section);
         if let Some(why) = unchecked {
             held.unchecked = why;
         }
@@ -1168,9 +1184,14 @@ pub fn voltages_lines_with_inheritance(
                 .collect();
             let mut outcome = inherit_voltages(&held, inheritance);
             let notes = outcome.notes();
-            let found =
-                known_issues_with_notes(&mut outcome.residual, &entries, &notes, &mut Vec::new())
-                    .map_err(raised)?;
+            let found = known_issues_with_section(
+                &mut outcome.residual,
+                &entries,
+                &notes,
+                &mut Vec::new(),
+                section,
+            )
+            .map_err(raised)?;
             held.stale_forward_bias = outcome.residual.stale_forward_bias.clone();
             let inh_map: HashMap<(List, usize), (String, String)> = outcome
                 .inherited

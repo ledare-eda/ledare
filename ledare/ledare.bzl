@@ -9375,10 +9375,14 @@ def _matching_arguments_impl(ctx):
         if reasons.files:
             estimate_args = reasons.args + ["--owns-estimate=" + name for name in matching_estimates]
             estimate_files = reasons.files
+    guideline_args = [
+        "--guideline-rule=" + rule
+        for rule in info.pdks[pdk].guideline_matching_rules
+    ]
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + estimate_args)
+    ] + listed.args + estimate_args + guideline_args)
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report] + listed.files + estimate_files),

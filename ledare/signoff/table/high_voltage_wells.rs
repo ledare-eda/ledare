@@ -21,7 +21,9 @@
 
 use std::collections::HashMap;
 
-use high_voltage_wells_reading::{Marks, apply_marks, known_problems_with_notes, preflight};
+use high_voltage_wells_reading::{
+    Marks, apply_marks, known_problems_with_section, preflight_with_section,
+};
 use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport as Report, WellFinding};
 use pool_inheritance::{
     InheritedWellPart, PoolInheritanceInputs, PoolOutcome, inherit_high_voltage_wells,
@@ -191,11 +193,30 @@ pub fn high_voltage_wells_line_with_inheritance(
     listed: &Listed,
     inheritance: &PoolInheritanceInputs<'_, Report>,
 ) -> Result<Line, String> {
+    high_voltage_wells_line_with_section(report, block, listed, inheritance, &|_| {
+        pool_reading::Section::KnownViolations
+    })
+}
+
+/// Like [`high_voltage_wells_line_with_inheritance`], naming each item's
+/// exceptions section via `section` (`Section::listed` against `PdkList`).
+pub fn high_voltage_wells_line_with_section(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+    section: &pool_reading::CheckSection<'_>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let mut report = report.clone();
     let entries = known(listed, CHECK);
-    let (verdict, unchecked) =
-        preflight(&report, &block.label, listed.why_unchecked(CHECK), &entries);
+    let (verdict, unchecked) = preflight_with_section(
+        &report,
+        &block.label,
+        listed.why_unchecked(CHECK),
+        &entries,
+        section,
+    );
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
@@ -205,7 +226,8 @@ pub fn high_voltage_wells_line_with_inheritance(
     } else {
         let out = inherit_high_voltage_wells(&report, inheritance);
         let notes = out.notes();
-        let (problems, known_marks) = known_problems_with_notes(&out.residual, &entries, &notes);
+        let (problems, known_marks) =
+            known_problems_with_section(&out.residual, &entries, &notes, section);
         marks.known = known_marks;
         (problems, out)
     };

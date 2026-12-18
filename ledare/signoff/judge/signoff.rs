@@ -349,7 +349,7 @@ pub(crate) fn judge_signoff_entry(
             let problems = entry_items
                 .items
                 .iter()
-                .map(|(item, _)| unmeasured(item, "", no_check))
+                .map(|(item, _)| unmeasured(entry, item, "", no_check))
                 .collect();
             return failed(out, key, problems);
         }
@@ -368,7 +368,7 @@ pub(crate) fn judge_signoff_entry(
             let problems = entry_items
                 .items
                 .iter()
-                .map(|(item, _)| unmeasured(item, &full_report.pdk, no_check))
+                .map(|(item, _)| unmeasured(entry, item, &full_report.pdk, no_check))
                 .collect();
             return failed(out, key, problems);
         }
@@ -505,10 +505,15 @@ fn failed(out: &mut dyn Write, key: &str, problems: Vec<Problem>) -> Result<Entr
 
 /// The problem of the target's listing of `item` of a check that it opted
 /// out of, as `unchecked` says, on `pdk`.
-pub(crate) fn unmeasured(item: &str, pdk: &str, unchecked: &str) -> Problem {
+pub(crate) fn unmeasured(entry: &CheckEntry, item: &str, pdk: &str, unchecked: &str) -> Problem {
     Problem::new(
         ProblemKind::Unmeasured,
-        pool_reading::unmeasured_problem(item, pdk, unchecked),
+        pool_reading::unmeasured_problem_in(
+            pool_reading::Section::listed(entry, item),
+            item,
+            pdk,
+            unchecked,
+        ),
     )
 }
 

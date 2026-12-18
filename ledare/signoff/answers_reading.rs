@@ -22,9 +22,10 @@ use std::collections::{HashMap, HashSet};
 use cell_rust_proto::ledare::Rect;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcReport, DrcRule};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use list_rust_proto::ledare::{CheckBasis, CheckEntry};
+use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
+pub use pool_reading::{AT_MOST_PLACEHOLDER, Section, ratio_bound, textproto_string};
 use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
 use report_rust_proto::ledare::{FindingNet, FindingVia, SignoffFinding, SignoffReport};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
@@ -978,54 +979,6 @@ pub fn pins(at_most: Option<f64>, count: i64) -> bool {
     at_most.and_then(exact_count) == Some(i128::from(count))
 }
 
-/// The part of a target's exceptions file that lists an item of a hazard on
-/// a process: `guideline_declines` where the PDK's list gives the item a
-/// guideline's basis there, else `known_violations`, as the exceptions'
-/// validation holds the entries (decisions/signoff.md, "A sign-off check's
-/// failure names the part of the exceptions file that the PDK's list gives
-/// its item").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    KnownViolations,
-    GuidelineDeclines,
-}
-
-impl Section {
-    /// The part that lists a check whose basis is a guideline's where
-    /// `guideline`, else a rule's.
-    pub fn of(guideline: bool) -> Section {
-        if guideline {
-            Section::GuidelineDeclines
-        } else {
-            Section::KnownViolations
-        }
-    }
-
-    /// The part that lists `item` of the PDK's list's `entry`: the item's
-    /// own basis where the list gives one (`item_basis`), else the check's,
-    /// as the exceptions' validation reads them (`is_guideline_item`).
-    pub fn listed(entry: &CheckEntry, item: &str) -> Section {
-        let basis = entry.item_basis.get(item).copied().unwrap_or(entry.basis);
-        Section::of(basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE))
-    }
-
-    /// Its name, as the file's readers call it.
-    pub fn name(self) -> &'static str {
-        match self {
-            Section::KnownViolations => "known_violations",
-            Section::GuidelineDeclines => "guideline_declines",
-        }
-    }
-
-    /// The name of one of its entries, as the file writes it.
-    pub fn statement(self) -> &'static str {
-        match self {
-            Section::KnownViolations => "known_violation",
-            Section::GuidelineDeclines => "guideline_decline",
-        }
-    }
-}
-
 /// The part of the exceptions file that lists an item, of its hazard and
 /// its name.
 pub type ItemSection<'a> = dyn Fn(&str, &str) -> Section + 'a;
@@ -1041,56 +994,6 @@ fn short_findings(report: &SignoffReport) -> Dict<&SignoffFinding> {
     short
 }
 
-/// What an entry to paste writes for a bound that the sign-off test can't
-/// give, for the block's author to fill in, as `<target>` and `<why>`.
-pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
-
-/// The `at_most` of an entry that accepts a finding of a check that holds a
-/// figure, of its `ratio`, as the exceptions file writes it: the ratio
-/// rounded up to two decimals, so that the entry that a block pastes accepts
-/// the finding. That is the hundredth at or below the ratio's exact value
-/// where it parses to the ratio, as 1.10 of 1.1's double, a hair above
-/// 1.1, does, else the hundredth above it, which parses to the ratio or
-/// above, as rounding to the nearest double keeps the order. None of a
-/// ratio that isn't a finite number above 1, which the exceptions'
-/// validation refuses as a bound (ledare/exceptions/validate.rs,
-/// `check_at_most`).
-pub fn ratio_bound(ratio: f64) -> Option<String> {
-    if !ratio.is_finite() || ratio <= 1.0 {
-        return None;
-    }
-    // A double above 1 has at most 52 binary places, which as many decimal
-    // places write exactly; its digits cut after two are the hundredth at
-    // or below it, a whole number's ".00".
-    let exact = format!("{ratio:.52}");
-    let (whole, places) = exact.split_once('.').expect("a fixed point's places");
-    let mut digits: Vec<u8> = format!("{whole}{}", &places[..2]).into_bytes();
-    let written = |digits: &[u8]| {
-        let (whole, places) = digits.split_at(digits.len() - 2);
-        format!(
-            "{}.{}",
-            String::from_utf8_lossy(whole),
-            String::from_utf8_lossy(places)
-        )
-    };
-    let below = written(&digits);
-    if below.parse::<f64>().is_ok_and(|bound| bound >= ratio) {
-        return Some(below);
-    }
-    // A hundredth more, carried through the digits.
-    match digits.iter().rposition(|digit| *digit != b'9') {
-        Some(at) => {
-            digits[at] += 1;
-            digits[at + 1..].fill(b'0');
-        }
-        None => {
-            digits.fill(b'0');
-            digits.insert(0, b'1');
-        }
-    }
-    Some(written(&digits))
-}
-
 /// The `at_most` of an entry that pins a counted check's exact count, of
 /// its finding's `value`, as the exceptions' validation takes one: its
 /// decimal digits, of a whole number from 1 up to 2^53. None of any other
@@ -1098,26 +1001,6 @@ pub fn ratio_bound(ratio: f64) -> Option<String> {
 pub fn count_bound(value: f64) -> Option<String> {
     let whole = value.is_finite() && value.fract() == 0.0;
     (whole && (1.0..=9_007_199_254_740_992.0).contains(&value)).then(|| format!("{value:.0}"))
-}
-
-/// `text` as a textproto string, quoted: its `"` and `\` escaped, and each
-/// control character by its escape, as the exceptions file reads it.
-pub fn textproto_string(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len() + 2);
-    quoted.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            c if c.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", u32::from(c))),
-            c => quoted.push(c),
-        }
-    }
-    quoted.push('"');
-    quoted
 }
 
 /// The entry that declines each finding of the PDK's list's `entry`'s check
@@ -1192,16 +1075,7 @@ pub fn guideline_decline_entry(
 /// The entry to paste of `check` on `pdk` that declines `items`, each as
 /// the file writes one; None of none.
 fn pasted(check: &str, pdk: &str, items: &[String]) -> Option<String> {
-    if items.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
-         guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
-        textproto_string(check),
-        textproto_string(pdk),
-        items.join(" ")
-    ))
+    pool_reading::guideline_decline_snippet(check, pdk, items)
 }
 
 /// The redundant cuts' stated single cuts of `report`, by item in the order

@@ -115,6 +115,7 @@ def judged(
     known: Mapping[str, Mapping[str, str]] | None = None,
     listed: Sequence[exceptions_pb2.CheckExceptions] = (),
     *,
+    guideline_rules: Sequence[str] = (),
     status: int,
 ) -> Judged:
     """`report` as the matching test judges it, of what the target lists:
@@ -144,6 +145,8 @@ def judged(
             listing = root / f"listed{k}.binpb"
             listing.write_bytes(message.SerializeToString())
             arguments.append(f"--listed={message.check}|{listing}")
+        for rule in guideline_rules:
+            arguments.append(f"--guideline-rule={rule}")
         outputs = root / "outputs"
         outputs.mkdir()
         exited, printed = processes.run(

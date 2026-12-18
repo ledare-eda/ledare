@@ -39,6 +39,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:match_properties_rust",
         "//ledare/circuit:references_rust",
+        "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff/checks:checks_rust",
         "//third_party/cpython:textwrap",
     ],

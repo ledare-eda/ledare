@@ -475,6 +475,19 @@ pub fn matching_line(
     block: &Block,
     omissions: &[Omitted],
 ) -> Result<Line, String> {
+    matching_line_with_guidelines(report, listed, block, omissions, &[])
+}
+
+/// Like [`matching_line`], naming `guideline_declines` in failure problems for
+/// `non_minimum_size` and every rule in `guideline_rules`
+/// (`PdkList.guideline_matching_rules`).
+pub fn matching_line_with_guidelines(
+    report: &MatchingReport,
+    listed: &Listed,
+    block: &Block,
+    omissions: &[Omitted],
+    guideline_rules: &[String],
+) -> Result<Line, String> {
     if let Some(bare) = report.groups.iter().find(|g| g.members.is_empty()) {
         return Err(format!(
             "the matching report's group `{}` names no members",
@@ -520,7 +533,10 @@ pub fn matching_line(
         }
     }
     let mut problems = taking;
-    problems.extend(matching_reading::problems(&report));
+    problems.extend(matching_reading::problems_with_guidelines(
+        &report,
+        guideline_rules,
+    ));
     // The estimates of which a group's rule falls short, as the block takes
     // them.
     let short: Vec<&str> = report
@@ -795,8 +811,20 @@ pub fn matching_lines_with_list(
             .cloned()
             .collect()
     };
-    let rule_line = matching_line(&rules_report, &rules_listed, block, &of(false))?;
-    let guide_line = matching_line(&guide_report, &guide_listed, block, &of(true))?;
+    let rule_line = matching_line_with_guidelines(
+        &rules_report,
+        &rules_listed,
+        block,
+        &of(false),
+        guideline_rules,
+    )?;
+    let guide_line = matching_line_with_guidelines(
+        &guide_report,
+        &guide_listed,
+        block,
+        &of(true),
+        guideline_rules,
+    )?;
     let mut sources: Vec<&str> = figures
         .guideline_rules
         .iter()

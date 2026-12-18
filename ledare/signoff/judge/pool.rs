@@ -131,6 +131,7 @@ pub(crate) fn judge_pool_entry(
         expected_pdk: Some(expected_pdk),
         circuit_only: all_args.global.circuit_only,
         inheritance,
+        check_entry: Some(entry),
     };
 
     let owns: HashSet<String> = ea.owns_estimate.iter().cloned().collect();

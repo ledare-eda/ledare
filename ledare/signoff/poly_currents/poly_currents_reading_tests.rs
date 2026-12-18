@@ -978,7 +978,7 @@ fn an_override_of_the_drop() {
     assert_eq!(
         problems,
         [
-            "a's poly is over its figure, which guideline_decline doesn't list on gf180mcuD: a, 2: \
+            "a's poly is over its figure, which guideline_declines doesn't list on gf180mcuD: a, 2: \
              0.18 um, narrower than 0.36 um: 500 uA/um (100 uA across 0.18 um, 0.18 um at its \
              narrowest) at (0, 0) um;  at ,  resistances, "
         ]
@@ -1134,5 +1134,47 @@ fn a_held_nets_runs_are_marked_in_their_order() {
     assert_eq!(
         held.iter().map(|r| r.over).collect::<Vec<_>>(),
         vec![true, true, false]
+    );
+}
+
+#[test]
+fn narrow_poly_decline_entry_and_item_basis() {
+    use list_rust_proto::ledare::{CheckBasis, CheckEntry};
+
+    let mut found = poly_report(
+        vec![narrow_net("a", 0.18, 2.0), narrow_net("b", 0.24, 2.0)],
+        true,
+    );
+    found.nets[0].over = true;
+    found.nets[0].ratio = 2.0;
+    found.nets[1].over = true;
+    found.nets[1].ratio = 1.5;
+    let mut check_entry = CheckEntry {
+        key: NARROW.into(),
+        basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+        shortfall_uses_figure: true,
+        ..Default::default()
+    };
+    check_entry
+        .item_basis
+        .insert("b".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    let problems = known_problems_with_section(
+        &mut found,
+        &[],
+        NARROW,
+        &pool_reading::InheritanceNotes::default(),
+        &mut Vec::new(),
+        &|item| Section::listed(&check_entry, item),
+    )
+    .unwrap();
+    assert!(problems[0].contains("which guideline_declines doesn't list on gf180mcuD"));
+    assert!(problems[1].contains("which known_violations doesn't list on gf180mcuD"));
+    assert_eq!(
+        guideline_decline_entry(&found, &[], &check_entry).as_deref(),
+        Some(
+            "narrow_poly: decline what guideline_declines doesn't list in the target's exceptions \
+             file: guideline_decline { check: \"narrow_poly\" pdk: \"gf180mcuD\" target: \
+             \"<target>\" why: \"<why>\" item { name: \"a\" at_most: 2.00 } }"
+        )
     );
 }
