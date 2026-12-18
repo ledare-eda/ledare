@@ -32,8 +32,8 @@ process all port islands before merging same-named ports.
 Upstream Magic 8.3.703 has no such option.
 
 diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
---- a/resis/ResBasic.c	2026-12-18 20:07:40
-+++ b/resis/ResBasic.c	2026-12-18 20:09:55
+--- a/resis/ResBasic.c	2026-12-19 00:01:37
++++ b/resis/ResBasic.c	2026-12-19 00:01:37
 @@ -79,6 +79,7 @@
  	freeMagic1(&mm1, pl);
      }
@@ -70,8 +70,8 @@ diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
  		ResNewSubDevice(tile, resdevRec->rdt_tile, xj, yj,
 diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 --- a/resis/ResIdealSub.c	1970-01-01 01:00:00
-+++ b/resis/ResIdealSub.c	2026-12-18 20:09:33
-@@ -0,0 +1,1232 @@
++++ b/resis/ResIdealSub.c	2026-12-19 00:08:35
+@@ -0,0 +1,1405 @@
 +/*
 + * ResIdealSub.c --
 + *
@@ -127,6 +127,7 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +
 +/* Module state for the net currently being extracted. */
 +static bool resIdealSubInNet = FALSE;
++static bool resIdealSubTrying = FALSE;
 +static ResIdealTap *resIdealTaps = NULL;
 +static int resIdealTapCount = 0;
 +static int resIdealTapCap = 0;
@@ -134,9 +135,11 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +/*
 + *-------------------------------------------------------------------------
 + *
-+ * ResIdealSubActive / ResIdealSubSetActive --
++ * ResIdealSubActive / ResIdealSubSetActive /
++ * ResIdealSubTrying / ResIdealSubSetTrying --
 + *
-+ *	Query or set whether the net currently being extracted uses ideal
++ *	Query or set whether the net currently being extracted uses (or is
++ *	tentatively building before ResIdealSubCheck()) ideal
 + *	global-substrate handling.
 + *
 + *-------------------------------------------------------------------------
@@ -152,6 +155,18 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +ResIdealSubSetActive(bool active)
 +{
 +    resIdealSubInNet = active;
++}
++
++bool
++ResIdealSubTrying(void)
++{
++    return resIdealSubTrying;
++}
++
++void
++ResIdealSubSetTrying(bool trying)
++{
++    resIdealSubTrying = trying;
 +}
 +
 +/*
@@ -250,6 +265,51 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    return FALSE;
 +}
 +
++/* Callback for DBTreeSrTiles() that stops on the first matching tile. */
++static int
++resFoundAnyTreeTileFunc(
++    Tile *tile,
++    TileType dinfo,
++    TreeContext *cxp)
++{
++    bool *found = (bool *)cxp->tc_filter->tf_arg;
++
++    (void)tile;
++    (void)dinfo;
++    *found = TRUE;
++    return 1;
++}
++
++typedef struct {
++    CellUse *sc_mainUse;
++    TileTypeBitMask *sc_shieldMask;
++    bool sc_hit;
++} ResShieldCheckData;
++
++static int
++resSubTileHitsShieldFunc(
++    Tile *tile,
++    TileType dinfo,
++    ClientData clientdata)
++{
++    ResShieldCheckData *scd = (ResShieldCheckData *)clientdata;
++    SearchContext scx;
++    bool found = FALSE;
++
++    (void)dinfo;
++    scx.scx_use = scd->sc_mainUse;
++    scx.scx_trans = GeoIdentityTransform;
++    TiToRect(tile, &scx.scx_area);
++    (void) DBTreeSrTiles(&scx, scd->sc_shieldMask, 0,
++	    resFoundAnyTreeTileFunc, (ClientData)&found);
++    if (found)
++    {
++	scd->sc_hit = TRUE;
++	return 1;
++    }
++    return 0;
++}
++
 +/*
 + *-------------------------------------------------------------------------
 + *
@@ -258,14 +318,16 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 + *	Return TRUE if the net copied into "def" is a candidate for ideal
 + *	global-substrate handling:  the technology defines a global substrate
 + *	default type, "def" contains that type on the global substrate plane,
-+ *	"def" does not contain any substrate shield type (e.g. an isolated
-+ *	p-well inside deep n-well), and "def" contains at least one tap tile.
++ *	neither "def" nor the area of its substrate tiles in "mainUse"
++ *	overlaps any substrate shield type (e.g. an isolated p-well inside
++ *	deep n-well, where dnwell is connected to nwell rather than pwell),
++ *	and "def" contains at least one tap tile.
 + *
 + *-------------------------------------------------------------------------
 + */
 +
 +bool
-+ResIdealSubCandidate(CellDef *def)
++ResIdealSubCandidate(CellUse *mainUse, CellDef *def)
 +{
 +    int subPlane = ExtCurStyle->exts_globSubstratePlane;
 +    TileType subType = ExtCurStyle->exts_globSubstrateDefaultType;
@@ -281,10 +343,97 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    TTMaskClearType(&shieldMask, TT_SPACE);
 +    if (resDefHasMask(def, &shieldMask)) return FALSE;
 +
++    /* Check shield overlap in the source layout too: dnwell connects to
++     * nwell rather than pwell, so an isolated p-well copied into "def"
++     * does not carry dnwell with it.
++     */
++    if ((mainUse != NULL) && !TTMaskIsZero(&shieldMask))
++    {
++	SearchContext scx;
++	bool anyShield = FALSE;
++
++	scx.scx_use = mainUse;
++	scx.scx_trans = GeoIdentityTransform;
++	scx.scx_area = mainUse->cu_def->cd_bbox;
++	(void) DBTreeSrTiles(&scx, &shieldMask, 0,
++		resFoundAnyTreeTileFunc, (ClientData)&anyShield);
++	if (anyShield)
++	{
++	    ResShieldCheckData scd;
++	    scd.sc_mainUse = mainUse;
++	    scd.sc_shieldMask = &shieldMask;
++	    scd.sc_hit = FALSE;
++	    (void) DBSrPaintArea((Tile *)NULL, def->cd_planes[subPlane],
++		    &TiPlaneRect, &subMask, resSubTileHitsShieldFunc,
++		    (ClientData)&scd);
++	    if (scd.sc_hit) return FALSE;
++	}
++    }
++
 +    resBuildTapMask(&tapMask);
 +    if (!resDefHasMask(def, &tapMask)) return FALSE;
 +
 +    return TRUE;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResIdealSubCleanPlumbing --
++ *
++ *	Free every tile's resInfo, contactList elements, and portList
++ *	elements in "def" and reset ti_client to CLIENTDEFAULT.  Used when
++ *	an ideal-substrate pass falls back before ResProcessTiles() consumes
++ *	those allocations (ResCleanUpEverything()'s DBSrPaintClient call
++ *	only visits tiles whose client is already CLIENTDEFAULT).
++ *
++ *-------------------------------------------------------------------------
++ */
++
++static int
++resCleanTileFunc(
++    Tile *tile,
++    TileType dinfo,
++    ClientData clientdata)
++{
++    ClientData ticlient = TiGetClient(tile);
++
++    (void)dinfo;
++    (void)clientdata;
++    if (ticlient != CLIENTDEFAULT)
++    {
++	resInfo *info = (resInfo *)CD2PTR(ticlient);
++	cElement *ce, *ceNext;
++	resPort *pl, *plNext;
++
++	for (ce = info->contactList; ce != NULL; ce = ceNext)
++	{
++	    ceNext = ce->ce_nextc;
++	    freeMagic((char *)ce);
++	}
++	for (pl = info->portList; pl != NULL; pl = plNext)
++	{
++	    plNext = pl->rp_nextPort;
++	    freeMagic((char *)pl);
++	}
++	freeMagic((char *)info);
++	TiSetClient(tile, CLIENTDEFAULT);
++    }
++    return 0;
++}
++
++void
++ResIdealSubCleanPlumbing(CellDef *def)
++{
++    int pNum;
++
++    if (def == NULL) return;
++    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
++    {
++	(void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum],
++		&TiPlaneRect, &DBAllButSpaceAndDRCBits,
++		resCleanTileFunc, (ClientData)NULL);
++    }
 +}
 +
 +/*
@@ -601,15 +750,33 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +	}
 +    }
 +
-+    /* Seed from port labels in def (read-only mirror of ResMakeLabelPorts()). */
++    /* Seed from port labels in def (read-only mirror of ResMakeLabelPorts(),
++     * skipping labels that touch an existing drivepoint just as it does).
++     */
 +    for (slab = def->cd_labels; slab != NULL; slab = slab->lab_next)
 +    {
 +	TileTypeBitMask mask;
 +	Plane *plane;
++	HashEntry *le;
 +
 +	if (*(slab->lab_text) == '\0') continue;
 +	if (!(slab->lab_flags & PORT_DIR_MASK)) continue;
 +	if (slab->lab_type <= 0) continue;
++
++	le = HashLookOnly(&ResNodeTable, slab->lab_text);
++	if (le != NULL)
++	{
++	    ResExtNode *lnode = (ResExtNode *)HashGetValue(le);
++	    ResConnect *rdriver;
++	    for (rdriver = (lnode != NULL) ? lnode->drivepoints : NULL;
++		    rdriver != NULL; rdriver = rdriver->rc_next)
++	    {
++		if (GEO_TOUCH(&slab->lab_rect, &rdriver->rc_rect))
++		    break;
++	    }
++	    if (rdriver != NULL) continue;
++	}
++
 +	plane = resPortPlaneAndMask(def, slab->lab_type, &mask);
 +	if (plane != NULL)
 +	    (void) DBSrPaintArea((Tile *)NULL, plane, &slab->lab_rect, &mask,
@@ -822,6 +989,12 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +	    }
 +	}
 +    }
++
++    /* Ensure every extresist point shape covering this net lands on a
++     * reachable tile so no pin point is left unbound on a stranded island.
++     */
++    if (ResPointGiven() && !ResPointsAllReachable(def))
++	return FALSE;
 +
 +    return TRUE;
 +}
@@ -1305,8 +1478,8 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    return npd.npd_bestTile;
 +}
 diff -ruN a/resis/ResMain.c b/resis/ResMain.c
---- a/resis/ResMain.c	2026-12-18 20:07:40
-+++ b/resis/ResMain.c	2026-12-18 20:10:25
+--- a/resis/ResMain.c	2026-12-19 00:01:37
++++ b/resis/ResMain.c	2026-12-19 00:03:05
 @@ -751,8 +751,13 @@
      }
  #endif
@@ -1372,7 +1545,7 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
      TTMaskZero(&ResSubTypesBitMask);
  
 +    if (tryIdealSub)
-+	idealSub = ResIdealSubCandidate(ResUse->cu_def);
++	idealSub = ResIdealSubCandidate(scx.scx_use, ResUse->cu_def);
 +
      /* Add devices to ResUse from list in node */
      DevTiles = NULL;
@@ -1416,7 +1589,15 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
      DBReComputeBbox(ResUse->cu_def);
  
      /* To avoid issues with overlapping stacked contact types and	*/
-@@ -1543,6 +1579,25 @@
+@@ -1532,6 +1568,7 @@
+     }
+ 
+     /* Add "resInfo" fields to device tiles. */
++    ResIdealSubSetTrying(idealSub);
+     for (thisDev = DevTiles; thisDev; thisDev = thisDev->nextDev)
+ 	ResAddDevPlumbing(thisDev, &ResDevList);
+ 
+@@ -1543,6 +1580,26 @@
  		(ClientData)CLIENTDEFAULT, ResAddPlumbing,
  		(ClientData)NULL);
  
@@ -1433,6 +1614,7 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
 +	if (!ResIdealSubCheck(node, resisdata, ResUse->cu_def, DevTiles))
 +	{
 +	    ResFreeDevTiles(DevTiles);
++	    ResIdealSubCleanPlumbing(ResUse->cu_def);
 +	    *fallback = TRUE;
 +	    return FALSE;
 +	}
@@ -1442,7 +1624,7 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
      /* If this is a top-level cell, then determine where connections
       * are made into the cell from ports.  Otherwise, determine points
       * of entry by looking at how all parent cells connect to this
-@@ -1555,15 +1610,13 @@
+@@ -1555,15 +1612,13 @@
      /* Points that the network carries without changing (extresist point) */
      ResMakePoints(ResUse->cu_def);
  
@@ -1460,7 +1642,7 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
  
      /* do extraction */
      result = ResProcessTiles(resisdata, &startpoint, &DevNodeTable);
-@@ -1598,7 +1651,32 @@
+@@ -1598,7 +1653,32 @@
      return FALSE;
  }
  
@@ -1493,18 +1675,103 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
  /*
   *-------------------------------------------------------------------------
   *
-@@ -1624,6 +1702,8 @@
+@@ -1624,6 +1704,9 @@
  
      /* The points of the net, which point into its network */
      ResPointsFree();
 +    ResIdealSubEndAttach();
 +    ResIdealSubSetActive(FALSE);
++    ResIdealSubSetTrying(FALSE);
  
      /* Check integrity of internal database. Free up lists. */
  
+diff -ruN a/resis/ResPoints.c b/resis/ResPoints.c
+--- a/resis/ResPoints.c	2026-12-19 00:01:37
++++ b/resis/ResPoints.c	2026-12-19 00:03:05
+@@ -487,6 +487,80 @@
+     }
+ }
+ 
++static int
++resCheckPointReachFunc(Tile *tile, TileType dinfo, ClientData arg)
++{
++    bool *ok = (bool *)arg;
++    resInfo *info;
++
++    if (TiGetClient(tile) == CLIENTDEFAULT)
++	return 0;
++    if (IsSplit(tile))
++	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
++	    if (dinfo & TT_SIDE)
++		return 0;
++
++    info = (resInfo *)TiGetClientPTR(tile);
++    if (!(info->ri_status & RES_TILE_SUBREACH))
++    {
++	*ok = FALSE;
++	return 1;
++    }
++    return 0;
++}
++
++/*
++ *-------------------------------------------------------------------------
++ *
++ * ResPointsAllReachable --
++ *
++ *	Return TRUE if every tile in "def" that an "extresist point" shape
++ *	covers has RES_TILE_SUBREACH set (read-only mirror of ResMakePoints(),
++ *	used by ResIdealSubCheck() so ideal substrate never leaves a pin
++ *	point unbound on a stranded tap-only island).
++ *
++ *-------------------------------------------------------------------------
++ */
++
++bool
++ResPointsAllReachable(CellDef *def)
++{
++    ResPointSpec *spec;
++    TileTypeBitMask mask;
++    Plane *plane;
++    Rect rect;
++    bool ok = TRUE;
++
++    if (resPointSpecs == NULL) return TRUE;
++    for (spec = resPointSpecs; spec != NULL && ok; spec = spec->rps_next)
++    {
++	rect = spec->rps_rect;
++	if (rect.r_xbot == rect.r_xtop) { rect.r_xbot--; rect.r_xtop++; }
++	if (rect.r_ybot == rect.r_ytop) { rect.r_ybot--; rect.r_ytop++; }
++	if (DBIsContact(spec->rps_type))
++	{
++	    TileType type;
++	    DBFullResidueMask(spec->rps_type, &mask);
++	    plane = NULL;
++	    for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
++		if (TTMaskHasType(&mask, type))
++		{
++		    plane = def->cd_planes[DBPlane(type)];
++		    break;
++		}
++	    if (plane == NULL) continue;
++	}
++	else
++	{
++	    TTMaskSetOnlyType(&mask, spec->rps_type);
++	    plane = def->cd_planes[DBPlane(spec->rps_type)];
++	}
++	(void) DBSrPaintArea((Tile *)NULL, plane, &rect, &mask,
++		resCheckPointReachFunc, (ClientData)&ok);
++    }
++    return ok;
++}
++
+ /*
+  *-------------------------------------------------------------------------
+  *
 diff -ruN a/resis/ResRex.c b/resis/ResRex.c
---- a/resis/ResRex.c	2026-12-18 20:07:40
-+++ b/resis/ResRex.c	2026-12-18 20:09:55
+--- a/resis/ResRex.c	2026-12-19 00:01:37
++++ b/resis/ResRex.c	2026-12-19 00:01:37
 @@ -325,6 +325,7 @@
  	"                     carry a point of this shape through the networks",
  	"reference [on/off]   write the networks as cut, unreduced, each point\n"
@@ -1557,8 +1824,8 @@ diff -ruN a/resis/ResRex.c b/resis/ResRex.c
  	    return;
  
 diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
---- a/resis/ResSimple.c	2026-12-18 20:07:40
-+++ b/resis/ResSimple.c	2026-12-18 20:10:25
+--- a/resis/ResSimple.c	2026-12-19 00:01:37
++++ b/resis/ResSimple.c	2026-12-19 00:03:05
 @@ -483,6 +483,39 @@
      return found;
  }
@@ -1610,7 +1877,7 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
      {
  	/* Keep the origin node, if it is one of the two */
  	if (node2->rn_why & RES_NODE_ORIGIN)
-@@ -1578,15 +1613,46 @@
+@@ -1578,15 +1613,66 @@
           * and add it to the pending list. Call ResSimplifyNet as long as
           * nodes remain in the pending list.
           */
@@ -1618,11 +1885,32 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  	for (node = ResNodeList; node != NULL; node = node->rn_more)
  	{
 -	    if (node->rn_noderes == 0)
-+	    if ((node->rn_noderes == 0) && (ResNodeAtOrigin == NULL))
- 	      	ResNodeAtOrigin = node;
+-	      	ResNodeAtOrigin = node;
++	    if (ResIdealSubActive())
++	    {
++		if ((node->rn_noderes == 0) &&
++			(node->rn_why & RES_NODE_ORIGIN) &&
++			(ResNodeAtOrigin == NULL))
++		    ResNodeAtOrigin = node;
++	    }
++	    else if (node->rn_noderes == 0)
++	    {
++		ResNodeAtOrigin = node;
++	    }
  
  	    node->rn_status |= RES_FINISHED;
  	}
++	if (ResIdealSubActive() && (ResNodeAtOrigin == NULL))
++	{
++	    for (node = ResNodeList; node != NULL; node = node->rn_more)
++	    {
++		if (node->rn_noderes == 0)
++		{
++		    ResNodeAtOrigin = node;
++		    break;
++		}
++	    }
++	}
          if (ResNodeAtOrigin != NULL)
          {
 +	    resNode **extraOrigins = NULL;
@@ -1658,7 +1946,7 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
              /* if Tdi is enabled, prune all branches whose end nodes	*/
  	    /* have time constants less than the tolerance.		*/
  
-@@ -1597,6 +1663,7 @@
+@@ -1597,6 +1683,7 @@
  	    ResNodeAtOrigin->rn_status &= ~RES_MARKED;
  	    if (ResNodeAtOrigin->rn_less == CLIENTDEFAULT)
  	    {
@@ -1666,7 +1954,7 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  		TxError("ResSimplify:  Bad resptr at node %s origin.\n",
  			ResNodeAtOrigin->rn_name);
  		return 0;
-@@ -1616,6 +1683,25 @@
+@@ -1616,6 +1703,25 @@
  	        ResSimplifyNet(&ResNodeQueue, &ResNodeList, &ResResList,
  				resisdata->minres);
  
@@ -1692,7 +1980,7 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  	    /* Merge nodes that are connection points of the same port */
  	    ResMergeSameNameNodes(&ResResList, &ResNodeQueue, &ResNodeList,
  			resisdata->minres);
-@@ -1689,6 +1775,21 @@
+@@ -1689,6 +1795,21 @@
      resPathNode(ResNodeAtOrigin);
      while (HeapRemoveTop(&ResistorHeap,&he))
  	resPathRes((resResistor *)he.he_id);
@@ -1715,9 +2003,30 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  
  /*
 diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
---- a/resis/ResUtils.c	2026-12-18 20:07:40
-+++ b/resis/ResUtils.c	2026-12-18 20:09:55
-@@ -495,6 +495,7 @@
+--- a/resis/ResUtils.c	2026-12-19 00:01:37
++++ b/resis/ResUtils.c	2026-12-19 00:03:05
+@@ -482,6 +482,20 @@
+     else
+ 	loctype = TiGetTypeExact(tile);
+ 
++    /* In an ideal-substrate pass, a device with two terminals on the same
++     * net (e.g. source and bulk on vss) appears twice in DevTiles.  Skip
++     * creating a second resDevice on an already-plumbed device tile so the
++     * original record retains the complete multi-tile rd_bbox.
++     */
++    if (ResIdealSubTrying() && (TiGetClient(tile) != CLIENTDEFAULT))
++    {
++	resInfo *existing = (resInfo *)TiGetClientPTR(tile);
++	if ((existing->ri_status & RES_TILE_DEV) &&
++		(existing->deviceList != NULL) &&
++		(existing->deviceList->rd_devptr == devptr))
++	    return;
++    }
++
+     /* Create a record for the device type and add it to tile */
+ 
+     resDev = (resDevice *)mallocMagic((unsigned)(sizeof(resDevice)));
+@@ -495,6 +509,7 @@
      resDev->rd_inside.r_ll.p_y = BOTTOM(tile);
      resDev->rd_inside.r_ur.p_x = RIGHT(tile);
      resDev->rd_inside.r_ur.p_y = TOP(tile);
@@ -1725,7 +2034,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
      resDev->rd_devtype = loctype;
      resDev->rd_tiles = 0;
      resDev->rd_length = 0;
-@@ -546,7 +547,12 @@
+@@ -546,7 +561,12 @@
         		Info->deviceList = resDev;
         		Info->ri_status |= RES_TILE_DEV;
  
@@ -1739,7 +2048,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  		if ((tp2->ti_ll.p_x < resDev->rd_inside.r_ll.p_x) ||
  			((tp2->ti_ll.p_x == resDev->rd_inside.r_ll.p_x) &&
  			(tp2->ti_ll.p_y < resDev->rd_inside.r_ll.p_y)))
-@@ -604,7 +610,12 @@
+@@ -604,7 +624,12 @@
         		Info->deviceList =  resDev;
         		Info->ri_status |= RES_TILE_DEV;
  
@@ -1753,7 +2062,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  		if ((tp2->ti_ll.p_x < resDev->rd_inside.r_ll.p_x) ||
  			((tp2->ti_ll.p_x == resDev->rd_inside.r_ll.p_x) &&
  			(tp2->ti_ll.p_y < resDev->rd_inside.r_ll.p_y)))
-@@ -662,7 +673,12 @@
+@@ -662,7 +687,12 @@
         		Info->deviceList =  resDev;
         		Info->ri_status |= RES_TILE_DEV;
  
@@ -1767,7 +2076,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  		if ((tp2->ti_ll.p_x < resDev->rd_inside.r_ll.p_x) ||
  			((tp2->ti_ll.p_x == resDev->rd_inside.r_ll.p_x) &&
  			(tp2->ti_ll.p_y < resDev->rd_inside.r_ll.p_y)))
-@@ -720,7 +736,12 @@
+@@ -720,7 +750,12 @@
         		Info->deviceList =  resDev;
         		Info->ri_status |= RES_TILE_DEV;
  
@@ -1781,7 +2090,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  		if ((tp2->ti_ll.p_x < resDev->rd_inside.r_ll.p_x) ||
  			((tp2->ti_ll.p_x == resDev->rd_inside.r_ll.p_x) &&
  			(tp2->ti_ll.p_y < resDev->rd_inside.r_ll.p_y)))
-@@ -1146,6 +1167,8 @@
+@@ -1146,6 +1181,8 @@
  
  	    /* Get the device record */
  	    devptr = TileList->devptr;
@@ -1790,7 +2099,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  	    TTMaskZero(&subMask);
  	    TTMaskSetMask(&subMask, &devptr->exts_deviceSubstrateTypes);
  	    /* Remove TT_SPACE from mask or else all planes will be flagged */
-@@ -1170,6 +1193,7 @@
+@@ -1170,6 +1207,7 @@
  			    resdevRec = (resDevTerm *)mallocMagic(sizeof(resDevTerm));
  			    resdevRec->rdt_term = -1;	/* Indicates substrate */
  			    resdevRec->rdt_tile = tile;
@@ -1798,7 +2107,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  			    resdevRec->rdt_next = resdevList;
  			    HashSetValue(he, (char *)resdevRec);
  			}
-@@ -1205,6 +1229,7 @@
+@@ -1205,6 +1243,7 @@
  			        resdevRec = (resDevTerm *)mallocMagic(sizeof(resDevTerm));
  				resdevRec->rdt_term = i;
  			        resdevRec->rdt_tile = tile;
@@ -1807,8 +2116,8 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  			        HashSetValue(he, (char *)resdevRec);
  			    }
 diff -ruN a/resis/resis.h b/resis/resis.h
---- a/resis/resis.h	2026-12-18 20:07:40
-+++ b/resis/resis.h	2026-12-18 20:11:24
+--- a/resis/resis.h	2026-12-19 00:01:37
++++ b/resis/resis.h	2026-12-19 00:03:05
 @@ -60,6 +60,8 @@
       struct resdevterm	*rdt_next;	/* next connected device in the list */
       Tile		*rdt_tile;	/* the tile of the device */
@@ -1858,7 +2167,15 @@ diff -ruN a/resis/resis.h b/resis/resis.h
  
  /* Assorted Variables */
  
-@@ -725,5 +732,19 @@
+@@ -705,6 +712,7 @@
+ extern void ResPointList();
+ extern void ResPointsStart();
+ extern void ResMakePoints(CellDef *def);
++extern bool ResPointsAllReachable(CellDef *def);
+ extern void ResPointsTileNode(Tile *tile, resNode *node);
+ extern void ResPointsCutFirst(Tile *tile, Breakpoint *first, bool xsort);
+ extern void ResPointsCutSegment(Tile *tile, Breakpoint *p1, Breakpoint *p2,
+@@ -725,5 +733,22 @@
  extern void ResPointsOpen(char *base);
  extern void ResPointsClose();
  extern void ResPointsFree();
@@ -1867,8 +2184,11 @@ diff -ruN a/resis/resis.h b/resis/resis.h
 +extern Tile *FindStartTile();
 +extern bool ResIdealSubActive(void);
 +extern void ResIdealSubSetActive(bool active);
-+extern bool ResIdealSubCandidate(CellDef *def);
++extern bool ResIdealSubTrying(void);
++extern void ResIdealSubSetTrying(bool trying);
++extern bool ResIdealSubCandidate(CellUse *mainUse, CellDef *def);
 +extern void ResIdealSubErase(CellDef *def);
++extern void ResIdealSubCleanPlumbing(CellDef *def);
 +extern bool ResIdealSubCheck(ResExtNode *node, ResisData *resisdata,
 +		CellDef *def, ResDevTile *devTiles);
 +extern void ResIdealSubBeginAttach(CellDef *def);

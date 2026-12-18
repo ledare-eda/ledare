@@ -43,6 +43,9 @@ MAGIC = ""
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
 _M1_SHEET_OHMS = {"gf180mcuD": 0.090, "sky130A": 0.125}
 _M1_BIAS_NM = {"gf180mcuD": 0, "sky130A": -39}
+_DNWELL_GDS = {"gf180mcuD": (12, 0), "sky130A": (64, 18)}
+_PWELL_GDS = {"gf180mcuD": (204, 0)}
+_TAP_R_BOUNDS_OHMS = {"gf180mcuD": (0.05, 20.0), "sky130A": (15.0, 200.0)}
 
 
 def _runfile(path: str) -> Path:
@@ -180,6 +183,7 @@ def _extract_raw(
     idealsub: bool | None,
     reference: bool = False,
     lumped: bool = False,
+    extra_cmds: str = "",
 ) -> tuple[str, str, str]:
     """Run batch Magic extraction; return `(spice_text, res_ext_text, magic_log)`."""
     netlist = workdir / "out.spice"
@@ -221,7 +225,7 @@ extresist threshold 0
 extresist mindelay 0
 extresist prune 1e-3
 extresist minres 1
-{idealsub_cmd}{ref_cmd}{heads_cmds}extract all
+{idealsub_cmd}{ref_cmd}{heads_cmds}{extra_cmds}extract all
 ext2spice extresist on
 ext2spice format ngspice
 ext2spice scale off
@@ -603,8 +607,12 @@ def layout():
         left_r = resistances[:4]
         right_r = resistances[4:]
 
-        # Tap contact resistance is preserved (non-zero even on the pinned rail).
-        self.assertGreater(min(left_r), 0.05)
+        # Tap contact resistance is preserved in the expected PDK-specific range
+        # (reflecting psc contact resistance, e.g. 600 ohm/cut on sky130A vs
+        # 5.2 ohm/cut on gf180mcuD, even on the pinned rail).
+        lo_r, hi_r = _TAP_R_BOUNDS_OHMS[PDK]
+        self.assertGreater(min(left_r), lo_r, left_r)
+        self.assertLess(max(left_r), hi_r, left_r)
         # The unpinned rail sees the full metal bridge resistance on top of the
         # pinned rail's resistance (not shorted through pwell!).
         delta = np.mean(right_r) - np.mean(left_r)
@@ -716,10 +724,13 @@ def layout():
         d_cell = self.pdk.diode_class("ndiode").descriptor.cell.lower()
         diodes = _diode_cards(sp_d, cell_substr=d_cell)
         self.assertEqual(len(diodes), 1)
-        # One terminal is on anode net "a" (subnode of "a"), reachable to port "a".
+        # One terminal is on anode net "a" (subnode of "a"), reachable to port "a"
+        # through non-zero tap contact resistance.
         a_terms = [n for n in diodes[0][1:] if _net(n) == "a"]
         self.assertEqual(len(a_terms), 1, diodes)
-        self.assertLess(_resistance_between(sp_d, a_terms[0], "a"), 1e3)
+        r_diode = _resistance_between(sp_d, a_terms[0], "a")
+        self.assertGreater(r_diode, 0.05, r_diode)
+        self.assertLess(r_diode, 1e3, r_diode)
 
         # 2. poly_high resistor over pwell + poly_high resistor over nwell with
         # one end tied to vss (must NOT pull the nwell resistor's body onto vss!).
@@ -753,7 +764,9 @@ def layout():
         resistors = _resistor_bodies(sp_r, cell_substr=r_cell)
         self.assertEqual(len(resistors), 1, resistors)
         self.assertEqual(_net(resistors[0][3]), "vss", resistors)
-        self.assertLess(_resistance_between(sp_r, resistors[0][3], "vss"), 1e3)
+        r_res = _resistance_between(sp_r, resistors[0][3], "vss")
+        self.assertGreater(r_res, 0.05, r_res)
+        self.assertLess(r_res, 1e3, r_res)
 
         # Also test a poly_high resistor whose end is tied to vss while sitting
         # over a local nwell (tied to vdd) alongside a pwell tap (vss): verify
@@ -913,9 +926,87 @@ def layout():
         self._assert_clean_log(log_b)
         b_bulks = _mosfet_bulks(sp_b, cell_substr="nfet")
         self.assertEqual(len(b_bulks), 2)
-        # 3. butted=True NMOS (on SKY130, 600 ohm/cut psc across ~5 cuts is ~122 ohm)
+        # 3. butted=True NMOS (contacted tap rail + genuinely uncontacted butted tap)
         for _, bulk in b_bulks:
-            self.assertLess(_resistance_between(sp_b, bulk, "vss"), 200.0)
+            r_b = _resistance_between(sp_b, bulk, "vss")
+            self.assertGreater(r_b, 0.05, r_b)
+            self.assertLess(r_b, 200.0, r_b)
+
+        # 3b. Genuinely uncontacted tap (zero psc contacts anywhere in the cell):
+        # strip contact/m1/li1/m1.pin from the bottom tap rail of a single-NMOS
+        # cell and place the vss port label directly on the tap diffusion so
+        # ResIdealSubBeginAttach exercises its uncontacted-tap path.
+        uncon_base = self._pair_gds("uncontacted_tap_base")
+        ub_lib = gdstk.read_gds(str(uncon_base))
+        ub_top = ub_lib.top_level()[0]
+        assert isinstance(ub_top, gdstk.Cell)
+        ub_layers = {layer.name: layer for layer in self.pdk.descriptor.layout.layers}
+        diff_l = ub_layers["diff"].gds
+        tap_layer = ub_layers["tap"] if "tap" in ub_layers else ub_layers["diff"]
+        tap_gds = tap_layer.gds
+        mos_diffs = [
+            b
+            for p in ub_top.polygons
+            if (p.layer, p.datatype) == (diff_l.layer, diff_l.datatype)
+            and (b := p.bounding_box()) is not None
+        ]
+        mos_y0 = max(mos_diffs, key=lambda b: b[1][1])[0][1]
+        # Keep only the tap diffusion and pplus on the bottom rail; strip all
+        # contacts, li1, m1, and m1.pin below the NMOS.
+        keep_rail = {
+            (tap_gds.layer, tap_gds.datatype),
+            (ub_layers["pplus"].gds.layer, ub_layers["pplus"].gds.datatype),
+        }
+        tap_boxes: list[tuple[tuple[float, float], tuple[float, float]]] = []
+        for p in list(ub_top.polygons):
+            pb = p.bounding_box()
+            if pb is None or pb[1][1] >= mos_y0 - 0.01:
+                continue
+            if (p.layer, p.datatype) == (tap_gds.layer, tap_gds.datatype):
+                tap_boxes.append(pb)
+            if (p.layer, p.datatype) not in keep_rail:
+                ub_top.remove(p)
+        assert tap_boxes, "expected bottom tap diffusion polygon"
+        tb = tap_boxes[0]
+        tx = 0.5 * (tb[0][0] + tb[1][0])
+        ty = 0.5 * (tb[0][1] + tb[1][1])
+        for lab in list(ub_top.labels):
+            if lab.text == "vss":
+                ub_top.remove(lab)
+        ub_path = self.root / "uncontacted_tap.gds"
+        ub_lib.write_gds(str(ub_path))
+        port_cmd = (
+            f"box {tx - 0.05:.3f}um {ty - 0.05:.3f}um {tx + 0.05:.3f}um {ty + 0.05:.3f}um\n"
+            "label vss c psd\n"
+            "port make\n"
+            "extresist debug on\n"
+        )
+        sp_ub_on, _, log_ub_on = _extract_raw(
+            self.magic,
+            self.pdk,
+            ub_path,
+            self.root / "ub_on",
+            idealsub=True,
+            extra_cmds=port_cmd,
+        )
+        self._assert_clean_log(log_ub_on)
+        self.assertNotIn("Ideal substrate falling back", log_ub_on)
+        r_ub_on = sorted(
+            _resistance_between(sp_ub_on, b, "vss")
+            for _, b in _mosfet_bulks(sp_ub_on, cell_substr="nfet")
+        )
+        self.assertEqual(len(r_ub_on), 4)
+        # With zero psc contacts anywhere in the cell, ResIdealSubBeginAttach
+        # falls through to its uncontacted-tap path (attaching each bulk to its
+        # nearest clipped point on the psd bar). On gf180mcuD psd is 1 mOhm/sq,
+        # so inner fingers see smaller R to the centered port than outer fingers;
+        # on sky130A psd is 0 mOhm/sq, so all four bulks reach vss at 0 ohm.
+        if self.pdk.name == "gf180mcuD":
+            self.assertGreater(min(r_ub_on), 0.001, r_ub_on)
+            self.assertLess(max(r_ub_on), 0.05, r_ub_on)
+            self.assertLess(r_ub_on[1], r_ub_on[2], r_ub_on)
+        else:
+            self.assertTrue(all(r == 0.0 for r in r_ub_on), r_ub_on)
 
     def test_equidistant_taps_deterministic_and_unshorted(self) -> None:
         """A device centered equidistantly between two taps picks one tap
@@ -1137,6 +1228,524 @@ def layout():
         self._assert_clean_log(log_on)
         self.assertEqual(ext_off, ext_on)
         self.assertEqual(sp_off, sp_on)
+
+    def test_isolated_pwell_in_dnwell_preserved(self) -> None:
+        """An isolated p-well inside deep n-well (dnwell + nwell ring) keeps
+        its full local p-well extraction, while the global substrate in the
+        same cell is still idealized."""
+        unit_gds = self._pair_gds("iso_unit")
+        cmos_gds = self._cmos_gds("iso_nwell_tap")
+        unit_lib = gdstk.read_gds(str(unit_gds))
+        unit_cell = unit_lib.top_level()[0]
+        assert isinstance(unit_cell, gdstk.Cell)
+        cmos_lib = gdstk.read_gds(str(cmos_gds))
+        cmos_cell = cmos_lib.top_level()[0]
+        assert isinstance(cmos_cell, gdstk.Cell)
+
+        ub = unit_cell.bounding_box()
+        cb = cmos_cell.bounding_box()
+        assert ub is not None and cb is not None
+        (ux0, uy0), (ux1, uy1) = ub
+        pitch = (ux1 - ux0) + 25.0
+
+        layer_by_name = {
+            layer.name: layer for layer in self.pdk.descriptor.layout.layers
+        }
+        nwell_l = layer_by_name["nwell"].gds
+        dn_layer, dn_dt = _DNWELL_GDS[PDK]
+
+        top_lib = gdstk.Library(unit=1e-6, precision=1e-9)
+        top = top_lib.new_cell("iso_pwell")
+
+        # Left copy: global substrate (vss). Right copy: isolated p-well (vss_iso).
+        for idx, dx in enumerate((0.0, pitch)):
+            copy = unit_cell.copy(f"iso_c{idx}")
+            for p in copy.polygons:
+                p.translate(dx, 0.0)
+                top.add(p)
+            for lab in copy.labels:
+                if lab.text == "vss":
+                    name = "vss" if idx == 0 else "vss_iso"
+                else:
+                    name = f"{lab.text}_{idx}"
+                top.add(
+                    gdstk.Label(
+                        name,
+                        (lab.origin[0] + dx, lab.origin[1]),
+                        layer=lab.layer,
+                        texttype=lab.texttype,
+                    )
+                )
+
+        # Enclose the right copy in DNWELL + an NWELL ring (+ PWELL inside on GF180).
+        rx0, ry0, rx1, ry1 = ux0 + pitch, uy0, ux1 + pitch, uy1
+        ring_in = 1.5
+        ring_out = 3.5
+        top.add(
+            gdstk.rectangle(
+                (rx0 - ring_out, ry0 - ring_out),
+                (rx1 + ring_out, ry1 + ring_out),
+                layer=dn_layer,
+                datatype=dn_dt,
+            )
+        )
+        if PDK in _PWELL_GDS:
+            pw_layer, pw_dt = _PWELL_GDS[PDK]
+            top.add(
+                gdstk.rectangle(
+                    (rx0 - ring_in, ry0 - ring_in),
+                    (rx1 + ring_in, ry1 + ring_in),
+                    layer=pw_layer,
+                    datatype=pw_dt,
+                )
+            )
+        # Four sides of the NWELL ring surrounding [rx0-ring_in, rx1+ring_in].
+        for rect in (
+            ((rx0 - ring_out, ry0 - ring_out), (rx1 + ring_out, ry0 - ring_in)),
+            ((rx0 - ring_out, ry1 + ring_in), (rx1 + ring_out, ry1 + ring_out)),
+            ((rx0 - ring_out, ry0 - ring_out), (rx0 - ring_in, ry1 + ring_out)),
+            ((rx1 + ring_in, ry0 - ring_out), (rx1 + ring_out, ry1 + ring_out)),
+        ):
+            top.add(
+                gdstk.rectangle(
+                    rect[0], rect[1], layer=nwell_l.layer, datatype=nwell_l.datatype
+                )
+            )
+
+        # Borrow the CMOS cell's top vdd n-well tap rail and place it onto the
+        # top edge of the nwell ring so nwell/dnwell is cleanly tied to vdd.
+        vdd_lab = [lab for lab in cmos_cell.labels if lab.text == "vdd"][0]
+        vdd_y = vdd_lab.origin[1]
+        vdd_polys = [
+            p
+            for p in cmos_cell.polygons
+            if (pb := p.bounding_box()) is not None
+            and pb[0][1] >= vdd_y - 0.8
+            and (p.layer, p.datatype) != (nwell_l.layer, nwell_l.datatype)
+        ]
+        assert vdd_polys
+        vp_y_mid = 0.5 * (
+            min(
+                p.bounding_box()[0][1]
+                for p in vdd_polys
+                if p.bounding_box() is not None
+            )
+            + max(
+                p.bounding_box()[1][1]
+                for p in vdd_polys
+                if p.bounding_box() is not None
+            )
+        )
+        vp_x_mid = 0.5 * (
+            min(
+                p.bounding_box()[0][0]
+                for p in vdd_polys
+                if p.bounding_box() is not None
+            )
+            + max(
+                p.bounding_box()[1][0]
+                for p in vdd_polys
+                if p.bounding_box() is not None
+            )
+        )
+        tx = 0.5 * (rx0 + rx1) - vp_x_mid
+        ty = ry1 + 0.5 * (ring_in + ring_out) - vp_y_mid
+        for p in vdd_polys:
+            c = p.copy()
+            c.translate(tx, ty)
+            top.add(c)
+        top.add(
+            gdstk.Label(
+                "vdd",
+                (vdd_lab.origin[0] + tx, vdd_lab.origin[1] + ty),
+                layer=vdd_lab.layer,
+                texttype=vdd_lab.texttype,
+            )
+        )
+
+        iso_path = self.root / "iso_pwell.gds"
+        top_lib.write_gds(str(iso_path))
+        sp_off, ext_off, _ = _extract_raw(
+            self.magic, self.pdk, iso_path, self.root / "iso_off", idealsub=False
+        )
+        sp_on, ext_on, log_on = _extract_raw(
+            self.magic, self.pdk, iso_path, self.root / "iso_on", idealsub=True
+        )
+        self._assert_clean_log(log_on)
+
+        # Isolated p-well (vss_iso) is completely untouched by idealsub on.
+        self.assertEqual(
+            _vss_res_ext_lines(ext_off, "vss_iso"),
+            _vss_res_ext_lines(ext_on, "vss_iso"),
+        )
+        iso_bulks_off = [
+            b
+            for _, b in _mosfet_bulks(sp_off, cell_substr="nfet")
+            if _net(b) == "vss_iso"
+        ]
+        iso_bulks_on = [
+            b
+            for _, b in _mosfet_bulks(sp_on, cell_substr="nfet")
+            if _net(b) == "vss_iso"
+        ]
+        self.assertEqual(len(iso_bulks_on), 4)
+        r_iso_off = sorted(
+            _resistance_between(sp_off, b, "vss_iso") for b in iso_bulks_off
+        )
+        r_iso_on = sorted(
+            _resistance_between(sp_on, b, "vss_iso") for b in iso_bulks_on
+        )
+        self.assertEqual(r_iso_off, r_iso_on)
+        self.assertGreater(max(r_iso_on), 100.0, r_iso_on)
+
+        # Global substrate (vss) in the same cell IS idealized and invariant to M5 dot.
+        glob_bulks_off = [
+            b for _, b in _mosfet_bulks(sp_off, cell_substr="nfet") if _net(b) == "vss"
+        ]
+        glob_bulks_on = [
+            b for _, b in _mosfet_bulks(sp_on, cell_substr="nfet") if _net(b) == "vss"
+        ]
+        self.assertEqual(len(glob_bulks_on), 4)
+        r_glob_off = sorted(
+            _resistance_between(sp_off, b, "vss") for b in glob_bulks_off
+        )
+        r_glob_on = sorted(_resistance_between(sp_on, b, "vss") for b in glob_bulks_on)
+        self.assertLess(max(r_glob_on), max(r_glob_off) * 0.5, (r_glob_off, r_glob_on))
+
+        wide_iso = self.root / "iso_pwell_wide.gds"
+        _add_m5_dot(iso_path, wide_iso, self.pdk, dx_um=40.0)
+        sp_wide, _, log_wide = _extract_raw(
+            self.magic, self.pdk, wide_iso, self.root / "iso_wide", idealsub=True
+        )
+        self._assert_clean_log(log_wide)
+        r_glob_wide = sorted(
+            _resistance_between(sp_wide, b, "vss")
+            for _, b in _mosfet_bulks(sp_wide, cell_substr="nfet")
+            if _net(b) == "vss"
+        )
+        self.assertEqual(r_glob_on, r_glob_wide)
+
+    def test_multi_tile_device_shared_source_and_bulk(self) -> None:
+        """A multi-tile (L-shaped gate) NMOS whose source and bulk share vss
+        retains its full multi-tile bounding box when picking its nearest tap."""
+        gen = schematic_script(
+            "l_gate_base",
+            """
+            ports([inout("d"), inp("g"), inout("s"), ground("vss")])
+            nmos("M1", "core", d = "d", g = "g", s = "s", b = "vss", w = 1000, l = 500, fingers = 1)
+            """,
+            module=__name__,
+        )
+        base_cell = _draw(
+            gen(NoParameters(), self.pdk),
+            self.pdk,
+            """
+def layout():
+    place_rows([row("nmos", "M1", sd = "down"), rail("bot_gnd", "vss")])
+    export("vss", terminal("vss_bot", source = "bot_gnd.rail"))
+    export("d", contacts("nmos", "d")[0])
+    export("g", gate("nmos", "g")[0])
+    export("s", contacts("nmos", "s")[0])
+""",
+            "l_gate_base",
+        )
+        base_path = self.root / "l_gate_base.gds"
+        gds.write(base_cell, self.tech, base_path)
+
+        def build_l_gate(*, tie_source_to_vss: bool, out_name: str) -> Path:
+            lib = gdstk.read_gds(str(base_path))
+            top = lib.top_level()[0]
+            assert isinstance(top, gdstk.Cell)
+            layer_by_name = {
+                layer.name: layer for layer in self.pdk.descriptor.layout.layers
+            }
+            diff_l = layer_by_name["diff"].gds
+            poly_l = layer_by_name["poly"].gds
+            nplus_l = layer_by_name["nplus"].gds
+            m1_l = layer_by_name["m1"].gds
+            m1_pin_l = layer_by_name["m1"].pin
+
+            diff_boxes = [
+                b
+                for p in top.polygons
+                if (p.layer, p.datatype) == (diff_l.layer, diff_l.datatype)
+                and (b := p.bounding_box()) is not None
+            ]
+            mos_diff = max(diff_boxes, key=lambda b: b[1][1])
+            (dx0, dy0), (dx1, dy1) = mos_diff
+            poly_boxes = [
+                b
+                for p in top.polygons
+                if (p.layer, p.datatype) == (poly_l.layer, poly_l.datatype)
+                and (b := p.bounding_box()) is not None
+            ]
+            # Channel poly overlaps mos_diff in y.
+            chan_poly = [b for b in poly_boxes if b[0][1] < dy1 and b[1][1] > dy0][0]
+            gx0, gx1 = chan_poly[0][0], chan_poly[1][0]
+
+            # Push the bottom tap rail down 4.0 um below the lower-left tile of
+            # the NMOS, and add an upper-right L-arm of the same gate + diff
+            # reaching y = dy1 + 4.0 um, with an unpinned top tap rail only
+            # 1.0 um above the upper arm (closer to the full L-gate bbox than
+            # the bottom rail is, yet farther from the lower-left tile alone!).
+            rail_polys = [
+                p
+                for p in top.polygons
+                if (pb := p.bounding_box()) is not None and pb[1][1] < dy0 - 0.01
+            ]
+            rail_y1 = max(
+                pb[1][1] for p in rail_polys if (pb := p.bounding_box()) is not None
+            )
+            bot_shift = rail_y1 - (dy0 - 4.0)
+            for p in rail_polys:
+                p.translate(0.0, -bot_shift)
+            vss_lab = [lab for lab in top.labels if lab.text == "vss"][0]
+            vss_lab.origin = (vss_lab.origin[0], vss_lab.origin[1] - bot_shift)
+
+            # Build the upper-right L-shaped extension of the MOSFET channel.
+            arm_top_y = dy1 + 4.5
+            arm_right_x = dx1 + 4.0
+            # Keep poly + diff + nplus continuous with the existing gate/active.
+            top.add(
+                gdstk.rectangle(
+                    (gx0, dy0),
+                    (gx1, arm_top_y),
+                    layer=poly_l.layer,
+                    datatype=poly_l.datatype,
+                )
+            )
+            top.add(
+                gdstk.rectangle(
+                    (gx0, arm_top_y - 0.5),
+                    (arm_right_x, arm_top_y),
+                    layer=poly_l.layer,
+                    datatype=poly_l.datatype,
+                )
+            )
+            top.add(
+                gdstk.rectangle(
+                    (dx0, dy0),
+                    (dx1, arm_top_y + 0.5),
+                    layer=diff_l.layer,
+                    datatype=diff_l.datatype,
+                )
+            )
+            top.add(
+                gdstk.rectangle(
+                    (gx0 - 0.4, arm_top_y - 1.0),
+                    (arm_right_x + 0.5, arm_top_y + 0.5),
+                    layer=diff_l.layer,
+                    datatype=diff_l.datatype,
+                )
+            )
+            top.add(
+                gdstk.rectangle(
+                    (dx0 - 0.5, dy0 - 0.5),
+                    (arm_right_x + 1.0, arm_top_y + 1.0),
+                    layer=nplus_l.layer,
+                    datatype=nplus_l.datatype,
+                )
+            )
+
+            # Place an unpinned copy of the bottom tap rail 1.0 um above arm_top_y + 0.5.
+            rail_bot_y0 = min(
+                pb[0][1] for p in rail_polys if (pb := p.bounding_box()) is not None
+            )
+            top_rail_shift = (arm_top_y + 1.5) - rail_bot_y0
+            for p in rail_polys:
+                if (p.layer, p.datatype) == (m1_pin_l.layer, m1_pin_l.datatype):
+                    continue
+                c = p.copy()
+                c.translate(0.0, top_rail_shift)
+                top.add(c)
+
+            # Connect the unpinned top rail to the bottom rail via a long narrow
+            # m1 bridge on the right so picking top_rail yields > 10 ohm higher R.
+            w_um = self.tech.width("m1") / 1000.0
+            bot_y = vss_lab.origin[1]
+            top_y = bot_y + top_rail_shift
+            right_x = arm_right_x + 18.0
+            sx = vss_lab.origin[0]
+            for r in (
+                ((sx, bot_y - w_um / 2.0), (right_x, bot_y + w_um / 2.0)),
+                ((right_x - w_um, bot_y - w_um / 2.0), (right_x, top_y + w_um / 2.0)),
+                ((sx, top_y - w_um / 2.0), (right_x, top_y + w_um / 2.0)),
+            ):
+                top.add(
+                    gdstk.rectangle(
+                        r[0], r[1], layer=m1_l.layer, datatype=m1_l.datatype
+                    )
+                )
+
+            if tie_source_to_vss:
+                s_lab = [lab for lab in top.labels if lab.text == "s"][0]
+                s_x, s_y = s_lab.origin
+                top.remove(s_lab)
+                for p in list(top.polygons):
+                    if (p.layer, p.datatype) == (m1_pin_l.layer, m1_pin_l.datatype):
+                        pb = p.bounding_box()
+                        if pb is not None and (
+                            pb[0][0] <= s_x <= pb[1][0] and pb[0][1] <= s_y <= pb[1][1]
+                        ):
+                            top.remove(p)
+                # Wire source m1 straight down to the bottom vss rail.
+                top.add(
+                    gdstk.rectangle(
+                        (s_x - w_um / 2.0, bot_y - w_um / 2.0),
+                        (s_x + w_um / 2.0, s_y + w_um / 2.0),
+                        layer=m1_l.layer,
+                        datatype=m1_l.datatype,
+                    )
+                )
+
+            out = self.root / f"{out_name}.gds"
+            lib.write_gds(str(out))
+            return out
+
+        sep_path = build_l_gate(tie_source_to_vss=False, out_name="l_gate_sep")
+        tied_path = build_l_gate(tie_source_to_vss=True, out_name="l_gate_tied")
+        sp_sep, _, log_sep = _extract_raw(
+            self.magic, self.pdk, sep_path, self.root / "lg_sep", idealsub=True
+        )
+        sp_tied, _, log_tied = _extract_raw(
+            self.magic, self.pdk, tied_path, self.root / "lg_tied", idealsub=True
+        )
+        self._assert_clean_log(log_sep)
+        self._assert_clean_log(log_tied)
+        b_sep = _mosfet_bulks(sp_sep, cell_substr="nfet")
+        b_tied = _mosfet_bulks(sp_tied, cell_substr="nfet")
+        self.assertEqual(len(b_sep), 1, b_sep)
+        self.assertEqual(len(b_tied), 1, b_tied)
+        r_sep = _resistance_between(sp_sep, b_sep[0][1], "vss")
+        r_tied = _resistance_between(sp_tied, b_tied[0][1], "vss")
+        # Both must attach to the unpinned top rail (full L-gate bbox is closer
+        # to top_rail than bot_rail), seeing the > 10 ohm bridge IR drop.
+        self.assertGreater(r_sep, 10.0, r_sep)
+        self.assertGreater(r_tied, 10.0, r_tied)
+        self.assertAlmostEqual(r_sep, r_tied, delta=2.0, msg=(r_sep, r_tied))
+
+    def test_rejected_candidate_fallback_and_retry(self) -> None:
+        """A net that passes ResIdealSubCandidate (has pwell + taps) but fails
+        ResIdealSubCheck (a source terminal is stranded without pwell) cleans
+        up its abandoned pass and falls back cleanly to standard extraction."""
+        path, _ = self._two_unit_gds(
+            "fallback_retry", bridge_um=None, second_vss_pin=False, gap_um=15.0
+        )
+        lib = gdstk.read_gds(str(path))
+        top = lib.top_level()[0]
+        assert isinstance(top, gdstk.Cell)
+        layer_by_name = {
+            layer.name: layer for layer in self.pdk.descriptor.layout.layers
+        }
+        m1_l = layer_by_name["m1"].gds
+        m1_pin_l = layer_by_name["m1"].pin
+        w_um = self.tech.width("m1") / 1000.0
+        # Tie s1_1 (on the right island, whose vss rail has NO exported vss pin
+        # and NO metal bridge to the left rail) down to the right vss tap rail.
+        s_lab = [lab for lab in top.labels if lab.text == "s1_1"][0]
+        vss_y = [lab.origin[1] for lab in top.labels if lab.text == "vss"][0]
+        sx, sy = s_lab.origin
+        top.remove(s_lab)
+        for p in list(top.polygons):
+            if (p.layer, p.datatype) == (m1_pin_l.layer, m1_pin_l.datatype):
+                pb = p.bounding_box()
+                if pb is not None and (
+                    pb[0][0] <= sx <= pb[1][0] and pb[0][1] <= sy <= pb[1][1]
+                ):
+                    top.remove(p)
+        top.add(
+            gdstk.rectangle(
+                (sx - w_um / 2.0, vss_y - w_um / 2.0),
+                (sx + w_um / 2.0, sy + w_um / 2.0),
+                layer=m1_l.layer,
+                datatype=m1_l.datatype,
+            )
+        )
+        fb_path = self.root / "fallback_retry_wired.gds"
+        lib.write_gds(str(fb_path))
+
+        sp_off, ext_off, _ = _extract_raw(
+            self.magic, self.pdk, fb_path, self.root / "fb_off", idealsub=False
+        )
+        sp_on, ext_on, log_on = _extract_raw(
+            self.magic,
+            self.pdk,
+            fb_path,
+            self.root / "fb_on",
+            idealsub=True,
+            extra_cmds="extresist debug on\n",
+        )
+        self._assert_clean_log(log_on)
+        self.assertIn(
+            "Ideal substrate falling back to standard extraction for vss", log_on
+        )
+        self.assertEqual(ext_off, ext_on)
+        self.assertEqual(sp_off, sp_on)
+
+    def test_extresist_points_secondary_and_stranded_islands(self) -> None:
+        """extresist point shapes bind cleanly on secondary exported vss
+        islands, and force fallback when a point sits on a stranded tap-only
+        island so no pin point is ever left unbound."""
+        layer_by_name = {
+            layer.name: layer for layer in self.pdk.descriptor.layout.layers
+        }
+        m1 = layer_by_name["m1"].gds
+
+        # Case A: secondary exported vss island -> stays on ideal substrate and
+        # binds both points.
+        multi_path, _ = self._two_unit_gds(
+            "pts_multi", bridge_um=None, second_vss_pin=True, gap_um=20.0
+        )
+        mlib = gdstk.read_gds(str(multi_path))
+        mtop = mlib.top_level()[0]
+        assert isinstance(mtop, gdstk.Cell)
+        vss_labs = sorted(
+            (lab for lab in mtop.labels if lab.text == "vss"),
+            key=lambda lab: lab.origin[0],
+        )
+        self.assertEqual(len(vss_labs), 2)
+        pt_cmds = ""
+        for idx, lab in enumerate(vss_labs):
+            x_nm = int(round(lab.origin[0] * 1000.0))
+            y_nm = int(round(lab.origin[1] * 1000.0))
+            pt_cmds += (
+                f"extresist point p{idx} {m1.layer} {m1.datatype} "
+                f"{x_nm - 50}nm {y_nm - 50}nm {x_nm + 50}nm {y_nm + 50}nm\n"
+            )
+        wd_a = self.root / "pts_multi_on"
+        _, _, log_a = _extract_raw(
+            self.magic, self.pdk, multi_path, wd_a, idealsub=True, extra_cmds=pt_cmds
+        )
+        self._assert_clean_log(log_a)
+        pts_files_a = list(wd_a.glob("*.res.points"))
+        self.assertEqual(len(pts_files_a), 1, pts_files_a)
+        pts_a = pts_files_a[0].read_text()
+        self.assertNotIn("unbound", pts_a, pts_a)
+        self.assertIn("end 2 ", pts_a, pts_a)
+
+        # Case B: right island is unexported (tap-only, reachable only via pwell)
+        # -> ResPointsAllReachable triggers fallback and both points still bind.
+        stranded_path, _ = self._two_unit_gds(
+            "pts_stranded", bridge_um=None, second_vss_pin=False, gap_um=20.0
+        )
+        wd_b = self.root / "pts_stranded_on"
+        _, _, log_b = _extract_raw(
+            self.magic,
+            self.pdk,
+            stranded_path,
+            wd_b,
+            idealsub=True,
+            extra_cmds=pt_cmds + "extresist debug on\n",
+        )
+        self._assert_clean_log(log_b)
+        self.assertIn(
+            "Ideal substrate falling back to standard extraction for vss", log_b
+        )
+        pts_files_b = list(wd_b.glob("*.res.points"))
+        self.assertEqual(len(pts_files_b), 1, pts_files_b)
+        pts_b = pts_files_b[0].read_text()
+        self.assertNotIn("unbound", pts_b, pts_b)
+        self.assertIn("end 2 ", pts_b, pts_b)
 
 
 def main(argv: list[str]) -> int:

@@ -2930,36 +2930,39 @@ parent, or shifted 596 Ω under a floating M5 square 40 µm away) — while guar
 rings fail to isolate what lies inside them. Ledare therefore patches Magic
 (`third_party/magic/extresist_idealsub.patch`) with `extresist idealsub on` and
 enables it in `ledare/toolbox/extraction/extract.rs`. For nets carrying the
-global substrate default type without isolated-well shield types
-(`dnwell`/`isosub`), Magic records which devices sit over the global substrate,
-erases the global substrate plane before resistance meshing, verifies via
-pre-commit reachability BFS (from the start tile and all
-ports/drivepoints/sinkpoints) that at least one substrate tap is reachable and
-no non-substrate device terminal is stranded (falling back cleanly to standard
-extraction otherwise), and attaches each global-substrate device terminal
-(MOSFET bulk, poly resistor body over `pwell`, and substrate-plane `ndiode`
-terminal) once to its nearest reachable tap using exact 64-bit box-to-box
-distance and deterministic coordinate tie-breaking: contacted tap bars attach on
-`psd`/`mvpsd` at `cp_center` (preserving `psc`/`mcon` contact resistance without
-fake lateral diffusion or `li` resistance to merged-contact midpoints), and
-uncontacted butted taps attach at the nearest clipped point. Local n-wells,
-isolated p-wells, drawn metal/contact networks, and `.ext` capacitance
+global substrate default type whose substrate tiles do not overlap isolated-well
+shield types (`dnwell`/`isosub`) in the per-net copy or the source layout, Magic
+records which devices sit over the global substrate, erases the global substrate
+plane before resistance meshing, verifies via pre-commit reachability BFS (from
+the start tile and all ports/drivepoints/sinkpoints) that at least one substrate
+tap is reachable, no non-substrate device terminal is stranded, and no
+`extresist point` shape lies on an unreachable island (falling back cleanly to
+standard extraction otherwise), and attaches each global-substrate device
+terminal (MOSFET bulk, poly resistor body over `pwell`, and substrate-plane
+`ndiode` terminal) once to its nearest reachable tap using exact 64-bit
+box-to-box distance and deterministic coordinate tie-breaking: contacted tap
+bars attach on `psd`/`mvpsd` at `cp_center` (preserving `psc`/`mcon` contact
+resistance without fake lateral diffusion or `li` resistance to merged-contact
+midpoints), and uncontacted taps attach at the nearest clipped point. Local
+n-wells, isolated p-wells, drawn metal/contact networks, and `.ext` capacitance
 extraction are unchanged; disconnected exported ground islands extract cleanly
 in both simplified and `extresist reference on` modes without shorting separate
 ground rails through the substrate. Verified by
-`//ledare/layout:magic_idealsub_test_*`, all 63 block `_symmetry`, 63
+`//ledare/layout:magic_idealsub_test_*` (13 dual-PDK regressions including
+isolated p-well in `dnwell`, multi-tile shared source/bulk, rejected-candidate
+fallback, and `extresist point` islands), all 63 block `_symmetry`, 63
 `_signoff`, 14 `_layout_test` (including `resistor_preamp_layout_test`
 `extresist point`/`reference` checks), and all 61 block `_postlayout` suites
-across `gf180mcuD` and `sky130A` (zero warnings, zero `nwell` resistance delta,
-zero net-pair capacitance delta, and 0.000 Ω shift under floating M5
-bounding-box expansion). *Rejected:* leaving Magic's 1D bounding-box p-well
-network enabled and adding Ledare-side body-resistance sign-off warnings or
-substrate-margin DSL knobs (adds framework concepts to work around a
-non-physical extractor artifact); extending ideal-well attachment to `nwell`
-(n-wells have a physically drawn lateral boundary and sheet resistance);
-attaching bodies directly to `m1`/`locali` above taps (bypasses `psc` contact
-resistance, e.g. 600 Ω/cut on `sky130A`, or injects fake lateral `locali`
-resistance).
+across `gf180mcuD` and `sky130A`, plus a 15-block electrical comparison across
+both PDKs (zero extraction warnings, zero `nwell` resistance delta, zero
+net-pair capacitance delta, and 0.000 Ω shift under floating M5 bounding-box
+expansion). *Rejected:* leaving Magic's 1D bounding-box p-well network enabled
+and adding Ledare-side body-resistance sign-off warnings or substrate-margin DSL
+knobs (adds framework concepts to work around a non-physical extractor
+artifact); extending ideal-well attachment to `nwell` (n-wells have a physically
+drawn lateral boundary and sheet resistance); attaching bodies directly to
+`m1`/`locali` above taps (bypasses `psc` contact resistance, e.g. 600 Ω/cut on
+`sky130A`, or injects fake lateral `locali` resistance).
 
 **Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ.**
 Ledare's netlists hold no resistor under 1 mΩ (netlists_and_simulation.md,

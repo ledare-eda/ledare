@@ -333,24 +333,28 @@ default extraction, Magic fills the cell's bounding box with the global
 substrate layer and extracts it as 1D corner-stitched tiles, so a device's body
 resistance shifts with unrelated geometry that expands the bounding box or with
 parent integration. When `extresist idealsub on` is enabled, for nets on the
-global p-substrate that contain reachable substrate taps and no isolated-well
-shield types (`dnwell`/`isosub`), Magic erases the global substrate plane before
-resistance meshing (leaving n-wells, metal/contact networks, and `.ext`
-capacitance extraction untouched), attaches each device's global-substrate
-terminal directly to the nearest reachable substrate tap (contacted tap centers
-preserving tap contact resistance, or butted tap diffusion, with deterministic
-coordinate tie-breaking), and processes disconnected exported substrate islands
-without shorting separate ground rails through the substrate. Nets without
-reachable taps or with unreachable non-substrate device terminals fall back to
-standard extraction. `//ledare/layout:magic_idealsub_test_*` verifies
-default-off parity, bounding-box and mirror invariance, child-vs-parent
-integration, metal IR drop and tap contact resistance preservation, multi-island
-ports (both simplified and `extresist reference on`), capacitance conservation,
-n-well invariance, diodes, poly resistors, butted taps, equidistant-tap
-determinism, and tap-free fallback. Ledare sets `extresist idealsub on` in
-`ledare/toolbox/extraction/extract.rs` (see "Extraction omits lateral resistance
-through the global p-substrate, attaching each body to its nearest reachable
-tap" in [decisions/signoff.md][signoff]).
+global p-substrate that contain reachable substrate taps and whose substrate
+tiles do not overlap isolated-well shield types (`dnwell`/`isosub`) in the
+per-net copy or the source layout, Magic erases the global substrate plane
+before resistance meshing (leaving n-wells, isolated p-wells, metal/contact
+networks, and `.ext` capacitance extraction untouched), attaches each device's
+global-substrate terminal directly to the nearest reachable substrate tap
+(contacted tap centers preserving tap contact resistance, or uncontacted tap
+diffusion, with deterministic coordinate tie-breaking), and processes
+disconnected exported substrate islands without shorting separate ground rails
+through the substrate. Nets without reachable taps, with unreachable
+non-substrate device terminals, or with `extresist point` shapes on unreachable
+islands fall back cleanly to standard extraction.
+`//ledare/layout:magic_idealsub_test_*` verifies default-off parity,
+bounding-box and mirror invariance, child-vs-parent integration, metal IR drop
+and tap contact resistance preservation, multi-island ports (both simplified and
+`extresist reference on`), capacitance conservation, n-well and isolated p-well
+(`dnwell`) preservation, diodes, poly resistors, contacted and uncontacted taps,
+equidistant-tap determinism, multi-tile shared source/bulk deduplication,
+rejected-candidate fallback, and `extresist point` reachability. Ledare sets
+`extresist idealsub on` in `ledare/toolbox/extraction/extract.rs` (see
+"Extraction omits lateral resistance through the global p-substrate, attaching
+each body to its nearest reachable tap" in [decisions/signoff.md][signoff]).
 
 ## Runtime files
 
