@@ -384,11 +384,25 @@ pub fn recorded(
         nodes.extend(Card::nodes(card));
     }
     let spice_nodes = nodes.clone();
+    let pin_nets: Vec<Option<String>> = match package {
+        Some(p) => shapes
+            .iter()
+            .map(|shape| pin_net(p, &shape.path, &shape.pin))
+            .collect(),
+        None => vec![None; shapes.len()],
+    };
+    // The schematic's flat nets, so a net whose name ends like a resistor
+    // network's node (`XXCTL.a0`) isn't taken as a node of another net
+    // (`XXCTL`). Includes each shape's `pin_net` too, as `net_names::flat_nets`
+    // omits child nets that have no schematic device.
+    let mut known_nets: HashSet<String> = package
+        .and_then(|p| net_names::flat_nets(p).ok())
+        .unwrap_or_default();
+    known_nets.extend(pin_nets.iter().flatten().cloned());
     // The nets that resistor networks split, each by its nodes' net
     // (`net_names::net`).
-    let empty = HashSet::new();
     let split: HashSet<String> = (nodes.iter())
-        .map(|node| (*node, net_names::net(node, &empty)))
+        .map(|node| (*node, net_names::net(node, &known_nets)))
         .filter(|(node, net)| node != net)
         .map(|(_, net)| net)
         .collect();
@@ -429,29 +443,29 @@ pub fn recorded(
             )
         };
         if missing.contains(&k) {
-            let (unbound, nodes) = match package.map(|p| pin_net(p, &shape.path, &shape.pin)) {
-                None => (
+            let (unbound, nodes) = match (package.is_some(), pin_nets[k].as_deref()) {
+                (false, _) => (
                     "the extraction isn't given the schematic, which says which net the pin is on"
                         .to_string(),
                     Vec::new(),
                 ),
-                Some(None) => ("the schematic has no such pin".to_string(), Vec::new()),
-                Some(Some(net)) if nodes.contains(net.as_str()) && !split.contains(&net) => (
+                (true, None) => ("the schematic has no such pin".to_string(), Vec::new()),
+                (true, Some(net)) if nodes.contains(net) && !split.contains(net) => (
                     String::new(),
                     vec![NodeWeight {
-                        node: net,
+                        node: net.to_string(),
                         weight: 1.0,
                         ..Default::default()
                     }],
                 ),
-                Some(Some(net)) if nodes.contains(net.as_str()) || split.contains(&net) => (
+                (true, Some(net)) if nodes.contains(net) || split.contains(net) => (
                     format!(
                         "no tile of the pin's conductor that its shape covers is on its net \
                          {net}'s network"
                     ),
                     Vec::new(),
                 ),
-                Some(Some(net)) => (format!("its net {net} isn't in the netlist"), Vec::new()),
+                (true, Some(net)) => (format!("its net {net} isn't in the netlist"), Vec::new()),
             };
             pin.points.push(PinPoint {
                 shape: shape.shape,
@@ -487,10 +501,8 @@ pub fn recorded(
                     ));
                 }
             };
-            let net = package
-                .filter(|_| named)
-                .and_then(|p| pin_net(p, &shape.path, &shape.pin));
-            held(&nodes, &spice_nodes, net.as_deref()).map_err(|why| {
+            let net = named.then_some(()).and(pin_nets[k].as_deref());
+            held(&nodes, &spice_nodes, net, &known_nets).map_err(|why| {
                 format!(
                     "a point of the pin {} at ({}, {}) in Magic's units {why}",
                     named_shape(),
@@ -512,10 +524,15 @@ pub fn recorded(
 }
 
 /// Why `weights`, a point's, aren't held, if they aren't: each node one of
-/// `nodes`, the netlist's, and of `net` where it is given (`net_names::net`),
-/// each weight at least 0 and their sum 1 within `WEIGHTS_SUM`.
-fn held(weights: &[NodeWeight], nodes: &HashSet<&str>, net: Option<&str>) -> Result<(), String> {
-    let empty = HashSet::new();
+/// `nodes`, the netlist's, and of `net` where it is given (`net_names::net`
+/// against `known_nets`), each weight at least 0 and their sum 1 within
+/// `WEIGHTS_SUM`.
+fn held(
+    weights: &[NodeWeight],
+    nodes: &HashSet<&str>,
+    net: Option<&str>,
+    known_nets: &HashSet<String>,
+) -> Result<(), String> {
     let mut sum = 0.0;
     for weight in weights {
         if !nodes.contains(weight.node.as_str()) {
@@ -525,7 +542,7 @@ fn held(weights: &[NodeWeight], nodes: &HashSet<&str>, net: Option<&str>) -> Res
             ));
         }
         if let Some(net) = net
-            && net_names::net(&weight.node, &empty) != net
+            && net_names::net(&weight.node, known_nets) != net
         {
             return Err(format!(
                 "reads the node {}, which isn't of the pin's net {net}",

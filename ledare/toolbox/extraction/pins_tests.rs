@@ -432,6 +432,175 @@ fn a_point_of_weights_that_aren_t_held_is_refused() {
 }
 
 #[test]
+fn a_child_net_named_like_a_network_suffix_is_held_and_not_taken_as_split() {
+    use circuit_rust_proto::ledare::{Device, PdkResistor, device::Kind};
+
+    // Parent has unsplit net `XXCTL` (on `XCTL.q`), and child `XCTL` has
+    // internal nets `a0` (`XXCTL.a0`, on `XCTL/XPX.a`) and `b0` (`XXCTL.b0`,
+    // only on a schematic device with no pin shape). Both child nets match
+    // `\.[a-z][0-9]+$`.
+    let instance = |name: &str, module: &str, connections: &[(&str, &str)]| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: (connections.iter())
+            .map(|(port, net)| Connection {
+                port: (*port).to_string(),
+                net: (*net).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let resistor = |name: &str, a: &str, b: &str| Device {
+        name: name.to_string(),
+        kind: Some(Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: "res".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let module =
+        |name: &str, ports: &[&str], devices: Vec<Device>, instances: Vec<Instance>| Module {
+            name: name.to_string(),
+            ports: (ports.iter())
+                .map(|port| Port {
+                    name: (*port).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            body: Some(Body::Netlist(Box::new(Netlist {
+                devices,
+                instances,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            module(
+                "top",
+                &["XXCTL", "vss"],
+                Vec::new(),
+                vec![instance(
+                    "XCTL",
+                    "control",
+                    &[("q", "XXCTL"), ("vss", "vss")],
+                )],
+            ),
+            module(
+                "control",
+                &["q", "vss"],
+                vec![resistor("R1", "a0", "b0")],
+                vec![instance("XPX", "leaf", &[("a", "a0")])],
+            ),
+            module("leaf", &["a"], Vec::new(), Vec::new()),
+        ],
+        ..Default::default()
+    };
+
+    // `XXCTL.a0` is split into `XXCTL.a0` (its probed node) and `XXCTL.a0.t1`;
+    // `XXCTL` and `XXCTL.b0` are unsplit single nodes.
+    let netlist = spice(
+        ".subckt top XXCTL vss\n\
+         R0 XXCTL.a0 XXCTL.a0.t1 2\n\
+         C0 XXCTL vss 1f\n\
+         C1 XXCTL.b0 vss 1f\n\
+         .ends\n",
+    );
+    let shapes = [
+        shape(&["XCTL", "XPX"], "a", 0),
+        shape(&["XCTL"], "q", 0),
+        shape(&["XCTL", "XPX"], "a", 1),
+    ];
+    let read = Records {
+        points: vec![Point {
+            shape: 0,
+            x: 2,
+            y: 4,
+            read: Read::Nodes(vec![
+                ("XXCTL.a0".into(), 0.25),
+                ("XXCTL.a0.t1".into(), 0.75),
+            ]),
+        }],
+        // Shape 1 is on unsplit `XXCTL` (must bind despite `XXCTL.a0` and
+        // `XXCTL.b0` being in the netlist); shape 2 is on split `XXCTL.a0`
+        // (must stay unbound).
+        missing: vec![1, 2],
+    };
+    let pins = recorded(&shapes, &read, &netlist, Some(&pkg), true, 0.005).expect("recorded");
+    assert_eq!(pins[0].instance, "XCTL/XPX");
+    assert_eq!(pins[0].points.len(), 2);
+    assert_eq!(pins[0].points[0].unbound, "");
+    assert_eq!(pins[0].points[0].nodes[0].node, "XXCTL.a0");
+    assert_eq!(pins[0].points[0].nodes[1].node, "XXCTL.a0.t1");
+    assert!(
+        pins[0].points[1]
+            .unbound
+            .contains("on its net XXCTL.a0's network"),
+        "{:?}",
+        pins[0].points[1]
+    );
+    assert_eq!(pins[1].instance, "XCTL");
+    assert_eq!(pins[1].points[0].unbound, "");
+    assert_eq!(pins[1].points[0].nodes.len(), 1);
+    assert_eq!(pins[1].points[0].nodes[0].node, "XXCTL");
+
+    // Conversely, a point on `XCTL.q` (net `XXCTL`) that reads `XXCTL.a0` or
+    // `XXCTL.b0` must be refused, not stripped to `XXCTL`.
+    for wrong in ["XXCTL.a0", "XXCTL.b0"] {
+        let bad = Records {
+            points: vec![Point {
+                shape: 0,
+                x: 0,
+                y: 0,
+                read: Read::Nodes(vec![(wrong.into(), 1.0)]),
+            }],
+            missing: Vec::new(),
+        };
+        let refused = recorded(
+            &[shape(&["XCTL"], "q", 0)],
+            &bad,
+            &netlist,
+            Some(&pkg),
+            true,
+            0.005,
+        )
+        .expect_err(wrong);
+        assert!(
+            refused.contains(&format!(
+                "reads the node {wrong}, which isn't of the pin's net XXCTL"
+            )),
+            "{refused}"
+        );
+    }
+
+    // Without `XXCTL.a0.t1`, `XXCTL.a0` is unsplit and a missing shape on it
+    // binds directly to `XXCTL.a0`.
+    let unsplit = spice(".subckt top XXCTL vss\nC0 XXCTL.a0 vss 1f\nC1 XXCTL vss 1f\n.ends\n");
+    let missing_only = Records {
+        points: Vec::new(),
+        missing: vec![0, 1],
+    };
+    let pins = recorded(
+        &shapes[..2],
+        &missing_only,
+        &unsplit,
+        Some(&pkg),
+        true,
+        0.005,
+    )
+    .expect("unsplit recorded");
+    assert_eq!(pins[0].points[0].unbound, "");
+    assert_eq!(pins[0].points[0].nodes[0].node, "XXCTL.a0");
+    assert_eq!(pins[1].points[0].unbound, "");
+    assert_eq!(pins[1].points[0].nodes[0].node, "XXCTL");
+}
+
+#[test]
 fn the_script_gives_magic_each_shape_by_its_index() {
     let lines =
         String::from_utf8(script(&[shape(&["X1"], "q", 0), shape(&["X2"], "q", 0)])).expect("text");
