@@ -110,6 +110,9 @@ ledare_exceptions(
     requirements_message = "ledare.tests.thick_oxide_specimen_test.PassGateRequirements",
     schematic = "pass_gate.schi.star",
     verification = ":pass_gate_verification",
+    # A look of a laid-out block's activity reads its metered electromigration
+    # pool (ledare/tests/look_test, `pass_gate`).
+    visibility = ["//ledare/tests/look_test:__pkg__"],
     deps = [":pass_gate_py_pb2"],
 ) for name in _SPECIMENS]
 

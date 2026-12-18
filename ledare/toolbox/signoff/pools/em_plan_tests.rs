@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField, MessageName};
 use circuit_rust_proto::ledare::{
-    Device, IdealCapacitor, Mosfet, Package, Polarity, Pulse, SourceValue, device, module, port,
-    source_value,
+    Device, IdealCapacitor, Mosfet, Package, PdkResistor, Polarity, Pulse, SourceValue, device,
+    module, port, source_value,
 };
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
@@ -27,10 +27,11 @@ use preparation_rust_proto::ledare::spec::{
 use quantity_rust_proto::ledare::Quantity;
 use raw_plot::Vector;
 use signoff_measure::extract::{
-    Analysis, Terminals, channels_of, metered_currents, metered_voltages, period,
+    Analysis, Terminals, channels_of, metered_currents, metered_currents_with_mode,
+    metered_voltages, period,
 };
 use signoff_measure::hooks::{condition_proto, conditions_of};
-use signoff_measure::transform::held_devices;
+use signoff_measure::transform::{Metering, held_devices};
 use signoff_prepared::{
     Fault, Measurement, Next, Simulation, Stage, Start, data_of, last_stage, plan_stage,
 };
@@ -43,8 +44,8 @@ use entries_rust_proto::ledare::electromigration_entries::{self as published, pa
 use spec_fixtures::conditions::ALL_PASSIVE_CORNERS;
 
 use super::{
-    EXCEEDED, Electromigration, Period, catalog, conditions, entries_of, kept_channels,
-    metered_transient, start, state_bytes, workflow,
+    EXCEEDED, Electromigration, Period, catalog, conditions, entries_of, entries_of_with_mode,
+    kept_channels, metered_transient, metered_transient_with_mode, start, state_bytes, workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled, stored_id};
 use crate::pools_testing::{
@@ -325,6 +326,7 @@ fn the_first_stage_plans_each_state_and_activity() {
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
         dut: &dut,
+        metering: Metering::All,
     };
     let entries = catalog(pool.hooks.as_deref(), &at);
     let stage = planned(&pool, &entries, None, &no_stages()).expect("the stage's plan");
@@ -398,6 +400,7 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &[]))),
         dut,
+        metering: Metering::All,
     };
     let at = planned_at(1);
     let entry = catalog(pool.hooks.as_deref(), &at).remove(0);
@@ -530,6 +533,7 @@ fn the_pools_catalog_of_the_stages() {
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
         dut: &dut,
+        metering: Metering::All,
     };
     let at = planned_at(1);
     let entries = Pooled::apart(catalog(pool.hooks.as_deref(), &at));
@@ -571,6 +575,7 @@ fn a_later_stage_advances_the_dc_state() {
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
         dut: &dut,
+        metering: Metering::All,
     };
     let at = planned_at(1);
     let entries = catalog(pool.hooks.as_deref(), &at);
@@ -654,6 +659,7 @@ fn an_entry_without_hooks_is_refused() {
     let pool = Electromigration {
         hooks: None,
         dut: &dut,
+        metering: Metering::All,
     };
     let entry = Entry {
         id: "bench/3".to_string(),
@@ -1430,6 +1436,7 @@ fn a_stored_entry_publishes_the_conditions_that_it_stands_for() {
     let measured = Electromigration {
         hooks: Some(Box::new(hooks.clone())),
         dut: &dut,
+        metering: Metering::All,
     };
     let bytes = measured.published(&pooled).expect("the bytes");
     assert_eq!(
@@ -1521,6 +1528,7 @@ fn each_published_path_is_bound_in_the_stages_index() {
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
         dut: &dut,
+        metering: Metering::All,
     };
     let stage = plan_stage(
         &Catalog::new(&pooled, &measured, DcTerminalsState::FULL_NAME),
@@ -1620,4 +1628,229 @@ fn physics_each_published_path_names_its_vector_in_the_stored_plot() {
         }
     }
     assert_eq!(read, 19);
+}
+
+/// Under `Metering::ResistorsOnly` (circuit-only sign-off), a MOSFET-only block
+/// inserts zero 0 V meter sources, omits `unsaved_nets`, keeps `Tran.solver` at
+/// `SOLVER_UNSPECIFIED` (KLU), still keeps MOSFET channel currents, and publishes
+/// no `Source` paths; a block with a `PdkResistor` meters only that resistor
+/// and selects SPARSE.
+#[test]
+fn circuit_only_metering_uses_klu_without_resistors_and_sparse_with_resistors() {
+    let dut = nested();
+    let condition = planned_at(1).remove(0);
+    let period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(pulsing()),
+            ..Default::default()
+        },
+        step_s: 10e-12,
+        max_step_s: None,
+        start_s: 7e-9,
+        stop_s: 9e-9,
+    };
+    let unmetered = metered_transient_with_mode(&period, &dut, &condition, Metering::ResistorsOnly)
+        .expect("unmetered transient");
+    assert_eq!(
+        solver_of(&unmetered),
+        compile::tran::Solver::SOLVER_UNSPECIFIED
+    );
+    assert!(unmetered.plan.unsaved_nets.is_empty());
+    assert_eq!(unmetered.plan.kept.len(), 2);
+    let (hooks, _, pooled) = nested_pool();
+    let entries = entries_of_with_mode(Some(&hooks), &dut, &pooled, Metering::ResistorsOnly)
+        .expect("entries");
+    assert!(
+        published_paths(&entries)
+            .iter()
+            .all(|(_, v)| !matches!(v, path::Vector::Source(_)))
+    );
+
+    // Adding a PDK resistor puts only the resistor through 0 V meters and
+    // selects SPARSE.
+    let mut resistive = mirror();
+    if let Some(module::Body::Netlist(netlist)) = &mut resistive.modules[0].body {
+        netlist.devices.push(Device {
+            name: "R1".to_string(),
+            kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                a: "iout".to_string(),
+                b: "vss".to_string(),
+                body: "vss".to_string(),
+                cell: "ppolyf_u_1k".to_string(),
+                device_class: "poly_high".to_string(),
+                width_nm: 1000,
+                length_nm: 10000,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let res_period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(fed(&resistive)),
+            ..Default::default()
+        },
+        step_s: 10e-12,
+        max_step_s: None,
+        start_s: 7e-9,
+        stop_s: 9e-9,
+    };
+    let res_sim =
+        metered_transient_with_mode(&res_period, &resistive, &condition, Metering::ResistorsOnly)
+            .expect("resistor transient");
+    assert_eq!(solver_of(&res_sim), compile::tran::Solver::SPARSE);
+    assert_eq!(
+        res_sim.plan.unsaved_nets,
+        vec!["metered2_a", "metered2_b", "metered2_body"]
+    );
+    assert_eq!(res_sim.plan.kept.len(), 2);
+}
+
+/// Physics check on real ngspice: a circuit-only MOSFET-only transient
+/// (`Metering::ResistorsOnly`, solved on KLU with zero `VMETERED*` sources)
+/// saves zero `vmetered*` / `metered*` vectors while matching the fully
+/// metered SPARSE transient's terminal voltages and MOSFET channel currents;
+/// and a mixed MOSFET + `PdkResistor` block under `Metering::ResistorsOnly`
+/// solves on SPARSE with only the resistor metered, matching `Metering::All`'s
+/// resistor currents, terminal voltages, and MOSFET channel currents.
+#[test]
+fn physics_circuit_only_transient_matches_metered_voltages_channels_and_resistor_currents() {
+    let condition = planned_at(1).remove(0);
+
+    // 1. MOSFET-only nested block: KLU (unmetered) vs SPARSE (all metered).
+    let dut = nested();
+    let bench_pkg = pulsing();
+    let act = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench_pkg.clone()),
+            ..Default::default()
+        },
+        step_s: 10e-12,
+        max_step_s: Some(50e-12),
+        start_s: 5e-9,
+        stop_s: 10e-9,
+    };
+    let full_sim =
+        metered_transient_with_mode(&act, &dut, &condition, Metering::All).expect("full");
+    let circuit_sim = metered_transient_with_mode(&act, &dut, &condition, Metering::ResistorsOnly)
+        .expect("circuit");
+    assert_eq!(solver_of(&full_sim), compile::tran::Solver::SPARSE);
+    assert_eq!(
+        solver_of(&circuit_sim),
+        compile::tran::Solver::SOLVER_UNSPECIFIED
+    );
+    let sessions = simulated(vec![full_sim, circuit_sim], "circuit_only_mos");
+    let (full_plot, circuit_plot) = (&sessions[0][0], &sessions[1][0]);
+    assert!(
+        circuit_plot
+            .names()
+            .iter()
+            .all(|name| !name.contains("vmetered") && !name.contains("metered")),
+        "unexpected meter vector in circuit-only plot: {:?}",
+        circuit_plot.names()
+    );
+    assert!(
+        metered_currents_with_mode(&bench_pkg, &dut, circuit_plot, Metering::ResistorsOnly)
+            .expect("empty currents")
+            .is_empty()
+    );
+    let full_v = metered_voltages(&bench_pkg, &dut, full_plot).expect("full v");
+    let circuit_v = metered_voltages(&bench_pkg, &dut, circuit_plot).expect("circuit v");
+    let full_ch = channels_of(&bench_pkg, &dut, full_plot, 5e-9, 10e-9).expect("full ch");
+    let circuit_ch = channels_of(&bench_pkg, &dut, circuit_plot, 5e-9, 10e-9).expect("circuit ch");
+    assert_eq!(full_ch.channels.len(), 2);
+    assert_eq!(circuit_ch.channels.len(), 2);
+    for (dev, full_terms) in full_v.iter() {
+        let circ_terms = circuit_v.get(dev).expect("device");
+        for (term, f_vals) in full_terms.iter() {
+            let c_vals = circ_terms.get(term).expect("terminal");
+            let f_max = f_vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let c_max = c_vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            assert!(
+                (f_max - c_max).abs() < 1e-4,
+                "{dev}.{term}: full peak {f_max} vs circuit-only {c_max}"
+            );
+        }
+    }
+    for (dev, f_ch) in full_ch.channels.iter() {
+        let c_ch = circuit_ch.channels.get(dev).expect("channel");
+        let f_max = f_ch.amperes.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+        let c_max = c_ch.amperes.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+        assert!(f_max > 1e-6, "{dev}: expected nonzero channel current");
+        assert!(
+            (f_max - c_max).abs() / f_max < 1e-3,
+            "{dev} channel peak: full {f_max} vs circuit-only {c_max}"
+        );
+    }
+
+    // 2. Mixed MOSFET + PdkResistor block: only the resistor is metered.
+    let mut mixed = mirror();
+    if let Some(module::Body::Netlist(netlist)) = &mut mixed.modules[0].body {
+        netlist.devices.push(Device {
+            name: "R1".to_string(),
+            kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                a: "iout".to_string(),
+                b: "vss".to_string(),
+                body: "vss".to_string(),
+                cell: "ppolyf_u_1k".to_string(),
+                device_class: "poly_high".to_string(),
+                width_nm: 1000,
+                length_nm: 10000,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let mixed_bench = fed(&mixed);
+    let mixed_act = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(mixed_bench.clone()),
+            ..Default::default()
+        },
+        step_s: 10e-12,
+        max_step_s: Some(50e-12),
+        start_s: 1e-9,
+        stop_s: 2e-9,
+    };
+    let full_mixed =
+        metered_transient_with_mode(&mixed_act, &mixed, &condition, Metering::All).expect("full");
+    let circuit_mixed =
+        metered_transient_with_mode(&mixed_act, &mixed, &condition, Metering::ResistorsOnly)
+            .expect("circuit");
+    assert_eq!(solver_of(&circuit_mixed), compile::tran::Solver::SPARSE);
+    let mixed_sessions = simulated(vec![full_mixed, circuit_mixed], "circuit_only_res");
+    let (fm_plot, cm_plot) = (&mixed_sessions[0][0], &mixed_sessions[1][0]);
+    assert!(
+        cm_plot
+            .names()
+            .iter()
+            .all(|n| !n.contains("vmetered0_") && !n.contains("vmetered1_")),
+        "MOSFET meters present in circuit-only mixed plot: {:?}",
+        cm_plot.names()
+    );
+    let fm_i = metered_currents(&mixed_bench, &mixed, fm_plot).expect("full i");
+    let cm_i = metered_currents_with_mode(&mixed_bench, &mixed, cm_plot, Metering::ResistorsOnly)
+        .expect("res i");
+    assert_eq!(cm_i.keys().collect::<Vec<_>>(), vec!["R1"]);
+    let f_ra = fm_i
+        .get(&"R1".to_string())
+        .unwrap()
+        .get(&"a".to_string())
+        .unwrap();
+    let c_ra = cm_i
+        .get(&"R1".to_string())
+        .unwrap()
+        .get(&"a".to_string())
+        .unwrap();
+    let f_peak = f_ra.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+    let c_peak = c_ra.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+    assert!(f_peak > 1e-5, "expected nonzero resistor current");
+    assert!(
+        (f_peak - c_peak).abs() / f_peak < 1e-4,
+        "R1.a peak: full {f_peak} vs circuit-only {c_peak}"
+    );
+    let cm_ch = channels_of(&mixed_bench, &mixed, cm_plot, 1e-9, 2e-9).expect("mixed ch");
+    assert_eq!(cm_ch.channels.len(), 2);
 }

@@ -401,15 +401,14 @@ py_test(
 
 # A look of an activity (proposals/done/looks.md, step 7): of a NAND's, a fixture
 # on gf180mcuD without a layout, what sign-off simulated, out of its
-# electromigration pool, which its check, which reads nothing of the pool,
-# doesn't build: a row for each condition of the block's use that a query
-# chooses, the conditions that differ only in their passive corner one
-# stored entry and one plot; the fixture's nets and source, the net inside
-# the block between its NMOS in series, `mid`, and the currents into their
-# terminals on it; a window in the transient's own time; the operating
-# point that a stored entry's session kept; columns computed of a stored
-# entry's transient and of its capture; and a window of its capture, which
-# isn't evaluated (proposals/done/looks.md, step 13).
+# circuit-only electromigration pool, which its check, which reads nothing of
+# the pool, doesn't build: a row for each condition of the block's use that a
+# query chooses, the conditions that differ only in their passive corner one
+# stored entry and one plot; the fixture's nets and source, and the net inside
+# the block between its NMOS in series, `mid`; a window in the transient's own
+# time; the operating point that a stored entry's session kept; columns
+# computed of a stored entry's transient and of its capture; and a window of
+# its capture, which isn't evaluated (proposals/done/looks.md, step 13).
 ledare_look(
     name = "nand2",
     src = "nand2.look",
@@ -448,6 +447,35 @@ py_test(
     ],
     data = [
         ":nand2",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# A look of a laid-out block's metered activity pool: `pass_gate` on gf180mcuD,
+# whose electromigration pool meters every device terminal (and is already built
+# in `//...` by `//ledare/tests/thick_oxide_specimen_test:class_figures_test`).
+ledare_look(
+    name = "pass_gate",
+    src = "pass_gate.look",
+    block = "//ledare/tests/thick_oxide_specimen_test:pass_gate",
+    pdk = "gf180mcuD",
+    reads = ["electromigration"],
+)
+
+py_test(
+    name = "pass_gate_activity_test",
+    size = "small",
+    srcs = ["pass_gate_activity_test.py"],
+    args = [
+        "$(rlocationpath :pass_gate)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":pass_gate",
         "//ledare/sim/waveforms:table_dump",
         "//ledare/sim/waveforms:waveforms_dump",
     ],

@@ -215,5 +215,6 @@ pub fn given(max_conditions: Option<usize>) -> Given {
         answers_bytes: answers.encode_to_vec(),
         answers,
         max_conditions,
+        circuit_only: false,
     }
 }

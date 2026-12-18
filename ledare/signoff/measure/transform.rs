@@ -467,6 +467,41 @@ pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<
     held.build("currents", vec![ground()])
 }
 
+/// Which devices of `dut` [`metered_with_mode`] isolates through 0 V sources
+/// so their terminal currents are saved in an activity's transient.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Metering {
+    /// Every device of `dut` (needed by layout-level electromigration).
+    #[default]
+    All,
+    /// Only PDK resistors (enough for `circuit_mode` checks: `voltages`,
+    /// `diode_bias`, `hot_carriers`, `resistor_currents`, and
+    /// `preferred_resistor_currents`).
+    ResistorsOnly,
+}
+
+impl Metering {
+    /// Whether `device` receives 0 V terminal meters under this mode.
+    pub fn meters(self, device: &Device) -> bool {
+        match self {
+            Metering::All => true,
+            Metering::ResistorsOnly => matches!(device.kind, Some(device::Kind::PdkResistor(_))),
+        }
+    }
+}
+
+/// The result of [`metered_with_mode`]: the transformed testbench package,
+/// the synthetic device-side meter nets (`metered<k>_<terminal>`) that callers
+/// can omit from deck saves (`Simulation.unsaved_nets`), and whether any 0 V
+/// meter source was inserted (`has_meters`, which determines whether the
+/// transient needs SPARSE rather than KLU).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Metered {
+    pub package: Package,
+    pub unsaved_nets: Vec<String>,
+    pub has_meters: bool,
+}
+
 /// A copy of testbench `bench`, which places `dut` once, with `dut`'s
 /// devices placed in it instead, at every level of its hierarchy: each
 /// `METERED<k>`, in the order of `flat_devices`, each terminal joined to
@@ -482,7 +517,7 @@ pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<
 /// of `bench` named as one inside `dut`, which the copy would join; and a
 /// name that it would give twice.
 pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
-    metered_with_unsaved(bench, dut).map(|(package, _)| package)
+    metered_with_mode(bench, dut, Metering::All).map(|found| found.package)
 }
 
 /// Like [`metered`], also returning the synthetic device-side meter nets
@@ -493,6 +528,20 @@ pub fn metered_with_unsaved(
     bench: &Package,
     dut: &Package,
 ) -> Result<(Package, Vec<String>), Raised> {
+    let found = metered_with_mode(bench, dut, Metering::All)?;
+    Ok((found.package, found.unsaved_nets))
+}
+
+/// Like [`metered_with_unsaved`], inserting 0 V terminal meters only on the
+/// devices selected by `mode`. Devices not selected by `mode` are still placed
+/// flat as `METERED<k>` (preserving `flat_devices` numbering for channel
+/// currents and terminal voltages), connected directly to their circuit nets
+/// (`flat_net`) with no 0 V sources or synthetic meter nets.
+pub fn metered_with_mode(
+    bench: &Package,
+    dut: &Package,
+    mode: Metering,
+) -> Result<Metered, Raised> {
     let (placed, found) = placed_in(bench, dut)?;
     let module = top(bench)?;
     let empty = Netlist::default();
@@ -535,20 +584,28 @@ pub fn metered_with_unsaved(
         )));
     }
     let mut unsaved = Vec::new();
+    let mut has_meters = false;
     for (k, device) in found.iter().enumerate() {
         let mut nets = BTreeMap::new();
-        for (terminal, at) in &device.nets {
-            let net = copied.net(format!("metered{k}_{terminal}"));
-            if !named.contains(net.as_str()) && !grounds.contains(net.as_str()) {
-                unsaved.push(net.clone());
+        if mode.meters(&device.device) {
+            for (terminal, at) in &device.nets {
+                has_meters = true;
+                let net = copied.net(format!("metered{k}_{terminal}"));
+                if !named.contains(net.as_str()) && !grounds.contains(net.as_str()) {
+                    unsaved.push(net.clone());
+                }
+                copied.device(voltage_source(
+                    meter(k, terminal),
+                    value(0.0, 0.0),
+                    &flat_net(at),
+                    &net,
+                ))?;
+                nets.insert(terminal.clone(), net);
             }
-            copied.device(voltage_source(
-                meter(k, terminal),
-                value(0.0, 0.0),
-                &flat_net(at),
-                &net,
-            ))?;
-            nets.insert(terminal.clone(), net);
+        } else {
+            for (terminal, at) in &device.nets {
+                nets.insert(terminal.clone(), flat_net(at));
+            }
         }
         copied.device(copy(&format!("METERED{k}"), &device.device, &nets)?)?;
     }
@@ -562,7 +619,11 @@ pub fn metered_with_unsaved(
             ..Default::default()
         })
         .collect();
-    Ok((copied.build("metered", ports)?, unsaved))
+    Ok(Metered {
+        package: copied.build("metered", ports)?,
+        unsaved_nets: unsaved,
+        has_meters,
+    })
 }
 
 /// The net of the metered testbench where a terminal's net is, `at`, as
@@ -617,6 +678,17 @@ pub struct MeteredPath {
 /// the terminals in the order of `flat_devices`, each device's in SPICE pin
 /// order. Refused where `bench` places `dut` otherwise than once.
 pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>, Raised> {
+    metered_paths_with_mode(bench, dut, Metering::All)
+}
+
+/// Like [`metered_paths`], publishing `MeteredVector::Source` entries only for
+/// devices that [`metered_with_mode`] meters under `mode`, while still
+/// publishing every net (`Net`) and terminal/pin voltage (`Reading`).
+pub fn metered_paths_with_mode(
+    bench: &Package,
+    dut: &Package,
+    mode: Metering,
+) -> Result<Vec<MeteredPath>, Raised> {
     let (placed, found) = placed_in(bench, dut)?;
     let mut nets: BTreeMap<String, String> = BTreeMap::new();
     for device in &found {
@@ -636,6 +708,9 @@ pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>,
         })
         .collect();
     for (k, device) in found.iter().enumerate() {
+        if !mode.meters(&device.device) {
+            continue;
+        }
         let mut named = vec![placed.name.as_str()];
         named.extend(device.instances.iter().map(String::as_str));
         named.push(&device.device.name);

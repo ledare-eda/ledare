@@ -96,6 +96,12 @@ message PoolIdentity {
   // of another logical catalog, or of other groups, with the same stored
   // entries' names is another pool's.
   repeated Logical logical = 15;
+  // Of an electromigration pool: whether it is planned for circuit-only
+  // sign-off (a target without a layout, `--circuit-only`), which meters only
+  // PDK resistors and leaves other devices directly connected (solving on KLU
+  // when zero 0 V meters are inserted). Keeps layout and circuit-only plans
+  // from sharing an identity.
+  bool circuit_only = 20;
 
   // A block's own figure in place of an estimate of Ledare's.
   message Override {

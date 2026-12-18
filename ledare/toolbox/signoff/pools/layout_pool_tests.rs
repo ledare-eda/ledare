@@ -30,7 +30,7 @@ use crate::pools_testing::{
     Fixed, compiled, gf180_config_without, gf180_facts, gf180_without, given, lifetime,
 };
 use crate::testing::{fed, mirror};
-use signoff_measure::transform::held_devices;
+use signoff_measure::transform::{Metering, held_devices};
 use sim_compile::deck;
 
 fn argv(given: &[&str]) -> Vec<String> {
@@ -191,6 +191,7 @@ fn a_pool_publishes_its_entries_in_its_first_round_alone() {
         em_plan::Electromigration {
             hooks: None,
             dut: &mirror(),
+            metering: Metering::All,
         }
         .published(&Pooled::apart(Vec::new())),
         Ok(Default::default())
@@ -580,6 +581,7 @@ fn first_stage(catalog: &Pooled, hooks: Fixed) -> Result<Stage, Fault> {
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
         dut: &dut,
+        metering: Metering::All,
     };
     plan_stage(
         &Catalog::new(catalog, &measured, DcTerminalsState::FULL_NAME),
@@ -960,6 +962,7 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
         dut: &dut,
+        metering: Metering::All,
     };
     let catalog = Catalog::new(&pooled, &measured, DcTerminalsState::FULL_NAME);
     let stage =
@@ -1054,4 +1057,53 @@ fn a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does() {
     assert_eq!(placed(&resistive, &fed(&resistive)), (res_only, res_only));
     let beside = with_resistor(Fixed::of(&["rest"], &[])).bench;
     assert_eq!(placed(&dut, &beside), (res_only, PassiveKinds::NONE));
+}
+
+/// `--circuit-only` is parsed by `Planning::parse` and included in
+/// `Given::identity`, so a layout pool plan and a circuit-only pool plan never
+/// share an identity.
+#[test]
+fn circuit_only_flag_distinguishes_pool_identity() {
+    let base: Vec<String> = [
+        "--block=//t:mirror",
+        "--pdk=gf180mcuD",
+        "--descriptor=d.binpb",
+        "--facts=f.binpb",
+        "--circuit=c.binpb",
+        "--parameters-file=p.binpb",
+        "--answers=a.binpb",
+        "--simulation-plan-out=plan.binpb",
+        "--simulation-simulations-out=sims.binpb",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    assert!(
+        !Planning::parse(&base, "answers", 2)
+            .expect("base")
+            .paths
+            .circuit_only
+    );
+    let mut with_flag = base;
+    with_flag.push("--circuit-only".to_string());
+    assert!(
+        Planning::parse(&with_flag, "answers", 2)
+            .expect("circuit-only")
+            .paths
+            .circuit_only
+    );
+
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let at = use_of(&hooks);
+    let mut layout_given = given(Some(1));
+    let pooled = em_plan::pooled(
+        Some(&hooks),
+        &layout_given.circuit,
+        &at[..1],
+        &layout_given.facts,
+    );
+    let layout_id = layout_given.identity(Kind::ELECTROMIGRATION, &pooled);
+    layout_given.circuit_only = true;
+    let circuit_id = layout_given.identity(Kind::ELECTROMIGRATION, &pooled);
+    assert_ne!(layout_id, circuit_id);
 }

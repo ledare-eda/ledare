@@ -94,6 +94,7 @@ pub struct Given {
     pub answers: DescriptorAnswers,
     pub answers_bytes: Vec<u8>,
     pub max_conditions: Option<usize>,
+    pub circuit_only: bool,
 }
 
 /// The paths of a pool's files, as its action names them.
@@ -109,6 +110,7 @@ pub struct Paths {
     pub requirements: Option<PathBuf>,
     pub answers: PathBuf,
     pub max_conditions: Option<usize>,
+    pub circuit_only: bool,
 }
 
 impl Given {
@@ -154,6 +156,7 @@ impl Given {
             answers,
             answers_bytes,
             max_conditions: paths.max_conditions,
+            circuit_only: paths.circuit_only,
         })
     }
 
@@ -201,6 +204,7 @@ impl Given {
             grouping: GROUPING,
             max_conditions: self.max_conditions.map(|most| most as u64),
             logical,
+            circuit_only: self.circuit_only,
             ..Default::default()
         })
     }
@@ -775,6 +779,7 @@ impl Flags {
             requirements: path("requirements-file")?,
             answers: PathBuf::from(self.required(answers)?),
             max_conditions,
+            circuit_only: self.given("circuit-only"),
         })
     }
 }
@@ -792,6 +797,9 @@ pub const POOL_FLAGS: [&str; 9] = [
     "requirements-file",
     "max-conditions",
 ];
+
+/// Switch flags shared by the pool planner and its readings action.
+pub const POOL_SWITCHES: [&str; 1] = ["circuit-only"];
 
 /// What a planner takes beside a pool's files, `POOL_FLAGS`: where it
 /// writes its plan and its simulations, and of its first round where it
@@ -868,7 +876,9 @@ impl Planning {
         let mut takes: Vec<&str> = POOL_FLAGS.to_vec();
         takes.extend(STAGE_FLAGS);
         takes.push(answers);
-        let flags = Flags::parse(argv, &takes, &["simulation-final"])?;
+        let mut switches: Vec<&str> = POOL_SWITCHES.to_vec();
+        switches.push("simulation-final");
+        let flags = Flags::parse(argv, &takes, &switches)?;
         let stages = match flags.one("simulation-stages")? {
             None => stages,
             Some(text) => text.parse().map_err(|_| {

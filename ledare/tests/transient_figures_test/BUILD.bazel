@@ -153,10 +153,9 @@ check_arguments_test(
 
 # Its sweep without layout (`ledare_sweep`'s `layout = False`), of its one
 # variant at its own parameters, whose circuit-only sign-off simulates its
-# activity's pool, which the block's own pool from the same circuit
-# simulated: its table counts `volts` against the block's own figure
-# (kicked_sweep_test.py; the in-process sweep's case, ported). Small: it
-# reads the build's outputs and counts one report.
+# activity's circuit-only pool: its table counts `volts` against the block's
+# own figure (kicked_sweep_test.py; the in-process sweep's case, ported). Small:
+# it reads the build's outputs and counts one report.
 ledare_sweep(
     name = "kicked_circuit",
     block = ":kicked",

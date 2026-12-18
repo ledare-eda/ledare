@@ -9507,16 +9507,19 @@ def _pool_check_argument(check, traits):
         "cells" if traits.cells else "",
     )
 
-def _listed_readings(pdk_info):
+def _listed_readings(pdk_info, circuit_only = False):
     """The readings that a PDK's list reads of its layout pools.
 
     Of each `pool_check` tool of the list that reads the electromigration
     pool, its `readings`, in `_POOL_CHECKS`' order; none of an unimplemented entry,
     which no tool reads, nor where the PDK lists no electromigration pool.
-    What a block's readings action writes (`_pool_readings`).
+    When `circuit_only` is True (a target without a layout), skips entries
+    whose check or tool does not support `circuit_mode`, matching
+    `signoff_reports`. What a block's readings action writes (`_pool_readings`).
 
     Args:
       pdk_info: The process's `PdkInfo` provider.
+      circuit_only: Whether to keep only `circuit_mode` checks.
 
     Returns:
       A list of `_POOL_CHECKS`' keys.
@@ -9527,6 +9530,8 @@ def _listed_readings(pdk_info):
     needed = {}
     for entry in pdk_info.checks:
         if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
+            if circuit_only and not (entry.circuit_mode and entry.tool.circuit_mode):
+                continue
             needed[entry.tool.readings] = True
     return [check for check in _POOL_CHECKS if check in needed]
 
@@ -9586,8 +9591,11 @@ def _pool_readings_impl(ctx):
     if not pool:
         return empty
 
-    # The readings that the PDK's listed tools read of its pools.
-    checks = _listed_readings(pdk_info)
+    circuit_only = ctx.attr.circuit != None
+
+    # The readings that the PDK's listed tools read of its pools (only
+    # `circuit_mode` tools for a target without a layout).
+    checks = _listed_readings(pdk_info, circuit_only = circuit_only)
     if not checks:
         return empty
 
@@ -9620,6 +9628,10 @@ def _pool_readings_impl(ctx):
     # program binds it (`PoolIdentity`): the PDK's files and the block's, and
     # the pool's answers; and the pool (`pool_readings_arguments`, which a
     # fixture's readings share).
+    extra = struct(
+        args = children.args + (["--circuit-only"] if circuit_only else []),
+        files = children.files,
+    )
     given = pool_readings_arguments(
         info.block,
         pdk,
@@ -9628,7 +9640,7 @@ def _pool_readings_impl(ctx):
         [("--pool-answers", pool_answers)],
         simulations,
         files,
-        extra = children,
+        extra = extra,
     )
     single_cpu_action(
         ctx,

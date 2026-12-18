@@ -45,7 +45,7 @@ use spec_decode::results::{Unread, raw_plot_of};
 use spec_decode::stages::{self, Session, Simulated, Stages};
 use waveforms_read::{ReadError, Waveforms};
 
-use crate::transform::{FREQUENCY_HZ, GROUND, flat_net, placed_in};
+use crate::transform::{FREQUENCY_HZ, GROUND, Metering, flat_net, placed_in};
 
 /// The labels by which a simulation's readers find its vectors, which its
 /// bindings, the compile program's, give the names that they bind
@@ -800,16 +800,21 @@ fn analysis_plots<T>(
 /// `flat_devices` and of its terminals.
 pub type Terminals<T> = Dict<String, Dict<String, T>>;
 
-/// Of each device of `dut` placed in `bench`, the value that `read` gives
-/// each terminal of the device numbered `k`.
-fn each<T>(
+/// Of each device of `dut` placed in `bench` matching `keep`, the value that
+/// `read` gives each terminal of the device numbered `k` (its original index
+/// in `flat_devices`).
+fn each_matching<T>(
     bench: &Package,
     dut: &Package,
+    mut keep: impl FnMut(&Device) -> bool,
     mut read: impl FnMut(usize, &str) -> Result<T, Raised>,
 ) -> Result<Terminals<T>, Raised> {
     let (_, found) = placed_in(bench, dut)?;
     let mut values = Dict::new();
     for (k, placed) in found.iter().enumerate() {
+        if !keep(&placed.device) {
+            continue;
+        }
         let mut terminals = Dict::new();
         for (terminal, _) in &placed.nets {
             terminals.insert(terminal.clone(), read(k, terminal)?);
@@ -817,6 +822,16 @@ fn each<T>(
         values.insert(placed.flat.clone(), terminals);
     }
     Ok(values)
+}
+
+/// Of each device of `dut` placed in `bench`, the value that `read` gives
+/// each terminal of the device numbered `k`.
+fn each<T>(
+    bench: &Package,
+    dut: &Package,
+    read: impl FnMut(usize, &str) -> Result<T, Raised>,
+) -> Result<Terminals<T>, Raised> {
+    each_matching(bench, dut, |_| true, read)
 }
 
 /// The current into each terminal of each device of `dut`, in amperes, at
@@ -855,9 +870,23 @@ pub fn metered_currents(
     dut: &Package,
     result: &Analysis,
 ) -> Result<Terminals<Vec<f64>>, Raised> {
-    each(bench, dut, |k, terminal| {
-        Ok(real(result.i(&format!("VMETERED{k}_{terminal}"))?))
-    })
+    metered_currents_with_mode(bench, dut, result, Metering::All)
+}
+
+/// Like [`metered_currents`], reading only devices metered under `mode`
+/// (preserving each device's `flat_devices` index `k`).
+pub fn metered_currents_with_mode(
+    bench: &Package,
+    dut: &Package,
+    result: &Analysis,
+    mode: Metering,
+) -> Result<Terminals<Vec<f64>>, Raised> {
+    each_matching(
+        bench,
+        dut,
+        |device| mode.meters(device),
+        |k, terminal| Ok(real(result.i(&format!("VMETERED{k}_{terminal}"))?)),
+    )
 }
 
 /// Ground port names of `bench`'s top module.
@@ -979,9 +1008,23 @@ pub fn metered_current_columns(
     dut: &Package,
     columns: &Columns,
 ) -> Result<Terminals<usize>, Raised> {
-    each(bench, dut, |k, terminal| {
-        columns.i(&format!("VMETERED{k}_{terminal}"))
-    })
+    metered_current_columns_with_mode(bench, dut, columns, Metering::All)
+}
+
+/// Like [`metered_current_columns`], reading only devices metered under `mode`
+/// (preserving each device's `flat_devices` index `k`).
+pub fn metered_current_columns_with_mode(
+    bench: &Package,
+    dut: &Package,
+    columns: &Columns,
+    mode: Metering,
+) -> Result<Terminals<usize>, Raised> {
+    each_matching(
+        bench,
+        dut,
+        |device| mode.meters(device),
+        |k, terminal| columns.i(&format!("VMETERED{k}_{terminal}")),
+    )
 }
 
 /// Of each device of `dut` placed in `bench`, the voltage recipe of `columns`
