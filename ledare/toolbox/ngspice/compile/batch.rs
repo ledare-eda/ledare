@@ -544,6 +544,7 @@ pub fn compile_stage(
             };
             validate_kept(&driven_fixture, kept, &process)?;
             let readings = readings?;
+            sim_compile::readings::check_unsaved_nets(&readings, &simulation.unsaved_nets)?;
             let saving = sim_compile::readings::saving(&simulation.saves, &readings);
 
             let mut seeds = sim_cfg.seeds()?;
@@ -554,7 +555,7 @@ pub fn compile_stage(
                 &driven_fixture,
                 &sim_cfg,
                 &simulation.analyses,
-                (&simulation.probes, &saving),
+                (&simulation.probes, &saving, &simulation.unsaved_nets),
                 probe.as_ref(),
                 meters.as_ref(),
                 simulation.device_currents,

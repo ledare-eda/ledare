@@ -188,7 +188,7 @@ pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) ->
             .collect();
         if let Some(module::Body::Netlist(netlist)) = &top.body {
             for net in &netlist.nets {
-                if !ground.contains(&net.as_str()) {
+                if !ground.contains(&net.as_str()) && !simulation.unsaved_nets.contains(net) {
                     found.nets.push(bound(&[net], &[net]));
                 }
             }

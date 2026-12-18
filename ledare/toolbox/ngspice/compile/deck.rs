@@ -646,7 +646,7 @@ pub fn saved(
     pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
-    saved_metered(package, probes, look_saves, None, pdk, cache)
+    saved_metered(package, probes, look_saves, &[], None, pdk, cache)
 }
 
 /// The vector of the node that `path`, a probe's or a look's save's, names
@@ -676,11 +676,13 @@ fn probed_vector(
 /// As [`saved`], of a testbench that `meters` metered, where it is one: a
 /// probe or a look's save that names a node that a meter carries up keeps
 /// its name and saves the testbench's net that the node is
-/// ([`probed_vector`]).
+/// ([`probed_vector`]), and top-level non-ground nets in `unsaved_nets` are
+/// omitted from the automatic top-level net saves.
 pub fn saved_metered(
     package: &Package,
     probes: &[String],
     look_saves: &[String],
+    unsaved_nets: &[String],
     meters: Option<&Meters>,
     pdk: Option<&Process>,
     cache: &mut SpiceCache,
@@ -697,10 +699,52 @@ pub fn saved_metered(
         .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
         .map(|p| p.name.as_str())
         .collect();
+    let meter_added: HashSet<&str> = meters
+        .iter()
+        .flat_map(|m| m.added.iter().map(String::as_str))
+        .collect();
+    let mut unsaved: HashSet<&str> = HashSet::with_capacity(unsaved_nets.len());
+    if !unsaved_nets.is_empty() {
+        let top_nets: HashSet<&str> = match &top.body {
+            Some(module::Body::Netlist(netlist)) => {
+                netlist.nets.iter().map(String::as_str).collect()
+            }
+            _ => HashSet::new(),
+        };
+        for net in unsaved_nets {
+            if !unsaved.insert(net.as_str()) {
+                return Err(format!(
+                    "a simulation omits net {} from its saves twice",
+                    quoted(net)
+                ));
+            }
+            if grounds.contains(net.as_str()) {
+                return Err(format!(
+                    "testbench {}: ground net {} is already unsaved",
+                    quoted(&package.top),
+                    quoted(net)
+                ));
+            }
+            if meter_added.contains(net.as_str()) {
+                return Err(format!(
+                    "testbench {}: cannot omit meter net {} from saves",
+                    quoted(&package.top),
+                    quoted(net)
+                ));
+            }
+            if !top_nets.contains(net.as_str()) {
+                return Err(format!(
+                    "testbench {} has no net {} to omit from saves",
+                    quoted(&package.top),
+                    quoted(net)
+                ));
+            }
+        }
+    }
     let mut vectors = Vec::new();
     if let Some(module::Body::Netlist(netlist)) = &top.body {
         for net in &netlist.nets {
-            if !grounds.contains(net.as_str()) {
+            if !grounds.contains(net.as_str()) && !unsaved.contains(net.as_str()) {
                 vectors.push(deck_words::voltage(net));
             }
         }
@@ -1155,7 +1199,7 @@ pub fn emit_deck(
         fixture,
         sim,
         analyses,
-        (probes, look_saves),
+        (probes, look_saves, &[]),
         probe,
         None,
         device_currents,
@@ -1179,7 +1223,7 @@ pub fn emit_metered_deck(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
-    saving: (&[String], &[String]),
+    saving: (&[String], &[String], &[String]),
     probe: Option<&Probe>,
     meters: Option<&Meters>,
     device_currents: bool,
@@ -1191,7 +1235,7 @@ pub fn emit_metered_deck(
     stressed: &mut Vec<Stressed>,
     cache: &mut SpiceCache,
 ) -> Result<EmittedDeck, String> {
-    let (probes, look_saves) = saving;
+    let (probes, look_saves, unsaved_nets) = saving;
     if analyses.is_empty() {
         return Err("a simulation needs at least one analysis".to_string());
     }
@@ -1380,8 +1424,15 @@ pub fn emit_metered_deck(
         check_noise_resistors(&fixture.testbench, pdk, cache)?;
     }
 
-    let mut saved_vectors =
-        saved_metered(&fixture.testbench, probes, look_saves, meters, pdk, cache)?;
+    let mut saved_vectors = saved_metered(
+        &fixture.testbench,
+        probes,
+        look_saves,
+        unsaved_nets,
+        meters,
+        pdk,
+        cache,
+    )?;
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
@@ -1651,7 +1702,7 @@ pub fn lowered(
         fixture,
         sim,
         analyses,
-        (probes, look_saves),
+        (probes, look_saves, &[]),
         probe,
         None,
         device_currents,
@@ -1669,7 +1720,7 @@ pub fn lowered_metered(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
-    saving: (&[String], &[String]),
+    saving: (&[String], &[String], &[String]),
     probe: Option<&Probe>,
     meters: Option<&Meters>,
     device_currents: bool,
@@ -1842,12 +1893,13 @@ pub fn compile_simulation(
         (found, Some(meters))
     };
     let readings = readings?;
+    crate::readings::check_unsaved_nets(&readings, &simulation.unsaved_nets)?;
     let saving = crate::readings::saving(&simulation.saves, &readings);
     let lowered = lowered_metered(
         &driven_fixture,
         &sim_cfg,
         &simulation.analyses,
-        (&simulation.probes, &saving),
+        (&simulation.probes, &saving, &simulation.unsaved_nets),
         probe.as_ref(),
         meters.as_ref(),
         simulation.device_currents,

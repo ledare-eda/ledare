@@ -951,3 +951,230 @@ fn release_drops_cached_mapping_and_stream_channels_matches_batches() {
     assert_eq!(reopened.points(), 301);
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn zero_terminals_and_zero_signed_sides_decode_across_all_paths() {
+    let directory = scratch("plots-zero");
+    // Columns: 0=time, 1=magnitude, 2=v(d) (alternating +/- around 0)
+    let mags = [1e-6, 2e-6, 3e-6, 4e-6, 5e-6];
+    written(
+        &directory,
+        "s",
+        "0_0.arrow",
+        &["time", "id", "vd"],
+        5,
+        |c, p| match c {
+            0 => p as f64,
+            1 => mags[p],
+            2 => match p {
+                0 => 1.0,
+                1 => -1.0,
+                2 => 0.0,
+                3 => 2.0,
+                _ => -0.5,
+            },
+            _ => unreachable!(),
+        },
+    );
+    let interp = |f0: f64, f1: f64| (f1 - f0) * 0.5 + f0;
+    let first_id_src_zero = interp(
+        channel_current(1.0, 0.0, 1e-6),
+        channel_current(-1.0, 0.0, 2e-6),
+    );
+    let first_id_drain_zero = interp(
+        channel_current(0.0, 1.0, 1e-6),
+        channel_current(0.0, -1.0, 2e-6),
+    );
+    let first_id_both_zero = interp(
+        channel_current(0.0, 0.0, 1e-6),
+        channel_current(0.0, 0.0, 2e-6),
+    );
+    let zero_term = StoredTerminal {
+        name: "s".to_string(),
+        zero: true,
+        first: 0.0,
+        ..Default::default()
+    };
+    let drain_term = terminal("d", 2, None, 0.0);
+    let id_src_zero = StoredTerminal {
+        name: "id_sz".to_string(),
+        column: 1,
+        signed: MessageField::some(Signed {
+            drain: 2,
+            source: 0,
+            drain_zero: false,
+            source_zero: true,
+            ..Default::default()
+        }),
+        first: first_id_src_zero,
+        ..Default::default()
+    };
+    let id_drain_zero = StoredTerminal {
+        name: "id_dz".to_string(),
+        column: 1,
+        signed: MessageField::some(Signed {
+            drain: 0,
+            source: 2,
+            drain_zero: true,
+            source_zero: false,
+            ..Default::default()
+        }),
+        first: first_id_drain_zero,
+        ..Default::default()
+    };
+    let id_both_zero = StoredTerminal {
+        name: "id_bz".to_string(),
+        column: 1,
+        signed: MessageField::some(Signed {
+            drain: 0,
+            source: 0,
+            drain_zero: true,
+            source_zero: true,
+            ..Default::default()
+        }),
+        first: first_id_both_zero,
+        ..Default::default()
+    };
+    let found = bound(
+        &directory,
+        stored(
+            1,
+            0.5,
+            vec![
+                zero_term.clone(),
+                drain_term.clone(),
+                id_src_zero.clone(),
+                id_drain_zero.clone(),
+                id_both_zero.clone(),
+            ],
+        ),
+    );
+    let opened = plots(&directory);
+    let period = opened.period(Pool::Pool, &found).expect("period");
+
+    let want_zero = vec![0.0; 5];
+    assert_eq!(
+        bits(&period.series(0, 0).expect("zero series")),
+        bits(&want_zero)
+    );
+    let want_sz = vec![
+        first_id_src_zero,
+        channel_current(-1.0, 0.0, 2e-6),
+        channel_current(0.0, 0.0, 3e-6),
+        channel_current(2.0, 0.0, 4e-6),
+        channel_current(-0.5, 0.0, 5e-6),
+    ];
+    let want_dz = vec![
+        first_id_drain_zero,
+        channel_current(0.0, -1.0, 2e-6),
+        channel_current(0.0, 0.0, 3e-6),
+        channel_current(0.0, 2.0, 4e-6),
+        channel_current(0.0, -0.5, 5e-6),
+    ];
+    let want_bz = vec![
+        first_id_both_zero,
+        channel_current(0.0, 0.0, 2e-6),
+        channel_current(0.0, 0.0, 3e-6),
+        channel_current(0.0, 0.0, 4e-6),
+        channel_current(0.0, 0.0, 5e-6),
+    ];
+    assert_eq!(bits(&period.series(0, 2).expect("sz")), bits(&want_sz));
+    assert_eq!(bits(&period.series(0, 3).expect("dz")), bits(&want_dz));
+    assert_eq!(bits(&period.series(0, 4).expect("bz")), bits(&want_bz));
+
+    // batches matches series for zero + signed-with-zero.
+    let terms = &found.devices[0].terminals;
+    let refs: Vec<&StoredTerminal> = terms.iter().collect();
+    let mut batched = vec![Vec::new(); refs.len()];
+    period
+        .batches::<crate::Raised>(&refs, |_, cols| {
+            for (dst, src) in batched.iter_mut().zip(cols) {
+                dst.extend_from_slice(src);
+            }
+            Ok(())
+        })
+        .expect("batches");
+    assert_eq!(bits(&batched[0]), bits(&want_zero));
+    assert_eq!(bits(&batched[2]), bits(&want_sz));
+    assert_eq!(bits(&batched[3]), bits(&want_dz));
+    assert_eq!(bits(&batched[4]), bits(&want_bz));
+
+    // stream_channels matches series for all combinations (matched & mismatched sides).
+    let triples = [
+        (&terms[2], &terms[1], &terms[0]), // source_zero matching zero_term
+        (&terms[3], &terms[0], &terms[1]), // drain_zero matching zero_term
+        (&terms[4], &terms[0], &terms[0]), // both_zero matching zero_term
+        (&terms[2], &terms[0], &terms[1]), // source_zero with non-matching drain/source args
+    ];
+    let mut s_cur = vec![Vec::new(); 4];
+    let mut s_d = vec![Vec::new(); 4];
+    let mut s_s = vec![Vec::new(); 4];
+    period
+        .stream_channels::<crate::Raised>(&triples, |idx, times, cur, d, s| {
+            for k in 0..times.len() {
+                s_cur[idx].push(cur.at(k));
+            }
+            s_d[idx].extend_from_slice(d);
+            s_s[idx].extend_from_slice(s);
+            Ok(())
+        })
+        .expect("stream_channels");
+    assert_eq!(bits(&s_cur[0]), bits(&want_sz));
+    assert_eq!(bits(&s_s[0]), bits(&want_zero));
+    assert_eq!(bits(&s_cur[1]), bits(&want_dz));
+    assert_eq!(bits(&s_d[1]), bits(&want_zero));
+    assert_eq!(bits(&s_cur[2]), bits(&want_bz));
+    assert_eq!(bits(&s_cur[3]), bits(&want_sz));
+
+    // Refuses invalid zero terminals: zero + signed, or zero with nonzero first point.
+    let bad_both = bound(
+        &directory,
+        stored(
+            1,
+            0.5,
+            vec![StoredTerminal {
+                name: "bad".to_string(),
+                zero: true,
+                signed: MessageField::some(Signed {
+                    drain_zero: true,
+                    source_zero: true,
+                    ..Default::default()
+                }),
+                first: 0.0,
+                ..Default::default()
+            }],
+        ),
+    );
+    assert!(
+        opened
+            .period(Pool::Pool, &bad_both)
+            .expect("period")
+            .series(0, 0)
+            .unwrap_err()
+            .words
+            .contains("both zero and signed")
+    );
+    let bad_first = bound(
+        &directory,
+        stored(
+            1,
+            0.5,
+            vec![StoredTerminal {
+                name: "bad".to_string(),
+                zero: true,
+                first: 1.0,
+                ..Default::default()
+            }],
+        ),
+    );
+    assert!(
+        opened
+            .period(Pool::Pool, &bad_first)
+            .expect("period")
+            .series(0, 0)
+            .unwrap_err()
+            .words
+            .contains("is 0.0 at the period's start")
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}

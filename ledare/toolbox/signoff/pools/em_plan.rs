@@ -52,7 +52,7 @@ use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_measure::transform::{
-    MeteredVector, current_probes, held_devices, metered, metered_paths,
+    MeteredVector, current_probes, held_devices, metered_paths, metered_with_unsaved,
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
@@ -227,7 +227,7 @@ pub fn metered_transient(
         .as_option()
         .cloned()
         .unwrap_or_default();
-    let copy = metered(&testbench, dut)?;
+    let (copy, unsaved_nets) = metered_with_unsaved(&testbench, dut)?;
     let kept = if device_currents {
         kept_channels(&copy)
     } else {
@@ -243,6 +243,7 @@ pub fn metered_transient(
         plan: compile::Simulation {
             analyses: vec![transient(period)],
             kept,
+            unsaved_nets,
             ..Default::default()
         },
         deals: false,

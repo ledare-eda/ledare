@@ -1189,6 +1189,15 @@ fn physics_a_stored_transient_reads_as_the_whole() {
         stop_s: stop,
     };
     let kept = metered_transient(&activity, &dut, &condition, true).expect("the stored");
+    assert_eq!(kept.plan.unsaved_nets.len(), 8);
+    assert!(
+        kept.plan
+            .unsaved_nets
+            .iter()
+            .all(|n| n.starts_with("metered")),
+        "{:?}",
+        kept.plan.unsaved_nets
+    );
     let Some(compile::analysis::Kind::Tran(tran)) = &kept.plan.analyses[0].kind else {
         panic!("a transient")
     };
@@ -1208,6 +1217,15 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     }
     let sessions = simulated(vec![whole, kept], "stored");
     let [whole, kept] = [&sessions[0][0], &sessions[1][0]];
+    // Neither the stored nor the whole metered plot saves any synthetic
+    // device-side `metered<k>_<terminal>` net voltage.
+    for plot in [whole, kept] {
+        assert!(
+            plot.v("metered0_d", &[]).is_err(),
+            "metered0_d should not be saved in the plot"
+        );
+        assert!(plot.v("iin", &[]).is_ok(), "circuit net iin must be saved");
+    }
     let (all, part) = (whole.x().expect("its times"), kept.x().expect("its times"));
     assert!(
         part.len() < all.len() / 10,

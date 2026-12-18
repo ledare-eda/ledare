@@ -1461,10 +1461,12 @@ own, `m<position>_` before it, or the members' shared one
 the plot's first vector's name, as `Analysis::x` reads it; the first row after
 the period's start; and each series, in the order that a `Cycled` holds them, as
 a recipe over the plot's columns, by a column's position, as the readings action
-found it by the vector's name (a current's or a voltage's column; a channel's
-current its static drain current's column, a magnitude, signed at each row by
-its drain's column less its source's, `channel_current`, the one calculation of
-a channel held whole and named), with its first point, the value at the start
+found it by the vector's name (a current's or a voltage's column, or `zero`
+where the terminal sits on the testbench's ground at 0 V; a channel's current
+its static drain current's column, a magnitude, signed at each row by its
+drain's column less its source's, `channel_current`, with
+`drain_zero`/`source_zero` where either side is ground, the one calculation of a
+channel held whole and named), with its first point, the value at the start
 interpolated over the plot's whole time column by `period`'s own calculation
 (`interpolated_after`). A period names its rows where the rows whose times are
 at or before its start are a prefix of the plot, those whose times are after it
@@ -1599,6 +1601,27 @@ would read every plot that it names whole, which naming the rows is to spare
 it); the Python reading the plots through a binding (its callers are tests and
 recordings, which an action of the readings' resolver serves without mapping
 files in Python).
+
+**A metered activity's transient omits its 0 V sources' device-side nets
+(`metered<k>_<terminal>`) from its saves and reads each terminal's voltage from
+its circuit net (`flat_net`, or 0 V for ground).** `metered` (`transform.rs`)
+inserts a 0 V voltage source `VMETERED<k>_<terminal>` from each device
+terminal's circuit net (`flat_net(at)`) to a synthetic device-side net
+`metered<k>_<terminal>`. Saving every top-level net duplicated every shared net
+once per connected terminal (dozens to hundreds of identical uncompressed
+float64 columns of `vdd`, ground, clocks, and shared nodes in every session of
+both pools). `metered_with_unsaved` returns the newly created
+`metered<k>_<terminal>` nets and `em_plan.rs`'s `metered_transient` passes them
+in `Simulation.unsaved_nets` (compile.proto), so the deck compiler omits them
+from `.save` and `Bindings.nets` without altering any non-metered deck.
+`metered_voltages`, `metered_voltage_columns`, and `channel_recipes`
+(`extract.rs`) read each terminal's voltage from `flat_net(at)`, or identically
+`0.0 V` (`Recipe::Zero`, `StoredTerminal.zero`, `Signed.drain_zero`/
+`source_zero`) where the terminal is connected to a `Role::GROUND` port of the
+testbench. *Rejected:* stripping all negative-side nets of 0 V sources
+implicitly in the deck compiler (could break user benches that read the negative
+node of a deliberate 0 V ammeter); keeping ground terminals as saved zero
+columns (wastes an uncompressed column per ground-tied terminal).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

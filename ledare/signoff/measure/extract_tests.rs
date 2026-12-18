@@ -553,29 +553,44 @@ fn a_mirrors_currents_and_voltages_are_read_off_its_held_devices() {
 /// Replaces operating_point_test.py's
 /// `MeteredTest.test_a_transient_of_the_devices_placed_in_the_bench`, of
 /// its reading: each terminal's current over the transient is its 0 V
-/// source's, into the device, and its voltage the source's net on the
-/// device's side, of each device of the block at every level, named as in
-/// its flat netlist.
+/// source's, into the device, and its voltage the circuit net on the
+/// source's other side (`flat_net`, or 0 V for ground), of each device of
+/// the block at every level, named as in its flat netlist.
 #[test]
 fn a_metered_transients_currents_and_voltages() {
-    let mut vectors: Vec<(String, Vec<f64>)> = vec![("time".to_string(), vec![0.0, 1e-9])];
+    let v_iin = vec![1.2, 0.8];
+    let v_mid = vec![0.6, 0.4];
+    let v_gnd = vec![0.0, 0.0];
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![
+        ("time".to_string(), vec![0.0, 1e-9]),
+        ("v(iin)".to_string(), v_iin.clone()),
+        ("v(DUT.X1.mid)".to_string(), v_mid.clone()),
+    ];
     let mut currents = Vec::new();
-    let mut voltages = Vec::new();
     for k in 0..2 {
         let mut amperes = Vec::new();
-        let mut volts = Vec::new();
         for (t, terminal) in ["d", "g", "s", "b"].into_iter().enumerate() {
             let at = (10 * k + t) as f64;
             let current = vec![at * 1e-6, -at * 1e-6];
-            let voltage = vec![at / 10.0, at / 20.0];
             vectors.push((format!("i(VMETERED{k}_{terminal})"), current.clone()));
-            vectors.push((format!("v(metered{k}_{terminal})"), voltage.clone()));
             amperes.push((terminal, current));
-            volts.push((terminal, voltage));
         }
         currents.push(amperes);
-        voltages.push(volts);
     }
+    let voltages = vec![
+        vec![
+            ("d", v_iin.clone()),
+            ("g", v_iin.clone()),
+            ("s", v_mid.clone()),
+            ("b", v_gnd.clone()),
+        ],
+        vec![
+            ("d", v_mid.clone()),
+            ("g", v_mid.clone()),
+            ("s", v_gnd.clone()),
+            ("b", v_gnd.clone()),
+        ],
+    ];
     let given: Vec<(&str, &[f64])> = vectors
         .iter()
         .map(|(name, values)| (name.as_str(), values.as_slice()))
@@ -697,19 +712,20 @@ fn inverter() -> (
 }
 
 /// A made-up transient of the metered inverter, at three times 1 ns apart,
-/// as channels_test.py's `_inverter_result` makes it: each device's V_DS
-/// at the second time `vds`, signed by its polarity, 0 V at the others, its
-/// source at 0 V; the currents into its drain and its source, `terminals`,
-/// at the second time, signed alike, none at the others; and its static
-/// drain current there `drain`, 0 at the others, under its subcircuit
-/// cell's device, m0.
+/// as channels_test.py's `_inverter_result` makes it: y at `vds` and vdd at
+/// `2 * vds` at the second time (0 V at the others), so MN has V_DS = +vds
+/// against ground and MP has V_DS = -vds against vdd; the currents into
+/// each device's drain and source, `terminals`, at the second time, signed
+/// by polarity, none at the others; and its static drain current there
+/// `drain`, 0 at the others.
 fn inverter_result(vds: f64, terminals: (f64, f64), drain: f64) -> Analysis {
-    let mut vectors: Vec<(String, Vec<f64>)> = vec![("time".to_string(), vec![0.0, 1e-9, 2e-9])];
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![
+        ("time".to_string(), vec![0.0, 1e-9, 2e-9]),
+        ("v(y)".to_string(), vec![0.0, vds, 0.0]),
+        ("v(a)".to_string(), vec![0.0; 3]),
+        ("v(vdd)".to_string(), vec![0.0, 2.0 * vds, 0.0]),
+    ];
     for (k, sign) in [(0, 1.0), (1, -1.0)] {
-        vectors.push((format!("v(metered{k}_d)"), vec![0.0, sign * vds, 0.0]));
-        for terminal in ["g", "s", "b"] {
-            vectors.push((format!("v(metered{k}_{terminal})"), vec![0.0; 3]));
-        }
         vectors.push((
             format!("i(VMETERED{k}_d)"),
             vec![0.0, sign * terminals.0, 0.0],
@@ -755,20 +771,30 @@ fn channels_read(vds: f64, terminals: (f64, f64), drain: f64) -> (Channels, Vec<
 }
 
 /// The channels that channels_test.py's `_assert_as_handed` holds:
-/// at 0, 1 and 2 ns, MN's drain at 3 V at the second time and MP's at
-/// -3 V, 0 V at the others, each source at 0 V, and each channel's current
-/// `drain` there, signed by its V_DS.
+/// at 0, 1 and 2 ns, y at 3 V and vdd at 6 V at the second time (0 V at the
+/// others), so MN has V_DS = +3 V (source on ground, 0 V) and MP has
+/// V_DS = -3 V (source on vdd, 6 V), and each channel's current `drain`
+/// there, signed by its V_DS.
 fn as_handed(drain: f64) -> Channels {
-    let channel = |sign: f64| Channel {
-        amperes: vec![0.0, sign * drain, 0.0],
-        drain_volts: vec![0.0, sign * 3.0, 0.0],
-        source_volts: vec![0.0; 3],
-    };
     Channels {
         times: vec![0.0, 1e-9, 2e-9],
         channels: [
-            ("MN".to_string(), channel(1.0)),
-            ("MP".to_string(), channel(-1.0)),
+            (
+                "MN".to_string(),
+                Channel {
+                    amperes: vec![0.0, drain, 0.0],
+                    drain_volts: vec![0.0, 3.0, 0.0],
+                    source_volts: vec![0.0; 3],
+                },
+            ),
+            (
+                "MP".to_string(),
+                Channel {
+                    amperes: vec![0.0, -drain, 0.0],
+                    drain_volts: vec![0.0, 3.0, 0.0],
+                    source_volts: vec![0.0, 6.0, 0.0],
+                },
+            ),
         ]
         .into_iter()
         .collect(),
@@ -810,13 +836,12 @@ fn a_conducting_device_whose_source_charges_a_capacitance_reads_it() {
 /// terminals' voltages are read, as channels.py looked it up first.
 #[test]
 fn a_channel_without_its_vector_is_refused() {
-    let given: Vec<(String, Vec<f64>)> = std::iter::once(("time".to_string(), vec![0.0, 1.0]))
-        .chain((0..2).flat_map(|k| {
-            ["d", "g", "s", "b"]
-                .into_iter()
-                .map(move |t| (format!("v(metered{k}_{t})"), vec![0.0, 0.0]))
-        }))
-        .collect();
+    let given: Vec<(String, Vec<f64>)> = vec![
+        ("time".to_string(), vec![0.0, 1.0]),
+        ("v(y)".to_string(), vec![0.0, 0.0]),
+        ("v(a)".to_string(), vec![0.0, 0.0]),
+        ("v(vdd)".to_string(), vec![0.0, 0.0]),
+    ];
     let named: Vec<(&str, &[f64])> = given
         .iter()
         .map(|(name, values)| (name.as_str(), values.as_slice()))
@@ -1243,13 +1268,13 @@ fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
     let (bench, dut) = inverter();
     let times = [0.0, 1.0, 2.0, 3.0];
     let row = |values: [f64; 4]| -> Vec<(f64, f64)> { values.iter().map(|v| (*v, 0.0)).collect() };
-    let mut vectors = vec![("time".to_string(), row(times))];
+    let mut vectors = vec![
+        ("time".to_string(), row(times)),
+        ("v(y)".to_string(), row([1.0, -0.5, 0.0, f64::NAN])),
+        ("v(a)".to_string(), row([0.5, 0.5, 0.5, 0.5])),
+        ("v(vdd)".to_string(), row([0.5, 0.5, 0.0, f64::NAN])),
+    ];
     for k in 0..2 {
-        for terminal in ["b", "d", "g", "s"] {
-            let base = if terminal == "d" { 1.0 } else { 0.5 };
-            let volts = [base, base - 1.0, base, f64::NAN];
-            vectors.push((format!("v(metered{k}_{terminal})"), row(volts)));
-        }
         vectors.push((
             format!("METERED{k}[channel_current]"),
             row([-1e-6, 2e-6, -3e-6, 4e-6]),
@@ -1291,6 +1316,31 @@ fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
         recipes.keys().collect::<Vec<_>>(),
         channels.channels.keys().collect::<Vec<_>>()
     );
+    // MN's source is on ground (source: None / Recipe::Zero); MP's source is on vdd.
+    assert!(matches!(
+        recipes.get(&"MN".to_string()).expect("MN"),
+        [
+            Recipe::Signed {
+                drain: Some(_),
+                source: None,
+                ..
+            },
+            Recipe::Column(_),
+            Recipe::Zero
+        ]
+    ));
+    assert!(matches!(
+        recipes.get(&"MP".to_string()).expect("MP"),
+        [
+            Recipe::Signed {
+                drain: Some(_),
+                source: Some(_),
+                ..
+            },
+            Recipe::Column(_),
+            Recipe::Column(_)
+        ]
+    ));
     for (device, recipes) in recipes.iter() {
         let channel = channels.channels.get(device).expect("its channel");
         let held = [

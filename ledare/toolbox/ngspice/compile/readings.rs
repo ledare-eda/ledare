@@ -81,3 +81,26 @@ pub fn saving(saves: &[String], readings: &[Reading]) -> Vec<String> {
     }
     found
 }
+
+/// Refuses any top-level net in `unsaved_nets` that a resolved reading in
+/// `readings` reads at the testbench's top level (since top-level readings
+/// rely on the testbench's automatic top-level net saves).
+pub fn check_unsaved_nets(readings: &[Reading], unsaved_nets: &[String]) -> Result<(), String> {
+    if unsaved_nets.is_empty() || readings.is_empty() {
+        return Ok(());
+    }
+    for reading in readings {
+        for term in &reading.terms {
+            if let Some(node) = &term.node
+                && node.path().is_none()
+                && unsaved_nets.contains(&node.node)
+            {
+                return Err(format!(
+                    "a simulation reads top-level net {:?} and also omits it in unsaved_nets",
+                    node.node
+                ));
+            }
+        }
+    }
+    Ok(())
+}

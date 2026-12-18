@@ -59,7 +59,21 @@ fn transient_of(rows: usize) -> Plot {
     let times: Vec<f64> = (0..rows)
         .map(|i| 2e-8 * i as f64 / (rows - 1) as f64)
         .collect();
-    let mut vectors: Vec<(String, Vec<f64>)> = vec![("time".to_string(), times)];
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![
+        ("time".to_string(), times),
+        (
+            "v(iin)".to_string(),
+            (0..rows)
+                .map(|i| 0.5 + 0.1 * i as f64 / rows as f64)
+                .collect(),
+        ),
+        (
+            "v(iout)".to_string(),
+            (0..rows)
+                .map(|i| 1.0 + 0.1 * i as f64 / rows as f64)
+                .collect(),
+        ),
+    ];
     for k in 0..2 {
         for (t, terminal) in ["b", "d", "g", "s"].iter().enumerate() {
             let at = |scale: f64| -> Vec<f64> {
@@ -68,7 +82,6 @@ fn transient_of(rows: usize) -> Plot {
                     .collect()
             };
             vectors.push((format!("i(VMETERED{k}_{terminal})"), at(1e-6)));
-            vectors.push((format!("v(metered{k}_{terminal})"), at(1e-2)));
         }
         vectors.push((
             format!("METERED{k}[channel_current]"),

@@ -587,22 +587,24 @@ fn whole(mapped: &Mapped) -> Result<Analysis, Fault> {
     ))
 }
 
-/// Each terminal's recipe of `columns`, its column, with its first point
-/// of `plot`'s period of `rows` from `start`, whose times are its column
-/// `time`, by device and terminal in their names' order (`by_name`).
+/// Each terminal's recipe of `recipes`, with its first point of `plot`'s
+/// period of `rows` from `start`, whose times are its column `time`, by device
+/// and terminal in their names' order (`by_name`).
 fn named(
     plot: &Waveforms,
-    columns: Dict<String, Dict<String, usize>>,
+    recipes: Dict<String, Dict<String, Recipe>>,
     time: usize,
     rows: Rows,
     start: f64,
 ) -> Result<Terminals<Named>, Fault> {
     let mut found = Terminals::new();
-    for (device, terminals) in by_name(columns) {
+    for (device, terminals) in by_name(recipes) {
         let mut named = BTreeMap::new();
-        for (terminal, column) in terminals {
-            let recipe = Recipe::Column(column);
-            let first = first_value(plot, time, rows, start, |row| recipe.value(plot, row))?;
+        for (terminal, recipe) in terminals {
+            let first = match recipe {
+                Recipe::Zero => 0.0,
+                _ => first_value(plot, time, rows, start, |row| recipe.value(plot, row))?,
+            };
             named.insert(terminal, (recipe, first));
         }
         found.insert(device, named);
@@ -640,7 +642,19 @@ fn period_of(
     }
     let columns = Columns::of(plot, &mapped.names);
     let time = columns.x()?;
-    let currents = metered_current_columns(&bench, dut, &columns)?;
+    let currents: Dict<String, Dict<String, Recipe>> =
+        metered_current_columns(&bench, dut, &columns)?
+            .into_iter()
+            .map(|(device, terminals)| {
+                (
+                    device,
+                    terminals
+                        .into_iter()
+                        .map(|(terminal, col)| (terminal, Recipe::Column(col)))
+                        .collect(),
+                )
+            })
+            .collect();
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
         return period_whole(&bench, dut, mapped, start, stop);
     };
@@ -729,8 +743,9 @@ fn stored<'v>(
                 terminals: terminals
                     .into_iter()
                     .map(|(terminal, (recipe, first))| {
-                        let (column, signed) = match recipe {
-                            Recipe::Column(column) => (column, MessageField::none()),
+                        let (column, signed, zero) = match recipe {
+                            Recipe::Zero => (0, MessageField::none(), true),
+                            Recipe::Column(column) => (column, MessageField::none(), false),
                             Recipe::Signed {
                                 magnitude,
                                 drain,
@@ -738,10 +753,13 @@ fn stored<'v>(
                             } => (
                                 magnitude,
                                 MessageField::some(Signed {
-                                    drain: index(drain),
-                                    source: index(source),
+                                    drain: drain.map_or(0, index),
+                                    source: source.map_or(0, index),
+                                    drain_zero: drain.is_none(),
+                                    source_zero: source.is_none(),
                                     ..Default::default()
                                 }),
+                                false,
                             ),
                         };
                         StoredTerminal {
@@ -749,6 +767,7 @@ fn stored<'v>(
                             column: index(column),
                             signed,
                             first,
+                            zero,
                             ..Default::default()
                         }
                     })
@@ -1360,9 +1379,12 @@ fn channels_period(
     };
     let mut devices = BTreeMap::new();
     for (device, recipes) in recipes {
-        let mut named = [(Recipe::Column(0), 0.0); 3];
+        let mut named = [(Recipe::Zero, 0.0); 3];
         for (k, recipe) in recipes.into_iter().enumerate() {
-            let first = first_value(plot, time, rows, start, |row| recipe.value(plot, row))?;
+            let first = match recipe {
+                Recipe::Zero => 0.0,
+                _ => first_value(plot, time, rows, start, |row| recipe.value(plot, row))?,
+            };
             named[k] = (recipe, first);
         }
         devices.insert(device, named);

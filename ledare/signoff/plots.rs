@@ -633,11 +633,30 @@ pub struct Period<'s> {
     partition: Partition,
 }
 
-/// A terminal's validated column indices and first point on a [`Period`].
+/// One side (drain or source) of a signed channel-current recipe: either a
+/// column of the plot or the testbench's ground (identically 0 V).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Column(usize),
+    Zero,
+}
+
+/// The validated recipe of a [`StoredTerminal`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ValidatedKind {
+    Zero,
+    Column(usize),
+    Signed {
+        magnitude: usize,
+        drain: Side,
+        source: Side,
+    },
+}
+
+/// A terminal's validated recipe and first point on a [`Period`].
 #[derive(Clone, Copy, Debug)]
 struct ValidatedTerminal {
-    column: usize,
-    signed: Option<(usize, usize)>,
+    kind: ValidatedKind,
     first: f64,
 }
 
@@ -669,15 +688,16 @@ impl ChannelCurrent<'_> {
     }
 }
 
-/// A terminal's columns, borrowed from the map from the period's row: its
-/// column, or a channel's current's three, which its values are computed
-/// of.
+/// A terminal's columns, borrowed from the map from the period's row:
+/// identically zero (ground), one column, or a channel's current's magnitude
+/// and drain/source sides (each either a column or ground).
 enum Columns {
+    Zero,
     One(Series),
     Signed {
         magnitude: Series,
-        drain: Series,
-        source: Series,
+        drain: Option<Series>,
+        source: Option<Series>,
     },
 }
 
@@ -703,25 +723,64 @@ impl Period<'_> {
     /// Validates `terminal`'s column indices and its interpolated first point
     /// against the plot without slicing every batch.
     fn validate_terminal(&self, terminal: &StoredTerminal) -> Result<ValidatedTerminal, Raised> {
+        let start = self.stored.start;
+        if terminal.zero {
+            if terminal.signed.is_set() {
+                return Err(refused(format!(
+                    "terminal {} of the plot {} of the session {} is marked both zero and signed",
+                    terminal.name, self.stored.plot, self.stored.session
+                )));
+            }
+            if !same_first_point(0.0, terminal.first) {
+                return Err(another(
+                    self.stored,
+                    format!(
+                        "terminal {}'s series is 0.0 at the period's start, {start:?} s, where \
+                         the readings hold {:?}",
+                        terminal.name, terminal.first
+                    ),
+                ));
+            }
+            return Ok(ValidatedTerminal {
+                kind: ValidatedKind::Zero,
+                first: terminal.first,
+            });
+        }
         let plot = &self.opened.plot;
         let magnitude = named_column(self.stored, plot, terminal.column)?;
         let signed = match terminal.signed.as_option() {
             None => None,
-            Some(signed) => Some((
-                named_column(self.stored, plot, signed.drain)?,
-                named_column(self.stored, plot, signed.source)?,
-            )),
+            Some(signed) => {
+                let drain = if signed.drain_zero {
+                    Side::Zero
+                } else {
+                    Side::Column(named_column(self.stored, plot, signed.drain)?)
+                };
+                let source = if signed.source_zero {
+                    Side::Zero
+                } else {
+                    Side::Column(named_column(self.stored, plot, signed.source)?)
+                };
+                Some((drain, source))
+            }
         };
         // The recipe's columns at the rows that the first point is
         // interpolated of, each batch that holds them read directly.
         let read = interpolated_rows(self.partition.rows);
-        let columns: Vec<usize> = std::iter::once(magnitude)
-            .chain(
-                signed
-                    .into_iter()
-                    .flat_map(|(drain, source)| [drain, source]),
-            )
-            .collect();
+        let mut columns = Vec::with_capacity(3);
+        columns.push(magnitude);
+        let mut drain_slot = None;
+        let mut source_slot = None;
+        if let Some((drain, source)) = signed {
+            if let Side::Column(col) = drain {
+                drain_slot = Some(columns.len());
+                columns.push(col);
+            }
+            if let Side::Column(col) = source {
+                source_slot = Some(columns.len());
+                columns.push(col);
+            }
+        }
         let at = plot
             .values(&columns, &read)
             .map_err(|error| refused(format!("a period's column doesn't read: {}", error.0)))?;
@@ -729,10 +788,13 @@ impl Period<'_> {
             let k = usize::from(row != read[0]);
             Ok(match signed {
                 None => at[0][k],
-                Some(_) => channel_current(at[1][k], at[2][k], at[0][k]),
+                Some(_) => {
+                    let d = drain_slot.map_or(0.0, |slot| at[slot][k]);
+                    let s = source_slot.map_or(0.0, |slot| at[slot][k]);
+                    channel_current(d, s, at[0][k])
+                }
             })
         };
-        let start = self.stored.start;
         let found = first_point(
             self.partition.rows,
             start,
@@ -749,9 +811,16 @@ impl Period<'_> {
                 ),
             ));
         }
+        let kind = match signed {
+            None => ValidatedKind::Column(magnitude),
+            Some((drain, source)) => ValidatedKind::Signed {
+                magnitude,
+                drain,
+                source,
+            },
+        };
         Ok(ValidatedTerminal {
-            column: magnitude,
-            signed,
+            kind,
             first: terminal.first,
         })
     }
@@ -763,12 +832,23 @@ impl Period<'_> {
     /// both NaN (`same_first_point`).
     fn columns(&self, terminal: &StoredTerminal) -> Result<Columns, Raised> {
         let validated = self.validate_terminal(terminal)?;
-        Ok(match validated.signed {
-            None => Columns::One(self.column(validated.column)?),
-            Some((drain, source)) => Columns::Signed {
-                magnitude: self.column(validated.column)?,
-                drain: self.column(drain)?,
-                source: self.column(source)?,
+        Ok(match validated.kind {
+            ValidatedKind::Zero => Columns::Zero,
+            ValidatedKind::Column(column) => Columns::One(self.column(column)?),
+            ValidatedKind::Signed {
+                magnitude,
+                drain,
+                source,
+            } => Columns::Signed {
+                magnitude: self.column(magnitude)?,
+                drain: match drain {
+                    Side::Column(col) => Some(self.column(col)?),
+                    Side::Zero => None,
+                },
+                source: match source {
+                    Side::Column(col) => Some(self.column(col)?),
+                    Side::Zero => None,
+                },
             },
         })
     }
@@ -849,64 +929,125 @@ impl Period<'_> {
         let batch_count = plot.batch_count();
         let mut drain_buf = Vec::new();
         let mut source_buf = Vec::new();
+        let mut zero_buf = Vec::new();
         for batch in first_batch..batch_count {
             let skip = if batch == first_batch { first_skip } else { 0 };
             let times = plot.batch_column(self.time, batch, skip).map_err(unread)?;
             let time_slice: &[f64] = &times;
+            if zero_buf.len() < time_slice.len() {
+                zero_buf.resize(time_slice.len(), 0.0);
+            }
+            let zeros: &[f64] = &zero_buf[..time_slice.len()];
             for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
-                let d_buf = plot
-                    .batch_column(drain.column, batch, skip)
-                    .map_err(unread)?;
-                let s_buf = plot
-                    .batch_column(source.column, batch, skip)
-                    .map_err(unread)?;
-                let d_slice: &[f64] = match drain.signed {
-                    None => &d_buf,
-                    Some((dd, ds)) => {
-                        let dd_buf = plot.batch_column(dd, batch, skip).map_err(unread)?;
-                        let ds_buf = plot.batch_column(ds, batch, skip).map_err(unread)?;
+                let d_col_buf;
+                let d_slice: &[f64] = match drain.kind {
+                    ValidatedKind::Zero => zeros,
+                    ValidatedKind::Column(col) => {
+                        d_col_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                        &d_col_buf
+                    }
+                    ValidatedKind::Signed {
+                        magnitude,
+                        drain: dd,
+                        source: ds,
+                    } => {
+                        let mag = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
+                        let dd_buf;
+                        let dd_slice: &[f64] = match dd {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                dd_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &dd_buf
+                            }
+                        };
+                        let ds_buf;
+                        let ds_slice: &[f64] = match ds {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                ds_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &ds_buf
+                            }
+                        };
                         drain_buf.clear();
                         drain_buf.extend(
-                            dd_buf
+                            dd_slice
                                 .iter()
-                                .zip(ds_buf.iter())
-                                .zip(d_buf.iter())
+                                .zip(ds_slice.iter())
+                                .zip(mag.iter())
                                 .map(|((d, s), i)| channel_current(*d, *s, *i)),
                         );
                         &drain_buf
                     }
                 };
-                let s_slice: &[f64] = match source.signed {
-                    None => &s_buf,
-                    Some((sd, ss)) => {
-                        let sd_buf = plot.batch_column(sd, batch, skip).map_err(unread)?;
-                        let ss_buf = plot.batch_column(ss, batch, skip).map_err(unread)?;
+                let s_col_buf;
+                let s_slice: &[f64] = match source.kind {
+                    ValidatedKind::Zero => zeros,
+                    ValidatedKind::Column(col) => {
+                        s_col_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                        &s_col_buf
+                    }
+                    ValidatedKind::Signed {
+                        magnitude,
+                        drain: sd,
+                        source: ss,
+                    } => {
+                        let mag = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
+                        let sd_buf;
+                        let sd_slice: &[f64] = match sd {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                sd_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &sd_buf
+                            }
+                        };
+                        let ss_buf;
+                        let ss_slice: &[f64] = match ss {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                ss_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &ss_buf
+                            }
+                        };
                         source_buf.clear();
                         source_buf.extend(
-                            sd_buf
+                            sd_slice
                                 .iter()
-                                .zip(ss_buf.iter())
-                                .zip(s_buf.iter())
+                                .zip(ss_slice.iter())
+                                .zip(mag.iter())
                                 .map(|((d, s), i)| channel_current(*d, *s, *i)),
                         );
                         &source_buf
                     }
                 };
-                let c_buf = plot.batch_column(cur.column, batch, skip).map_err(unread)?;
-                match cur.signed {
-                    None => each(
+                let matches_side = |side: Side, term: ValidatedKind| match (side, term) {
+                    (Side::Zero, ValidatedKind::Zero) => true,
+                    (Side::Column(a), ValidatedKind::Column(b)) => a == b,
+                    _ => false,
+                };
+                match cur.kind {
+                    ValidatedKind::Zero => each(
                         idx,
                         time_slice,
-                        ChannelCurrent::Direct(&c_buf),
+                        ChannelCurrent::Direct(zeros),
                         d_slice,
                         s_slice,
                     )?,
-                    Some((cd, cs))
-                        if cd == drain.column
-                            && cs == source.column
-                            && drain.signed.is_none()
-                            && source.signed.is_none() =>
-                    {
+                    ValidatedKind::Column(col) => {
+                        let c_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                        each(
+                            idx,
+                            time_slice,
+                            ChannelCurrent::Direct(&c_buf),
+                            d_slice,
+                            s_slice,
+                        )?;
+                    }
+                    ValidatedKind::Signed {
+                        magnitude,
+                        drain: cd,
+                        source: cs,
+                    } if matches_side(cd, drain.kind) && matches_side(cs, source.kind) => {
+                        let c_buf = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
                         each(
                             idx,
                             time_slice,
@@ -919,16 +1060,35 @@ impl Period<'_> {
                             s_slice,
                         )?;
                     }
-                    Some((cd, cs)) => {
-                        let cd_buf = plot.batch_column(cd, batch, skip).map_err(unread)?;
-                        let cs_buf = plot.batch_column(cs, batch, skip).map_err(unread)?;
+                    ValidatedKind::Signed {
+                        magnitude,
+                        drain: cd,
+                        source: cs,
+                    } => {
+                        let c_buf = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
+                        let cd_buf;
+                        let cd_slice: &[f64] = match cd {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                cd_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &cd_buf
+                            }
+                        };
+                        let cs_buf;
+                        let cs_slice: &[f64] = match cs {
+                            Side::Zero => zeros,
+                            Side::Column(col) => {
+                                cs_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
+                                &cs_buf
+                            }
+                        };
                         each(
                             idx,
                             time_slice,
                             ChannelCurrent::Signed {
                                 magnitude: &c_buf,
-                                drain: &cd_buf,
-                                source: &cs_buf,
+                                drain: cd_slice,
+                                source: cs_slice,
                             },
                             d_slice,
                             s_slice,
@@ -961,47 +1121,83 @@ impl Period<'_> {
         let views: Vec<&[f64]> = firsts.iter().map(|first| &first[..]).collect();
         each(&[self.stored.start], &views)?;
         let time_slices = slices(&times);
-        let split: Vec<Vec<Vec<&[f64]>>> = columns
+        enum Split<'a> {
+            Zero,
+            One(Vec<&'a [f64]>),
+            Signed {
+                magnitude: Vec<&'a [f64]>,
+                drain: Option<Vec<&'a [f64]>>,
+                source: Option<Vec<&'a [f64]>>,
+            },
+        }
+        let split: Vec<Split<'_>> = columns
             .iter()
             .map(|found| match found {
-                Columns::One(series) => vec![slices(series)],
+                Columns::Zero => Split::Zero,
+                Columns::One(series) => Split::One(slices(series)),
                 Columns::Signed {
                     magnitude,
                     drain,
                     source,
-                } => vec![slices(magnitude), slices(drain), slices(source)],
+                } => Split::Signed {
+                    magnitude: slices(magnitude),
+                    drain: drain.as_ref().map(slices),
+                    source: source.as_ref().map(slices),
+                },
             })
             .collect();
         let mut computed: Vec<Vec<f64>> = vec![Vec::new(); terminals.len()];
+        let mut zeros: Vec<f64> = Vec::new();
         for (batch, &at) in time_slices.iter().enumerate() {
-            for (k, parts) in split.iter().enumerate() {
-                if parts
-                    .iter()
-                    .any(|part| part.get(batch).map(|s| s.len()) != Some(at.len()))
-                {
-                    return Err(refused(
-                        "a period's columns aren't of the plot's batches".to_string(),
-                    )
-                    .into());
-                }
-                if let [magnitude, drain, source] = &parts[..] {
-                    let buffer = &mut computed[k];
-                    buffer.clear();
-                    buffer.extend(
-                        (drain[batch].iter().zip(source[batch]).zip(magnitude[batch]))
-                            .map(|((d, s), i)| channel_current(*d, *s, *i)),
-                    );
+            if zeros.len() < at.len() {
+                zeros.resize(at.len(), 0.0);
+            }
+            for (k, part) in split.iter().enumerate() {
+                match part {
+                    Split::Zero => {}
+                    Split::One(series) => {
+                        if series.get(batch).map(|s| s.len()) != Some(at.len()) {
+                            return Err(refused(
+                                "a period's columns aren't of the plot's batches".to_string(),
+                            )
+                            .into());
+                        }
+                    }
+                    Split::Signed {
+                        magnitude,
+                        drain,
+                        source,
+                    } => {
+                        let same_len =
+                            |s: &Vec<&[f64]>| s.get(batch).map(|v| v.len()) == Some(at.len());
+                        if !same_len(magnitude)
+                            || drain.as_ref().is_some_and(|d| !same_len(d))
+                            || source.as_ref().is_some_and(|s| !same_len(s))
+                        {
+                            return Err(refused(
+                                "a period's columns aren't of the plot's batches".to_string(),
+                            )
+                            .into());
+                        }
+                        let buffer = &mut computed[k];
+                        buffer.clear();
+                        let mag = magnitude[batch];
+                        let d_slice = drain.as_ref().map_or(&zeros[..at.len()], |d| d[batch]);
+                        let s_slice = source.as_ref().map_or(&zeros[..at.len()], |s| s[batch]);
+                        buffer.extend(
+                            (d_slice.iter().zip(s_slice).zip(mag))
+                                .map(|((d, s), i)| channel_current(*d, *s, *i)),
+                        );
+                    }
                 }
             }
             let views: Vec<&[f64]> = split
                 .iter()
                 .zip(&computed)
-                .map(|(parts, buffer)| {
-                    if parts.len() == 1 {
-                        parts[0][batch]
-                    } else {
-                        buffer.as_slice()
-                    }
+                .map(|(part, buffer)| match part {
+                    Split::Zero => &zeros[..at.len()],
+                    Split::One(series) => series[batch],
+                    Split::Signed { .. } => buffer.as_slice(),
                 })
                 .collect();
             each(at, &views)?;
@@ -1033,6 +1229,9 @@ impl Period<'_> {
                 ))
             })?;
         let validated = self.validate_terminal(found)?;
+        if matches!(validated.kind, ValidatedKind::Zero) {
+            return Ok(vec![0.0; self.points()]);
+        }
         let plot = &self.opened.plot;
         let unread =
             |error: ReadError| refused(format!("a period's column doesn't read: {}", error.0));
@@ -1042,20 +1241,35 @@ impl Period<'_> {
         values.push(validated.first);
         for batch in first_batch..batch_count {
             let skip = if batch == first_batch { first_skip } else { 0 };
-            let mag = plot
-                .batch_column(validated.column, batch, skip)
-                .map_err(unread)?;
-            match validated.signed {
-                None => values.extend_from_slice(&mag),
-                Some((drain, source)) => {
-                    let d = plot.batch_column(drain, batch, skip).map_err(unread)?;
-                    let s = plot.batch_column(source, batch, skip).map_err(unread)?;
-                    values.extend(
-                        d.iter()
-                            .zip(s.iter())
-                            .zip(mag.iter())
-                            .map(|((d, s), i)| channel_current(*d, *s, *i)),
-                    );
+            match validated.kind {
+                ValidatedKind::Zero => unreachable!("handled above"),
+                ValidatedKind::Column(col) => {
+                    let mag = plot.batch_column(col, batch, skip).map_err(unread)?;
+                    values.extend_from_slice(&mag);
+                }
+                ValidatedKind::Signed {
+                    magnitude,
+                    drain,
+                    source,
+                } => {
+                    let mag = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
+                    let d_buf = match drain {
+                        Side::Column(col) => {
+                            Some(plot.batch_column(col, batch, skip).map_err(unread)?)
+                        }
+                        Side::Zero => None,
+                    };
+                    let s_buf = match source {
+                        Side::Column(col) => {
+                            Some(plot.batch_column(col, batch, skip).map_err(unread)?)
+                        }
+                        Side::Zero => None,
+                    };
+                    values.extend((0..mag.len()).map(|i| {
+                        let d = d_buf.as_ref().map_or(0.0, |v| v[i]);
+                        let s = s_buf.as_ref().map_or(0.0, |v| v[i]);
+                        channel_current(d, s, mag[i])
+                    }));
                 }
             }
         }
