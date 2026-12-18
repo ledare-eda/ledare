@@ -100,6 +100,41 @@ pub struct Port {
     pub edge: Option<&'static str>,
 }
 
+/// One ordered port group of the block's own module, indexed into
+/// [`Facts::module`]'s canonical flat `ports`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortGroupFacts {
+    /// The group's name.
+    pub name: String,
+    /// Indices of its member ports in [`Facts::module`]'s `ports`, in
+    /// declaration order.
+    pub port_indices: Vec<usize>,
+}
+
+/// One resolved member of a direct schematic instance's ordered port group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstancePortMember {
+    /// Index of this port in the child module's flat `ports`.
+    pub port_index: usize,
+    /// The child module's port declaration (child-local `name`, `direction`,
+    /// `role`, `edge`, `complement`, `group`).
+    pub port: circuit_rust_proto::ledare::Port,
+    /// The connected parent net, or `None` if deliberately open (`no_connect`).
+    pub net: Option<String>,
+    /// Selector-ready pin reference, `<instance>.<port>`.
+    pub pin: String,
+}
+
+/// The resolved port groups of one direct schematic instance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstancePortGroups {
+    /// The child module's name.
+    pub child_module: String,
+    /// Ordered groups declared on the child module, or `None` if the child
+    /// module definition was omitted from a synthetic test package.
+    pub groups: Option<Vec<(String, Vec<InstancePortMember>)>>,
+}
+
 /// A matched group of the schematic, and what of it the statements read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchGroup {
@@ -351,6 +386,12 @@ pub struct Facts {
     pub devices: BTreeMap<String, Device>,
     /// Its ports, by name.
     pub ports: BTreeMap<String, Port>,
+    /// Its declared ordered port groups, derived from [`Facts::module`]'s flat
+    /// canonical `ports` order.
+    pub port_groups: Vec<PortGroupFacts>,
+    /// Resolved port groups for each direct schematic instance of
+    /// [`Facts::module`], keyed by instance name.
+    pub instance_port_groups: BTreeMap<String, InstancePortGroups>,
     /// Its matched groups.
     pub groups: Vec<MatchGroup>,
     /// The nets that it states resistance-critical
@@ -526,6 +567,7 @@ impl Facts {
             };
             devices.insert(device.name.clone(), Device { kind, terminals });
         }
+        let mut instance_port_groups = BTreeMap::new();
         for instance in &netlist.instances {
             let terminals = instance
                 .connections
@@ -539,7 +581,73 @@ impl Facts {
                     terminals,
                 },
             );
+            let resolved =
+                match circuit::port_groups::instance_port_groups(circuit, module, &instance.name) {
+                    Ok(groups) => {
+                        let child = circuit
+                            .modules
+                            .iter()
+                            .find(|m| m.name == instance.module)
+                            .expect("child module resolved by instance_port_groups");
+                        let port_indices: BTreeMap<&str, usize> = child
+                            .ports
+                            .iter()
+                            .enumerate()
+                            .map(|(index, port)| (port.name.as_str(), index))
+                            .collect();
+                        let entries = groups
+                            .into_iter()
+                            .map(|(group_name, members)| {
+                                let members = members
+                                    .into_iter()
+                                    .map(|m| InstancePortMember {
+                                        port_index: *port_indices
+                                            .get(m.port.name.as_str())
+                                            .expect("group member exists in child ports"),
+                                        port: m.port.clone(),
+                                        net: m.net.map(str::to_string),
+                                        pin: m.pin,
+                                    })
+                                    .collect();
+                                (group_name.to_string(), members)
+                            })
+                            .collect();
+                        Some(entries)
+                    }
+                    Err(circuit::port_groups::InstanceGroupError::MissingChildModule {
+                        ..
+                    }) => None,
+                    Err(error) => return Err(error.to_string()),
+                };
+            instance_port_groups.insert(
+                instance.name.clone(),
+                InstancePortGroups {
+                    child_module: instance.module.clone(),
+                    groups: resolved,
+                },
+            );
         }
+        let module_port_indices: BTreeMap<&str, usize> = module
+            .ports
+            .iter()
+            .enumerate()
+            .map(|(index, port)| (port.name.as_str(), index))
+            .collect();
+        let port_groups = circuit::port_groups::of_ports(&module.ports)
+            .into_iter()
+            .map(|group| PortGroupFacts {
+                name: group.name.to_string(),
+                port_indices: group
+                    .ports
+                    .iter()
+                    .map(|p| {
+                        *module_port_indices
+                            .get(p.name.as_str())
+                            .expect("group member exists in module ports")
+                    })
+                    .collect(),
+            })
+            .collect();
         let ports = module
             .ports
             .iter()
@@ -584,6 +692,8 @@ impl Facts {
             module: module.clone(),
             devices,
             ports,
+            port_groups,
+            instance_port_groups,
             groups,
             resistance_critical: resistance_critical(module)
                 .into_iter()
@@ -685,6 +795,65 @@ impl Facts {
         self.ports
             .get(port)
             .is_some_and(|p| matches!(p.role, Role::Supply | Role::Ground))
+    }
+
+    /// The module's declared port group `name`, in canonical flat order.
+    pub fn port_group(
+        &self,
+        name: &str,
+    ) -> Result<Vec<&circuit_rust_proto::ledare::Port>, circuit::port_groups::MissingGroup> {
+        if let Some(found) = self.port_groups.iter().find(|g| g.name == name) {
+            return Ok(found
+                .port_indices
+                .iter()
+                .map(|&idx| &self.module.ports[idx])
+                .collect());
+        }
+        Err(circuit::port_groups::MissingGroup {
+            name: name.to_string(),
+            available: self.port_groups.iter().map(|g| g.name.clone()).collect(),
+        })
+    }
+
+    /// Direct schematic instance `instance`'s ordered port group `group`, using
+    /// the same resolution and error wording as `circuit::port_groups`.
+    pub fn instance_port_group(
+        &self,
+        instance: &str,
+        group: &str,
+    ) -> Result<&[InstancePortMember], circuit::port_groups::InstanceGroupError> {
+        let Some(inst) = self.instance_port_groups.get(instance) else {
+            let available = match &self.module.body {
+                Some(module::Body::Netlist(netlist)) => {
+                    netlist.instances.iter().map(|i| i.name.clone()).collect()
+                }
+                _ => self.instance_port_groups.keys().cloned().collect(),
+            };
+            return Err(circuit::port_groups::InstanceGroupError::MissingInstance {
+                module: self.module.name.clone(),
+                instance: instance.to_string(),
+                available,
+            });
+        };
+        let Some(groups) = &inst.groups else {
+            return Err(
+                circuit::port_groups::InstanceGroupError::MissingChildModule {
+                    instance: instance.to_string(),
+                    module: inst.child_module.clone(),
+                },
+            );
+        };
+        if let Some((_, members)) = groups.iter().find(|(name, _)| name == group) {
+            return Ok(members.as_slice());
+        }
+        Err(circuit::port_groups::InstanceGroupError::MissingGroup {
+            instance: instance.to_string(),
+            child_module: inst.child_module.clone(),
+            group: circuit::port_groups::MissingGroup {
+                name: group.to_string(),
+                available: groups.iter().map(|(name, _)| name.clone()).collect(),
+            },
+        })
     }
 }
 

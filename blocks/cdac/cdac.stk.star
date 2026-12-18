@@ -23,7 +23,9 @@ The vias where a track or a shield lands on its column keep one cut, by
 name, as the parameters' `single_cuts` state: the columns stand at their
 least pitch. The bottom plates and their nets are the schematic's
 (cdac.schi.star): each unit's foot is on its capacitor's `b`, the nets in
-the order of their names, LSB first, then the dummy's.
+the order of their names, LSB first, then the dummy's; the layout verifies
+that the set of collected bottom-plate nets equals the schematic's
+`bottom_plates` port group.
 """
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"
@@ -281,6 +283,7 @@ def _column(net, stops, layer, width = None):
 
 def layout():
     """The rows of units, their channels, the columns and the tie's run to vss."""
+    bottom_plates = [port.name for port in port_group("bottom_plates")]
     grid = _common_centroid(p().bits)
     rows = [r for r in reversed(range(len(grid)))]
     declared = [
@@ -318,6 +321,22 @@ def layout():
         for net, drop in drops.items():
             track_drops.setdefault(net, []).append(drop)
         shield_drops = shields + shield_drops
+
+    # Verify the collected bottom-plate nets equal the schematic's declared
+    # `bottom_plates` port group, while keeping the deliberate sorted column
+    # placement order.
+    extra_plates = sorted([net for net in track_drops if net not in bottom_plates])
+    missing_plates = [net for net in bottom_plates if net not in track_drops]
+    if extra_plates or missing_plates:
+        parts = []
+        if extra_plates:
+            parts.append("unexpected nets %r" % (extra_plates,))
+        if missing_plates:
+            parts.append("missing nets %r" % (missing_plates,))
+        fail(
+            "collected bottom-plate nets do not match port_group(\"bottom_plates\"): %s" %
+            "; ".join(parts),
+        )
 
     # The top plate's column, left of the rows, through each row's drop from
     # the bottom up.

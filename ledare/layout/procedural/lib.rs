@@ -54,8 +54,9 @@
 //! (`procedural_host`); `pdk()`, the PDK's name; `rules()`, the PDK's rules
 //! as Ledare draws by them, the methods of the rows' Rust `tech::Tech`;
 //! `matched_nets(net)`, the schematic's pair of a net and its image, as
-//! routing/assistance.py's `MatchedNets` finds and checks it; and the
-//! attributes of the handles that the routing's words give.
+//! routing/assistance.py's `MatchedNets` finds and checks it; `port_group(name)`
+//! and `instance(name).port_group(group)`, the schematic's ordered port groups;
+//! and the attributes of the handles that the routing's words give.
 //!
 //! The run, its dialect and bounds, the places and the diagnostics are
 //! what every host shares, the crate `procedural_host`

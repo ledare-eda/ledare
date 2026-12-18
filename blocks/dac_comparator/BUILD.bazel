@@ -3,7 +3,9 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:pdks.bzl", "PDKS")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -93,6 +95,31 @@ alias(
     testonly = True,
     actual = ":dac_comparator_sky130A_extraction.binpb",
     visibility = ["//framework_tests/private:__pkg__"],
+)
+
+# Ordered port-group composition across bit counts, unrelated child inputs, and
+# group-only hash propagation. Small: schematic elaboration only.
+py_test(
+    name = "dac_comparator_port_groups_test",
+    size = "small",
+    srcs = ["dac_comparator_port_groups_test.py"],
+    data = [
+        ":dac_comparator_description",
+        "//blocks/strongarm:strongarm_description",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":dac_comparator_library",
+        ":dac_comparator_py_pb2",
+        "//blocks/cdac:cdac_py_pb2",
+        "//blocks/strongarm",
+        "//blocks/strongarm:strongarm_py_pb2",
+        "//ledare:block",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:script",
+    ],
 )
 
 license_check(name = "license_query")

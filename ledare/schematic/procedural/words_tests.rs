@@ -620,7 +620,131 @@ fn a_child_reads_its_ports() {
     assert_eq!(
         error(script),
         "test.schi.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
-         edge=None, complement=\"clkb\") [\"ports\"]"
+         edge=None, complement=\"clkb\", group=None) [\"port_group\", \"ports\"]"
+    );
+}
+
+#[test]
+fn a_child_reads_its_port_groups() {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
+
+    let make_port = |name: &str, dir: port::Direction, role: port::Role, group: &str| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(dir),
+        role: EnumValue::from(role),
+        group: group.to_string(),
+        ..Default::default()
+    };
+    let mut b0 = make_port(
+        "b0",
+        port::Direction::INPUT,
+        port::Role::SIGNAL,
+        "bottom_plates",
+    );
+    b0.edge = EnumValue::from(port::Edge::LEFT);
+    let mut child_pkg = Package {
+        top: "array".to_string(),
+        modules: vec![Module {
+            name: "array".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                make_port("top", port::Direction::OUTPUT, port::Role::SIGNAL, ""),
+                b0,
+                make_port(
+                    "b1",
+                    port::Direction::INPUT,
+                    port::Role::SIGNAL,
+                    "bottom_plates",
+                ),
+                make_port(
+                    "bd",
+                    port::Direction::INPUT,
+                    port::Role::SIGNAL,
+                    "bottom_plates",
+                ),
+                // An unrelated input port outside `bottom_plates` does not appear in the group.
+                make_port("en", port::Direction::INPUT, port::Role::SIGNAL, ""),
+                make_port("vss", port::Direction::INOUT, port::Role::GROUND, ""),
+            ],
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut kids = crate::testing::children();
+    kids.insert("dac".to_string(), child_pkg.clone());
+
+    let run = |script: &str, children: &std::collections::BTreeMap<String, Package>| -> String {
+        let inputs = crate::Inputs::new(
+            crate::testing::NAME,
+            script.to_string(),
+            crate::testing::parameters(),
+            children,
+        )
+        .expect("inputs");
+        match declare(&inputs) {
+            Ok(d) => crate::describe(&d),
+            Err(diags) => diags
+                .iter()
+                .map(|d| d.render(crate::testing::NAME, script))
+                .collect::<String>()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_string(),
+        }
+    };
+
+    // Ordered group members carry local metadata and their group name; `.ports` remains flat.
+    let inspect = concat!(
+        "c = child(\"dac\")\n",
+        "g = c.port_group(\"bottom_plates\")\n",
+        "fail(repr([(p.name, p.direction, p.role, p.edge, p.group) for p in g]) + \" | \" + \
+         repr([(p.name, p.group) for p in c.ports]))\n",
+    );
+    assert_eq!(
+        run(inspect, &kids),
+        "test.schi.star:3:1: fail: \
+         [(\"b0\", \"input\", \"signal\", \"left\", \"bottom_plates\"), \
+          (\"b1\", \"input\", \"signal\", None, \"bottom_plates\"), \
+          (\"bd\", \"input\", \"signal\", None, \"bottom_plates\")] | \
+         [(\"top\", None), (\"b0\", \"bottom_plates\"), (\"b1\", \"bottom_plates\"), \
+          (\"bd\", \"bottom_plates\"), (\"en\", None), (\"vss\", None)]"
+    );
+
+    // Missing group lists available groups.
+    assert_eq!(
+        run("child(\"dac\").port_group(\"nope\")\n", &kids),
+        "test.schi.star:1:1: child `dac` has no port group 'nope' (available port groups: \
+         'bottom_plates')"
+    );
+    // Child with no groups says none are declared.
+    assert_eq!(
+        run("child(\"left\").port_group(\"nope\")\n", &kids),
+        "test.schi.star:1:1: child `left` has no port group 'nope' (no port groups are declared)"
+    );
+    // Argument and keyword checks.
+    assert_eq!(
+        run("child(\"dac\").port_group(1)\n", &kids),
+        "test.schi.star:1:1: `name` is an int: a port group's name, a str"
+    );
+    assert_eq!(
+        run(
+            "child(\"dac\").port_group(\"bottom_plates\", extra = 1)\n",
+            &kids
+        ),
+        "test.schi.star:1:1: `port_group` takes no `extra`: it takes no keywords"
+    );
+    // Reversing group members in the child changes returned order.
+    child_pkg.modules[0].ports.swap(1, 2);
+    kids.insert("dac".to_string(), child_pkg);
+    assert_eq!(
+        run(
+            "fail(repr([p.name for p in child(\"dac\").port_group(\"bottom_plates\")]))\n",
+            &kids
+        ),
+        "test.schi.star:1:1: fail: [\"b1\", \"b0\", \"bd\"]"
     );
 }
 

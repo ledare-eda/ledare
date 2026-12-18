@@ -231,3 +231,27 @@ impl<'v> StarlarkValue<'v> for RulesValue {
         Some(crate::rules::RULES_METHODS.methods())
     }
 }
+
+/// A direct schematic instance, as `instance(name)` gives it: usable at top
+/// level and before `place_rows`, exposing its `.name` and `.port_group(group)`.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct InstanceValue {
+    /// The direct instance's name in the block's schematic, e.g. `"XP"`.
+    pub name: String,
+}
+
+starlark_simple_value!(InstanceValue);
+
+impl fmt::Display for InstanceValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<instance {}>", self.name)
+    }
+}
+
+#[starlark_value(type = "instance")]
+impl<'v> StarlarkValue<'v> for InstanceValue {
+    fn get_methods() -> Option<&'static starlark::environment::Methods> {
+        Some(crate::words::INSTANCE_METHODS.methods())
+    }
+}

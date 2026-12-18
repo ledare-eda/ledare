@@ -5228,17 +5228,17 @@ terminal_unmet.stk.star:15:5: the terminal `spare` meets nothing of the graph: n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_arguments.stk.star
-top_level_arguments.stk.star:8:1: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_arguments.stk.star:8:1: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
 row("pair")
 ^^^^^^^^^^^
 
 == top_level_most_gap.stk.star
-top_level_most_gap.stk.star:6:1: `most_gap` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_most_gap.stk.star:6:1: `most_gap` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
 most_gap(None, None, None)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_no_end_pads.stk.star
-top_level_no_end_pads.stk.star:6:1: `no_end_pads` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_no_end_pads.stk.star:6:1: `no_end_pads` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
 no_end_pads(at = None, why = "none")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -5248,17 +5248,17 @@ top_level_reading.stk.star:21:5: fail: gf180mcuD, grid 5, outp and outn, 1 dummi
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_routing.stk.star
-top_level_routing.stk.star:7:10: `junction` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_routing.stk.star:7:10: `junction` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
 ground = junction("ground", layer = "m2")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_statement.stk.star
-top_level_statement.stk.star:7:1: `abut` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_statement.stk.star:7:1: `abut` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
 abut("left")
 ^^^^^^^^^^^^
 
 == top_level_stating.stk.star
-top_level_stating.stk.star:9:12: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets` read
+top_level_stating.stk.star:9:12: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
     return row("pair", "M1 M2", sd = "up")
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 top_level_stating.stk.star:11:8: called here

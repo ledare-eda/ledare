@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -29,7 +30,9 @@ from python.runfiles import runfiles
 
 from blocks.cdac.cdac_pb2 import CdacParameters
 from ledare import block as block_lib
+from ledare.circuit import circuit_pb2
 from ledare.layout.drawers import script_drawer
+from ledare.layout.procedural import script_layout
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import testing as pdk_testing
@@ -93,21 +96,22 @@ def _shape(units: int) -> tuple[int, int]:
     return rows, columns
 
 
-def _written(bits: int) -> Grid:
-    """The grid that the host declares at `bits` bits on sky130A, the
-    block's parameters there but its single cuts, none."""
-    pdk = pdk_testing.load("sky130A")
+def _written(bits: int, pdk_name: str = "sky130A") -> Grid:
+    """The grid that the host declares at `bits` bits on `pdk_name`, the
+    block's parameters there with no single cuts."""
+    pdk = pdk_testing.load(pdk_name)
+    unit = 5000 if pdk_name == "gf180mcuD" else 3000
     parameters = CdacParameters(
         bits=bits,
-        unit_width={"nm": 3000},
-        unit_length={"nm": 3000},
+        unit_width={"nm": unit},
+        unit_length={"nm": unit},
         channel_base={"nm": 2965},
         track_pitch={"nm": 615},
     )
     layout = script_drawer.ScriptLayout(
         cdac,
         diagram.Diagram(
-            _Files.script, _Files.descriptors, ("sky130A",), _BLOCK, script=True
+            _Files.script, _Files.descriptors, (pdk_name,), _BLOCK, script=True
         ),
         _Files.host,
     )
@@ -179,6 +183,76 @@ class BitsTest(unittest.TestCase):
         self.assertIn(
             "a matched group needs at least two members", str(raised.exception)
         )
+
+    def test_bottom_plates_group_order_across_bit_counts(self) -> None:
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_testing.load(pdk_name)
+            for bits in (3, 5, 11):
+                with self.subTest(pdk=pdk_name, bits=bits):
+                    parameters = CdacParameters(
+                        bits=bits,
+                        unit_width={"nm": 5000},
+                        unit_length={"nm": 5000},
+                        channel_base={"nm": 2965},
+                        track_pitch={"nm": 615},
+                    )
+                    built = cdac(parameters, pdk)
+                    expected = [f"b{k}" for k in range(bits)] + ["bd"]
+                    self.assertEqual(
+                        [p.name for p in built.port_group("bottom_plates")],
+                        expected,
+                    )
+                    self.assertEqual(built.pins, ("top", *expected, "vss"))
+
+    def test_layout_script_across_bit_counts_and_pdks(self) -> None:
+        """Full script evaluation (including the bottom_plates group check)
+        at two bit counts on both PDKs."""
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            for bits in (3, 5):
+                with self.subTest(pdk=pdk_name, bits=bits):
+                    grid = _written(bits, pdk_name)
+                    counts = Counter(name for row in grid for name in row if name)
+                    expected = {f"C{k}": 2**k for k in range(bits)} | {"CD": 1}
+                    self.assertEqual(dict(counts), expected)
+
+    def test_layout_script_rejects_mismatched_bottom_plates_group(self) -> None:
+        """The layout script refuses a circuit whose bottom_plates port group
+        disagrees with the rows' collected bottom-plate nets."""
+        pdk = pdk_testing.load("sky130A")
+        parameters = CdacParameters(
+            bits=3,
+            unit_width={"nm": 3000},
+            unit_length={"nm": 3000},
+            channel_base={"nm": 2965},
+            track_pitch={"nm": 615},
+        )
+        built = cdac(parameters, pdk)
+        script = diagram.Diagram(
+            _Files.script, _Files.descriptors, ("sky130A",), _BLOCK, script=True
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(built, pdk, parameters, work, cdac.name)
+            pkg = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
+            top = next(m for m in pkg.modules if m.name == pkg.top)
+            # Drop `bd` from `bottom_plates` and add `top` into `bottom_plates`
+            # (contiguous at the start: top, b0, b1, b2) so both extra and missing
+            # diagnostics fire.
+            for port in top.ports:
+                if port.name == "top":
+                    port.group = "bottom_plates"
+                elif port.name == "bd":
+                    port.group = ""
+            variant.circuit.write_bytes(pkg.SerializeToString(deterministic=True))
+            with self.assertRaises(script_layout.ScriptError) as raised:
+                script_layout.evaluated(_Files.host, script, variant, work, None)
+        message = str(raised.exception)
+        self.assertIn(
+            'collected bottom-plate nets do not match port_group("bottom_plates")',
+            message,
+        )
+        self.assertIn('unexpected nets ["bd"]', message)
+        self.assertIn('missing nets ["top"]', message)
 
 
 def main() -> None:
