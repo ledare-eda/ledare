@@ -743,17 +743,20 @@ ledare_look(
   refuses `postlayout = True`, which would change none of them.
 
 - **It reads more than a test's.** Sign-off places the block's devices flat in
-  the activity's testbench and meters each terminal with a source of 0 V, so
-  `v("DUT/X1/mid")` reads any net that the block's devices connect, and
-  `i("DUT/M1.d")` the current into a device's terminal, from its net, as
-  `<name>_check` finds the path on the schematic: positive into an NMOS's drain
-  while it conducts. `v("DUT/M1.g")` reads the voltage at a device's terminal,
-  and `v("DUT/X1.out")` at an instance's pin, the net that it is on, as the
-  testbench joins each terminal to its net through its meter: the StrongARM's
-  `DUT/M1.d` is M1's drain by either word, `v` its net and `i` the current into
-  it. A body and a diode's other side are refused by `<name>_check`. A port of
-  the block is the fixture's net, `v("outp")`, as for a test. A path that the
-  pool doesn't save is refused when the tables are written, by its name.
+  the activity's testbench: for a laid-out block it meters every device's
+  terminals with 0 V sources, whereas for a layout-less target's circuit-only
+  pool it meters only PDK resistors (so MOSFET, capacitor and diode terminal
+  currents are published only for laid-out blocks; use a metered query on a test
+  to read them without a layout). `v("DUT/X1/mid")` reads any net that the
+  block's devices connect, and `i("DUT/M1.d")` reads the current into a metered
+  device's terminal, from its net, as `<name>_check` finds the path on the
+  schematic: positive into an NMOS's drain while it conducts. `v("DUT/M1.g")`
+  reads the voltage at a device's terminal, and `v("DUT/X1.out")` at an
+  instance's pin, the net that it is on: the StrongARM's `DUT/M1.d` is M1's
+  drain by either word, `v` its net and `i` the current into it. A body and a
+  diode's other side are refused by `<name>_check`. A port of the block is the
+  fixture's net, `v("outp")`, as for a test. A path that the pool doesn't save
+  is refused when the tables are written, by its name.
 
 - **Its plot is its transient's, stored from before its last period**: from two
   of its greatest steps before the period's start, the transient's `stop` less

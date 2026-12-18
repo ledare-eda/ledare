@@ -18,8 +18,9 @@ use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use super::{
-    MeteredPath, MeteredVector, current_probes, flat_devices, held_devices, metered, metered_paths,
-    passive_analyses, passive_bench, unit_bench,
+    MeteredPath, MeteredVector, Metering, current_probes, flat_devices, held_devices, metered,
+    metered_paths, metered_paths_with_mode, metered_with_mode, passive_analyses, passive_bench,
+    unit_bench,
 };
 use crate::extract::read_currents;
 use crate::testing::{
@@ -696,4 +697,178 @@ fn a_device_without_units_is_refused() {
     ] {
         assert_eq!(found, Err(refused("device 'bare' has no kind")));
     }
+}
+
+/// Under `Metering::ResistorsOnly`, MOSFETs, capacitors and diodes are placed
+/// flat as `METERED<k>` directly on their circuit nets with zero 0 V sources
+/// and no synthetic `metered*` nets; only `PdkResistor`s receive 0 V meters,
+/// keeping their `flat_devices` indices `k` intact.
+#[test]
+fn resistors_only_metering_meters_only_pdk_resistors() {
+    // MOSFET-only nested block: zero meters, empty unsaved_nets, no Source paths.
+    let dut = nested();
+    let bench_pkg = pulsed(false);
+    let unmetered =
+        metered_with_mode(&bench_pkg, &dut, Metering::ResistorsOnly).expect("unmetered copy");
+    assert!(!unmetered.has_meters);
+    assert!(unmetered.unsaved_nets.is_empty());
+    let Some(module::Body::Netlist(netlist)) = &unmetered
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == unmetered.package.top)
+        .expect("top")
+        .body
+    else {
+        panic!("netlist");
+    };
+    assert!(
+        netlist
+            .devices
+            .iter()
+            .all(|d| !d.name.starts_with("VMETERED"))
+    );
+    assert!(netlist.nets.iter().all(|n| !n.starts_with("metered")));
+    // METERED0 and METERED1 are placed directly on their flat_net nets.
+    let m0 = netlist
+        .devices
+        .iter()
+        .find(|d| d.name == "METERED0")
+        .expect("METERED0");
+    let Some(device::Kind::Mosfet(m0)) = &m0.kind else {
+        panic!("mosfet");
+    };
+    assert_eq!(
+        (m0.d.as_str(), m0.g.as_str(), m0.s.as_str(), m0.b.as_str()),
+        ("iin", "iin", "DUT.X1.mid", "gnd")
+    );
+    let paths = metered_paths_with_mode(&bench_pkg, &dut, Metering::ResistorsOnly)
+        .expect("unmetered paths");
+    assert!(
+        paths
+            .iter()
+            .all(|p| !matches!(p.vector, MeteredVector::Source(_)))
+    );
+    assert!(paths.contains(&MeteredPath {
+        path: "DUT/X1/mid".to_string(),
+        vector: MeteredVector::Net("DUT.X1.mid".to_string()),
+    }));
+    assert!(paths.contains(&MeteredPath {
+        path: "DUT/X1/M1.s".to_string(),
+        vector: MeteredVector::Reading("DUT.X1.mid".to_string()),
+    }));
+
+    // Mixed block: M1 (k=0, MOSFET), R1 (k=1, PdkResistor), C1 (k=2, PdkCapacitor).
+    // Only R1 gets VMETERED1_* sources and unsaved nets; M1 and C1 connect directly.
+    let mixed = package(
+        "mixed",
+        vec![built_module(
+            "mixed",
+            module::Kind::MANUFACTURABLE,
+            vec![
+                Port {
+                    name: "in".to_string(),
+                    direction: EnumValue::from(port::Direction::INOUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    ..Default::default()
+                },
+                ground("vss"),
+            ],
+            &["in", "mid", "vss"],
+            vec![],
+            vec![
+                nmos("M1", ["in", "in", "mid", "vss"], 1),
+                Device {
+                    name: "R1".to_string(),
+                    kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                        a: "mid".to_string(),
+                        b: "vss".to_string(),
+                        body: "vss".to_string(),
+                        cell: "ppolyf_u_1k".to_string(),
+                        device_class: "poly_high".to_string(),
+                        width_nm: 1000,
+                        length_nm: 10000,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "C1".to_string(),
+                    kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                        a: "mid".to_string(),
+                        b: "vss".to_string(),
+                        cell: "cap_mim".to_string(),
+                        device_class: "mim_capacitor".to_string(),
+                        width_nm: 5000,
+                        length_nm: 5000,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+        )],
+    );
+    let mixed_bench = bench(
+        "mixed_bench",
+        &mixed,
+        &["in", "gnd"],
+        vec![instance("DUT", "mixed", &[("in", "in"), ("vss", "gnd")])],
+        vec![vsource("VIN", "in", "gnd", dc(1.8))],
+    );
+    let res_only =
+        metered_with_mode(&mixed_bench, &mixed, Metering::ResistorsOnly).expect("res only");
+    assert!(res_only.has_meters);
+    assert_eq!(
+        res_only.unsaved_nets,
+        vec!["metered1_a", "metered1_b", "metered1_body"]
+    );
+    let Some(module::Body::Netlist(mixed_netlist)) = &res_only
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == res_only.package.top)
+        .expect("top")
+        .body
+    else {
+        panic!("netlist");
+    };
+    let sources: Vec<&str> = mixed_netlist
+        .devices
+        .iter()
+        .filter(|d| d.name.starts_with("VMETERED"))
+        .map(|d| d.name.as_str())
+        .collect();
+    assert_eq!(
+        sources,
+        vec!["VMETERED1_a", "VMETERED1_b", "VMETERED1_body"]
+    );
+    // METERED0 (M1) and METERED2 (C1) keep their flat indices and direct nets.
+    let m2 = mixed_netlist
+        .devices
+        .iter()
+        .find(|d| d.name == "METERED2")
+        .expect("METERED2");
+    let Some(device::Kind::PdkCapacitor(c1)) = &m2.kind else {
+        panic!("pdk cap");
+    };
+    assert_eq!((c1.a.as_str(), c1.b.as_str()), ("DUT.mid", "gnd"));
+    let mixed_paths =
+        metered_paths_with_mode(&mixed_bench, &mixed, Metering::ResistorsOnly).expect("paths");
+    let published_sources: Vec<(&str, &str)> = mixed_paths
+        .iter()
+        .filter_map(|p| match &p.vector {
+            MeteredVector::Source(s) => Some((p.path.as_str(), s.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        published_sources,
+        vec![
+            ("DUT/R1.a", "VMETERED1_a"),
+            ("DUT/R1.b", "VMETERED1_b"),
+            ("DUT/R1.body", "VMETERED1_body"),
+        ]
+    );
 }

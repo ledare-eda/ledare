@@ -228,7 +228,8 @@ def _planned_of(ctx):
       A struct of `block`, the target that the programs name, `pdk`, its
       process, `files`, the (flag, File) pairs of what they are given of it
       (`signoff_block_files`), `args`, the planner's arguments that bound
-      it, `--max-conditions` of a fixture that sets it, and, of a block,
+      it (`--max-conditions` of a fixture that sets it, or `--circuit-only`
+      of a target without a layout planned from `circuit`), and, of a block,
       `info` and `layout`, its LedareBlockInfo and LedareLayoutInfo, or its
       LedareCircuitInfo, None of a fixture.
     """
@@ -260,7 +261,7 @@ def _planned_of(ctx):
         pdk = found.pdk,
         pdk_info = info.pdks[found.pdk],
         files = signoff_block_files(info, found.drawn, found.pdk),
-        args = [],
+        args = ["--circuit-only"] if circuit else [],
         info = info,
         layout = found.drawn,
         fixture = None,

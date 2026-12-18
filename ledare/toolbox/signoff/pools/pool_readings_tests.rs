@@ -681,6 +681,7 @@ fn pool_with(
     let em = Electromigration {
         hooks: Some(Box::new(hooks.clone())),
         dut: &dut,
+        metering: signoff_measure::transform::Metering::All,
     };
     let mut file = Simulations::new(&[]);
     let mut sessions = Vec::new();
@@ -1783,6 +1784,7 @@ impl Program {
             requirements: None,
             answers: runfile_path("GF180MCUD_POOL_ANSWERS"),
             max_conditions: Some(1),
+            circuit_only: false,
         };
         std::fs::write(&paths.circuit, mirror().encode_to_vec()).expect("the circuit");
         std::fs::write(&paths.parameters, b"").expect("the parameters");
@@ -2788,6 +2790,95 @@ fn run_spools_large_sequences_anonymously() {
         entry_names(&fail_write.at("out")),
         vec!["diode_bias.binpb".to_string()]
     );
+}
+
+/// With `--circuit-only`, `pool_readings` refuses `electromigration` readings
+/// (since MOSFETs aren't metered) and reads circuit-mode checks (`voltages`,
+/// `diode_bias`, `hot_carriers`, `resistor_currents`) from a plot that has no
+/// `VMETERED*` sources, bound to the `circuit_only` pool identity.
+#[test]
+fn circuit_only_readings_reads_unmetered_plot_and_refuses_electromigration() {
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let mut given = given(Some(1));
+    given.circuit_only = true;
+    let tech = given.tech().expect("tech");
+    let at = conditions(&given, Some(&hooks), || Ok(tech.clone())).expect("conditions");
+    let pooled = crate::em_plan::pooled_with_mode(
+        Some(&hooks),
+        &given.circuit,
+        &at,
+        &given.facts,
+        signoff_measure::transform::Metering::ResistorsOnly,
+    );
+    let id = given.identity(Kind::ELECTROMIGRATION, &pooled);
+    let scratch = Scratch::new("circuit_only_readings");
+    let no_meters_plot = || {
+        labelled(
+            "tran",
+            &[
+                ("time".to_string(), vec![0.0, 1e-8, 1.5e-8, 2e-8]),
+                ("v(iin)".to_string(), vec![0.7, 0.75, 0.78, 0.8]),
+                ("v(iout)".to_string(), vec![1.6, 1.65, 1.68, 1.7]),
+                (
+                    "METERED0[channel_current]".to_string(),
+                    vec![1e-5, 2e-5, 2.5e-5, 3e-5],
+                ),
+                (
+                    "METERED1[channel_current]".to_string(),
+                    vec![2e-5, 4e-5, 5e-5, 6e-5],
+                ),
+            ],
+        )
+    };
+    let built = pool_with(&pooled, &id, &scratch.0, &hooks, &no_meters_plot, &|_| {});
+    let no_children = PlacedChildren::default();
+    // Refuses requesting electromigration readings in circuit-only mode.
+    let refused = written(
+        &given,
+        Some(&hooks),
+        &tech,
+        &["electromigration".to_string()],
+        |catalog| Ok(built.read_as(&id, catalog)),
+        &no_children,
+    );
+    assert_eq!(
+        refused.err(),
+        Some(Fault::Raised(Raised::new(
+            Class::ValueError,
+            "circuit-only pool readings cannot write 'electromigration' readings: a circuit-only \
+             pool meters only PDK resistors"
+        )))
+    );
+    // Succeeds for circuit-mode checks without any VMETERED* vectors in the plot.
+    let checks: Vec<String> = [
+        "diode_bias",
+        "hot_carriers",
+        "resistor_currents",
+        "voltages",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    let files = written(
+        &given,
+        Some(&hooks),
+        &tech,
+        &checks,
+        |catalog| Ok(built.read_as(&id, catalog)),
+        &no_children,
+    )
+    .expect("circuit-only readings");
+    assert_eq!(files.len(), 4);
+    let rc: PoolReadings = PoolReadings::decode_from_slice(&files[2].encode()).expect("rc");
+    assert!(rc.read && rc.error.is_empty() && rc.failure.is_empty());
+    assert_eq!(rc.currents.len(), 2); // DC state + activity (with 0 resistor devices)
+    let volts: PoolReadings = PoolReadings::decode_from_slice(&files[3].encode()).expect("v");
+    assert!(volts.read && volts.error.is_empty() && volts.failure.is_empty());
+    assert_eq!(volts.voltages.len(), 2);
+    let hc: HotCarriersReadings =
+        HotCarriersReadings::decode_from_slice(&files[1].encode()).expect("hc");
+    assert!(hc.failure.is_empty());
+    assert_eq!(hc.channels.len(), 1);
 }
 
 #[cfg(feature = "memory_test")]

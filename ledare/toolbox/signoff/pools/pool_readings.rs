@@ -12,7 +12,7 @@
 //!     pool_readings --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --pool-answers=<path>
-//!         [--max-conditions=<n>] [--declarations=<path>]
+//!         [--max-conditions=<n>] [--circuit-only] [--declarations=<path>]
 //!         [--child=<field>|<target>|<identity>|<path> ...]
 //!         --simulation-manifest=<path> [--simulation-compiled=<path> ...]
 //!         [--simulation-simulations=<path> ...]
@@ -80,16 +80,18 @@ use waveforms_read::Waveforms;
 
 use crate::em_plan::{dc_state, period};
 use crate::layout_pool::{
-    Entry, Flags, Given, Measure, POOL_FLAGS, Pooled, main_of, set_directories, unread_stages,
+    Entry, Flags, Given, Measure, POOL_FLAGS, POOL_SWITCHES, Pooled, main_of, set_directories,
+    unread_stages,
 };
 use crate::spool::{self, Spool};
 use signoff_measure::extract::{
     Analysis, Channels, Columns, Mapped, Place, Recipe, Rows, channel_recipes, channels_of,
-    first_value, metered_current_columns, metered_currents, metered_voltage_columns,
-    metered_voltages, stored_rows,
+    first_value, metered_current_columns_with_mode, metered_currents_with_mode,
+    metered_voltage_columns, metered_voltages, stored_rows,
 };
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
+use signoff_measure::transform::Metering;
 use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec
@@ -625,6 +627,7 @@ fn period_of(
     dut: &Package,
     entry: &Entry,
     data: &[Vec<Mapped>],
+    mode: Metering,
 ) -> Result<Period, Fault> {
     let built = period(hooks, entry.measure.name(), &entry.condition)?;
     let bench = built
@@ -637,12 +640,12 @@ fn period_of(
     let mapped = first(data)?;
     let plot = &mapped.plot;
     if plot.complex() {
-        return period_whole(&bench, dut, mapped, start, stop);
+        return period_whole(&bench, dut, mapped, start, stop, mode);
     }
     let columns = Columns::of(plot, &mapped.names);
     let time = columns.x()?;
     let currents: Dict<String, Dict<String, Recipe>> =
-        metered_current_columns(&bench, dut, &columns)?
+        metered_current_columns_with_mode(&bench, dut, &columns, mode)?
             .into_iter()
             .map(|(device, terminals)| {
                 (
@@ -655,7 +658,7 @@ fn period_of(
             })
             .collect();
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
-        return period_whole(&bench, dut, mapped, start, stop);
+        return period_whole(&bench, dut, mapped, start, stop, mode);
     };
     let volts = metered_voltage_columns(&bench, dut, &columns)?;
     Ok(Period::Stored {
@@ -679,11 +682,12 @@ fn period_whole(
     mapped: &Mapped,
     start: f64,
     stop: f64,
+    mode: Metering,
 ) -> Result<Period, Fault> {
     let result = whole(mapped)?;
     let (times, currents) = signoff_measure::extract::period(
         &result.x()?,
-        &metered_currents(bench, dut, &result)?,
+        &metered_currents_with_mode(bench, dut, &result, mode)?,
         start,
         stop,
     )?;
@@ -1067,6 +1071,7 @@ impl Read {
         pool: &mut Pool,
         hooks: &dyn HooksSource,
         dut: &Package,
+        mode: Metering,
         spool: Option<&Spool>,
         needed: Needed,
     ) -> Result<Read, Fault> {
@@ -1162,7 +1167,7 @@ impl Read {
                     )
                 })?;
             } else {
-                let period = period_of(hooks, dut, entry, data);
+                let period = period_of(hooks, dut, entry, data, mode);
                 found.currents.push_if(
                     needed.currents,
                     index,
@@ -1520,6 +1525,17 @@ fn write_readings(
     target: Target<'_, '_>,
     pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
 ) -> Result<Vec<Written>, Fault> {
+    if target.given.circuit_only
+        && target
+            .checks
+            .iter()
+            .any(|check| check == "electromigration")
+    {
+        return Err(value_error(
+            "circuit-only pool readings cannot write 'electromigration' readings: a circuit-only \
+             pool meters only PDK resistors",
+        ));
+    }
     let mut found = Vec::with_capacity(target.checks.len());
     let mut used = false;
     for check in target.checks {
@@ -1563,8 +1579,19 @@ fn write_readings(
     // is bound and read, as before.
     let dut = &target.given.circuit;
     let facts = &target.given.facts;
-    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, facts))?;
-    let read = Read::of(&mut pool, hooks, dut, target.spool, needed);
+    let mode = if target.given.circuit_only {
+        Metering::ResistorsOnly
+    } else {
+        Metering::All
+    };
+    let mut pool = pool(crate::em_plan::pooled_with_mode(
+        Some(hooks),
+        dut,
+        &conditions,
+        facts,
+        mode,
+    ))?;
+    let read = Read::of(&mut pool, hooks, dut, mode, target.spool, needed);
     drop(pool);
     let mut parts: HashMap<Reads, Part> = HashMap::new();
     for (reads, written) in &mut found {
@@ -1752,7 +1779,7 @@ unsafe fn run_with(
 ) -> Result<Result<(), Fault>, String> {
     let mut takes: Vec<&str> = POOL_FLAGS.to_vec();
     takes.extend(READINGS_FLAGS);
-    let flags = Flags::parse(argv, &takes, &[])?;
+    let flags = Flags::parse(argv, &takes, &POOL_SWITCHES)?;
     let paths = flags.paths("pool-answers")?;
     if flags.all("readings").is_empty() {
         return Err("the following arguments are required: --readings".to_string());

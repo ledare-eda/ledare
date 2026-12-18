@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use buffa::MessageField;
-use circuit_rust_proto::ledare::{Device, Polarity, device, module, port};
+use circuit_rust_proto::ledare::{Device, PdkResistor, Polarity, device, module, port};
 use index_rust_proto::ledare::sim::{Bindings, Vectors};
 use raw_plot::Vector;
 use signoff_readings::{Class, Dict, Failure, Raised};
@@ -24,7 +24,8 @@ use stages_testing::{Plot, Pool, Session as Made, ac, op, simulation, simulation
 
 use super::{
     Analysis, Channel, Channels, Columns, Mapped, Names, Place, Recipe, Rows, Terminals,
-    Unreadable, channel_recipes, channel_vector, channels_of, first_value, metered_currents,
+    Unreadable, channel_recipes, channel_vector, channels_of, first_value,
+    metered_current_columns_with_mode, metered_currents, metered_currents_with_mode,
     metered_voltages, passive_values, period, read_currents, read_plots, read_voltages,
     session_analyses, session_plots, stored_rows,
 };
@@ -32,6 +33,7 @@ use crate::testing::{
     analysis, analysis_of, bench, dc, fed, ground, instance, mirror, module, names_of, nested,
     nmos, package, port, pulsed, unit, vsource, wrapped,
 };
+use crate::transform::Metering;
 
 /// Each device's terminals' values, by device and terminal, in the order
 /// given.
@@ -1458,4 +1460,123 @@ fn a_sessions_plots_are_named_where_they_are() {
         );
         assert!(session_plots(&stages, &simulated, unchecked).is_err());
     }
+}
+
+/// Under `Metering::ResistorsOnly`, `metered_currents_with_mode` and
+/// `metered_current_columns_with_mode` read only PDK resistors (at their
+/// original `flat_devices` indices `k`), returning an empty map for a
+/// MOSFET-only block without requiring any `VMETERED*` vectors.
+#[test]
+fn resistors_only_currents_reads_only_pdk_resistors() {
+    // MOSFET-only block with no VMETERED* vectors in the plot.
+    let (bench_pkg, dut) = (pulsed(false), nested());
+    let voltages_only = analysis(
+        "tran",
+        &[
+            ("time", &[0.0, 1e-9]),
+            ("v(iin)", &[1.2, 0.8]),
+            ("v(DUT.X1.mid)", &[0.6, 0.4]),
+        ],
+    );
+    assert_eq!(
+        metered_currents_with_mode(&bench_pkg, &dut, &voltages_only, Metering::ResistorsOnly),
+        Ok(Dict::new())
+    );
+    assert!(metered_voltages(&bench_pkg, &dut, &voltages_only).is_ok());
+
+    // Mixed MOSFET (k=0) + PdkResistor (k=1): reads VMETERED1_* only.
+    let mixed = package(
+        "mixed",
+        vec![module(
+            "mixed",
+            module::Kind::MANUFACTURABLE,
+            vec![
+                port("in", port::Direction::INOUT, port::Role::SIGNAL),
+                ground("vss"),
+            ],
+            &["in", "mid", "vss"],
+            vec![],
+            vec![
+                nmos("M1", ["in", "in", "mid", "vss"], 1),
+                Device {
+                    name: "R1".to_string(),
+                    kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                        a: "mid".to_string(),
+                        b: "vss".to_string(),
+                        body: "vss".to_string(),
+                        cell: "ppolyf_u_1k".to_string(),
+                        device_class: "poly_high".to_string(),
+                        width_nm: 1000,
+                        length_nm: 10000,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+        )],
+    );
+    let mixed_bench = bench(
+        "mixed_bench",
+        &mixed,
+        &["in", "gnd"],
+        vec![instance("DUT", "mixed", &[("in", "in"), ("vss", "gnd")])],
+        vec![vsource("VIN", "in", "gnd", dc(1.8))],
+    );
+    let res_plot = analysis(
+        "tran",
+        &[
+            ("time", &[0.0, 1e-9]),
+            ("v(in)", &[1.8, 1.8]),
+            ("v(DUT.mid)", &[0.9, 0.9]),
+            ("i(VMETERED1_a)", &[1e-4, 2e-4]),
+            ("i(VMETERED1_b)", &[-1e-4, -2e-4]),
+            ("i(VMETERED1_body)", &[0.0, 0.0]),
+        ],
+    );
+    assert_eq!(
+        metered_currents_with_mode(&mixed_bench, &mixed, &res_plot, Metering::ResistorsOnly),
+        Ok(terminals(&[(
+            "R1",
+            &[
+                ("a", vec![1e-4, 2e-4]),
+                ("b", vec![-1e-4, -2e-4]),
+                ("body", vec![0.0, 0.0]),
+            ]
+        )]))
+    );
+    // Also verify `metered_current_columns_with_mode` on a mapped Arrow plot.
+    let dir = scratch("resistors_only_cols");
+    let mut pool = Pool::new(&dir);
+    pool.stage(
+        simulations(&[("mixed", Default::default(), simulation(&[tran()], &[]))]),
+        vec![Made::of(vec![Plot::real(
+            "tran",
+            &[
+                ("time", &[0.0, 1e-9]),
+                ("v(in)", &[1.8, 1.8]),
+                ("v(DUT.mid)", &[0.9, 0.9]),
+                ("i(VMETERED1_a)", &[1e-4, 2e-4]),
+                ("i(VMETERED1_b)", &[-1e-4, -2e-4]),
+                ("i(VMETERED1_body)", &[0.0, 0.0]),
+            ],
+        )])],
+    );
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let mapped = session_plots(&stages, &simulated, |_| Ok(())).expect("plots");
+    let columns = Columns::of(
+        &mapped[0].plot,
+        &names_of(&[
+            "v(in)",
+            "v(DUT.mid)",
+            "i(VMETERED1_a)",
+            "i(VMETERED1_b)",
+            "i(VMETERED1_body)",
+        ]),
+    );
+    assert_eq!(
+        metered_current_columns_with_mode(&mixed_bench, &mixed, &columns, Metering::ResistorsOnly),
+        Ok(terminals(&[("R1", &[("a", 3), ("b", 4), ("body", 5)])]))
+    );
 }

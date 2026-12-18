@@ -1629,6 +1629,46 @@ deck compiler (could break user benches that read the negative node of a
 deliberate 0 V ammeter); keeping ground terminals as saved zero columns (wastes
 an uncompressed column per ground-tied terminal).
 
+**A layout-less target's circuit-only electromigration pool meters only PDK
+resistors, stays on KLU when no 0 V meter is inserted, and writes only
+`circuit_mode` readings.** Every check that runs in circuit-only sign-off
+(`_circuit_checks` in `ledare/ledare.bzl`) supports `circuit_mode = True`:
+`voltages` and `diode_bias` read only terminal voltages (from `flat_net` or
+ground `0 V`), `hot_carriers` reads DC states' `held_devices` currents plus
+activity MOSFET `[channel_current]` and drain/source voltages, and
+`resistor_currents` / `preferred_resistor_currents` read only `PdkResistor`
+currents. None reads MOSFET, capacitor, or diode activity terminal currents, yet
+inserting four 0 V voltage sources per transistor on a large layout-less block
+(2,000 MOSFETs = 8,000 extra voltage sources, 8,000 saved `i(vmetered*)`
+columns, and SPARSE instead of KLU) dominated both runtime and Arrow disk usage.
+When `electromigration_pool` or `_pool_readings` is planned from `circuit`
+rather than `layout`, Starlark passes `--circuit-only`, which:
+
+- binds `PoolIdentity.circuit_only` (`identity.proto`) so layout and
+  circuit-only plans never collide;
+- plans activities with `Metering::ResistorsOnly` (`transform.rs`,
+  `em_plan.rs`), connecting MOSFETs, capacitors, diodes, and ideal devices
+  directly to their `flat_net` nets as `METERED<k>` (preserving `flat_devices`
+  indices for `kept_channels` and `metered_voltages`) while metering only
+  `PdkResistor`s through 0 V sources;
+- leaves `Tran.solver` at the deck's default (KLU) when zero 0 V meters were
+  inserted (`!has_meters`), and selects SPARSE when at least one `PdkResistor`
+  was metered (ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered
+  transient solves on SPARSE ...");
+- publishes `MeteredVector::Source` in `ElectromigrationEntries` only for
+  metered devices (refusing unmetered `i("DUT/...")` terms in looks of
+  layout-less activities);
+- restricts `_pool_readings` (`_listed_readings(..., circuit_only = True)`) to
+  `circuit_mode` checks and refuses `--readings=electromigration=...` under
+  `--circuit-only` in `pool_readings.rs`, reading activity `currents` with
+  `Metering::ResistorsOnly`.
+
+*Rejected:* omitting `electromigration_pool` on layout-less targets (would break
+`voltages`, `diode_bias`, `hot_carriers`, and `resistor_currents` on targets
+without a layout); sharing the laid-out fully-metered pool with layout-less
+targets (forces 4× extra 0 V sources, 8,000+ extra saved current columns, and
+SPARSE on layout-less blocks and sweeps that never run wire electromigration).
+
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
 proposals/done/signoff.md, decision 1, updated 2026-11-22 in

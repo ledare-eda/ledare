@@ -6,7 +6,7 @@ look(
         "falling": query(
             activity = "cycling_a",
             where = corners("ff") * supplies(1.1),
-            columns = [v("in"), v("out"), v("DUT/mid"), i("DUT/MNA.d"), i("DUT/MNB.s"), i("VDD")],
+            columns = [v("in"), v("out"), v("DUT/mid"), i("VDD")],
             doc = """
                 The gate driven through a at ff and the highest supply, as sign-off simulated it:
                 each passive corner a call, which one stored entry simulates.
@@ -22,7 +22,7 @@ look(
         "sits": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("DUT/mid"), i("DUT/MNA.d")],
+            columns = [v("DUT/mid"), i("VDD")],
             keep_bias_point = True,
             doc = "The operating point that the stored entry's session kept.",
         ),
@@ -35,13 +35,13 @@ look(
             where = corners("ff") * supplies(1.1),
             columns = [
                 v("out"),
-                balance := i("DUT/MNA.d") + i("DUT/MNB.s"),
+                drop := v("out") - v("DUT/mid"),
                 relative := v("out") / condition().vdd,
                 drawn := -v("vdd") * i("VDD"),
             ],
             doc = """
-                Columns computed of the stored entry's transient: the currents into mid's terminals,
-                which cancel, the output as a fraction of the supply, and the power drawn.
+                Columns computed of the stored entry's transient: the voltage across the upper NMOS,
+                the output as a fraction of the supply, and the power drawn.
             """,
         ),
         "computed_sits": query(

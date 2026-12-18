@@ -259,6 +259,10 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
         Some(Published::Net("gnd"))
     );
     assert_eq!(published(entry, &term("i", "DUT/tail")), None);
+    assert_eq!(
+        unpublished(entry, &term("i", "DUT/tail")),
+        "activity swing's stored entry bench/0 publishes no i(DUT/tail): of a path inside the block, the electromigration pool publishes the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\") (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; use a metered look query for unmetered devices)"
+    );
     assert_eq!(published(entry, &term("v", "DUT/far")), None);
     assert_eq!(
         unpublished(entry, &term("v", "DUT/far")),

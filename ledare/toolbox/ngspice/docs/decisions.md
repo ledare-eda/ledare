@@ -1845,19 +1845,24 @@ pool's requests would be open to change).
 point kept after it.** Sign-off's planners name a transient's solver in the deck
 compiler's `Tran.solver` (compile.proto): SPARSE of the one transient that they
 plan, an activity's of its metered testbench, which they build with its solver
-where the metered copy is made (em_plan.rs's `metered_transient`, which the
-electromigration check's pool and the hot carrier check's both plan through): an
+where the metered copy is made (em_plan.rs's `metered_transient`, which plans
+the electromigration pool for both electromigration and hot carriers): an
 activity's period holds its timing and no transient (`Period`), so no request
 for a metered transient names another solver, and none is changed after it is
-made. The compiler selects it after the transient's other options and restores
-KLU after the transient (`option sparse`, `tran ...`, `option klu`), as it does
-of a `Noise`, and the operating point kept after a request's last analysis
-solves on that analysis's solver (the entry "Every simulation keeps an operating
-point ..."), so on SPARSE after such a transient, restoring KLU after itself.
-The deck still says `.options klu`, and a transient that names no solver has the
-lines that it had: the measurement API's `Tran` has no such field, so no spec
-pool's request changes, and every electromigration and hot carrier pool's
-activities simulate again.
+made. For a layout-less target's circuit-only pool (`--circuit-only`,
+`Metering::ResistorsOnly`; signoff.md, "A layout-less target's circuit-only
+electromigration pool meters only PDK resistors ..."), SPARSE is selected only
+when at least one `PdkResistor` 0 V meter source was inserted (`has_meters`); a
+circuit-only block with no PDK resistors inserts no 0 V sources and leaves
+`Tran.solver` at the deck's default, KLU. The compiler selects SPARSE after the
+transient's other options and restores KLU after the transient (`option sparse`,
+`tran ...`, `option klu`), as it does of a `Noise`, and the operating point kept
+after a request's last analysis solves on that analysis's solver (the entry
+"Every simulation keeps an operating point ..."), so on SPARSE after such a
+transient, restoring KLU after itself. The deck still says `.options klu`, and a
+transient that names no solver has the lines that it had: the measurement API's
+`Tran` has no such field, so no spec pool's request changes, and every
+electromigration and hot carrier pool's activities simulate again.
 
 A look's metered transient solves on SPARSE too (proposals/done/looks.md, step
 15; netlists_and_simulation.md, "A look's meter of a device's terminal is a 0 V

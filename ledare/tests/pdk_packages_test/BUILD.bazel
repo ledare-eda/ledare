@@ -58,6 +58,7 @@ load(
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
     "pool_gate_unlisted_signal_test",
+    "pool_plan_circuit_only_test",
     "pool_readings_outputs_test",
     "signoff_runs_test",
     "simulator_pool_action_test",
@@ -6654,6 +6655,65 @@ fails_to_build_test(
     name = "diode_bias_missing_voltages_config_refused_test",
     message = '@@//ledare/tests/pdk_packages_test:diode_bias_missing_voltages_config_tool: `config` fills hazards ["diode_bias"], but program @@//ledare/toolbox/signoff/diode_bias:diode_bias_report answers ["diode_bias", "voltages"]',
     target_under_test = ":diode_bias_missing_voltages_config_tool",
+)
+
+# Circuit-only pool and readings wiring: planning from `circuit` rather than
+# `layout` passes `--circuit-only` to both `LedarePlan` and `LedarePoolReadings`,
+# and `_pool_readings` emits only `circuit_mode` checks.
+block_with_pdk(
+    name = "circuit_only_pool_block",
+    block = ":omitted_hazard_block_library",
+    pdk = "//pdks/sky130A:sky130A",
+    tags = ["manual"],
+)
+
+electromigration_pool(
+    name = "circuit_only_em_pool",
+    answers = ":omitted_hazard_block_sky130A_pool_answers",
+    block = ":circuit_only_pool_block",
+    circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    tags = ["manual"],
+)
+
+rules_for_tests.pool_readings(
+    name = "circuit_only_pool_readings",
+    block = ":circuit_only_pool_block",
+    circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "circuit_only_sky130A",
+    simulations = ":circuit_only_em_pool",
+    tags = ["manual"],
+)
+
+pool_plan_circuit_only_test(
+    name = "circuit_only_em_pool_plan_0_flag_test",
+    expect_circuit_only = True,
+    target_under_test = ":circuit_only_em_pool_plan_0",
+)
+
+pool_plan_circuit_only_test(
+    name = "circuit_only_em_pool_final_flag_test",
+    expect_circuit_only = True,
+    target_under_test = ":circuit_only_em_pool",
+)
+
+pool_plan_circuit_only_test(
+    name = "layout_em_pool_plan_0_no_circuit_only_flag_test",
+    expect_circuit_only = False,
+    target_under_test = ":direct_source_answers_em_pool_plan_0",
+)
+
+pool_readings_outputs_test(
+    name = "circuit_only_pool_readings_outputs_test",
+    expect_circuit_only = True,
+    expected_checks = [
+        "diode_bias",
+        "hot_carriers",
+        "preferred_resistor_currents",
+        "resistor_currents",
+        "voltages",
+    ],
+    target_under_test = ":circuit_only_pool_readings",
 )
 
 license_check(name = "license_query")

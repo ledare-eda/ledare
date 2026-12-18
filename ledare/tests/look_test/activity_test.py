@@ -1,18 +1,17 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's tables of a fixture block's activities' queries
-(proposals/done/looks.md, step 7), of a NAND's electromigration pool, read
-without PyArrow, by the plots' package's dumps: a row of `calls.arrow` for
-each condition of the use that a query chooses, by its place among the
-pool's, its condition as written and as its stored entry simulated it; the
-conditions that differ only in their passive corner one plot; its transient
-stored from two of its greatest steps before its last period, in its own
-time; a net inside the block and the currents into the terminals on it, the
-current into a terminal in ngspice's sign; the operating point that a
-stored entry's session kept, its devices by their cards; columns
-computed of a stored entry's transient and of its capture; a window of
-its capture, which isn't evaluated (step 13); and the voltage at a device's
+"""A look's tables of a layout-less fixture block's activities' queries
+(proposals/done/looks.md, step 7), of a NAND's circuit-only electromigration
+pool, read without PyArrow, by the plots' package's dumps: a row of
+`calls.arrow` for each condition of the use that a query chooses, by its place
+among the pool's, its condition as written and as its stored entry simulated
+it; the conditions that differ only in their passive corner one plot; its
+transient stored from two of its greatest steps before its last period, in its
+own time; a net inside the block and the supply's current; the operating point
+that a stored entry's session kept, its devices by their cards; columns
+computed of a stored entry's transient and of its capture; a window of its
+capture, which isn't evaluated (step 13); and the voltage at a device's
 terminal, the net that it is on, of a transient and of a capture
 (proposals/done/names_and_terminals.md, step 5)."""
 
@@ -85,8 +84,6 @@ class ActivityTest(unittest.TestCase):
                 "v(in)",
                 "v(out)",
                 "v(DUT/mid)",
-                "i(DUT/MNA.d)",
-                "i(DUT/MNB.s)",
                 "i(VDD)",
             ],
         )
@@ -98,24 +95,15 @@ class ActivityTest(unittest.TestCase):
         self.assertAlmostEqual(time[-1], 20e-9, delta=1e-15)
         self.assertEqual(int(plots_of("falling")[0]["rows"]), len(time))
 
-    def test_the_currents_into_the_terminals_on_a_net_inside_the_block(self) -> None:
+    def test_the_internal_net_and_supply_current(self) -> None:
         plot = DUMPS.plot("plots/0.arrow")
-        into_drain, into_source = plot["i(DUT/MNA.d)"], plot["i(DUT/MNB.s)"]
-        # MNB's source and MNA's drain are the only terminals on mid, so
-        # their meters' currents, each into its terminal, cancel.
-        largest = max(abs(current) for current in into_drain)
-        self.assertGreater(largest, 1e-5)
-        for a, b in zip(into_drain, into_source, strict=True):
-            self.assertAlmostEqual(a + b, 0.0, delta=largest * 1e-9)
-        # Where the output falls fastest, the stack discharges it: the
-        # current flows into MNA's drain, from mid, which sits between the
-        # output and the ground.
+        # Where the output falls fastest, the stack discharges it through mid,
+        # which sits between the output and ground.
         time, out = plot["time"], plot["v(out)"]
         fastest = min(
             range(1, len(time)),
             key=lambda k: (out[k] - out[k - 1]) / (time[k] - time[k - 1]),
         )
-        self.assertGreater(into_drain[fastest], 0.0)
         self.assertTrue(0.0 < plot["v(DUT/mid)"][fastest] < out[fastest])
         # The supply's current is into its positive terminal, negative while
         # it sources.
@@ -138,7 +126,7 @@ class ActivityTest(unittest.TestCase):
             ('"cycling_b/1"', '"capture"', "null", "1", "1"),
         )
         capture = DUMPS.plot("plots/2.arrow")
-        self.assertEqual(list(capture), ["v(DUT/mid)", "i(DUT/MNA.d)"])
+        self.assertEqual(list(capture), ["v(DUT/mid)", "i(VDD)"])
         # b at its source's DC value, 0 V, a held high: the output is high,
         # and mid, below MNB, which is off, sits near the ground.
         self.assertLess(abs(capture["v(DUT/mid)"][0]), 1e-3)
@@ -170,13 +158,13 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual(len(files), 1)
         (file,) = files
         plot = DUMPS.plot(file)
-        self.assertEqual(list(plot), ["time", "v(out)", "balance", "relative", "drawn"])
+        self.assertEqual(list(plot), ["time", "v(out)", "drop", "relative", "drawn"])
         self.assertEqual(
             DUMPS.kinds(file),
             {
                 "time": "time",
                 "v(out)": "voltage",
-                "balance": "computed",
+                "drop": "computed",
                 "relative": "computed",
                 "drawn": "computed",
             },
@@ -185,12 +173,10 @@ class ActivityTest(unittest.TestCase):
         falling = DUMPS.plot("plots/0.arrow")
         self.assertEqual(plot["time"], falling["time"])
         self.assertEqual(
-            plot["balance"],
+            plot["drop"],
             [
-                a + b
-                for a, b in zip(
-                    falling["i(DUT/MNA.d)"], falling["i(DUT/MNB.s)"], strict=True
-                )
+                o - m
+                for o, m in zip(falling["v(out)"], falling["v(DUT/mid)"], strict=True)
             ],
         )
         # 1.1 of gf180mcuD's nominal 3.3 V, at which the entry simulated.

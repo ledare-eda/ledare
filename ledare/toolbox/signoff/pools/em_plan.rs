@@ -23,7 +23,7 @@
 //!     electromigration_planner --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --answers=<path>
-//!         [--max-conditions=<n>]
+//!         [--max-conditions=<n>] [--circuit-only]
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
 //!         [--simulation-entries-out=<path>]
 //!         [--simulation-previous=<path> --simulation-results=<path> ...]
@@ -52,7 +52,8 @@ use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_measure::transform::{
-    MeteredVector, current_probes, held_devices, metered_paths, metered_with_unsaved,
+    MeteredVector, Metering, current_probes, held_devices, metered_paths_with_mode,
+    metered_with_mode,
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
@@ -133,12 +134,24 @@ pub fn pooled(
     conditions: &[Condition],
     facts: &SimulatorFacts,
 ) -> Pooled {
+    pooled_with_mode(hooks, dut, conditions, facts, Metering::All)
+}
+
+/// Like [`pooled`], planning stage 0 with `mode` so circuit-only pools avoid
+/// building unneeded 0 V meters during passive-kind inspection.
+pub fn pooled_with_mode(
+    hooks: Option<&dyn HooksSource>,
+    dut: &Package,
+    conditions: &[Condition],
+    facts: &SimulatorFacts,
+    mode: Metering,
+) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),
         |entry| {
             let hooks = hooks.ok_or_else(|| no_spec(entry))?;
             let (Start::Once(simulations) | Start::Step { simulations, .. }) =
-                start(hooks, dut, entry)?;
+                start_with_mode(hooks, dut, entry, mode)?;
             Ok(simulations)
         },
         facts,
@@ -187,15 +200,21 @@ pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Res
 /// steps, stopping where it stops, of steps of at most its greatest where
 /// it states one, by the trapezoidal rule, read from the period's start
 /// where that is above 0, from which the deck compiler stores it
-/// (`Tran.read_from`, ledare/toolbox/ngspice/compile/stored.rs). It solves on SPARSE
-/// (`Tran.solver`): the metered testbench joins every device's terminals
-/// through 0 V sources, whose currents KLU, the decks' solver, doesn't
-/// solve to the simulator's tolerance (decisions/netlists_and_simulation.md,
-/// "An activity's metered transient solves on SPARSE ..."). The solver is
-/// named here, where the request is made, and nowhere else.
-fn transient(period: &Period) -> compile::Analysis {
+/// (`Tran.read_from`, ledare/toolbox/ngspice/compile/stored.rs). When `sparse`
+/// is true (at least one 0 V meter source was inserted), it solves on SPARSE
+/// (`Tran.solver`), because KLU doesn't hold 0 V meter-only rows to the
+/// simulator's tolerance (decisions/netlists_and_simulation.md, "An activity's
+/// metered transient solves on SPARSE ..."). When `sparse` is false (a
+/// circuit-only pool with no PDK resistors, so zero 0 V meters), it leaves
+/// `Tran.solver` at the deck's default, KLU.
+fn transient(period: &Period, sparse: bool) -> compile::Analysis {
     let quantity =
         |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
+    let solver = if sparse {
+        compile::tran::Solver::SPARSE
+    } else {
+        compile::tran::Solver::SOLVER_UNSPECIFIED
+    };
     compile::Analysis {
         kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
             step: MessageField::some(seconds(period.step_s)),
@@ -203,7 +222,7 @@ fn transient(period: &Period) -> compile::Analysis {
             max_step: quantity(period.max_step_s),
             method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
             read_from: quantity((period.start_s > 0.0).then_some(period.start_s)),
-            solver: EnumValue::from(compile::tran::Solver::SPARSE),
+            solver: EnumValue::from(solver),
             ..Default::default()
         }))),
         ..Default::default()
@@ -220,25 +239,36 @@ pub fn metered_transient(
     dut: &Package,
     condition: &Condition,
 ) -> Result<Simulation, Fault> {
+    metered_transient_with_mode(period, dut, condition, Metering::All)
+}
+
+/// Like [`metered_transient`], metering only devices selected by `mode` and
+/// selecting SPARSE only when at least one 0 V meter source was inserted.
+pub fn metered_transient_with_mode(
+    period: &Period,
+    dut: &Package,
+    condition: &Condition,
+    mode: Metering,
+) -> Result<Simulation, Fault> {
     let testbench = period
         .fixture
         .testbench
         .as_option()
         .cloned()
         .unwrap_or_default();
-    let (copy, unsaved_nets) = metered_with_unsaved(&testbench, dut)?;
-    let kept = kept_channels(&copy);
+    let metered = metered_with_mode(&testbench, dut, mode)?;
+    let kept = kept_channels(&metered.package);
     Ok(Simulation {
         fixture: compile::Fixture {
-            testbench: MessageField::some(copy),
+            testbench: MessageField::some(metered.package),
             annotated: period.fixture.annotated.clone(),
             ..Default::default()
         },
         condition: condition_proto(condition),
         plan: compile::Simulation {
-            analyses: vec![transient(period)],
+            analyses: vec![transient(period, metered.has_meters)],
             kept,
-            unsaved_nets,
+            unsaved_nets: metered.unsaved_nets,
             ..Default::default()
         },
         deals: false,
@@ -376,6 +406,16 @@ pub(crate) fn held<'h>(
 /// transient of its metered testbench (simulation.py's `_DcTerminals` and
 /// `_ActivityTerminals`).
 pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<Start, Fault> {
+    start_with_mode(hooks, dut, entry, Metering::All)
+}
+
+/// Like [`start`], building activity transients with `mode`.
+pub fn start_with_mode(
+    hooks: &dyn HooksSource,
+    dut: &Package,
+    entry: &Entry,
+    mode: Metering,
+) -> Result<Start, Fault> {
     match &entry.measure {
         Measure::Terminals(state) => {
             let bench = hooks.dc_state(state, &condition_proto(&entry.condition))?;
@@ -388,10 +428,11 @@ pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<St
         }
         Measure::Period(name) => {
             let found = period(hooks, name, &entry.condition)?;
-            Ok(Start::Once(vec![metered_transient(
+            Ok(Start::Once(vec![metered_transient_with_mode(
                 &found,
                 dut,
                 &entry.condition,
+                mode,
             )?]))
         }
     }
@@ -427,6 +468,17 @@ pub fn entries_of(
     dut: &Package,
     pooled: &Pooled,
 ) -> Result<ElectromigrationEntries, Fault> {
+    entries_of_with_mode(hooks, dut, pooled, Metering::All)
+}
+
+/// Like [`entries_of`], publishing `Source` paths only for devices metered
+/// under `mode`.
+pub fn entries_of_with_mode(
+    hooks: Option<&dyn HooksSource>,
+    dut: &Package,
+    pooled: &Pooled,
+    mode: Metering,
+) -> Result<ElectromigrationEntries, Fault> {
     let mut found = ElectromigrationEntries::default();
     for (index, entry) in pooled.logical.iter().enumerate() {
         let Measure::Period(name) = &entry.measure else {
@@ -459,7 +511,7 @@ pub fn entries_of(
             .as_option()
             .cloned()
             .unwrap_or_default();
-        let paths = metered_paths(&testbench, dut)?
+        let paths = metered_paths_with_mode(&testbench, dut, mode)?
             .into_iter()
             .map(|found| published::Path {
                 path: found.path,
@@ -489,11 +541,12 @@ pub fn entries_of(
 pub struct Electromigration<'g> {
     pub hooks: Option<Box<dyn HooksSource + 'g>>,
     pub dut: &'g Package,
+    pub metering: Metering,
 }
 
 impl Measuring for Electromigration<'_> {
     fn prepare(&self, entry: &Entry) -> Result<Start, Fault> {
-        start(held(&self.hooks, entry)?, self.dut, entry)
+        start_with_mode(held(&self.hooks, entry)?, self.dut, entry, self.metering)
     }
 
     fn advance(
@@ -551,7 +604,10 @@ impl Measuring for Electromigration<'_> {
 
     fn published(&self, pooled: &Pooled) -> Result<Vec<u8>, Fault> {
         use buffa::Message;
-        Ok(entries_of(self.hooks.as_deref(), self.dut, pooled)?.encode_to_vec())
+        Ok(
+            entries_of_with_mode(self.hooks.as_deref(), self.dut, pooled, self.metering)?
+                .encode_to_vec(),
+        )
     }
 }
 
@@ -576,16 +632,23 @@ pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
                     // Its limits first, as the Python filled them before it built
                     // the block's spec, and failed where they don't read.
                     let tech = given.tech()?;
+                    let metering = if given.circuit_only {
+                        Metering::ResistorsOnly
+                    } else {
+                        Metering::All
+                    };
                     let measured = Electromigration {
                         hooks: given.boxed_hooks()?,
                         dut: &given.circuit,
+                        metering,
                     };
                     let found = conditions(given, measured.hooks.as_deref(), || Ok(tech))?;
-                    let catalog = pooled(
+                    let catalog = pooled_with_mode(
                         measured.hooks.as_deref(),
                         &given.circuit,
                         &found,
                         &given.facts,
+                        metering,
                     );
                     Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
                 },

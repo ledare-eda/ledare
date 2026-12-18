@@ -1223,13 +1223,43 @@ def _pool_readings_outputs_impl(ctx):
             if arg.startswith("--readings=")
         ])
         asserts.equals(env, expected, reading_checks, "%s --readings checks" % target.label)
+        asserts.equals(
+            env,
+            ctx.attr.expect_circuit_only,
+            "--circuit-only" in argv,
+            "%s --circuit-only flag" % target.label,
+        )
     return analysistest.end(env)
 
-# Tests that a `_pool_readings` target emits outputs only for `expected_checks`.
+# Tests that a `_pool_readings` target emits outputs only for `expected_checks`
+# and passes `--circuit-only` iff `expect_circuit_only` is True.
 pool_readings_outputs_test = analysistest.make(
     _pool_readings_outputs_impl,
     attrs = {
+        "expect_circuit_only": attr.bool(default = False),
         "expected_checks": attr.string_list(mandatory = True),
+    },
+)
+
+def _pool_plan_circuit_only_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    plan_actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "LedarePlan"]
+    asserts.equals(env, 1, len(plan_actions), "%s declares one LedarePlan action" % target.label)
+    if plan_actions:
+        asserts.equals(
+            env,
+            ctx.attr.expect_circuit_only,
+            "--circuit-only" in plan_actions[0].argv,
+            "%s LedarePlan --circuit-only flag" % target.label,
+        )
+    return analysistest.end(env)
+
+# Tests whether a pool round's `LedarePlan` action passes `--circuit-only`.
+pool_plan_circuit_only_test = analysistest.make(
+    _pool_plan_circuit_only_impl,
+    attrs = {
+        "expect_circuit_only": attr.bool(mandatory = True),
     },
 )
 
