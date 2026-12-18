@@ -1368,3 +1368,148 @@ fn end_pad_unrecognized_wire_source_fails_closed_as_untraceable() {
     assert_eq!(found[0].items[0].detail, "");
     assert!(found[0].items[0].accepted_by.is_empty());
 }
+
+#[test]
+fn judge_table_and_gate_agree_across_all_end_pad_statuses_and_sources() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, Enumeration};
+    use guidelines::{EndPadVerdict, Finding, Package as JudgePackage, classify_end_pad, problems};
+
+    let statuses: Vec<EnumValue<EndPadStatus>> = EndPadStatus::values()
+        .iter()
+        .copied()
+        .map(EnumValue::Known)
+        .chain(std::iter::once(EnumValue::Unknown(99)))
+        .collect();
+    let sources: Vec<EnumValue<Source>> = Source::values()
+        .iter()
+        .copied()
+        .map(EnumValue::Known)
+        .chain(std::iter::once(EnumValue::Unknown(99)))
+        .collect();
+    let judge_pkg = JudgePackage {
+        judged: &[],
+        matched: &[],
+        relaxed_widths: &[],
+        end_pads: &["DMF.5"],
+    };
+
+    let mut seen_verdicts: BTreeSet<&'static str> = BTreeSet::new();
+    for &status in &statuses {
+        for why in ["", "tight pitch"] {
+            let mut signoff = blocked("m1", EndPadStatus::END_PAD_STATUS_UNSPECIFIED, why);
+            signoff.end_pads[0].status = status;
+            for &source in &sources {
+                // Independently derive the expected verdict from `(status, why, source)`
+                // rather than reading it back from `classify_end_pad`.
+                let expected_verdict = if status.as_known()
+                    == Some(EndPadStatus::END_PAD_STATED_NO_END_PADS)
+                    && !why.is_empty()
+                {
+                    EndPadVerdict::StatedNoEndPads(why)
+                } else {
+                    match source.as_known() {
+                        Some(Source::GENERATED) => match status.as_known() {
+                            Some(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL) if !why.is_empty() => {
+                                EndPadVerdict::StatedNoNotchFill(why)
+                            }
+                            Some(EndPadStatus::END_PAD_BLOCKED) if !why.is_empty() => {
+                                EndPadVerdict::MeasuredBlocker(why)
+                            }
+                            _ => EndPadVerdict::GeneratedUnexplained,
+                        },
+                        Some(Source::BLOCK) => EndPadVerdict::BlockDrawn,
+                        Some(Source::UNKNOWN) | None => EndPadVerdict::UnknownProvenance,
+                    }
+                };
+                seen_verdicts.insert(match expected_verdict {
+                    EndPadVerdict::StatedNoEndPads(_) => "StatedNoEndPads",
+                    EndPadVerdict::StatedNoNotchFill(_) => "StatedNoNotchFill",
+                    EndPadVerdict::MeasuredBlocker(_) => "MeasuredBlocker",
+                    EndPadVerdict::GeneratedUnexplained => "GeneratedUnexplained",
+                    EndPadVerdict::UnknownProvenance => "UnknownProvenance",
+                    EndPadVerdict::BlockDrawn => "BlockDrawn",
+                });
+
+                let mut report = reported(Source::UNKNOWN);
+                report.guideline_origins[0].source = source;
+                bounds(&mut report, 0, 0, 260, 260);
+                let finding = Finding {
+                    output: "DMF.5_Via1_Metal1",
+                    violation: &report.guidelines[0].violations[0],
+                    source,
+                };
+                assert_eq!(
+                    classify_end_pad(&finding, Some(&signoff)),
+                    expected_verdict,
+                    "classify_end_pad mismatch for status={status:?} why={why:?} source={source:?}"
+                );
+                for declined in [false, true] {
+                    let table_declines: Vec<Decline> = if declined {
+                        vec![(
+                            "DMF.5".into(),
+                            vec![("DMF.5_Via1_Metal1".into(), 1)],
+                            "hand-drawn pad".into(),
+                        )]
+                    } else {
+                        Vec::new()
+                    };
+                    let judge_declines: Vec<(&str, Vec<(&str, i64)>)> = if declined {
+                        vec![("DMF.5", vec![("DMF.5_Via1_Metal1", 1)])]
+                    } else {
+                        Vec::new()
+                    };
+                    let judge_problems =
+                        problems(&report, &judge_declines, judge_pkg, Some(&signoff))
+                            .expect("problems");
+                    let expect_judge_ok = match expected_verdict {
+                        EndPadVerdict::StatedNoEndPads(_)
+                        | EndPadVerdict::StatedNoNotchFill(_)
+                        | EndPadVerdict::MeasuredBlocker(_) => !declined,
+                        EndPadVerdict::BlockDrawn => declined,
+                        EndPadVerdict::GeneratedUnexplained | EndPadVerdict::UnknownProvenance => {
+                            false
+                        }
+                    };
+                    assert_eq!(
+                        judge_problems.is_empty(),
+                        expect_judge_ok,
+                        "judge mismatch for status={status:?} why={why:?} source={source:?} declined={declined} expected={expected_verdict:?}: {judge_problems:?}"
+                    );
+
+                    let lines =
+                        package_guidelines(&report, &table_declines, &end_pads(), Some(&signoff))
+                            .expect("package_guidelines");
+                    assert_eq!(lines.len(), 1);
+                    let line = &lines[0];
+                    assert_eq!(
+                        crate::gate::consistent_line(line),
+                        Vec::<String>::new(),
+                        "gate mismatch for status={status:?} why={why:?} source={source:?} declined={declined}: {}",
+                        line.result
+                    );
+                    assert_eq!(line.items.len(), 1);
+                    let want_by = match expected_verdict {
+                        EndPadVerdict::StatedNoEndPads(_) => "no_end_pads",
+                        EndPadVerdict::StatedNoNotchFill(_) => "no_notch_fill",
+                        EndPadVerdict::MeasuredBlocker(_) => "pad_blocker",
+                        EndPadVerdict::BlockDrawn if declined => "guideline_decline",
+                        EndPadVerdict::BlockDrawn
+                        | EndPadVerdict::GeneratedUnexplained
+                        | EndPadVerdict::UnknownProvenance => "",
+                    };
+                    assert_eq!(
+                        line.items[0].accepted_by, want_by,
+                        "table accepted_by mismatch for status={status:?} why={why:?} source={source:?} declined={declined} expected={expected_verdict:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        seen_verdicts.len(),
+        6,
+        "matrix must exercise all six EndPadVerdict variants: {seen_verdicts:?}"
+    );
+}

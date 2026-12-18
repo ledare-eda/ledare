@@ -13,7 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind};
 use drc_report_rust_proto::ledare::DrcReport;
-use guidelines::{Decline, GuidelineInheritanceInputs, InheritedG13, inherit_g13};
+use guidelines::{
+    Decline, GuidelineInheritanceInputs, InheritedG13, RelaxedSpec, inherit_g13, relaxed_spec,
+    rows_spec_by_layer,
+};
 use python_format::{format_g, true_divide};
 use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -31,82 +34,9 @@ use crate::words::{UNLISTED, and, line, natural_set, note, sentence, single};
 #[path = "relaxed_tests.rs"]
 mod tests;
 
-/// G13's findings by kind (`G13Line.kind`), in their order (`_G13`): the
-/// line's key, its title, what its figure relaxes, the statement that keeps
-/// the minimum, what a finding is, one and many, and what the pass left of
-/// one that it explains.
-pub struct G13Kind {
-    pub kind: RelaxedKind,
-    pub key: &'static str,
-    pub title: &'static str,
-    pub least: &'static str,
-    pub statement: &'static str,
-    pub one: &'static str,
-    pub many: &'static str,
-    pub left: &'static str,
-}
-
-pub const G13: [G13Kind; 4] = [
-    G13Kind {
-        kind: RelaxedKind::RELAXED_WIDTH,
-        key: "g13",
-        title: "Relaxed metal line width",
-        least: "the least width",
-        statement: "least_widths",
-        one: "line",
-        many: "lines",
-        left: "with room left at the least width",
-    },
-    G13Kind {
-        kind: RelaxedKind::RELAXED_END_CAP,
-        key: "g13_end_cap",
-        title: "Relaxed gate end cap",
-        least: "the least end cap past the diffusion",
-        statement: "least_end_caps",
-        one: "end cap",
-        many: "end caps",
-        left: "with room left at the least",
-    },
-    G13Kind {
-        kind: RelaxedKind::RELAXED_ENCLOSURE,
-        key: "g13_enclosure",
-        title: "Relaxed cut enclosure",
-        least: "the least metal enclosure of a cut, at its sides and its ends,",
-        statement: "least_enclosures",
-        one: "cut",
-        many: "cuts",
-        left: "with room left at the least enclosure",
-    },
-    G13Kind {
-        kind: RelaxedKind::RELAXED_SPACE,
-        key: "g13_space",
-        title: "Relaxed metal space",
-        least: "the least space between two nets' metal",
-        statement: "least_spaces",
-        one: "pair",
-        many: "pairs",
-        left: "nearer than the relaxed space",
-    },
-];
-
-/// The rows' figures that Ledare draws beyond the PDK's least, by the layer
-/// of the `least_spaces` statement that keeps them at it, in their order
-/// (`_ROWS`): the layer, the line's key, its title and what its figure
-/// relaxes.
-pub const ROWS: [(&str, &str, &str, &str); 2] = [
-    (
-        "poly",
-        "rows_poly",
-        "Relaxed poly-to-diffusion space",
-        "the least space from poly to diffusion and to taps",
-    ),
-    (
-        "diff",
-        "rows_diff",
-        "Relaxed step gate end",
-        "the least end of the wider gate where a row steps between widths",
-    ),
-];
+/// Statement name recorded in `Item.accepted_by` / `Acceptance.statement`
+/// when a relaxed-geometry finding is explained by a finishing-pass outcome.
+pub const OUTCOME: &str = "outcome";
 
 /// The block's decline of `name`, why, where it declines it.
 pub fn declined<'a>(accepted: &'a [Decline], name: &str) -> Option<&'a str> {
@@ -159,7 +89,7 @@ fn explained<'a>(
             (statement, &finding.why)
         }
         Some(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME) if !finding.why.is_empty() => {
-            ("outcome", &finding.why)
+            (OUTCOME, &finding.why)
         }
         _ => match decline {
             Some(why) => ("guideline_decline", why),
@@ -306,10 +236,7 @@ pub fn g13_line_with_inheritance(
     block: &Block,
     inheritance: &GuidelineInheritanceInputs<'_>,
 ) -> Result<Line, String> {
-    let of = G13
-        .iter()
-        .find(|of| of.kind == kind)
-        .ok_or_else(|| format!("unspecified RelaxedKind: {kind:?}"))?;
+    let of = relaxed_spec(kind).ok_or_else(|| format!("unspecified RelaxedKind: {kind:?}"))?;
     let (by, checked) = relaxed_by("Ledare's G13 check", percent, of.least, source);
     let (inherited_map, _) = inherit_g13(report, drc, inheritance);
     // Findings with `RELAXED_KIND_UNSPECIFIED` or an unrecognized wire value
@@ -331,7 +258,7 @@ pub fn g13_line_with_inheritance(
         .collect();
     let lined = |made: Line| Line {
         family: Family::G13.into(),
-        key: of.key.to_string(),
+        key: of.table_key.to_string(),
         basis: Basis::GUIDELINE.into(),
         checked_by: checked.clone().into(),
         items,
@@ -381,7 +308,7 @@ pub fn g13_line_with_inheritance(
         sentence(
             outcome_words(of, *count, why),
             Acceptance {
-                statement: "outcome".to_string(),
+                statement: OUTCOME.to_string(),
                 why: why.to_string(),
                 count: *count,
                 ..Acceptance::default()
@@ -391,14 +318,10 @@ pub fn g13_line_with_inheritance(
     match decline {
         Some(why) if unexplained != 0 => parts.push(counted("guideline_decline", unexplained, why)),
         _ if unexplained != 0 => {
-            let room = if kind == RelaxedKind::RELAXED_SPACE {
-                "nearer than the relaxed space"
-            } else {
-                "with room"
-            };
             parts.push(note(format!(
-                "{unexplained} {} {room} and no recorded outcome",
-                what(unexplained)
+                "{unexplained} {} {} and no recorded outcome",
+                what(unexplained),
+                of.unexplained_room
             )));
         }
         _ => {}
@@ -423,28 +346,26 @@ pub fn g13_line_with_inheritance(
 /// The words of the outcomes that the pass recorded of `count` findings of
 /// a kind, `of`, for `why`: "2 lines with room left at the least width:
 /// <why>".
-pub fn outcome_words(of: &G13Kind, count: i64, why: &str) -> String {
+pub fn outcome_words(of: &RelaxedSpec, count: i64, why: &str) -> String {
     let what = if count == 1 { of.one } else { of.many };
     format!("{count} {what} {}: {why}", of.left)
 }
 
 /// The rows' figure that `layer`'s `least_spaces` statements keep at the
-/// PDK's least ("poly" or "diff", `ROWS`), which Ledare draws `percent`
-/// above it, its reading of `source` (the descriptor's) (`_rows_line`): OK
-/// where no cell of the block states it, and otherwise each statement's
-/// scope, the cells whose rows it keeps at the least, and its reason. None
-/// of a layer that it doesn't name, which table.py's `_ROWS[layer]` raises
-/// of.
+/// PDK's least ("poly" or "diff", `guidelines::ROWS_SPECS`), which Ledare
+/// draws `percent` above it, its reading of `source` (the descriptor's)
+/// (`_rows_line`): OK where no cell of the block states it, and otherwise
+/// each statement's scope, the cells whose rows it keeps at the least, and
+/// its reason. Err of a layer that it doesn't name, which table.py's
+/// `_ROWS[layer]` raises of.
 pub fn rows_line(
     report: &SignoffReport,
     percent: i32,
     source: &str,
     layer: &str,
 ) -> Result<Line, String> {
-    let (_, key, title, least) = ROWS
-        .iter()
-        .find(|(of, _, _, _)| *of == layer)
-        .ok_or_else(|| ledare_literals::quoted(layer))?;
+    let spec = rows_spec_by_layer(layer).ok_or_else(|| ledare_literals::quoted(layer))?;
+    let (key, statement, title, least) = (spec.table_key, spec.statement, spec.title, spec.least);
     let (by, checked) = relaxed_by("Ledare's rows", percent, least, source);
     let mut paths: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for stated in &report.stated_least_rows {
@@ -466,7 +387,7 @@ pub fn rows_line(
                 quantity: layer.to_string(),
                 over: true,
                 accepted: stated.why.clone(),
-                accepted_by: "least_spaces".to_string(),
+                accepted_by: statement.to_string(),
                 detail: rows_of(&stated.path),
                 places: vec![Place {
                     cell: stated.path.clone(),
@@ -479,7 +400,7 @@ pub fn rows_line(
         ..made
     };
     if paths.is_empty() {
-        let result = "No least_spaces statement: the rows draw the relaxed figure";
+        let result = format!("No {statement} statement: the rows draw the relaxed figure");
         return Ok(lined(single(title, &by, note(result), Rating::OK)));
     }
     let parts: Vec<Sentence> = paths
@@ -488,11 +409,11 @@ pub fn rows_line(
             let scopes: Vec<String> = paths.iter().map(|path| rows_of(path)).collect();
             sentence(
                 format!(
-                    "Accepts least_spaces (layers={layer}, {}): {why}",
+                    "Accepts {statement} (layers={layer}, {}): {why}",
                     scopes.join(", ")
                 ),
                 Acceptance {
-                    statement: "least_spaces".to_string(),
+                    statement: statement.to_string(),
                     why: why.to_string(),
                     items: paths
                         .iter()

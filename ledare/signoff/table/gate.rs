@@ -300,12 +300,11 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
             }
             // What the finishing pass recorded of G13's findings, and what
             // the end-pad pass measured, in their own words.
-            Some(Family::G13) if accepted.statement == "outcome" => crate::relaxed::G13
-                .iter()
-                .find(|k| k.key == line.key)
-                .is_some_and(|kind| {
-                    crate::relaxed::outcome_words(kind, accepted.count, why) == sentence.words
-                }),
+            Some(Family::G13) if accepted.statement == crate::relaxed::OUTCOME => {
+                guidelines::relaxed_spec_by_key(&line.key).is_some_and(|spec| {
+                    crate::relaxed::outcome_words(spec, accepted.count, why) == sentence.words
+                })
+            }
             Some(Family::PACKAGE_GUIDELINE) if accepted.statement == "pad_blocker" => {
                 crate::deck_guidelines::blocker_words(accepted.count, why) == sentence.words
             }
@@ -313,7 +312,6 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 counted(&accepted.statement, accepted.count, why).words == sentence.words
             }
             Some(Family::ROWS) => {
-                let layer = line.key.strip_prefix("rows_").unwrap_or_default();
                 let scopes: Vec<String> = accepted
                     .items
                     .iter()
@@ -326,12 +324,15 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 if !named {
                     found.push("its rows' statement isn't named by its cell".to_string());
                 }
-                sentence.words
-                    == format!(
-                        "Accepts {} (layers={layer}, {}): {why}",
-                        accepted.statement,
-                        scopes.join(", ")
-                    )
+                guidelines::rows_spec_by_key(&line.key).is_some_and(|spec| {
+                    sentence.words
+                        == format!(
+                            "Accepts {} (layers={}, {}): {why}",
+                            accepted.statement,
+                            spec.layer,
+                            scopes.join(", ")
+                        )
+                })
             }
             _ => true,
         };
@@ -389,10 +390,17 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                     && (item.role == crate::drc::ANTENNA || item.accepted_as.is_empty())
             }
             Some(Family::G13) => {
-                let kind = crate::relaxed::G13.iter().find(|k| k.key == line.key);
+                let spec = guidelines::relaxed_spec_by_key(&line.key);
                 item.detail.is_empty()
-                    && kind.is_some_and(|kind| {
-                        [kind.statement, "outcome", GUIDELINE_DECLINE, INHERITED, ""].contains(&by)
+                    && spec.is_some_and(|spec| {
+                        [
+                            spec.statement,
+                            crate::relaxed::OUTCOME,
+                            GUIDELINE_DECLINE,
+                            INHERITED,
+                            "",
+                        ]
+                        .contains(&by)
                     })
             }
             Some(Family::PACKAGE_GUIDELINE) => [
@@ -405,13 +413,13 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 INHERITED,
             ]
             .contains(&by),
-            Some(Family::ROWS) => {
-                by == "least_spaces"
+            Some(Family::ROWS) => guidelines::rows_spec_by_key(&line.key).is_some_and(|spec| {
+                by == spec.statement
                     && item.places.first().is_some_and(|p| {
                         crate::relaxed::statement_name(&p.cell) == item.item
                             && crate::relaxed::rows_of(&p.cell) == item.detail
                     })
-            }
+            }),
             _ => true,
         };
         // Of G13's and a guideline deck's, each non-inherited place is in a
