@@ -196,7 +196,7 @@ class InheritanceTest(unittest.TestCase):
         # items, passes consistency, and shows the Inherited legend.
         rc, out, err, _ = _run_judge(_ARGS.mixed_parent_overpinned_args)
         self.assertNotEqual(rc, 0, f"over-pinned mixed item must fail:\n{out}")
-        self.assertIn("d: contact has 1 stated single cuts, not the 2", out)
+        self.assertIn("d: contact has 1 stated single cut, not the 2", out)
 
         rc, out, err = _run_consistency(
             "//ledare/tests/inheritance_test:mixed_parent_overpinned_signoff_table",
@@ -211,7 +211,7 @@ class InheritanceTest(unittest.TestCase):
         rc_row = _find_row(page, "Redundant cuts")
         self.assertTrue(
             any(
-                "d: contact has 1 stated single cuts, not the 2" in _plain_runs(f)
+                "d: contact has 1 stated single cut, not the 2" in _plain_runs(f)
                 for f in rc_row.get("failures", [])
             ),
             f"expected over-pin failure in view row: {rc_row}",

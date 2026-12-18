@@ -308,7 +308,7 @@ fn the_sign_off_problems() {
             "matched_cuts: no_matched_enclosures (no matched device) waives no cut, as its \
              devices' cuts meet the figure without it, or are also a device's that keeps the \
              guideline, or it names none: remove it (w)",
-            "redundant_cuts: V1 has 3 stated single cuts, not the 2.0 that its \
+            "redundant_cuts: V1 has 3 stated single cuts, not the 2 that its \
              guideline_decline pins",
             "tap_distance: M3: 7.000 um, 1.20 of 6 um, beyond the 1.1 that known_violations \
              accepts on gf180mcuD",
@@ -403,7 +403,7 @@ fn a_pinned_count_s_entry_is_its_part_s() {
             "redundant_cuts: V1 has 2 stated single cuts; list them with that count in the \
              target's exceptions file: known_violation { check: \"redundant_cuts\" pdk: \"p\" \
              target: \"<target>\" why: \"<why>\" item { name: \"V1\" at_most: 2 } }",
-            "redundant_cuts: V2 has 1 stated single cuts, not the 3.0 that its known_violation \
+            "redundant_cuts: V2 has 1 stated single cut, not the 3 that its known_violation \
              pins",
             "u_shaped_diffusion: M3 has 2 Us, not the 1 that its known_violation pins",
         ]
@@ -1579,4 +1579,74 @@ fn a_division_by_nought_after_the_findings_before_it() {
         .map(|f| (f.item.as_str(), f.limit, f.ratio))
         .collect();
     assert_eq!(after, [("a", 4.0, 0.5), ("b", 0.0, 3.0), ("c", 0.0, 0.0)]);
+}
+
+/// A stated single cut uses singular phrasing at count 1 and prints integral
+/// `at_most` pins without `.0`, `"none"` when unset, and fractional values as
+/// float literals.
+#[test]
+fn stated_single_cut_singular_and_pin_formatting() {
+    let report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        stated: vec![
+            StatedSingleCuts {
+                item: "a: via3".into(),
+                cuts: 1,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "b: via3".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "c: via3".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "d: via3".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "e: via3".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let listed = known(&[(
+        "redundant_cuts",
+        &[
+            ("b: via3", "w", Some(1.0)),
+            ("c: via3", "w", None),
+            ("d: via3", "w", Some(1.5)),
+            ("e: via3", "w", Some(-0.0)),
+        ],
+    )]);
+    assert_eq!(
+        signoff_problems(&report, &listed, &sections).unwrap(),
+        [
+            "redundant_cuts: a: via3 has 1 stated single cut, which guideline_declines doesn't \
+             decline on gf180mcuD; decline it with that count in the target's exceptions file, as \
+             the sign-off judge's guideline_decline entry to paste does",
+            "redundant_cuts: b: via3 has 2 stated single cuts, not the 1 that its \
+             guideline_decline pins",
+            "redundant_cuts: c: via3 has 2 stated single cuts, not the none that its \
+             guideline_decline pins",
+            "redundant_cuts: d: via3 has 2 stated single cuts, not the 1.5 that its \
+             guideline_decline pins",
+            "redundant_cuts: e: via3 has 2 stated single cuts, not the 0 that its \
+             guideline_decline pins",
+        ]
+    );
+    let rules = |_: &str, _: &str| Section::KnownViolations;
+    assert_eq!(
+        signoff_problems(&report, &Known::default(), &rules).unwrap()[0],
+        "redundant_cuts: a: via3 has 1 stated single cut; list it with that count in the target's \
+         exceptions file: known_violation { check: \"redundant_cuts\" pdk: \"gf180mcuD\" target: \
+         \"<target>\" why: \"<why>\" item { name: \"a: via3\" at_most: 1 } }"
+    );
 }

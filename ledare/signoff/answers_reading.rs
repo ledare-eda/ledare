@@ -945,9 +945,24 @@ fn rounded(value: f64) -> Result<String, Raised> {
     })
 }
 
-/// `{x}` of an `at_most`: its float's repr, or None.
+/// The exact integer value of `pin`, where it is a finite whole number within
+/// `i128` comparison bounds (`|pin| < 1e19`), shared by [`pins`] and
+/// [`pinned`].
+fn exact_count(pin: f64) -> Option<i128> {
+    (pin.is_finite() && pin.trunc() == pin && pin.abs() < 1e19).then_some(pin as i128)
+}
+
+/// Formats a `redundant_cuts` `at_most` pin: `"none"` when omitted, an
+/// integer without `.0` when exact (matching counted hazards like
+/// `u_shaped_diffusion`), or its float literal otherwise so a malformed
+/// fractional pin like `1.5` never prints rounded.
 fn pinned(at_most: Option<f64>) -> String {
-    at_most.map_or("None".to_string(), ledare_literals::float)
+    match at_most {
+        None => "none".to_string(),
+        Some(pin) => exact_count(pin)
+            .map(|whole| whole.to_string())
+            .unwrap_or_else(|| ledare_literals::float(pin)),
+    }
 }
 
 /// A key of a hazard and an item, as a tuple of the two keys a dict: the
@@ -960,12 +975,7 @@ fn pair(hazard: &str, item: &str) -> String {
 /// int compares them: exactly, a pin of no integer's value or of none is no
 /// count's.
 pub fn pins(at_most: Option<f64>, count: i64) -> bool {
-    at_most.is_some_and(|pin| {
-        pin.is_finite()
-            && pin.trunc() == pin
-            && pin.abs() < 1e19
-            && pin as i128 == i128::from(count)
-    })
+    at_most.and_then(exact_count) == Some(i128::from(count))
 }
 
 /// The part of a target's exceptions file that lists an item of a hazard on
@@ -1376,6 +1386,8 @@ pub fn typed_signoff_problems_with_inheritance(
         ));
     }
     let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
+    let stated_noun =
+        signoff_checks::counted(REDUNDANT_CUTS).expect("redundant_cuts is a counted check");
     for (key, (item, count)) in &stated.items {
         let listing = section(REDUNDANT_CUTS, item);
         let stated = Some((item.clone(), *count));
@@ -1388,15 +1400,20 @@ pub fn typed_signoff_problems_with_inheritance(
         } else {
             format!(": {why}")
         };
+        let (what, pronoun) = if *count == 1 {
+            (stated_noun.singular, "it")
+        } else {
+            (stated_noun.plural, "them")
+        };
         match entry_of(REDUNDANT_CUTS, item) {
             // A guideline's: the judge's entry to paste declines it with
             // its count (`guideline_decline_entry`), one entry of the check.
             None if listing == Section::GuidelineDeclines => problems.push(Problem {
                 kind: ProblemKind::StatedCuts,
                 text: format!(
-                    "redundant_cuts: {item} has {count} stated single cuts, which \
-                     guideline_declines doesn't decline on {}{because}; decline them with that \
-                     count in the target's exceptions file, as the sign-off judge's \
+                    "redundant_cuts: {item} has {count} {what}, which \
+                     guideline_declines doesn't decline on {}{because}; decline {pronoun} with \
+                     that count in the target's exceptions file, as the sign-off judge's \
                      guideline_decline entry to paste does",
                     report.pdk
                 ),
@@ -1405,7 +1422,7 @@ pub fn typed_signoff_problems_with_inheritance(
             None => problems.push(Problem {
                 kind: ProblemKind::StatedCuts,
                 text: format!(
-                    "redundant_cuts: {item} has {count} stated single cuts{because}; list them \
+                    "redundant_cuts: {item} has {count} {what}{because}; list {pronoun} \
                      with that count in the target's exceptions file: {} {{ check: \
                      \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ \
                      name: \"{item}\" at_most: {count} }} }}",
@@ -1417,7 +1434,7 @@ pub fn typed_signoff_problems_with_inheritance(
             Some((_, at_most)) if !pins(*at_most, *count) => problems.push(Problem {
                 kind: ProblemKind::StatedPin,
                 text: format!(
-                    "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
+                    "redundant_cuts: {item} has {count} {what}, not the {} that its \
                      {} pins{because}",
                     pinned(*at_most),
                     listing.statement()

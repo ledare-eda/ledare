@@ -633,7 +633,13 @@ fn stated_single_cut_count_requires_a_guideline_pin() {
             Taken::default(),
         ),
     );
-    assert!(changed.result.contains("not the 1"), "{}", changed.result);
+    assert!(
+        changed
+            .result
+            .contains("not the 1 that its guideline_decline pins"),
+        "{}",
+        changed.result
+    );
 }
 
 /// A figure that is the least that a value may be, GF180MCU's LU.7: the
@@ -3311,11 +3317,11 @@ fn gate_rejects_failing_line_with_orphaned_inherited_item() {
         "Redundant cuts",
         "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline",
         Sentence {
-            words: "Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2 listed"
+            words: "Fails: redundant_cuts: d: contact has 1 stated single cut, not the 2 listed"
                 .into(),
             of: Some(Says::Failure(Box::new(Failure {
                 problems: vec![
-                    "redundant_cuts: d: contact has 1 stated single cuts, not the 2 listed".into(),
+                    "redundant_cuts: d: contact has 1 stated single cut, not the 2 listed".into(),
                 ],
                 ..Failure::default()
             }))),
