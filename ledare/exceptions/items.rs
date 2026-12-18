@@ -36,10 +36,6 @@ const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_P
 /// of paths that number differently, their count.
 const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", "capacitance between X1/mid", "capacitance between X1/mid and vss" or "resistance on vss between M1.s or M2.s and the pin (2 paths)""#;
 
-/// The substrate's node in a capacitance's words, which the circuit hasn't
-/// and the report names by its own name.
-const SUBSTRATE: &str = "0";
-
 /// Why a placed block's group can't be listed under `symmetry` or `drops`.
 const PLACED: &str = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it";
 
@@ -253,64 +249,22 @@ fn matching_item(item: &str) -> Option<String> {
     group_and_rule(item, "matching", "M1+M2: end_dummies")
 }
 
-/// What is wrong with `text` as a node of a parasitic's words, or `None`:
-/// a net by its reference, `vss`, `M1.d`, `X1/X3/n`, or the substrate's
-/// node.
-fn parasitic_node(text: &str) -> Option<String> {
-    if text == SUBSTRATE {
-        return None;
-    }
-    match Reference::parse(text) {
-        Ok((_, leaf)) if is_net(&leaf) => None,
-        Ok(_) => Some(format!("{text} is no net")),
-        Err(refusal) => Some(refusal.to_string()),
-    }
-}
-
-/// What is wrong with `text` as a terminal of a resistance's words, or
-/// `None`: "the pin", or each device's pin that its card may be, " or "
-/// between them, `M1.d or M2.d`.
-fn parasitic_terminal(text: &str) -> Option<String> {
-    if text == "the pin" {
-        return None;
-    }
-    text.split(" or ")
-        .find_map(|one| match Reference::parse(one) {
-            Ok((_, Leaf::Pin(_))) => None,
-            Ok(_) => Some(format!("{one} is no device's pin")),
-            Err(refusal) => Some(refusal.to_string()),
-        })
-}
-
-/// `words` less the count of paths that number differently, " (2 paths)".
-fn without_paths(words: &str) -> &str {
-    words
-        .strip_suffix(" paths)")
-        .and_then(|rest| rest.rsplit_once(" ("))
-        .filter(|(_, count)| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
-        .map_or(words, |(rest, _)| rest)
-}
-
 /// What is wrong with `item` as a parasitic's words, `Some(None)` where
 /// they are of its form; `None` where `item` isn't a capacitance's or a
-/// resistance's.
+/// resistance's. Delegates grammar parsing to
+/// `signoff_checks::symmetry_items::parse_parasitic`.
 fn parasitic_item(item: &str) -> Option<Option<String>> {
-    let problem = if let Some(nets) = item.strip_prefix("capacitance between ") {
-        match nets.split_once(" and ") {
-            Some((a, b)) => parasitic_node(a).or_else(|| parasitic_node(b)),
-            None => parasitic_node(nets),
+    use signoff_checks::symmetry_items::{ParasiticError, parse_parasitic};
+    let parsed = parse_parasitic(item)?;
+    let problem = match parsed {
+        Ok(_) => None,
+        Err(ParasiticError::NotNet(text)) => Some(format!("{text} is no net")),
+        Err(ParasiticError::NotPin(text)) => Some(format!("{text} is no device's pin")),
+        Err(ParasiticError::InvalidReference(refusal)) => Some(refusal),
+        Err(ParasiticError::MissingNetAndTerminals) => {
+            Some("it names no net and terminals".to_string())
         }
-    } else {
-        let rest = item.strip_prefix("resistance on ")?;
-        match without_paths(rest).split_once(" between ") {
-            Some((net, terminals)) => {
-                parasitic_node(net).or_else(|| match terminals.split_once(" and ") {
-                    Some((a, b)) => parasitic_terminal(a).or_else(|| parasitic_terminal(b)),
-                    None => Some("it names no two terminals".to_string()),
-                })
-            }
-            None => Some("it names no net and terminals".to_string()),
-        }
+        Err(ParasiticError::MissingTwoTerminals) => Some("it names no two terminals".to_string()),
     };
     Some(problem.map(|why| format!("{PARASITIC}: {why}")))
 }

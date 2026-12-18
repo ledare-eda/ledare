@@ -638,11 +638,13 @@ fn end<'a>((device, label): Named<'a>) -> Named<'a> {
 /// "A device that one card may be").
 fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) -> String {
     if device == "pin" {
-        return "the pin".to_string();
+        return signoff_checks::symmetry_items::THE_PIN.to_string();
     }
-    or(members
+    let pins: Vec<String> = members
         .iter()
-        .map(|(member, label)| circuit_references::pin(&names.device_name(member), label)))
+        .map(|(member, label)| circuit_references::pin(&names.device_name(member), label))
+        .collect();
+    signoff_checks::symmetry_items::format_resistance_terminal(&pins)
 }
 
 /// A terminal as a quantity names it from a comparison's key alone, which
@@ -652,24 +654,23 @@ fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) ->
 /// "d/s" as "M1.d or M1.s", " or " between them.
 fn key_terminal(names: &FlatMirror, (device, label): Named<'_>) -> String {
     if device == "pin" {
-        return "the pin".to_string();
+        return signoff_checks::symmetry_items::THE_PIN.to_string();
     }
     let pins: Vec<&str> = match label {
         "d/s" => vec!["d", "s"],
         "a/b" => vec!["a", "b"],
         other => vec![other],
     };
-    or(device.split('+').flat_map(|one| {
-        let name = names.device_name(one);
-        pins.iter()
-            .map(move |pin| circuit_references::pin(&name, pin))
-            .collect::<Vec<_>>()
-    }))
-}
-
-/// `pins`, " or " between them.
-fn or(pins: impl Iterator<Item = String>) -> String {
-    pins.collect::<Vec<_>>().join(" or ")
+    let formatted: Vec<String> = device
+        .split('+')
+        .flat_map(|one| {
+            let name = names.device_name(one);
+            pins.iter()
+                .map(move |pin| circuit_references::pin(&name, pin))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    signoff_checks::symmetry_items::format_resistance_terminal(&formatted)
 }
 
 /// The resistances between two terminals of a net, with a part's ends as
@@ -795,7 +796,7 @@ pub fn compare(
     // circuit, as a place names it.
     let capacitance = |pair: &BTreeSet<String>| -> Rc<str> {
         let nets: Vec<String> = pair.iter().map(|net| mirrors.flat.net_name(net)).collect();
-        format!("capacitance between {}", nets.join(" and ")).into()
+        signoff_checks::symmetry_items::format_capacitance(&nets).into()
     };
     // Its nets, in the words' order, as a place names them.
     let capacitance_of = |pair: &BTreeSet<String>| -> Rc<Of> {
@@ -885,11 +886,11 @@ pub fn compare(
                 groups
                     .entry((net, ea, eb))
                     .or_insert_with(|| {
-                        let words = format!(
-                            "resistance on {} between {} and {}",
-                            names.net_name(net),
-                            terminal(names, a.0, a.1),
-                            terminal(names, b.0, b.1)
+                        let words = signoff_checks::symmetry_items::format_resistance(
+                            &names.net_name(net),
+                            &terminal(names, a.0, a.1),
+                            &terminal(names, b.0, b.1),
+                            None,
                         );
                         (Vec::new(), words.into())
                     })
@@ -903,11 +904,11 @@ pub fn compare(
     }
 
     let describe = |net: &str, a: Named<'_>, b: Named<'_>| -> String {
-        format!(
-            "resistance on {} between {} and {}",
-            names.net_name(net),
-            key_terminal(names, a),
-            key_terminal(names, b)
+        signoff_checks::symmetry_items::format_resistance(
+            &names.net_name(net),
+            &key_terminal(names, a),
+            &key_terminal(names, b),
+            None,
         )
     };
     // The groups' devices' names, which an image's must be to be a group's.
@@ -953,8 +954,8 @@ pub fn compare(
         if values.len() != others.len() {
             found.compared += 1;
             found.mismatches.push(Mismatch {
-                quantity: format!("{quantity} ({} paths)", values.len()).into(),
-                mirror: format!("{mirror} ({} paths)", others.len()).into(),
+                quantity: signoff_checks::symmetry_items::with_paths(quantity, values.len()).into(),
+                mirror: signoff_checks::symmetry_items::with_paths(&mirror, others.len()).into(),
                 value: values.last().copied().unwrap_or(0.0),
                 mirror_value: others.last().copied().unwrap_or(0.0),
                 unit: "ohm",

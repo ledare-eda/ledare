@@ -1119,7 +1119,7 @@ pub fn textproto_string(text: &str) -> String {
 /// item { name: … at_most: … } … }`. Each item's `at_most` is as the
 /// exceptions' validation takes it: of a check that holds a figure
 /// (`shortfall_uses_figure`), its ratio rounded up (`ratio_bound`); of a
-/// counted check (`COUNTED`), its exact count (`count_bound`); `<at_most>`
+/// counted check (`signoff_checks::finding_counted`), its exact count (`count_bound`); `<at_most>`
 /// where either is none; and of any other check, none. None where it
 /// declines nothing: a rule's items are listed as they are named, apart.
 /// Of the redundant cuts, the entry declines the single cuts that the block
