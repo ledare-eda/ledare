@@ -5133,10 +5133,46 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
   assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
   assert.equal(readPortRows().length, 5);
 
-  // Pinning `bits` shows group inspector (member names, 2 pins, 1 missing pin, net chips).
+  // Roving tab stop: the entire Ports list exposes exactly one Tab stop
+  // (`tabindex="-1"` on `.pg-toggle`), and ArrowLeft/ArrowRight collapse and
+  // expand a focused port-group row from the keyboard.
+  const portTabStops = Array.from(
+    sr.querySelectorAll("ul.panel button:not(:disabled)"),
+  ).filter((b) => b.tabIndex >= 0);
+  assert.equal(
+    portTabStops.length,
+    1,
+    "Ports list exposes exactly one roving Tab stop",
+  );
+  assert.equal(toggleBtn.getAttribute("tabindex"), "-1");
   const groupBtn = sr.querySelector(
     'button.row-btn[data-kind="port-group"][data-index="0"]',
   );
+  groupBtn.focus();
+  groupBtn.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "ArrowLeft",
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }),
+  );
+  await tick(window);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(readPortRows().length, 3);
+  groupBtn.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }),
+  );
+  await tick(window);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+  assert.equal(readPortRows().length, 5);
+
+  // Pinning `bits` shows group inspector (member names, 2 pins, 1 missing pin, net chips).
   groupBtn.click();
   await tick(window);
   assert.deepEqual({ ...api.view.pinned }, { kind: "port-group", index: 0 });

@@ -277,6 +277,24 @@ pub fn render(view: &BenchView) -> String {
         if !roles.is_empty() {
             let _ = writeln!(out, "    roles: {}", roles.join("; "));
         }
+        for role in &measurement.roles {
+            if let Some(pg) = role.port_group.as_option() {
+                for mem in &pg.members {
+                    let _ = write!(
+                        out,
+                        "      {} -> {} -> {}",
+                        mem.port, mem.dut_pin, mem.source_pin
+                    );
+                    if !mem.net.is_empty() {
+                        let _ = write!(out, " on {}", mem.net);
+                    }
+                    if !mem.error.is_empty() {
+                        let _ = write!(out, " [ERROR: {}]", mem.error);
+                    }
+                    let _ = writeln!(out);
+                }
+            }
+        }
         let arguments: Vec<String> = measurement
             .arguments
             .iter()

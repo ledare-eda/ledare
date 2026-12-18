@@ -1457,6 +1457,31 @@ export function chromeComponent(view) {
           controls.findIndex((c) => c.tabIndex === 0),
         );
       }
+      // On the Ports tab, Left collapses an expanded group row and Right
+      // expands a collapsed group row, keeping the list as one roving stop.
+      if (
+        this.activeTab === "ports" &&
+        active &&
+        active.dataset.kind === "port-group" &&
+        (key === "ArrowLeft" || key === "ArrowRight")
+      ) {
+        const gi = Number(active.dataset.index);
+        const group = (view.data.portGroups || [])[gi];
+        if (group) {
+          const isCollapsed =
+            Object.hasOwn(this.collapsedPortGroups, group.name) &&
+            Boolean(this.collapsedPortGroups[group.name]);
+          if (
+            (key === "ArrowLeft" && !isCollapsed) ||
+            (key === "ArrowRight" && isCollapsed)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            this.togglePortGroup(group.name);
+            return;
+          }
+        }
+      }
       let nextIdx = cur;
       if (key === "ArrowDown" || key === "ArrowRight") {
         nextIdx = Math.min(controls.length - 1, cur + 1);

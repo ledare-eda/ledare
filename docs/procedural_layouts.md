@@ -141,17 +141,18 @@ A script reads these at its top level and in its functions alike:
   finds and checks it.
 - **`port_group(name)`**, the block's own declared schematic port group `name`
   in schematic declaration order: a list of port records, each with `name`,
-  `direction`, `role`, `edge`, `complement` and `group`. Usable at top level and
-  inside `layout()` before `place_rows` is called. Refuses an unknown group and
-  lists the module's available groups.
+  `direction`, `role`, `edge`, `complement` and `group`. Readable anywhere in
+  the script, including before `place_rows` is called. Refuses an unknown group
+  and lists the module's available groups.
 - **`instance(name).port_group(group)`**, a direct schematic child instance's
   declared port group `group` in the child's declaration order: a list of port
   records keeping the child's local `name`, `direction`, `role`, `edge` (in the
   child's declaration coordinates), `complement` and `group`, together with the
   connected parent `net` (`None` when the child pin is open) and the
-  selector-ready `pin` (`"<instance>.<port>"`). Usable before rows are placed;
-  placement and mirroring never change group identity or order, and two child
-  pins tied to the same parent net remain two distinct records.
+  selector-ready `pin` (`"<instance>.<port>"`). Readable anywhere in the script
+  without requiring placement; placement and mirroring never change group
+  identity or order, and two child pins tied to the same parent net remain two
+  distinct records.
 
 Port group names live in their own namespace separate from nets: passing a group
 name where a net is expected (such as `contacts(row, net)`) looks up a real net

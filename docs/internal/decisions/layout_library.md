@@ -4306,8 +4306,12 @@ fed by the GDS/KLayout foundation crate
 `ledare/layout/gds` alone). Each block's `<block>_<pdk>_gds_view`, tagged manual
 as the render is, runs the viewer in Mask-only mode (`--mask-only`) on the
 block's filled GDS together with its `cells` and `circuit` metadata, hiding
-Logical/Proportional controls, legend, and empty tabs while keeping **Devices**
-and **Nets** highlighting (including nets routed inside placed child blocks).
+Logical/Proportional controls, legend, and empty tabs while keeping **Devices**,
+**Nets**, and **Ports** highlighting (including nets routed inside placed child
+blocks; **Ports** lists declared port groups and ungrouped ports in schematic
+declaration order, outlines split pins without collapsing them, and flags
+missing finished pin geometry, leaving **Nets** unchanged and reserving any
+top-level `Interface` projection for physical-interface work).
 `bazel run //ledare/view/layout:gds_view` invokes the same unified viewer in
 Mask-only mode on any bare GDS file, hiding the tab bar and inspector as well
 when no metadata is supplied. The full layout view
@@ -4339,11 +4343,12 @@ layout's size there while idle, keeps its bar as it was. Canvas 2D drawing,
 zoom/pan/fit, coordinate readout, and mode switching run in plain script so
 headless PNG rendering (`render_png.mjs`) and hosts without Alpine (or inside an
 `x-ignore` ancestor — walking across outer Shadow Roots too — honored
-consistently regardless of Alpine load order) still work; the 4-tab sidebar,
-2-column inspector, compact swatch tooltip, and bidirectional `ledare:select`
-cross-probing (scoped by `data-probe-group`, which Bazel rules set to
-`<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets in
-different packages never collide, matching `schematic_view`) are an Alpine
+consistently regardless of Alpine load order) still work; the sidebar tabs
+(**Layers**, **Devices**, **Nets**, **Ports** when circuit data is present, and
+**Statements**), 2-column inspector, compact swatch tooltip, and bidirectional
+`ledare:select` cross-probing (scoped by `data-probe-group`, which Bazel rules
+set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets
+in different packages never collide, matching `schematic_view`) are an Alpine
 component mounted once from `<template class="chrome">` when Alpine is present,
 with every reactive property declared on the component so an enclosing host
 Alpine component shares none.
@@ -4862,25 +4867,26 @@ the focus is on anything inside it, a layer's checkbox too, which is no text
 field. The order is the page's reading order: the modes and the zoom, the
 sidebar's tabs (one stop, Left and Right, Home and End, switching as they move),
 the open list (one stop, the arrows, Home and End over its rows; Enter or Space
-pins a row, Space toggles a layer), then the inspector's controls where
-something is pinned; the sidebar comes before the inspector in the markup for
-that, with the grid placing them as before. While a layer's checkbox has the
-keyboard's focus the inspector describes that layer, as it did, and keeps what
-is pinned unpinnable there (Unpin, and a pinned device's nets), so that Tab from
-the list reaches them; a pointer's hover is as before. Escape clears a pin as it
-did. Where a key of the view's own removes or disables the control that has the
-focus (a mode's digit rebuilding the layers' list, Fit disabling its own button,
-an unpin removing Unpin), the focus goes to what takes its place: the open
-list's current row, another zoom control, the open tab, the shell; never to the
-page. The canvas is no tab stop at Fit, where it offers the keyboard nothing
-that the controls don't; zoomed in, its scroller is one, as a browser makes any
-scrolling box, and shows its focus. Every control shows its focus, in both
-themes; nothing changes for a pointer, nor a pixel at rest (the user's decision
-of 2026-11-28: the embedded view's controls were out of Tab's reach).
-*Rejected:* the host a tab stop itself (a stop with nothing to do, before the
-view's first control); every row of a list a tab stop (hundreds of devices or
-nets); the keys' focus kept on the host (Tab then skips the whole view, as it
-did).
+pins a row, Space toggles a layer, and Left/Right collapse and expand a focused
+port-group row while keeping `.pg-toggle` out of Tab order), then the
+inspector's controls where something is pinned; the sidebar comes before the
+inspector in the markup for that, with the grid placing them as before. While a
+layer's checkbox has the keyboard's focus the inspector describes that layer, as
+it did, and keeps what is pinned unpinnable there (Unpin, and a pinned device's
+nets), so that Tab from the list reaches them; a pointer's hover is as before.
+Escape clears a pin as it did. Where a key of the view's own removes or disables
+the control that has the focus (a mode's digit rebuilding the layers' list, Fit
+disabling its own button, an unpin removing Unpin), the focus goes to what takes
+its place: the open list's current row, another zoom control, the open tab, the
+shell; never to the page. The canvas is no tab stop at Fit, where it offers the
+keyboard nothing that the controls don't; zoomed in, its scroller is one, as a
+browser makes any scrolling box, and shows its focus. Every control shows its
+focus, in both themes; nothing changes for a pointer, nor a pixel at rest (the
+user's decision of 2026-11-28: the embedded view's controls were out of Tab's
+reach). *Rejected:* the host a tab stop itself (a stop with nothing to do,
+before the view's first control); every row of a list a tab stop (hundreds of
+devices or nets); the keys' focus kept on the host (Tab then skips the whole
+view, as it did).
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`

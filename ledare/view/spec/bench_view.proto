@@ -989,7 +989,9 @@ message PortGroupMember {
   string source = 3;
   string source_pin = 4;
   string net = 5;
-  // Non-empty only when the underlying view already carries a member error.
+  // Currently always left empty by `fill` (invalid `sources_for` bindings fail
+  // before `bench_view` builds); rendered if a caller or future pass supplies a
+  // member-level error.
   string error = 6;
 }
 

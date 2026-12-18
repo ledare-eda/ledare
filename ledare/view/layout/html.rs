@@ -117,6 +117,7 @@ fn chrome_template() -> Markup {
                             li x-bind:class="{ 'port-nested': item.nested, 'port-group-row': item.isGroup }" {
                                 template x-if="item.isGroup" {
                                     button.pg-toggle type="button"
+                                        tabindex="-1"
                                         x-bind:data-toggle-group="item.mainText"
                                         x-bind:aria-label="'Toggle group ' + item.mainText"
                                         x-bind:aria-expanded="String(!item.collapsed)"

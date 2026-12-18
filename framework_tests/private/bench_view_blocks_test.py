@@ -123,6 +123,8 @@ class BenchViewBlocksTest(unittest.TestCase):
             cdac_page,
         )
         self.assertIn("[port group bottom_plates (6), terminal p]", cdac_summary)
+        self.assertIn("      b0 -> DUT.b0 -> VB0.p on b0\n", cdac_summary)
+        self.assertIn("      bd -> DUT.bd -> VBD.p on bd\n", cdac_summary)
 
         mb_page, mb_summary = self._page("mirror_bank")
         self.assertIn(
@@ -134,6 +136,8 @@ class BenchViewBlocksTest(unittest.TestCase):
             mb_page,
         )
         self.assertIn("[port group outputs (4), terminal n]", mb_summary)
+        self.assertIn("      outa -> DUT.outa -> AA.n on outa\n", mb_summary)
+        self.assertIn("      outd -> DUT.outd -> AD.n on outd\n", mb_summary)
 
         # Ungrouped block omits `.pg-bind` markup from measurement cards.
         ota_page, _ = self._page("ota")

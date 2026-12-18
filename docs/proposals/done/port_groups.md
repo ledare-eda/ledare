@@ -5,8 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Ordered schematic port groups
 
-Status: implemented across four stacked pull requests, each reviewed by Opus
-xhigh:
+Status: implemented on 2026-12-18 across four stacked pull requests:
 
 - **#544 (step 1):** circuit proto `Port.group`, Rust/Python validation parity
   and ordered lookup, `.schi` and `.schi.star` `port_group(...)`, `schi_fmt`
@@ -18,7 +17,7 @@ xhigh:
 - **#548 (step 3):** `sources_for(...)` call-level source binding across
   `.bench`, `.look`, and `altered(...)`, lowering to ordered source lists, and
   `cdac`, `mirror_bank`, and `current_dac` migrations.
-- **step 4 (this PR):** **Ports** tabs in the schematic viewer (**Intents**
+- **step 4 (PR 4):** **Ports** tabs in the schematic viewer (**Intents**
   retained as default) and layout viewer, `bench_view` group correspondence,
   language guides, and recorded decisions in `docs/internal/decisions/`.
 

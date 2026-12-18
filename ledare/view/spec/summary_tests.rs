@@ -513,6 +513,14 @@ fn summary_notes_port_group_binding_and_member_errors() {
         clean.contains("source -> source VIN0, VIN1 [port group inputs (2), terminal p]"),
         "{clean}"
     );
+    assert!(
+        clean.contains("      inp0 -> DUT.inp0 -> VIN0.p on drive0\n"),
+        "{clean}"
+    );
+    assert!(
+        clean.contains("      inp1 -> DUT.inp1 -> VIN1.p on drive1\n"),
+        "{clean}"
+    );
     assert!(!clean.contains("ERROR inp1"), "{clean}");
 
     view.measurements
@@ -533,6 +541,10 @@ fn summary_notes_port_group_binding_and_member_errors() {
         erred.contains(
             "source -> source VIN0, VIN1 [port group inputs (2), terminal p]; ERROR inp1: open terminal"
         ),
+        "{erred}"
+    );
+    assert!(
+        erred.contains("      inp1 -> DUT.inp1 -> VIN1.p on drive1 [ERROR: open terminal]\n"),
         "{erred}"
     );
 }

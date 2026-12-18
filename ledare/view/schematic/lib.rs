@@ -2198,4 +2198,121 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("XP") && err.contains("only_x"), "{err}");
     }
+
+    #[test]
+    fn drawn_child_port_groups_appear_in_parent_part_inspector() {
+        let (top_s, top_d, top_t) = parent_with_instances(
+            "top",
+            &[(
+                "XP",
+                "leaf_grp",
+                "dac",
+                &[("b0", "bus"), ("b1", "bus"), ("bd", "")],
+            )],
+        );
+        let child_scene = Scene {
+            module: "leaf_grp".into(),
+            symbols: vec![minimal_symbol("flag")],
+            flags: vec![
+                SceneFlag {
+                    port: "b0".into(),
+                    symbol_id: "flag".into(),
+                    direction: PortDirection::INPUT.into(),
+                    at: MessageField::some(GridPoint::default()),
+                    r#box: MessageField::some(GridBox::default()),
+                    ..Default::default()
+                },
+                SceneFlag {
+                    port: "b1".into(),
+                    symbol_id: "flag".into(),
+                    direction: PortDirection::INPUT.into(),
+                    at: MessageField::some(GridPoint::default()),
+                    r#box: MessageField::some(GridBox::default()),
+                    ..Default::default()
+                },
+                SceneFlag {
+                    port: "bd".into(),
+                    symbol_id: "flag".into(),
+                    direction: PortDirection::INPUT.into(),
+                    at: MessageField::some(GridPoint::default()),
+                    r#box: MessageField::some(GridBox::default()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let child_decl = Declarations {
+            module: "leaf_grp".into(),
+            ports: ["b0", "b1", "bd"]
+                .into_iter()
+                .map(|name| procedural::DeclaredPort {
+                    port: MessageField::some(Port {
+                        name: name.into(),
+                        group: "bottom_plates".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            port_groups: vec![procedural::DeclaredPortGroup {
+                name: "bottom_plates".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let child_text = "schematic(ports = [port_group(\"bottom_plates\", [inp(\"b0\"), inp(\"b1\"), inp(\"bd\")])], parts = {})\n";
+        let children = vec![("dac".to_owned(), "//blocks/leaf_grp:leaf_grp".to_owned())];
+
+        let html = render(
+            &Inputs {
+                scene: &top_s,
+                declarations: &top_d,
+                text: &top_t,
+                file_name: "top.schi",
+                heading: Heading {
+                    title: "top".into(),
+                    pdk: "sky130A".into(),
+                },
+                probe_group: None,
+                children: &children,
+                modules: &[ChildModule {
+                    key: "//blocks/leaf_grp:leaf_grp",
+                    title: "leaf_grp",
+                    kind: ChildModuleKind::Drawn {
+                        scene: &child_scene,
+                        declarations: &child_decl,
+                        text: child_text,
+                        file_name: "leaf_grp.schi",
+                        probe_group: None,
+                        children: &[],
+                    },
+                }],
+            },
+            true,
+            &Options::default(),
+        )
+        .unwrap();
+        // Parent part inspector lists the drawn child's port group with distinct tied pins and open pin.
+        assert!(html.contains("bottom_plates (3)"), "{html}");
+        assert!(
+            html.contains(
+                r#"<span class="pin-name">b0→</span><button class="jump" type="button" data-net="bus">bus</button>"#
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains(
+                r#"<span class="pin-name">b1→</span><button class="jump" type="button" data-net="bus">bus</button>"#
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"<span class="pin-name">bd→</span><span class="pin-open">open</span>"#),
+            "{html}"
+        );
+        // The drawn child remains descendable (`Open` button present).
+        assert!(html.contains("Open"), "{html}");
+    }
 }
