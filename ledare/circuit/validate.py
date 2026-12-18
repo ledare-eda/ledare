@@ -454,6 +454,30 @@ def _check_dummy_switch(
         )
 
 
+def _check_port_groups(module: circuit_pb2.Module, problems: list[str]) -> None:
+    """The problems of the port groups that `module`'s ports state
+    (`Port.group`): an invalid group name (not matching `_NAME`), or a group
+    whose members do not form one contiguous run in `module.ports`."""
+    closed: set[str] = set()
+    reported_split: set[str] = set()
+    reported_invalid: set[str] = set()
+    current = ""
+    for port in module.ports:
+        group = port.group
+        if group != current:
+            if current:
+                closed.add(current)
+            current = group
+            if group and group in closed and group not in reported_split:
+                reported_split.add(group)
+                problems.append(
+                    f"{module.name}: port group {spelled(group)} is not contiguous"
+                )
+        if group and not _NAME.match(group) and group not in reported_invalid:
+            reported_invalid.add(group)
+            problems.append(f"{module.name}: invalid port group name {spelled(group)}")
+
+
 def _check_complements(module: circuit_pb2.Module, problems: list[str]) -> None:
     """The problems of the complements that `module`'s ports state
     (`Port.complement`): of a port that isn't a clock port, a port of its
@@ -787,6 +811,7 @@ def problems(package: circuit_pb2.Package) -> list[str]:
             found.append(
                 f"{module.name}: port {spelled(duplicate)} is declared more than once"
             )
+        _check_port_groups(module, found)
         _check_complements(module, found)
         body = module.WhichOneof("body")
         if body == "netlist":

@@ -22,6 +22,15 @@ pub(crate) struct DeclaredPort {
     pub place: Place,
 }
 
+/// A port group that `ports` took.
+#[derive(Clone, Debug)]
+pub(crate) struct DeclaredPortGroup {
+    /// The port group's name.
+    pub name: String,
+    /// The call of `port_group`.
+    pub place: Place,
+}
+
 /// A device or an instance.
 #[derive(Clone, Debug)]
 pub(crate) enum Body {
@@ -62,6 +71,8 @@ pub(crate) struct Intent {
 pub(crate) enum Gave {
     /// A port, by its name.
     Port(String),
+    /// A port group, by its name.
+    PortGroup(String),
     /// An intent, by its word.
     Intent(&'static str),
     /// A block symbol (`box`, `triangle`, `trapezoid` or `drawn`), by its word.
@@ -85,6 +96,8 @@ pub(crate) struct Given {
 pub(crate) struct Recorder {
     /// The ports that `ports` took, and its call; `None` until it is called.
     pub ports: Option<(Vec<DeclaredPort>, Place)>,
+    /// The port groups that `ports` took, in declaration order.
+    pub port_groups: Vec<DeclaredPortGroup>,
     /// The devices and instances, in the order of their calls.
     pub parts: Vec<Part>,
     /// The intents that `intents` took, in the list's order.
@@ -152,6 +165,15 @@ impl Recorder {
                 .map(|intent| proto::DeclaredIntent {
                     place: buffa::MessageField::some(to_proto(&intent.place, text)),
                     intent: Some(intent.intent),
+                    ..Default::default()
+                })
+                .collect(),
+            port_groups: self
+                .port_groups
+                .into_iter()
+                .map(|group| proto::DeclaredPortGroup {
+                    name: group.name,
+                    place: buffa::MessageField::some(to_proto(&group.place, text)),
                     ..Default::default()
                 })
                 .collect(),

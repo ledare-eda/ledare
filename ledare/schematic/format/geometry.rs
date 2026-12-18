@@ -55,9 +55,8 @@ pub(crate) fn port_role(role: circuit_port::Role) -> sg::PortRole {
     }
 }
 
-pub(crate) fn port_specs(ports: &[Port]) -> Vec<sg::PortSpec> {
-    ports
-        .iter()
+pub(crate) fn port_specs(ports: &[PortEntry]) -> Vec<sg::PortSpec> {
+    flat_ports(ports)
         .map(|port| {
             sg::PortSpec::new(
                 port.name.value.clone(),
@@ -115,7 +114,7 @@ fn source_span(text: &str, range: Span) -> sg::SourceSpan {
 /// [`sg::default_box`] when omitted.
 pub(crate) fn build_symbol(
     symbol: Option<&BlockSymbol>,
-    ports: &[Port],
+    ports: &[PortEntry],
     default_range: Span,
 ) -> Result<symbol_proto::Symbol, Vec<Diagnostic>> {
     let specs = port_specs(ports);
@@ -189,7 +188,7 @@ pub(crate) fn build_symbol(
                     )
                 })
                 .collect();
-            let port_names: Vec<&str> = ports.iter().map(|p| p.name.value.as_str()).collect();
+            let port_names: Vec<&str> = flat_ports(ports).map(|p| p.name.value.as_str()).collect();
             sg::drawn(
                 sg::GridPoint::new(drawn.box_min.x, drawn.box_min.y),
                 sg::GridPoint::new(drawn.box_max.x, drawn.box_max.y),
@@ -341,9 +340,8 @@ fn check_missing_children(
     failures
 }
 
-fn port_inputs(text: &str, ports: &[Port]) -> Vec<sg::PortInput> {
-    ports
-        .iter()
+fn port_inputs(text: &str, ports: &[PortEntry]) -> Vec<sg::PortInput> {
+    flat_ports(ports)
         .map(|port| sg::PortInput {
             name: port.name.value.clone(),
             direction: port_direction(port.word.direction),
@@ -427,8 +425,8 @@ fn entry_span(
 ) -> Span {
     match entry {
         sg::EntryKind::Port(i) => schematic
-            .ports
-            .get(i)
+            .flat_ports()
+            .nth(i)
             .map_or(schematic.ports_range, |p| p.range),
         sg::EntryKind::Part(i) => present.parts.get(i).map_or(schematic.range, |p| p.range),
         sg::EntryKind::Wire(i) => present.wires.get(i).map_or(schematic.range, |w| w.range),
@@ -832,7 +830,7 @@ pub fn shift(text: &str, axis: Axis, from: i32, by: i32) -> Result<String, Vec<D
         Axis::Y => pt.y = shift_val(pt.y, pt.range, errors),
     };
 
-    for port in &mut doc.schematic.ports {
+    for port in doc.schematic.flat_ports_mut() {
         if let Some(PortAt::Point(pt)) = &mut port.at {
             shift_point(pt, &mut errors);
         }
@@ -905,7 +903,7 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
     // Best-effort pin-to-net lookup: prefer full connectivity when clean, else
     // collect nets from port pin-attachments, pin labels, and wire pin ends.
     let mut pin_net_map: BTreeMap<(String, String), String> = BTreeMap::new();
-    for port in &schematic.ports {
+    for port in schematic.flat_ports() {
         if let Some(PortAt::Pin(pin)) = &port.at {
             pin_net_map.insert((pin.part.clone(), pin.pin.clone()), port.name.value.clone());
         }
@@ -956,7 +954,7 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
     }
 
     let _ = writeln!(out, "ports:");
-    for port in &schematic.ports {
+    for port in schematic.flat_ports() {
         let at_str = match &port.at {
             Some(PortAt::Point(pt)) => format!("at ({}, {})", pt.x, pt.y),
             Some(PortAt::Pin(pin)) => format!("at {}.{}", pin.part, pin.pin),

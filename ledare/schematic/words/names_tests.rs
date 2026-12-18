@@ -31,6 +31,17 @@ fn a_name_of_another_form_is_refused_in_the_hosts_words() {
         Err("`a b` is no port's name: a letter or `_`, then letters, digits and `_`".to_string())
     );
     assert_eq!(
+        Name::port_group("bottom_plates").map(String::from),
+        Ok("bottom_plates".to_string())
+    );
+    assert_eq!(
+        Name::port_group("1bad").map_err(|refused| refused.to_string()),
+        Err(
+            "`1bad` is no port group's name: a letter or `_`, then letters, digits and `_`"
+                .to_string()
+        )
+    );
+    assert_eq!(
         Net::new("XC.outn").map(String::from),
         Ok("XC.outn".to_string())
     );

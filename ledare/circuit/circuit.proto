@@ -107,6 +107,11 @@ message Port {
   // gate is on the complement of its switch's clock (`DummySwitch`).
   // Empty if the port has none. Has no effect on simulation.
   string complement = 5;
+  // Optional ordered port group that this port belongs to. Empty if the port
+  // is ungrouped. Ports sharing a group name must form one contiguous run in
+  // `Module.ports`; their order in the group is their order in `Module.ports`.
+  // Has no effect on simulation, but is part of the module's content hash.
+  string group = 6;
 }
 
 message Netlist {

@@ -26,6 +26,7 @@ use starlark::values::{
     starlark_value,
 };
 
+use crate::recorder::DeclaredPort;
 use crate::symbol::SymbolSpec;
 
 /// A child: the circuit of the child that the block's BUILD names for a
@@ -127,6 +128,32 @@ impl fmt::Display for PortValue {
 
 #[starlark_value(type = "port")]
 impl<'v> StarlarkValue<'v> for PortValue {}
+
+/// A port group, as `port_group` gives it: it states nothing until `ports`
+/// takes it.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PortGroupValue {
+    /// The group's name.
+    pub name: String,
+    /// Its member ports in declaration order, each carrying `port.group == name`.
+    pub ports: Vec<DeclaredPort>,
+    /// The call of `port_group`.
+    pub place: Place,
+    /// Its index in the values that the words gave (`Recorder::given`).
+    pub given: usize,
+}
+
+starlark_simple_value!(PortGroupValue);
+
+impl fmt::Display for PortGroupValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<port_group {}>", self.name)
+    }
+}
+
+#[starlark_value(type = "port_group")]
+impl<'v> StarlarkValue<'v> for PortGroupValue {}
 
 /// An intent, as its word gives it: it states nothing until `intents`
 /// takes it.

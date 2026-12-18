@@ -513,7 +513,7 @@ fn extract_schi_hints(text: &str) -> SchematicHints {
         return hints;
     };
 
-    for port in &doc.schematic.ports {
+    for port in doc.schematic.flat_ports() {
         if let Some(edge) = &port.edge {
             hints.record_port_edge(port.name.value.clone(), edge.value.clone());
         }

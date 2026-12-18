@@ -100,6 +100,7 @@ fn calls(words: impl Iterator<Item = &'static str>) -> Vec<String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Position {
     Ports,
+    PortGroupMembers,
     Symbol,
     Parts,
     Wires,
@@ -114,7 +115,8 @@ impl Position {
     /// Whether `word` may stand here.
     fn takes(self, word: Word) -> bool {
         match self {
-            Position::Ports => matches!(word, Word::Port(_)),
+            Position::Ports => matches!(word, Word::Port(_) | Word::PortGroup),
+            Position::PortGroupMembers => matches!(word, Word::Port(_)),
             Position::Symbol => matches!(
                 word,
                 Word::SymbolBox | Word::SymbolTriangle | Word::SymbolTrapezoid | Word::SymbolDrawn
@@ -135,7 +137,11 @@ impl Position {
     fn description(self) -> String {
         match self {
             Position::Ports => format!(
-                "`ports` takes a port's word: {}",
+                "`ports` takes a port's word ({}) or `port_group(...)`",
+                listed(&calls(PORT_WORDS.iter().map(|w| w.word)), "or")
+            ),
+            Position::PortGroupMembers => format!(
+                "`port_group` takes a port's word ({})",
                 listed(&calls(PORT_WORDS.iter().map(|w| w.word)), "or")
             ),
             Position::Symbol => "`symbol` takes `box(...)`, `triangle(...)`, `trapezoid(...)` or \
@@ -257,6 +263,9 @@ struct Reader<'t> {
     /// Each port's name and where it is first stated, whether or not the
     /// rest of its call reads.
     port_names: BTreeMap<String, u32>,
+    /// Each port group's name and where it is first stated, whether or not the
+    /// rest of its call reads.
+    port_group_names: BTreeMap<String, u32>,
     /// Each read port's word by name, used to refuse `side` on `supply`/`ground`
     /// labels immediately during `read`.
     port_roles: BTreeMap<String, &'static PortWord>,
@@ -281,6 +290,7 @@ impl<'t> Reader<'t> {
             used: BTreeSet::new(),
             unbound: Vec::new(),
             port_names: BTreeMap::new(),
+            port_group_names: BTreeMap::new(),
             port_roles: BTreeMap::new(),
             bound: BTreeMap::new(),
             holds: Holds::default(),
@@ -816,6 +826,14 @@ impl<'t> Reader<'t> {
                      script",
                 );
                 ok = false;
+            } else if name == "when" && word == schematic_words::PORT_GROUP {
+                self.error(
+                    at,
+                    "a port group takes no `when`: every variant has the block's ports, as no \
+                     drawn block's ports follow from its parameters, and a block whose ports do \
+                     is a script",
+                );
+                ok = false;
             } else if sig.positional.contains(&name) {
                 self.error(
                     at,
@@ -922,7 +940,7 @@ impl<'t> Reader<'t> {
 
         let ports_expr = args.required("ports");
         let diags_before_ports = self.diagnostics.len();
-        let ports = self.each(Some(ports_expr), "`ports`", |r, e| r.port(e));
+        let ports = self.each(Some(ports_expr), "`ports`", |r, e| r.port_entry(e));
         let ports_ok = self.diagnostics.len() == diags_before_ports;
 
         let symbol = match args.keyword("symbol") {
@@ -949,12 +967,97 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A port, `inp("a", edge = ..., at = ...)`.
-    fn port(&mut self, expr: &Py) -> Option<Port> {
+    /// One entry in `ports`: a port declaration or `port_group(name, [...])`.
+    fn port_entry(&mut self, expr: &Py) -> Option<PortEntry> {
         let (call, word) = self.call_at(expr, Position::Ports)?;
-        let Word::Port(port) = word else {
-            unreachable!("`ports` takes a port's word alone");
+        match word {
+            Word::Port(port) => self.port_call(call, port).map(PortEntry::Port),
+            Word::PortGroup => self.port_group_call(call).map(PortEntry::Group),
+            _ => unreachable!("`ports` takes a port's word or `port_group` alone"),
+        }
+    }
+
+    /// A port group, `port_group("outputs", [out("outa"), ...])`.
+    fn port_group_call(&mut self, call: &ExprCall) -> Option<PortGroup> {
+        // A group stated twice is refused whether or not the rest of either
+        // call reads, including when two declarations are adjacent.
+        if let Some(Py::StringLiteral(literal)) = call.arguments.args.first()
+            && !literal.value.is_implicit_concatenated()
+        {
+            self.port_group_once(literal.value.to_str(), span(call.range()));
+        }
+        let sig = Sig {
+            positional: &["name", "ports"],
+            keywords: Vec::new(),
+            when: false,
+            doc: true,
         };
+        let args = self.bind(call, schematic_words::PORT_GROUP, &sig)?;
+        let name = self.string(args.positional[0], "a port group's name");
+        if self.checking
+            && let Some(name) = &name
+            && let Err(refused) = Name::port_group(&name.value)
+        {
+            self.error(name.range, refused.to_string());
+        }
+        let members_expr = args.positional[1];
+        let ports = match members_expr {
+            Py::List(list) => {
+                if self.checking && list.elts.is_empty() {
+                    let group_label = name
+                        .as_ref()
+                        .map(|n| format!("port group `{}`", n.value))
+                        .unwrap_or_else(|| "`port_group`".to_string());
+                    self.error(
+                        span(list.range),
+                        format!(
+                            "{group_label} has no ports: a port group must contain at least one \
+                             port"
+                        ),
+                    );
+                }
+                let mut members = Vec::with_capacity(list.elts.len());
+                let mut ok = true;
+                for element in &list.elts {
+                    match self.port_in_group(element) {
+                        Some(port) => members.push(port),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(members)
+            }
+            other => self.fail(
+                span(other.range()),
+                "`port_group`'s `ports` is a list of ports, `[...]`",
+            ),
+        };
+        Some(PortGroup {
+            name: name?,
+            ports: ports?,
+            doc: args.doc,
+            range: args.range,
+        })
+    }
+
+    /// A member port inside `port_group(...)`; nested port groups are refused.
+    fn port_in_group(&mut self, expr: &Py) -> Option<Port> {
+        if let Py::Call(call) = expr
+            && word(call) == Some(schematic_words::PORT_GROUP)
+        {
+            return self.fail(
+                span(call.range()),
+                "`port_group` can't contain another `port_group`",
+            );
+        }
+        let (call, word) = self.call_at(expr, Position::PortGroupMembers)?;
+        let Word::Port(port) = word else {
+            unreachable!("`port_group` takes a port's word alone");
+        };
+        self.port_call(call, port)
+    }
+
+    /// A port, `inp("a", edge = ..., at = ...)`.
+    fn port_call(&mut self, call: &ExprCall, port: &'static PortWord) -> Option<Port> {
         // A port stated twice is refused whether or not the rest of either
         // call reads.
         if let Some(Py::StringLiteral(literal)) = call.arguments.args.first()
@@ -1360,7 +1463,12 @@ impl<'t> Reader<'t> {
     /// A block symbol: `box(...)`, `triangle(...)`, `trapezoid(...)`, or
     /// `drawn(...)`. Validated eagerly against `ports` when `self.checking &&
     /// ports_ok`.
-    fn block_symbol(&mut self, expr: &Py, ports: &[Port], ports_ok: bool) -> Option<BlockSymbol> {
+    fn block_symbol(
+        &mut self,
+        expr: &Py,
+        ports: &[PortEntry],
+        ports_ok: bool,
+    ) -> Option<BlockSymbol> {
         let (call, word) = self.call_at(expr, Position::Symbol)?;
         let symbol = match word {
             Word::SymbolBox => self.outline_symbol(call, OutlineKind::Box)?,
@@ -1683,6 +1791,23 @@ impl<'t> Reader<'t> {
             }
             None => {
                 self.port_names.insert(name.to_string(), range.start);
+            }
+        }
+    }
+
+    /// Refuses a port group named `name` stated twice, at the second's call,
+    /// `range`.
+    fn port_group_once(&mut self, name: &str, range: Span) {
+        match self.port_group_names.get(name) {
+            Some(first) => {
+                let line = self.line(*first);
+                self.error(
+                    range,
+                    format!("the port group `{name}` is stated twice, first at line {line}"),
+                );
+            }
+            None => {
+                self.port_group_names.insert(name.to_string(), range.start);
             }
         }
     }

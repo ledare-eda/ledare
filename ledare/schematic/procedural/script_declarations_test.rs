@@ -80,6 +80,25 @@ fn main() {
     assert_eq!(declarations.module, "every_word");
     assert_eq!(declarations.script, "blocks/fixture/every_word.schi.star");
     assert_eq!(declarations.ports.len(), 9);
+    assert_eq!(declarations.port_groups.len(), 1);
+    assert_eq!(declarations.port_groups[0].name, "clocks");
+    assert!(declarations.port_groups[0].place.as_option().is_some());
+    assert_eq!(
+        declarations.ports[3]
+            .port
+            .as_option()
+            .expect("clk port")
+            .group,
+        "clocks"
+    );
+    assert_eq!(
+        declarations.ports[4]
+            .port
+            .as_option()
+            .expect("clkb port")
+            .group,
+        "clocks"
+    );
     assert_eq!(declarations.parts.len(), 10);
     assert_eq!(declarations.intents.len(), 33);
     std::fs::remove_file(&output).expect("the declarations removed");

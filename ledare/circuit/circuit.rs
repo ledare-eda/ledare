@@ -31,6 +31,8 @@
 //!   holds them.
 //! - [`names`]: the names that validation takes (validate.py's `_NAME`,
 //!   `_MODULE` and `_NET`).
+//! - [`port_groups`]: ordered port-group lookups derived from `Module.ports`
+//!   (port_groups.py).
 //! - [`symmetry`]: the mirror image of a symmetric circuit's nets, and of
 //!   those that have one in a circuit with mirrored pairs, and the searches
 //!   that find them (symmetry.py).
@@ -57,6 +59,7 @@ pub mod intents;
 pub mod modules;
 /// The names that validation takes, a crate of their own (`circuit_names`).
 pub use circuit_names as names;
+pub mod port_groups;
 pub mod symmetry;
 pub mod validate;
 

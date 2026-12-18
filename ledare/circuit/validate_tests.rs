@@ -843,3 +843,56 @@ fn a_module_of_a_kind_that_names_none_is_refused() {
         ["unknown: kind 99 names no module kind"]
     );
 }
+
+#[test]
+fn port_groups_must_have_valid_names_and_form_contiguous_runs() {
+    let grouped_port = |name: &str, group: &str| Port {
+        name: name.to_string(),
+        role: port::Role::SIGNAL.into(),
+        group: group.to_string(),
+        ..Default::default()
+    };
+
+    // Contiguous groups, including one sharing a name with a real port/net, are valid.
+    let valid = module(
+        "valid",
+        vec![
+            grouped_port("a", "bus"),
+            grouped_port("b", "bus"),
+            grouped_port("bus", ""),
+            grouped_port("c", "one"),
+        ],
+        &[],
+        vec![],
+        vec![],
+        vec![],
+    );
+    assert_eq!(problems_of(vec![valid]), Vec::<String>::new());
+
+    // Split run and invalid group names are refused.
+    let invalid = module(
+        "invalid",
+        vec![
+            grouped_port("a", "g1"),
+            grouped_port("b", ""),
+            grouped_port("c", "g1"),
+            grouped_port("d", "g2"),
+            grouped_port("e", "g1"),
+            grouped_port("f", "1bad"),
+            grouped_port("g", "1bad"),
+            grouped_port("h", "a-b"),
+        ],
+        &[],
+        vec![],
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        problems_of(vec![invalid]),
+        [
+            "invalid: port group 'g1' is not contiguous",
+            "invalid: invalid port group name '1bad'",
+            "invalid: invalid port group name 'a-b'",
+        ]
+    );
+}

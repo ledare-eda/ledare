@@ -640,3 +640,145 @@ fn print_intent_prints_an_intent_as_its_file_does() {
     bare.doc = None;
     assert_eq!(print_intent(&bare), "precise_match([\"M1\"], when = spare)");
 }
+
+#[test]
+fn port_groups_format_idempotently_with_short_groups_multi_member_groups_and_comments() {
+    let schema = schema();
+    let text = concat!(
+        "# File comment above grouped schematic.\n",
+        "\n",
+        "schematic(\n",
+        "    ports = [\n",
+        "        bias(\"ibias\", at = (8, 4)),\n",
+        "        port_group(\"solo\", [inp(\"s0\", at = (4, 4))]),\n",
+        "        port_group(\n",
+        "            \"outputs\",\n",
+        "            [\n",
+        "                out(\"outa\", at = (16, 4)),\n",
+        "                out(\"outb\", at = (24, 4)),\n",
+        "                out(\"outc\", at = (32, 4)),\n",
+        "                out(\"outd\", at = (40, 4)),\n",
+        "            ],\n",
+        "            doc = \"Four current mirror outputs.\",\n",
+        "        ),\n",
+        "        ground(\"vss\"),\n",
+        "    ],\n",
+        "    parts = {\n",
+        "        \"M1\": nmos(\"core\", w = 1000, l = 500, at = (10, 10)),\n",
+        "    },\n",
+        ")\n",
+    );
+    let doc = read(text, &schema).expect("grouped schematic reads");
+    assert_eq!(print(&doc), text);
+    assert_eq!(format(text).unwrap(), text);
+    // Formatting an untidy single-line input produces the exact same canonical text.
+    let untidy = concat!(
+        "#File comment above grouped schematic.\n",
+        "schematic(ports=[bias('ibias', at=(8, 4)), ",
+        "port_group('solo', [inp('s0', at=(4, 4))]), ",
+        "port_group('outputs', [out('outa', at=(16, 4)), out('outb', at=(24, 4)), ",
+        "out('outc', at=(32, 4)), out('outd', at=(40, 4))], doc='Four current mirror outputs.'), ",
+        "ground('vss')], parts={'M1': nmos('core', w=1000, l=500, at=(10, 10))})\n",
+    );
+    let formatted = format(untidy).expect("untidy grouped schematic formats");
+    assert_eq!(formatted, text);
+    assert_eq!(format(&formatted).unwrap(), text);
+}
+
+#[test]
+fn port_group_refusals_report_clear_diagnostics_and_locations() {
+    let schema = schema();
+    let errs = |ports: &str| -> Vec<String> {
+        let text = format!("schematic(\n    ports = [\n{ports}    ],\n    parts = {{}},\n)\n");
+        read(&text, &schema)
+            .unwrap_err()
+            .into_iter()
+            .map(|d| {
+                d.render("test.schi", &text)
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect()
+    };
+
+    // Empty group.
+    assert_eq!(
+        errs("        port_group(\"empty\", []),\n"),
+        [
+            "test.schi:3:29: port group `empty` has no ports: a port group must contain at least \
+             one port"
+        ]
+    );
+    // Nested group.
+    assert_eq!(
+        errs("        port_group(\"outer\", [port_group(\"inner\", [inp(\"a\")])]),\n"),
+        ["test.schi:3:30: `port_group` can't contain another `port_group`"]
+    );
+    // Unrelated word inside a port group gets the standard position refusal without nesting noise.
+    assert_eq!(
+        errs("        port_group(\"g\", [nmos(\"core\", w = 1000, l = 500)]),\n"),
+        [
+            "test.schi:3:26: `nmos(...)` can't stand here: `port_group` takes a port's word \
+             (`inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or \
+             `clock(...)`)"
+        ]
+    );
+    // Adjacent duplicate group names report both locations.
+    assert_eq!(
+        errs(
+            "        port_group(\"g\", [inp(\"a\")]),\n        \
+             port_group(\"g\", [inp(\"b\")]),\n"
+        ),
+        ["test.schi:4:9: the port group `g` is stated twice, first at line 3"]
+    );
+    // Separated duplicate group names report both locations.
+    assert_eq!(
+        errs(
+            "        port_group(\"g\", [inp(\"a\")]),\n        \
+             ground(\"vss\"),\n        \
+             port_group(\"g\", [inp(\"b\")]),\n"
+        ),
+        ["test.schi:5:9: the port group `g` is stated twice, first at line 3"]
+    );
+    // Duplicate port name across a group and an ungrouped port reports both locations.
+    assert_eq!(
+        errs(
+            "        inp(\"a\"),\n        \
+             port_group(\"g\", [inp(\"a\")]),\n"
+        ),
+        ["test.schi:4:26: the port `a` is stated twice, first at line 3"]
+    );
+    // Duplicate port name across two groups reports both locations.
+    assert_eq!(
+        errs(
+            "        port_group(\"g1\", [inp(\"a\")]),\n        \
+             port_group(\"g2\", [inp(\"a\")]),\n"
+        ),
+        ["test.schi:4:27: the port `a` is stated twice, first at line 3"]
+    );
+    // Invalid port group name.
+    assert_eq!(
+        errs("        port_group(\"1bad\", [inp(\"a\")]),\n"),
+        [
+            "test.schi:3:20: `1bad` is no port group's name: a letter or `_`, then letters, \
+             digits and `_`"
+        ]
+    );
+    // `when` is refused on port_group.
+    let with_when = "on = p().doubled\n\nschematic(\n    ports = [\n        \
+                     port_group(\"g\", [inp(\"a\")], when = on),\n    ],\n    parts = {},\n)\n";
+    let when_err = read(with_when, &schema).unwrap_err();
+    assert!(
+        when_err
+            .iter()
+            .any(|d| d.message.contains("a port group takes no `when`")),
+        "{when_err:?}"
+    );
+    // Non-list ports argument.
+    assert_eq!(
+        errs("        port_group(\"g\", inp(\"a\")),\n"),
+        ["test.schi:3:25: `port_group`'s `ports` is a list of ports, `[...]`"]
+    );
+}

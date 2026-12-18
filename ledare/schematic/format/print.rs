@@ -437,7 +437,7 @@ fn schematic(schematic: &Schematic) -> P {
     let mut keywords = vec![(
         "ports",
         P::List {
-            items: schematic.ports.iter().map(port).collect(),
+            items: schematic.ports.iter().map(port_entry).collect(),
             force: true,
         },
     )];
@@ -535,6 +535,25 @@ fn literals(table: &[Keyword], given: Vec<(&'static str, (Literal, P))>) -> Vec<
         .filter(|(name, (literal, _))| !words::says_nothing(table, name, *literal))
         .map(|(name, (_, value))| (name, value))
         .collect()
+}
+
+fn port_entry(entry: &PortEntry) -> P {
+    match entry {
+        PortEntry::Port(p) => port(p),
+        PortEntry::Group(group) => port_group(group),
+    }
+}
+
+fn port_group(group: &PortGroup) -> P {
+    let members = P::List {
+        items: group.ports.iter().map(port).collect(),
+        force: false,
+    };
+    call(
+        schematic_words::PORT_GROUP,
+        vec![string(&group.name), members],
+        with_doc(Vec::new(), &group.doc),
+    )
 }
 
 fn port(port: &Port) -> P {

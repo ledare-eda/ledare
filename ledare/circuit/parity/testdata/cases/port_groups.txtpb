@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Valid port groups: ungrouped ports, a multi-member group, an adjacent
+# single-member group, and a group sharing its name with a real port/net (groups
+# live in their own namespace). Valid, so parity also checks canonicalization
+# and hashes when scrambled.
+
+top: "grouped"
+modules {
+  name: "grouped"
+  kind: MANUFACTURABLE
+  ports { name: "top" direction: OUTPUT role: SIGNAL }
+  ports { name: "b0" direction: INPUT role: SIGNAL group: "bottom_plates" }
+  ports { name: "b1" direction: INPUT role: SIGNAL group: "bottom_plates" }
+  ports { name: "bd" direction: INPUT role: SIGNAL group: "bottom_plates" }
+  ports { name: "out0" direction: OUTPUT role: SIGNAL group: "outputs" }
+  ports { name: "outputs" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "b0"
+    nets: "b1"
+    nets: "bd"
+    nets: "out0"
+    nets: "outputs"
+    nets: "top"
+    nets: "vss"
+    devices {
+      name: "R0"
+      pdk_resistor {
+        a: "b0"
+        b: "top"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "b1"
+        b: "top"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RD"
+      pdk_resistor {
+        a: "bd"
+        b: "top"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "RO"
+      pdk_resistor {
+        a: "out0"
+        b: "outputs"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_high"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}

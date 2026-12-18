@@ -30,11 +30,21 @@ message Declarations {
   repeated Part parts = 5;
   // The intents, in the order of the list that `intents` took.
   repeated DeclaredIntent intents = 6;
+  // The port groups, in their stated order, each with its call's place.
+  // Used by viewers and diagnostics; has no effect on the circuit.
+  repeated DeclaredPortGroup port_groups = 7;
+}
+
+message DeclaredPortGroup {
+  // The port group's name.
+  string name = 1;
+  // The call of `port_group(...)`.
+  Place place = 2;
 }
 
 message DeclaredPort {
-  // The port as the circuit holds it: its name, direction, role, edge and
-  // complement, as its word and keywords give them.
+  // The port as the circuit holds it: its name, direction, role, edge,
+  // complement and optional group, as its word and keywords give them.
   ledare.Port port = 1;
   // `no_connect = True`: nothing in the module connects it.
   bool no_connect = 2;
