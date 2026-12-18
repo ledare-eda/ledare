@@ -205,7 +205,10 @@ same access expression. Use a whole column, wire, rail or strap, or select a
 portion. `edge_part` runs from the edge to the nearest join.
 `between_joins(run, a, b)` preserves today's two-join selection. The run still
 declares `to`. In the third example a parent can be required to feed both ends
-of a continuous conductor.
+of a continuous conductor. This requires disjoint end regions. On a column with
+no joins both selections take the whole column. With one join the ends can
+overlap at its pad. In either case reject overlapping sites and show their
+common metal. Use the whole column as one site if either end will do.
 
 Use either one positional region (an unnamed site) or a nonempty literal
 dictionary of named sites. A key is a string literal naming the site. Reject
@@ -316,30 +319,71 @@ entire bank. A site named in two choices can satisfy both. Use disjoint lists
 when each choice needs a separate feed. To require every feed including future
 additions, write `connect("vref", all_sites = True)` alone.
 
-- Name all sites of a multi-site port. The active requirements together must
-  mention every site. Explicit lists make a new site prompt review. When sites
-  are missing, list them and suggest adding another `connect` for an independent
-  requirement or extending an existing list for another choice. Never silently
-  weaken a requirement. See the
-  [example diagnostic](physical_interface_checks.md#checking-declarations).
-- A single site needs no declaration. Where the schematic requires a connection,
-  that site must join the network. Existing rules for unused instance pins still
-  apply. A port with `no_connect = True` still needs a physical export, as
-  [today](../schematic_format.md#ports).
-- A requirement never instructs the router to pick a site. Even under `any_of`,
-  a bare pin selects every site. Bulk `contacts(row, net)` keeps selecting the
-  whole set. Name a site to select it individually.
+### Extra access and unused pins
+
+A latch might need both ground columns fed while offering two convenient rail
+ends for abutment. Mark the extra access on the port itself.
+
+```python
+interface(
+    ports = [
+        port("vss", sites = {
+            "col_l": left_column,
+            "col_r": right_column,
+            "rail_l": left_rail_end,
+            "rail_r": right_rail_end,
+        }, optional_sites = ["rail_l", "rail_r"]),
+        ...
+    ],
+    requires_from_parent = [
+        connect("vss", all_of = ["col_l", "col_r"]),
+    ],
+)
+```
+
+The parent can use a rail end in addition to the columns. Feeding that end alone
+cannot replace either column. Compare an `any_of` pair, where either member can
+fulfil the requirement. Marking a site optional says nothing about whether the
+parent may leave the whole pin open.
+
+- Account for every site of a multi-site port, either in the active requirements
+  or in `optional_sites`. Keep at least one required choice. Reject a choice
+  already guaranteed by another. For example, requiring `col_l` makes
+  `any_of = ["col_l", "rail_l"]` redundant. Point to both lines and suggest
+  marking the extra access explicitly. See the
+  [declaration checks](physical_interface_checks.md#checking-declarations).
+- A single site needs no declaration. Allow `all_sites = True` even in a
+  one-site variant. It always includes every site and cannot accompany
+  `optional_sites`.
+- A bare pin and bulk `contacts(row, net)` still select every site, including
+  optional ones. Name a site to select it individually. Requirements never
+  instruct the router to pick a site.
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and supports on the wrong net.
   Keep schematic edge commitments. Each region needs actual metal of that port
   and layer. A GDS label rectangle can be narrower than the run. Never widen
   access by following arbitrary connected metal.
 
-Check real vias, continuations and seams on the finished drawing. A projected
-crossing, an isolated stub or two labels for one landing cannot supply a second
-feed. The designer need not demonstrate that a single feed would fail. Check the
-requirement even if simulation passes. It promises neither independent paths nor
-a particular resistance or current split. See the
+**`connect` describes how to wire a pin when used.** A parent using
+[`outn = no_connect()`](../schematic_scripts.md) can still leave an unused
+output open after its author adds a second access site. Check that the block can
+meet its internal obligations without help on that port. A wrapper that relies
+on external wiring to connect internal loads must say so in its
+[compiled interface](physical_interface_checks.md#leaving-a-pin-open). The
+child's own [`no_connect = True`](../schematic_format.md#ports) means zero
+schematic pins on that port inside the child. Its layout still exports the port
+and its substrate taps still need checking.
+
+### Evidence of a connection
+
+Check real vias, continuations and seams on the finished drawing. **Finishing
+may improve a feed but cannot establish it.** A widening strip on a copied pin
+earns no connection. A via pad that fails to fit the selected site cannot
+qualify instead as an overlapping wire. A projected crossing, an isolated stub
+or two labels for one landing cannot supply a second feed. The designer need not
+demonstrate that a single feed would fail. Check the requirement even if
+simulation passes. It promises neither independent paths nor a particular
+resistance or current split. See the
 [placement check](physical_interface_checks.md#checking-a-placement).
 
 ### Guarantees and implementation statements
@@ -675,7 +719,9 @@ against a 10 µV limit. This motivates distributed feeds without establishing
 that every column is essential.
 
 A bank may also rely on its own `all_sites` requirement to cover branches that
-remain separate outside the bits. There is no need to join them twice. See the
+remain separate outside the bits when the bits already connect those branches
+internally. The bank must still pass the ordinary open check between bits. See
+the
 [partial ground export](physical_interface_examples.md#partial-ground-export)
 for a case where merely wiring a branch to two more loads would be insufficient.
 
@@ -727,13 +773,15 @@ covers how to place these features in the existing scene.
 
 A child guarantee can pass, fail or lack evidence. A valid standalone block can
 have open integration obligations. On a placement, show each obligation as
-satisfied locally, covered by a public requirement, violated or unchecked. Group
-repeated `connect` lines under their port. Show “one of A, B” and “one of C, D”
-on separate rows with independent results. Selecting a row highlights its sites
-and the wiring or public requirement that covers it. For a failure show a
-permitted hookup that leaves the branch unfed when one exists. A failed drawing
-may have no geometry. In that case retain the named declaration and diagnostic
-without inventing a picture.
+satisfied locally, covered by a public requirement, deliberately unused,
+violated or unchecked. Label optional sites as extra access. Show when internal
+wiring depends on a port being connected. Group repeated `connect` lines under
+their port. Show “one of A, B” and “one of C, D” on separate rows with
+independent results. Selecting a row highlights its sites and the wiring or
+public requirement that covers it. For a failure show a permitted hookup that
+leaves the branch unfed when one exists. A failed drawing may have no geometry.
+In that case retain the named declaration and diagnostic without inventing a
+picture.
 
 ## Proposed build boundary
 
@@ -750,11 +798,11 @@ parent never asks its children to redraw.
    each PDK. Reuse [cell](../../ledare/layout/cell.proto) and placement
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
-   local bounds, landmarks (axes in doubled grid coordinates), ports with their
-   schematic group membership and order, sites, access regions, guarantees and
-   the block's own requirements, including whole forwards. Use schematic order
-   for ports, authored order for site names and separate fields for their
-   origins.
+   local bounds, landmarks (axes in doubled nm), ports with their schematic
+   group membership and order, sites, access regions, guarantees and the block's
+   own requirements, including whole forwards. Include optional site flags and
+   whether each port can be left open. Use schematic order for ports, authored
+   order for site names and separate fields for their origins.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
    geometry once per placement and resolve port aliases separately. Preserve
@@ -845,6 +893,17 @@ electrical results even when the child drawing is unchanged.
   gets a feed. Check the diagnostic and inspector for the other bit. Add a site
   in just one variant and verify that explicit lists flag the omission there and
   `all_sites` includes it.
+- **Optional access.** Require the columns and allow extra rail ends. Check that
+  feeding the rails alone fails, bulk selection still includes them and a
+  redundant choice fails at declaration. Exercise a one-site variant.
+- **Unused outputs.** Add a second site to the
+  [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
+  Leave the output open directly and through a wrapper. Check the contrasting
+  case where opening the wrapper would disconnect internal loads.
+- **Physical evidence.** Test split source diffusion, a substrate tap with no
+  schematic device, two private rows joined outside, a via pad spanning a notch,
+  a stack contacting two layers and a widened pin copy. Require the same verdict
+  with and without incidental finishing metal on valid drawings.
 - **Access.** Compare the tapered pump's four m3 records and separate m1 end
   before and after migration. Check two public sites, two bulk contacts and
   unchanged extraction points. Test both DAC supply wings and a split strap with

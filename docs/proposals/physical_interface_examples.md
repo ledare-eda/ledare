@@ -387,7 +387,7 @@ example keeps just three columns.
 ```python
 ports = [
     port("vss", sites = {
-        "sampler_bus": ground_track,
+        "sampler_bus": ground_wire,
         "middle": site("XDRV.vss", "middle"),
         "right": site("XDRV.vss", "right"),
     }),
@@ -399,7 +399,7 @@ requires_from_parent = [
 ],
 ```
 
-Here `ground_track` lands on the driver's left site and the other two blocks.
+Here `ground_wire` lands on the driver's left site and the other two blocks.
 Omit `sampler_bus` and feeding every remaining export can still leave the track
 connected to ground only through XDRV. The sampler and array are loads. Adding
 the mandatory track export as shown above covers the left site. Another solution
