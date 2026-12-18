@@ -17,9 +17,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use buffa::EnumValue;
 use guidelines::{
-    At, BLOCK, Decline, Finding, GENERATED, GuidelineInheritanceInputs, InheritedChildSummary,
-    InheritedMarker, UNKNOWN, apply_placement_transform_rect, finding, grouped_at,
+    At, Decline, EndPadVerdict, Finding, GuidelineInheritanceInputs, InheritedChildSummary,
+    InheritedMarker, Source, apply_placement_transform_rect, classify_end_pad, finding, grouped_at,
     inherit_guidelines, places,
 };
 use judge_config_rust_proto::ledare::DrcJudgeConfig;
@@ -139,17 +140,23 @@ pub fn scoped(mut line: Line, scope: &str) -> Line {
     line
 }
 
+/// The item `detail` label for a guideline landing's `Shape.Source`, empty for
+/// unrecognized wire values.
+fn source_label(source: EnumValue<Source>) -> &'static str {
+    match source.as_known() {
+        Some(Source::UNKNOWN) => "unknown",
+        Some(Source::GENERATED) => "generated",
+        Some(Source::BLOCK) => "block",
+        None => "",
+    }
+}
+
 /// A finding as an item of its line, over as every finding is: its output,
 /// each of its places, in the frame of the cell that KLayout gives it in,
 /// the top cell's of `top` (`Place.frame`), and what drew its landing; and
 /// what accepts it, `by`, why.
 fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> Item {
-    let source = match finding.source {
-        UNKNOWN => "unknown",
-        GENERATED => "generated",
-        BLOCK => "block",
-        _ => "",
-    };
+    let source = source_label(finding.source);
     Item {
         item: finding.output.to_string(),
         detail: source.to_string(),
@@ -171,12 +178,7 @@ fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> I
 /// `accepted_by = "inherited"` with no own reason/bound, carrying top-frame
 /// places naming the direct instance (`cell`) and child target (`child`).
 fn inherited_finding_item(finding: &Finding<'_>, inh: &InheritedMarker, top: &str) -> Item {
-    let source = match finding.source {
-        UNKNOWN => "unknown",
-        GENERATED => "generated",
-        BLOCK => "block",
-        _ => "",
-    };
+    let source = source_label(finding.source);
     let mut places: Vec<Place> = finding
         .violation
         .places
@@ -476,92 +478,75 @@ pub fn package_guidelines_with_inheritance(
             // its end without a pad, as the sentences below count them.
             let mut items = Vec::with_capacity(findings.len());
             let mut stated: Vec<&str> = Vec::new();
-            let mut generated: Vec<Finding<'_>> = Vec::new();
+            let mut unfilled: Vec<&str> = Vec::new();
+            let mut measured: Vec<&str> = Vec::new();
+            let mut blockless: Vec<Finding<'_>> = Vec::new();
             let mut unknown: Vec<Finding<'_>> = Vec::new();
             let mut own_block: Vec<Finding<'_>> = Vec::new();
             for &(_, finding) in &findings {
-                let pad_why = guidelines::stated_pad_why(&finding, signoff);
-                if !pad_why.is_empty() {
-                    stated.push(pad_why);
-                    items.push(finding_item(&finding, "no_end_pads", pad_why, &report.cell));
-                } else if finding.source == GENERATED {
-                    let fill = guidelines::stated_fill_why(&finding, signoff);
-                    let blocker = guidelines::measured_pad_blocker(&finding, signoff);
-                    let (by, why) = if !fill.is_empty() {
-                        ("no_notch_fill", fill)
-                    } else if !blocker.is_empty() {
-                        ("pad_blocker", blocker)
-                    } else {
-                        ("", "")
-                    };
-                    generated.push(finding);
-                    items.push(finding_item(&finding, by, why, &report.cell));
-                } else if finding.source == UNKNOWN {
-                    // Untraceable landing provenance is never accepted by a
-                    // block decline (the judge always fails on UNKNOWN).
-                    unknown.push(finding);
-                    items.push(finding_item(&finding, "", "", &report.cell));
-                } else {
-                    own_block.push(finding);
-                    items.push(finding_item(
-                        &finding,
-                        declined_by(decline),
-                        unexplained,
-                        &report.cell,
-                    ));
+                match classify_end_pad(&finding, signoff) {
+                    EndPadVerdict::StatedNoEndPads(why) => {
+                        stated.push(why);
+                        items.push(finding_item(&finding, "no_end_pads", why, &report.cell));
+                    }
+                    EndPadVerdict::StatedNoNotchFill(why) => {
+                        unfilled.push(why);
+                        items.push(finding_item(&finding, "no_notch_fill", why, &report.cell));
+                    }
+                    EndPadVerdict::MeasuredBlocker(blocker) => {
+                        measured.push(blocker);
+                        items.push(finding_item(&finding, "pad_blocker", blocker, &report.cell));
+                    }
+                    EndPadVerdict::GeneratedUnexplained => {
+                        blockless.push(finding);
+                        items.push(finding_item(&finding, "", "", &report.cell));
+                    }
+                    EndPadVerdict::UnknownProvenance => {
+                        // Untraceable landing provenance is never accepted by a
+                        // block decline (the judge always fails on UNKNOWN).
+                        unknown.push(finding);
+                        items.push(finding_item(&finding, "", "", &report.cell));
+                    }
+                    EndPadVerdict::BlockDrawn => {
+                        own_block.push(finding);
+                        items.push(finding_item(
+                            &finding,
+                            declined_by(decline),
+                            unexplained,
+                            &report.cell,
+                        ));
+                    }
                 }
             }
             let mut parts: Vec<Sentence> = tally(stated)
                 .into_iter()
                 .map(|(why, count)| counted("no_end_pads", count, why))
                 .collect();
-            if !generated.is_empty() {
-                let mut unfilled: Vec<&str> = Vec::new();
-                let mut measured: Vec<&str> = Vec::new();
-                for finding in &generated {
-                    let why = guidelines::stated_fill_why(finding, signoff);
-                    if !why.is_empty() {
-                        unfilled.push(why);
-                        continue;
-                    }
-                    measured.push(guidelines::measured_pad_blocker(finding, signoff));
-                }
-                parts.extend(
-                    tally(unfilled)
-                        .into_iter()
-                        .map(|(why, count)| counted("no_notch_fill", count, why)),
-                );
-                let measured = tally(measured);
-                // What the end-pad pass measured at a landing, which
-                // accepts its finding: an acceptance of their count.
-                parts.extend(
-                    measured
-                        .iter()
-                        .filter(|(reason, _)| !reason.is_empty())
-                        .map(|(reason, count)| {
-                            sentence(
-                                blocker_words(*count, reason),
-                                Acceptance {
-                                    statement: "pad_blocker".to_string(),
-                                    why: reason.to_string(),
-                                    count: *count,
-                                    ..Acceptance::default()
-                                },
-                            )
-                        }),
-                );
-                if let Some(count) = measured.get("") {
-                    let blockless: Vec<Finding<'_>> = generated
-                        .iter()
-                        .filter(|f| guidelines::measured_pad_blocker(f, signoff).is_empty())
-                        .copied()
-                        .collect();
-                    parts.push(note(format!(
-                        "{count} on generated landings with no recorded blocker, where \
-                         Ledare's reading and the deck's differ: {}",
-                        at(&blockless)
-                    )));
-                }
+            parts.extend(
+                tally(unfilled)
+                    .into_iter()
+                    .map(|(why, count)| counted("no_notch_fill", count, why)),
+            );
+            // What the end-pad pass measured at a landing, which accepts its
+            // finding: an acceptance of their count.
+            parts.extend(tally(measured).into_iter().map(|(reason, count)| {
+                sentence(
+                    blocker_words(count, reason),
+                    Acceptance {
+                        statement: "pad_blocker".to_string(),
+                        why: reason.to_string(),
+                        count,
+                        ..Acceptance::default()
+                    },
+                )
+            }));
+            if !blockless.is_empty() {
+                parts.push(note(format!(
+                    "{} on generated landings with no recorded blocker, where \
+                     Ledare's reading and the deck's differ: {}",
+                    blockless.len(),
+                    at(&blockless)
+                )));
             }
             if !unknown.is_empty() {
                 parts.push(note(format!(

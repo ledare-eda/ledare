@@ -7,7 +7,8 @@
 //! (`output_counts`) and places (`places`); why a block keeps a finding's
 //! least-width line or an end without a pad, as it states or G13's end-pad
 //! pass measured (`stated_width_why`, `stated_pad_why`,
-//! `measured_pad_blocker`, `stated_fill_why`, `unflagged_ends`); what is
+//! `measured_pad_blocker`, `stated_fill_why`, `classify_end_pad`,
+//! `EndPadVerdict`, `unflagged_ends`); what is
 //! wrong with a file of declines (`declines`); the matched cuts' markers
 //! outside the check's intent (`scope`); and the verdict (`problems`). A
 //! judge's crate (decisions/signoff.md, "No action's program contains
@@ -20,12 +21,15 @@
 
 use std::collections::{HashMap, HashSet};
 
+use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use drc_proto::drc::Place;
 use exceptions_rust_proto::ledare::ExtractedGuideline;
 use report_rust_proto::ledare::{EndPadFinding, StatedLeastWidth, StatedNoEndPad};
+use rules_rust_proto::drc::RuleKind;
 
 // The messages that the binding decodes, of crates that it doesn't name.
+pub use cell_rust_proto::ledare::shape::Source;
 pub use drc_proto::drc::Violation;
 pub use drc_report_rust_proto::ledare::DrcReport;
 pub use exceptions_rust_proto::ledare::GuidelineDeclines;
@@ -83,22 +87,13 @@ pub const G13_KINDS: [(&str, &str); 4] = [
     ),
 ];
 
-/// The `RuleKind` of a guideline (rules.proto's `guideline`).
-const GUIDELINE: i32 = 1;
-
-/// `Shape.Source`'s values (cell.proto).
-pub const UNKNOWN: i64 = 0;
-pub const GENERATED: i64 = 1;
-pub const BLOCK: i64 = 2;
-
 /// One package guideline marker and its recorded landing's source
-/// (`Finding`): its output's name, its violation, and the source, a
-/// `Shape.Source`'s number.
+/// (`Finding`): its output's name, its violation, and its `Shape.Source`.
 #[derive(Clone, Copy, Debug)]
 pub struct Finding<'a> {
     pub output: &'a str,
     pub violation: &'a Violation,
-    pub source: i64,
+    pub source: EnumValue<Source>,
 }
 
 /// Where a finding is in a report: its output's index among the report's
@@ -107,7 +102,7 @@ pub struct Finding<'a> {
 pub struct At {
     pub output: usize,
     pub violation: usize,
-    pub source: i32,
+    pub source: EnumValue<Source>,
 }
 
 /// The findings of each guideline ID that the report gives, in the order
@@ -119,7 +114,7 @@ pub fn grouped_at(report: &DrcReport) -> Result<Vec<(&str, Vec<At>)>, String> {
     let mut at: HashMap<&str, usize> = HashMap::new();
     let mut position = 0usize;
     for (o, output) in report.guidelines.iter().enumerate() {
-        if output.kind.to_i32() != GUIDELINE {
+        if output.kind.as_known() != Some(RuleKind::guideline) {
             return Err(format!("{} is not a guideline output", output.name));
         }
         if output.guideline.is_empty() {
@@ -136,7 +131,7 @@ pub fn grouped_at(report: &DrcReport) -> Result<Vec<(&str, Vec<At>)>, String> {
             found[k].1.push(At {
                 output: o,
                 violation: v,
-                source: origin.source.to_i32(),
+                source: origin.source,
             });
             position += 1;
         }
@@ -156,7 +151,7 @@ pub fn finding<'a>(report: &'a DrcReport, at: At) -> Finding<'a> {
     Finding {
         output: output.name.as_str(),
         violation: &output.violations[at.violation],
-        source: i64::from(at.source),
+        source: at.source,
     }
 }
 
@@ -467,19 +462,45 @@ fn end_reasons<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Option<
     Some(found)
 }
 
+/// Extracts the covering `no_end_pads` reason when every padless end at the cut
+/// is covered by a statement.
+fn pad_why_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
+    if !reasons.is_empty() && reasons.iter().all(|(stated, _, _)| *stated) {
+        Some(reasons[0].1)
+    } else {
+        None
+    }
+}
+
+/// Extracts the first `no_notch_fill` statement reason among unstated ends
+/// (empty if the statement recorded no reason).
+fn fill_why_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
+    reasons
+        .iter()
+        .find_map(|(stated, why, outcome)| match outcome {
+            Some(o) if !stated && *why == NO_NOTCH_FILL => Some(o.statement_why.as_str()),
+            _ => None,
+        })
+}
+
+/// Extracts the first unstated blocker reason from `reasons`. `end_reasons`
+/// only emits unstated entries with non-empty blockers, so `Some` is always
+/// non-empty.
+fn measured_blocker_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
+    reasons
+        .iter()
+        .find(|(stated, _, _)| !stated)
+        .map(|(_, why, _)| *why)
+}
+
 /// Why a DMF.5 marker's cut keeps its end without a pad, as a block's
 /// `no_end_pads` statement says; "" where none covers each end that the
 /// marker may be of (`stated_pad_why`).
 pub fn stated_pad_why<'a>(finding: &Finding<'_>, signoff: Option<&'a SignoffReport>) -> &'a str {
-    let Some(signoff) = signoff else {
-        return "";
-    };
-    match end_reasons(finding, signoff) {
-        Some(reasons) if !reasons.is_empty() && reasons.iter().all(|(stated, _, _)| *stated) => {
-            reasons[0].1
-        }
-        _ => "",
-    }
+    signoff
+        .and_then(|s| end_reasons(finding, s))
+        .and_then(|reasons| pad_why_from(&reasons))
+        .unwrap_or("")
 }
 
 /// What G13's end-pad pass recorded as keeping a pad from a generated
@@ -489,31 +510,81 @@ pub fn measured_pad_blocker<'a>(
     finding: &Finding<'_>,
     signoff: Option<&'a SignoffReport>,
 ) -> &'a str {
-    let Some(signoff) = signoff else {
-        return "";
-    };
-    end_reasons(finding, signoff)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|(stated, _, _)| !stated)
-        .map_or("", |(_, why, _)| why)
+    signoff
+        .and_then(|s| end_reasons(finding, s))
+        .and_then(|reasons| measured_blocker_from(&reasons))
+        .unwrap_or("")
 }
 
 /// Why a generated DMF.5 marker's cut keeps its end without a pad that
 /// needs G13's same-net fill, as a block's `no_notch_fill` statement says;
 /// "" where none keeps it out (`stated_fill_why`).
 pub fn stated_fill_why<'a>(finding: &Finding<'_>, signoff: Option<&'a SignoffReport>) -> &'a str {
-    let Some(signoff) = signoff else {
-        return "";
-    };
-    end_reasons(finding, signoff)
-        .unwrap_or_default()
-        .into_iter()
-        .find_map(|(stated, why, outcome)| match outcome {
-            Some(o) if !stated && why == NO_NOTCH_FILL => Some(o.statement_why.as_str()),
-            _ => None,
-        })
+    signoff
+        .and_then(|s| end_reasons(finding, s))
+        .and_then(|reasons| fill_why_from(&reasons))
         .unwrap_or("")
+}
+
+/// How a `package.end_pads` (e.g. DMF.5) finding is classified against the
+/// block's `SignoffReport` and landing provenance, shared identically by the
+/// sign-off judge (`problems_with_inheritance`) and the sign-off table
+/// (`deck_guidelines`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndPadVerdict<'a> {
+    /// Every padless end at the cut is covered by a `no_end_pads` statement.
+    StatedNoEndPads(&'a str),
+    /// A generated landing whose padless end is kept out by a `no_notch_fill`
+    /// statement (with a non-empty `statement_why`).
+    StatedNoNotchFill(&'a str),
+    /// A generated landing whose padless end recorded a measured blocker
+    /// (including a `no_notch_fill` outcome with an empty `statement_why`,
+    /// which falls through here with `NO_NOTCH_FILL`).
+    MeasuredBlocker(&'a str),
+    /// A generated landing with no recorded blocker or statement (judge
+    /// failure: Ledare's reading and the deck's differ).
+    GeneratedUnexplained,
+    /// A landing with untraceable (`Source::UNKNOWN`) or unrecognized wire
+    /// `Shape.Source` provenance (judge failure; never accepted by a block
+    /// decline).
+    UnknownProvenance,
+    /// A block-drawn landing without a covering `no_end_pads` statement
+    /// (requires a block decline).
+    BlockDrawn,
+}
+
+/// Classifies one `package.end_pads` marker once in the precedence shared by
+/// the DRC judge and the sign-off table:
+///
+/// 1. A covering `no_end_pads` statement on every padless end (any `Source`).
+/// 2. `Source::GENERATED`: a non-empty `no_notch_fill` statement reason, else
+///    a measured blocker (including `no_notch_fill` with empty `statement_why`),
+///    else `GeneratedUnexplained`.
+/// 3. `Source::BLOCK`: `BlockDrawn`.
+/// 4. `Source::UNKNOWN` or any unrecognized wire enum value: `UnknownProvenance`.
+pub fn classify_end_pad<'a>(
+    finding: &Finding<'_>,
+    signoff: Option<&'a SignoffReport>,
+) -> EndPadVerdict<'a> {
+    let reasons = signoff.and_then(|s| end_reasons(finding, s));
+    if let Some(why) = reasons.as_deref().and_then(pad_why_from) {
+        return EndPadVerdict::StatedNoEndPads(why);
+    }
+    match finding.source.as_known() {
+        Some(Source::GENERATED) => {
+            if let Some(reasons) = reasons.as_deref() {
+                if let Some(why) = fill_why_from(reasons).filter(|why| !why.is_empty()) {
+                    return EndPadVerdict::StatedNoNotchFill(why);
+                }
+                if let Some(blocker) = measured_blocker_from(reasons) {
+                    return EndPadVerdict::MeasuredBlocker(blocker);
+                }
+            }
+            EndPadVerdict::GeneratedUnexplained
+        }
+        Some(Source::BLOCK) => EndPadVerdict::BlockDrawn,
+        Some(Source::UNKNOWN) | None => EndPadVerdict::UnknownProvenance,
+    }
 }
 
 /// The ends in `cell` that G13's end-pad pass left without a pad, but for
@@ -853,7 +924,8 @@ pub fn problems_with_inheritance(
         let mut findings: Vec<(At, Finding<'_>)> =
             group(name).map(|(_, f)| f.clone()).unwrap_or_default();
         if has(package.end_pads, name) {
-            findings.retain(|(_, f)| f.source == BLOCK && stated_pad_why(f, signoff).is_empty());
+            findings
+                .retain(|(_, f)| matches!(classify_end_pad(f, signoff), EndPadVerdict::BlockDrawn));
         }
         findings.retain(|(at, _)| !is_inherited(*at));
         if findings.is_empty() || has(package.judged, name) {
@@ -887,28 +959,24 @@ pub fn problems_with_inheritance(
         }
         let mut findings: Vec<(At, Finding<'_>)> = findings.clone();
         if has(package.end_pads, name) {
-            findings.retain(|(_, f)| stated_pad_why(f, signoff).is_empty());
-            let of = |source: i64| -> Vec<(At, Finding<'_>)> {
-                findings
-                    .iter()
-                    .filter(|(_, f)| f.source == source)
-                    .copied()
-                    .collect()
-            };
-            let (mut block, unknown) = (of(BLOCK), of(UNKNOWN));
-            let generated_unexplained: Vec<Finding<'_>> = findings
-                .iter()
-                .filter(|(_, f)| {
-                    f.source == GENERATED && measured_pad_blocker(f, signoff).is_empty()
-                })
-                .map(|(_, f)| *f)
-                .collect();
+            let mut block: Vec<(At, Finding<'_>)> = Vec::new();
+            let mut unknown: Vec<Finding<'_>> = Vec::new();
+            let mut generated_unexplained: Vec<Finding<'_>> = Vec::new();
+            for (at, f) in findings {
+                match classify_end_pad(&f, signoff) {
+                    EndPadVerdict::StatedNoEndPads(_)
+                    | EndPadVerdict::StatedNoNotchFill(_)
+                    | EndPadVerdict::MeasuredBlocker(_) => {}
+                    EndPadVerdict::GeneratedUnexplained => generated_unexplained.push(f),
+                    EndPadVerdict::UnknownProvenance => unknown.push(f),
+                    EndPadVerdict::BlockDrawn => block.push((at, f)),
+                }
+            }
             if !unknown.is_empty() {
-                let plain: Vec<Finding<'_>> = unknown.iter().map(|(_, f)| *f).collect();
                 errors.push(format!(
                     "{name}: {} landing(s) have no recorded source: {}",
-                    plain.len(),
-                    places(&plain)
+                    unknown.len(),
+                    places(&unknown)
                 ));
             }
             if !generated_unexplained.is_empty() {

@@ -4,22 +4,15 @@
 //! The guideline deck's outputs, on table_test.py's cases of them
 //! (PackageGuidelineTextTest's), and the matched cuts' intent scope.
 
-use cell_rust_proto::ledare::{Rect, Shape};
+use cell_rust_proto::ledare::{Rect, Shape, shape::Source};
 use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
 use drc_report_rust_proto::ledare::GuidelineOrigin;
 use report_rust_proto::ledare::{
     EndPadFinding, EndPadLanding, MatchedCutJudgement, StatedNoEndPad,
 };
+use rules_rust_proto::drc::RuleKind;
 
 use super::*;
-
-/// The `RuleKind` of a guideline (rules.proto).
-const GUIDELINE: i32 = 1;
-
-/// `Shape.Source`'s values (cell.proto).
-const SOURCE_BLOCK: i32 = 2;
-const SOURCE_UNKNOWN: i32 = 0;
-const SOURCE_GENERATED: i32 = 1;
 
 /// gf180mcuD's guideline of end pads (`PackageGuidelines.end_pads`).
 fn end_pads() -> Package {
@@ -33,13 +26,13 @@ fn output(name: &str, guideline: &str) -> Rule {
     Rule {
         name: name.into(),
         guideline: guideline.into(),
-        kind: GUIDELINE.into(),
+        kind: RuleKind::guideline.into(),
         ..Default::default()
     }
 }
 
 /// A DRC report of one DMF.5 finding, its landing's `source` (`_report`).
-fn reported(source: i32) -> DrcReport {
+fn reported(source: Source) -> DrcReport {
     DrcReport {
         cell: "toy".into(),
         pdk: "gf180mcuD".into(),
@@ -225,9 +218,9 @@ fn intent_scope_and_disagreements_surfaces_deck_mismatch_even_without_deck_outpu
 #[test]
 fn block_unknown_and_generated_provenance_text() {
     for (source, phrase) in [
-        (SOURCE_BLOCK, "block-drawn landings"),
-        (SOURCE_UNKNOWN, "untraceable landing provenance"),
-        (SOURCE_GENERATED, "no recorded blocker"),
+        (Source::BLOCK, "block-drawn landings"),
+        (Source::UNKNOWN, "untraceable landing provenance"),
+        (Source::GENERATED, "no recorded blocker"),
     ] {
         let found = package_guidelines(&reported(source), &[], &end_pads(), None).expect("lines");
         let line = &found[0];
@@ -241,7 +234,7 @@ fn block_unknown_and_generated_provenance_text() {
 
 /// A DFM.2 finding as `_report` makes it.
 fn dfm2() -> DrcReport {
-    let mut report = reported(SOURCE_BLOCK);
+    let mut report = reported(Source::BLOCK);
     report.guidelines[0].name = "DFM.2_Metal3".into();
     report.guidelines[0].guideline = "DFM.2".into();
     report
@@ -280,7 +273,7 @@ fn declined_guideline_keeps_its_name_and_rule_source() {
 /// `no_end_pads` statement at a block-drawn landing's cut is accepted.
 #[test]
 fn a_stated_end_without_a_pad_is_accepted() {
-    let mut report = reported(SOURCE_BLOCK);
+    let mut report = reported(Source::BLOCK);
     bounds(&mut report, 1, 2, 2, 3);
     let cut = Shape {
         layer: "via1".into(),
@@ -360,7 +353,7 @@ fn blocked(metal: &str, blocker: &str, why: &str) -> SignoffReport {
 #[test]
 fn generated_pad_blocker_matches_polys_and_rounded_cut_boxes() {
     for (name, metal) in [("DMF.5_Via1_Metal1", "m1"), ("DMF.5_Contact_Poly2", "poly")] {
-        let mut report = reported(SOURCE_GENERATED);
+        let mut report = reported(Source::GENERATED);
         report.guidelines[0].name = name.into();
         bounds(&mut report, 0, 0, 261, 261);
         let signoff = blocked(metal, "same-net notch spacing", "");
@@ -378,7 +371,7 @@ fn generated_pad_blocker_matches_polys_and_rounded_cut_boxes() {
 /// its reason.
 #[test]
 fn a_pad_that_no_notch_fill_keeps_out_shows_its_reason() {
-    let mut report = reported(SOURCE_GENERATED);
+    let mut report = reported(Source::GENERATED);
     bounds(&mut report, 0, 0, 260, 260);
     let signoff = blocked("m1", "no_notch_fill", "measured clock coupling");
     let found = package_guidelines(&report, &[], &end_pads(), Some(&signoff)).expect("lines");
@@ -408,7 +401,7 @@ fn g13s_guidelines_are_the_pdks() {
     let sky130 = package_of(&judge("SKY130A_DRC_JUDGE"));
     assert!(sky130.relaxed_widths.is_empty() && sky130.end_pads.is_empty());
     assert!(gf180.judged.contains("DMF.3") && gf180.matched.contains("CO.6iii"));
-    let mut report = reported(SOURCE_GENERATED);
+    let mut report = reported(Source::GENERATED);
     let plain = package_guidelines(&report, &[], &Package::default(), None).expect("lines");
     assert!(plain[0].result.contains("1 finding; no block decline"));
     assert!(!plain[0].result.contains("no recorded blocker"));
@@ -530,11 +523,11 @@ fn the_matched_cuts_intent_scope() {
 /// 3).
 #[test]
 fn end_pad_items_keep_the_reports_order() {
-    let mut report = reported(SOURCE_BLOCK);
+    let mut report = reported(Source::BLOCK);
     let generated = report.guidelines[0].violations[0].clone();
     report.guidelines[0].violations.push(generated);
     report.guideline_origins.push(GuidelineOrigin {
-        source: SOURCE_GENERATED.into(),
+        source: Source::GENERATED.into(),
         ..Default::default()
     });
     report.guideline_findings = 2;
@@ -566,7 +559,7 @@ fn contract(line: &Line) -> Vec<String> {
 #[test]
 fn the_items_contract() {
     // A stated end, a no_notch_fill statement's and a measured blocker's.
-    let mut stated = reported(SOURCE_GENERATED);
+    let mut stated = reported(Source::GENERATED);
     bounds(&mut stated, 0, 0, 260, 260);
     let by = |report: &DrcReport, signoff: &SignoffReport| {
         let found = package_guidelines(report, &[], &end_pads(), Some(signoff)).expect("lines");
@@ -713,7 +706,7 @@ fn the_contract_on_edge_inputs() {
             holds(line, "dfm2");
         }
     }
-    let mut stated = reported(SOURCE_GENERATED);
+    let mut stated = reported(Source::GENERATED);
     bounds(&mut stated, 0, 0, 260, 260);
     for (blocker, why) in [("no_notch_fill", ""), ("", ""), ("a blocker", "")] {
         let found = package_guidelines(
@@ -777,7 +770,7 @@ fn the_contract_on_hostile_names() {
                     holds(line, &format!("dfm2 {name:?} {why:?}"));
                 }
             }
-            let mut stated = reported(SOURCE_GENERATED);
+            let mut stated = reported(Source::GENERATED);
             bounds(&mut stated, 0, 0, 260, 260);
             let found =
                 package_guidelines(&stated, &[], &end_pads(), Some(&blocked("m1", name, why)))
@@ -957,7 +950,7 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
         guideline_findings: 3,
         guideline_origins: vec![
             GuidelineOrigin {
-                source: SOURCE_BLOCK.into(),
+                source: Source::BLOCK.into(),
                 ..Default::default()
             };
             3
@@ -1095,7 +1088,7 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
         guideline_findings: 6,
         guideline_origins: vec![
             GuidelineOrigin {
-                source: SOURCE_BLOCK.into(),
+                source: Source::BLOCK.into(),
                 ..Default::default()
             };
             6
@@ -1287,11 +1280,11 @@ fn dmf5_unknown_item_stays_unaccepted_with_block_decline_and_passes_gate() {
         }],
         guideline_origins: vec![
             GuidelineOrigin {
-                source: SOURCE_BLOCK.into(),
+                source: Source::BLOCK.into(),
                 ..Default::default()
             },
             GuidelineOrigin {
-                source: SOURCE_UNKNOWN.into(),
+                source: Source::UNKNOWN.into(),
                 ..Default::default()
             },
         ],
@@ -1322,4 +1315,30 @@ fn dmf5_unknown_item_stays_unaccepted_with_block_decline_and_passes_gate() {
     assert!(linked.items[1].accepted_by.is_empty());
     assert!(linked.items[1].accepted.is_empty());
     assert_eq!(linked.items[1].acceptance, None);
+}
+
+#[test]
+fn end_pad_unrecognized_wire_source_fails_closed_as_untraceable() {
+    let mut report = reported(Source::UNKNOWN);
+    report.guideline_origins[0].source = 99.into();
+    let decline: Decline = (
+        "DMF.5".into(),
+        vec![("DMF.5_Via1_Metal1".into(), 1)],
+        "hand-drawn pad".into(),
+    );
+    let found = package_guidelines(&report, &[decline], &end_pads(), None).expect("lines");
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        crate::gate::consistent_line(&found[0]),
+        Vec::<String>::new(),
+        "result={}",
+        found[0].result
+    );
+    assert!(
+        found[0].result.contains("untraceable landing provenance"),
+        "result={}",
+        found[0].result
+    );
+    assert_eq!(found[0].items[0].detail, "");
+    assert!(found[0].items[0].accepted_by.is_empty());
 }

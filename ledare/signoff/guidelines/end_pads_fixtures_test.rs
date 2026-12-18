@@ -16,7 +16,7 @@
 
 use cell_rust_proto::ledare::{Geometry, cell};
 use drc_proto::drc::{Place, Rect, Violation};
-use guidelines::{BLOCK, Finding, GENERATED, measured_pad_blocker, stated_pad_why, unflagged_ends};
+use guidelines::{Finding, Source, measured_pad_blocker, stated_pad_why, unflagged_ends};
 use report_rust_proto::ledare::SignoffReport;
 use signoff_fixtures::{library, report};
 
@@ -66,12 +66,12 @@ fn marker(r: [i64; 4]) -> Violation {
 
 /// What `stated_pad_why` says of the marker `output` over `r`, of `source`,
 /// on `found`'s records.
-fn why(found: &SignoffReport, output: &str, r: [i64; 4], source: i64) -> String {
+fn why(found: &SignoffReport, output: &str, r: [i64; 4], source: Source) -> String {
     let violation = marker(r);
     let finding = Finding {
         output,
         violation: &violation,
-        source,
+        source: source.into(),
     };
     stated_pad_why(&finding, Some(found)).to_string()
 }
@@ -83,7 +83,7 @@ fn blocker(found: &SignoffReport, r: [i64; 4]) -> String {
     let finding = Finding {
         output: VIA1,
         violation: &violation,
-        source: GENERATED,
+        source: Source::GENERATED.into(),
     };
     measured_pad_blocker(&finding, Some(found)).to_string()
 }
@@ -173,17 +173,22 @@ fn each_end_carries_its_drawing_and_direction() {
 #[test]
 fn the_subcells_statement_explains_its_own_end_alone() {
     assert_eq!(
-        why(&found("perpendicular_drawn"), VIA1, MOVED, GENERATED),
+        why(
+            &found("perpendicular_drawn"),
+            VIA1,
+            MOVED,
+            Source::GENERATED
+        ),
         SUBCELL_WHY
     );
     let blocked = found("perpendicular_blocked");
-    assert_eq!(why(&blocked, VIA1, MOVED, GENERATED), "");
+    assert_eq!(why(&blocked, VIA1, MOVED, Source::GENERATED), "");
     assert_eq!(
         blocker(&blocked, MOVED),
         "metal or cut spacing, or abutment"
     );
     let bare = found("perpendicular_bare");
-    assert_eq!(why(&bare, VIA1, MOVED, GENERATED), "");
+    assert_eq!(why(&bare, VIA1, MOVED, Source::GENERATED), "");
     assert_eq!(blocker(&bare, MOVED), "");
 }
 
@@ -194,9 +199,9 @@ fn the_subcells_statement_explains_its_own_end_alone() {
 fn a_cut_that_no_pass_judged_is_its_landings() {
     let unlanded = found("perpendicular_unjudged_unlanded");
     assert!(unlanded.end_pads.is_empty());
-    assert_eq!(why(&unlanded, VIA1, MOVED, GENERATED), SUBCELL_WHY);
+    assert_eq!(why(&unlanded, VIA1, MOVED, Source::GENERATED), SUBCELL_WHY);
     let landed = found("perpendicular_unjudged");
-    assert_eq!(why(&landed, VIA1, MOVED, GENERATED), "");
+    assert_eq!(why(&landed, VIA1, MOVED, Source::GENERATED), "");
     assert_eq!(blocker(&landed, MOVED), "");
 }
 
@@ -215,7 +220,12 @@ fn a_stated_contacts_poly_end_is_read() {
         [("poly", "x", "")]
     );
     assert_eq!(
-        why(&found, "DMF.5_Contact_Poly2", [-110, -110, 110, 110], BLOCK),
+        why(
+            &found,
+            "DMF.5_Contact_Poly2",
+            [-110, -110, 110, 110],
+            Source::BLOCK
+        ),
         "gate head"
     );
 }
@@ -256,7 +266,7 @@ fn a_blocks_statement_explains_no_end_that_its_parent_draws() {
         ),
         [("top".to_string(), "x".to_string(), String::new())]
     );
-    assert_eq!(why(&found, VIA1, CUT, BLOCK), "");
+    assert_eq!(why(&found, VIA1, CUT, Source::BLOCK), "");
 }
 
 /// A block's generated via, its end without a pad for want of room, and

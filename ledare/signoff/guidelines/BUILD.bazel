@@ -41,6 +41,8 @@ rust_library(
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//third_party/drc:report_rust_proto",
+        "//third_party/drc:rules_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
