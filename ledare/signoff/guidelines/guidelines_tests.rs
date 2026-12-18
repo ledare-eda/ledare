@@ -54,7 +54,7 @@ fn rule(name: &str, guideline: &str, violations: Vec<Violation>) -> Rule {
     Rule {
         name: name.into(),
         guideline: guideline.into(),
-        kind: GUIDELINE.into(),
+        kind: RuleKind::guideline.into(),
         violations,
         ..Default::default()
     }
@@ -103,11 +103,11 @@ fn pad_marker() -> Violation {
     violation(vec![place("top", Some(bounds(-1, 0, 10, 11)))])
 }
 
-fn pad_finding(v: &Violation, source: i64) -> Finding<'_> {
+fn pad_finding(v: &Violation, source: Source) -> Finding<'_> {
     Finding {
         output: "DMF.5_Via1_Metal1",
         violation: v,
-        source,
+        source: source.into(),
     }
 }
 
@@ -135,17 +135,17 @@ fn grouped_by_guideline_in_the_order_first_given() {
                     At {
                         output: 0,
                         violation: 0,
-                        source: 2
+                        source: Source::BLOCK.into()
                     },
                     At {
                         output: 0,
                         violation: 1,
-                        source: 1
+                        source: Source::GENERATED.into()
                     },
                     At {
                         output: 2,
                         violation: 0,
-                        source: 5
+                        source: EnumValue::Unknown(5)
                     },
                 ]
             ),
@@ -154,7 +154,7 @@ fn grouped_by_guideline_in_the_order_first_given() {
                 vec![At {
                     output: 1,
                     violation: 0,
-                    source: 0
+                    source: Source::UNKNOWN.into()
                 }]
             ),
         ]
@@ -203,17 +203,17 @@ fn counts_and_places() {
         Finding {
             output: "O2",
             violation: &a,
-            source: 0,
+            source: Source::UNKNOWN.into(),
         },
         Finding {
             output: "O1",
             violation: &b,
-            source: 0,
+            source: Source::UNKNOWN.into(),
         },
         Finding {
             output: "O2",
             violation: &b,
-            source: 0,
+            source: Source::UNKNOWN.into(),
         },
     ];
     assert_eq!(output_counts(&findings), [("O2", 2), ("O1", 1)]);
@@ -232,7 +232,7 @@ fn a_width_is_stated_where_every_drawing_that_meets_it_states_it() {
     let f = Finding {
         output: "DFM.2_Metal2",
         violation: &v,
-        source: 2,
+        source: Source::BLOCK.into(),
     };
     let line = |scope: &str, why: &str| StatedLeastWidth {
         cell: "top".into(),
@@ -267,7 +267,7 @@ fn a_width_is_stated_where_every_drawing_that_meets_it_states_it() {
 #[test]
 fn an_end_s_reasons() {
     let v = pad_marker();
-    let f = pad_finding(&v, GENERATED);
+    let f = pad_finding(&v, Source::GENERATED);
     // A blocker that the pass measured.
     let mut blocked = end("top", "a");
     blocked.blocker = "no room".into();
@@ -326,7 +326,7 @@ fn an_end_s_reasons() {
 #[test]
 fn a_fill_kept_out_by_a_statement() {
     let v = pad_marker();
-    let f = pad_finding(&v, GENERATED);
+    let f = pad_finding(&v, Source::GENERATED);
     let mut kept = end("top", "a");
     kept.blocker = NO_NOTCH_FILL.into();
     kept.statement_why = "the notch stays".into();
@@ -341,7 +341,7 @@ fn a_fill_kept_out_by_a_statement() {
 #[test]
 fn ends_that_no_marker_flags() {
     let v = pad_marker();
-    let f = pad_finding(&v, GENERATED);
+    let f = pad_finding(&v, Source::GENERATED);
     let mut far = end("top", "a");
     far.cut = Some(cut("via1", rect(50, 50, 60, 60))).into();
     let mut drawn = end("top", "a");
@@ -658,12 +658,12 @@ fn a_marker_stands_on_a_cut_within_a_nanometre() {
     };
     let near = pad_marker();
     assert_eq!(
-        measured_pad_blocker(&pad_finding(&near, GENERATED), Some(&signoff)),
+        measured_pad_blocker(&pad_finding(&near, Source::GENERATED), Some(&signoff)),
         "no room"
     );
     let off = violation(vec![place("top", Some(bounds(-2, 0, 10, 10)))]);
     assert_eq!(
-        measured_pad_blocker(&pad_finding(&off, GENERATED), Some(&signoff)),
+        measured_pad_blocker(&pad_finding(&off, Source::GENERATED), Some(&signoff)),
         ""
     );
 }
@@ -674,7 +674,7 @@ fn a_marker_stands_on_a_cut_within_a_nanometre() {
 #[test]
 fn an_empty_statement_and_another_blocker() {
     let v = pad_marker();
-    let f = pad_finding(&v, GENERATED);
+    let f = pad_finding(&v, Source::GENERATED);
     let signoff = SignoffReport {
         end_pads: vec![EndPadFinding {
             statement_why: "own".into(),
@@ -765,9 +765,9 @@ fn unit_place(x: i64) -> Place {
     }
 }
 
-fn origin(source: i64) -> GuidelineOrigin {
+fn origin(source: Source) -> GuidelineOrigin {
     GuidelineOrigin {
-        source: (source as i32).into(),
+        source: source.into(),
         ..Default::default()
     }
 }
@@ -775,7 +775,7 @@ fn origin(source: i64) -> GuidelineOrigin {
 /// A report of the output `name`, of the guideline before its first `_`,
 /// with a marker for each of `sources`, the next one a nanometre to the
 /// right.
-fn gf_report(name: &str, sources: &[i64]) -> DrcReport {
+fn gf_report(name: &str, sources: &[Source]) -> DrcReport {
     let guideline = name.split('_').next().unwrap();
     let violations = (0..sources.len() as i64)
         .map(|x| violation(vec![unit_place(x)]))
@@ -792,7 +792,7 @@ fn add_marker(found: &mut DrcReport, name: &str, x: i64) {
     found
         .guidelines
         .push(rule(name, guideline, vec![violation(vec![unit_place(x)])]));
-    found.guideline_origins.push(origin(GENERATED));
+    found.guideline_origins.push(origin(Source::GENERATED));
     found.guideline_findings += 1;
 }
 
@@ -886,7 +886,7 @@ fn only_finding(found: &DrcReport) -> Finding<'_> {
 
 #[test]
 fn findings_are_grouped_by_the_report_s_guideline_id() {
-    let mut found = gf_report("PRECISION_ROUTING_m2", &[BLOCK]);
+    let mut found = gf_report("PRECISION_ROUTING_m2", &[Source::BLOCK]);
     found.guidelines[0].guideline = "PRECISION_ROUTING".into();
     let ids: Vec<&str> = grouped(&found).unwrap().iter().map(|(id, _)| *id).collect();
     assert_eq!(ids, ["PRECISION_ROUTING"]);
@@ -897,7 +897,7 @@ fn findings_are_grouped_by_the_report_s_guideline_id() {
 
 #[test]
 fn a_decline_pins_outputs_of_its_guideline() {
-    let found = gf_report("DFM.2_Metal3", &[BLOCK]);
+    let found = gf_report("DFM.2_Metal3", &[Source::BLOCK]);
     let words = gf(&found, &[("DFM.2", vec![("DMF.5_Via1_Metal1", 1)])], None).join(" ");
     assert!(
         words.contains("DMF.5_Via1_Metal1 is not an output of DFM.2"),
@@ -913,7 +913,7 @@ fn a_decline_pins_outputs_of_its_guideline() {
 fn a_pdk_without_g13_s_guidelines_judges_none_as_g13_s() {
     let signoff = stated();
     for name in ["DFM.2_Metal3", "DMF.5_Via1_Metal1"] {
-        let found = gf_report(name, &[GENERATED]);
+        let found = gf_report(name, &[Source::GENERATED]);
         let words = gf_words(&found, &[], Some(&signoff), &[], &[]).join(" ");
         assert!(
             words.contains("1 undeclined guideline finding(s)"),
@@ -931,18 +931,18 @@ fn a_pdk_without_g13_s_guidelines_judges_none_as_g13_s() {
 fn g13_s_judgement_under_the_pdk_s_ids() {
     let signoff = stated();
     let (widths, pads): (&[&str], &[&str]) = (&["XW.1"], &["XP.5"]);
-    let width = gf_report("XW.1_Metal3", &[BLOCK]);
-    let pad = gf_report("XP.5_Via1_Metal1", &[BLOCK]);
+    let width = gf_report("XW.1_Metal3", &[Source::BLOCK]);
+    let pad = gf_report("XP.5_Via1_Metal1", &[Source::BLOCK]);
     assert_eq!(gf_words(&width, &[], Some(&signoff), widths, pads), none());
     assert_eq!(gf_words(&pad, &[], Some(&signoff), widths, pads), none());
-    let generated = gf_report("XP.5_Via1_Metal1", &[GENERATED]);
+    let generated = gf_report("XP.5_Via1_Metal1", &[Source::GENERATED]);
     let words = gf_words(&generated, &[], None, widths, pads).join(" ");
     assert!(
         words.contains("XP.5: 1 generated landing(s) with no recorded blocker"),
         "{words}"
     );
     for name in ["DFM.2_Metal3", "DMF.5_Via1_Metal1"] {
-        let found = gf_report(name, &[BLOCK]);
+        let found = gf_report(name, &[Source::BLOCK]);
         let words = gf_words(&found, &[], Some(&signoff), widths, pads).join(" ");
         assert!(words.contains("undeclined"), "{name}: {words}");
     }
@@ -950,7 +950,7 @@ fn g13_s_judgement_under_the_pdk_s_ids() {
 
 #[test]
 fn a_decline_pins_each_output_count() {
-    let mut found = gf_report("DFM.2_Metal3", &[BLOCK]);
+    let mut found = gf_report("DFM.2_Metal3", &[Source::BLOCK]);
     let accepted: &Accepted<'_> = &[("DFM.2", vec![("DFM.2_Metal3", 1)])];
     assert_eq!(gf(&found, accepted, None), none());
     found.guidelines[0].violations.push(violation(vec![Place {
@@ -958,7 +958,7 @@ fn a_decline_pins_each_output_count() {
         value: "new metal place".into(),
         ..Default::default()
     }]));
-    found.guideline_origins.push(origin(BLOCK));
+    found.guideline_origins.push(origin(Source::BLOCK));
     found.guideline_findings += 1;
     let words = gf(&found, accepted, None).join(" ");
     assert!(words.contains("differ"), "{words}");
@@ -967,7 +967,7 @@ fn a_decline_pins_each_output_count() {
 
 #[test]
 fn an_undeclined_guideline_fails() {
-    let words = gf(&gf_report("DFM.2_Metal3", &[BLOCK]), &[], None).join(" ");
+    let words = gf(&gf_report("DFM.2_Metal3", &[Source::BLOCK]), &[], None).join(" ");
     assert!(words.contains("undeclined"), "{words}");
     assert!(words.contains("DFM.2_Metal3: top"), "{words}");
 }
@@ -980,7 +980,7 @@ fn an_undeclined_guideline_fails() {
 /// it, with its reason.
 #[test]
 fn a_generated_landing_without_a_recorded_blocker_fails() {
-    let found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    let found = gf_report("DMF.5_Via1_Metal1", &[Source::GENERATED]);
     let words = gf(&found, &[], None).join(" ");
     assert!(
         words.contains("1 generated landing(s) with no recorded blocker"),
@@ -1037,7 +1037,7 @@ fn a_generated_landing_without_a_recorded_blocker_fails() {
 /// placer's at the cut explains the placer's end, not the subcell's.
 #[test]
 fn a_statement_explains_its_own_drawing_s_ends_alone() {
-    let found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    let found = gf_report("DMF.5_Via1_Metal1", &[Source::GENERATED]);
     let finding = only_finding(&found);
     let cut = clk_cut("via1", 0);
     let why = "the subcell's measured coupling";
@@ -1119,7 +1119,7 @@ fn a_statement_explains_its_own_drawing_s_ends_alone() {
 /// direction too.
 #[test]
 fn a_reason_is_its_cut_s_and_its_ends_alone() {
-    let lone = gf_report("DMF.5_Via2_Metal2", &[GENERATED]);
+    let lone = gf_report("DMF.5_Via2_Metal2", &[Source::GENERATED]);
     let finding = only_finding(&lone);
     // The via1's own end on m2, which its blocker explains.
     let mut found = lone.clone();
@@ -1170,7 +1170,7 @@ fn a_reason_is_its_cut_s_and_its_ends_alone() {
     // A statement of the via2's: no end known, no evidence; its own
     // drawing's landing, its own; a subcell's landing beside it, no reason
     // of its own, none.
-    let block = gf_report("DMF.5_Via2_Metal2", &[BLOCK]);
+    let block = gf_report("DMF.5_Via2_Metal2", &[Source::BLOCK]);
     let marker = only_finding(&block);
     let mut by_via2 = SignoffReport {
         stated_no_end_pads: vec![stated_at(&via2, "the via2's", "")],
@@ -1219,7 +1219,7 @@ fn a_reason_is_its_cut_s_and_its_ends_alone() {
 /// are no guideline's has nothing to compare.
 #[test]
 fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
-    let mut found = gf_report("DMF.5_Via1_Metal1", &[GENERATED]);
+    let mut found = gf_report("DMF.5_Via1_Metal1", &[Source::GENERATED]);
     add_marker(&mut found, "DMF.5_Via1_Metal2", 5);
     let blocked = "metal or cut spacing, or abutment";
     let pad = |cell: &str, x: i64, metal: &str| EndPadFinding {
@@ -1297,9 +1297,14 @@ fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
 
 #[test]
 fn a_generated_route_s_reason_cannot_cover_a_hand_drawn_pad() {
-    let words = gf(&gf_report("DMF.5_Via1_Metal1", &[BLOCK]), &[], None).join(" ");
+    let words = gf(&gf_report("DMF.5_Via1_Metal1", &[Source::BLOCK]), &[], None).join(" ");
     assert!(words.contains("undeclined"), "{words}");
-    let unknown = gf(&gf_report("DMF.5_Via1_Metal1", &[UNKNOWN]), &[], None).join(" ");
+    let unknown = gf(
+        &gf_report("DMF.5_Via1_Metal1", &[Source::UNKNOWN]),
+        &[],
+        None,
+    )
+    .join(" ");
     assert!(unknown.contains("no recorded source"), "{unknown}");
     assert!(unknown.contains("DMF.5_Via1_Metal1: top"), "{unknown}");
 }
@@ -1310,8 +1315,8 @@ fn a_generated_route_s_reason_cannot_cover_a_hand_drawn_pad() {
 #[test]
 fn stated_relaxations_cover_only_their_marked_places() {
     let signoff = stated();
-    let mut width = gf_report("DFM.2_Metal3", &[BLOCK]);
-    let mut pad = gf_report("DMF.5_Via1_Metal1", &[BLOCK]);
+    let mut width = gf_report("DFM.2_Metal3", &[Source::BLOCK]);
+    let mut pad = gf_report("DMF.5_Via1_Metal1", &[Source::BLOCK]);
     assert_eq!(gf(&width, &[], Some(&signoff)), none());
     assert_eq!(gf(&pad, &[], Some(&signoff)), none());
     let set_bounds = |found: &mut DrcReport, x0: i64, x1: i64| {
@@ -1421,7 +1426,7 @@ fn judgement(enclosure_nm: i64) -> MatchedCutJudgement {
 
 #[test]
 fn the_matched_cuts_judges_must_agree() {
-    let found = gf_report("CO.6iii", &[UNKNOWN]);
+    let found = gf_report("CO.6iii", &[Source::UNKNOWN]);
     let mut signoff = SignoffReport {
         matched_cut_guidelines: vec![judgement(100)],
         ..signoff_of("top")
@@ -1442,7 +1447,10 @@ fn the_matched_cuts_judges_must_agree() {
 
 #[test]
 fn the_matched_cuts_scope_counts_findings_outside_the_intent() {
-    let found = gf_report("CO.6iii", &[UNKNOWN, UNKNOWN, UNKNOWN]);
+    let found = gf_report(
+        "CO.6iii",
+        &[Source::UNKNOWN, Source::UNKNOWN, Source::UNKNOWN],
+    );
     let signoff = SignoffReport {
         matched_cut_guidelines: vec![judgement(100)],
         ..signoff_of("top")
@@ -1457,7 +1465,7 @@ fn the_matched_cuts_scope_counts_findings_outside_the_intent() {
 /// deck's finding is the block's.
 #[test]
 fn the_redundant_cuts_deck_is_evidence_for_ledare_s_judge() {
-    let found = gf_report("DMF.3_Via1", &[UNKNOWN]);
+    let found = gf_report("DMF.3_Via1", &[Source::UNKNOWN]);
     assert_eq!(gf(&found, &[], None), none());
     let words = gf(&found, &[("DMF.3", vec![("DMF.3_Via1", 1)])], None).join(" ");
     assert!(words.contains("decline has no findings"), "{words}");
@@ -1470,7 +1478,7 @@ fn the_redundant_cuts_deck_is_evidence_for_ledare_s_judge() {
 /// explains a generated marker, and one at another's doesn't.
 #[test]
 fn a_final_sigma_s_cut_either_way() {
-    let found = gf_report("DMF.5_AΣ\u{897}A_Metal1", &[GENERATED]);
+    let found = gf_report("DMF.5_AΣ\u{897}A_Metal1", &[Source::GENERATED]);
     for (layer, explained) in [("aς\u{897}a", true), ("aσ\u{897}a", false)] {
         let signoff = SignoffReport {
             end_pads: vec![EndPadFinding {
@@ -1519,7 +1527,7 @@ fn a_dfm2_marker_s_waiver_by_each_drawing_s_records() {
         let finding = Finding {
             output: "DFM.2_Metal1",
             violation: v,
-            source: BLOCK,
+            source: Source::BLOCK.into(),
         };
         !stated_width_why(&finding, Some(signoff)).is_empty()
     };
@@ -1566,4 +1574,150 @@ fn a_dfm2_marker_s_waiver_by_each_drawing_s_records() {
     };
     assert!(!waived(&markers[1], &placed));
     assert!(waived(&markers[0], &placed));
+}
+
+#[test]
+fn an_end_pad_marker_is_classified_by_statement_then_source_and_blocker() {
+    let v = pad_marker();
+
+    // Block-drawn landing with no covering statement.
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::BLOCK), None),
+        EndPadVerdict::BlockDrawn
+    );
+
+    // Untraceable or unrecognized wire source fails closed as UnknownProvenance,
+    // even when a measured blocker exists at the cut.
+    let mut blocked = end("top", "");
+    blocked.blocker = "metal or cut spacing, or abutment".into();
+    let signoff_blocked = SignoffReport {
+        end_pads: vec![blocked],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::UNKNOWN), Some(&signoff_blocked)),
+        EndPadVerdict::UnknownProvenance
+    );
+    let bogus = Finding {
+        output: "DMF.5_Via1_Metal1",
+        violation: &v,
+        source: EnumValue::Unknown(99),
+    };
+    assert_eq!(
+        classify_end_pad(&bogus, Some(&signoff_blocked)),
+        EndPadVerdict::UnknownProvenance
+    );
+
+    // Generated landing: no blocker -> GeneratedUnexplained; measured blocker -> MeasuredBlocker.
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), None),
+        EndPadVerdict::GeneratedUnexplained
+    );
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_blocked)),
+        EndPadVerdict::MeasuredBlocker("metal or cut spacing, or abutment")
+    );
+
+    // Generated landing kept out by `no_notch_fill`: non-empty statement_why -> StatedNoNotchFill;
+    // empty statement_why falls through to MeasuredBlocker(NO_NOTCH_FILL).
+    let mut unfilled = end("top", "");
+    unfilled.blocker = NO_NOTCH_FILL.into();
+    unfilled.statement_why = "notch stays".into();
+    let signoff_unfilled = SignoffReport {
+        end_pads: vec![unfilled.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_unfilled)),
+        EndPadVerdict::StatedNoNotchFill("notch stays")
+    );
+    unfilled.statement_why.clear();
+    let signoff_unfilled_empty = SignoffReport {
+        end_pads: vec![unfilled],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(
+            &pad_finding(&v, Source::GENERATED),
+            Some(&signoff_unfilled_empty)
+        ),
+        EndPadVerdict::MeasuredBlocker(NO_NOTCH_FILL)
+    );
+
+    // Covered by `no_end_pads` statement regardless of source.
+    let mut stated = end("top", "");
+    stated.statement_why = "tight pitch".into();
+    let signoff_stated = SignoffReport {
+        end_pads: vec![stated],
+        ..Default::default()
+    };
+    for source in [Source::BLOCK, Source::GENERATED, Source::UNKNOWN] {
+        assert_eq!(
+            classify_end_pad(&pad_finding(&v, source), Some(&signoff_stated)),
+            EndPadVerdict::StatedNoEndPads("tight pitch")
+        );
+    }
+}
+
+#[test]
+fn multi_end_cuts_and_unrecognized_sources_classify_consistently() {
+    let v = pad_marker();
+
+    // Two ends: one measured blocker and one `no_notch_fill` -> `no_notch_fill` takes precedence.
+    let mut end_x = end("top", "");
+    end_x.along = "x".into();
+    end_x.blocker = "metal or cut spacing, or abutment".into();
+    let mut end_y = end("top", "");
+    end_y.along = "y".into();
+    end_y.blocker = NO_NOTCH_FILL.into();
+    end_y.statement_why = "keep notch".into();
+    let signoff_both = SignoffReport {
+        end_pads: vec![end_x.clone(), end_y],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_both)),
+        EndPadVerdict::StatedNoNotchFill("keep notch")
+    );
+
+    // Mix of stated end and blocked end -> not all ends stated, so falls back to source.
+    let mut end_stated = end("top", "");
+    end_stated.along = "y".into();
+    end_stated.statement_why = "tight pitch".into();
+    let signoff_mixed = SignoffReport {
+        end_pads: vec![end_x, end_stated.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_mixed)),
+        EndPadVerdict::MeasuredBlocker("metal or cut spacing, or abutment")
+    );
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::BLOCK), Some(&signoff_mixed)),
+        EndPadVerdict::BlockDrawn
+    );
+
+    // One end with no reason at all causes `end_reasons` to return `None` -> GeneratedUnexplained.
+    let mut end_bare = end("top", "");
+    end_bare.along = "x".into();
+    let signoff_bare = SignoffReport {
+        end_pads: vec![end_stated, end_bare],
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_bare)),
+        EndPadVerdict::GeneratedUnexplained
+    );
+
+    // Unrecognized wire source fails closed in `problems`, both with and without a block decline.
+    let mut report = gf_report("DMF.5_Via1_Metal1", &[Source::UNKNOWN]);
+    report.guideline_origins[0].source = EnumValue::Unknown(99);
+    let words = gf(&report, &[], None).join(" ");
+    assert!(words.contains("no recorded source"), "{words}");
+    let with_decline = gf(&report, &[("DMF.5", vec![("DMF.5_Via1_Metal1", 1)])], None).join(" ");
+    assert!(
+        with_decline.contains("decline has no findings")
+            && with_decline.contains("no recorded source"),
+        "{with_decline}"
+    );
 }

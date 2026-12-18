@@ -15,9 +15,8 @@ use report_rust_proto::ledare::{
 };
 
 use super::*;
-use crate::{BLOCK, GENERATED, Package, UNKNOWN, problems_with_inheritance};
-
-const GUIDELINE_KIND: i32 = 1;
+use crate::{Package, Source, problems_with_inheritance};
+use rules_rust_proto::drc::RuleKind;
 
 fn tf(x: i64, y: i64, rotation: i32, mirror: bool) -> PlacementTransform {
     PlacementTransform {
@@ -103,7 +102,7 @@ fn guideline_rule(name: &str, guideline: &str, violations: Vec<Violation>) -> Ru
     Rule {
         name: name.into(),
         guideline: guideline.into(),
-        kind: GUIDELINE_KIND.into(),
+        kind: RuleKind::guideline.into(),
         violations,
         ..Default::default()
     }
@@ -113,14 +112,14 @@ fn drc_report(
     pdk: &str,
     cell: &str,
     rules: Vec<Rule>,
-    sources: &[i32],
+    sources: &[Source],
     placements: Vec<DirectPlacement>,
 ) -> DrcReport {
     let count = rules.iter().map(|r| r.violations.len()).sum::<usize>();
     let origins = if sources.is_empty() {
         vec![
             GuidelineOrigin {
-                source: (BLOCK as i32).into(),
+                source: Source::BLOCK.into(),
                 ..Default::default()
             };
             count
@@ -1147,7 +1146,7 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
                 Some(drc_rect(0, 0, 260, 260)),
             )])],
         )],
-        &[BLOCK as i32],
+        &[Source::BLOCK],
         vec![],
     );
     let child_so_clean = signoff_report("gf180mcuD", "child_c", vec![]);
@@ -1164,7 +1163,7 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
                 Some(drc_rect(1000, 2000, 1260, 2260)),
             )])],
         )],
-        &[BLOCK as i32],
+        &[Source::BLOCK],
         vec![direct_placement("XC", "child_c", tf(1000, 2000, 0, false))],
     );
     let parent_so = signoff_report(
@@ -1230,7 +1229,7 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
                 Some(drc_rect(1000, 2000, 1260, 2260)),
             )])],
         )],
-        &[GENERATED as i32],
+        &[Source::GENERATED],
         vec![direct_placement("XC", "child_c", tf(1000, 2000, 0, false))],
     );
     let mut parent_so_gen_ok = parent_so.clone();
@@ -1250,7 +1249,7 @@ fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold()
 
     // 4. Full-evidence invariants (UNKNOWN, unexplained GENERATED,
     // unflagged_ends) continue to fail.
-    for bad_source in [UNKNOWN as i32, GENERATED as i32] {
+    for bad_source in [Source::UNKNOWN, Source::GENERATED] {
         let parent_bad = drc_report(
             "gf180mcuD",
             "parent_c",
