@@ -25,8 +25,9 @@ use crate::model::{
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
+    Reference, References, Source, SourcesFor, Spec, Sweep, Switch, Table, Test, Tolerance, Wire,
+    WireStep, argument, axis, element, expectation, formula, label, measure, source, tolerance,
+    wire_step,
 };
 use crate::model::{
     Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
@@ -1850,11 +1851,16 @@ impl Maker {
     /// An instance's arguments, each of a kind, none named `at` or `doc`,
     /// which are the format's keywords.
     fn arguments(&mut self) -> Vec<Argument> {
+        self.arguments_with(false)
+    }
+
+    fn arguments_with(&mut self, include_sources_for: bool) -> Vec<Argument> {
         let mut keywords = Vec::new();
+        let choices = if include_sources_for { 6 } else { 5 };
         (0..self.below(5))
             .map(|_| {
                 let name = self.name(&mut keywords, &["at", "doc"]);
-                let value = match self.below(5) {
+                let value = match self.below(choices) {
                     0 => argument::Value::Expression(Box::new(self.expression(false))),
                     // Of none too, which the structure refuses, as a file
                     // writes it as a list of no names.
@@ -1877,6 +1883,23 @@ impl Maker {
                         place: self.place(),
                         ..Default::default()
                     })),
+                    5 => {
+                        let group = self.string();
+                        let terminal = if self.chance(50) { "p" } else { "n" }.to_string();
+                        argument::Value::SourcesFor(Box::new(SourcesFor {
+                            group: MessageField::some(self.reference(group)),
+                            sources: (0..self.below(3))
+                                .map(|_| {
+                                    let source = self.string();
+                                    self.reference(source)
+                                })
+                                .collect(),
+                            terminal: MessageField::some(self.reference(terminal)),
+                            place: self.place(),
+                            sources_place: self.place(),
+                            ..Default::default()
+                        }))
+                    }
                     _ => argument::Value::Flag(Box::new(Flag {
                         value: self.chance(50),
                         place: self.place(),
@@ -2253,7 +2276,7 @@ impl Maker {
                 simulated::Measure::Altered(Box::new(Altered {
                     instance: instance.into(),
                     place: self.place(),
-                    arguments: self.arguments(),
+                    arguments: self.arguments_with(true),
                     fixture,
                     at: self.condition_override(),
                     ..Default::default()
@@ -2935,6 +2958,30 @@ fn models_made_at_random_print_and_read_back() {
             covered(&message, &mut seen);
         }
     }
+    // Benches with `sources_for(...)` arguments, made by a maker of their own
+    // so the benches and specs above keep their seed's distribution.
+    let mut grouped_benches = Maker {
+        random: Random(20_261_218),
+        count: 0,
+        kinds: vec![0; PROSE_KINDS.len()],
+    };
+    let mut grouped_taken = 0;
+    for _ in 0..40 {
+        let mut bench = grouped_benches.bench();
+        for inst in &mut bench.measurements {
+            inst.arguments = grouped_benches.arguments_with(true);
+        }
+        if holds_bench(&bench) {
+            grouped_taken += 1;
+            let index = pool
+                .message_index("ledare.format.Bench")
+                .expect("a message of the model");
+            let message = DynamicMessage::decode(Arc::clone(&pool), index, &bench.encode_to_vec())
+                .expect("the model decodes");
+            covered(&message, &mut seen);
+        }
+    }
+    assert!(grouped_taken > 10, "{grouped_taken} grouped benches taken");
     // Every field of every message of the model was made in a model taken,
     // which printed and read back, so that none that the printer drops goes
     // unseen.

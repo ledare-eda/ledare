@@ -110,6 +110,7 @@ rust_test(
         "SPEC": "$(rlocationpath //blocks/cdac:cdac.spec)",
     },
     deps = [
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/spec/format",
         "@crates//:buffa",
@@ -145,6 +146,7 @@ rust_test(
         "SPEC": "$(rlocationpath //blocks/current_dac:current_dac.spec)",
     },
     deps = [
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/spec/format",
         "@crates//:buffa",
@@ -367,6 +369,7 @@ rust_test(
         "SPEC": "$(rlocationpath //blocks/mirror_bank:mirror_bank.spec)",
     },
     deps = [
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/spec/format",
         "@crates//:buffa",

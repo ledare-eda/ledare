@@ -38,8 +38,9 @@ use crate::model::{
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
+    Reference, References, Source, SourcesFor, Spec, Sweep, Switch, Table, Test, Tolerance, Wire,
+    WireStep, argument, axis, element, expectation, formula, label, measure, source, tolerance,
+    wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2092,12 +2093,51 @@ impl<'t> Reader<'t> {
                 }))
             }
             Py::BooleanLiteral(_) => argument::Value::Flag(Box::new(self.flag(expr, name)?)),
+            Py::Call(call) if word_of(call) == Some("sources_for") => {
+                argument::Value::SourcesFor(Box::new(self.sources_for(call, name)?))
+            }
             other => argument::Value::Expression(Box::new(self.expression(other, false)?)),
         };
         Some(Argument {
             name: name.to_string(),
             place: self.place(range).into(),
             value: Some(value),
+            ..Default::default()
+        })
+    }
+
+    /// `sources_for("group", ["S0", "S1", ...], terminal = "p" | "n")`: a
+    /// repeated source role checked against a DUT port group's order.
+    fn sources_for(&mut self, call: &ExprCall, name: &str) -> Option<SourcesFor> {
+        const SOURCES_FOR: Signature = signature(2, 2, &[("terminal", true)]);
+        let bound = self.bind(call, &SOURCES_FOR)?;
+        let group = self.reference(bound.positional[0], "a port group");
+        let sources_expr = bound.positional[1];
+        let sources = match sources_expr {
+            Py::List(list) => {
+                let mut names = Vec::new();
+                let mut ok = true;
+                for item in &list.elts {
+                    match self.reference(item, &format!("each source of {name}")) {
+                        Some(reference) => names.push(reference),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some((names, list.range))
+            }
+            other => self.fail(
+                other.range(),
+                "sources_for's second argument is a list of source names, as [\"VB0\", \"VB1\"]",
+            ),
+        };
+        let terminal = self.reference(bound.keyword("terminal")?, "terminal");
+        let (group, (sources, sources_range), terminal) = (group?, sources?, terminal?);
+        Some(SourcesFor {
+            group: group.into(),
+            sources,
+            terminal: terminal.into(),
+            place: self.place(call.range()).into(),
+            sources_place: self.place(sources_range).into(),
             ..Default::default()
         })
     }

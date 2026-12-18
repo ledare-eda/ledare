@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 
 use buffa::Message;
-use circuit_rust_proto::ledare::Package;
+use circuit_rust_proto::ledare::{Module, Package};
 use spec_format::{
     Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, format, read_bench,
     read_spec,
@@ -33,16 +33,34 @@ fn text(variable: &str) -> String {
     std::fs::read_to_string(runfile(variable)).expect("the file")
 }
 
-/// The ports of the block's schematic circuit.
-fn ports() -> Vec<String> {
+/// The top module of the block's schematic circuit.
+fn top() -> Module {
     let bytes = std::fs::read(runfile("CIRCUIT")).expect("the circuit");
     let package = Package::decode_from_slice(&bytes).expect("a circuit");
-    let top = package
+    package
         .modules
         .iter()
         .find(|module| module.name == package.top)
-        .expect("the top module");
-    top.ports.iter().map(|port| port.name.clone()).collect()
+        .expect("the top module")
+        .clone()
+}
+
+/// The ports of the block's schematic circuit.
+fn ports() -> Vec<String> {
+    top().ports.iter().map(|port| port.name.clone()).collect()
+}
+
+/// The declared port groups of the block's schematic circuit.
+fn port_groups() -> Vec<(String, Vec<String>)> {
+    circuit::port_groups::groups(&top())
+        .into_iter()
+        .map(|group| {
+            (
+                group.name.to_string(),
+                group.ports.iter().map(|port| port.name.clone()).collect(),
+            )
+        })
+        .collect()
 }
 
 /// The type `name`, of the description that the runfile `variable` names.
@@ -91,7 +109,8 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         ],
         &ports(),
     )
-    .expect("the amplifier's schema");
+    .expect("the amplifier's schema")
+    .with_port_groups(port_groups());
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
@@ -138,6 +157,28 @@ fn the_bench_and_the_spec_check() {
         [
             "ibias", "vdd", "vss", "outp", "outn", "a", "an", "b", "bn", "c", "cn"
         ]
+    );
+    assert_eq!(
+        port_groups(),
+        vec![(
+            "controls".to_string(),
+            ["a", "an", "b", "bn", "c", "cn"].map(String::from).to_vec()
+        )]
+    );
+}
+
+#[test]
+fn sources_for_refuses_resistor_buffered_controls() {
+    let refused = bench_with(
+        "controls = [\"VA\", \"VAN\", \"VB\", \"VBN\", \"VC\", \"VCN\"],",
+        "controls = sources_for(\"controls\", [\"VA\", \"VAN\", \"VB\", \"VBN\", \"VC\", \"VCN\"], terminal = \"p\"),",
+    );
+    assert_eq!(refused.len(), 6, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "controls: port group \"controls\" member a expects a source on DUT.a (net a), but VA.p is on net drivea"
+        ),
+        "{refused:?}"
     );
 }
 

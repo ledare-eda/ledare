@@ -50,6 +50,19 @@ fn ports() -> Vec<String> {
     top().ports.iter().map(|port| port.name.clone()).collect()
 }
 
+/// The declared port groups of the block's schematic circuit.
+fn port_groups() -> Vec<(String, Vec<String>)> {
+    circuit::port_groups::groups(&top())
+        .into_iter()
+        .map(|group| {
+            (
+                group.name.to_string(),
+                group.ports.iter().map(|port| port.name.clone()).collect(),
+            )
+        })
+        .collect()
+}
+
 /// The MOSFETs of the block's schematic circuit, by name.
 fn mosfets() -> Vec<String> {
     let Some(module::Body::Netlist(netlist)) = &top().body else {
@@ -111,6 +124,7 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         &ports(),
     )
     .expect("the bank's schema")
+    .with_port_groups(port_groups())
     .with_mosfets(mosfets());
     check(&bench_model, &spec_model, &schema)
         .iter()
@@ -162,7 +176,40 @@ fn the_bench_and_the_spec_check() {
     // Its reference and its outputs, M1 to M4, which the bench weighs by
     // their multipliers over M0's.
     assert_eq!(ports(), ["ibias", "outa", "outb", "outc", "outd", "vss"]);
+    assert_eq!(
+        port_groups(),
+        vec![(
+            "outputs".to_string(),
+            ["outa", "outb", "outc", "outd"].map(String::from).to_vec()
+        )]
+    );
     assert_eq!(mosfets(), ["M0", "M1", "M2", "M3", "M4"]);
+}
+
+#[test]
+fn swapped_ammeters_and_wrong_terminal_are_refused() {
+    let swapped = bench_with(
+        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"n\"),",
+        "ammeters = sources_for(\"outputs\", [\"AB\", \"AA\", \"AC\", \"AD\"], terminal = \"n\"),",
+    );
+    assert_eq!(swapped.len(), 2, "{swapped:?}");
+    assert!(
+        swapped[0].contains(
+            "ammeters: port group \"outputs\" member outa expects a source on DUT.outa (net outa), but AB.n is on net outb"
+        ),
+        "{swapped:?}"
+    );
+    let wrong_terminal = bench_with(
+        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"n\"),",
+        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"p\"),",
+    );
+    assert_eq!(wrong_terminal.len(), 4, "{wrong_terminal:?}");
+    assert!(
+        wrong_terminal[0].contains(
+            "ammeters: port group \"outputs\" member outa expects a source on DUT.outa (net outa), but AA.p is on net vo"
+        ),
+        "{wrong_terminal:?}"
+    );
 }
 
 #[test]

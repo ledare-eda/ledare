@@ -1778,3 +1778,82 @@ fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn sources_for_is_checked_on_inline_and_altered_look_instances() {
+    let bench_text = bench();
+    let spec_text = spec();
+    let bench_model = read_bench(&bench_text).expect("the bench reads");
+    let spec_model = read_spec(&spec_text).expect("the spec reads");
+    // In `buffer`, `VDD.p -> vdd <- DUT.vdd` and `VIN.p -> inp <- DUT.inp`.
+    let grouped_schema = schema().with_port_groups(vec![(
+        "driven".to_string(),
+        vec!["vdd".to_string(), "inp".to_string()],
+    )]);
+    let check_look_text = |look_text: &str| -> Vec<String> {
+        let look_model = read_look(look_text).expect("the look reads");
+        crate::print_tests::round_trips_look(&look_model);
+        let found = check_look_with(
+            &look_model,
+            &bench_model,
+            &spec_model,
+            &grouped_schema,
+            PLANS,
+            &crate::pin_form,
+        );
+        rendered(&found.diagnostics, look_text, &bench_text, &spec_text)
+    };
+
+    // Valid inline instance and valid altered(...) replacement.
+    let valid = r#"look(
+    queries = {
+        "q": query(
+            simulate = [
+                own := operating_point(
+                    bench().buffer,
+                    voltages = ["out"],
+                    currents = sources_for("driven", ["VDD", "VIN"], terminal = "p"),
+                ),
+                alt := altered(
+                    bench().levels,
+                    currents = sources_for("driven", ["VDD", "VIN"], terminal = "p"),
+                ),
+            ],
+        ),
+    },
+)
+"#;
+    assert_eq!(check_look_text(valid), Vec::<String>::new());
+
+    // Swapped sources in inline instance and altered(...) are both refused in `look:`.
+    let swapped = r#"look(
+    queries = {
+        "q": query(
+            simulate = [
+                own := operating_point(
+                    bench().buffer,
+                    voltages = ["out"],
+                    currents = sources_for("driven", ["VIN", "VDD"], terminal = "p"),
+                ),
+                alt := altered(
+                    bench().levels,
+                    currents = sources_for("driven", ["VIN", "VDD"], terminal = "p"),
+                ),
+            ],
+        ),
+    },
+)
+"#;
+    let errors = check_look_text(swapped);
+    assert_eq!(errors.len(), 4, "{errors:#?}");
+    assert!(
+        errors.iter().all(|e| e.starts_with("look:")),
+        "diagnostics should point at look file: {errors:#?}"
+    );
+    assert!(
+        errors[0].contains(
+            "currents: port group \"driven\" member vdd expects a source on DUT.vdd (net vdd), but VIN.p is on net inp"
+        ),
+        "{errors:#?}"
+    );
+}

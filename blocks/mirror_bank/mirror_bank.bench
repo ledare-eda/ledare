@@ -58,7 +58,7 @@ bench(
     measurements = {
         "operating_point": output_ratios(
             testbench(held, level = middle),
-            ammeters = ["AA", "AB", "AC", "AD"],
+            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
             weights = [outa_weight, outb_weight, outc_weight, outd_weight],
             input = "ibias",
             reference = p().reference_current,
@@ -69,7 +69,7 @@ bench(
         ),
         "output_curve": output_compliance(
             testbench(held, level = q("0 V")),
-            ammeters = ["AA", "AB", "AC", "AD"],
+            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
             weights = [outa_weight, outb_weight, outc_weight, outd_weight],
             swept = "VOUT",
             stop = condition().vdd,
@@ -82,7 +82,7 @@ bench(
         ),
         "output_step": output_step(
             testbench(held, level = middle),
-            ammeters = ["AA", "AB", "AC", "AD"],
+            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
             stepped = "AD",
             held = "VOUT",
             input = "ibias",

@@ -1674,6 +1674,9 @@ impl Filler<'_> {
                     Some(argument::Value::References(many)) => {
                         many.names.iter().map(|n| n.name.clone()).collect()
                     }
+                    Some(argument::Value::SourcesFor(sf)) => {
+                        sf.sources.iter().map(|n| n.name.clone()).collect()
+                    }
                     _ => Vec::new(),
                 };
                 // Of a probe that names a terminal or a pin, the net that it
@@ -1741,7 +1744,7 @@ impl Filler<'_> {
                     written: if flag.value { "True" } else { "False" }.to_string(),
                     ..Default::default()
                 },
-                None => continue,
+                Some(argument::Value::SourcesFor(_)) | None => continue,
             };
             arguments.push(valued);
         }

@@ -262,6 +262,10 @@ pub struct Schema {
     /// Each port's direction and role, by its name, where the schema's
     /// maker gives them (`with_port_kinds`).
     pub(crate) port_kinds: BTreeMap<String, (String, String)>,
+    /// The block's declared port groups, in declaration order: each
+    /// `(group_name, member_port_names)`, where the schema's maker gives them
+    /// (`with_port_groups`).
+    pub(crate) port_groups: Vec<(String, Vec<String>)>,
     /// The block's children, each its instance's name and its module's
     /// ports, each a port's name, direction and role, where the schema's
     /// maker gives them (`with_children`).
@@ -346,6 +350,7 @@ impl Schema {
             types: by_name,
             ports: ports.to_vec(),
             port_kinds: BTreeMap::new(),
+            port_groups: Vec::new(),
             children: None,
             mosfets: None,
         })
@@ -390,6 +395,26 @@ impl Schema {
             .map(|(name, direction, role)| (name, (direction, role)))
             .collect();
         self
+    }
+
+    /// This schema with the block under test's declared port groups, in
+    /// declaration order: each `(group_name, member_port_names)`, against
+    /// which `sources_for(...)` checks repeated source role bindings.
+    pub fn with_port_groups(
+        mut self,
+        groups: impl IntoIterator<Item = (String, Vec<String>)>,
+    ) -> Schema {
+        self.port_groups = groups.into_iter().collect();
+        self
+    }
+
+    /// The member port names of port group `name` in declaration order, if
+    /// declared on the block under test.
+    pub fn port_group(&self, name: &str) -> Option<&[String]> {
+        self.port_groups
+            .iter()
+            .find(|(group, _)| group == name)
+            .map(|(_, members)| members.as_slice())
     }
 
     pub(crate) fn message(&self, full_name: &str) -> &MessageDescriptor {

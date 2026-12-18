@@ -8843,3 +8843,366 @@ fn a_shifted_spread_holds_no_guideline() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn sources_for_checks_port_group_order_terminals_and_connectivity() {
+    let check_with = |bench_text: &str, groups: Vec<(String, Vec<String>)>| -> Vec<String> {
+        let model = match read_bench(bench_text) {
+            Ok(model) => {
+                crate::print_tests::round_trips_bench(&model);
+                model
+            }
+            Err(errors) => return rendered(&errors, bench_text, ""),
+        };
+        let schema = Schema::new(
+            descriptors(),
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            types(),
+            &["b0", "b1", "bd", "out", "vss"].map(String::from),
+        )
+        .expect("schema")
+        .with_port_groups(groups);
+        rendered(&check_bench(&model, &schema), bench_text, "")
+    };
+
+    let base_bench = |wires: &str, labels: &str, extra_elems: &str, call: &str| {
+        format!(
+            r#"f = fixture(
+    ground = "vss",
+    elements = {{
+        "DUT": dut(at = (20, 10)),
+        "VB0": vsource(q("0 V"), at = (4, 10)),
+        "VB1": vsource(q("0 V"), at = (4, 16)),
+        "VBD": vsource(q("0 V"), at = (4, 22)),{extra_elems}
+    }},
+    wires = [
+{wires}
+    ],
+    labels = [
+{labels}
+    ],
+)
+
+bench(
+    measurements = {{
+        "levels": {call},
+    }},
+)
+"#
+        )
+    };
+
+    let p_wires = r#"        wire("b0", ["VB0.p", "DUT.b0"]),
+        wire("b1", ["VB1.p", "DUT.b1"]),
+        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let p_labels = r#"        label("out", at = "DUT.out"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VB0.n"),
+        label("vss", at = "VB1.n"),
+        label("vss", at = "VBD.n"),"#;
+    let groups = vec![
+        (
+            "plates".to_string(),
+            vec!["b0".to_string(), "b1".to_string(), "bd".to_string()],
+        ),
+        ("single".to_string(), vec!["b0".to_string()]),
+    ];
+
+    // 1. Valid terminal = "p" and single-member group.
+    assert_eq!(
+        check_with(
+            &base_bench(
+                p_wires,
+                p_labels,
+                "",
+                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            ),
+            groups.clone(),
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check_with(
+            &base_bench(
+                p_wires,
+                p_labels,
+                "",
+                r#"operating_point(f, voltages = ["out"], currents = sources_for("single", ["VB0"], terminal = "p"))"#,
+            ),
+            groups.clone(),
+        ),
+        Vec::<String>::new()
+    );
+
+    // 2. Valid terminal = "n" (like mirror_bank ammeters) and wrong terminal = "p".
+    let n_wires = r#"        wire("b0", ["DUT.b0", "VB0.n"]),
+        wire("b1", ["DUT.b1", "VB1.n"]),
+        wire("bd", ["DUT.bd", "VBD.n"]),"#;
+    let n_labels = r#"        label("out", at = "DUT.out"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VB0.p"),
+        label("vss", at = "VB1.p"),
+        label("vss", at = "VBD.p"),"#;
+    assert_eq!(
+        check_with(
+            &base_bench(
+                n_wires,
+                n_labels,
+                "",
+                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "n"))"#,
+            ),
+            groups.clone(),
+        ),
+        Vec::<String>::new()
+    );
+    let wrong_terminal_side = check_with(
+        &base_bench(
+            n_wires,
+            n_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(wrong_terminal_side.len(), 3, "{wrong_terminal_side:?}");
+    assert!(
+        wrong_terminal_side[0].contains(
+            "currents: port group \"plates\" member b0 expects a source on DUT.b0 (net b0), but VB0.p is on net vss"
+        ),
+        "{wrong_terminal_side:?}"
+    );
+
+    // 3. Renamed fixture nets still match by DUT pin connectivity.
+    let renamed_wires = r#"        wire("drv_0", ["VB0.p", "DUT.b0"]),
+        wire("drv_1", ["VB1.p", "DUT.b1"]),
+        wire("drv_d", ["VBD.p", "DUT.bd"]),"#;
+    assert_eq!(
+        check_with(
+            &base_bench(
+                renamed_wires,
+                p_labels,
+                "",
+                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            ),
+            groups.clone(),
+        ),
+        Vec::<String>::new()
+    );
+
+    // 4. Swapped sources fail at both swapped positions.
+    let swapped = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB1", "VB0", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(swapped.len(), 2, "{swapped:?}");
+    assert!(
+        swapped[0].contains(
+            "currents: port group \"plates\" member b0 expects a source on DUT.b0 (net b0), but VB1.p is on net b1"
+        ),
+        "{swapped:?}"
+    );
+    assert!(
+        swapped[1].contains(
+            "currents: port group \"plates\" member b1 expects a source on DUT.b1 (net b1), but VB0.p is on net b0"
+        ),
+        "{swapped:?}"
+    );
+
+    // 5. Omitted member / stale bit-count mismatch.
+    let omitted = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(omitted.len(), 1, "{omitted:?}");
+    assert!(
+        omitted[0].contains(
+            "currents: port group \"plates\" has 3 members (b0, b1 and bd), but 2 sources were given"
+        ),
+        "{omitted:?}"
+    );
+
+    // 6. Tied DUT pins are refused (shared excitation must use explicit list).
+    let tied_wires = r#"        wire("shared", ["VB0.p", "DUT.b0"]),
+        wire("shared", ["VB1.p", "DUT.b1"]),
+        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let tied = check_with(
+        &base_bench(
+            tied_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(tied.len(), 1, "{tied:?}");
+    assert!(
+        tied[0].contains(
+            "currents: port group \"plates\" members b0 and b1 are both connected to net shared in fixture f: sources_for requires distinct DUT nets"
+        ),
+        "{tied:?}"
+    );
+
+    // 7. Resistor-buffered source (like current_dac) is refused cleanly.
+    let buffered_wires = r#"        wire("drive0", ["VB0.p", "R0.a"]),
+        wire("b0", ["R0.b", "DUT.b0"]),
+        wire("b1", ["VB1.p", "DUT.b1"]),
+        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let buffered = check_with(
+        &base_bench(
+            buffered_wires,
+            p_labels,
+            "\n        \"R0\": resistor(q(\"100 ohm\"), at = (12, 10)),",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(buffered.len(), 1, "{buffered:?}");
+    assert!(
+        buffered[0].contains(
+            "currents: port group \"plates\" member b0 expects a source on DUT.b0 (net b0), but VB0.p is on net drive0"
+        ),
+        "{buffered:?}"
+    );
+
+    // 8. Missing terminal (syntax error) and invalid terminal string.
+    let missing_term = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"]))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(missing_term.len(), 1, "{missing_term:?}");
+    assert!(missing_term[0].contains("terminal"), "{missing_term:?}");
+
+    let bad_term = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "a"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(bad_term.len(), 1, "{bad_term:?}");
+    assert!(
+        bad_term[0].contains("sources_for's terminal is \"a\": expected \"p\" or \"n\""),
+        "{bad_term:?}"
+    );
+
+    // 9. Unknown group (with and without declared groups).
+    let unknown_group = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("nope", ["VB0"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(unknown_group.len(), 1, "{unknown_group:?}");
+    assert!(
+        unknown_group[0].contains(
+            "the block under test has no port group \"nope\": its port groups are plates and single"
+        ),
+        "{unknown_group:?}"
+    );
+    let no_groups = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        Vec::new(),
+    );
+    assert_eq!(no_groups.len(), 1, "{no_groups:?}");
+    assert!(
+        no_groups[0].contains(
+            "the block under test has no port group \"plates\" (no port groups are declared)"
+        ),
+        "{no_groups:?}"
+    );
+
+    // 10. Duplicate source, isource refused on ledare.Source, and non-source/singular roles refused.
+    let dup = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB0", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(dup.len(), 1, "{dup:?}");
+    assert!(dup[0].contains("currents binds VB0 twice"), "{dup:?}");
+
+    let isrc_wires = r#"        wire("b0", ["IB0.p", "DUT.b0"]),
+        wire("b1", ["VB1.p", "DUT.b1"]),
+        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let isrc_labels = r#"        label("out", at = "DUT.out"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IB0.n"),
+        label("vss", at = "VB0.p"),
+        label("vss", at = "VB0.n"),
+        label("vss", at = "VB1.n"),
+        label("vss", at = "VBD.n"),"#;
+    let isrc = check_with(
+        &base_bench(
+            isrc_wires,
+            isrc_labels,
+            "\n        \"IB0\": isource(q(\"1 uA\"), at = (4, 4)),",
+            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["IB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(isrc.len(), 1, "{isrc:?}");
+    assert!(
+        isrc[0].contains("IB0 is a current source of f, where currents binds a voltage source"),
+        "{isrc:?}"
+    );
+
+    let on_net_role = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"operating_point(f, voltages = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+        ),
+        groups.clone(),
+    );
+    assert_eq!(on_net_role.len(), 1, "{on_net_role:?}");
+    assert!(
+        on_net_role[0].contains("sources_for(...) binds a repeated source role"),
+        "{on_net_role:?}"
+    );
+
+    let on_singular_role = check_with(
+        &base_bench(
+            p_wires,
+            p_labels,
+            "",
+            r#"settling(f, source = sources_for("single", ["VB0"], terminal = "p"))"#,
+        ),
+        groups,
+    );
+    assert_eq!(on_singular_role.len(), 1, "{on_singular_role:?}");
+    assert!(
+        on_singular_role[0].contains("source is a singular role"),
+        "{on_singular_role:?}"
+    );
+}

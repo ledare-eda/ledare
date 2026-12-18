@@ -961,6 +961,16 @@ fn parameters(
                 }
                 Field::List(roles)
             }
+            (FieldType::Role { role, repeated }, Some(argument::Value::SourcesFor(sf)))
+                if repeated =>
+            {
+                Field::List(
+                    sf.sources
+                        .iter()
+                        .map(|one| bound(check, fixture, role.binds, role.message, name, &one.name))
+                        .collect::<Result<Vec<_>, _>>()?,
+                )
+            }
             (FieldType::Quantity(_), Some(argument::Value::Expression(expression))) => {
                 let found = evaluated(expression, scope, file)?;
                 Field::Message(quantity(pool, &found)?)

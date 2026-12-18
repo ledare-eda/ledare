@@ -576,6 +576,26 @@ impl Structure {
                         ),
                     );
                 }
+                Some(argument::Value::SourcesFor(sf)) => {
+                    if sf.group.as_option().is_none() {
+                        self.error(
+                            &sf.place,
+                            format!(
+                                "{}'s sources_for(...) needs a port group name",
+                                argument.name
+                            ),
+                        );
+                    }
+                    if sf.terminal.as_option().is_none() {
+                        self.error(
+                            &sf.place,
+                            format!(
+                                "{}'s sources_for(...) needs terminal = \"p\" or \"n\"",
+                                argument.name
+                            ),
+                        );
+                    }
+                }
                 Some(_) => {}
             }
         }
