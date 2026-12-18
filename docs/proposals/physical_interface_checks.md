@@ -1,0 +1,516 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Compiling and checking a physical interface
+
+This is the implementation part of [physical interfaces](physical_interface.md).
+The [four layouts](physical_interface_examples.md) use the proposed words. Only
+the source census, existing layouts and small experiments below describe work
+already done. None of the new checks runs in Ledare today.
+
+## Migration audit
+
+I counted syntax nodes in tracked `.stk` and `.stk.star` files at `e0d0738f9`
+and in a downstream ADC checkout. Count each call or keyword once, including
+inactive branches, private definitions and negative fixtures. The split of `pin`
+uses the enclosing Stick function. A script loop can create many exports from
+one call. These are counts of edits to inspect, not numbers of pins on silicon.
+
+| Tree | Stick files | Scripts | Outer `pin` | Private `pin` | `pass_through` | `export` | Reads of `.pins` |
+| -- | -: | -: | -: | -: | -: | -: | -: |
+| `blocks` | 22 | 4 | 147 | 74 | 3 | 13 | 3 |
+| `ledare` | 887 | 402 | 1320 | 357 | 89 | 557 | 31 |
+| `framework_tests` | 8 | 2 | 39 | 18 | 0 | 16 | 0 |
+| ADC blocks | 17 | 6 | 146 | 164 | 2 | 36 | 12 |
+
+To repeat, parse each file as a Python syntax tree for this count only. Count
+calls by bare function name and attributes by their last component. The two
+deliberate `syntax_error` fixtures failed to parse and are excluded. The three
+Ledare directories cover the tracked source files with these suffixes. In the
+implementation also check embedded source strings, generators, the formatter,
+editor operations, examples and deliberately malformed files.
+
+### What changes in a block
+
+For each resolved variant, inventory exports by schematic port **before**
+choosing site names. Keep a record of each run, selected piece, pinned
+rectangle, parent use and original source span. Compare with the new expansion.
+
+- The 221 inline declarations in `blocks` include 116 whole runs, 96 ends, eight
+  pairs of joins and one formula. Preserve
+  [the existing selection rules](../stick_format.md#edges-and-pins), including
+  bracketed landings that extend beyond the named joins, a single-terminal strap
+  and a through column with no joins. The
+  [divider](../../blocks/voltage_divider/voltage_divider.stk) becomes
+  `port("out", edge_part(out_pin, out_edge))`.
+- The [current mirror](../../blocks/current_mirror/current_mirror.stk) uses
+  `port("vss", vss, when = dummied)` and
+  `port("vss", ground, when = not dummied)`. The other `ground` rail in the
+  dummied variant is private. The inverter can keep a single port declaration
+  because both conditional runs already share a label. Never turn alternatives
+  in different variants into simultaneous sites.
+- The [preamp wrapper](physical_interface_examples.md#preamp-wrapper) and
+  [DAC comparator](physical_interface_examples.md#dac-comparator) replace two of
+  the three bulk passes. The third, the
+  [folded hierarchy](../../blocks/fd_ota/fd_ota_top_to_bottom.stk), passes
+  private subcells. Keep their local `pin` declarations. Export
+  `port("inp", contact_set(input_c, "inp"))`, likewise `inn` from `input_c` and
+  `vcm` from `cmfb_c`. Require exactly one resolved private pin for this form.
+  Bind the two output wires and the existing supply and bias columns. Preserve
+  the existing frame and rail arguments to `align_axes`.
+- Audit procedural reads by object. The CDAC iterates placed unit pins and
+  exports a complete run with `run = True`. The double tail uses an internal
+  rail and a reflected wire. Keep those local operations. In the supply wrapper
+  change the final loop over placed signal pins to one `forward("X." + net)` per
+  signal. Its two locally joined supplies still use `export(net, track)`. Do not
+  let a direct export of a child handle erase obligations.
+- In the ADC, private subcells account for over half the inline declarations.
+  The two bulk passes cover a private core and a row of drivers. The latch
+  exposes six ground regions, including rail ends and columns. The assembly
+  selects only some by layer and position. Give independently usable supports
+  names, then review the policy with the designer. A parent choosing both
+  columns does not prove that the child requires both. If it needs a specific
+  subset and other sites are optional, the two proposed policies cannot express
+  that. Block that conversion pending a real policy decision. Never approximate
+  it with `any_of` or remove unused access to make tests pass.
+
+### Resolution rules
+
+Use the existing reader, variant resolution and expansion stages. Extend
+[the reader](../../ledare/layout/stick/frontend/read.rs) and its editor
+together. The following signatures show argument shapes. Existing labels,
+formula evaluation, locations and conditional declarations keep their current
+rules.
+
+```text
+interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])
+port(name, access, *, when = True) | port(name, *, sites, when = True)
+forward(pin, *, when = True) | forward(port, *, from_row, when = True)
+forward_group(instance, group, *, when = True)
+edge_part(run, edge) | between_joins(run, first, last)
+axis(mirror) | axis_of(instance, landmark)
+contact(pin, *, site = None, cuts = None)
+from_pin(pin, local_site = None)
+connect(port, *, all_of | any_of | all_sites = True, when = True)
+landing(port, *, from_layer, min_cuts, when = True)
+```
+
+1. Check both dictionary literals before evaluating their values. Require
+   nonempty identifier keys, unique within that dictionary. Reject unpacking.
+   Resolve handles in the defining layout scope, including forward references.
+   Permit labels on straps and whole-frame `mirror_y` declarations for this
+   purpose. A reference counts as a use. A label neither changes the order of
+   joins nor adds a symmetry. Keep references live through a track edit.
+2. Remove inactive declarations first. Require exactly one active definition of
+   each referenced label. Check each expanded port against the active circuit,
+   resolve the declared sites and require exactly one policy form on every
+   locally defined multi-site port. `all_sites = True` is explicit and reserved
+   for generated row families. Whole forwards inherit their policy and reject a
+   replacement. A single named site needs no policy. Reject an empty family.
+3. An access value denotes one selected support. Accept a run or piece as
+   described above, or a singleton private subcell contact set. Reject ambiguous
+   sets, mismatched nets, ends the run does not reach and inactive joins.
+   Resolve the actual rectangles after lowering. Keep the existing pin
+   selection's effects on construction, pad sizing, shield checks and symmetry
+   pairing. Route and copy the metal as today, including physical pins for
+   passed ports.
+4. `contact` supplies one join wherever the corresponding singleton `contacts`
+   is legal. Resolve the direct instance, pin and optional site before checking
+   the wire's net. A site with several possible access rectangles supplies
+   alternative landings for that join. Preserve selected alternatives when the
+   solver backtracks. Bulk `contacts` keeps its existing multiplicity and order,
+   including for mirrored halves. Preserve existing restrictions on layers,
+   straps, joins and cut choices.
+5. In scripts, collect `export` and forwarding calls in the current drawing.
+   Accept a single unnamed export or one export per named site. Keep `run` and
+   the existing routing handles. Let
+   `interface(landmarks = ..., guarantees = ..., requires_from_parent = ...)`
+   register the other sections once in the script, with ports supplied by those
+   calls. Omit it for an ordinary single-site design. Validate the collected
+   declarations as for Stick. A script's `.site()` returns the sole site or
+   reports the available names. A named lookup is stable under every placement
+   transform.
+
+A private layout subcell has no independent block contract. If it places a
+schematic instance, trace that occurrence through the private scope to its
+owning block. Private row copies do not discharge an obligation. Resolve
+`forward("X.p")` at that boundary only if the intervening private rows pass the
+complete pin through unchanged. Reject hidden or ambiguous occurrences. For a
+local reroute check the actual attachment inside the private drawing. Keep the
+same rule for procedural subcells.
+
+### Aligning the comparator
+
+The present [frame placer](../../ledare/layout/rows/native.rs) already knows how
+to translate a self-mirrored subcell's horizontal axis. A row of schematic
+instances cannot supply that axis today. Extend the existing alignment item with
+a reference to a **placed** child axis. Keep the existing frame and rail items
+and the connected alignment group restriction.
+
+Start with horizontal axes known when the child finishes. Accept a resolved
+whole-frame `mirror_y` without `within` or its procedural
+`top_to_bottom(axis = ...)` equivalent. A script registers the axis from the
+same resolved symmetry handle. Do not infer it from bounds or pairs of pins. An
+exported axis can be local to one frame in a block with many frames. Transform
+it from that frame into the finished block. Preserve orientation, twice the
+offset in nm and the source. Never round to a track.
+
+In the parent, resolve `axis_of` after row placement and before inter-frame
+translation. Apply the full placement transform to the line. Require one
+horizontal item per participating frame. A quarter turn can make an axis
+vertical. Display it, but reject using it for vertical displacement. For
+horizontal offsets `a` and `b` in doubled nm, translate the second frame by
+`(a - b) / 2` nm. On a 5 nm grid, 205 and 195 align with a 5 nm shift. 205 and
+200 cannot align. Report both instances, both values and the grid.
+
+Feed that offset into the existing frame links, preserving their common
+translation freedom and rechecking after placement. For scripts let the
+corresponding row alignment entry take `axis_of` before `place_rows` solves. An
+axis depending on the parent's future routing is unavailable at this stage.
+Reject it at its declaration. Test offset child origins, reflection,
+incompatible residues, disconnected alignment groups and a changed rail height.
+
+## Checking a placement
+
+Take a pump whose two sites already short together inside it. Give the parent
+one branch from the upper site to a receiver and an isolated via on the lower.
+The flat net is connected. The lower branch still fails. Now join the lower via
+to the upper branch on parent metal. Both sites pass even though the two
+branches share the rest of the route.
+
+Define the claim narrowly. Each required site reaches at least one other
+endpoint of this assembly's net without using the placed instance. The other
+endpoint can be a load. This is deliberately weaker than reaching a designated
+supply source or having independent paths.
+
+### A check on finished shapes
+
+1. Preserve the origin of metal, cuts, copied pins and finishing additions
+   before merging shapes. Use the same conductor components and cut overlap
+   tests as [finish](../../ledare/layout/finish/connectivity.rs). Check opens
+   and shorts first. Keep occurrence identity even for identical cells.
+2. For occurrence H remove **all** its conductors, including other ports aliased
+   onto this net, descendants and copies of H's metal made solely for pin
+   forwarding. Retain independently drawn parent metal, even where it overlaps
+   H. A copied rectangle is never an independent conductor. Split a merged
+   rectangle by provenance or use its contributing pieces.
+3. Mark the remaining components that reach an actual parent device terminal, a
+   different instance's exported pin on this net, or an independently drawn
+   public support of the parent. Respect the sibling's exported access at entry.
+   Treat a direct seam between two public pins as a join to the opposite
+   endpoint. Include real parent connections inside private rows. Mere proximity
+   to another instance or a pin label supplies no endpoint.
+4. Intersect each site's transformed access with the external components.
+   Require a checked via footprint, an overlapping continuation with valid
+   width, or a positive-length legal seam. A corner touch alone cannot count. A
+   via owned entirely by H cannot count. For a parent cut landing directly on H,
+   test the other conductor for reachability. Attribute one landing event to at
+   most one site of this pin. Reject overlapping site interiors on one layer and
+   an indivisible landing spanning two sites. Two distinct contacts from one
+   strap are two events. Report the attachment location and the reached endpoint
+   or the missing path.
+5. Apply the child's policy to the resulting set. An ordinary connected pin
+   needs one attachment or a forward. A pin deliberately left open in the parent
+   schematic has no default attachment duty. Reject leaving an explicit policy
+   open that way. A child's [`no_connect = True`](../schematic_format.md#ports)
+   describes its internal schematic only. Preserve its physical obligations in a
+   parent that connects it.
+
+Use this removal test as the small-case oracle. For production, partition by net
+and occurrence. Build the connected pieces of the parent's own routing once,
+with incident endpoints indexed by occurrence and site. A sibling already counts
+at entry. No traversal through sibling internals is needed. A component with
+only endpoints of H and no independent parent endpoint cannot feed H. Keep two
+distinct incident occurrence IDs per component for this existence test, plus
+traceable contacts for diagnostics. Account for direct seams separately. Compare
+to the oracle on repeated placements and tied pins. Avoid a whole-tree
+connectivity pass per occurrence.
+
+| Physical change | Sites credited | `all_of` | `any_of` |
+| -- | -- | -- | -- |
+| Upper arm to a receiver, lower open or just a stub | upper | Fail | Pass |
+| One strap to a receiver with two actual landings | upper and lower | Pass | Pass |
+| Isolated strap between the two sites, no other endpoint | none | Fail | Fail |
+| Two stubs joined only via a third pin of the same instance | none | Fail | Fail |
+| Two landings on a new strap exported as a parent pin | upper and lower | Pass | Pass |
+
+A small graph experiment varied the two direct arms, a bridge between them,
+reflection and declaration order (32 cases). Flooding from the external endpoint
+after removing H gave the expected sets in every case. The bridge only helped if
+at least one arm reached the endpoint. This tests the graph rule. Shape
+attribution still needs fixtures in both drawing paths.
+
+### What crosses the next boundary
+
+Treat the unit of forwarding as a complete pin. Evaluate the policy once per
+placement. Keep a forwarded pin's original site keys through any number of
+wrappers. Preserve the policy even when local wiring also touches the pin. This
+makes forwarding a strong, explicit choice by the wrapper author.
+
+| Wrapper operation | Check in wrapper | What the next parent sees |
+| -- | -- | -- |
+| Whole forward, including after a rename | All sites preserved with their supports and accessible edges as declared by the wrapper | Same policy, new instance and port name |
+| Whole forward plus a local join | Check the join. Give no partial credit across the boundary | Same full policy |
+| Local joining followed by a new export | All child duties met locally | New support and its own policy |
+| One of two required sites dropped or relabelled | Reject, even if a copied pin still connects | No usable interface |
+| Many sources collected into one bank port | Every source duty met locally. Check all selected pins present | Generated keys and explicit bank policy |
+| Two separate forwards to one destination | Reject at expansion | Use an intentional bank or a local join |
+
+Thus the array can meet the comparator and still forward the complete `XP.top`.
+The schematic's edge rule applies to the exposed copy. Keep the
+[existing DAC seam](../../blocks/dac_comparator/README.md) and its extraction
+points. Do not copy the comparator input that terminates inside. A wrapper may
+offer a new endpoint only on independently constructed routing. A second name
+for a copied pin cannot make it a new endpoint.
+
+For a row family use a structured key consisting of the contributing pin and its
+optional site key. Permit whole-pin forwarding of a family. Reject collecting a
+family into another family in the first version. This keeps `from_pin` one level
+deep. Diagnose collisions, absent source pins and destinations that are internal
+nets. A bank strap alone can serve several occurrences because each one sees
+another occurrence.
+
+Expanding the two bottom-plate groups at four and twelve bits in a small mapping
+experiment produced 10 and 26 distinct destinations including both dummies,
+identical to explicit enumeration. An extra calibration pin was ignored. Tying
+the positive dummy to the first positive plate collided at `b0p`. The real tests
+must exercise the schematic resolver and actual mirrored placements too.
+
+## Landing on a pin
+
+There are three different questions.
+
+- Does at least one local construction exist on the child alone? This is
+  `landing`. It is a check after drawing. It does not choose a route.
+- Where could the parent put that construction? This needs the complete set
+  within a stated family. A single witness cannot answer it.
+- Can the parent use it together with its other wires? Only the parent solve and
+  finished assembly can answer that.
+
+### Scope of the first guarantee
+
+Start with ordinary rectangular signal metal and one adjacent via level up. Use
+positive integer `min_cuts`. Enumerate the finite constructions offered by
+[via choices](../../ledare/layout/routing/lowering/rules/via_choices.rs) on that
+pair, including supported array orientations and pad alternatives. Publish the
+supported family per PDK. A request outside the implemented family is
+unsupported. No substitution of another layer, relaxation or lower count.
+Exclude complete stacks, special device cuts and a claim about entry direction.
+
+A candidate specifies the support, the construction, a grid translation, both
+pad footprints and the cut rectangles. Require full lower-pad containment in the
+declared support and verify its backing metal against the drawing. Check cut
+dimensions, pitch, enclosures, local widths, area, spacing to fixed shapes,
+neighbouring cuts, applicable stack restrictions and same-net notches. Use the
+child's own net identities. Treat replaceable fill exactly as in assembly.
+Include fixed fill. Include no hypothetical route to extend an undersized pad.
+Record which local checks and fill assumptions the certificate uses. Global
+density, other placements, parent routing, extraction, EM and full DRC remain
+assembly checks.
+
+Where satisfying a check needs neighbouring geometry the query cannot model,
+return **unchecked** for that candidate. An independently verified witness
+suffices for the existential guarantee. A failed exhaustive search is a
+**failure** only if every candidate was rejected on a known rule. An incomplete
+search with no witness stays **unchecked**. Both prevent a certified export.
+Reserve a hard error for malformed declarations or incompatible data. A complete
+window query with even one unresolved candidate cannot return an apparently
+exhaustive set.
+
+### Two processes
+
+I built the existing inverter and buffer layouts and decoded their
+`_cells.binpb` libraries. The inverter's m3 input is 280 by 7440 nm on
+[GF180](../../pdks/gf180mcuD/gf180mcuD.txtpb) and 330 by 6800 nm on
+[Sky130](../../pdks/sky130A/sky130A.txtpb). In both buffers the input uses two
+vertically spaced via3 cuts. Subtracting X1's origin puts their midpoint at
+(−1195, 1205) and (−1250, 925) nm respectively. Both lie in the computed two-cut
+sets.
+
+I tested a bounded problem on these **real pin rectangles**. The m4 obstacles
+are synthetic. This probe checks grid, rectangular containment and square
+spacing only. It does not replay the framework's pad choices or certify either
+PDK. Here are all inputs needed to repeat it, in nm.
+
+| PDK | Input corners | m3 pad | m4 trial pad | Cut size / pitch | m4 gap |
+| -- | -- | -- | -- | -- | -- |
+| GF180 | (−1335, −160) to (−1055, 7280) | 280 × 380 | 280 × 520 | 260 / 520 | 280 |
+| Sky130 | (−1410, −280) to (−1080, 6520) | 320 × 380 | 330 × 730 | 200 / 400 | 300 |
+
+Centre both pads on the cut or pair midpoint. Add one pitch to both heights for
+the pair. The trial upper pads are long enough to reach minimum area by
+themselves. Both grids have 5 nm steps. Cover the pin's x interval with an m4
+obstacle extending 200 nm either side of its middle height. For the last
+experiment give two copies with the same vertical origin complementary
+obstacles, one covering the upper half, one the lower.
+
+| PDK | Cuts | No obstacle | Middle blocked | One half blocked, per copy | Common heights of complementary copies |
+| -- | -: | -: | -: | -: | -: |
+| GF180 | 1 | 1413 | 1118 | 599 | 0 |
+| GF180 | 2 | 1309 | 910 | 495 | 0 |
+| Sky130 | 1 | 3855 | 2820 | 1530 | 0 |
+| Sky130 | 2 | 3615 | 2340 | 1290 | 0 |
+
+Counts are distinct (x, y) centres. Sky130 admits three x positions. The middle
+obstacle splits each column into two windows. Covering the whole column or
+making the lower support 5 nm narrower than its pad left no centre. For each
+case I compared the complete centre set from interval subtraction with an
+independent loop over all grid points in the original rectangle. They agreed,
+including at exact spacing.
+
+```text
+shrink the pin by the lower pad's four extents
+for each surviving grid x
+    start with the closed interval of possible y
+    for each obstacle grown by the spacing
+        if its interior intersects the upper pad in x
+            subtract the open y interval where their interiors overlap
+    emit each remaining interval snapped inward to the grid
+```
+
+This simplification has a sharp limit. Put another piece of the same net 180 nm
+beside a GF180 m4 pad, overlapping it in height. Ignoring same-net obstacles
+admits a gap below 280 nm. Treating every such piece as foreign also rejects the
+case where joining or filling the gap is legal. The DAC
+[clock pin example](../../blocks/dac_comparator/README.md) actually needs notch
+filling. Run the existing finishing rule on a candidate and its affected
+neighbourhood, including any added metal. Mark unsupported interactions
+unchecked until the result agrees with finishing on the whole cell.
+
+### From the probe to the router
+
+Keep the existing
+[window constraints](../../ledare/layout/routing/lowering/passes/via_rows.rs)
+and [cut accounting](../../ledare/layout/routing/lowering/rules/cuts.rs). Share
+construction and rule data. Verify the resulting shapes separately, including
+the [finished pads](../../ledare/layout/finish/relaxed_pads.rs). Never count an
+existing child cut a second time. A support may be wider than its pin label only
+when the author exports the wider run and the finished metal supports it.
+
+Use per-layer bounds and the [spatial index](../../ledare/signoff/static_bvh.rs)
+behind a shared geometry dependency. Lift its visibility deliberately before
+using it in layout. Query local obstacles once per support and construction.
+Cache in child coordinates with the interface, drawing, PDK rules and query as
+key. Transform the results and filter by the parent's grid and context. Preserve
+the construction ID on every window. Group adjacent x positions with identical
+intervals. For wide runs sweep obstacle events instead of walking every x.
+Complex finishing can force pointwise checks. Bound work, report exhaustion as
+unchecked and measure visited obstacles, candidates, interval count and peak
+memory on the repeated driver row.
+
+Pass disjoint alternatives through the solver as guarded choices. Taking the
+convex hull would put the blocked middle back. A route may instead use the
+existing same-layer continuation and put the via beyond the child. Keep that
+choice available to a parent even if no on-pin via was promised.
+
+## Data and build boundary
+
+Use a versioned protobuf next to
+[the cell format](../../ledare/layout/cell.proto). Keep three records with
+different readers. The first is a public build product, the second is local to
+drawing and checking, the third is for inspection and judgment.
+
+| Record | Contents |
+| -- | -- |
+| Physical interface | Version, identity, outline, ordered landmarks, ordered ports and group membership, guarantees and requirements |
+| Drawing bindings | Source spans and local handles, run-to-shape contributions, actual instance placements and their child bindings, forwarded copies and finishing provenance |
+| Interface report | Declaration or occurrence, result, witness or limiting obstacle, actual attachments and external endpoints, forwarded destination, diagnostics |
+
+Store an axis by name, orientation and doubled coordinate. A port names a
+schematic port and has a nonempty ordered sequence of sites. Each site has one
+key (unnamed, local identifier or generated pin and optional local name), an
+optional forwarding origin and nonempty supports. A support records layer,
+rectangles in integer nm, oriented ends, backing pin indices and a stable
+reference into the bound cell. Record a forwarded origin as a direct instance,
+port and site key. Follow successive interfaces for the full breadcrumb. Retain
+the original requirement's source for diagnostics. Keep identities independent
+of rectangle order. Keep report evidence out of these records even when the two
+are emitted by the same program.
+
+For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
+the reference fields only. Each site also carries transformed support.
+
+```text
+port vdd
+  left   from (X, vdd, left)
+  right  from (X, vdd, right)
+requires_from_parent connect vdd all_of [left, right]
+```
+
+A wrapper can move and reflect X. It can never make the second record by looking
+for whatever column happens to be on the right. A guarantee gets a new source
+and a new check if declared again. Preserve declarations even when their
+associated report has no witness.
+
+### Action dependencies
+
+1. The schematic resolves the module, instance connections and ordered groups.
+   The Stick front end resolves formulas and local references. Load only the
+   selected direct child cell/interface pairs at placement. Scripts receive the
+   same pairs. The parent cannot inspect private child declarations.
+2. Extend
+   [`block_layout` and the existing cells provider](../../ledare/ledare.bzl)
+   with a sibling `<name>_<pdk>_physical_interface.binpb` output. Freeze
+   geometry, bind local exports and run the checks above. Publish the checked
+   interface with the corresponding cells via `LedareCellsInfo`,
+   `_BlockCellsInfo`, `_children_of` and the existing layout inputs. The PDK
+   maps must have the same keys. Keep the existing GDS, validation and
+   unfinished library gates. No extra sign-off dependency.
+3. Produce the report even on a failed check. Use a separate validation action
+   that consumes the report and candidate interface and publishes the usable
+   interface only on success. A failed drawing can still lack geometry. A
+   successful child with obligations open to its next parent is valid. Require
+   local guarantees and the obligations on its own children to have passed or,
+   for obligations, to be explicitly forwarded. An unchecked result blocks
+   publication. Provide inspection targets for the unvalidated drawing and
+   report. Never require the successful validation output to build them.
+4. Bind target label, PDK and rule digest, circuit identity including parameter
+   and group choices, top cell name and fingerprint, format and semantics
+   version, and digest of resolved declarations and consumed child interfaces.
+   Pass an expected identity alongside the pair from the producer. Validate
+   against the actual library and selected child binding. A digest copied from
+   the interface itself cannot detect swapping two policies on identical
+   geometry. Use deterministic encoding and exclude paths to local machines.
+   Source-only rewrites may change diagnostics without changing the contract.
+5. The [in-process loader](../../ledare/layout/child_cells.py) currently looks
+   up a generator and parameters. Carry the pair through that path and the
+   modular path. Resolve by the declared field and target when available. If
+   lookup yields several candidates require equal drawing **and** equal resolved
+   public semantics, including forwarded obligations. Refuse an ambiguous match
+   with the competing labels. Keep placements distinct. A manual caller must
+   supply the pair from the child's build or draw and check the child first.
+
+Test one policy-only change with identical cells. The parent's integration
+result and interface must update. A parent-only wire edit must reuse both child
+outputs. Test swapped contracts, a stale descriptor, changed group order,
+distinct child variants with identical drawings, overrides, external aliases and
+an empty PDK map. Verify the action graph has no edge from the router to a
+child's matching judgment, bench or simulation.
+
+### Drawing a boundary
+
+Use the interface as the stable selection model. A selection is an occurrence
+path, a resource kind and its public key. Map it to the originating declaration,
+to its sites or group members and to attachment events. Draw warnings on
+collapsed groups. Restore selection on return from a child by this key. Keep
+selection of a landmark separate from selection of a pin of the same name.
+
+In [the row scene](../../ledare/view/layout/scene/rows.rs) replace the empty
+instance box with a boundary whose contact points participate in the parent's
+logical coordinates. Solve the ordering of relevant x and y positions
+separately. Equate each shared attachment with its parent route coordinate,
+preserve the order of edge features and allocate minimum label space. Keep two
+disjoint supports distinct. If several labels compete, move labels to leaders or
+the inspector. If the schematic projection cannot preserve a relation, show a
+labelled detail at physical scale rather than drawing a false join. Axis
+coincidence promised by the parent is a hard equality. Incidental equal
+coordinates can separate.
+
+Proportional and Mask use the actual placed shapes. Interface uses the same
+boundary with no internal routes. A witness is a marker, a complete window is a
+region and an unchecked search has no implied empty window. Include keyboard
+selection and text for every state. Test an off-centre child, a reflected
+family, sites on opposite ends of one run, two aliases on a single wire and a
+failed placement with only declaration data available.
