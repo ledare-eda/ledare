@@ -326,6 +326,32 @@ preamplifier's two parents (ledare/layout/pin_points_check.py), and every
 extraction with a placed block reads them (ledare/toolbox/extraction/pins.rs).
 Upstream Magic 8.3.703 has no such points.
 
+[`extresist_idealsub.patch`](extresist_idealsub.patch) adds an opt-in
+`extresist idealsub [on|off]` mode (default off) for resistance extraction on
+the global p-substrate net (`exts_globSubstrateDefaultType`, `pwell`). In
+default extraction, Magic fills the cell's bounding box with the global
+substrate layer and extracts it as 1D corner-stitched tiles, so a device's body
+resistance shifts with unrelated geometry that expands the bounding box or with
+parent integration. When `extresist idealsub on` is enabled, for nets on the
+global p-substrate that contain reachable substrate taps and no isolated-well
+shield types (`dnwell`/`isosub`), Magic erases the global substrate plane before
+resistance meshing (leaving n-wells, metal/contact networks, and `.ext`
+capacitance extraction untouched), attaches each device's global-substrate
+terminal directly to the nearest reachable substrate tap (contacted tap centers
+preserving tap contact resistance, or butted tap diffusion, with deterministic
+coordinate tie-breaking), and processes disconnected exported substrate islands
+without shorting separate ground rails through the substrate. Nets without
+reachable taps or with unreachable non-substrate device terminals fall back to
+standard extraction. `//ledare/layout:magic_idealsub_test_*` verifies
+default-off parity, bounding-box and mirror invariance, child-vs-parent
+integration, metal IR drop and tap contact resistance preservation, multi-island
+ports (both simplified and `extresist reference on`), capacitance conservation,
+n-well invariance, diodes, poly resistors, butted taps, equidistant-tap
+determinism, and tap-free fallback. Ledare sets `extresist idealsub on` in
+`ledare/toolbox/extraction/extract.rs` (see "Extraction omits lateral resistance
+through the global p-substrate, attaching each body to its nearest reachable
+tap" in [decisions/signoff.md][signoff]).
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

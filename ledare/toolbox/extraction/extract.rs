@@ -210,6 +210,13 @@ extresist prune 1e-3
 # doing so can merge a port's node into another, which then has the other's
 # name, leaving the port unconnected. 1 milliohm keeps them.
 extresist minres 1
+# Do not extract lateral resistance through the global p-substrate layer, which
+# Magic fills to the cell's bounding box as a 1D sheet and so shifts with
+# unrelated shapes and parent placement; attach each global-substrate device
+# terminal directly to its nearest reachable tap while keeping n-wells, tap
+# contacts, metal wiring, and .ext capacitances unchanged (Magic is patched for
+# this; see docs/internal/decisions/signoff.md).
+extresist idealsub on
 # The resistors whose models have their heads' resistance, contacts and all,
 # which their nets' networks then leave out (Magic is patched for this).
 ",
