@@ -5623,11 +5623,11 @@ fn mixed_failing_line_with_inherited_sentence_shows_legend_and_links_item() {
         }],
         vec![
             Sentence {
-                words: "Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2"
+                words: "Fails: redundant_cuts: d: contact has 1 stated single cut, not the 2"
                     .to_owned(),
                 of: Some(sentence::Of::Failure(Box::new(Failure {
                     problems: vec![
-                        "redundant_cuts: d: contact has 1 stated single cuts, not the 2".to_owned(),
+                        "redundant_cuts: d: contact has 1 stated single cut, not the 2".to_owned(),
                     ],
                     ..Failure::default()
                 }))),

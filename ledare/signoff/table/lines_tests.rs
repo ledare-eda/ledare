@@ -1705,7 +1705,7 @@ fn mixed_failing_signoff_line_keeps_inheritance_sentence_and_links() {
     assert!(
         rc_line
             .result
-            .contains("Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2"),
+            .contains("Fails: redundant_cuts: d: contact has 1 stated single cut, not the 2"),
         "{}",
         rc_line.result
     );
