@@ -4567,10 +4567,31 @@ fn unsaved_nets_are_omitted_from_saves_and_refused_when_invalid() {
         .contains("omits net 'out' from its saves twice")
     );
 
-    // Refuses colliding with a top-level reading.
+    // Refuses colliding with a top-level reading and with a look meter's added net.
     let gf = load_pdk("GF180MCUD_PDK");
     let devices = load_cd("GF180MCUD_CELL_DEVICES");
     let amp = extract_fixture(&amplified(&gf)).unwrap();
+    let terminals = ["DUT/M1.d".to_string()];
+    let (metered_amp, amp_meters) = crate::meters::metered(&amp, &terminals).expect("metered amp");
+    let added_net = amp_meters
+        .added
+        .iter()
+        .next()
+        .expect("meter added net")
+        .clone();
+    assert!(
+        crate::deck::saved_metered(
+            &metered_amp.testbench,
+            &[],
+            &[],
+            &[added_net.clone()],
+            Some(&amp_meters),
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+        .contains("cannot omit meter net")
+    );
     let cond = Condition {
         corner: "tt".to_string(),
         passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),

@@ -1618,10 +1618,13 @@ from `.save` and `Bindings.nets` without altering any non-metered deck.
 (`extract.rs`) read each terminal's voltage from `flat_net(at)`, or identically
 `0.0 V` (`Recipe::Zero`, `StoredTerminal.zero`, `Signed.drain_zero`/
 `source_zero`) where the terminal is connected to a `Role::GROUND` port of the
-testbench. *Rejected:* stripping all negative-side nets of 0 V sources
-implicitly in the deck compiler (could break user benches that read the negative
-node of a deliberate 0 V ammeter); keeping ground terminals as saved zero
-columns (wastes an uncompressed column per ground-tied terminal).
+testbench. Adopting this changes every metered activity and channel pool request
+once (re-simulating those sessions once) and makes ground-side readings exact
+`+0.0 V` rather than ngspice's near-zero residual across a 0 V source.
+*Rejected:* stripping all negative-side nets of 0 V sources implicitly in the
+deck compiler (could break user benches that read the negative node of a
+deliberate 0 V ammeter); keeping ground terminals as saved zero columns (wastes
+an uncompressed column per ground-tied terminal).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
@@ -9040,18 +9043,20 @@ what they were, so the pool's solver actions stay cached: on gf180mcuD, whose
 uses' supplies are unchanged, every one was a cache hit when the bench began to
 keep the voltages (commit 62b8bf346). An activity's measurement keeps each
 terminal's voltage over the period beside its current (`ActivityTerminals`,
-`VoltageWaveforms`), read from the net of its 0 V source on the device's side,
-`metered<k>_<terminal>` (`metered_voltages`), which the transient saves as a net
-of the testbench, at the times of its currents (`period`, extract.rs). The
-readings' action holds the pool's measuring alone (signoff/measure), none of
-that check's network or report (the electromigration package's
-`pool_programs_crates_test`; "A report is in a file that only its readers
-load"). *Rejected:* the voltages read from the stage's results by the voltage
-check's code, by the nets that the bench names (two readers of one bench's
-simulations, which the pool's own code would no longer describe); a pool of the
-voltage check's own (each DC state simulated twice); the whole electromigration
-package in the voltage check's program (an edit of its networks would rerun
-every voltage report, and the action would load ElectromigrationReport).
+`VoltageWaveforms`), read from the circuit net that the terminal connects to
+(`flat_net`, or `0.0 V` for a testbench ground port, `metered_voltages` and
+`metered_voltage_columns`, while omitting the 0 V sources' duplicate device-side
+nets `metered<k>_<terminal>` from `.save` via `Simulation.unsaved_nets`), at the
+times of its currents (`period`, extract.rs). The readings' action holds the
+pool's measuring alone (signoff/measure), none of that check's network or report
+(the electromigration package's `pool_programs_crates_test`; "A report is in a
+file that only its readers load"). *Rejected:* the voltages read from the
+stage's results by the voltage check's code, by the nets that the bench names
+(two readers of one bench's simulations, which the pool's own code would no
+longer describe); a pool of the voltage check's own (each DC state simulated
+twice); the whole electromigration package in the voltage check's program (an
+edit of its networks would rerun every voltage report, and the action would load
+ElectromigrationReport).
 
 **A switching block lists each node that its activities kick past a rail, with
 an `at_most` for each cause of its items, each the largest over them of its

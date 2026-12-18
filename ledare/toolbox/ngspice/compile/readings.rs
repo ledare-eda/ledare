@@ -10,6 +10,7 @@
 //! among a look's saves ([`saved_paths`]), and the index binds each reading to
 //! its nodes and their weights (bindings.rs).
 
+use ledare_literals::quoted;
 use sim_compile_reading::{DiodeSide, Reading, diode_side, reading_with};
 
 use crate::adapt::ExtractedFixture;
@@ -96,8 +97,8 @@ pub fn check_unsaved_nets(readings: &[Reading], unsaved_nets: &[String]) -> Resu
                 && unsaved_nets.contains(&node.node)
             {
                 return Err(format!(
-                    "a simulation reads top-level net {:?} and also omits it in unsaved_nets",
-                    node.node
+                    "a simulation reads top-level net {} and also omits it in unsaved_nets",
+                    quoted(&node.node)
                 ));
             }
         }
