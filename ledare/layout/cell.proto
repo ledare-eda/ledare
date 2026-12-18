@@ -515,23 +515,48 @@ message EndPadOutcome {
   string scope = 7;
 }
 
+// Which relaxed-geometry figure a finding of Ledare's post-draw relaxation
+// check (`G13Line`, `G13LineFinding`) measures, and what `line`,
+// `target_width_nm`, and `drawn_width_nm` record for each.
+enum RelaxedKind {
+  RELAXED_KIND_UNSPECIFIED = 0;
+  // A metal line narrower than the PDK's relaxed line width with room for it:
+  // `line` is the metal line, and the widths are the relaxed and drawn widths.
+  RELAXED_WIDTH = 1;
+  // A gate's end cap past diffusion left at the least with room for the
+  // relaxed figure: `line` is the gate's poly, and the widths are the relaxed
+  // and drawn end cap past the diffusion.
+  RELAXED_END_CAP = 2;
+  // A cut's metal enclosure short of the relaxed figure with room for it:
+  // `line` is the cut on the metal's layer, and the widths are the relaxed and
+  // drawn enclosure at its ends.
+  RELAXED_ENCLOSURE = 3;
+  // Two nets' metal nearer than the relaxed space: `line` is the cell's own
+  // shape of the pair, and the widths are the relaxed space and the space that
+  // it stands at from the other net's metal.
+  RELAXED_SPACE = 4;
+}
+
+// What explains a relaxed-geometry finding (`G13Line`, `G13LineFinding`):
+// the block's relaxation statement for its kind, the finishing pass's recorded
+// outcome, or nothing (unexplained, which fails sign-off unless declined).
+enum RelaxedExplanation {
+  RELAXED_EXPLANATION_UNEXPLAINED = 0;
+  RELAXED_EXPLANATION_STATED = 1;
+  RELAXED_EXPLANATION_OUTCOME = 2;
+}
+
 message G13Line {
   Shape line = 1;
   int64 target_width_nm = 2;
   int64 drawn_width_nm = 3;
-  // What explains the finding: "least_widths", the block's statement,
-  // with its reason in `why`; "outcome", the width pass's, with its
-  // reason; or "", nothing, which fails the sign-off.
-  string statement = 4;
+  // What explains the finding: the block's statement for `kind`, the
+  // finishing pass's recorded outcome, or unexplained (which fails sign-off
+  // unless declined). Its reason is in `why`.
+  RelaxedExplanation explanation = 4;
   string why = 5;
-  // What the finding relaxes: "", a least-width line's width; "end_cap",
-  // a gate's end cap, `line` the gate's poly, the widths the relaxed and
-  // the drawn end cap past the diffusion; "enclosure", a cut's enclosure,
-  // `line` the cut on the metal's layer, the widths the relaxed and the
-  // drawn enclosure at its ends; "space", two nets' metal nearer than the
-  // relaxed space, `line` the cell's own shape of the pair, the widths
-  // the relaxed space and the space that it stands at from the other's.
-  string kind = 6;
+  // Which relaxed-geometry figure the finding measures.
+  RelaxedKind kind = 6;
 }
 
 message RelaxationStatement {

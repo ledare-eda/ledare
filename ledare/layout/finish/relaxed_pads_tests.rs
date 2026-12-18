@@ -889,20 +889,22 @@ fn an_enclosure_finding_says_what_explains_it() {
         layer: "m2".into(),
         ..cut.clone()
     };
-    let finding = |statement: &'static str, why: &str| Finding {
+    let finding = |explained: Explained| Finding {
         line: target.clone(),
         target: 70,
         drawn: 1870,
-        statement,
-        why: why.into(),
+        explained,
     };
     assert_eq!(
         found(&[], &stated),
-        [finding(STATED_ENCLOSURES, "measured coupling")]
+        [finding(Explained::Stated("measured coupling".into()))]
     );
     let outcome = (cut.clone(), "m2".to_string(), "a reason".to_string());
-    assert_eq!(found(&[outcome], &[]), [finding(OUTCOME, "a reason")]);
-    assert_eq!(found(&[], &[]), [finding("", "")]);
+    assert_eq!(
+        found(&[outcome], &[]),
+        [finding(Explained::Outcome("a reason".into()))]
+    );
+    assert_eq!(found(&[], &[]), [finding(Explained::Unexplained)]);
 }
 
 // The old relaxed_rules_test.py's `GrownPlateTest`'s cases of the end pads, ported
@@ -2602,7 +2604,7 @@ fn no_room_is_recorded_and_a_decline_honoured() {
         .map_err(|_| "no answer")
         .expect("an answer")
         .into_iter())
-        .map(|f| (f.line.layer, f.statement, f.why))
+        .map(|f| (f.line.layer, f.explained))
         .collect::<Vec<_>>()
     };
     let read = || Read(Reading::Enclosures);
@@ -2610,11 +2612,10 @@ fn no_room_is_recorded_and_a_decline_honoured() {
         findings(&cut, &outcomes, &stated, &mut read()),
         [(
             "m2".to_string(),
-            "least_enclosures",
-            "measured coupling".to_string()
+            Explained::Stated("measured coupling".to_string()),
         )]
     );
-    let unexplained = || [("m2".to_string(), "", String::new())];
+    let unexplained = || [("m2".to_string(), Explained::Unexplained)];
     assert_eq!(findings(&cut, &[], &[], &mut read()), unexplained());
     // A subcell's cut (`Scoped.scope`), which the cell's statement
     // explains not.

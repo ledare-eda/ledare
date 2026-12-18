@@ -2616,6 +2616,7 @@ fn drc_rejects_foreign_signoff_report_for_guidelines() {
             pdk: "gf180mcuD".into(),
             g13_lines: vec![G13LineFinding {
                 layer: "m1".into(),
+                kind: cell_rust_proto::ledare::RelaxedKind::RELAXED_WIDTH.into(),
                 ..Default::default()
             }],
             ..Default::default()

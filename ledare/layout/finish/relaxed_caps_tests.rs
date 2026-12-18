@@ -438,8 +438,7 @@ fn a_pair_nearer_than_the_relaxed_space_is_found() {
             shape: 0,
             target: 310,
             drawn: gap.into(),
-            statement: "",
-            why: String::new(),
+            explained: Explained::Unexplained,
         };
         assert_eq!(found(gap, vec![]), [finding], "{gap}");
     }
@@ -453,13 +452,10 @@ fn a_pair_nearer_than_the_relaxed_space_is_found() {
     };
     let stated = found(280, vec![pinned(&["b"])]);
     assert_eq!(stated.len(), 1, "{stated:?}");
-    assert_eq!(
-        (stated[0].statement, stated[0].why.as_str()),
-        ("least_spaces", "pinned")
-    );
+    assert_eq!(stated[0].explained, Explained::Stated("pinned".into()));
     let other = found(280, vec![pinned(&["c"])]);
     assert_eq!(other.len(), 1, "{other:?}");
-    assert_eq!(other[0].statement, "");
+    assert_eq!(other[0].explained, Explained::Unexplained);
 }
 
 /// The parent's check finds a pair of two children's shapes, and one of its
@@ -680,7 +676,7 @@ fn cap_findings(
     finished: &[Kept],
     caps: &[EndCap],
     stated: &[Relaxation],
-) -> Vec<(Kept, &'static str, String)> {
+) -> Vec<(Kept, Explained)> {
     let gf = gf();
     let mut finished = finished.to_vec();
     finished.sort_by(|a, b| {
@@ -710,7 +706,7 @@ fn cap_findings(
     (end_cap_findings(&gf, &gf, room, gates, &finished, &outcomes, stated)
         .expect("an answer")
         .into_iter())
-    .map(|f| (gates[f.shape].clone(), f.statement, f.why))
+    .map(|f| (gates[f.shape].clone(), f.explained))
     .collect()
 }
 
@@ -761,11 +757,11 @@ fn a_cap_that_two_mirror_is_withheld_in_either_mirror() {
         // outcome explains.
         let findings = cap_findings(&room(vec![]), &gates, &shapes, &caps, &[]);
         assert_eq!(findings.len(), 2);
-        assert!(
-            findings
-                .iter()
-                .all(|f| f.2 == "its mirror images aren't closed under the cell's mirrors")
-        );
+        assert!(findings.iter().all(|f| {
+            f.1 == Explained::Outcome(
+                "its mirror images aren't closed under the cell's mirrors".to_string(),
+            )
+        }));
     }
 }
 
@@ -895,8 +891,9 @@ fn a_long_channels_cap_is_read_along_the_channel() {
             cap_findings(&room, &gates, &crowded, &caps, &[]),
             [(
                 gate.clone(),
-                "outcome",
-                "its matched group's end caps aren't lengthened alike".to_string()
+                Explained::Outcome(
+                    "its matched group's end caps aren't lengthened alike".to_string(),
+                ),
             )],
             "{length}"
         );
@@ -919,11 +916,14 @@ fn a_decline_and_the_check_of_the_finished_cell() {
     let whys: Vec<&str> = caps.iter().map(|c| c.why.as_str()).collect();
     assert_eq!(whys, ["least_end_caps"]);
     let found = cap_findings(&room(vec![]), &gates, &shapes, &caps, &stated);
-    let explained: Vec<(&str, &str)> = found.iter().map(|f| (f.1, f.2.as_str())).collect();
-    assert_eq!(explained, [("least_end_caps", "measured gate load")]);
+    let explained: Vec<&Explained> = found.iter().map(|f| &f.1).collect();
+    assert_eq!(
+        explained,
+        [&Explained::Stated("measured gate load".to_string())]
+    );
     let found = cap_findings(&room(vec![]), &gates, &shapes, &[], &[]);
-    let explained: Vec<(&str, &str)> = found.iter().map(|f| (f.1, f.2.as_str())).collect();
-    assert_eq!(explained, [("", "")]);
+    let explained: Vec<&Explained> = found.iter().map(|f| &f.1).collect();
+    assert_eq!(explained, [&Explained::Unexplained]);
     // Two gates' free ends facing each other 280 nm apart: each cap alone
     // keeps PL.3a's 240 nm, but not both.
     let facing = with(
@@ -950,7 +950,11 @@ fn a_decline_and_the_check_of_the_finished_cell() {
     assert_eq!(checked, gates);
     let findings = cap_findings(&room(vec![]), &checked, &finished, &caps, &[]);
     assert!(!findings.is_empty());
-    assert!(findings.iter().all(|f| f.1 == "outcome"));
+    assert!(
+        findings
+            .iter()
+            .all(|f| matches!(f.1, Explained::Outcome(_)))
+    );
 }
 
 #[test]
@@ -1202,12 +1206,6 @@ fn every_word_of_the_relaxed_passes_is_the_old_pythons() {
             "its matched group's pads aren't drawn alike",
         ),
         (
-            "STATED_ENCLOSURES",
-            relaxed_pads::STATED_ENCLOSURES,
-            "least_enclosures",
-        ),
-        ("OUTCOME", relaxed_pads::OUTCOME, "outcome"),
-        (
             "IMAGE_CAP_BLOCKED",
             IMAGE_CAP_BLOCKED,
             "its mirror image's end cap has no room",
@@ -1234,9 +1232,8 @@ fn every_word_of_the_relaxed_passes_is_the_old_pythons() {
             "the other implant, which may not touch a gate's poly near it",
         ),
         ("STATED_CAPS", STATED_CAPS, "least_end_caps"),
-        ("STATED_SPACES", STATED_SPACES, "least_spaces"),
     ];
-    assert_eq!(words.len(), 48);
+    assert_eq!(words.len(), 45);
     for (name, word, text) in words {
         assert_eq!(word, text, "{name}");
     }

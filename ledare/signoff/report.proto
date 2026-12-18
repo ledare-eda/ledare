@@ -308,10 +308,10 @@ message G13LineFinding {
   Rect line = 4;
   int64 target_width_nm = 5;
   int64 drawn_width_nm = 6;
-  string statement = 7;
+  RelaxedExplanation explanation = 7;
   string why = 8;
   // As cell.proto's G13Line's.
-  string kind = 9;
+  RelaxedKind kind = 9;
   // The drawing that drew the line, by its path in `cell`, as the cell
   // records it (cell.proto's G13Line's `line.scope`): "" for the cell's
   // own. Two drawings' findings at one line are two findings, each read by

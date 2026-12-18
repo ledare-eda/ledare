@@ -1700,16 +1700,16 @@ fn g13_finish_records_an_end_cap_kept_at_the_least_as_an_end_cap() {
         add_pin(&mut drawing, "p", "m3", pin);
         let finished = finish_cell(&mut drawing, &mut inputs, &tag);
         let geom = top_geometry(&finished.lib);
-        let lines: Vec<(&str, &str, &str, &str, &str, i64, i64)> = geom
+        let lines: Vec<_> = geom
             .g13_lines
             .iter()
             .map(|l| {
                 let s = l.line.as_option().expect("a line");
                 (
-                    l.kind.as_str(),
+                    l.kind.as_known(),
                     s.layer.as_str(),
                     s.net.as_str(),
-                    l.statement.as_str(),
+                    l.explanation.as_known(),
                     l.why.as_str(),
                     l.target_width_nm,
                     l.drawn_width_nm,
@@ -1725,10 +1725,10 @@ fn g13_finish_records_an_end_cap_kept_at_the_least_as_an_end_cap() {
             assert_eq!(
                 lines,
                 [(
-                    "end_cap",
+                    Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_END_CAP),
                     "poly",
                     "g",
-                    "least_end_caps",
+                    Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_STATED),
                     "measured gate load",
                     245,
                     220
@@ -1789,9 +1789,11 @@ fn g13_finish_records_only_stated_available_width() {
                     }),
                     target_width_nm: 310,
                     drawn_width_nm: 280,
-                    statement: "least_widths".into(),
+                    explanation:
+                        cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_STATED
+                            .into(),
                     why: "measured pin load".into(),
-                    kind: String::new(),
+                    kind: cell_rust_proto::ledare::RelaxedKind::RELAXED_WIDTH.into(),
                     ..Default::default()
                 }],
                 "{tag}"

@@ -1391,7 +1391,10 @@ fn mim_capacitor_of_tight_cut_array_sizes_draws_without_wide_stub_refusal() {
             .cell
             .g13_lines
             .iter()
-            .filter(|line| line.statement.is_empty())
+            .filter(|line| {
+                line.explanation.as_known()
+                    == Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED)
+            })
             .collect();
         assert!(
             unexplained.is_empty(),

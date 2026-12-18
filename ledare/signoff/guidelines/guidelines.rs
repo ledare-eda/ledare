@@ -29,7 +29,7 @@ use report_rust_proto::ledare::{EndPadFinding, StatedLeastWidth, StatedNoEndPad}
 use rules_rust_proto::drc::RuleKind;
 
 // The messages that the binding decodes, of crates that it doesn't name.
-pub use cell_rust_proto::ledare::shape::Source;
+pub use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind, shape::Source};
 pub use drc_proto::drc::Violation;
 pub use drc_report_rust_proto::ledare::DrcReport;
 pub use exceptions_rust_proto::ledare::GuidelineDeclines;
@@ -58,31 +58,43 @@ pub const NO_NOTCH_FILL: &str = "no_notch_fill";
 /// pad: the end is padded.
 pub const ALREADY_COVERED: &str = "already covered";
 
-/// What explains a finding of G13's check of the finished cell
-/// (`G13Line.statement`): a block's statement of its kind's minimum, or the
-/// pass's recorded outcome.
-pub const G13_EXPLAINED: [&str; 5] = [
-    "least_widths",
-    "least_end_caps",
-    "least_enclosures",
-    "least_spaces",
-    "outcome",
-];
+/// Returns the known, non-unspecified [`RelaxedKind`] of a wire enum value, or
+/// `None` for `RELAXED_KIND_UNSPECIFIED` or unrecognized wire values.
+pub(crate) fn known_relaxed_kind(kind: EnumValue<RelaxedKind>) -> Option<RelaxedKind> {
+    match kind.as_known() {
+        Some(RelaxedKind::RELAXED_KIND_UNSPECIFIED) | None => None,
+        known => known,
+    }
+}
+
+/// The `G13` decline output key for a known [`RelaxedKind`] and layer.
+fn g13_output_key(kind: RelaxedKind, layer: &str) -> String {
+    match kind {
+        RelaxedKind::RELAXED_WIDTH => format!("G13_{layer}"),
+        RelaxedKind::RELAXED_END_CAP => format!("G13_end_cap_{layer}"),
+        RelaxedKind::RELAXED_ENCLOSURE => format!("G13_enclosure_{layer}"),
+        RelaxedKind::RELAXED_SPACE => format!("G13_space_{layer}"),
+        RelaxedKind::RELAXED_KIND_UNSPECIFIED => unreachable!("filtered by known_relaxed_kind"),
+    }
+}
 
 /// G13's findings by kind (`G13Line.kind`), as a report counts them, in
 /// their order.
-pub const G13_KINDS: [(&str, &str); 4] = [
-    ("", "line(s) with room for the relaxed figure"),
+pub const G13_KINDS: [(RelaxedKind, &str); 4] = [
     (
-        "end_cap",
+        RelaxedKind::RELAXED_WIDTH,
+        "line(s) with room for the relaxed figure",
+    ),
+    (
+        RelaxedKind::RELAXED_END_CAP,
         "gate end cap(s) with room for the relaxed figure",
     ),
     (
-        "enclosure",
+        RelaxedKind::RELAXED_ENCLOSURE,
         "cut enclosure(s) with room for the relaxed figure",
     ),
     (
-        "space",
+        RelaxedKind::RELAXED_SPACE,
         "pair(s) of nets' metal nearer than the relaxed space",
     ),
 ];
@@ -1016,22 +1028,41 @@ pub fn problems_with_inheritance(
         }
     }
     if let Some(signoff) = signoff {
-        let unaccepted: Vec<_> = signoff
+        let invalid_kind: Vec<String> = signoff
+            .g13_lines
+            .iter()
+            .filter(|line| known_relaxed_kind(line.kind).is_none())
+            .map(|line| {
+                let (x0, y0, _, _) = corners(line.line.as_option());
+                format!(
+                    "{} {} {} at ({x0}, {y0}) nm (kind={})",
+                    line.cell,
+                    line.net,
+                    line.layer,
+                    line.kind.to_i32()
+                )
+            })
+            .collect();
+        if !invalid_kind.is_empty() {
+            errors.push(format!(
+                "G13: {} finding(s) have an unspecified or unrecognized kind: {}",
+                invalid_kind.len(),
+                invalid_kind.join("; ")
+            ));
+        }
+        let unaccepted: Vec<(RelaxedKind, _)> = signoff
             .g13_lines
             .iter()
             .enumerate()
-            .filter(|(idx, line)| {
-                is_unexplained_g13(line) && !inheritance.inherited_g13.contains_key(idx)
+            .filter_map(|(idx, line)| {
+                let kind = known_relaxed_kind(line.kind)?;
+                (is_unexplained_g13(line) && !inheritance.inherited_g13.contains_key(&idx))
+                    .then_some((kind, line))
             })
-            .map(|(_, line)| line)
             .collect();
         let mut by_layer: Vec<(String, i64)> = Vec::new();
-        for line in &unaccepted {
-            let key = if line.kind.is_empty() {
-                format!("G13_{}", line.layer)
-            } else {
-                format!("G13_{}_{}", line.kind, line.layer)
-            };
+        for &(kind, line) in &unaccepted {
+            let key = g13_output_key(kind, &line.layer);
             match by_layer.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, n)) => *n += 1,
                 None => by_layer.push((key, 1)),
@@ -1041,8 +1072,11 @@ pub fn problems_with_inheritance(
         match accepted.iter().find(|(n, _)| *n == "G13") {
             None if !unaccepted.is_empty() => {
                 for (kind, what) in G13_KINDS {
-                    let found: Vec<_> =
-                        unaccepted.iter().filter(|line| line.kind == kind).collect();
+                    let found: Vec<_> = unaccepted
+                        .iter()
+                        .filter(|&&(k, _)| k == kind)
+                        .map(|&(_, line)| line)
+                        .collect();
                     if found.is_empty() {
                         continue;
                     }

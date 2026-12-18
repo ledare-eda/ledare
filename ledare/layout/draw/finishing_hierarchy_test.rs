@@ -434,7 +434,9 @@ fn pass_through_copy_of_placed_child_pin_is_scoped_to_child() {
         .cell
         .g13_lines
         .iter()
-        .filter(|line| line.kind == "space")
+        .filter(|line| {
+            line.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_SPACE)
+        })
         .collect();
     assert!(
         spaces.is_empty(),
@@ -482,22 +484,38 @@ fn pass_through_copy_of_placed_child_pin_is_scoped_to_child() {
         "parent wire refusal: {:?}",
         checked.refusal
     );
-    let own_spaces: Vec<(i64, i64, &str)> = with_own
+    let own_spaces: Vec<_> = with_own
         .cell
         .g13_lines
         .iter()
-        .filter(|line| line.kind == "space")
+        .filter(|line| {
+            line.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_SPACE)
+        })
         .map(|line| {
             (
                 line.target_width_nm,
                 line.drawn_width_nm,
-                line.statement.as_str(),
+                line.explanation.as_known(),
             )
         })
         .collect();
     // One finding against the `pass_through` copy of q (scope="X1") and one
     // against X1's own flattened q wire (path="X1").
-    assert_eq!(own_spaces, vec![(310, 290, ""), (310, 290, "")]);
+    assert_eq!(
+        own_spaces,
+        vec![
+            (
+                310,
+                290,
+                Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED)
+            ),
+            (
+                310,
+                290,
+                Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED)
+            ),
+        ]
+    );
 }
 
 fn shape(layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64, source: ShapeSource) -> Shape {
@@ -957,7 +975,11 @@ fn enclosure_pad_discovers_neighboring_foreign_cut_in_later_round() {
         .cell
         .g13_lines
         .iter()
-        .filter(|l| l.kind == "enclosure" && l.statement.is_empty())
+        .filter(|l| {
+            l.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_ENCLOSURE)
+                && l.explanation.as_known()
+                    == Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED)
+        })
         .collect();
     assert!(
         unexplained_enc.is_empty(),

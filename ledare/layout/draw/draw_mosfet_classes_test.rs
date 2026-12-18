@@ -1667,7 +1667,12 @@ fn class_view_rules_govern_widths_butted_taps_flared_fingers_and_uncontacted() {
         finished_cell
             .g13_lines
             .iter()
-            .filter(|g| g.kind == "end_cap" && g.statement.is_empty() && g.why.is_empty())
+            .filter(|g| {
+                g.kind.as_known() == Some(cell_rust_proto::ledare::RelaxedKind::RELAXED_END_CAP)
+                    && g.explanation.as_known()
+                        == Some(cell_rust_proto::ledare::RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED)
+                    && g.why.is_empty()
+            })
             .count()
             == 0,
         "no unexplained end_cap findings on flared thick_oxide inverter: {:?}",
@@ -2592,7 +2597,7 @@ fn shape_inside_band_held_to_no_outside_space_and_end_caps_behave_correctly() {
         )
         .expect("shoulder findings")
         .into_iter()
-        .filter(|f| f.statement.is_empty() && f.why.is_empty())
+        .filter(|f| f.explained == relaxed_room::Explained::Unexplained)
         .collect::<Vec<_>>(),
         Vec::new(),
         "blocked cap must not produce unexplained finding"

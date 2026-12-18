@@ -22,7 +22,8 @@ use meeting::spanned;
 use relaxed_fill::{POLY_TO_COMP, notched_with_space, poly_blocked};
 use relaxed_pads::{Mirror, key_order, mirror_groups, stated_axes};
 use relaxed_room::{
-    Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach, squares_meet, strip,
+    Explained, Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach,
+    squares_meet, strip,
 };
 use relaxed_widths::mirror;
 use statements::Relaxation;
@@ -35,8 +36,6 @@ pub const MATCHED_CAP: &str = "its matched group's end caps aren't lengthened al
 pub const CAP_NOTCH: &str = "a notch in its net's poly";
 pub const OTHER_IMPLANT: &str = "the other implant, which may not touch a gate's poly near it";
 pub const STATED_CAPS: &str = "least_end_caps";
-pub const STATED_SPACES: &str = "least_spaces";
-pub const OUTCOME: &str = "outcome";
 const BOUNDARY: &str = "cell boundary";
 const SPACING: &str = "poly or cut spacing, or abutment";
 const CORNER_NECK: &str = "same-net corner neck";
@@ -903,8 +902,7 @@ pub struct Finding {
     pub shape: usize,
     pub target: i64,
     pub drawn: i128,
-    pub statement: &'static str,
-    pub why: String,
+    pub explained: Explained,
 }
 
 /// G13's check of the finished cell's end caps, apart from the pass
@@ -946,19 +944,18 @@ pub fn end_cap_findings(
         let stated = statements
             .iter()
             .find(|s| s.nets.is_empty() || s.nets.contains(&gate.net));
-        let finding = |statement: &'static str, why: &str| Finding {
+        let explained = match stated {
+            Some(s) if !s.why.is_empty() => Explained::Stated(s.why.clone()),
+            _ => match why.get(&(gate, end)) {
+                Some(reason) => Explained::Outcome((*reason).to_string()),
+                None => Explained::Unexplained,
+            },
+        };
+        result.push(Finding {
             shape: g,
             target: relaxed,
             drawn: least.into(),
-            statement,
-            why: why.into(),
-        };
-        result.push(match stated {
-            Some(s) if !s.why.is_empty() => finding(STATED_CAPS, &s.why),
-            _ => match why.get(&(gate, end)) {
-                Some(reason) => finding(OUTCOME, reason),
-                None => finding("", ""),
-            },
+            explained,
         });
     }
     Ok(result)
@@ -1060,16 +1057,15 @@ pub fn space_findings(
                 .least_spaces
                 .iter()
                 .find(|s| s.covers(&a.net, &b.net, &a.layer));
-            let (statement, why) = match stated {
-                Some(s) if !s.why.is_empty() => (STATED_SPACES, s.why.clone()),
-                _ => ("", String::new()),
+            let explained = match stated {
+                Some(s) if !s.why.is_empty() => Explained::Stated(s.why.clone()),
+                _ => Explained::Unexplained,
             };
             result.push(Finding {
                 shape: members[i],
                 target: relaxed,
                 drawn: apart as i128,
-                statement,
-                why,
+                explained,
             });
         }
     }

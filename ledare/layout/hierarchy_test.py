@@ -640,7 +640,12 @@ class OwnShapesByDrawingTest(unittest.TestCase):
                 [("p", "X1"), ("q", "X1")],
             )
             self.assertEqual(
-                [line for line in finished.g13_lines if line.kind == "space"], []
+                [
+                    line
+                    for line in finished.g13_lines
+                    if line.kind == cell_pb2.RELAXED_SPACE
+                ],
+                [],
             )
             # Positive control: an unscoped parent-drawn wire on p at the same
             # 290 nm distance from X1's q wire DOES belong to the parent ("")
@@ -658,15 +663,22 @@ class OwnShapesByDrawingTest(unittest.TestCase):
                 children=(child,),
                 declarations=prep.declared,
             ).cell
-            spaces = [line for line in parent_drawn.g13_lines if line.kind == "space"]
+            spaces = [
+                line
+                for line in parent_drawn.g13_lines
+                if line.kind == cell_pb2.RELAXED_SPACE
+            ]
             # One finding against the `pass_through` copy of q (scope="X1") and
             # one against X1's own flattened q wire (path="X1").
             self.assertEqual(
                 [
-                    (line.target_width_nm, line.drawn_width_nm, line.statement)
+                    (line.target_width_nm, line.drawn_width_nm, line.explanation)
                     for line in spaces
                 ],
-                [(310, 290, ""), (310, 290, "")],
+                [
+                    (310, 290, cell_pb2.RELAXED_EXPLANATION_UNEXPLAINED),
+                    (310, 290, cell_pb2.RELAXED_EXPLANATION_UNEXPLAINED),
+                ],
             )
 
 
@@ -680,16 +692,25 @@ class SpaceAcrossChildrenTest(unittest.TestCase):
         for gap, found in ((290, 1), (310, 0)):
             with self.subTest(gap=gap):
                 cell = strips_layout(gap, pdk)
-                spaces = [line for line in cell.g13_lines if line.kind == "space"]
+                spaces = [
+                    line
+                    for line in cell.g13_lines
+                    if line.kind == cell_pb2.RELAXED_SPACE
+                ]
                 self.assertEqual(len(spaces), found)
                 for line in spaces:
                     self.assertEqual(
-                        (line.target_width_nm, line.drawn_width_nm, line.statement),
-                        (310, gap, ""),
+                        (line.target_width_nm, line.drawn_width_nm, line.explanation),
+                        (310, gap, cell_pb2.RELAXED_EXPLANATION_UNEXPLAINED),
                     )
                 for instance in cell.instances:
                     self.assertEqual(
-                        [l for l in instance.cell.g13_lines if l.kind == "space"], []
+                        [
+                            l
+                            for l in instance.cell.g13_lines
+                            if l.kind == cell_pb2.RELAXED_SPACE
+                        ],
+                        [],
                     )
 
 

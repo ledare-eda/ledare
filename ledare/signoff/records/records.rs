@@ -272,7 +272,7 @@ fn record_statements(found: &mut SignoffReport, tree: &Tree) -> Result<(), Failu
 /// later one found them recorded already.
 fn record_g13_lines(found: &mut SignoffReport, tree: &Tree) -> Result<(), Failure> {
     let mut seen: HashSet<usize> = HashSet::new();
-    let mut recorded: HashSet<(usize, &str, &str, Rect, &str, &str)> = HashSet::new();
+    let mut recorded: HashSet<(usize, &str, &str, Rect, i32, &str)> = HashSet::new();
     for placed in placements(tree) {
         let part = &placed?.part;
         if !seen.insert(*part) {
@@ -282,7 +282,7 @@ fn record_g13_lines(found: &mut SignoffReport, tree: &Tree) -> Result<(), Failur
         for finding in &tree.geometry(*part).g13_lines {
             let (layer, net, r) = shape_of(finding.line.as_option());
             let scope = finding.line.as_option().map_or("", |s| s.scope.as_str());
-            if !recorded.insert((*part, net, layer, r, &finding.kind, scope)) {
+            if !recorded.insert((*part, net, layer, r, finding.kind.to_i32(), scope)) {
                 continue;
             }
             found.g13_lines.push(G13LineFinding {
@@ -292,9 +292,9 @@ fn record_g13_lines(found: &mut SignoffReport, tree: &Tree) -> Result<(), Failur
                 line: MessageField::some(proto_rect(&r)),
                 target_width_nm: finding.target_width_nm,
                 drawn_width_nm: finding.drawn_width_nm,
-                statement: finding.statement.clone(),
+                explanation: finding.explanation,
                 why: finding.why.clone(),
-                kind: finding.kind.clone(),
+                kind: finding.kind,
                 scope: scope.to_string(),
                 ..Default::default()
             });

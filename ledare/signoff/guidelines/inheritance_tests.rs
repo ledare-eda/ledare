@@ -4,7 +4,7 @@
 //! Unit tests for the shared package-deck guideline and G13 inheritance
 //! engine (`inheritance.rs`).
 
-use cell_rust_proto::ledare::{Rect, Shape};
+use cell_rust_proto::ledare::{Rect, RelaxedExplanation, RelaxedKind, Shape};
 use drc_proto::drc::{Place, Rule, Violation};
 use drc_report_rust_proto::ledare::{DirectPlacement, DrcReport, GuidelineOrigin};
 use exceptions_rust_proto::ledare::EffectiveInputs;
@@ -198,9 +198,9 @@ fn g13_finding(
     net: &str,
     layer: &str,
     r: Rect,
-    kind: &str,
+    kind: RelaxedKind,
     scope: &str,
-    statement: &str,
+    explanation: RelaxedExplanation,
     why: &str,
 ) -> G13LineFinding {
     G13LineFinding {
@@ -210,7 +210,7 @@ fn g13_finding(
         line: Some(r).into(),
         target_width_nm: 300,
         drawn_width_nm: 230,
-        statement: statement.into(),
+        explanation: explanation.into(),
         why: why.into(),
         kind: kind.into(),
         scope: scope.into(),
@@ -774,9 +774,9 @@ fn pruned_fill_blocks_package_deck_guidelines_but_allows_g13() {
         "vdd",
         "m1",
         cell_rect(0, 0, 200, 1000),
+        RelaxedKind::RELAXED_WIDTH,
         "",
-        "",
-        "",
+        RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
         "",
     );
     let mut child_so = signoff_report("gf180mcuD", "child_c", vec![]);
@@ -1298,9 +1298,9 @@ fn g13_inheritance_parent_drawn_stale_decline_unchecked_and_unverified_guard() {
         "n1",
         "m1",
         cell_rect(10, 20, 210, 520),
-        "",
+        RelaxedKind::RELAXED_WIDTH,
         "sub",
-        "",
+        RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
         "",
     );
     let parent_line = g13_finding(
@@ -1308,9 +1308,9 @@ fn g13_inheritance_parent_drawn_stale_decline_unchecked_and_unverified_guard() {
         "n2",
         "m2",
         cell_rect(0, 0, 200, 400),
-        "space",
+        RelaxedKind::RELAXED_SPACE,
         "",
-        "",
+        RelaxedExplanation::RELAXED_EXPLANATION_UNEXPLAINED,
         "",
     );
 
@@ -1548,7 +1548,7 @@ fn g13_inheritance_parent_drawn_stale_decline_unchecked_and_unverified_guard() {
             tested_child("M1B", "m1", "//m1"),
         ],
     );
-    parent_so_same_mid.g13_lines.push(child_line);
+    parent_so_same_mid.g13_lines.push(child_line.clone());
     let inh_same_mid = GuidelineInheritanceInputs {
         self_inputs: Some(&inputs),
         children: vec![GuidelineChildBaseline {
@@ -1603,4 +1603,44 @@ fn g13_inheritance_parent_drawn_stale_decline_unchecked_and_unverified_guard() {
         map.is_empty(),
         "G13 missing in one containing branch must stay parent-owned"
     );
+
+    // 10. Unspecified or unrecognized wire `RelaxedKind` is never inherited even
+    // when child and parent carry identical findings.
+    for bad_kind in [
+        buffa::EnumValue::from(RelaxedKind::RELAXED_KIND_UNSPECIFIED),
+        buffa::EnumValue::Unknown(99),
+    ] {
+        let mut bad_line = child_line.clone();
+        bad_line.kind = bad_kind;
+        let mut bad_child_so = signoff_report("gf180mcuD", "child_c", vec![]);
+        bad_child_so.g13_lines.push(bad_line.clone());
+        let mut bad_parent_so = signoff_report(
+            "gf180mcuD",
+            "parent_c",
+            vec![tested_child("X1", "c", "//c")],
+        );
+        bad_parent_so.g13_lines.push(bad_line);
+        let bad_parent_drc = drc_report(
+            "gf180mcuD",
+            "parent_c",
+            vec![],
+            &[],
+            vec![direct_placement("X1", "child_c", tf(1000, 0, 0, false))],
+        );
+        let bad_inh = GuidelineInheritanceInputs {
+            self_inputs: Some(&inputs),
+            children: vec![GuidelineChildBaseline {
+                field: "c",
+                target: "//c",
+                inputs: &inputs,
+                drc: None,
+                signoff: Some(&bad_child_so),
+            }],
+        };
+        let (bad_map, bad_summaries) = inherit_g13(&bad_parent_so, Some(&bad_parent_drc), &bad_inh);
+        assert!(
+            bad_map.is_empty() && bad_summaries.is_empty(),
+            "unspecified/unrecognized RelaxedKind {bad_kind:?} must never inherit"
+        );
+    }
 }

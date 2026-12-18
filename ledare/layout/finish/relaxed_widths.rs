@@ -25,8 +25,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use geometry::{Rect, Side};
 use joined::Shape;
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, apart, blocker, edge,
-    pair_strips_wide_stub, plate_breaks, reach, rect, strip, wide_stub_breaks,
+    Explained, Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, apart, blocker,
+    edge, pair_strips_wide_stub, plate_breaks, reach, rect, strip, wide_stub_breaks,
 };
 use statements::Relaxation;
 use tech::{Error, Tech};
@@ -1506,17 +1506,6 @@ pub struct Finding {
     pub target: i64,
     pub drawn: i64,
     pub explained: Explained,
-}
-
-/// What explains a finding.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Explained {
-    /// A `least_widths` statement, with its reason.
-    Stated(String),
-    /// The width pass's outcome for the line.
-    Outcome(String),
-    /// Nothing, which the sign-off fails.
-    Unexplained,
 }
 
 /// G13's check (the old relaxed_rules.py's `room_findings`), the lines' rules

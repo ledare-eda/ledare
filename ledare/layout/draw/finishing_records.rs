@@ -428,9 +428,9 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
                 line: MessageField::some(shape_again(f.line.as_option(), true)),
                 target_width_nm: f.target_width_nm,
                 drawn_width_nm: f.drawn_width_nm,
-                statement: f.statement.clone(),
+                explanation: f.explanation,
                 why: f.why.clone(),
-                kind: f.kind.clone(),
+                kind: f.kind,
                 ..Default::default()
             })
             .collect(),

@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind};
 use drc_report_rust_proto::ledare::DrcReport;
 use guidelines::{Decline, GuidelineInheritanceInputs, InheritedG13, inherit_g13};
 use python_format::{format_g, true_divide};
@@ -35,7 +36,7 @@ mod tests;
 /// the minimum, what a finding is, one and many, and what the pass left of
 /// one that it explains.
 pub struct G13Kind {
-    pub kind: &'static str,
+    pub kind: RelaxedKind,
     pub key: &'static str,
     pub title: &'static str,
     pub least: &'static str,
@@ -47,7 +48,7 @@ pub struct G13Kind {
 
 pub const G13: [G13Kind; 4] = [
     G13Kind {
-        kind: "",
+        kind: RelaxedKind::RELAXED_WIDTH,
         key: "g13",
         title: "Relaxed metal line width",
         least: "the least width",
@@ -57,7 +58,7 @@ pub const G13: [G13Kind; 4] = [
         left: "with room left at the least width",
     },
     G13Kind {
-        kind: "end_cap",
+        kind: RelaxedKind::RELAXED_END_CAP,
         key: "g13_end_cap",
         title: "Relaxed gate end cap",
         least: "the least end cap past the diffusion",
@@ -67,7 +68,7 @@ pub const G13: [G13Kind; 4] = [
         left: "with room left at the least",
     },
     G13Kind {
-        kind: "enclosure",
+        kind: RelaxedKind::RELAXED_ENCLOSURE,
         key: "g13_enclosure",
         title: "Relaxed cut enclosure",
         least: "the least metal enclosure of a cut, at its sides and its ends,",
@@ -77,7 +78,7 @@ pub const G13: [G13Kind; 4] = [
         left: "with room left at the least enclosure",
     },
     G13Kind {
-        kind: "space",
+        kind: RelaxedKind::RELAXED_SPACE,
         key: "g13_space",
         title: "Relaxed metal space",
         least: "the least space between two nets' metal",
@@ -153,14 +154,17 @@ fn explained<'a>(
     statement: &'static str,
     decline: Option<&'a str>,
 ) -> (&'a str, &'a str) {
-    if !finding.why.is_empty() && finding.statement == statement {
-        (statement, &finding.why)
-    } else if !finding.why.is_empty() && finding.statement == "outcome" {
-        ("outcome", &finding.why)
-    } else if let Some(why) = decline {
-        ("guideline_decline", why)
-    } else {
-        ("", "")
+    match finding.explanation.as_known() {
+        Some(RelaxedExplanation::RELAXED_EXPLANATION_STATED) if !finding.why.is_empty() => {
+            (statement, &finding.why)
+        }
+        Some(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME) if !finding.why.is_empty() => {
+            ("outcome", &finding.why)
+        }
+        _ => match decline {
+            Some(why) => ("guideline_decline", why),
+            None => ("", ""),
+        },
     }
 }
 
@@ -273,7 +277,7 @@ pub fn g13_line(
     accepted: &[Decline],
     percent: i32,
     source: &str,
-    kind: &str,
+    kind: RelaxedKind,
 ) -> Result<Line, String> {
     g13_line_with_inheritance(
         report,
@@ -298,21 +302,24 @@ pub fn g13_line_with_inheritance(
     accepted: &[Decline],
     percent: i32,
     source: &str,
-    kind: &str,
+    kind: RelaxedKind,
     block: &Block,
     inheritance: &GuidelineInheritanceInputs<'_>,
 ) -> Result<Line, String> {
     let of = G13
         .iter()
         .find(|of| of.kind == kind)
-        .ok_or_else(|| ledare_literals::quoted(kind))?;
+        .ok_or_else(|| format!("unspecified RelaxedKind: {kind:?}"))?;
     let (by, checked) = relaxed_by("Ledare's G13 check", percent, of.least, source);
     let (inherited_map, _) = inherit_g13(report, drc, inheritance);
+    // Findings with `RELAXED_KIND_UNSPECIFIED` or an unrecognized wire value
+    // are intentionally omitted from per-kind table lines and fail closed in
+    // `guidelines::problems_with_inheritance`.
     let findings: Vec<(usize, &G13LineFinding)> = report
         .g13_lines
         .iter()
         .enumerate()
-        .filter(|(_, finding)| finding.kind == kind)
+        .filter(|(_, finding)| finding.kind.as_known() == Some(kind))
         .collect();
     let decline = declined(accepted, "G13");
     let items: Vec<Item> = findings
@@ -349,9 +356,15 @@ pub fn g13_line_with_inheritance(
                 .or_insert_with(|| (Vec::new(), 0));
             slot.0.extend(inh.instances.iter().cloned());
             slot.1 += 1;
-        } else if !finding.why.is_empty() && finding.statement == of.statement {
+        } else if !finding.why.is_empty()
+            && finding.explanation.as_known()
+                == Some(RelaxedExplanation::RELAXED_EXPLANATION_STATED)
+        {
             *stated.entry(&finding.why).or_default() += 1;
-        } else if !finding.why.is_empty() && finding.statement == "outcome" {
+        } else if !finding.why.is_empty()
+            && finding.explanation.as_known()
+                == Some(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME)
+        {
             *explained.entry(&finding.why).or_default() += 1;
         } else {
             unexplained += 1;
@@ -378,7 +391,7 @@ pub fn g13_line_with_inheritance(
     match decline {
         Some(why) if unexplained != 0 => parts.push(counted("guideline_decline", unexplained, why)),
         _ if unexplained != 0 => {
-            let room = if kind == "space" {
+            let room = if kind == RelaxedKind::RELAXED_SPACE {
                 "nearer than the relaxed space"
             } else {
                 "with room"

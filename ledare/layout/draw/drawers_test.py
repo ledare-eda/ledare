@@ -2094,7 +2094,9 @@ layout(
             self.assertIn(290, [f.drawn_width_nm for f in d_findings])
             for finding in d_findings:
                 self.assertEqual(finding.target_width_nm, 310)
-                self.assertEqual(finding.statement, "least_widths")
+                self.assertEqual(
+                    finding.explanation, cell_pb2.RELAXED_EXPLANATION_STATED
+                )
                 self.assertEqual(finding.why, "capacitance")
 
         check_pair(
