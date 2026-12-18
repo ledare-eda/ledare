@@ -132,6 +132,9 @@ fn fixture_listed() -> Listed {
         listed_entries,
         listed_unchecked,
         unfinishing: ["voltages".to_owned()].into_iter().collect::<BTreeSet<_>>(),
+        figure_checks: ["contact_coverage".to_owned(), "tap_distance".to_owned()]
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
         transient_figures,
         ..Listed::default()
     }

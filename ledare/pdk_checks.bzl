@@ -133,28 +133,37 @@ ESTIMATE_ANSWER_FIELDS = (
 
 POOL_KINDS = ["electromigration", "channel"]
 
-# The readings that the pools' readings program writes, a file of each
-# (`//ledare/toolbox/signoff:pool_readings`, of each key of `_POOL_CHECKS` in
-# ledare/ledare.bzl, which holds them equal) that a tool of the PDK's list
-# reads, one of which a `pool_check` tool states (`readings`).
-POOL_READINGS = [
-    "diode_bias",
-    "electromigration",
-    "high_voltage_wells",
-    "hot_carriers",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
-    "voltages",
-]
+# The readings that the pools' readings program writes (`//ledare/toolbox/signoff:pool_readings`),
+# and the Starlark traits that build orchestration and sweeps read of each:
+# - `plans`: whether this check plans the electromigration pool itself
+#   (`electromigration` alone);
+# - `cells`: whether this check reads the layout's drawn cells (and therefore
+#   does not run in circuit-only mode);
+# - `channels`: whether this check also reads the `channel` pool (`hot_carriers`
+#   alone).
+# `POOL_READINGS` and `POOL_READINGS_POOLS` are derived directly from this table.
+POOL_CHECK_SPECS = {
+    "diode_bias": struct(plans = False, cells = False, channels = False),
+    "electromigration": struct(plans = True, cells = True, channels = False),
+    "high_voltage_wells": struct(plans = False, cells = True, channels = False),
+    "hot_carriers": struct(plans = False, cells = False, channels = True),
+    "narrow_poly": struct(plans = False, cells = True, channels = False),
+    "poly_currents": struct(plans = False, cells = True, channels = False),
+    "preferred_resistor_currents": struct(plans = False, cells = False, channels = False),
+    "resistor_currents": struct(plans = False, cells = False, channels = False),
+    "voltages": struct(plans = False, cells = False, channels = False),
+}
 
-# The layout pools required by each readings kind (`//ledare/toolbox/signoff:pool_readings`,
-# matching `_POOL_CHECKS`'s `channels` in ledare/ledare.bzl): every pool reading
-# reads the `electromigration` pool, and `hot_carriers` also reads `channel`.
+# The sorted keys of `POOL_CHECK_SPECS`, one of which a `pool_check` tool states
+# (`readings`).
+POOL_READINGS = sorted(POOL_CHECK_SPECS.keys())
+
+# The layout pools required by each readings kind: every pool reading reads the
+# `electromigration` pool, and readings with `channels = True` also read
+# `channel`.
 POOL_READINGS_POOLS = {
-    reading: ["electromigration", "channel"] if reading == "hot_carriers" else ["electromigration"]
-    for reading in POOL_READINGS
+    reading: ["electromigration", "channel"] if spec.channels else ["electromigration"]
+    for reading, spec in POOL_CHECK_SPECS.items()
 }
 
 SPEC_HELD_HOLDS = ["RESISTOR_SIZE", "SUPPLY_WIRING"]

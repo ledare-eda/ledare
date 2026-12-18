@@ -49,10 +49,10 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// A check that reads the electromigration check's pool beside it, as the
-/// table program's `--pool-check` gives it, "<check>|<program>|[cells]":
-/// its key, which names its field of the variant's record and its check in
-/// the tests' program's count, and whether it reads the drawn cells. Its
-/// program's module, which the in-process sweep called, the table doesn't.
+/// table program's `--pool-check` gives it, `"<check>|[cells]"` (or the
+/// legacy three-part `"<check>|<program>|[cells]"`): its key, which names its
+/// field of the variant's record and its check in the tests' program's count,
+/// and whether it reads the drawn cells.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PoolCheck {
     pub check: String,
@@ -60,22 +60,28 @@ pub struct PoolCheck {
 }
 
 impl PoolCheck {
-    /// A `--pool-check` argument, refused as the in-process sweep's `PoolCheck.parse`
-    /// refuses it.
+    /// Parses a `--pool-check` argument (`"<check>|[cells]"` or legacy
+    /// `"<check>|<program>|[cells]"`).
     pub fn parse(argument: &str) -> Result<PoolCheck, Error> {
         let parts: Vec<&str> = argument.split('|').collect();
-        if parts.len() != 3
-            || parts[0].is_empty()
-            || parts[1].is_empty()
-            || !matches!(parts[2], "" | "cells")
-        {
-            return Err(Error(format!(
-                "--pool-check={argument}: not <check>|<program>|[cells]"
-            )));
-        }
+        let (check, cells_part) = match parts.as_slice() {
+            [check, cells] if !check.is_empty() && matches!(*cells, "" | "cells") => {
+                (*check, *cells)
+            }
+            [check, program, cells]
+                if !check.is_empty() && !program.is_empty() && matches!(*cells, "" | "cells") =>
+            {
+                (*check, *cells)
+            }
+            _ => {
+                return Err(Error(format!(
+                    "--pool-check={argument}: not <check>|[cells] or <check>|<program>|[cells]"
+                )));
+            }
+        };
         Ok(PoolCheck {
-            check: parts[0].to_owned(),
-            cells: parts[2] == "cells",
+            check: check.to_owned(),
+            cells: cells_part == "cells",
         })
     }
 }

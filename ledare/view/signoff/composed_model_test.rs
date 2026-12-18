@@ -1197,6 +1197,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     listed_entries.set("redundant_cuts", rc_entries);
     let listed = Listed {
         listed_entries,
+        figure_checks: ["contact_coverage".to_owned()].into_iter().collect(),
         diagram: true,
         ..Listed::default()
     };

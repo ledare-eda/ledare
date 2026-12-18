@@ -11,20 +11,20 @@
 //!   alone (`WHOLE`), and of no deck whose rules have no names to answer by
 //!   (`UNNAMED`);
 //! - no rule of a deck claimed by two hazards;
-//! - its hazards the keys of `CHECKS` (ledare/listing.bzl) that DRC's action
-//!   runs but `drc`, which BUILD.bazel passes as `DECK_KEYS`, on every PDK,
-//!   as the DRC test lists a hazard's rules under its key
+//! - its hazards equal to the DRC-tool entries in each PDK's `PdkList`
+//!   other than `drc`, as the DRC test lists a hazard's rules under its key
 //!   (decisions/signoff.md).
 //!
 //! BUILD.bazel names each PDK (`PDKS`) and gives each one's files by their
-//! paths in the runfiles, `<PDK>_JUDGE` and `<PDK>_DECKS`, the PDK's name in
-//! capitals.
+//! paths in the runfiles, `<PDK>_JUDGE`, `<PDK>_LIST`, and `<PDK>_DECKS`,
+//! the PDK's name in capitals.
 
 use std::collections::HashSet;
 
 use buffa::Message;
 use decks_rust_proto::drc::Decks;
 use judge_config_rust_proto::ledare::DrcJudgeConfig;
+use list_rust_proto::ledare::{CheckToolShape, PdkList, check_entry::Kind as CheckKind};
 use signoff_configs::{UNNAMED, WHOLE, deck_kind, decked};
 
 /// The value of the environment's `variable`, which BUILD.bazel's `env`
@@ -157,18 +157,30 @@ fn what_is_unanswered_is_named() {
 
 #[test]
 fn the_deck_keys_are_the_hazards_that_decks_answer() {
-    let given = given("DECK_KEYS");
-    let mut keys: Vec<&str> = given.split(' ').filter(|key| !key.is_empty()).collect();
-    keys.sort_unstable();
     for pdk in pdks() {
         let (_, judge) = files(&pdk);
+        let list = PdkList::decode_from_slice(&bytes_of(&pdk, "LIST"))
+            .unwrap_or_else(|e| panic!("{pdk}'s list doesn't decode: {e}"));
+        let mut keys: Vec<&str> = list
+            .checks
+            .iter()
+            .filter(|entry| {
+                entry.key != "drc"
+                    && matches!(
+                        &entry.kind,
+                        Some(CheckKind::Tool(tool))
+                            if tool.shape.as_known() == Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC)
+                    )
+            })
+            .map(|entry| entry.key.as_str())
+            .collect();
+        keys.sort_unstable();
         let mut found: Vec<&str> = decked(&judge).into_iter().map(|(name, _)| name).collect();
         found.sort_unstable();
         assert_eq!(
             found, keys,
-            "the hazards that {pdk}'s DRC judge configuration answers by a deck, and the keys \
-             of CHECKS marked `deck` but drc: a key marked so is one that every PDK answers by \
-             a deck, and a hazard that a deck answers has its key"
+            "the hazards that {pdk}'s DRC judge configuration answers by a deck must match \
+             the DRC-tool entries of {pdk}'s PdkList other than `drc`"
         );
     }
 }

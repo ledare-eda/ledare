@@ -20,31 +20,19 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:pdk_checks.bzl", "POOL_READINGS", "POOL_READINGS_POOLS")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "listed_pool", "pool_figures", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
 load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility(INTERNAL)
 
-# The check that reads the hot carrier check's own pool of channels
-# (`channels` in ledare.bzl's `_POOL_CHECKS`).
-_CHANNELS_READER = "hot_carriers"
+# Every check that reads the electromigration check's pool, from
+# `POOL_READINGS` in `ledare/pdk_checks.bzl`.
+POOL_CHECKS = POOL_READINGS
 
-# Every check that reads the electromigration check's pool, as ledare.bzl's
-# `_POOL_CHECKS` names them, in their names' order, of a fixture whose
-# readings a test reads of each (readings_test.py holds them to
-# pool_readings.py's `READERS`).
-POOL_CHECKS = [
-    "diode_bias",
-    "electromigration",
-    "high_voltage_wells",
-    "hot_carriers",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
-    "voltages",
-]
+def _uses_channels(check):
+    return "channel" in POOL_READINGS_POOLS.get(check, [])
 
 def _signoff_fixture_impl(ctx):
     directory = ctx.label.name + "/"
@@ -131,8 +119,9 @@ def _fixture_readings_impl(ctx):
     fixture = ctx.attr.fixture[SignoffFixtureInfo]
     if not ctx.attr.checks:
         fail("%s: give the checks whose readings to write" % ctx.label)
-    if (_CHANNELS_READER in ctx.attr.checks) != bool(ctx.attr.channels):
-        fail("%s: the %s check, and it alone, reads the pool of channels, `channels`" % (ctx.label, _CHANNELS_READER))
+    needs_channels = any([_uses_channels(check) for check in ctx.attr.checks])
+    if needs_channels != bool(ctx.attr.channels):
+        fail("%s: `channels` must be given if and only if a check reading the channel pool is in `checks`" % ctx.label)
 
     # Each check's readings as the readings action writes them, their
     # periods named in their plots, and each held whole, which the tests and
@@ -186,7 +175,7 @@ def _fixture_readings_impl(ctx):
             files[check],
             simulations,
             channels = channels,
-            hot_carriers = check == _CHANNELS_READER,
+            hot_carriers = _uses_channels(check),
         )
     return [
         DefaultInfo(files = depset(files.values())),
@@ -275,7 +264,7 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
     )
     electromigration_pool(name = name + "_simulations", **pool)
     channels = None
-    if _CHANNELS_READER in checks:
+    if any([_uses_channels(check) for check in checks]):
         channels = ":%s_channel_simulations" % name
         channel_pool(name = name + "_channel_simulations", **pool)
     _fixture_readings(

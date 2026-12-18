@@ -10,8 +10,11 @@
 //! words, so this is the one check of what the view reads; each table's
 //! consistency test runs it on the table's real inputs (table.bzl).
 
+use std::collections::HashMap;
+
 use answers_reading::COUNTED;
 use buffa::Message;
+use list_rust_proto::ledare::PdkList;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Bound, CheckedBy, Family, Item, Line, Place, SignoffTable,
     Worst as WorstData, left_out::Whose, sentence::Of as Says,
@@ -534,7 +537,12 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
 ///
 /// What a family's acceptances name, and which items each must name, is
 /// the family's block's.
+#[cfg(test)]
 pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
+    contract_problems_with_list(line, None)
+}
+
+fn contract_problems_with_list(line: &Line, list: Option<&PdkList>) -> Vec<String> {
     let mut found = Vec::new();
     // Only a spec-held line's notes and declines say what they are of, and
     // only the diode bias's line names its rule.
@@ -578,13 +586,44 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
     {
         found.push("what checked it names a rule, as only the diode bias's does".into());
     }
-    // What each bound bounds, of the line's check (`accepts::bound_of`),
-    // set exactly where a bound is; each item's item of its acceptance, the
-    // first that names it, and its bound in that item's words; and words of
-    // a bound only in an acceptance whose words state them, the exceptions
-    // file's entries' by item (`acceptance_problems` makes them again), but
-    // a spec's.
-    let (kind, counts) = crate::accepts::bound_of(crate::accepts::check_of(line));
+    // What each bound bounds, of the line's check (`Line.bound`, set by
+    // `accepts::link_for` from `PdkList` and `COUNTS`), set exactly where a
+    // bound is; each item's item of its acceptance, the first that names it,
+    // and its bound in that item's words; and words of a bound only in an
+    // acceptance whose words state them, the exceptions file's entries' by
+    // item (`acceptance_problems` makes them again), but a spec's.
+    let check = crate::accepts::check_of(line);
+    let line_bound = line.bound.as_known();
+    let (kind, counts) = match list {
+        Some(pdk_list) => {
+            let (expected_kind, expected_counts) = crate::accepts::bound_of_in(check, pdk_list);
+            if line_bound != Some(expected_kind) {
+                found.push(format!(
+                    "its bound kind ({line_bound:?}) doesn't match its check ({expected_kind:?}) in the PDK list"
+                ));
+            }
+            (expected_kind, expected_counts)
+        }
+        None => match crate::accepts::counted_singular(check) {
+            Some(counted) => {
+                if line_bound != Some(Bound::COUNT) {
+                    found.push(format!(
+                        "its bound kind ({line_bound:?}) isn't COUNT for counted check `{check}`"
+                    ));
+                }
+                (Bound::COUNT, counted)
+            }
+            None => match line_bound {
+                Some(kind @ (Bound::RATIO | Bound::UNREAD)) => (kind, ""),
+                _ => {
+                    found.push(format!(
+                        "its bound kind ({line_bound:?}) isn't RATIO or UNREAD for `{check}`"
+                    ));
+                    (Bound::UNREAD, "")
+                }
+            },
+        },
+    };
     let bounded = |at_most: Option<f64>, bound: Option<Bound>, of: &str| match at_most {
         Some(_) => bound == Some(kind) && of == counts,
         None => bound == Some(Bound::BOUND_UNSPECIFIED) && of.is_empty(),
@@ -1168,6 +1207,19 @@ pub(crate) fn contract_of(line: &Line) -> Vec<String> {
 /// its heading and the introduction read, as table.py reads them of its words;
 /// and the data rendered.
 pub fn consistent(table: &SignoffTable) -> Vec<String> {
+    consistent_inner(table, None)
+}
+
+/// Like [`consistent`], additionally verifying every line's `Line.bound`
+/// against each process's `PdkList` (`shortfall_uses_figure`).
+pub fn consistent_with_lists(
+    table: &SignoffTable,
+    lists: &HashMap<String, PdkList>,
+) -> Vec<String> {
+    consistent_inner(table, Some(lists))
+}
+
+fn consistent_inner(table: &SignoffTable, lists: Option<&HashMap<String, PdkList>>) -> Vec<String> {
     let mut found = Vec::new();
     if table.introduction != crate::render::introduction(&table.processes) {
         found.push("its introduction isn't its lines'".to_string());
@@ -1223,7 +1275,17 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in sentence_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
-                for problem in contract_problems(line) {
+                let process_list = match lists {
+                    Some(map) => match map.get(&process.pdk) {
+                        Some(list) => Some(list),
+                        None => {
+                            found.push(format!("{at}: no PdkList given for {}", process.pdk));
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                for problem in contract_problems_with_list(line, process_list) {
                     found.push(format!("{at}: {problem}"));
                 }
                 for problem in drc_family_problems(line) {

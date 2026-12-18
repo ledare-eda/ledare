@@ -7,8 +7,8 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -205,26 +205,25 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":reading_program_rust",
+    data = [PDK_TARGETS[pdk].list for pdk in PDKS],
     edition = RUST_EDITION,
-    # Which checks follow another's opt-out in CHECKS (ledare/listing.bzl),
-    # held to pool_reading::OPT_OUT and the pool checks' keys
-    # (checks_tests.rs's `the_checks_of_the_pool_follow_the_electromigration_opt_out`).
+    # Each PDK's compiled `PdkList`, held to `pool_reading::OPT_OUT` and the
+    # pool checks' keys (`checks_tests.rs`'s
+    # `the_checks_of_the_pool_follow_the_electromigration_opt_out`).
     env = {
-        "POOL_OPT_OUT_FOLLOWS": "\n".join([
-            "%s|%s" % (
-                check,
-                rules.opt_out_follows,
-            )
-            for check, rules in CHECKS.items()
-            if rules.opt_out_follows
-        ]),
+        "PDKS": " ".join(PDKS),
+    } | {
+        pdk.upper() + "_LIST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].list
+        for pdk in PDKS
     },
     # The reports and the listings that the tests write.
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/pdk:list_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -196,6 +196,10 @@ message Line {
   // Every item of the check that the line rates, in the report's order: not
   // only those at the worst ratio.
   repeated Item items = 17;
+  // What an entry of this line's check bounds (`Bound`): `RATIO` of a check
+  // whose PDK list entry states `shortfall_uses_figure`, `COUNT` of a check
+  // that pins an exact count, or `UNREAD` otherwise (`accepts::link_for`).
+  Bound bound = 18;
 }
 
 // A clause of what a line's rating rests on.
@@ -339,8 +343,8 @@ message Acceptance {
 }
 
 // What an entry's bound (`at_most`) bounds, by the check whose entry it is
-// (ledare/listing.bzl's `CHECKS`, a check's `figure`, and
-// ledare/exceptions's `COUNTED`), so that a view knows it of any family:
+// (`ledare.PdkList`'s `CheckEntry.shortfall_uses_figure` and
+// `ledare/exceptions`'s `COUNTED`), so that a view knows it of any family:
 // whether to mark it on the strip of the items' shares, beside them, or to
 // say it as a count. The exceptions file's validation gives each kind its
 // bounds: a ratio's is a finite number above 1, a count's a positive whole

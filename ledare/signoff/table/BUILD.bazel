@@ -182,10 +182,6 @@ rust_test(
     # DRC tool's judge configuration, the electromigration tool's limits and
     # the matching configuration, filled and the PDK's own figures.
     data = [
-        # What each check's entries bound, which accepts.rs's FIGURE_CHECKS
-        # copies (accepts_tests.rs).
-        "//ledare:listing.bzl",
-    ] + [
         "//pdks/%s:%s" % (pdk, target)
         for pdk in ("gf180mcuD", "sky130A")
         for target in (
@@ -208,7 +204,6 @@ rust_test(
     ],
     edition = RUST_EDITION,
     env = {
-        "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
         "VARIANTS_DRC_REPORT": "$(rlocationpath //ledare/signoff/drc:variants_fixture_drc_report.binpb)",
     } | {
         "%s_%s" % (

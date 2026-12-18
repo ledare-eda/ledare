@@ -30,7 +30,7 @@ use pool_inheritance::{
 use pool_reading::first_upper;
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Figure, Item, Line, Place, Rating, Sentence, held_estimate,
+    Bound, CheckedBy, Family, Figure, Item, Line, Place, Rating, Sentence, held_estimate,
     sentence::Of as Says,
 };
 
@@ -353,6 +353,7 @@ pub fn hot_carriers_line_with_inheritance(
         Line {
             family: Family::HOT_CARRIERS.into(),
             key: CHECK.to_string(),
+            bound: Bound::RATIO.into(),
             resting,
             rests_on: rests,
             checked_by: if line.checked_by.is_set() {

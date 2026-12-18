@@ -28,7 +28,7 @@ load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
-load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS", "POOL_READINGS_POOLS")
+load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_CHECK_SPECS")
 load(":pool_answers.bzl", "POOL_ANSWERS_TOOL_ATTR", "planned_estimate_files", "pool_answers_action")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports", "signoff_runs")
@@ -6026,8 +6026,8 @@ of the `ledare_exceptions` target that names them (e.g.
 `":strongarm_shared_exceptions"`), told apart by the extension.
 Checked and extracted per check and process by
 `name_exceptions_extract` (`//ledare/exceptions:exceptions_extract`),
-which every target has, of no file where it names none. See
-`CHECKS` and `ESTIMATES` in `ledare/listing.bzl` and
+which every target has, of no file where it names none. See each PDK's
+`ledare_pdk` check and estimate lists (`ledare/pdk/list.proto`) and
 `ledare/exceptions/`.
 
 An `estimate_decline` names one of Ledare's estimates of what a PDK
@@ -9475,164 +9475,31 @@ def _matching_check(name, block, pdk, drawn, index, test_tags = []):
     )
 
 # The checks that read the electromigration check's pool, that check's own
-# among them, by their keys in CHECKS (ledare/listing.bzl), the commands
-# of the tests' program that judges their reports (signoff/reading_tests),
-# and what loading reads of each beside its tool, whose program, mnemonic,
-# memory and what its action reads the toolbox's tool states
-# (ledare/toolbox/signoff/tools.bzl), which the PDK's list names and the
-# block's sign-off reports run (`signoff_reports`, ledare/signoff_reports.bzl;
-# decisions/signoff.md, "The checks that read the electromigration check's
-# pool, that check among them, share one pair of rules, ..."):
-# - `program`: the library of its program, of which `_layout_checks` makes
-#   a binary with the block's code and its PDK, whose main module is the
-#   program's `<program>_run`, which holds BLAS and OpenMP to one thread
-#   (`threads_main`, ledare/threads.bzl); of a check whose program is
-#   Rust's (`binary`), the library whose `measure` a sweep calls, which
-#   runs that program as a process (ledare/signoff/pool_program.py);
-# - `binary`, of a check whose program is Rust's (proposals/done/
-#   layout_in_rust.md, step 16d): the program, one for every block and
-#   PDK, which its action runs itself and gives the PDK's descriptor and,
-#   where it loads it (`signoff`), its sign-off file, so that it carries
-#   no PDK's files; absent of the others;
-# - `plans`: whether it plans the pool that the others read, the
-#   electromigration check's (`electromigration_simulations`, whose
-#   planner, a Rust program apart from its report's, the rule names);
-# - `signoff`: whether its program loads the PDK's sign-off file, as only
-#   those that read its answers do (decisions/pdks_and_tools.md, "A sign-off
-#   answer is in a file that only its readers load, ...");
-# - `cells`: the cells that the layout action drew;
-# - `children`: the parent's children, by which the action names the child
-#   whose cell holds a shortfall, and what their own targets list, which the
-#   test reads (decisions/signoff.md, "A block of blocks is measured
-#   flat, ..."): the electromigration check's alone, as what the others
-#   measure from has no children (`Given` in
-#   ledare/signoff/pool.py), nor their command line; the readings action
-#   reads them, and gives the check the child that each instance places
-#   (`children` in readings.proto);
-# - `channels`, the hot carrier check's alone: that it plans a pool of its
-#   own beside the electromigration check's, which it reads too, each
-#   MOSFET's channel current over the activities' periods
-#   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`), whose
-#   results directories its action takes, as its periods name their plots;
-# A sweep checks each check here but the one that plans the pool, each a
-# report of its variant's, records each report in its field of the sweep's
-# record named by the check's key (VariantReport in
-# ledare/sweep/sweep.proto), and counts its shortfalls in its `volts`
-# column by the tests' program's mode of that key (`reading counts`,
-# ledare/signoff/reading_tests/counts.rs; its table program's
-# `--pool-check`), as the electromigration check's in its `em` column.
-_POOL_CHECKS = {
-    # Each diode's forward bias against the voltage check's figure of its
-    # junction, a guideline that reads each terminal's voltage. Moved to the
-    # toolbox in step 2.14 (`//ledare/toolbox/signoff/diode_bias`).
-    "diode_bias": struct(
-        module = "ledare.signoff.diode_bias.diode_bias_program",
-        plans = False,
-        signoff = True,
-        cells = False,
-        children = False,
-    ),
-    # Moved to the toolbox in step 2.16
-    # (`//ledare/toolbox/signoff/electromigration`).
-    "electromigration": struct(
-        plans = True,
-        signoff = False,
-        cells = True,
-        children = True,
-    ),
-    # Moved to the toolbox in step 2.14
-    # (`//ledare/toolbox/signoff/high_voltage_wells`).
-    "high_voltage_wells": struct(
-        module = "ledare.signoff.high_voltage_wells.high_voltage_wells_program",
-        plans = False,
-        signoff = True,
-        cells = True,
-        children = False,
-    ),
-    # Each MOSFET at its class's least length that conducts at a high V_DS,
-    # each NMOS at it whose current reverses, and each that the block
-    # states aging-critical, a guideline that reads each terminal's current
-    # and voltage. Moved to the toolbox in step 2.16
-    # (`//ledare/toolbox/signoff/hot_carriers`).
-    "hot_carriers": struct(
-        module = "ledare.signoff.hot_carriers.hot_carriers_program",
-        plans = False,
-        # Its program reads the tool's configuration and no sign-off file,
-        # as its Python's action read none.
-        signoff = False,
-        cells = False,
-        children = False,
-        channels = True,
-    ),
-    # A run of poly narrower than a width whose DC drop is critical, a
-    # guideline beside `poly_currents`' figure, which the same code holds.
-    # Moved to the toolbox in step 2.15b
-    # (`//ledare/toolbox/signoff/poly_currents`).
-    "narrow_poly": struct(
-        module = "ledare.signoff.poly_currents.narrow_poly_program",
-        plans = False,
-        signoff = False,
-        cells = True,
-        children = False,
-    ),
-    # Each run of poly's current per um of its width, poly meshed in each
-    # net's network by the poly checks' crate. Moved to the toolbox in step
-    # 2.15b (`//ledare/toolbox/signoff/poly_currents`).
-    "poly_currents": struct(
-        module = "ledare.signoff.poly_currents.poly_currents_program",
-        plans = False,
-        signoff = False,
-        cells = True,
-        children = False,
-    ),
-    # Moved to the toolbox in step 2.15a
-    # (`//ledare/toolbox/signoff/resistor_currents`).
-    "preferred_resistor_currents": struct(
-        module = "ledare.signoff.resistor_currents.preferred_resistor_currents_program",
-        plans = False,
-        signoff = True,
-        cells = False,
-        children = False,
-    ),
-    # Moved to the toolbox in step 2.15a
-    # (`//ledare/toolbox/signoff/resistor_currents`).
-    "resistor_currents": struct(
-        module = "ledare.signoff.resistor_currents.resistor_currents_program",
-        plans = False,
-        signoff = True,
-        cells = False,
-        children = False,
-    ),
-    # Moved to the toolbox in step 2.14 (`//ledare/toolbox/signoff/voltages`).
-    "voltages": struct(
-        module = "ledare.signoff.voltages.voltages_program",
-        plans = False,
-        signoff = False,
-        cells = False,
-        children = False,
-    ),
-}
+# among them, from `POOL_CHECK_SPECS` in `ledare/pdk_checks.bzl` (single source
+# of truth for pool readings and required pools). A sweep checks each check here
+# except the one that plans the pool, records each report in its field of the
+# sweep's record named by the check's key (`VariantReport` in
+# `ledare/sweep/sweep.proto`), and counts its shortfalls in its `volts` column
+# by the tests' program's mode of that key (`reading counts`,
+# `ledare/signoff/reading_tests/counts.rs`; its table program's `--pool-check`),
+# as the electromigration check's in its `em` column.
+_POOL_CHECKS = POOL_CHECK_SPECS
 
 # The checks of `_POOL_CHECKS` that a sweep runs, by their keys, which it
 # counts in its `volts` column: every one but that which plans the pool, the
 # electromigration check, whose column, `em`, the sweep measures itself.
 _SWEPT_POOL_CHECKS = {check: traits for check, traits in _POOL_CHECKS.items() if not traits.plans}
 
-def _library_module(label):
-    """The Python module of `label`, a library of one module, by its name."""
-    return "%s.%s" % (label.package.replace("/", "."), label.name)
-
 def _pool_check_argument(check, traits):
     """A check of `_SWEPT_POOL_CHECKS` as the listing of them gives it.
 
-    "<check>|<program>|[cells]": its key, by which the tests' program counts
-    its shortfalls too, its program's main module, and whether it reads the
-    cells, as a sweep's table program's `--pool-check` names a check
-    (ledare/sweep/render.rs's `PoolCheck`).
+    "<check>|[cells]": its key, by which the tests' program counts its
+    shortfalls too, and whether it reads the cells, as a sweep's table
+    program's `--pool-check` names a check (`ledare/sweep/render.rs`'s
+    `PoolCheck`).
     """
-    return "%s|%s|%s" % (
+    return "%s|%s" % (
         check,
-        getattr(traits, "module", None) or _library_module(traits.program),
         "cells" if traits.cells else "",
     )
 
@@ -9671,10 +9538,10 @@ def _pool_checks_listing_impl(ctx):
         for name, target in sorted(ctx.attr.pdks.items())
     ])
     ctx.actions.write(ctx.outputs.out, """\
-# Generated from _POOL_CHECKS in ledare/ledare.bzl; edit it there.
+# Generated from POOL_CHECK_SPECS in ledare/pdk_checks.bzl; edit it there.
 
 # Each check that reads the electromigration check's pool beside it and
-# plans none of it, "<check>|<program>|[cells]".
+# plans none of it, "<check>|[cells]".
 POOL_CHECKS: tuple[str, ...] = (
 %s)
 
@@ -9705,15 +9572,6 @@ def _pool_readings_impl(ctx):
     layout = found.drawn
     pdk = found.pdk
     pdk_info = info.pdks[pdk]
-
-    # The readings that a `pool_check` tool may state are those written
-    # here (ledare/pdk_checks.bzl), and their required pools match `_POOL_CHECKS`.
-    if sorted(list(_POOL_CHECKS)) != POOL_READINGS:
-        fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(list(_POOL_CHECKS))), ", ".join(POOL_READINGS)))
-    for check, traits in _POOL_CHECKS.items():
-        expected_pools = ["electromigration", "channel"] if getattr(traits, "channels", False) else ["electromigration"]
-        if POOL_READINGS_POOLS[check] != expected_pools:
-            fail("%s: required pools of %r (%s) differ from `_POOL_CHECKS` (%s)" % (ctx.label, check, ", ".join(POOL_READINGS_POOLS[check]), ", ".join(expected_pools)))
 
     empty = [
         DefaultInfo(files = depset()),
@@ -11398,40 +11256,22 @@ def _block_checks(
                 child_baselines = pdk_child_baselines,
                 cells_visibility = cells_visibility,
             )
-            pooled = [
-                (traits, traits.binary)
-                for traits in _CIRCUIT_POOL_CHECKS.values()
-                if getattr(traits, "binary", None) != None
-            ]
-            programs += [program for traits, program in pooled if not traits.signoff]
-            checking += [program for _, program in pooled]
             circuit_reports.append(":%s_%s_circuit_signoff_reports" % (name, pdk))
         if not draws:
             continue
 
-        # Each unmoved check's Rust program, which every block shares
-        # (`binary`); moved toolbox checks have their own `no_dependency_test`
-        # suites in `//ledare/toolbox/signoff/...`.
-        pooled = [
-            (traits, traits.binary)
-            for traits in _POOL_CHECKS.values()
-            if getattr(traits, "binary", None) != None
-        ]
-
-        # And the symmetry check's planner, the program of its readings
+        # The symmetry check's planner, the program of its readings
         # action and its report's program, Rust programs that every block
-        # shares. The layout pools' planners and readings' program are the
-        # PDK's pool entries', the toolbox's, whose own tests hold them
-        # (//ledare/toolbox/signoff/pools).
+        # shares. The layout pools' planners, readings program, and pool
+        # check programs are the toolbox's, whose own `no_dependency_test`
+        # suites hold them (`//ledare/toolbox/signoff/...`).
         symmetry = [
             Label("//ledare/signoff/symmetry:plan"),
             Label("//ledare/signoff/symmetry:read"),
             Label("//ledare/signoff/symmetry:symmetry_report"),
         ]
         programs += symmetry
-        programs += [program for traits, program in pooled if not traits.signoff]
         checking += symmetry
-        checking += [program for _, program in pooled]
         _layout_targets(
             name = name + "_" + pdk,
             block = block,

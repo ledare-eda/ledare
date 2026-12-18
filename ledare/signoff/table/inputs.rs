@@ -113,6 +113,7 @@ pub fn located(rlocation: &str, find: &Find<'_>) -> PathBuf {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Listed {
     pub unfinishing: BTreeSet<String>,
+    pub figure_checks: BTreeSet<String>,
     pub unsimulated: Vec<String>,
     pub estimates: Dict<String>,
     pub estimate_entries: Vec<EstimateEntry>,
@@ -215,6 +216,17 @@ pub fn unfinishing_keys(list: &PdkList) -> BTreeSet<String> {
         }
     }
     keys
+}
+
+/// Every check key whose accepted shortfalls state a ratio to a PDK figure on
+/// a process whose PDK list is `list`: every entry in `list.checks` with
+/// `shortfall_uses_figure = true`.
+pub fn figure_check_keys(list: &PdkList) -> BTreeSet<String> {
+    list.checks
+        .iter()
+        .filter(|entry| entry.shortfall_uses_figure)
+        .map(|entry| entry.key.clone())
+        .collect()
 }
 
 /// One direct laid-out child's decoded baseline on a process: its declared
@@ -638,6 +650,7 @@ pub fn read_process(
     }
     let valid_checks = valid_check_keys(&list);
     let unfinishing = unfinishing_keys(&list);
+    let figure_checks = figure_check_keys(&list);
 
     let (listed_entries, listed_unchecked) = listed(&valid_checks, process, find)?;
 
@@ -841,6 +854,7 @@ pub fn read_process(
         reports,
         listed: Listed {
             unfinishing,
+            figure_checks,
             unsimulated: block.unsimulated.clone(),
             estimates,
             estimate_entries,
