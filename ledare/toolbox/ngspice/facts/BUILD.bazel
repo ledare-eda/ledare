@@ -30,6 +30,7 @@ rust_library(
     deps = [
         "//ledare/pdk:simulator_facts_rust_proto",
         "//ledare/toolbox/ngspice:simulation_rust_proto",
+        "@crates//:buffa",
     ],
 )
 

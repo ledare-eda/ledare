@@ -778,39 +778,59 @@ that came to include them would load slowly without a word); patching
 ngspice to read a library's includes for the section that it keeps alone
 (ngspice's reading of libraries, forked, across its upgrades).
 
-**A circuit without the PDK's resistors and capacitors simulates at the typical
-passive corner, whichever its condition names.** Its deck takes the typical
-passive corner's sections where its package, the bench's modules and every
-module that they place, has no PDK resistor, no PDK capacitor and no module of
-SPICE text, as an extracted netlist, whose devices nothing here reads
-(`pdk_passives` in ledare/toolbox/ngspice/compile/deck.rs); ideal elements don't
-count. So its five passive corners' requests are one, which a pool simulates
-once, as it simulates each distinct request once, for every caller alike: specs,
-sweeps, the symmetry test and the electromigration check, whose sessions at its
-25 corner pairs fell from 5,550 to 1,950 (proposals/done/electromigration.md,
-step 8). It holds as no MOSFET's model reads a passive corner's parameters: of
-SKY130's, the 23 that its r+c/ files set apart and that the files of its MOSFET
-corners read are read by its resistors' and capacitors' models alone (the MIM
-and VPP capacitors, the varactors, the high and xhigh poly resistors and
-`res_iso_pw`), and GF180MCU's passive sections set `rsh_*`, `mim_corner_*` and
-`mc_c_cox_*`, which only its resistors' and MIM capacitors' sections read (its
-MOSFETs read `rsh_*_m`). A conformance case on each PDK guards it, simulating a
-circuit of its MOSFETs with an ideal resistor and capacitor with each passive
-corner's sections in place of the typical one's, the same to the bit, so that a
-PDK whose MOSFETs read them fails there; a device kind that the circuit format
-gains whose model reads them, as a varactor's, joins `pdk_passives`. A sign-off
-pool of a check of a layout goes on to plan and read one stored entry for such
-conditions, by this test of each package that it submits (signoff.md, "A
-sign-off pool of a check of a layout plans, simulates and reads one stored entry
-..."). *Rejected:* a circuit without a cell that a passive corner's sections
-define (SKY130's sections of a MOSFET corner with a passive corner define every
-cell); the electromigration check's planner simulating only the typical passive
-corner for such a block (the specs, the sweeps and the symmetry test would
-simulate five alike, and the check would decide for the simulator, where the
-pool's groups are this test's); simulating every passive corner and solving the
-repeated currents once, as the check also does (it saves the solve, not the
-3,600 sessions); a statement of the block's or its spec's that it has no
-passives (one that could go stale, where the netlist says it).
+**A circuit without the PDK's resistors or capacitors substitutes the typical
+passive corner's sections for each absent passive kind, whichever its condition
+names.** Its deck inspects which PDK passive kinds the package places
+(`pdk_passive_kinds` in `ledare/circuit/devices.rs`, re-exported from
+`ledare/toolbox/ngspice/compile/deck.rs`): `resistors` for any `pdk_resistor`,
+`capacitors` for any `pdk_capacitor`, and both for any module of SPICE text, as
+an extracted netlist, whose devices nothing here parses; ideal elements don't
+count. When neither kind is present (`!pdk_passives`), the deck takes all of the
+typical passive corner's (`tt`) sections, so all five passive corners compile to
+one request. When only resistors or only capacitors are present, any
+`PassiveCorner.libs` section tagged with `LibSection.only_for` for the absent
+kind (`PASSIVE_KIND_CAPACITOR` or `PASSIVE_KIND_RESISTOR` in
+`ledare/toolbox/ngspice/simulation.proto`, resolved via
+`simulator_facts::effective_passive_libs`) is replaced in place by the typical
+passive corner's matching section(s). On GF180MCU, where `res_*` and `mimcap_*`
+are separate sections (and `always` loads `cap_mim`, so `mimcap_typical` stays
+loaded rather than dropped), resistor-only circuits collapse `hh`/`hl` and
+`lh`/`ll` (5 to 3 passive corners) and capacitor-only circuits collapse
+`hh`/`lh` and `hl`/`ll` (5 to 3 passive corners), for every caller alike: specs,
+sweeps, symmetry, and electromigration pools. On SKY130, whose `r+c/` sections
+set resistors, capacitors, and metal/poly resistances together, `only_for` is
+left unset (`PASSIVE_KIND_UNSPECIFIED`), so all five passive corners remain
+distinct whenever any PDK passive is present. It holds as no MOSFET's model
+reads a passive corner's parameters, and on GF180MCU `res_*` and `mimcap_*`
+parameterize resistors and MIM capacitors independently: of SKY130's, the 23
+that its r+c/ files set apart and that the files of its MOSFET corners read are
+read by its resistors' and capacitors' models alone (the MIM and VPP capacitors,
+the varactors, the high and xhigh poly resistors and `res_iso_pw`), and
+GF180MCU's passive sections set `rsh_*`, `mim_corner_*` and `mc_c_cox_*`, which
+only its resistors' and MIM capacitors' sections read (its MOSFETs read
+`rsh_*_m`). Two conformance cases on each PDK guard it:
+`test_passive_corners_leave_the_mosfets_as_they_are` checks passive-free MOSFET
+circuits across all passive corners to the bit, and
+`test_passive_corners_by_kind_match_full_sections` checks resistor-only and
+capacitor-only circuits with every MOSFET and passive class against the
+un-substituted raw sections to the bit, so any PDK whose models cross-read
+tagged sections fails there; a device kind that the circuit format gains whose
+model reads them, as a varactor's, joins `pdk_passive_kinds`.
+`ngspice_simulator_facts` exports the resulting equivalence classes
+(`resistor_only_groups`, `capacitor_only_groups`) in `SimulatorFacts.Corner`,
+and a sign-off pool of a check of a layout goes on to plan and read one stored
+entry per equivalence group (signoff.md, "A sign-off pool of a check of a layout
+plans, simulates and reads one stored entry ..."). *Rejected:* dropping
+absent-kind sections outright instead of substituting `typical` (on GF180MCU,
+`always` loads `cap_mim`, which depends on parameters defined by `mimcap_*`); a
+circuit without a cell that a passive corner's sections define (SKY130's
+sections of a MOSFET corner with a passive corner define every cell); the
+electromigration check's planner deciding passive equivalence for the simulator
+(specs, sweeps and symmetry would miss the deduplication, and the simulator's
+`SimulatorFacts` is the single source of truth); simulating every passive corner
+and solving the repeated currents once, as the check also does (it saves the
+solve, not the simulations); a statement of the block's or its spec's that it
+has no passives (one that could go stale, where the netlist says it).
 
 **Simulations save only the testbench's nets and sources at the points of their
 analyses.** ngspice saves every node by default, and an extracted netlist has a

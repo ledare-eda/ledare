@@ -41,11 +41,27 @@ message SimulatorFacts {
   // in the order of its configuration.
   repeated string mismatch_cells = 4;
 
+  // Passive corners of a MOSFET corner that compile to identical decks when
+  // a circuit places only one PDK passive kind (resistors alone, or
+  // capacitors alone, with no SPICE card modules).
+  message PassiveGroup {
+    // Passive corner names in `Corner.passive_corners` order (at least two).
+    repeated string passive_corners = 1;
+  }
+
   // A MOSFET corner, with the corners of the resistors and capacitors that
   // a deck may take at it.
   message Corner {
     string name = 1;
     repeated string passive_corners = 2;
+    // Equivalence groups of `passive_corners` when a circuit places PDK
+    // resistors and no PDK capacitors (nor SPICE card modules). Empty when
+    // every passive corner compiles to a distinct deck (e.g. SKY130's
+    // combined r+c sections).
+    repeated PassiveGroup resistor_only_groups = 3;
+    // Equivalence groups of `passive_corners` when a circuit places PDK
+    // capacitors and no PDK resistors (nor SPICE card modules).
+    repeated PassiveGroup capacitor_only_groups = 4;
   }
 
   // A cell whose mismatch the simulator's models add.

@@ -1256,49 +1256,58 @@ report and the sign-off tables are what they were.** A pool's *logical* entries
 are one for each bench's call at each condition of the use, in the order of the
 use's conditions, `bench/<n>` (`catalog` in toolbox/signoff/pools/em_plan.rs).
 Its *stored* entries hold them (`Pooled`, `pooled` in
-toolbox/signoff/pools/layout_pool.rs): a group's logical entries, the conditions
-that differ only in their passive corner, the corner, the temperature and the
-supply the same, share the stored entry of the first of them in the use's order,
-its own, at the typical passive corner, whose condition it is simulated at and
-whose id names it in words (`Measurement::named`, and `data_of`'s name, so that
-a failure's words name the logical `bench/<n>` as before); a logical entry of no
-group is a stored entry of its own. The plan holds the stored entries alone,
-named by their position among them, `bench/<k>`, densely, for its lookup; the
-merge orders a session's members by their digests, so the invocations' names
-move no request. A group exists only where the passive corner changes nothing,
-which four things hold, each stated where the code relies on it and held by a
-test that fails if it stops being true:
+toolbox/signoff/pools/layout_pool.rs): a group's logical entries, conditions
+that differ only in their passive corner (the corner, the temperature and the
+supply the same) and compile to identical decks, share the stored entry of the
+first of them in the use's order, its own (at the typical passive corner when
+all five share one group, or the group's first passive corner under per-kind
+grouping), whose condition it is simulated at and whose id names it in words
+(`Measurement::named`, and `data_of`'s name, so that a failure's words name the
+logical `bench/<n>` as before); a logical entry of no group is a stored entry of
+its own. The plan holds the stored entries alone, named by their position among
+them, `bench/<k>`, densely, for its lookup; the merge orders a session's members
+by their digests, so the invocations' names move no request. A group exists only
+where the passive corner changes nothing, which four things hold, each stated
+where the code relies on it and held by a test that fails if it stops being
+true:
 
-- **The decks.** Every package that the entry's stages submit passes the deck
-  compiler's own test of placing no PDK passive (`pdk_passives` in
-  ledare/toolbox/ngspice/compile/deck.rs, which takes a module of SPICE text, as
-  an extracted netlist, as one that may), so that each simulates at the typical
-  passive corner whatever its condition names
-  (ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
-  resistors and capacitors ..."). The grouping tests the first stage's packages,
-  `place_no_pdk_passive`: an activity's metered testbench (with the hot carrier
-  check's channel saves when the block places MOSFETs) and a DC state's
-  testbench. A DC state's second stage, which can't be built before the first's
-  results, places copies of the block's devices held by ideal sources alone
-  (transform.rs's `held_devices`), so it places a PDK passive only where its
-  first stage's testbench does; and the stages' catalog refuses a group's stage
-  that would submit one (`Catalog`), so that a change that broke it fails the
-  planner rather than reading one simulation for conditions that differ. And
-  every condition of a group is one that the compiler holds to the PDK
-  (`held_to_pdk`: its corner and its passive corner among the PDK's,
-  `corner_sections`). Grouping reports nothing: where any of these checks fails,
-  a first stage that doesn't build among them, the entries form no group, each
-  stored apart as every logical entry was, so that the pool's planning and
-  binding meet what failed in their own order and words, as before: a passive
-  corner that the PDK lacks is refused by the planner at the first entry of it
-  in the logical order, and a plan of another pool is refused where it is bound,
-  before anything is read. Its tests: layout_pool_tests.rs's
-  `a_bench_with_a_pdk_passive_stores_an_entry_each`,
-  `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
-  `a_groups_stage_that_places_a_pdk_passive_is_refused` and
-  `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
-  pool_readings_tests.rs's
-  `grouping_reports_nothing_where_the_pool_fails_to_bind`.
+- **The decks.** Grouping inspects which PDK passive kinds stage 0's packages
+  place (`pdk_passive_kinds` in `ledare/circuit/devices.rs`, treating any module
+  of SPICE cards as placing both resistors and capacitors):
+  - When stage 0 places no PDK passive (`PassiveKinds::NONE`), all five passive
+    corners simulate at the typical passive corner (`tt`) and share one stored
+    entry.
+  - When stage 0 places only PDK resistors or only PDK capacitors, passive
+    corners in the same `SimulatorFacts.Corner` equivalence group
+    (`resistor_only_groups` or `capacitor_only_groups`, computed from
+    `LibSection.only_for` by `ngspice_simulator_facts`) compile to identical
+    decks (ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the
+    PDK's resistors or capacitors ...") and share one stored entry (collapsing 5
+    to 3 passive corners on GF180MCU, while SKY130 leaves all 5 distinct).
+  - When stage 0 places both resistors and capacitors, or any module of SPICE
+    cards, every passive corner stays its own stored entry. A DC state's second
+    stage, which can't be built before the first's results, places copies of the
+    block's devices held by ideal sources alone (transform.rs's `held_devices`),
+    so its passive kinds are always a subset of stage 0's
+    (`PassiveKinds::subset_of`); and `Catalog::submitted` refuses any stage of a
+    grouped stored entry whose passive kinds exceed what its group allows, so
+    that a change that broke it fails the planner rather than reading one
+    simulation for conditions that differ. And every condition of a
+    `(measure, corner, temperature, supply)` set must be held to the PDK
+    (`held_to_pdk`) and its corner must declare `"tt"`. Grouping reports
+    nothing: where any of these checks fails, a first stage that doesn't build
+    among them, the entries form no group, each stored apart as every logical
+    entry was, so that the pool's planning and binding meet what failed in their
+    own order and words, as before: a passive corner that the PDK lacks is
+    refused by the planner at the first entry of it in the logical order, and a
+    plan of another pool is refused where it is bound, before anything is read.
+    Its tests: layout_pool_tests.rs's
+    `a_bench_with_a_pdk_passive_stores_an_entry_each`,
+    `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
+    `a_groups_stage_that_places_a_pdk_passive_is_refused` and
+    `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
+    pool_readings_tests.rs's
+    `grouping_reports_nothing_where_the_pool_fails_to_bind`.
 - **The hooks.** What a spec's hooks read of a condition has no passive corner:
   an expression reads its supply, its temperature, its supply's scale, its
   sample and the block's own axes (ledare/spec/runner/scope.rs), so that a
@@ -1329,13 +1338,14 @@ test that fails if it stops being true:
   `a_groups_logical_entries_compile_to_its_stored_entrys_sessions`).
 
 The plan is bound to the catalog that made it: the pool's identity
-(identity.proto's `PoolIdentity`) carries the grouping's version (`GROUPING`,
-1), how many of the use's conditions the pool plans (a fixture's
-`--max-conditions`, counted before they are grouped) and the logical entries in
-their order, each with its condition and the position of its stored entry, so
-that a plan of entries made the old way, or of another logical catalog or other
-groups of the same stored entries' names, is another pool's, refused where it is
-bound, at every stage and at the last (prepared.rs's `validate`;
+(identity.proto's `PoolIdentity`) carries the grouping's version (`GROUPING`, 2:
+1 grouped passive-free benches; 2 adds per-kind passive-corner grouping), how
+many of the use's conditions the pool plans (a fixture's `--max-conditions`,
+counted before they are grouped) and the logical entries in their order, each
+with its condition and the position of its stored entry, so that a plan of
+entries made the old way, or of another logical catalog or other groups of the
+same stored entries' names, is another pool's, refused where it is bound, at
+every stage and at the last (prepared.rs's `validate`;
 `a_plan_of_another_catalog_is_refused_at_every_stage`, and pool_readings_tests'
 program test). The planner and the readings action both make the catalog, of the
 same files, so a readings action of another grouping fails to bind; making it

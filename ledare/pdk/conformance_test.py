@@ -1016,6 +1016,145 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(corner=corner, passive_corner=name):
                 self.assertEqual(result, results[(corner, TYPICAL_PASSIVE_CORNER)])
 
+    def test_passive_corners_by_kind_match_full_sections(self) -> None:
+        """For a resistor-only circuit (every MOSFET class + every PDK resistor
+        class, no PDK capacitors) and a capacitor-only circuit (every MOSFET
+        class + every PDK capacitor class, no PDK resistors), any passive-corner
+        substitution declared via `LibSection.only_for` compiles equivalent
+        corners to identical requests and simulates to the exact same bits as
+        including the corner's raw un-substituted passive sections."""
+        pdk = self.pdk
+        facts = pdk_lib.simulator_facts_of(pdk)
+        vdd = _nominal(pdk).vdd
+        analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
+        ngspice, environment = kernel.ngspice()
+
+        def include_lines(sections: Sequence[simulation_pb2.LibSection]) -> str:
+            return "".join(
+                f'.include "{session_testing.MODELS}/'
+                f'{section_files.section_file(s.file, s.section)}"\n'
+                for s in sections
+            )
+
+        def effective_sections(
+            corner: str, name: str, absent: int
+        ) -> list[simulation_pb2.LibSection]:
+            passives = list(_corner_sections(pdk, corner, name)[1].libs)
+            if not any(s.only_for == absent for s in passives):
+                return passives
+            typical = list(
+                _corner_sections(pdk, corner, TYPICAL_PASSIVE_CORNER)[1].libs
+            )
+            replacement = [s for s in typical if s.only_for == absent]
+            out: list[simulation_pb2.LibSection] = []
+            inserted = False
+            for s in passives:
+                if s.only_for == absent:
+                    if not inserted:
+                        out.extend(replacement)
+                        inserted = True
+                else:
+                    out.append(s)
+            return out
+
+        def make_bench(kind: str) -> Block:
+            bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+            bench.add("VG", parts.vsource(vdd / 2, ac=1.0), p="g", n="gnd")
+            for device_class in pdk.descriptor.device_classes:
+                cell = pdk.device_class(device_class.name)
+                size = {"w": 4 * cell.min_width_nm, "l": 2 * cell.min_length_nm}
+                for polarity, part, rail in (
+                    ("N", cell.nmos(**size), "gnd"),
+                    ("P", cell.pmos(**size), "vdd"),
+                ):
+                    dev_name = f"{polarity}{device_class.name}"
+                    bench.add(
+                        f"V{dev_name}",
+                        parts.vsource(vdd / 2),
+                        p=f"d_{dev_name}",
+                        n="gnd",
+                    )
+                    bench.add(dev_name, part, d=f"d_{dev_name}", g="g", s=rail, b=rail)
+            if kind == "resistors":
+                for k, resistor in enumerate(_resistors(pdk).values()):
+                    bench.add(f"VR{k}", parts.vsource(1.0), p=f"r{k}", n="gnd")
+                    bench.add(f"R{k}", resistor, a=f"r{k}", b="gnd", body="gnd")
+            else:
+                for k, cap_class in enumerate(pdk.descriptor.capacitor_classes):
+                    side = 4 * cap_class.min_width_nm
+                    cap = pdk.capacitor_class(cap_class.name).capacitor(w=side, l=side)
+                    bench.add(f"VC{k}", parts.vsource(0, ac=1.0), p=f"c{k}", n="gnd")
+                    bench.add(f"C{k}", cap, a=f"c{k}", b="gnd")
+            return bench.build("conformance", [ground("gnd")])
+
+        for kind, absent in (
+            ("resistors", simulation_pb2.PASSIVE_KIND_CAPACITOR),
+            ("capacitors", simulation_pb2.PASSIVE_KIND_RESISTOR),
+        ):
+            block = make_bench(kind)
+            requests: dict[tuple[str, str], request_pb2.SessionRequest] = {}
+            to_simulate: list[
+                tuple[str, str, request_pb2.SessionRequest, request_pb2.SessionRequest]
+            ] = []
+            for condition in (corners() * passive_corners()).resolve(pdk):
+                corner, name = condition.corner, condition.passive_corner
+                request = _alone(condition, block, analyses).request
+                requests[(corner, name)] = request
+                eff = include_lines(effective_sections(corner, name, absent))
+                full = include_lines(_corner_sections(pdk, corner, name)[1].libs)
+                with self.subTest(kind=kind, corner=corner, passive_corner=name):
+                    self.assertEqual(request.deck.count(eff), 1)
+                if eff != full:
+                    forced = request_pb2.SessionRequest()
+                    forced.CopyFrom(request)
+                    forced.deck = forced.deck.replace(eff, full)
+                    to_simulate.append((corner, name, request, forced))
+
+            for facts_corner in facts.corners:
+                groups = (
+                    facts_corner.resistor_only_groups
+                    if kind == "resistors"
+                    else facts_corner.capacitor_only_groups
+                )
+                for group in groups:
+                    first = requests[(facts_corner.name, group.passive_corners[0])]
+                    for member in group.passive_corners[1:]:
+                        with self.subTest(
+                            kind=kind, corner=facts_corner.name, member=member
+                        ):
+                            self.assertEqual(
+                                requests[(facts_corner.name, member)], first
+                            )
+
+            if to_simulate:
+                # Simulate each distinct substituted request once, plus each
+                # forced raw request, and verify bit-exact agreement.
+                unique_sub: dict[bytes, request_pb2.SessionRequest] = {}
+                for _, _, req, _ in to_simulate:
+                    unique_sub[req.SerializeToString()] = req
+                sub_items = list(unique_sub.items())
+                sub_out = dict(
+                    zip(
+                        (k for k, _ in sub_items),
+                        map_conditions(
+                            lambda item: _outputs(
+                                item[1], pdk_lib.models_root(pdk), ngspice, environment
+                            ),
+                            sub_items,
+                        ),
+                    )
+                )
+                forced_out = map_conditions(
+                    lambda item: _outputs(
+                        item[3], pdk_lib.models_root(pdk), ngspice, environment
+                    ),
+                    to_simulate,
+                )
+                for (corner, name, req, _), got in zip(to_simulate, forced_out):
+                    with self.subTest(kind=kind, corner=corner, passive_corner=name):
+                        self.assertEqual(got, sub_out[req.SerializeToString()])
+
     def test_threshold_gradient_shifts_gate_voltages(self) -> None:
         """Two fingers 100 um apart along x, each carrying one current with
         its drain at one voltage, differ in gate voltage by the gradient

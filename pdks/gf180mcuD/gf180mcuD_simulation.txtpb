@@ -46,10 +46,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -57,10 +59,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -68,10 +72,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -79,10 +85,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -90,10 +98,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_typical"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_typical"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
 }
@@ -105,10 +115,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -116,10 +128,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -127,10 +141,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -138,10 +154,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -149,10 +167,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_typical"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_typical"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
 }
@@ -164,10 +184,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -175,10 +197,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -186,10 +210,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -197,10 +223,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -208,10 +236,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_typical"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_typical"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
 }
@@ -223,10 +253,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -234,10 +266,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -245,10 +279,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -256,10 +292,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -267,10 +305,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_typical"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_typical"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
 }
@@ -285,10 +325,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -296,10 +338,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ss"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -307,10 +351,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ss"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -318,10 +364,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_ff"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_ff"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
   passive_corners {
@@ -329,10 +377,12 @@ corners {
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "res_typical"
+      only_for: PASSIVE_KIND_RESISTOR
     }
     libs {
       file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
       section: "mimcap_typical"
+      only_for: PASSIVE_KIND_CAPACITOR
     }
   }
 }

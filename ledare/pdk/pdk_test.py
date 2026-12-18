@@ -347,6 +347,21 @@ class SimulatorFactsTest(unittest.TestCase):
                         for c in simulation.corners
                     ],
                 )
+                expected_res_groups = (
+                    [["hh", "hl"], ["lh", "ll"]] if name == "gf180mcuD" else []
+                )
+                expected_cap_groups = (
+                    [["hh", "lh"], ["hl", "ll"]] if name == "gf180mcuD" else []
+                )
+                for corner in facts.corners:
+                    self.assertEqual(
+                        [list(g.passive_corners) for g in corner.resistor_only_groups],
+                        expected_res_groups,
+                    )
+                    self.assertEqual(
+                        [list(g.passive_corners) for g in corner.capacitor_only_groups],
+                        expected_cap_groups,
+                    )
                 self.assertEqual(
                     list(facts.mismatch_cells),
                     [c.cell for c in simulation.mismatch_cells],

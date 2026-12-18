@@ -74,6 +74,7 @@ rust_library(
         "//ledare/sim/compile:terminal",
         "//ledare/toolbox/ngspice:simulation_rust_proto",
         "//ledare/toolbox/ngspice/compile/writer",
+        "//ledare/toolbox/ngspice/facts",
         "//ledare/toolbox/ngspice/words",
         "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",

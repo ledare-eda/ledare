@@ -506,7 +506,9 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             "ff",
             "hl",
             true,
-            vec!["cap_mim", "ff", "res_ss", "mimcap_ff"],
+            // Resistor-only bench on gf180mcuD substitutes mimcap_typical for
+            // mimcap_ff while keeping res_ss.
+            vec!["cap_mim", "ff", "res_ss", "mimcap_typical"],
         ),
         (
             &gf,
@@ -559,6 +561,114 @@ fn section_files_corners_passives_diodes_and_soacheck() {
                 .any(|l| l.to_ascii_lowercase().starts_with(".lib "))
         );
     }
+
+    // On gf180mcuD, resistor-only hh and hl compile to identical requests
+    // (both include res_ss + mimcap_typical), and capacitor-only hh and lh
+    // compile to identical requests (both include res_typical + mimcap_ss),
+    // while a circuit with both a resistor and a capacitor keeps res_ss + mimcap_ff.
+    let gf_cap_fix = |with_resistor: bool| {
+        let mut devices = vec![
+            vsource("V", "a", "gnd", 1.0, 0.0, 0.0),
+            Device {
+                name: "C".to_string(),
+                kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                    a: "a".to_string(),
+                    b: "gnd".to_string(),
+                    cell: "cap_mim_2f0fF".to_string(),
+                    width_nm: 10_000,
+                    length_nm: 10_000,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ];
+        if with_resistor {
+            let res_class = gf.resistor_classes[0].clone();
+            devices.push(Device {
+                name: "R".to_string(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "a".to_string(),
+                    b: "gnd".to_string(),
+                    body: "gnd".to_string(),
+                    cell: res_class.cell,
+                    device_class: res_class.name,
+                    width_nm: res_class.min_width_nm.max(1000),
+                    length_nm: res_class.min_length_nm.max(2000),
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        extract_fixture(&compile::Fixture {
+            testbench: MessageField::some(Package {
+                top: "tb".to_string(),
+                modules: vec![Module {
+                    name: "tb".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "a".to_string()],
+                        devices,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    let lower_gf = |fix: &ExtractedFixture, passive: &str, cache: &mut SpiceCache| {
+        let mut sim = default_sim();
+        sim.corner = "ff".to_string();
+        sim.passive_corner = passive.to_string();
+        lowered(
+            fix,
+            &sim,
+            &[Analysis::Op],
+            &[],
+            &[],
+            None,
+            false,
+            Some(&gf),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+        .unwrap()
+    };
+    let res_fix = bench_with_resistor(&gf, true);
+    let res_hh = lower_gf(&res_fix, "hh", &mut cache);
+    let res_hl = lower_gf(&res_fix, "hl", &mut cache);
+    assert_eq!(res_hh.request, res_hl.request);
+    assert_eq!(
+        included_sections(&res_hh.request.deck),
+        vec!["cap_mim", "ff", "res_ss", "mimcap_typical"]
+    );
+    let cap_fix = gf_cap_fix(false);
+    let cap_hh = lower_gf(&cap_fix, "hh", &mut cache);
+    let cap_lh = lower_gf(&cap_fix, "lh", &mut cache);
+    let cap_hl = lower_gf(&cap_fix, "hl", &mut cache);
+    let cap_ll = lower_gf(&cap_fix, "ll", &mut cache);
+    assert_eq!(cap_hh.request, cap_lh.request);
+    assert_eq!(cap_hl.request, cap_ll.request);
+    assert_eq!(
+        included_sections(&cap_hh.request.deck),
+        vec!["cap_mim", "ff", "res_typical", "mimcap_ss"]
+    );
+    assert_eq!(
+        included_sections(&cap_hl.request.deck),
+        vec!["cap_mim", "ff", "res_typical", "mimcap_ff"]
+    );
+    let both_fix = gf_cap_fix(true);
+    let both_hl = lower_gf(&both_fix, "hl", &mut cache);
+    assert_eq!(
+        included_sections(&both_hl.request.deck),
+        vec!["cap_mim", "ff", "res_ss", "mimcap_ff"]
+    );
 
     // PDK capacitor and a module of cards both count as pdk_passives.
     let cap_pkg = Package {
