@@ -430,6 +430,14 @@ pub fn conditions_of<'a>(view: &'a BenchView, test: &str) -> &'a [proto::Conditi
         .unwrap_or_default()
 }
 
+/// The short name of condition `at` in `conditions`, if present.
+pub(crate) fn condition_label(conditions: &[proto::Condition], at: u32) -> String {
+    conditions
+        .get(at as usize)
+        .map(short_condition)
+        .unwrap_or_default()
+}
+
 pub use crate::results::tightest;
 
 /// The results in text: a line a expectation, its limit, its worst value and
@@ -443,7 +451,8 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         "before layout, schematic"
     };
     // A line passes as its own verdict says (`line_words`): of one that its
-    // test's error or a group's errs, no pass, though its summary passed.
+    // test's, condition's, or group's error errs, no pass, though its summary
+    // passed.
     let passing = results
         .lines
         .iter()
@@ -527,8 +536,9 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         let value = worst
             .map(|cell| unit_text(&cell.text, &line.unit))
             .unwrap_or_else(|| "no value".to_string());
-        // Its test's errors in the report, which no line of it passes, of a
-        // group's its own expectation's alone.
+        // Its test's unlabelled errors in the report, which no line of it
+        // passes; an expectation's own error at a condition or group stands on
+        // its own cell alone.
         let erred = crate::results::line_errors(results, line);
         let (limit, mut verdict) = line_words(line, &erred, conditions_of(view, &line.test));
         if !line.checked
@@ -646,10 +656,7 @@ pub(crate) fn line_words(
             more(erred.len() - 1)
         )
     } else if let Some(&(at, why)) = cells_erred.first() {
-        let where_ = conditions
-            .get(at as usize)
-            .map(short_condition)
-            .unwrap_or_default();
+        let where_ = condition_label(conditions, at);
         if where_.is_empty() {
             format!("ERROR: {why}{}", more(cells_erred.len() - 1))
         } else {

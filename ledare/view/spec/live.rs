@@ -603,10 +603,10 @@ pub fn fallback(view: &BenchView) -> Markup {
                         })
                         .or_else(|| {
                             cells_erred.first().map(|&(at, why)| {
-                                let where_ = crate::summary::conditions_of(view, &line.test)
-                                    .get(at as usize)
-                                    .map(crate::summary::short_condition)
-                                    .unwrap_or_default();
+                                let where_ = crate::summary::condition_label(
+                                    crate::summary::conditions_of(view, &line.test),
+                                    at,
+                                );
                                 if where_.is_empty() {
                                     why.to_string()
                                 } else {

@@ -6225,6 +6225,17 @@ mod groups {
                 .find(|l| l.starts_with("Results"))
                 .unwrap_or(&words)
         );
+        // Condition-wide error also marks its fallback row `✕ error` (matching
+        // JS `stageOf`), even when other conditions of that line measured.
+        let wide = crate::testing::made_with(
+            Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+            None,
+        );
+        let gain_row = row(&wide, "gain");
+        assert!(
+            gain_row.contains("title=\"ss, 125 °C: the solver didn't converge\">✕ error<"),
+            "{gain_row}"
+        );
     }
 
     #[test]

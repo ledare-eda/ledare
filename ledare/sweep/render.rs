@@ -941,14 +941,10 @@ pub fn table(
         .into_iter()
         .flat_map(move |(when, spec_report)| {
             spec_report.errors.iter().map(move |error| {
-                let target = if error.label.is_empty() || error.condition.is_unset() {
-                    error.test.clone()
-                } else {
-                    format!("{}/{}", error.test, error.label)
-                };
                 format!(
-                    "  {}, {when}: {target}: {}",
+                    "  {}, {when}: {}: {}",
                     variant.name,
+                    reading::words::error_target(error),
                     last_line(&error.message)
                 )
             })

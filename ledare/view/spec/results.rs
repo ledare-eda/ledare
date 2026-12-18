@@ -1396,12 +1396,7 @@ pub fn tightest_first(results: &proto::Results) -> Vec<(usize, u8)> {
         .enumerate()
         .map(|(i, line)| {
             let cells = line_cells(line);
-            let failed = cells.iter().any(|c| {
-                !c.measured
-                    && !c.error.is_empty()
-                    && c.error != crate::fill::NO_MEASUREMENT
-                    && c.error != crate::fill::NOT_RUN_AFTER_LAYOUT
-            });
+            let failed = cells.iter().copied().any(cell_erred);
             let missing = cells
                 .iter()
                 .any(|c| !c.measured && c.error != crate::fill::NOT_RUN_AFTER_LAYOUT);
@@ -1487,6 +1482,15 @@ pub(crate) fn limits_differ(line: &proto::Line) -> bool {
     limits.len() > 1
 }
 
+/// Whether `cell` carries a real error (unmeasured with a diagnostic other
+/// than `NO_MEASUREMENT` or `NOT_RUN_AFTER_LAYOUT`).
+pub(crate) fn cell_erred(cell: &proto::Cell) -> bool {
+    !cell.measured
+        && !cell.error.is_empty()
+        && cell.error != crate::fill::NO_MEASUREMENT
+        && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT
+}
+
 /// Of a line of groups, each group that erred, its name and why, in the
 /// groups' order: one that no measurement is of and whose expectation's
 /// error the report records (`group_cells`), never one that a check left
@@ -1498,32 +1502,21 @@ pub(crate) fn erred_groups(line: &proto::Line) -> Vec<(&str, &str)> {
         .iter()
         .filter_map(|group| {
             let cell = group.cell.as_option()?;
-            (!cell.measured
-                && !cell.error.is_empty()
-                && cell.error != crate::fill::NO_MEASUREMENT
-                && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT)
-                .then_some((group.name.as_str(), cell.error.as_str()))
+            cell_erred(cell).then_some((group.name.as_str(), cell.error.as_str()))
         })
         .collect()
 }
 
 /// Of a line held at its test's conditions, each condition whose cell holds a
-/// real error (not `NO_MEASUREMENT` or `NOT_RUN_AFTER_LAYOUT`), its condition
-/// index and why, in the conditions' order; none of a line of groups
-/// (`erred_groups`).
+/// real error (`cell_erred`), its condition index and why, in the conditions'
+/// order; none of a line of groups (`erred_groups`).
 pub(crate) fn erred_conditions(line: &proto::Line) -> Vec<(u32, &str)> {
     if !line.groups.is_empty() {
         return Vec::new();
     }
     line.cells
         .iter()
-        .filter_map(|cell| {
-            (!cell.measured
-                && !cell.error.is_empty()
-                && cell.error != crate::fill::NO_MEASUREMENT
-                && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT)
-                .then_some((cell.condition, cell.error.as_str()))
-        })
+        .filter_map(|cell| cell_erred(cell).then_some((cell.condition, cell.error.as_str())))
         .collect()
 }
 
@@ -1862,7 +1855,10 @@ impl Filler<'_> {
                     expectation_errors
                         .entry((expectation, i))
                         .or_insert_with(|| error.message.clone());
-                } else if error.label.is_empty() {
+                } else {
+                    // Condition-wide error (no expectation position; also falls
+                    // back here for any synthetic error with a label but no
+                    // position so it is never silently dropped).
                     test_errors
                         .entry(i)
                         .or_insert_with(|| error.message.clone());
@@ -2458,14 +2454,11 @@ impl Filler<'_> {
                 }
                 // Whether a measurement erred at a condition of it, or a
                 // group of it erred, which its verdict says.
-                let real = |cell: &proto::Cell| {
-                    !cell.measured
-                        && !cell.error.is_empty()
-                        && cell.error != crate::fill::NO_MEASUREMENT
-                        && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT
-                };
-                let erred_line = cells.iter().any(real)
-                    || groups.iter().filter_map(|g| g.cell.as_option()).any(real);
+                let erred_line = cells.iter().any(cell_erred)
+                    || groups
+                        .iter()
+                        .filter_map(|g| g.cell.as_option())
+                        .any(cell_erred);
                 lines.push(proto::Line {
                     test: test.name.clone(),
                     label: (*label).to_string(),

@@ -612,9 +612,9 @@ export function stageHasError(row, stage) {
   if (!row || !stage) return false;
   const errors =
     (data.results && data.results[stage] && data.results[stage].err) || [];
-  // An error that carries a label, a group's or a label's that the run
-  // refused, is its own line's, which its group's cell or its line holds,
-  // and no other's (results.rs, `line_errors`).
+  // An error that carries a label (an expectation's error at a condition or a
+  // group, or a label refused by the run) is its own line's, which its cell or
+  // line holds, and no other's (results.rs, `line_errors`).
   return errors.some(
     ([test, , , label]) =>
       (test === row.test || test === "test_" + row.test) && !label,

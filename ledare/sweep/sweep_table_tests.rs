@@ -2477,3 +2477,116 @@ fn pool_check_parse_accepts_two_and_three_part_forms() {
     assert!(PoolCheck::parse("voltages|other").is_err());
     assert!(PoolCheck::parse("|cells").is_err());
 }
+
+#[test]
+fn labelled_spec_errors_mark_covered_columns_and_name_labels_in_footer() {
+    use spec_report_rust_proto::ledare::TestError;
+
+    let summary = |label: &str, value: f64| {
+        let mut s = ExpectationSummary {
+            test: "test_gain".to_owned(),
+            label: label.to_owned(),
+            passed: true,
+            evaluations: 1,
+            ..Default::default()
+        };
+        let worst = s.worst.get_or_insert_default();
+        worst.test = "test_gain".to_owned();
+        worst.label = label.to_owned();
+        worst.value = value;
+        worst.unit = "V/V".to_owned();
+        worst.quantity = true;
+        worst.passed = true;
+        s
+    };
+    let mut record = SweepReport {
+        block: "//blocks/amp:amp".to_owned(),
+        pdk: "sky130A".to_owned(),
+        ..Default::default()
+    };
+    // Variant `ok` establishes the three expectation columns (`exact`, `k_item`, `other`).
+    let mut ok = VariantReport {
+        name: "ok".to_owned(),
+        ..Default::default()
+    };
+    ok.schematic.get_or_insert_default().expectations = vec![
+        summary("exact", 10.0),
+        summary("k_item", 5.0),
+        summary("other", 2.0),
+    ];
+    // Variant `erred` has no summaries for those three, a condition-scoped exact
+    // error for `exact`, a condition-scoped `{}` template error covering `k_item`,
+    // and a condition-less mixed-unit refusal (which must keep `test:` without
+    // duplicating `test/label`). `other` has no covering error and renders `-`.
+    let mut erred = VariantReport {
+        name: "erred".to_owned(),
+        ..Default::default()
+    };
+    let cond_error = |label: &str, expectation: i32, message: &str| {
+        let mut e = TestError {
+            test: "test_gain".to_owned(),
+            label: label.to_owned(),
+            expectation: Some(expectation),
+            message: message.to_owned(),
+            ..Default::default()
+        };
+        let cond = e.condition.get_or_insert_default();
+        cond.corner = "tt".to_owned();
+        let temp = cond.temperature.get_or_insert_default();
+        temp.value = Some(27.0);
+        temp.unit = Some("degC".to_owned());
+        let vdd = cond.vdd.get_or_insert_default();
+        vdd.value = Some(1.8);
+        vdd.unit = Some("V".to_owned());
+        e
+    };
+    erred.schematic.get_or_insert_default().errors = vec![
+        cond_error("exact", 0, "test.spec:10:5: field isn't set"),
+        cond_error("{}_item", 1, "test.spec:11:5: k_item don't spread"),
+        TestError {
+            test: "test_other".to_owned(),
+            label: "unit_mix".to_owned(),
+            message: "test_other/unit_mix is recorded in V and in mV".to_owned(),
+            ..Default::default()
+        },
+    ];
+    record.variants = vec![ok, erred];
+    let text = self::table(&record, false);
+    let lines: Vec<&str> = text.lines().collect();
+    // Header order: Variant, exact, k_item, other.
+    let header = split(lines[0]);
+    let exact_col = header
+        .iter()
+        .position(|h| h.contains("exact"))
+        .expect("exact");
+    let item_col = header
+        .iter()
+        .position(|h| h.contains("k_item"))
+        .expect("k_item");
+    let other_col = header
+        .iter()
+        .position(|h| h.contains("other"))
+        .expect("other");
+    let erred_row = split(lines[2]);
+    assert_eq!(erred_row[exact_col], "error", "{text}");
+    assert_eq!(erred_row[item_col], "error", "{text}");
+    assert_eq!(erred_row[other_col], "-", "{text}");
+    let error_lines: Vec<&str> = text.lines().collect();
+    assert!(
+        error_lines
+            .contains(&"  erred, schematic: test_gain/exact: test.spec:10:5: field isn't set"),
+        "{text}"
+    );
+    assert!(
+        error_lines.contains(
+            &"  erred, schematic: test_gain/{}_item: test.spec:11:5: k_item don't spread"
+        ),
+        "{text}"
+    );
+    assert!(
+        error_lines.contains(
+            &"  erred, schematic: test_other: test_other/unit_mix is recorded in V and in mV"
+        ),
+        "{text}"
+    );
+}

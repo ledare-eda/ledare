@@ -533,8 +533,8 @@ message Cell {
   // greatest-to-least ratio of 4, [outa] to [outc]" (reading::words,
   // `describe_collection_reduction`); empty of every other measurement.
   string reduced = 26;
-  // Why the cell has no measurement: the test's error at the condition, or
-  // the call's refusal.
+  // Why the cell has no measurement: the expectation's error at the condition
+  // or group, the test's condition-wide error, or the call's refusal.
   string error = 13;
   // The limit's bounds in the line's unit, where it has them.
   optional double low = 14;

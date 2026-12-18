@@ -963,8 +963,8 @@ spec(
   `process().current_factor_gradient`. A limit's bound reads what an
   expectation's value reads, a measure's figure or a derived value among them,
   except a Monte Carlo statistic (an estimate, directly or through a derived
-  value); gradient sensitivities are quantities and may stand in a limit. At a
-  condition whose measure calls all extracted cleanly, each expectation is
+  value); gradient sensitivities are quantities and may stand in a limit.
+- At a condition whose measure calls all extracted cleanly, each expectation is
   evaluated independently in written order: one that can't be evaluated or
   recorded (for example, because a result leaves a field unset) records its own
   `TestError` naming its `label` and its position among the test's expectations

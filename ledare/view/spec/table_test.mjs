@@ -830,3 +830,34 @@ test("what the results rest on includes a check's curve-budget note once when sh
   ).map((li) => li.textContent);
   assert.ok(itemsOne.includes("After layout: " + budgetNote), String(itemsOne));
 });
+
+test("the errors list shows test/label for labelled condition errors without repeating label on condition-less refusals", async () => {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  delete data.results.x;
+  data.results.s.err = [
+    [
+      "transitions",
+      "tt, 27 °C, vdd 3.3 V",
+      "spec:10:5: shared derived failed",
+      "first",
+    ],
+    [
+      "transitions",
+      "tt, 27 °C, vdd 3.3 V",
+      "spec:10:5: shared derived failed",
+      "second",
+    ],
+    ["response", "ss, 125 °C, vdd 1.8 V", "the solver didn't converge"],
+    ["offset", "", "test_offset/offset is recorded in V and in mV", "offset"],
+  ];
+  const dom = await load(specView("e", "rest", false, data));
+  const items = Array.from(
+    pane(viewOf(dom.window.document, "e")).querySelectorAll(".rerr li"),
+  ).map((li) => li.textContent);
+  assert.deepEqual(items, [
+    "transitions/first at tt, 27 °C, vdd 3.3 V: spec:10:5: shared derived failed",
+    "transitions/second at tt, 27 °C, vdd 3.3 V: spec:10:5: shared derived failed",
+    "response at ss, 125 °C, vdd 1.8 V: the solver didn't converge",
+    "offset at : test_offset/offset is recorded in V and in mV",
+  ]);
+});

@@ -11,6 +11,7 @@
 //! strs, its comparisons of floats, and where reading.py raised, its error,
 //! a quantity's that doesn't convert, or an `IndexError` of an empty list.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use estimates::Resting;
@@ -21,7 +22,9 @@ use measurement_rust_proto::ledare::{
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_report_rust_proto::ledare::{ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap};
+use spec_report_rust_proto::ledare::{
+    ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError,
+};
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
 pub const POSTLAYOUT: &str = "postlayout";
@@ -1102,11 +1105,11 @@ fn failed(measurement: &Measurement) -> Result<String, Fault> {
 /// An error's target: its test, with its expectation label where it names one
 /// at a condition or group (condition-less refusals from `summaries` already
 /// open their message with `test/label`).
-fn error_target(error: &spec_report_rust_proto::ledare::TestError) -> std::borrow::Cow<'_, str> {
+pub fn error_target(error: &TestError) -> Cow<'_, str> {
     if error.label.is_empty() || error.condition.is_unset() {
-        std::borrow::Cow::Borrowed(error.test.as_str())
+        Cow::Borrowed(error.test.as_str())
     } else {
-        std::borrow::Cow::Owned(format!("{}/{}", error.test, error.label))
+        Cow::Owned(format!("{}/{}", error.test, error.label))
     }
 }
 
