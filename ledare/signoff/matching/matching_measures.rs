@@ -1643,11 +1643,10 @@ fn apart(members: &[Held]) -> Result<(f64, f64), Raised> {
 }
 
 /// Exact true division `n / d` for display formatting, falling back to
-/// float division only past `signoff_exact::BITS`.
+/// float division only past `signoff_exact::BITS`. Callers pass positive
+/// numerator and denominator.
 fn biguint_divided(n: &BigUint, d: &BigUint) -> f64 {
-    if n.is_zero() || d.is_zero() {
-        return 0.0;
-    }
+    debug_assert!(!n.is_zero() && !d.is_zero());
     if n.bits() <= signoff_exact::BITS && d.bits() <= signoff_exact::BITS {
         return signoff_exact::divided(n, d);
     }
@@ -2129,14 +2128,13 @@ fn non_minimum(members: &[Held], devices: Devices, sizes: &Sizes) -> Result<Rule
 fn common_centroid(members: &[Held]) -> Result<Rule, Raised> {
     let (ax, ay) = apart(members)?;
     let (k, along) = if ax >= ay { (0, ax) } else { (1, ay) };
+    let passed = along <= CENTROID_NM as f64;
     let mut detail = format!(
         "centroids {} apart along {}",
         um(Num::Float(along)),
         ["x", "y"][k]
     );
-    if along > 0.0
-        && let Some(offsets) = centroid_offsets(members, k)
-    {
+    if !passed && let Some(offsets) = centroid_offsets(members, k) {
         detail.push_str(": ");
         detail.push_str(&offsets);
     }
@@ -2145,7 +2143,7 @@ fn common_centroid(members: &[Held]) -> Result<Rule, Raised> {
         along / 1000.0,
         CENTROID_NM as f64 / 1000.0,
         "um",
-        along <= CENTROID_NM as f64,
+        passed,
         detail,
     ))
 }

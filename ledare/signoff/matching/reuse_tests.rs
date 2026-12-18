@@ -182,38 +182,136 @@ fn a_detail_of_a_placed_cell_s_names_is_labelled_by_its_path() {
 }
 
 /// A detail that names its frame's axes is labelled by the frame where the
-/// frame is turned a quarter in the cell measured: a gate's direction, a
-/// source's side, the centroids' axes, and a plate's sizes and rows, not a
-/// finger's or a strip's, which are along its own gate or current. Of a
-/// frame that isn't turned, or of a rule that names no axis or doesn't
-/// apply, it isn't.
+/// frame is turned a quarter in the cell measured (every axis-naming rule:
+/// a gate's direction, a source's side, the centroids' and second moments'
+/// axes, and a plate's sizes and rows, not a finger's or a strip's), or
+/// mirrored / turned 180 degrees where the detail names a side or signed
+/// offset (`current_direction`, and 3+-member `common_centroid` /
+/// `interdigitation` above 10 nm). Aligned, inapplicable, or rules that
+/// name no affected axis stay unlabelled.
 #[test]
 fn a_detail_that_names_a_turned_frame_s_axes_is_labelled_by_it() {
     let gates = rule("gate_direction", "every gate along y", "X1");
-    assert_eq!(axes_of(&gates, MOSFETS, "X1", true), "X1");
+    assert_eq!(axes_of(&gates, MOSFETS, 2, "X1", Orientation::Turned), "X1");
     assert_eq!(
-        shown(&gates, &axes_of(&gates, MOSFETS, "X1/X2", true)),
+        shown(
+            &gates,
+            &axes_of(&gates, MOSFETS, 2, "X1/X2", Orientation::Turned)
+        ),
         "every gate along y (axes of X1/X2)"
     );
-    assert_eq!(axes_of(&gates, MOSFETS, "X1", false), "");
-    assert_eq!(axes_of(&gates, MOSFETS, "", true), "");
+    assert_eq!(axes_of(&gates, MOSFETS, 2, "X1", Orientation::Aligned), "");
+    assert_eq!(axes_of(&gates, MOSFETS, 2, "X1", Orientation::Reversed), "");
+    assert_eq!(axes_of(&gates, MOSFETS, 2, "", Orientation::Turned), "");
     for word in [
         "current_direction",
         "interdigitation",
         "common_centroid",
         "equal_second_moments",
     ] {
-        assert_eq!(axes_of(&rule(word, "", ""), STRIPS, "X1", true), "X1");
+        assert_eq!(
+            axes_of(&rule(word, "", ""), STRIPS, 2, "X1", Orientation::Turned),
+            "X1"
+        );
     }
     for word in ["unit_devices", "non_minimum_size", "compact_placement"] {
         let found = rule(word, "", "");
-        assert_eq!(axes_of(&found, PLATES, "X1", true), "X1", "{word}");
-        assert_eq!(axes_of(&found, MOSFETS, "X1", true), "", "{word}");
-        assert_eq!(axes_of(&found, STRIPS, "X1", true), "", "{word}");
+        assert_eq!(
+            axes_of(&found, PLATES, 2, "X1", Orientation::Turned),
+            "X1",
+            "{word}"
+        );
+        assert_eq!(
+            axes_of(&found, PLATES, 2, "X1", Orientation::Reversed),
+            "",
+            "{word}"
+        );
+        assert_eq!(
+            axes_of(&found, MOSFETS, 2, "X1", Orientation::Turned),
+            "",
+            "{word}"
+        );
+        assert_eq!(
+            axes_of(&found, STRIPS, 2, "X1", Orientation::Turned),
+            "",
+            "{word}"
+        );
     }
     for word in ["end_dummies", "equal_metal_coverage", "equal_wiring"] {
-        assert_eq!(axes_of(&rule(word, "", ""), PLATES, "X1", true), "");
+        assert_eq!(
+            axes_of(&rule(word, "", ""), PLATES, 2, "X1", Orientation::Turned),
+            ""
+        );
+        assert_eq!(
+            axes_of(&rule(word, "", ""), PLATES, 2, "X1", Orientation::Reversed),
+            ""
+        );
     }
+    // Mirrored or 180-degree frames label directed/signed details alone.
+    assert_eq!(
+        axes_of(
+            &rule("current_direction", "", ""),
+            MOSFETS,
+            2,
+            "X1",
+            Orientation::Reversed
+        ),
+        "X1"
+    );
+    assert_eq!(
+        axes_of(
+            &rule("equal_second_moments", "", ""),
+            PLATES,
+            3,
+            "X1",
+            Orientation::Reversed
+        ),
+        ""
+    );
+    let failing_cc = MeasuredRule {
+        passed: false,
+        value: 24.0,
+        ..rule("common_centroid", "", "")
+    };
+    let passing_cc = MeasuredRule {
+        passed: true,
+        value: 0.0,
+        ..rule("common_centroid", "", "")
+    };
+    assert_eq!(
+        axes_of(&failing_cc, PLATES, 3, "X1", Orientation::Reversed),
+        "X1"
+    );
+    assert_eq!(
+        axes_of(&failing_cc, PLATES, 2, "X1", Orientation::Reversed),
+        ""
+    );
+    assert_eq!(
+        axes_of(&passing_cc, PLATES, 3, "X1", Orientation::Reversed),
+        ""
+    );
+    let nonzero_inter = MeasuredRule {
+        passed: false,
+        value: 0.5,
+        ..rule("interdigitation", "", "")
+    };
+    let zero_inter = MeasuredRule {
+        passed: true,
+        value: 0.0,
+        ..rule("interdigitation", "", "")
+    };
+    assert_eq!(
+        axes_of(&nonzero_inter, PLATES, 3, "X1", Orientation::Reversed),
+        "X1"
+    );
+    assert_eq!(
+        axes_of(&nonzero_inter, PLATES, 2, "X1", Orientation::Reversed),
+        ""
+    );
+    assert_eq!(
+        axes_of(&zero_inter, PLATES, 3, "X1", Orientation::Reversed),
+        ""
+    );
     // A rule that doesn't apply to plates says why, naming no axis.
     for word in ["gate_direction", "current_direction"] {
         let inapplicable = MeasuredRule {
@@ -224,7 +322,16 @@ fn a_detail_that_names_a_turned_frame_s_axes_is_labelled_by_it() {
                 "",
             )
         };
-        assert_eq!(axes_of(&inapplicable, PLATES, "X1", true), "", "{word}");
+        assert_eq!(
+            axes_of(&inapplicable, PLATES, 2, "X1", Orientation::Turned),
+            "",
+            "{word}"
+        );
+        assert_eq!(
+            axes_of(&inapplicable, PLATES, 2, "X1", Orientation::Reversed),
+            "",
+            "{word}"
+        );
     }
     // Both labels, the names' first.
     let mut compact = rule("compact_placement", "X3/C1's plates in the array", "X1");

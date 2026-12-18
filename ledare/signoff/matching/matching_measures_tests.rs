@@ -1329,16 +1329,31 @@ fn centroid_details_name_each_member_s_offset_for_three_or_more() {
         );
     }
 
-    // Passing common_centroid with a small non-zero spread still names
-    // offsets, while interdigitation treats <= 10 nm as coinciding.
+    // Unequal rectangle areas (not just unit counts): three single-finger
+    // members where M1's channel has 3x the area of M2's and M3's. The
+    // area-weighted group centroid sits at (3*0 + 1*5 + 1*15) / 5 = 4 um,
+    // not at the unweighted unit mean 6.67 um.
+    let unequal_rects = vec![
+        finger(
+            "M1",
+            rect(-500, -1_500, 500, 1_500),
+            rect(-500, -1_500, 500, 1_500),
+            None,
+        ),
+        square("M2", 5_000, 0),
+        square("M3", 15_000, 0),
+    ];
+    assert_eq!(
+        check(unequal_rects, &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+        "centroids 15 um apart along x: M1 -4, M2 +1 and M3 +11 um from the group's centroid"
+    );
+
+    // Passing common_centroid (<= 10 nm) keeps its short text, matching
+    // interdigitation's 10 nm threshold.
     let small_spread = vec![square("M1", 0, 0), square("M2", 3, 0), square("M3", 6, 0)];
     let passed = check(small_spread.clone(), &["M1", "M2", "M3"], COMMON_CENTROID);
     assert!(passed.passed);
-    assert_eq!(
-        passed.detail,
-        "centroids 0.006 um apart along x: M1 -0.003, M2 0 and M3 +0.003 um \
-         from the group's centroid"
-    );
+    assert_eq!(passed.detail, "centroids 0.006 um apart along x");
     assert_eq!(
         check(small_spread, &["M1", "M2", "M3"], INTERDIGITATION_RULE).detail,
         "centroids within 10 nm of each other"

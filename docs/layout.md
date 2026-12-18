@@ -2953,7 +2953,8 @@ pins, and the rules of the block's drawing alone (`unit_devices`,
 `non_minimum_size`, `common_centroid`, `equal_second_moments`) are that test's
 measurement, their shortfalls the block's. The report shows the block's words,
 labelled by the instance whose names they use, `(names of X1)`, and, where the
-block is turned a quarter, by the instance whose axes they name,
+block is turned a quarter (or mirrored / turned 180° for details that name a
+side or signed centroid offset), by the instance whose axes they name,
 `every gate along y (axes of X1)`. The rest, which the parent's shapes near the
 block can change, are measured again only where something of the parent's
 reaches them, and are otherwise the block's own measurement too: the same metal
