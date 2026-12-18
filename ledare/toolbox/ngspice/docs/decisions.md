@@ -851,6 +851,19 @@ whose analyses save 41 to 1,000 vectors, which ngspice already took on one
 line). What a deck keeps of the rest of the circuit is its operating point, once
 (next entry).
 
+**A simulation may omit named non-ground top-level nets from its automatic saves
+and `Bindings.nets` through `Simulation.unsaved_nets`.** Metered activity
+testbenches insert a 0 V source per terminal with a private device-side net
+`metered<k>_<terminal>` whose voltage duplicates the terminal's circuit net;
+omitting those nets avoids saving 4N duplicate float64 waveforms while leaving
+every non-metered deck unchanged. Each name in `unsaved_nets` must be non-empty,
+unique, present in the top module, non-ground, disjoint from look meter-added
+nets and top-level `Simulation.readings`, and `unsaved_nets` is refused on
+loop-breaking simulations (`adapt.rs`, `readings.rs`, `deck.rs`, `bindings.rs`).
+*Rejected:* implicitly dropping the negative side of every 0 V source in the
+deck compiler (would break user testbenches that inspect a deliberate 0 V
+ammeter's negative node).
+
 **A deck saves no net of a name that ngspice's `save` reads as a word of its
 own, `all`, `allv`, `alli`, `nosub` or `nointernals` in any case: the deck
 compilation refuses a deck that would save a node whose whole spelling is one,

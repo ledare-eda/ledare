@@ -346,6 +346,10 @@ message PoolReadings {
     // The series at the period's start, `CycledTerminal.values`' first: as
     // `period` interpolates it over the plot's whole time column.
     double first = 4;
+    // True when the terminal is on the testbench's ground: identically 0 V at
+    // every point, reading no column of the plot (`column` is unused, `signed`
+    // must be absent, and `first` must be exactly +0.0, checked by bit pattern).
+    bool zero = 5;
   }
 
   // The columns that sign a channel's current: its drain's voltage and its
@@ -353,5 +357,9 @@ message PoolReadings {
   message Signed {
     uint32 drain = 1;
     uint32 source = 2;
+    // True when the drain or source terminal is on the testbench's ground
+    // (0 V), reading no column of the plot for that side.
+    bool drain_zero = 3;
+    bool source_zero = 4;
   }
 }

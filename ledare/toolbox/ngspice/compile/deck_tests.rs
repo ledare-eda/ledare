@@ -1952,6 +1952,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         saves: Vec::new(),
         meters: Vec::new(),
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2026,6 +2027,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         saves: Vec::new(),
         meters: Vec::new(),
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2271,6 +2273,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         saves: Vec::new(),
         meters: Vec::new(),
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3794,6 +3797,7 @@ fn a_meters_refusal_is_reported_before_a_readings() {
         saves: Vec::new(),
         meters: vec!["DUT/M9.d".to_string()],
         readings: vec!["DUT/M8.g".to_string()],
+        unsaved_nets: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3845,6 +3849,7 @@ fn a_meter_under_a_threshold_gradient_is_refused() {
         saves: Vec::new(),
         meters: vec!["DUT/M1.d".to_string()],
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3905,6 +3910,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
         saves: Vec::new(),
         meters: Vec::new(),
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: Some("DUT/M1.g".to_string()),
@@ -4162,7 +4168,7 @@ fn a_metered_sample_deals_the_checks_draws() {
                 fixture,
                 &sim,
                 &[Analysis::Op],
-                (&[], &[]),
+                (&[], &[], &[]),
                 None,
                 meters,
                 false,
@@ -4455,6 +4461,7 @@ fn a_deck_refuses_a_mask_outside_its_contract() {
         saves: Vec::new(),
         meters: meters.iter().map(|m| (*m).to_string()).collect(),
         readings: Vec::new(),
+        unsaved_nets: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -4494,4 +4501,127 @@ fn a_deck_refuses_a_mask_outside_its_contract() {
         );
     }
     compiled(without(&["DUT/M1"]), &["DUT/M1.d"]).expect("a metered sample's mask");
+}
+
+#[test]
+fn unsaved_nets_are_omitted_from_saves_and_refused_when_invalid() {
+    let fixture = rc_fixture();
+    let mut cache = SpiceCache::new();
+    let all = crate::deck::saved_metered(&fixture.testbench, &[], &[], &[], None, None, &mut cache)
+        .expect("saved vectors");
+    assert!(all.contains(&"v(out)".to_string()), "{all:?}");
+    assert!(all.contains(&"v(in)".to_string()), "{all:?}");
+
+    let trimmed = crate::deck::saved_metered(
+        &fixture.testbench,
+        &[],
+        &[],
+        &["out".to_string()],
+        None,
+        None,
+        &mut cache,
+    )
+    .expect("omitted out");
+    assert!(!trimmed.contains(&"v(out)".to_string()), "{trimmed:?}");
+    assert!(trimmed.contains(&"v(in)".to_string()), "{trimmed:?}");
+    assert!(trimmed.contains(&"i(VVIN)".to_string()), "{trimmed:?}");
+
+    // Refuses missing net, ground net, and duplicate net.
+    assert!(
+        crate::deck::saved_metered(
+            &fixture.testbench,
+            &[],
+            &[],
+            &["missing".to_string()],
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+        .contains("has no net 'missing' to omit from saves")
+    );
+    assert!(
+        crate::deck::saved_metered(
+            &fixture.testbench,
+            &[],
+            &[],
+            &["gnd".to_string()],
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+        .contains("ground net 'gnd' is already unsaved")
+    );
+    assert!(
+        crate::deck::saved_metered(
+            &fixture.testbench,
+            &[],
+            &[],
+            &["out".to_string(), "out".to_string()],
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+        .contains("omits net 'out' from its saves twice")
+    );
+
+    // Refuses colliding with a top-level reading and with a look meter's added net.
+    let gf = load_pdk("GF180MCUD_PDK");
+    let devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let amp = extract_fixture(&amplified(&gf)).unwrap();
+    let terminals = ["DUT/M1.d".to_string()];
+    let (metered_amp, amp_meters) = crate::meters::metered(&amp, &terminals).expect("metered amp");
+    let added_net = amp_meters.added.first().expect("meter added net").clone();
+    assert!(
+        crate::deck::saved_metered(
+            &metered_amp.testbench,
+            &[],
+            &[],
+            std::slice::from_ref(&added_net),
+            Some(&amp_meters),
+            None,
+            &mut cache,
+        )
+        .unwrap_err()
+        .contains("cannot omit meter net")
+    );
+    let cond = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 0,
+        mismatch: false,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+        mismatch_mask: None,
+    };
+    let sim = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: Vec::new(),
+        readings: vec!["DUT/M1.g".to_string()],
+        unsaved_nets: vec!["inp".to_string()],
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let err = compile_simulation(
+        &amp,
+        &cond,
+        &sim,
+        &gf,
+        None,
+        Some(&devices),
+        &mut SpiceCache::new(),
+    )
+    .unwrap_err();
+    assert!(err.contains("unsaved_nets"), "{err}");
 }

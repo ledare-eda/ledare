@@ -520,14 +520,24 @@ fn what_the_readings_record() {
 }
 
 /// The transient of the mirror's metered testbench, of its terminals'
-/// currents and voltages and its devices' channels, at 0, 10, 15 and 20 ns,
-/// whose last 10 ns are its activity's period; each value distinct; each
-/// vector by Ledare's label of what its simulation binds, as its solve
-/// program writes it: each terminal's source's current and net's voltage,
-/// and each device's channel current, which its pool of channels keeps.
+/// currents, circuit net voltages (`v(iin)`, `v(iout)`, with `vss` on ground
+/// at 0 V), and its devices' channels, at 0, 10, 15 and 20 ns, whose last
+/// 10 ns are its activity's period; each value distinct; each vector by
+/// Ledare's label of what its simulation binds, as its solve program writes
+/// it.
 fn transient() -> Plot {
     let times = [0.0, 1e-8, 1.5e-8, 2e-8];
-    let mut vectors: Vec<(String, Vec<f64>)> = vec![("time".to_string(), times.to_vec())];
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![
+        ("time".to_string(), times.to_vec()),
+        (
+            "v(iin)".to_string(),
+            (0..4).map(|i| 1e-2 * (10 + i) as f64).collect(),
+        ),
+        (
+            "v(iout)".to_string(),
+            (0..4).map(|i| -1e-2 * (20 + i) as f64).collect(),
+        ),
+    ];
     for k in 0..2 {
         for (t, terminal) in ["b", "d", "g", "s"].iter().enumerate() {
             let at = |scale: f64| -> Vec<f64> {
@@ -536,7 +546,6 @@ fn transient() -> Plot {
                     .collect()
             };
             vectors.push((format!("i(VMETERED{k}_{terminal})"), at(1e-6)));
-            vectors.push((format!("v(metered{k}_{terminal})"), at(1e-2)));
         }
         vectors.push((
             format!("METERED{k}[channel_current]"),
@@ -878,6 +887,29 @@ fn metered(k: usize, scale: f64) -> Vec<(String, Vec<f64>)> {
         .collect()
 }
 
+/// Of `transient`'s, the metered device `k`'s terminal voltages: M1 has d/g on
+/// `iin` and s/b on ground (0 V); M2 has d on `iout`, g on `iin`, s/b on ground.
+fn metered_volts(k: usize) -> Vec<(String, Vec<f64>)> {
+    let iin: Vec<f64> = (1..4).map(|i| 1e-2 * (10 + i) as f64).collect();
+    let iout: Vec<f64> = (1..4).map(|i| -1e-2 * (20 + i) as f64).collect();
+    let gnd = vec![0.0; 3];
+    if k == 0 {
+        vec![
+            ("b".to_string(), gnd.clone()),
+            ("d".to_string(), iin.clone()),
+            ("g".to_string(), iin),
+            ("s".to_string(), gnd),
+        ]
+    } else {
+        vec![
+            ("b".to_string(), gnd.clone()),
+            ("d".to_string(), iout),
+            ("g".to_string(), iin),
+            ("s".to_string(), gnd),
+        ]
+    }
+}
+
 /// Replaces readings_test.py's `RoundTripTest.test_every_double_exactly`
 /// and `LazyTest.test_the_whole_pool_read_once`, and channel_readings_test.py's
 /// `EncodingTest.test_channels_and_the_states_alone`: the pool read once
@@ -902,7 +934,7 @@ fn every_checks_readings_whole() {
     let voltages = || {
         vec![
             held(condition, [0.7, 1.65]),
-            cycled(condition, |k| metered(k, 1e-2)),
+            cycled(condition, metered_volts),
         ]
     };
     let pool = |base: PoolReadings, currents: Vec<Reading>, voltages: Vec<Reading>| PoolReadings {
@@ -940,19 +972,21 @@ fn every_checks_readings_whole() {
         vec![],
     ));
     // Each MOSFET's channel: its static drain current, a magnitude, signed
-    // by its V_DS, which is below 0, as its drain is below its source; its
-    // drain's and its source's voltages.
+    // by its V_DS (positive for M1 on v(iin) > 0, negative for M2 on
+    // v(iout) < 0, both sources on ground); its drain's and its source's
+    // voltages.
     let channel = |k: usize| -> Vec<(String, Vec<f64>)> {
-        let metered = metered(k, 1e-2);
+        let volts = metered_volts(k);
+        let sign = if k == 0 { 1.0 } else { -1.0 };
         vec![
             (
                 "id".to_string(),
                 (1..4)
-                    .map(|i| -((k as f64 + 1.0) * i as f64 * 1e-6))
+                    .map(|i| sign * (k as f64 + 1.0) * i as f64 * 1e-6)
                     .collect(),
             ),
-            ("d".to_string(), metered[1].1.clone()),
-            ("s".to_string(), metered[3].1.clone()),
+            ("d".to_string(), volts[1].1.clone()),
+            ("s".to_string(), volts[3].1.clone()),
         ]
     };
     let hot_carriers = HotCarriersReadings {
@@ -986,8 +1020,8 @@ fn every_checks_readings_whole() {
     assert_eq!(m2.name, "M2");
     let d = &m2.terminals[1];
     assert_eq!(
-        (d.name.as_str(), d.column, d.signed.is_set()),
-        ("d", 12, false)
+        (d.name.as_str(), d.column, d.signed.is_set(), d.zero),
+        ("d", 9, false, false)
     );
     assert_eq!(d.first, 1e-6 * 111.0);
     let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
@@ -1000,10 +1034,17 @@ fn every_checks_readings_whole() {
         .as_option()
         .expect("a channel's current is signed");
     assert_eq!(
-        (id.name.as_str(), id.column, signed.drain, signed.source),
-        ("id", 18, 13, 17)
+        (
+            id.name.as_str(),
+            id.column,
+            signed.drain,
+            signed.drain_zero,
+            signed.source_zero
+        ),
+        ("id", 12, 2, false, true)
     );
     assert_eq!(id.first, -2e-6);
+    assert!(stored.devices[1].terminals[2].zero);
     let results = scratch.0.join("results");
     let channel_results = scratch.0.join("channel_results");
     // And the plot's shape, as the readings action read it: its file's
@@ -1028,7 +1069,7 @@ fn every_checks_readings_whole() {
         (
             std::fs::metadata(&path).expect("the plot's file").len(),
             4,
-            19,
+            13,
             32
         )
     );

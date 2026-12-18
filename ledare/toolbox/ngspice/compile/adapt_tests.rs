@@ -1395,6 +1395,49 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         "a simulation reads the voltage at 'X1/M1.g' twice"
     );
 
+    // Top-level unsaved_nets round-trip and refuse empty, duplicate, or broken.
+    let unsaved = simulation_of(&compile::Simulation {
+        unsaved_nets: vec!["metered0_d".to_string(), "metered0_s".to_string()],
+        ..sim_proto.clone()
+    })
+    .expect("valid unsaved_nets");
+    assert_eq!(unsaved.unsaved_nets, ["metered0_d", "metered0_s"]);
+    assert!(sim.unsaved_nets.is_empty());
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            unsaved_nets: vec![String::new()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation's unsaved_nets names an empty net"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            unsaved_nets: vec!["n1".to_string(), "n1".to_string()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation omits net 'n1' from its saves twice"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Ac(Box::new(compile::Ac {
+                    start: MessageField::some(qty(1.0, "Hz")),
+                    stop: MessageField::some(qty(1e6, "Hz")),
+                    points_per_decade: 10,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            broken: vec!["DUT/M1.g".to_string()],
+            unsaved_nets: vec!["n1".to_string()],
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "a simulation that breaks a loop at 'DUT/M1.g' omits no net from its saves"
+    );
+
     // Refusals.
     assert_eq!(
         simulation_of(&compile::Simulation::default()).unwrap_err(),

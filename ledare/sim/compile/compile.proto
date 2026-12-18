@@ -112,6 +112,14 @@ message Simulation {
   // sign-off's pools has it, it changes no request. A simulation that breaks
   // a loop reads none.
   repeated string readings = 10;
+  // Top-level nets of the testbench whose voltages this simulation omits from
+  // its analysis saves and `Bindings.nets`, as an activity's metered transient
+  // omits its 0 V sources' device-side nets (`metered<k>_<terminal>`), which
+  // duplicate the nets on the sources' other side. Each name must be a
+  // non-ground net of the testbench, once, and none that a reading reads at
+  // the top level; a simulation that breaks a loop omits none. Empty by
+  // default, changing no request of any simulation that names none.
+  repeated string unsaved_nets = 11;
 }
 
 message Analysis {

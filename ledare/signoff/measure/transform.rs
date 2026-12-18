@@ -482,6 +482,17 @@ pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<
 /// of `bench` named as one inside `dut`, which the copy would join; and a
 /// name that it would give twice.
 pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
+    metered_with_unsaved(bench, dut).map(|(package, _)| package)
+}
+
+/// Like [`metered`], also returning the synthetic device-side meter nets
+/// (`metered<k>_<terminal>`) added to the testbench so callers can omit them
+/// from deck saves (`Simulation.unsaved_nets`) and read each terminal's
+/// voltage from its circuit net (`flat_net`) instead.
+pub fn metered_with_unsaved(
+    bench: &Package,
+    dut: &Package,
+) -> Result<(Package, Vec<String>), Raised> {
     let (placed, found) = placed_in(bench, dut)?;
     let module = top(bench)?;
     let empty = Netlist::default();
@@ -504,6 +515,12 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
         .map(|(_, at)| flat_net(at))
         .collect();
     let named: HashSet<&str> = own.nets.iter().map(String::as_str).collect();
+    let grounds: HashSet<&str> = module
+        .ports
+        .iter()
+        .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
+        .map(|p| p.name.as_str())
+        .collect();
     let clashes: Vec<&str> = inner
         .iter()
         .map(String::as_str)
@@ -517,10 +534,14 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
             clashes.join(", ")
         )));
     }
+    let mut unsaved = Vec::new();
     for (k, device) in found.iter().enumerate() {
         let mut nets = BTreeMap::new();
         for (terminal, at) in &device.nets {
             let net = copied.net(format!("metered{k}_{terminal}"));
+            if !named.contains(net.as_str()) && !grounds.contains(net.as_str()) {
+                unsaved.push(net.clone());
+            }
             copied.device(voltage_source(
                 meter(k, terminal),
                 value(0.0, 0.0),
@@ -541,13 +562,13 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
             ..Default::default()
         })
         .collect();
-    copied.build("metered", ports)
+    Ok((copied.build("metered", ports)?, unsaved))
 }
 
 /// The net of the metered testbench where a terminal's net is, `at`, as
 /// `Found.nets` gives it: a net of the testbench, "iin", or of a net inside
 /// the block, the testbench's net of its path, "DUT.X1.mid".
-fn flat_net(at: &[String]) -> String {
+pub(crate) fn flat_net(at: &[String]) -> String {
     at.join(".")
 }
 

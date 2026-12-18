@@ -7275,3 +7275,47 @@ fn a_stage_refuses_a_masks_paths_outside_its_contract() {
         ]
     );
 }
+
+#[test]
+fn unsaved_nets_are_omitted_from_compiled_tables_and_bindings() {
+    let config = RealPdk::Sky130A.load_config();
+    let fixture = pair_fixture(RealPdk::Sky130A);
+    let op = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        unsaved_nets: vec!["out".to_string()],
+        ..Default::default()
+    };
+    let simulations = StageSimulations {
+        fixtures: vec![fixture],
+        simulations: vec![StageSimulation {
+            invocation: "t/0/a/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(op),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let out = compile_stage(&config, &simulations, 0, None).expect("compile_stage");
+    let bindings = &out.compiled.bindings[0];
+    let bound_nets: Vec<&str> = bindings
+        .nets
+        .iter()
+        .filter_map(|b| b.name.first().map(String::as_str))
+        .collect();
+    assert!(!bound_nets.contains(&"out"), "{bound_nets:?}");
+    let req_bytes = out.requests["ordinary"]
+        .values()
+        .next()
+        .expect("a session request");
+    let req = NgspiceSessionRequest::decode_from_slice(req_bytes).expect("decode request");
+    assert!(!req.deck.contains("v(out)"), "{}", req.deck);
+    for table in &req.tables {
+        let names: Vec<&str> = table.vectors.iter().map(|v| v.ngspice.as_str()).collect();
+        assert!(!names.contains(&"v(out)"), "{names:?}");
+    }
+}

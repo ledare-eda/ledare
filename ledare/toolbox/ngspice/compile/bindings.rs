@@ -311,10 +311,14 @@ pub fn build_bindings(
         .unwrap_or_default()
         .into_iter()
         .collect();
+    let unsaved: HashSet<&str> = simulation.unsaved_nets.iter().map(String::as_str).collect();
     let mut meter_bounds: HashMap<&str, Bound> = HashMap::new();
     if let Some(module::Body::Netlist(netlist)) = &top.body {
         for net in &netlist.nets {
-            if !grounds.contains(net.as_str()) && !added.contains(net.as_str()) {
+            if !grounds.contains(net.as_str())
+                && !added.contains(net.as_str())
+                && !unsaved.contains(net.as_str())
+            {
                 let deck_net = deck
                     .top
                     .resolve_node(net)?

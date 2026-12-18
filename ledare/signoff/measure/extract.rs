@@ -30,10 +30,10 @@
 //! (`Raised`); what a check reports, an `ElectromigrationError`, is
 //! `Failure::Reported`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use circuit::devices::Kind;
-use circuit_rust_proto::ledare::{Device, Package};
+use circuit_rust_proto::ledare::{Device, Package, port};
 use ledare_literals::quoted;
 use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
@@ -45,7 +45,7 @@ use spec_decode::results::{Unread, raw_plot_of};
 use spec_decode::stages::{self, Session, Simulated, Stages};
 use waveforms_read::{ReadError, Waveforms};
 
-use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
+use crate::transform::{FREQUENCY_HZ, GROUND, flat_net, placed_in};
 
 /// The labels by which a simulation's readers find its vectors, which its
 /// bindings, the compile program's, give the names that they bind
@@ -860,46 +860,113 @@ pub fn metered_currents(
     })
 }
 
+/// Ground port names of `bench`'s top module.
+fn ground_nets(bench: &Package) -> HashSet<&str> {
+    bench
+        .modules
+        .iter()
+        .find(|m| m.name == bench.top)
+        .map(|m| {
+            m.ports
+                .iter()
+                .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
+                .map(|p| p.name.as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether terminal net path `at` is connected to a ground port of `bench`.
+fn is_ground(at: &[String], grounds: &HashSet<&str>) -> bool {
+    at.len() == 1 && grounds.contains(at[0].as_str())
+}
+
 /// The voltage of each terminal of each device of `dut`, in volts, at each
-/// time of `result`, a transient of `metered(bench, dut)`: its 0 V source's
-/// net on the device's side, `metered<k>_<terminal>` (operating_point.py's
-/// `metered_voltages`).
+/// time of `result`, a transient of `metered(bench, dut)`: the net on the
+/// circuit side of its 0 V source (`flat_net`), or 0 V for a terminal on the
+/// testbench's ground.
 pub fn metered_voltages(
     bench: &Package,
     dut: &Package,
     result: &Analysis,
 ) -> Result<Terminals<Vec<f64>>, Raised> {
-    each(bench, dut, |k, terminal| {
-        Ok(real(result.v(&format!("metered{k}_{terminal}"), &[])?))
-    })
+    let (_, found) = placed_in(bench, dut)?;
+    let grounds = ground_nets(bench);
+    let mut ground_len: Option<usize> = None;
+    let mut values = Dict::new();
+    for placed in &found {
+        let mut terminals = Dict::new();
+        for (terminal, at) in &placed.nets {
+            let volts = if is_ground(at, &grounds) {
+                let len = match ground_len {
+                    Some(n) => n,
+                    None => {
+                        let n = result.x()?.len();
+                        ground_len = Some(n);
+                        n
+                    }
+                };
+                vec![0.0; len]
+            } else {
+                real(result.v(&flat_net(at), &[])?)
+            };
+            terminals.insert(terminal.clone(), volts);
+        }
+        values.insert(placed.flat.clone(), terminals);
+    }
+    Ok(values)
 }
 
 /// A terminal's series of a period that names its plot's rows, as a recipe
-/// over the plot's columns (readings.proto's `StoredTerminal`): a column's
-/// values; or a channel's current, its static drain current's column, a
-/// magnitude, signed at each row by its drain's column less its source's
-/// (`channel_current`), as `channels_of` computes it.
+/// over the plot's columns (readings.proto's `StoredTerminal`): identically
+/// zero (a terminal on the testbench's ground); a column's values; or a
+/// channel's current, its static drain current's column, a magnitude, signed
+/// at each row by its drain's voltage less its source's (`channel_current`,
+/// where `None` on either side denotes ground, 0 V), as `channels_of`
+/// computes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recipe {
+    Zero,
     Column(usize),
     Signed {
         magnitude: usize,
-        drain: usize,
-        source: usize,
+        drain: Option<usize>,
+        source: Option<usize>,
     },
 }
 
 impl Recipe {
+    /// Its column index when this recipe reads a single plot column, or `None`
+    /// when it is `Zero`.
+    fn voltage_column(self) -> Option<usize> {
+        match self {
+            Recipe::Zero => None,
+            Recipe::Column(col) => Some(col),
+            Recipe::Signed { .. } => unreachable!("a voltage recipe is Zero or Column"),
+        }
+    }
+
     /// Its value at `row` of `plot`, each column's value read of its batch.
     pub fn value(self, plot: &Waveforms, row: usize) -> Result<f64, Raised> {
         let at = |column: usize| plot.value(column, row).map_err(read_error);
         Ok(match self {
+            Recipe::Zero => 0.0,
             Recipe::Column(column) => at(column)?,
             Recipe::Signed {
                 magnitude,
                 drain,
                 source,
-            } => channel_current(at(drain)?, at(source)?, at(magnitude)?),
+            } => {
+                let d = match drain {
+                    Some(col) => at(col)?,
+                    None => 0.0,
+                };
+                let s = match source {
+                    Some(col) => at(col)?,
+                    None => 0.0,
+                };
+                channel_current(d, s, at(magnitude)?)
+            }
         })
     }
 }
@@ -917,17 +984,30 @@ pub fn metered_current_columns(
     })
 }
 
-/// Of each device of `dut` placed in `bench`, the column of `columns` of
-/// each terminal's voltage, as `metered_voltages` reads them, refused as it
-/// refuses them.
+/// Of each device of `dut` placed in `bench`, the voltage recipe of `columns`
+/// for each terminal, as `metered_voltages` reads them: `Recipe::Zero` for a
+/// terminal on the testbench's ground, else `Recipe::Column` of `flat_net`.
 pub fn metered_voltage_columns(
     bench: &Package,
     dut: &Package,
     columns: &Columns,
-) -> Result<Terminals<usize>, Raised> {
-    each(bench, dut, |k, terminal| {
-        columns.v(&format!("metered{k}_{terminal}"))
-    })
+) -> Result<Terminals<Recipe>, Raised> {
+    let (_, found) = placed_in(bench, dut)?;
+    let grounds = ground_nets(bench);
+    let mut values = Dict::new();
+    for placed in &found {
+        let mut terminals = Dict::new();
+        for (terminal, at) in &placed.nets {
+            let recipe = if is_ground(at, &grounds) {
+                Recipe::Zero
+            } else {
+                Recipe::Column(columns.v(&flat_net(at))?)
+            };
+            terminals.insert(terminal.clone(), recipe);
+        }
+        values.insert(placed.flat.clone(), terminals);
+    }
+    Ok(values)
 }
 
 /// Each MOSFET's channel of `columns`, a mapped transient of the metered
@@ -955,11 +1035,11 @@ pub fn channel_recipes(
             [
                 Recipe::Signed {
                     magnitude,
-                    drain,
-                    source,
+                    drain: drain.voltage_column(),
+                    source: source.voltage_column(),
                 },
-                Recipe::Column(drain),
-                Recipe::Column(source),
+                drain,
+                source,
             ],
         );
     }

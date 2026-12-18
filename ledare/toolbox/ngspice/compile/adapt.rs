@@ -1497,6 +1497,10 @@ pub struct Simulation {
     /// `saves`: the deck saves each one's nodes among a look's saves, and
     /// the index binds each to its nodes and their weights (readings.rs).
     pub readings: Vec<String>,
+    /// Top-level non-ground nets of the testbench whose voltages this
+    /// simulation omits from its analysis saves and `Bindings.nets`
+    /// (`Simulation.unsaved_nets`), each once.
+    pub unsaved_nets: Vec<String>,
     pub drives: Vec<Drive>,
     /// Whether the deck saves every BSIM4 device's currents too
     /// (`Simulation.device_currents`, for the hot carrier check's channels).
@@ -1741,6 +1745,12 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
                     quoted(terminal)
                 ));
             }
+            if !message.unsaved_nets.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} omits no net from its saves",
+                    quoted(terminal)
+                ));
+            }
             Some(terminal.clone())
         }
         several => {
@@ -1801,6 +1811,18 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             ));
         }
     }
+    let mut unsaved = HashSet::new();
+    for net in &message.unsaved_nets {
+        if net.is_empty() {
+            return Err("a simulation's unsaved_nets names an empty net".to_string());
+        }
+        if !unsaved.insert(net.as_str()) {
+            return Err(format!(
+                "a simulation omits net {} from its saves twice",
+                quoted(net)
+            ));
+        }
+    }
     // A metered transient solves on SPARSE, as an activity's metered
     // transient does: a net that joins meters alone is the sum of their
     // currents, which KLU's pivoting doesn't hold to its tolerance
@@ -1821,6 +1843,7 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
         saves: message.saves.clone(),
         meters: message.meters.clone(),
         readings: message.readings.clone(),
+        unsaved_nets: message.unsaved_nets.clone(),
         drives,
         // The ngspice simulator saves what a simulation keeps by
         // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the
