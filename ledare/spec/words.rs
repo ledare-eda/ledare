@@ -1099,7 +1099,19 @@ fn failed(measurement: &Measurement) -> Result<String, Fault> {
     ))
 }
 
-/// Each error of `report`, with its condition and its message.
+/// An error's target: its test, with its expectation label where it names one
+/// at a condition or group (condition-less refusals from `summaries` already
+/// open their message with `test/label`).
+fn error_target(error: &spec_report_rust_proto::ledare::TestError) -> std::borrow::Cow<'_, str> {
+    if error.label.is_empty() || error.condition.is_unset() {
+        std::borrow::Cow::Borrowed(error.test.as_str())
+    } else {
+        std::borrow::Cow::Owned(format!("{}/{}", error.test, error.label))
+    }
+}
+
+/// Each error of `report`, with its label (where it names one), condition
+/// and message.
 fn errors(report: &SpecReport) -> Result<Vec<String>, Fault> {
     report
         .errors
@@ -1107,7 +1119,7 @@ fn errors(report: &SpecReport) -> Result<Vec<String>, Fault> {
         .map(|error| {
             Ok(format!(
                 "{}: {}",
-                place(&error.test, error.condition.as_option())?,
+                place(&error_target(error), error.condition.as_option())?,
                 error.message
             ))
         })
@@ -1353,7 +1365,7 @@ pub fn print_summary(
     }
     for error in &report.errors {
         let last = splitlines(&error.message).last().copied().unwrap_or("");
-        out(format!("  ERROR {}: {last}", error.test));
+        out(format!("  ERROR {}: {last}", error_target(error)));
     }
     Ok(())
 }

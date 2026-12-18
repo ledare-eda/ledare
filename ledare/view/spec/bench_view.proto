@@ -566,8 +566,9 @@ message Problem {
   string test = 1;
   string condition = 2;
   string message = 3;
-  // Of a group's error, the label of the expectation held at the group
-  // (`TestError.label`), whose line alone it is of; empty of any other.
+  // Of an expectation's error (at a condition or a group of them), or a label
+  // that the run refused, that label (`TestError.label`), whose line(s) alone
+  // it is of; empty of a test-wide or condition-wide error.
   string label = 4;
 }
 

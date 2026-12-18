@@ -509,16 +509,16 @@ fn each_records_a_written_dicts_figures_apart_in_its_written_order() {
 
 #[test]
 fn each_keeps_the_figures_recorded_before_one_whose_record_raises() {
-    // As spec.py's `each` records its keys in turn and raises at the first
-    // whose record does, whose test's recording keeps what came before:
-    // the good key's measurement, as the expectation core records it, and
-    // its summary; the bad one's refusal, its samples spreading by none,
-    // the test's error at its condition; and nothing after it recorded.
+    // Within `each(...)`, keys are recorded in turn and the statement stops at
+    // the first key whose record fails: the good key's measurement and summary
+    // are kept, later keys inside that `each(...)` (`after_key`) are not
+    // recorded, the statement records one error at its condition, and sibling
+    // expectations after it (`mean`, `half`) still evaluate and record.
     let pool = pool();
     let found = simple_report(
         &TESTS.replace(
             r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
-            r#"at_most(each({"good": q("1 V/V"), "bad": 0 * sigma(gains.gain)}), q("2 V/V"), label = "{}_gain"),"#,
+            r#"at_most(each({"good": q("1 V/V"), "bad": 0 * sigma(gains.gain), "after_key": q("1 V/V")}), q("2 V/V"), label = "{}_gain"),"#,
         ),
         &extracted(&pool, &gains()),
     );
@@ -534,29 +534,29 @@ fn each_keeps_the_figures_recorded_before_one_whose_record_raises() {
         })
         .collect();
     assert_eq!(
-        recorded,
-        [recorded_at_most(
-            "good_gain",
-            Given::Quantity(q(1.0, "V/V")),
-            q(2.0, "V/V")
-        )]
+        recorded[0],
+        recorded_at_most("good_gain", Given::Quantity(q(1.0, "V/V")), q(2.0, "V/V"))
     );
+    let labels: Vec<&str> = recorded.iter().map(|m| m.label.as_str()).collect();
+    assert_eq!(labels, ["good_gain", "mean", "half"]);
     let summaries: Vec<(&str, i32)> = found
         .expectations
         .iter()
         .filter(|s| s.test == "test_mismatch")
         .map(|s| (s.label.as_str(), s.evaluations))
         .collect();
-    assert_eq!(summaries, [("good_gain", 1)]);
-    let errors: Vec<&str> = found
+    assert_eq!(summaries, [("good_gain", 1), ("half", 1), ("mean", 1)]);
+    let errors: Vec<(&str, Option<i32>, &str)> = found
         .errors
         .iter()
         .filter(|e| e.test == "test_mismatch")
-        .map(|e| e.message.as_str())
+        .map(|e| (e.label.as_str(), e.expectation, e.message.as_str()))
         .collect();
     assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].0, "{}_gain");
+    assert_eq!(errors[0].1, Some(0));
     assert!(
-        errors[0].contains("bad_gain: its 3 samples don't spread"),
+        errors[0].2.contains("bad_gain: its 3 samples don't spread"),
         "{errors:?}"
     );
 }
@@ -1662,7 +1662,8 @@ fn a_limit_refuses_a_statistic_of_monte_carlo_samples() {
     for expect in bound_cases {
         let found = sampled_test(expect);
         assert_eq!(found.measurements, Vec::new(), "{expect}");
-        let error = found.error.expect("an error");
+        assert_eq!(found.errors.len(), 1, "{expect}: {:?}", found.errors);
+        let error = &found.errors[0].message;
         assert!(
             error.contains("a limit is a quantity, not a statistic of samples"),
             "{expect}: {error}"
@@ -2578,6 +2579,8 @@ fn an_unset_figure_records_its_error_after_the_measurements_before_it() {
         panic!("one error: {:?}", found.errors);
     };
     assert_eq!(error.test, "test_response");
+    assert_eq!(error.label, "gain");
+    assert_eq!(error.expectation, Some(1));
     assert!(
         error
             .message
@@ -2679,7 +2682,14 @@ fn a_test_that_states_no_expectation_records_so() {
     };
     let found = evaluation.test(&test, 0, &Condition::default(), 1.8);
     assert_eq!(found.measurements, Vec::new());
-    assert_eq!(found.error.as_deref(), Some("made no expectations"));
+    assert_eq!(
+        found.errors,
+        [crate::evaluation::RecordedError {
+            message: "made no expectations".to_string(),
+            label: String::new(),
+            expectation: None,
+        }]
+    );
     // A block without a layout has no area.
     let unlaid = BlockUnderTest {
         area: MessageField::none(),
@@ -3466,7 +3476,7 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
         ));
         match expected {
             Ok(estimate) => {
-                assert_eq!(found.error, None, "{value}");
+                assert_eq!(found.errors, Vec::new(), "{value}");
                 let mut x = found.measurements[0].clone();
                 x.test.clear();
                 x.condition = MessageField::none();
@@ -3475,10 +3485,27 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
                 assert_eq!(found.measurements[1].label, "after", "{value}");
             }
             Err(words) => {
-                let error = found.error.expect("an error");
-                assert_eq!(found.measurements, Vec::new(), "{value}");
-                assert!(error.starts_with("test.spec:"), "{value}: {error}");
-                assert!(error.ends_with(&words), "{value}: {error}, not {words}");
+                assert_eq!(found.errors.len(), 1, "{value}: {:?}", found.errors);
+                let error = &found.errors[0];
+                assert_eq!(error.label, "x", "{value}");
+                assert_eq!(error.expectation, Some(0), "{value}");
+                // The later expectation still evaluates and records.
+                let labels: Vec<&str> = found
+                    .measurements
+                    .iter()
+                    .map(|m| m.label.as_str())
+                    .collect();
+                assert_eq!(labels, ["after"], "{value}");
+                assert!(
+                    error.message.starts_with("test.spec:"),
+                    "{value}: {}",
+                    error.message
+                );
+                assert!(
+                    error.message.ends_with(&words),
+                    "{value}: {}, not {words}",
+                    error.message
+                );
             }
         }
     }
@@ -3511,7 +3538,7 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
            at_most(geometric_mean(amplitude_db(gains.gain)), q("20 dB"), label = "centre_db"),
            at_most(geometric_mean(to(gains.levels["tail"], "dBV")), q("6 V"), label = "level")"#,
     );
-    assert_eq!(found.error, None);
+    assert_eq!(found.errors, Vec::new());
     let in_db: Vec<Quantity> = decibels.clone();
     let expected = [
         at_most(
@@ -3588,12 +3615,12 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         };
         evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
     };
-    assert_eq!(derived.error, None);
+    assert_eq!(derived.errors, Vec::new());
     assert_eq!(derived.measurements[0].value, factor.value);
     // Nor does any power make samples that spread none: to the power 1e-12,
     // a factor within a rounding of 1, they are held to the limit.
     let tiny = sampled_test(r#"at_most(geometric_sigma(gains.gain) ** 1e-12, 1.5, label = "x")"#);
-    assert_eq!(tiny.error, None);
+    assert_eq!(tiny.errors, Vec::new());
     assert!(tiny.measurements[0].passed);
     // What only the run's figures show is refused there, each naming what
     // it refuses: a sample that isn't positive, an exponent of 0, and
@@ -3623,7 +3650,8 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         ),
     ] {
         let found = sampled_test(expect);
-        let error = found.error.expect("an error");
+        assert_eq!(found.errors.len(), 1, "{expect}: {:?}", found.errors);
+        let error = &found.errors[0].message;
         assert!(error.contains(words), "{expect}: {error}");
         assert_eq!(found.measurements, Vec::new(), "{expect}");
     }
@@ -3655,7 +3683,7 @@ fn a_statistic_over_a_quantity_is_in_the_quotient_of_their_units() {
             let found = sampled_test(&format!(
                 r#"at_most({value}, q("10 uA"), label = "current")"#
             ));
-            assert_eq!(found.error, None, "{value}");
+            assert_eq!(found.errors, Vec::new(), "{value}");
             let recorded = &found.measurements[0];
             assert_eq!(recorded.unit, "uA", "{value}");
             assert!(!recorded.passed, "{value}");
@@ -3676,7 +3704,8 @@ fn a_statistic_over_a_quantity_is_in_the_quotient_of_their_units() {
     let negative = sampled_test(
         r#"at_most(3 * sigma(gains.errors[0]) / (q("-1 mA") * condition().supply_scale), q("10 kohm"), label = "x")"#,
     );
-    let error = negative.error.expect("an error");
+    assert_eq!(negative.errors.len(), 1, "{:?}", negative.errors);
+    let error = &negative.errors[0].message;
     assert!(
         error.ends_with(&bounds::never_negated("a negative quantity, -1 mA,")),
         "{error}"
@@ -3684,7 +3713,7 @@ fn a_statistic_over_a_quantity_is_in_the_quotient_of_their_units() {
     let size = sampled_test(
         r#"at_most(3 * sigma(gains.errors[0]) / abs(q("-1 mA") * condition().supply_scale), q("10 kohm"), label = "x")"#,
     );
-    assert_eq!(size.error, None);
+    assert_eq!(size.errors, Vec::new());
     let expected = spread
         .divided(&q(1.0, "mA"))
         .and_then(|e| e.converted("kohm"))
@@ -3694,9 +3723,10 @@ fn a_statistic_over_a_quantity_is_in_the_quotient_of_their_units() {
 
 #[test]
 fn an_estimate_over_a_number_of_zero_raises_as_python_does() {
-    // At the nominal condition, whose supply scale is 1, after a
-    // measurement: Python's `1 / divisor` raises ZeroDivisionError, which
-    // fails the test there, where an infinite estimate would pass.
+    // At the nominal condition, whose supply scale is 1, between two
+    // expectations: Python's `1 / divisor` raises ZeroDivisionError, which
+    // records an error for `x` (where an infinite estimate would pass) while
+    // both `before` and `after` still evaluate and record.
     let found = sampled_test(
         r#"at_most(sigma(gains.gain), q("100 V/V"), label = "before"),
            at_least(sigma(gains.gain) / (condition().supply_scale - 1), q("0 V/V"), label = "x"),
@@ -3707,9 +3737,16 @@ fn an_estimate_over_a_number_of_zero_raises_as_python_does() {
         .iter()
         .map(|m| m.label.as_str())
         .collect();
-    assert_eq!(labels, ["before"]);
-    let error = found.error.expect("an error");
-    assert!(error.ends_with(": float division by zero"), "{error}");
+    assert_eq!(labels, ["before", "after"]);
+    assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+    let error = &found.errors[0];
+    assert_eq!(error.label, "x");
+    assert_eq!(error.expectation, Some(1));
+    assert!(
+        error.message.ends_with(": float division by zero"),
+        "{}",
+        error.message
+    );
     assert_eq!(
         expectations::estimates::Refusal::ZeroDivision.to_string(),
         "float division by zero"
@@ -3965,7 +4002,7 @@ fn a_limit_records_the_guideline_that_it_holds() {
         &block,
         length.clone(),
     );
-    assert_eq!(found.error, None);
+    assert_eq!(found.errors, Vec::new());
     assert_eq!(
         found.measurements[0].holds,
         EnumValue::from(holds_rust_proto::ledare::Holds::RESISTOR_SIZE)
@@ -3977,7 +4014,8 @@ fn a_limit_records_the_guideline_that_it_holds() {
         &block,
         length,
     );
-    let error = found.error.expect("an error");
+    assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+    let error = &found.errors[0].message;
     assert!(
         error.starts_with("test.spec:") && error.contains("only a spread of Monte Carlo samples"),
         "{error}"
@@ -4008,7 +4046,7 @@ fn a_spec_reads_the_pdks_descriptor_and_its_exact_lengths() {
         ("um", buffa_descriptor::reflect::Value::F64(0.46), 460.0),
     ] {
         let found = evaluated("", &expect, &block, (field, value));
-        assert_eq!(found.error, None, "{field}");
+        assert_eq!(found.errors, Vec::new(), "{field}");
         let values: Vec<f64> = found.measurements.iter().map(|m| m.value).collect();
         assert_eq!(
             values,
@@ -4031,7 +4069,8 @@ fn a_spec_reads_the_pdks_descriptor_and_its_exact_lengths() {
         &block,
         ("um", buffa_descriptor::reflect::Value::F64(6.0)),
     );
-    let error = found.error.expect("an error");
+    assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+    let error = &found.errors[0].message;
     assert!(
         error.contains(r#"pdk().resistor_classes["other"] isn't set"#),
         "{error}"
@@ -4042,7 +4081,8 @@ fn a_spec_reads_the_pdks_descriptor_and_its_exact_lengths() {
         &block,
         ("um", buffa_descriptor::reflect::Value::F64(0.0004)),
     );
-    let error = found.error.expect("an error");
+    assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+    let error = &found.errors[0].message;
     assert!(
         error.contains("p().length is 0.0004 um, which is no whole number of nanometres"),
         "{error}"
@@ -4083,7 +4123,7 @@ fn a_statistic_reads_an_expression_of_each_samples_figures() {
             &block,
             ("um", buffa_descriptor::reflect::Value::F64(6.0)),
         );
-        assert_eq!(found.error, None, "{argument}");
+        assert_eq!(found.errors, Vec::new(), "{argument}");
         let mut spread = found.measurements[0].clone();
         spread.test.clear();
         spread.condition = MessageField::none();
@@ -7182,7 +7222,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
     };
     let (recorded, counts) =
         eval.test_counting_derived(&lazy_spec.tests[0], 0, &Condition::default(), 1.8);
-    assert!(recorded.error.is_none(), "{:?}", recorded.error);
+    assert!(recorded.errors.is_empty(), "{:?}", recorded.errors);
     assert_eq!(recorded.measurements.len(), 5);
     assert_eq!(counts, vec![1, 1, 0, 1]);
 }
@@ -9580,4 +9620,218 @@ fn a_mean_of_temperatures_shifts_by_a_difference_either_side() {
         recorded.push(warm.value.to_bits());
     }
     assert_eq!(recorded[0], recorded[1]);
+}
+
+/// An expectation that fails to evaluate (as when one item in a collection
+/// leaves a field unset) records its own TestError with its label and
+/// position while later expectations of the same test still evaluate and
+/// report both passes and failures.
+#[test]
+fn an_errored_expectation_does_not_drop_later_expectations() {
+    let pool = pool();
+    // Exact shape of the reported bug: one item of a map leaves a field
+    // unset while the scalar figures of the same result are set.
+    let mut responses = protocol::Responses::default();
+    let group_with = |name: &str, entries: &[(&str, f64)]| {
+        Field::Message(message(
+            &pool,
+            "ledare.runner_test.ProbeGroup",
+            vec![
+                ("name", Field::String(name.to_string())),
+                (
+                    "voltages",
+                    Field::Map(MapValue::from_entries(
+                        entries
+                            .iter()
+                            .map(|(k, v)| {
+                                (MapKey::String((*k).to_string()), quantity(&pool, *v, "V"))
+                            })
+                            .collect(),
+                    )),
+                ),
+            ],
+        ))
+    };
+    let tracks = Field::Map(MapValue::from_entries(vec![
+        (
+            MapKey::String("a".to_string()),
+            group_with("a", &[("tail", 3.0), ("ref", 0.75)]),
+        ),
+        (
+            MapKey::String("b".to_string()),
+            group_with("b", &[("tail", 9.0)]),
+        ),
+    ]));
+    responses.responses.push(protocol::Response {
+        id: "transitions/0/gain/0".to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: RESULT.to_string(),
+                payload: message(
+                    &pool,
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, 3.0, "V/V")),
+                        ("fraction", quantity(&pool, 0.3, "1")),
+                        ("tracks", tracks),
+                    ],
+                )
+                .encode_to_vec(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let tests = r#""transitions": test(
+        measures = [gain := bench().gain],
+        expect = [
+            at_most(worst(gain.tracks.voltages["tail"]), q("10 V"), label = "tail"),
+            at_most(worst(gain.tracks.voltages["ref"]), q("1 V"), label = "ref"),
+            at_least(gain.gain, q("10 V/V"), label = "failing_after"),
+            at_most(gain.fraction, q("1 1"), label = "passing_after"),
+        ],
+    ),"#;
+    let found = simple_report(tests, &responses);
+    let summaries: Vec<(&str, bool)> = found
+        .expectations
+        .iter()
+        .map(|s| (s.label.as_str(), s.passed))
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            ("failing_after", false),
+            ("passing_after", true),
+            ("tail", true),
+        ]
+    );
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(error.test, "test_transitions");
+    assert_eq!(error.label, "ref");
+    assert_eq!(error.expectation, Some(1));
+    assert!(error.group_conditions.is_empty());
+    assert!(error.condition.is_set());
+    assert!(
+        error
+            .message
+            .contains(r#"gain.tracks["b"].voltages["ref"] isn't set"#),
+        "{}",
+        error.message
+    );
+}
+
+/// Multiple erroring expectations at one condition each record their own
+/// TestError naming their label and position in `test.expectations` (including
+/// across interleaved grouped expectations), a failing shared `derived` entry
+/// is cached rather than re-evaluated, an `each(...)` that stops mid-way still
+/// lets later sibling expectations run, and a condition where every expectation
+/// errors does not add a spurious "made no expectations" error.
+#[test]
+fn multiple_errored_expectations_report_independently_and_keep_positions() {
+    let pool = pool();
+    let gains = gains();
+    let responses = extracted(&pool, &gains);
+
+    // 1. Interleaved grouped expectation + two erroring expectations sharing a
+    // failing `derived` + a passing trailing expectation.
+    let spec_text = r#""response": test(
+        conditions = corners("tt", "ss"),
+        measures = [gain := bench().gain],
+        derived = [
+            broken := gain.levels["missing"],
+            ok := gain.gain,
+        ],
+        expect = [
+            at_most(broken, q("1 V"), label = "first_broken"),
+            at_most(peak_to_peak(gain.gain, over = "corner"), q("10 V/V"), label = "spread"),
+            at_most(broken * 2, q("2 V"), label = "second_broken"),
+            at_least(ok, q("1 V/V"), label = "after_all"),
+        ],
+    ),"#;
+    let found = simple_report(spec_text, &responses);
+    // `after_all` evaluated at both conditions, `spread` evaluated at its group.
+    assert_eq!(labelled(&found, "after_all").len(), 2);
+    assert_eq!(labelled(&found, "spread").len(), 1);
+    // Two condition-level errors at each of the two conditions, keeping the
+    // exact expectation indices (0 and 2, skipping grouped index 1).
+    let errs: Vec<(&str, Option<i32>, bool)> = found
+        .errors
+        .iter()
+        .map(|e| {
+            (
+                e.label.as_str(),
+                e.expectation,
+                e.group_conditions.is_empty(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        errs,
+        [
+            ("first_broken", Some(0), true),
+            ("second_broken", Some(2), true),
+            ("first_broken", Some(0), true),
+            ("second_broken", Some(2), true),
+        ]
+    );
+    // Verify `broken` was evaluated only once per condition despite two readers.
+    let parsed = spec(spec_text);
+    let messages = messages(&pool);
+    let block = reported();
+    let expected = ExpectedResults::new(&parsed, &bench(), &[probe(false)]);
+    let extracted_map = Extracted::new(pool.clone(), &expected, &responses).expect("extractions");
+    let formulas = crate::tests::no_formulas();
+    let eval = Evaluation {
+        spec_file: "test.spec",
+        formulas: &formulas,
+        messages: &messages,
+        block: &block,
+        extracted: &extracted_map,
+        typed: &crate::evaluation::UNTYPED,
+    };
+    let (rec, counts) = eval.test_counting_derived(&parsed.tests[0], 0, &Condition::default(), 1.8);
+    assert_eq!(counts, [1, 1]);
+    assert_eq!(rec.errors.len(), 2);
+    assert_eq!(rec.measurements.len(), 1);
+
+    // 2. An `each(...)` that stops mid-way still lets later sibling expectations run.
+    let after_each = sampled_test(
+        r#"at_most(each({"good": q("1 V/V"), "bad": 0 * sigma(gains.gain)}), q("2 V/V"), label = "{}_gain"),
+           at_least(q("3 V"), q("1 V"), label = "after_each")"#,
+    );
+    let labels: Vec<&str> = after_each
+        .measurements
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    assert_eq!(labels, ["good_gain", "after_each"]);
+    assert_eq!(after_each.errors.len(), 1, "{:?}", after_each.errors);
+    assert_eq!(after_each.errors[0].label, "{}_gain");
+    assert_eq!(after_each.errors[0].expectation, Some(0));
+
+    // 3. When every expectation errors, "made no expectations" is not emitted.
+    let all_failed = sampled_test(
+        r#"at_most(0 * sigma(gains.gain), q("1 V/V"), label = "a"),
+           at_most(0 * sigma(gains.gain), q("2 V/V"), label = "b")"#,
+    );
+    assert!(all_failed.measurements.is_empty());
+    assert_eq!(all_failed.errors.len(), 2, "{:?}", all_failed.errors);
+    assert_eq!(
+        all_failed
+            .errors
+            .iter()
+            .map(|e| (e.label.as_str(), e.expectation))
+            .collect::<Vec<_>>(),
+        [("a", Some(0)), ("b", Some(1))]
+    );
+    assert!(
+        all_failed
+            .errors
+            .iter()
+            .all(|e| !e.message.contains("made no expectations")),
+        "{:?}",
+        all_failed.errors
+    );
 }

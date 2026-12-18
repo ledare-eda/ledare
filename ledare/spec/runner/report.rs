@@ -353,11 +353,15 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
             let vdd = condition.vdd(pdk)?;
             let recorded = evaluation.test(test, index, condition, vdd);
             report.measurements.extend(recorded.measurements);
-            if let Some(message) = recorded.error {
+            for error in recorded.errors {
                 report.errors.push(TestError {
                     test: format!("test_{}", test.name),
                     condition: MessageField::some(condition.recorded(vdd)),
-                    message,
+                    message: error.message,
+                    label: error.label,
+                    expectation: error
+                        .expectation
+                        .map(|at| i32::try_from(at).unwrap_or(i32::MAX)),
                     ..Default::default()
                 });
             }
@@ -387,7 +391,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                 }
                 let recorded = evaluation.group(test, index, expectation, kept, members, &grouping);
                 report.measurements.extend(recorded.measurements);
-                if let Some(message) = recorded.error {
+                for error in recorded.errors {
                     let first = members[0];
                     report.errors.push(TestError {
                         test: format!("test_{}", test.name),
@@ -397,7 +401,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                             &points.axes,
                             kept,
                         )),
-                        message,
+                        message: error.message,
                         label: expectation.label.clone(),
                         group_conditions: members
                             .iter()

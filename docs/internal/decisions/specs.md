@@ -4665,25 +4665,25 @@ non-population measures' declared fields, plain value formulas of those and
 plain scalar `derived` values of those, calling the shared bound predicates of
 `ledare/spec/bounds.rs` through `ledare/spec/recording.rs`
 (`check_between_units`, `check_band_units`), and refuses a resolved bound-unit
-mismatch before anything simulates (even if a run might stop earlier for another
-reason before reaching that expectation); every unit check that neither the
-static checker nor planning makes is deferred to recording after simulating,
-where it runs if the expectation is reached.** The check runs once in
-`plan::plan` before any request is built (including in-process callers such as
-`data_run.calls` through `runner_extension.rs`), over the tests and resolved
-conditions that planning selects
-(`checked(spec, unsimulated, defers_layout)?.run`, `spec_formulas.expanded`,
-`resolve(&expanded, pdk)`), deduplicating each test's conditions by the unit
-tuple of only the swept axes read by that test's 3-predicate limits so large
-sweeps pay once per distinct relevant axis-unit tuple. When any limit is
-refused, `plan::plan` returns the limit refusals alone before per-measure
-planning. An operand is eligible iff it is not a crossing bound (`!each`),
-converts with `spec_format::tree(bound, true)` with no statistics and every
-literal formula (including aliases of earlier literal formulas) substituted in
-place (matching `Formulas::in_place`; inside a formula definition itself, only
-earlier literal formulas bound above it are substituted, matching
-`Formulas::new`), every name resolves to an exact unit — a non-population
-measure's non-crossed figure is typed from its declared unit via
+mismatch before anything simulates (even if a run might fail that condition at
+extraction or fail that expectation's value before recording its limit); every
+unit check that neither the static checker nor planning makes is deferred to
+recording after simulating, where it runs if that expectation evaluates its
+limit.** The check runs once in `plan::plan` before any request is built
+(including in-process callers such as `data_run.calls` through
+`runner_extension.rs`), over the tests and resolved conditions that planning
+selects (`checked(spec, unsimulated, defers_layout)?.run`,
+`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
+conditions by the unit tuple of only the swept axes read by that test's
+3-predicate limits so large sweeps pay once per distinct relevant axis-unit
+tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
+before per-measure planning. An operand is eligible iff it is not a crossing
+bound (`!each`), converts with `spec_format::tree(bound, true)` with no
+statistics and every literal formula (including aliases of earlier literal
+formulas) substituted in place (matching `Formulas::in_place`; inside a formula
+definition itself, only earlier literal formulas bound above it are substituted,
+matching `Formulas::new`), every name resolves to an exact unit — a
+non-population measure's non-crossed figure is typed from its declared unit via
 `spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
 (with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
 independent of how the static checker types exact lengths), a plain value
@@ -9721,33 +9721,54 @@ simulation, and `Figure::quantity` or the relative tolerance's number check at
 evaluation) rather than by turning off the converter's expectation paths, which
 also refused subscripted figures in limits. A call of a test at a condition that
 has no extraction fails the condition before any expectation, as the Python
-catalog's read failed a case; an expectation that can't be evaluated or recorded
-records the test's error at its place in the spec after the measurements before
-it, as a test method's exception did; and a condition that records nothing and
-fails nothing records "made no expectations". A figure that a type left unset is
-so an expectation's error, after the measurements before it, where a Python
-reader that raised failed its case before its method ran, recording none
-(proposals/done/measurements.md, step 5, MR (c)'s "What the plan didn't say").
-An error's words are the runner's, not Python's: a refused call records its id
-and its extraction's error, the type's own or the runner's refusal of its
-results, where Python recorded the traceback of the reader that raised; an
-expectation's error, its place in the spec and why, where Python recorded the
-traceback of the method; and a block without a layout said "<module> has no
-layout cells, ..." of a test that reads the layout, where Python's traceback
-ended in a RuntimeError, where every check before layout, also of a target
-without a layout, now leaves that test out ("A spec check before layout reads
-none of the block's layout, ..."). So a report that recorded an error wasn't the
-Python's to the byte; one that recorded none was, as the OTA's twelve reports
-were at the switch (proposals/done/measurements.md, step 5), and
-`//ledare/spec/runner:runner_test` holds the chosen mismatches of the same plan
-to the records that the Python check's `record_chosen` made, written down when
-it went (`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the
-report written in Python from the runner's figures (the expectation core's
-crates are the runner's, so that both runners share one implementation); the
-report written by the pool's last action, `collect` (the pool would read the
-spec, so that an edit of a limit reruns its actions); each expectation reading
-its calls as it needs them, a refused one failing it alone (a Python case failed
-before its method ran).
+catalog's read failed a case, recording one condition-wide error (empty `label`,
+unset `expectation`); otherwise each condition-level expectation in
+`test.expectations` is evaluated independently in written order: one that can't
+be evaluated or recorded (as of a figure that its type left unset, an unspread
+statistic, or a runtime unit mismatch) records its own `TestError` at its place
+in the spec with its `label` as written and its position among the test's
+expectations (`TestError.expectation`, matching grouped expectations' errors),
+while the later expectations of the test still evaluate and record their
+measurements or errors (within a single `each(...)`, keys recorded before one
+whose record fails are kept and that `each(...)` records one error, while later
+sibling expectations still evaluate). A condition that records neither
+measurements nor errors records "made no expectations". Previously,
+condition-level evaluation stopped at the first erroring expectation to match a
+Python test method's exception unwinding during the port
+(proposals/done/measurements.md, step 5, MR (c)'s "What the plan didn't say");
+once Python specs were retired, short-circuiting a declarative `expect = [...]`
+list had no control-flow basis and silently dropped valid measurements and
+failures of later expectations after expensive simulations, while grouped
+expectations already evaluated independently. Each reader attributes a labelled
+condition-level `TestError` to its own expectation: `words.rs`, `datasheet.py`
+and `sweep/render.rs` display `test/label` (and narrow missing-summary
+`**ERROR**` / `error` cells to the erred label), and the verification view
+(`ledare/view/spec/results.rs`, `summary.rs`, `live.rs`) attaches
+per-expectation errors only to the owning expectation's condition cell(s) rather
+than tainting sibling lines of the test. An error's words are the runner's, not
+Python's: a refused call records its id and its extraction's error, the type's
+own or the runner's refusal of its results, where Python recorded the traceback
+of the reader that raised; an expectation's error, its place in the spec and
+why, where Python recorded the traceback of the method; and a block without a
+layout said "<module> has no layout cells, ..." of a test that reads the layout,
+where Python's traceback ended in a RuntimeError, where every check before
+layout, also of a target without a layout, now leaves that test out ("A spec
+check before layout reads none of the block's layout, ..."). So a report that
+recorded an error wasn't the Python's to the byte; one that recorded none was,
+as the OTA's twelve reports were at the switch (proposals/done/measurements.md,
+step 5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of
+the same plan to the records that the Python check's `record_chosen` made,
+written down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
+*Rejected:* the report written in Python from the runner's figures (the
+expectation core's crates are the runner's, so that both runners share one
+implementation); the report written by the pool's last action, `collect` (the
+pool would read the spec, so that an edit of a limit reruns its actions); each
+expectation reading its calls as it needs them, a refused one failing it alone
+(a refused extraction fails the whole condition once rather than repeating the
+same simulation failure for every expectation); stopping a test at its first
+erroring expectation and listing the skipped labels in the error message (still
+discards already-simulated measurements and failures of later expectations and
+breaks post-layout `known_violation` matching for skipped labels).
 
 **The checks read a spec of data's DC states and activities through the runner's
 crate `spec_fixtures`, which builds each hook's testbench from the bench's

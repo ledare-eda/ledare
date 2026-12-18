@@ -491,6 +491,45 @@ class DatasheetTest(unittest.TestCase):
         self.assertNotIn("raised", rendered)
         self.assertNotIn("test logs", rendered)
 
+    def test_expectation_scoped_error_marks_its_row_and_names_its_label(self) -> None:
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        # Remove `delay` summary on extracted and record an expectation-scoped
+        # error for it, while adding an unrelated row (`other`) that has no
+        # extracted summary and no error covering it.
+        del extracted.expectations[:]
+        other = schematic.expectations.add(
+            test="test_delay", label="other", passed=True, evaluations=1
+        )
+        other.worst.CopyFrom(schematic.expectations[0].worst)
+        other.worst.label = "other"
+        err = extracted.errors.add(
+            test="test_delay",
+            label="delay",
+            expectation=0,
+            message="test.spec:10:5: inl isn't set",
+        )
+        err.condition.corner = "tt"
+        err.condition.temperature.CopyFrom(Quantity(value=27, unit="degC"))
+        err.condition.vdd.CopyFrom(Quantity(value=1.8, unit="V"))
+        rendered = datasheet.render([schematic, extracted])
+        self.assertIn(
+            "| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) | **ERROR** |",
+            rendered,
+        )
+        self.assertIn(
+            "| delay | other | 44 ps (≤ 100 ps; pass, 1 condition) |  |",
+            rendered,
+        )
+        self.assertIn(
+            "- sky130A post-layout, test_delay/delay [tt, 27 °C, vdd 1.8 V]: "
+            "test.spec:10:5: inl isn't set",
+            rendered,
+        )
+
     def _sweep(self, root: Path, value: str = "4.4e-11") -> Path:
         """A sweep's report of one variant, `base`, in `root`."""
         sweep = sweep_pb2.SweepReport(block="//blocks/inverter:inverter", pdk="sky130A")

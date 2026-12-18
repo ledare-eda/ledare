@@ -513,7 +513,10 @@ fn the_checker_and_the_run_agree_on_what_holds_a_guideline() {
                     fixture
                         .evaluation()
                         .test(&spec.tests[0], 0, &Condition::default(), 1.8);
-                let run = recorded.error.map(|why| placed(&why).1);
+                let run = recorded
+                    .errors
+                    .first()
+                    .map(|error| placed(&error.message).1);
                 let answer = if checker.is_some() { "refused" } else { "held" };
                 *said.entry(answer).or_default() += 1;
                 if checker != run {
@@ -745,7 +748,10 @@ fn a_keyed_members_guideline_is_named_by_its_key() {
         let recorded = fixture
             .evaluation()
             .test(&spec.tests[0], 0, &Condition::default(), 1.8);
-        let run = recorded.error.map(|why| placed(&why).1);
+        let run = recorded
+            .errors
+            .first()
+            .map(|error| placed(&error.message).1);
         assert_eq!(checker, run, "{entries}");
         match refused {
             Some(words) => assert!(

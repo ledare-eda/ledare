@@ -690,6 +690,33 @@ fn the_summary_is_printed_line_by_line() {
             "  ERROR test_slew: ",
         ]
     );
+    // An expectation-scoped error names its label in both the summary and
+    // failures list, while test-wide errors keep naming only the test.
+    let mut labelled = report(Netlist::SCHEMATIC);
+    labelled.errors.push(TestError {
+        test: "test_transitions".to_owned(),
+        condition: MessageField::some(condition()),
+        message: "spec:129:27: inl isn't set".to_owned(),
+        label: "inl".to_owned(),
+        expectation: Some(3),
+        ..Default::default()
+    });
+    let mut labelled_lines = Vec::new();
+    print_summary(&labelled, &Listed::new(), &HashMap::new(), &mut |line| {
+        labelled_lines.push(line)
+    })
+    .expect("prints");
+    assert_eq!(
+        labelled_lines.last().map(String::as_str),
+        Some("  ERROR test_transitions/inl: spec:129:27: inl isn't set")
+    );
+    assert_eq!(
+        failures(&labelled)
+            .expect("failures")
+            .last()
+            .map(String::as_str),
+        Some("test_transitions/inl [ss, 125 °C, vdd 1.62 V]: spec:129:27: inl isn't set")
+    );
     // What it printed before a line that fails stays printed.
     let mut lines = Vec::new();
     let mut failing = report(Netlist::SCHEMATIC);

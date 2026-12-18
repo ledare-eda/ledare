@@ -1456,9 +1456,10 @@ pub(crate) fn line_cells(line: &proto::Line) -> Vec<&proto::Cell> {
 }
 
 /// The errors of `results` that `line` is of, its test's that no line
-/// owns apart: never a group's error, which its own group's cell holds
-/// (`erred_groups`), nor a label's that the run refused, which its own
-/// line holds (`Line.refused`); each records a label (`Problem.label`).
+/// owns apart: never an expectation's error at a condition (`erred_conditions`)
+/// or group (`erred_groups`), which its own cell holds, nor a label's that the
+/// run refused, which its own line holds (`Line.refused`); each records a label
+/// (`Problem.label`).
 pub(crate) fn line_errors<'r>(
     results: &'r proto::Results,
     line: &proto::Line,
@@ -1502,6 +1503,26 @@ pub(crate) fn erred_groups(line: &proto::Line) -> Vec<(&str, &str)> {
                 && cell.error != crate::fill::NO_MEASUREMENT
                 && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT)
                 .then_some((group.name.as_str(), cell.error.as_str()))
+        })
+        .collect()
+}
+
+/// Of a line held at its test's conditions, each condition whose cell holds a
+/// real error (not `NO_MEASUREMENT` or `NOT_RUN_AFTER_LAYOUT`), its condition
+/// index and why, in the conditions' order; none of a line of groups
+/// (`erred_groups`).
+pub(crate) fn erred_conditions(line: &proto::Line) -> Vec<(u32, &str)> {
+    if !line.groups.is_empty() {
+        return Vec::new();
+    }
+    line.cells
+        .iter()
+        .filter_map(|cell| {
+            (!cell.measured
+                && !cell.error.is_empty()
+                && cell.error != crate::fill::NO_MEASUREMENT
+                && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT)
+                .then_some((cell.condition, cell.error.as_str()))
         })
         .collect()
 }
@@ -1818,17 +1839,33 @@ impl Filler<'_> {
             let at = |condition: &Recorded| -> Option<u32> {
                 recorded_identity(condition).and_then(|key| index.get(&key).copied())
             };
-            // The test's errors, by the conditions at which each stands; a
-            // group's none, whose condition, as of a collapsed passive
-            // corner at the typical one's, may read as one of the test's.
-            let mut errors: HashMap<u32, String> = HashMap::new();
+            // The test's condition-level errors, split into test/condition-wide
+            // errors (which apply to every condition-level line of the test at
+            // that condition) and per-expectation errors (keyed by expectation
+            // index and condition index, applying only to that expectation's
+            // line(s)); a group's none, whose condition, as of a collapsed
+            // passive corner at the typical one's, may read as one of the
+            // test's.
+            let mut test_errors: HashMap<u32, String> = HashMap::new();
+            let mut expectation_errors: HashMap<(usize, u32), String> = HashMap::new();
             for error in report
                 .errors
                 .iter()
                 .filter(|e| same_test(&e.test, &test.name) && e.group_conditions.is_empty())
             {
-                if let Some(i) = error.condition.as_option().and_then(at) {
-                    errors.entry(i).or_insert_with(|| error.message.clone());
+                let Some(i) = error.condition.as_option().and_then(at) else {
+                    continue;
+                };
+                if let Some(expectation) =
+                    error.expectation.and_then(|pos| usize::try_from(pos).ok())
+                {
+                    expectation_errors
+                        .entry((expectation, i))
+                        .or_insert_with(|| error.message.clone());
+                } else if error.label.is_empty() {
+                    test_errors
+                        .entry(i)
+                        .or_insert_with(|| error.message.clone());
                 }
             }
             // Each condition's refused calls, of the measures that aren't a
@@ -1962,13 +1999,25 @@ impl Filler<'_> {
                 .filter(|e| same_test(&e.test, &test.name) && !e.group_conditions.is_empty())
                 .filter_map(|e| e.expectation.and_then(|at| usize::try_from(at).ok()))
                 .collect();
-            // Whether the test erred at one of its conditions, which an
-            // expectation held at each condition may have stopped at.
+            // The test's per-expectation condition errors, by expectation index.
+            let erred_at_expectation: BTreeSet<usize> = report
+                .errors
+                .iter()
+                .filter(|e| {
+                    same_test(&e.test, &test.name)
+                        && e.condition.is_set()
+                        && e.group_conditions.is_empty()
+                })
+                .filter_map(|e| e.expectation.and_then(|at| usize::try_from(at).ok()))
+                .collect();
+            // Whether the test erred condition-wide at one of its conditions
+            // (such as a refused extraction or legacy unlabeled error).
             let erred_at_condition = report.errors.iter().any(|e| {
                 same_test(&e.test, &test.name)
                     && e.condition.is_set()
                     && e.group_conditions.is_empty()
                     && e.label.is_empty()
+                    && e.expectation.is_none()
             });
             // Each key's label and key of an expectation of `each(...)`,
             // `shown`: its members', or of a pattern the collection's keys
@@ -2016,11 +2065,12 @@ impl Filler<'_> {
                     .collect();
                 // Whether it erred, as the report records it: of one held at
                 // groups, at a group of its own; of one held at each
-                // condition, its test at a condition.
+                // condition, its own error or a condition-wide error of its
+                // test.
                 let erred_here = if grouped_at.contains(&i) {
                     erred_at.contains(&i)
                 } else {
-                    erred_at_condition
+                    erred_at_condition || erred_at_expectation.contains(&i)
                 };
                 let shown = test.expectations.get(i);
                 if !rowed.is_empty() {
@@ -2047,12 +2097,12 @@ impl Filler<'_> {
                     }
                     continue;
                 }
-                // Of an expectation held at groups that erred, as its
-                // errors record it: a row of each of its labels, its
-                // members' or, of a pattern, the collection's keys where the
-                // view has them, else its own, which its errors err.
+                // Of an expectation that erred by itself (at a group or at a
+                // condition), as its errors record it: a row of each of its
+                // labels, its members' or, of a pattern, the collection's keys
+                // where the view has them, else its own, which its errors err.
                 let each = shown
-                    .filter(|_| erred_at.contains(&i))
+                    .filter(|_| erred_at.contains(&i) || erred_at_expectation.contains(&i))
                     .map(|shown| keyed(i, shown))
                     .unwrap_or_default();
                 if each.is_empty() {
@@ -2163,14 +2213,19 @@ impl Filler<'_> {
                     value.and_then(|value| crate::statistic::line_statistic(spec_test, value));
                 let ratio =
                     crate::statistic::margin_ratio(spec_test, *expectation, value, &grouped, &unit);
+                let expectation_error = |idx: u32| -> Option<&String> {
+                    row_owners
+                        .iter()
+                        .find_map(|(at, _)| expectation_errors.get(&(*at, idx)))
+                };
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
                         let error = if is_omitted(i) {
                             crate::fill::NOT_RUN_AFTER_LAYOUT.to_string()
                         } else {
-                            errors
-                                .get(&idx)
+                            expectation_error(idx)
+                                .or_else(|| test_errors.get(&idx))
                                 .or_else(|| refused.get(&idx))
                                 .cloned()
                                 .unwrap_or_else(|| crate::fill::NO_MEASUREMENT.to_string())
@@ -2219,6 +2274,17 @@ impl Filler<'_> {
                         continue;
                     };
                     let condition = u32::try_from(i).unwrap_or(u32::MAX);
+                    // If a non-`each` owner of this row recorded an error at
+                    // this condition (for example, two expectations sharing one
+                    // label where one measured and one errored), keep the error
+                    // cell so the failure is never hidden behind a sibling's
+                    // measurement. An `each(...)` key that measured cleanly
+                    // (`key.is_some()`) still shows its own measurement.
+                    if row_owners.iter().any(|(at, key)| {
+                        key.is_none() && expectation_errors.contains_key(&(*at, condition))
+                    }) {
+                        continue;
+                    }
                     let mut cell = if mixed {
                         own_cell(of[first], condition, ratio)
                     } else {

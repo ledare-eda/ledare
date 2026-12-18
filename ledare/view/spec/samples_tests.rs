@@ -343,11 +343,15 @@ fn checked_of(
         }
         let recorded = evaluation.test(test, index, condition, vdds[index]);
         report.measurements.extend(recorded.measurements);
-        if let Some(message) = recorded.error {
+        for error in recorded.errors {
             report.errors.push(TestError {
                 test: "test_drift".to_string(),
                 condition: MessageField::some(condition.recorded(vdds[index])),
-                message,
+                message: error.message,
+                label: error.label,
+                expectation: error
+                    .expectation
+                    .map(|at| i32::try_from(at).expect("an index")),
                 ..Default::default()
             });
         }
@@ -366,7 +370,7 @@ fn checked_of(
                 grouping,
             );
             report.measurements.extend(recorded.measurements);
-            if let Some(message) = recorded.error {
+            for error in recorded.errors {
                 report.errors.push(TestError {
                     test: "test_drift".to_string(),
                     condition: MessageField::some(spec_runner::evaluation::group_condition(
@@ -375,7 +379,7 @@ fn checked_of(
                         &points.axes,
                         &case.kept,
                     )),
-                    message,
+                    message: error.message,
                     label: case.expectation.label.clone(),
                     group_conditions: members
                         .iter()

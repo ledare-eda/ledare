@@ -817,7 +817,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         for (idx, cond) in resolved.iter().enumerate() {
             let vdd = cond.vdd(&pdk).expect("vdd");
             let rec = eval.test(spec_test, idx, cond, vdd);
-            assert!(rec.error.is_none(), "{test_name}@{idx}: {:?}", rec.error);
+            assert!(rec.errors.is_empty(), "{test_name}@{idx}: {:?}", rec.errors);
             report.measurements.extend(rec.measurements);
         }
     }

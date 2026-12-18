@@ -113,7 +113,7 @@ mod words {
             true,
         );
         assert_eq!(
-            line_words(&one, &[]),
+            line_words(&one, &[], &[]),
             ("limit ≥ 40 dB".to_string(), "pass".to_string())
         );
         let varies = line(
@@ -122,11 +122,11 @@ mod words {
             true,
         );
         assert_eq!(
-            line_words(&varies, &[]).0,
+            line_words(&varies, &[], &[]).0,
             "limit by condition, ≥ 41 dB at the worst"
         );
         let none = line("", vec![cell("", true)], true);
-        assert_eq!(line_words(&none, &[]).0, "limit unavailable");
+        assert_eq!(line_words(&none, &[], &[]).0, "limit unavailable");
     }
 
     #[test]
@@ -141,7 +141,7 @@ mod words {
             true,
         );
         assert_eq!(
-            line_words(&partly, &[]).1,
+            line_words(&partly, &[], &[]).1,
             "partly measured, 2 of 3 conditions; those pass"
         );
         let failing = line(
@@ -150,14 +150,14 @@ mod words {
             false,
         );
         assert_eq!(
-            line_words(&failing, &[]).1,
+            line_words(&failing, &[], &[]).1,
             "partly measured, 1 of 2 conditions; FAIL at 1 of 3"
         );
         let unchecked = proto::Line {
             checked: false,
             ..line("", vec![cell("", false)], false)
         };
-        assert_eq!(line_words(&unchecked, &[]).1, "not checked");
+        assert_eq!(line_words(&unchecked, &[], &[]).1, "not checked");
     }
 
     #[test]
@@ -174,7 +174,7 @@ mod words {
             ..Default::default()
         };
         assert_eq!(
-            line_words(&whole, &[&error]).1,
+            line_words(&whole, &[&error], &[]).1,
             "ERROR at ss, 125 °C: the solver didn't converge"
         );
         let two = proto::Problem {
@@ -182,7 +182,7 @@ mod words {
             ..error.clone()
         };
         assert_eq!(
-            line_words(&whole, &[&error, &two]).1,
+            line_words(&whole, &[&error, &two], &[]).1,
             "ERROR at ss, 125 °C: the solver didn't converge; and 1 more error"
         );
     }

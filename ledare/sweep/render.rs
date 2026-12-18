@@ -376,9 +376,24 @@ fn unbuilt(report: &SpecReport) -> bool {
     report.errors.iter().any(|error| error.test == UNBUILT)
 }
 
+/// Whether `error`'s label accounts for a missing summary of `label`: an
+/// empty label is test-wide, an exact label matches itself, and an `each(...)`
+/// template with `{}` matches any label with that prefix and suffix.
+fn error_covers_label(error_label: &str, label: &str) -> bool {
+    if error_label.is_empty() || error_label == label {
+        return true;
+    }
+    if let Some((prefix, suffix)) = error_label.split_once("{}") {
+        return label.starts_with(prefix)
+            && label.ends_with(suffix)
+            && label.len() >= prefix.len() + suffix.len();
+    }
+    false
+}
+
 /// An expectation's worst value in a spec report, "!" and the number of
-/// failing conditions if it fails; "error" where its test, or the report,
-/// failed to build.
+/// failing conditions if it fails; "error" where its expectation, test, or the
+/// report failed.
 fn cell(report: &SpecReport, test: &str, label: &str) -> String {
     for summary in &report.expectations {
         if summary.test == test && summary.label == label {
@@ -391,11 +406,9 @@ fn cell(report: &SpecReport, test: &str, label: &str) -> String {
             };
         }
     }
-    if report
-        .errors
-        .iter()
-        .any(|error| error.test == test || error.test == UNBUILT)
-    {
+    if report.errors.iter().any(|error| {
+        error.test == UNBUILT || (error.test == test && error_covers_label(&error.label, label))
+    }) {
         return "error".to_owned();
     }
     "-".to_owned()
@@ -928,10 +941,14 @@ pub fn table(
         .into_iter()
         .flat_map(move |(when, spec_report)| {
             spec_report.errors.iter().map(move |error| {
+                let target = if error.label.is_empty() || error.condition.is_unset() {
+                    error.test.clone()
+                } else {
+                    format!("{}/{}", error.test, error.label)
+                };
                 format!(
-                    "  {}, {when}: {}: {}",
+                    "  {}, {when}: {target}: {}",
                     variant.name,
-                    error.test,
                     last_line(&error.message)
                 )
             })

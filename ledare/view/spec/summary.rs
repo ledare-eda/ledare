@@ -449,9 +449,13 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         .iter()
         .filter(|l| {
             l.passed
-                && !line_words(l, &crate::results::line_errors(results, l))
-                    .1
-                    .starts_with("ERROR")
+                && !line_words(
+                    l,
+                    &crate::results::line_errors(results, l),
+                    conditions_of(view, &l.test),
+                )
+                .1
+                .starts_with("ERROR")
         })
         .count();
     let checked = results.lines.iter().filter(|l| l.checked).count();
@@ -488,11 +492,19 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         );
     }
     for error in &results.errors {
-        let _ = writeln!(
-            out,
-            "  Error in {} at {}: {}",
-            error.test, error.condition, error.message
-        );
+        if error.label.is_empty() || error.condition.is_empty() {
+            let _ = writeln!(
+                out,
+                "  Error in {} at {}: {}",
+                error.test, error.condition, error.message
+            );
+        } else {
+            let _ = writeln!(
+                out,
+                "  Error in {}/{} at {}: {}",
+                error.test, error.label, error.condition, error.message
+            );
+        }
     }
     for note in &results.notes {
         let _ = writeln!(out, "  Note: {}", one_line(note));
@@ -518,7 +530,7 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         // Its test's errors in the report, which no line of it passes, of a
         // group's its own expectation's alone.
         let erred = crate::results::line_errors(results, line);
-        let (limit, mut verdict) = line_words(line, &erred);
+        let (limit, mut verdict) = line_words(line, &erred, conditions_of(view, &line.test));
         if !line.checked
             && !crate::fill::line_has_error(line, &erred)
             && let Some(why) = crate::fill::test_unsimulated(view, &line.test)
@@ -585,10 +597,15 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
 /// unavailable; of a line of groups that a group erred at, that group's
 /// name and why, though no group measured (`results::erred_groups`); of a
 /// line whose test the report records an error of, `erred`, that error and
-/// where, as such a test is no pass; and of a line that some of its
-/// conditions, or groups, measured nothing of, that it is partly measured,
-/// never a pass of it all.
-pub(crate) fn line_words(line: &proto::Line, erred: &[&proto::Problem]) -> (String, String) {
+/// where, as such a test is no pass; of a line held at conditions whose own
+/// expectation erred at a condition (`results::erred_conditions`), that
+/// condition and why; and of a line that some of its conditions, or groups,
+/// measured nothing of, that it is partly measured, never a pass of it all.
+pub(crate) fn line_words(
+    line: &proto::Line,
+    erred: &[&proto::Problem],
+    conditions: &[proto::Condition],
+) -> (String, String) {
     let cells = crate::results::line_cells(line);
     let (by, places) = if line.groups.is_empty() {
         ("condition", "conditions")
@@ -614,6 +631,7 @@ pub(crate) fn line_words(line: &proto::Line, erred: &[&proto::Problem]) -> (Stri
         n => format!("; and {n} more errors"),
     };
     let groups_erred = crate::results::erred_groups(line);
+    let cells_erred = crate::results::erred_conditions(line);
     let verdict = if !line.refused.is_empty() {
         format!("ERROR: {}", line.refused)
     } else if let Some((name, why)) = groups_erred.first() {
@@ -627,6 +645,16 @@ pub(crate) fn line_words(line: &proto::Line, erred: &[&proto::Problem]) -> (Stri
             first.message,
             more(erred.len() - 1)
         )
+    } else if let Some(&(at, why)) = cells_erred.first() {
+        let where_ = conditions
+            .get(at as usize)
+            .map(short_condition)
+            .unwrap_or_default();
+        if where_.is_empty() {
+            format!("ERROR: {why}{}", more(cells_erred.len() - 1))
+        } else {
+            format!("ERROR at {where_}: {why}{}", more(cells_erred.len() - 1))
+        }
     } else if measured.len() < cells.len() {
         format!(
             "partly measured, {} of {} {places}; {}",
