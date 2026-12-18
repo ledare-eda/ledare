@@ -1360,21 +1360,25 @@ plate's space, which only the plate's own metal keeps, and none between two fill
 markers of cells that one `exclude_fill` groups, each within its cell's stated
 areas, whose markers the layout merges over the box of those areas, where that
 box is shown to stand the space from every other marker and every other group's
-box, a touching one counting as nearer, else the whole space; and a marker keeps
-the other cell's shapes that it could mark at the marked rule's space, so that
-it marks none of them; a parent draws no marker over its cells. Rows of cells
-one above the other, and a row of cells and another row, keep the same table
-between their shapes where they face, the other row's implants and wells among
-them, but the metal of a meet's pins. What no seam can promise, other checks
-catch: the block's DRC of the composed cell, a dummy row needed beside a large
-resistor marker (gf180mcuD's DCF.8b) and notches that the parent's wires make
-between two cells; Ledare's own flat tap-distance check (`tap_distance`), the
-latch-up tap distances that another cell's well can shorten (gf180mcuD's LU.3,
-LU.4); and the whole die's physical verification, gf180mcuD's density, which the
-block's DRC leaves out. No shape of its cells is among `native.shapes`. A row of
-cells in a guard ring isn't placed; a frame among frames side by side places one
-as one frame's rows do, its cells' shapes keeping the frames apart
-([Frames side by side](#frames-side-by-side)).
+box, a touching one counting as nearer, else the whole space (so grouping a row
+of cells pulls its cells closer side by side when the fill-exclusion space would
+otherwise govern the seam, shifting its pins across relative to ungrouped rows,
+and `place_rows` refuses a group whose merged exclusion as placed already passes
+the PDK's area limit, `LayoutRules.fill_exclusion_limit`, before lowering runs);
+and a marker keeps the other cell's shapes that it could mark at the marked
+rule's space, so that it marks none of them; a parent draws no marker over its
+cells. Rows of cells one above the other, and a row of cells and another row,
+keep the same table between their shapes where they face, the other row's
+implants and wells among them, but the metal of a meet's pins. What no seam can
+promise, other checks catch: the block's DRC of the composed cell, a dummy row
+needed beside a large resistor marker (gf180mcuD's DCF.8b) and notches that the
+parent's wires make between two cells; Ledare's own flat tap-distance check
+(`tap_distance`), the latch-up tap distances that another cell's well can
+shorten (gf180mcuD's LU.3, LU.4); and the whole die's physical verification,
+gf180mcuD's density, which the block's DRC leaves out. No shape of its cells is
+among `native.shapes`. A row of cells in a guard ring isn't placed; a frame
+among frames side by side places one as one frame's rows do, its cells' shapes
+keeping the frames apart ([Frames side by side](#frames-side-by-side)).
 
 The drawing program (`ledare/layout/draw/`) places each cell of a row of cells
 as a placement of the cell (`Geometry.placements`, each `transform` the row's),
@@ -2222,11 +2226,12 @@ Each `exclude_fill` statement names passive rows (and/or rows of cells), each
 row named at most once across the layout's calls; a capacitor's rows of units
 may stand in several statements (each keeping the PDK's fill-exclusion space, 20
 µm on GF180MCU, from the others, for example to keep each merged NDMY shape
-under GF180MCU's DE.3 15,000 µm² limit, which both `finish` and DRC enforce) or
-some in none, each unit keeping its own exclusion. Passive rows near each other
-whose exclusions DE.4 would merge go in one statement, an area. `finish` draws
-the PDK's fill exclusions over the bounding box of the named passive rows' drawn
-bounds (and any named placed blocks' stated areas): on GF180MCU NDMY, the
+under GF180MCU's DE.3 15,000 µm² limit, which `place_rows` checks early for
+guaranteed excesses as placed and `finish` and DRC enforce on the complete cell)
+or some in none, each unit keeping its own exclusion. Passive rows near each
+other whose exclusions DE.4 would merge go in one statement, an area. `finish`
+draws the PDK's fill exclusions over the bounding box of the named passive rows'
+drawn bounds (and any named placed blocks' stated areas): on GF180MCU NDMY, the
 diffusion fill's, and PMNDMY, the poly and metal fill's; on SKY130 its seven
 waffle drops, which no rule of SkyWater's asks for, so that drawing them is
 Ledare's reading, which the sign-off names. The block's own fill keeps out of

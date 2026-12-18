@@ -909,6 +909,14 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
         })
         .collect();
     assert_eq!(groups, [(vec![], vec!["chain", "cap"])]);
+    assert!(
+        passives_only.fill_groups[0]
+            .source
+            .as_deref()
+            .is_some_and(|s| s.starts_with("test.stk:")),
+        "{:?}",
+        passives_only.fill_groups[0].source
+    );
 
     let mixed = expanded(&layout(
         &[body],
@@ -929,6 +937,14 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
         })
         .collect();
     assert_eq!(groups, [(vec!["XP", "XN"], vec!["chain", "cap"])]);
+    assert!(
+        mixed.fill_groups[0]
+            .source
+            .as_deref()
+            .is_some_and(|s| s.starts_with("test.stk:")),
+        "{:?}",
+        mixed.fill_groups[0].source
+    );
     let mut ungrouped = mixed.clone();
     ungrouped.fill_groups.clear();
     assert_eq!(plain, ungrouped);

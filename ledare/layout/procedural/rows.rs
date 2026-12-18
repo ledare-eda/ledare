@@ -1127,6 +1127,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             fill_groups.push(message::FillGroup {
                 instances: fill.members.clone(),
                 rows: fill.passive_rows.clone(),
+                source: Some(format!("{}:{}", inputs.file(), call.line(&fill.place))),
                 ..Default::default()
             });
         }

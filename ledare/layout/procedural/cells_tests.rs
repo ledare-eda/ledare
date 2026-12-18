@@ -141,6 +141,7 @@ fn a_meet_and_an_exclude_fill_write_the_declarations_and_the_expanded() {
     let groups = &outputs.declarations.fill_groups;
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].instances, ["XC", "XP", "XN"]);
+    assert_eq!(groups[0].source.as_deref(), Some("test.stk.star:6"));
     let exclusions = &outputs.expanded.fill_exclusions;
     assert_eq!(exclusions[0].members, ["XC", "XP", "XN"]);
     assert_eq!(exclusions[0].why, "merged");
@@ -246,5 +247,88 @@ fn a_landing_takes_a_cells_pin_and_no_other_terminal() {
         dac_error(&text).contains("`collector` is the junction `j`: a collector"),
         "{}",
         dac_error(&text)
+    );
+}
+
+#[test]
+fn oversized_exclude_fill_over_a_row_of_cells_is_refused_at_place_rows() {
+    use crate::Inputs;
+    use crate::testing::{NAME, cells_parameters, pdk, rendered};
+    use buffa::MessageField;
+    use cell_rust_proto::ledare as cell;
+    use circuit_rust_proto::ledare::{Instance, Module, Netlist, Package, module};
+
+    // Two 100 x 100 um tiles (10,000 um^2 each) on gf180mcuD, placed in one
+    // row of cells `r1` with `exclude_fill("r1", ...)`: `place_rows` refuses
+    // early naming `exclude_fill`'s line and DE.3 before lowering runs.
+    let gf = pdk();
+    let tile_rect = cell::Rect {
+        x0: 0,
+        y0: 0,
+        x1: 100_000,
+        y1: 100_000,
+        ..Default::default()
+    };
+    let tile_cell = cell::Library {
+        pdk: gf.name.clone(),
+        top: "tile".into(),
+        cells: vec![cell::Cell {
+            name: "tile".into(),
+            body: Some(cell::cell::Body::Geometry(Box::new(cell::Geometry {
+                shapes: ["ndmy", "pmndmy", "m3"]
+                    .into_iter()
+                    .map(|layer| cell::Shape {
+                        layer: layer.into(),
+                        rect: MessageField::some(tile_rect.clone()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".into(),
+        modules: vec![
+            Module {
+                name: "tile".into(),
+                ..Default::default()
+            },
+            Module {
+                name: "top".into(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["bias".into()],
+                    instances: ["T0", "T1"]
+                        .into_iter()
+                        .map(|name| Instance {
+                            name: name.into(),
+                            module: "tile".into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let text = program(
+        "r1 = cells(\"r1\", \"T0 T1\")\n\
+         exclude_fill(\"r1\", why = \"merge tile seams\")\n\
+         place_rows([r1])\n",
+    );
+    let inputs = Inputs::new(NAME, text.clone(), cells_parameters(), package, gf)
+        .expect("inputs")
+        .with_cells(vec![tile_cell])
+        .without_port_pin_check();
+    let shown = rendered(&text, &inputs);
+    assert!(
+        shown.contains(r#"test.stk.star:3: exclude_fill("r1") (cells T0, T1): ndmy at "#)
+            && shown.contains("past the 15000 um^2 that DE.3 allows")
+            && shown.contains("leave the row ungrouped or split its cells across separate rows"),
+        "{shown}"
     );
 }

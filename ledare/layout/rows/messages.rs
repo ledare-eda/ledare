@@ -100,6 +100,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 .map(|g| native::FillGroup {
                     instances: g.instances.clone(),
                     rows: g.rows.clone(),
+                    source: g.source.clone(),
                 })
                 .collect()
         })

@@ -466,21 +466,29 @@ rows:
   the gaps between them, where the rows' placement keeps no fill marker's space,
   nor a fill exclusion's between two passive rows of one statement, neighbours
   or not, where no row of cells stands between them: so two capacitor rows
-  either side of a rail stand as near as their other rules allow. Each row is
-  named at most once over the script's calls, declared before it; of frames side
-  by side, a statement's rows stand in one frame, as the rows' placement refuses
-  one whose rows stand in two
+  either side of a rail stand as near as their other rules allow, and a grouped
+  row of cells can stand its cells closer side by side when the fill-exclusion
+  space would otherwise govern the seam (shifting its pins across relative to
+  ungrouped rows that still keep that space). Each row is named at most once
+  over the script's calls, declared before it; of frames side by side, a
+  statement's rows stand in one frame, as the rows' placement refuses one whose
+  rows stand in two
   ([layout.md, Frames side by side](layout.md#frames-side-by-side)); a
   capacitor's rows of units may be split across several `exclude_fill`
   statements (keeping DE.4's 20 µm between groups on gf180mcuD) or some left
-  unnamed, each unit keeping its own exclusion. A statement that names passive
-  rows draws one bounding box covering them, so where another statement's
-  passive row stands between its first and last named passive rows in one frame,
-  the host refuses it at the statement before drawing; mixed placed-block and
-  passive spans and blocks-only statements (which draw bridges that may leave an
-  intervening row untouched) are left to `finish`, which decides from the drawn
-  areas and refuses any statement area overlapping or touching another
-  statement's exclusion or an unnamed placed block's stated exclusion.
+  unnamed, each unit keeping its own exclusion. Where a statement's merged
+  exclusion as placed already exceeds the PDK's area limit (GF180MCU's DE.3,
+  15,000 µm²), `place_rows` refuses it early before lowering runs, leaving
+  cross-row cell merges across free gaps, spans across gaps that lowering may
+  trade, and excesses created when lowering widens a gap to `finish`. A
+  statement that names passive rows draws one bounding box covering them, so
+  where another statement's passive row stands between its first and last named
+  passive rows in one frame, the host refuses it at the statement before
+  drawing; mixed placed-block and passive spans and blocks-only statements
+  (which draw bridges that may leave an intervening row untouched) are left to
+  `finish`, which decides from the drawn areas and refuses any statement area
+  overlapping or touching another statement's exclusion or an unnamed placed
+  block's stated exclusion.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:

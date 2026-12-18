@@ -948,6 +948,9 @@ fn without_sources(mut declarations: Declarations) -> Vec<u8> {
     for line_up in &mut declarations.line_ups {
         line_up.source = None;
     }
+    for group in &mut declarations.fill_groups {
+        group.source = None;
+    }
     declarations.encode_to_vec()
 }
 
