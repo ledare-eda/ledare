@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the two pools that a check of a layout plans from its circuit share
-//! (simulation.bzl's `_layout_pool`), the electromigration check's and the
-//! hot carrier check's of channels, beside the stages that every sign-off
-//! pool shares (the crate `signoff_prepared`):
+//! What the layout sign-off pool (simulation.bzl's `_layout_pool`, the
+//! electromigration check's) plans from a block's circuit, beside the stages
+//! that every sign-off pool shares (the crate `signoff_prepared`):
 //!
 //! - what a pool is planned of, its files (`Given`), which its identity
 //!   binds (`Given::identity`), the block's spec's hooks of it
@@ -39,7 +38,7 @@ use signoff_prepared::{
     Fault, Measurement, Next, Simulation, Start, decoded, last_stage, plan_stage, read,
     value_error, write_simulations,
 };
-use signoff_readings::{Class, Condition, Failure, Raised};
+use signoff_readings::{Class, Condition, Failure, Raised, TYPICAL_PASSIVE_CORNER};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::Unread;
 use spec_decode::stages::Stages;
@@ -426,14 +425,20 @@ pub fn held_to_pdk(condition: &Condition, facts: &SimulatorFacts) -> bool {
     })
 }
 
-/// Whether `facts` defines the typical passive corner `"tt"` for `corner_name`,
-/// which deck compilation needs whenever passive substitution occurs.
+/// Whether `facts` defines the typical passive corner (`TYPICAL_PASSIVE_CORNER`)
+/// for `corner_name`, which deck compilation needs whenever passive substitution
+/// occurs.
 fn has_typical_passive_corner(corner_name: &str, facts: &SimulatorFacts) -> bool {
     facts
         .corners
         .iter()
         .find(|corner| corner.name == corner_name)
-        .is_some_and(|corner| corner.passive_corners.iter().any(|p| p == "tt"))
+        .is_some_and(|corner| {
+            corner
+                .passive_corners
+                .iter()
+                .any(|p| p == TYPICAL_PASSIVE_CORNER)
+        })
 }
 
 /// Equivalence-group key for `condition` given the circuit's `kinds` and the
@@ -591,8 +596,8 @@ pub trait Measuring {
 /// logical entry, which `measuring` measures and whose id names it in
 /// words, its workflows' states each a message of `type_name`. A stage of
 /// a stored entry that holds a group's logical entries is refused where a
-/// package that it submits places a PDK passive, as the group would then
-/// simulate apart (`pooled`).
+/// package that it submits places a PDK passive kind its group doesn't
+/// allow, as the group would then simulate apart (`pooled`).
 pub struct Catalog<'c> {
     pooled: &'c Pooled,
     by_id: HashMap<String, usize>,
@@ -626,8 +631,9 @@ impl<'c> Catalog<'c> {
             && !passive_kinds_of(simulations).subset_of(self.pooled.kinds[k])
         {
             return Err(value_error(format!(
-                "{}: a stage of its group places a PDK passive, so that its conditions, which \
-                 differ only in their passive corner, would simulate apart",
+                "{}: a stage of its group places a PDK passive kind its group doesn't allow, so \
+                 that its conditions, which differ only in their passive corner, would simulate \
+                 apart",
                 self.pooled.own(k).id
             )));
         }

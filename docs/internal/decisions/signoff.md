@@ -1259,21 +1259,20 @@ Its *stored* entries hold them (`Pooled`, `pooled` in
 toolbox/signoff/pools/layout_pool.rs): a group's logical entries, conditions
 that differ only in their passive corner (the corner, the temperature and the
 supply the same) and compile to identical decks, share the stored entry of the
-first of them in the use's order, its own (at the typical passive corner when
-all five share one group, or the group's first passive corner under per-kind
-grouping), whose condition it is simulated at and whose id names it in words
-(`Measurement::named`, and `data_of`'s name, so that a failure's words name the
-logical `bench/<n>` as before); a logical entry of no group is a stored entry of
-its own. The plan holds the stored entries alone, named by their position among
-them, `bench/<k>`, densely, for its lookup; the merge orders a session's members
-by their digests, so the invocations' names move no request. A group exists only
-where the passive corner changes nothing, which four things hold, each stated
-where the code relies on it and held by a test that fails if it stops being
-true:
+first of them in the use's order, its own, whose condition it is simulated at
+and whose id names it in words (`Measurement::named`, and `data_of`'s name, so
+that a failure's words name the logical `bench/<n>` as before); a logical entry
+of no group is a stored entry of its own. The plan holds the stored entries
+alone, named by their position among them, `bench/<k>`, densely, for its lookup;
+the merge orders a session's members by their digests, so the invocations' names
+move no request. A group exists only where the passive corner changes nothing,
+which four things hold, each stated where the code relies on it and held by a
+test that fails if it stops being true:
 
 - **The decks.** Grouping inspects which PDK passive kinds stage 0's packages
   place (`pdk_passive_kinds` in `ledare/circuit/devices.rs`, treating any module
   of SPICE cards as placing both resistors and capacitors):
+
   - When stage 0 places no PDK passive (`PassiveKinds::NONE`), all five passive
     corners simulate at the typical passive corner (`tt`) and share one stored
     entry.
@@ -1285,29 +1284,30 @@ true:
     PDK's resistors or capacitors ...") and share one stored entry (collapsing 5
     to 3 passive corners on GF180MCU, while SKY130 leaves all 5 distinct).
   - When stage 0 places both resistors and capacitors, or any module of SPICE
-    cards, every passive corner stays its own stored entry. A DC state's second
-    stage, which can't be built before the first's results, places copies of the
-    block's devices held by ideal sources alone (transform.rs's `held_devices`),
-    so its passive kinds are always a subset of stage 0's
-    (`PassiveKinds::subset_of`); and `Catalog::submitted` refuses any stage of a
-    grouped stored entry whose passive kinds exceed what its group allows, so
-    that a change that broke it fails the planner rather than reading one
-    simulation for conditions that differ. And every condition of a
-    `(measure, corner, temperature, supply)` set must be held to the PDK
-    (`held_to_pdk`) and its corner must declare `"tt"`. Grouping reports
-    nothing: where any of these checks fails, a first stage that doesn't build
-    among them, the entries form no group, each stored apart as every logical
-    entry was, so that the pool's planning and binding meet what failed in their
-    own order and words, as before: a passive corner that the PDK lacks is
-    refused by the planner at the first entry of it in the logical order, and a
-    plan of another pool is refused where it is bound, before anything is read.
-    Its tests: layout_pool_tests.rs's
-    `a_bench_with_a_pdk_passive_stores_an_entry_each`,
-    `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
-    `a_groups_stage_that_places_a_pdk_passive_is_refused` and
-    `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
-    pool_readings_tests.rs's
-    `grouping_reports_nothing_where_the_pool_fails_to_bind`.
+    cards, every passive corner stays its own stored entry.
+
+  A DC state's second stage, which can't be built before the first's results,
+  places copies of the block's devices held by ideal sources alone
+  (transform.rs's `held_devices`), so its passive kinds are always a subset of
+  stage 0's (`PassiveKinds::subset_of`); and `Catalog::submitted` refuses any
+  stage of a grouped stored entry whose passive kinds exceed what its group
+  allows, so that a change that broke it fails the planner rather than reading
+  one simulation for conditions that differ. And every condition of a
+  `(measure, corner, temperature, supply)` set must be held to the PDK
+  (`held_to_pdk`) and its corner must declare `"tt"`. Grouping reports nothing:
+  where any of these checks fails, a first stage that doesn't build among them,
+  the entries form no group, each stored apart as every logical entry was, so
+  that the pool's planning and binding meet what failed in their own order and
+  words, as before: a passive corner that the PDK lacks is refused by the
+  planner at the first entry of it in the logical order, and a plan of another
+  pool is refused where it is bound, before anything is read. Its tests:
+  layout_pool_tests.rs's `a_bench_with_a_pdk_passive_stores_an_entry_each`,
+  `a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does`,
+  `a_groups_stage_that_places_a_pdk_passive_is_refused` and
+  `grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner`, and
+  pool_readings_tests.rs's
+  `grouping_reports_nothing_where_the_pool_fails_to_bind`.
+
 - **The hooks.** What a spec's hooks read of a condition has no passive corner:
   an expression reads its supply, its temperature, its supply's scale, its
   sample and the block's own axes (ledare/spec/runner/scope.rs), so that a
@@ -1315,6 +1315,7 @@ true:
   one. Its tests: the runner's `the_scope_reads_no_passive_corner`, which
   refuses `condition().passive_corner`, and hooks_tests.rs's
   `a_hooks_bench_is_the_same_at_each_passive_corner`.
+
 - **The checks.** None of the nine checks that read the pools has a limit, a
   supply or a choice of conditions of the passive corner: the current limits are
   chosen by the temperature, the voltage check's by the supply, the high-voltage
@@ -1331,6 +1332,7 @@ true:
   `//ledare/signoff:pool_checks_passive_corner_test` holds of every check's
   package and what they share, so that a check that came to read one says there
   how the groups still hold, or stops them.
+
 - **The reading.** The devices' placement in a bench and what a session reads
   back of the stress are its package's, which a group shares: its logical
   entries, planned apart, compile to its stored entry's sessions, request,
@@ -6983,14 +6985,16 @@ current that a block sustains, which the corners and the supply move, and not
 alike for every net: the MOSFET corners a transistor's, the passive corners a
 resistor's, the voltage divider's 1.24 times as much at low resistances
 (proposals/done/electromigration.md, steps 3 and 8). A circuit without the PDK's
-resistors and capacitors is simulated once for its five passive corners
-(ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
-resistors and capacitors ..."), at a DC state or over an activity, which its
-pool plans and reads as one stored entry, each condition's reading sharing it
-("A sign-off pool of a check of a layout plans, simulates and reads one stored
-entry ..."), and a state at a condition whose currents into a net's metal repeat
-an earlier one's, as at every passive corner of such a block, is solved once,
-and the earlier one named. Its ElectromigrationReport
+resistors and capacitors is simulated once for its five passive corners, and one
+with only one passive kind simulates once per equivalence group where the PDK
+tags passive sections by kind (5 to 3 on GF180MCU;
+ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's resistors
+or capacitors ..."), at a DC state or over an activity, which its pool plans and
+reads as one stored entry per group, each condition's reading sharing it ("A
+sign-off pool of a check of a layout plans, simulates and reads one stored entry
+..."), and a state at a condition whose currents into a net's metal repeat an
+earlier one's, as at every passive corner of such a block, is solved once, and
+the earlier one named. Its ElectromigrationReport
 (signoff/electromigration/electromigration_report.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current; for each
 layer of its metal, its worst cross-section against the limit, with its length

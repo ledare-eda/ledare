@@ -21,9 +21,11 @@ a descriptor, the netlister or the PDK's models broke once:
   of their own, must move each as named, alike at every MOSFET corner, and
   leave the MOSFETs as their MOSFET corner has them: a PDK whose library
   pairs the two in one section (SKY130's "ff_hl") could be given another
-  corner's section, and a circuit without the PDK's resistors and
-  capacitors simulates at the typical passive corner alone, which holds
-  only while no MOSFET's model reads their parameters.
+  corner's section, and a circuit without the PDK's resistors or capacitors
+  substitutes the typical passive corner for any absent kind (all five corners
+  when neither kind is placed, and per-kind tagged sections when only one kind
+  is placed), which holds only while no placed device's model reads an absent
+  kind's parameters.
 * Passive multipliers: the PDKs' own multiplier parameters ("par", "mult",
   "mf") put nothing in parallel.
 * Gradients: `delvto` on a MOSFET's instance is ignored without a warning on

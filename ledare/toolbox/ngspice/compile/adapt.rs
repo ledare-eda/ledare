@@ -30,7 +30,7 @@ use crate::spice_writer;
 
 /// The typical passive corner at which a condition naming none
 /// simulates.
-pub const TYPICAL_PASSIVE_CORNER: &str = "tt";
+pub use simulator_facts::TYPICAL_PASSIVE_CORNER;
 
 /// Minimum frequency accepted for a Noise analysis.
 pub const NOISE_MIN_HZ: f64 = 1e-100;

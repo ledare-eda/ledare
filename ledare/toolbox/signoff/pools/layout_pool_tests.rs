@@ -681,6 +681,27 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
                 .all(|(_, words)| words.contains("no passive corner 'xx'")),
         "{found:?}"
     );
+    // Even when every condition in the use is held to the PDK, a corner that
+    // lacks `"tt"` cannot substitute typical passive sections, so its entries
+    // form no group and each fails at compile time in the same words as apart.
+    let no_tt_use: Vec<Condition> = at
+        .iter()
+        .filter(|c| c.corner == "tt" && c.passive_corner != "tt")
+        .cloned()
+        .collect();
+    assert_eq!(no_tt_use.len(), 4);
+    let no_tt_pdk = gf180_without(&["tt"]);
+    let no_tt_grouped = em_plan::pooled(Some(&hooks()), &dut, &no_tt_use, &no_tt_pdk);
+    assert_eq!(
+        no_tt_grouped,
+        Pooled::apart(em_plan::catalog(Some(&hooks()), &no_tt_use))
+    );
+    let no_tt_res = with_resistor(hooks());
+    let no_tt_res_grouped = em_plan::pooled(Some(&no_tt_res), &dut, &no_tt_use, &no_tt_pdk);
+    assert_eq!(
+        no_tt_res_grouped,
+        Pooled::apart(em_plan::catalog(Some(&no_tt_res), &no_tt_use))
+    );
 }
 
 /// A pool's measurement that submits the package `bench` at its entry's
@@ -739,8 +760,9 @@ fn a_groups_stage_that_places_a_pdk_passive_is_refused() {
     };
     let placing = Submitting(with_resistor(Fixed::of(&["rest"], &[])).bench);
     let catalog = Catalog::new(&grouped, &placing, "");
-    let words = "bench/0: a stage of its group places a PDK passive, so that its conditions, \
-                 which differ only in their passive corner, would simulate apart";
+    let words = "bench/0: a stage of its group places a PDK passive kind its group doesn't allow, \
+                 so that its conditions, which differ only in their passive corner, would simulate \
+                 apart";
     assert_eq!(
         catalog.start("bench/0"),
         Err(Fault::Raised(Raised::new(Class::ValueError, words)))

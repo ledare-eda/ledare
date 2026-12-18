@@ -1279,6 +1279,11 @@ pub fn emit_metered_deck(
         for section in &simulation.diodes {
             simulator_facts::check_untagged_section(section, "diodes")?;
         }
+        if let Some(stress) = simulation.stress_subcircuits.as_option()
+            && let Some(section) = stress.section.as_option()
+        {
+            simulator_facts::check_untagged_section(section, "stress_subcircuits")?;
+        }
         for include in &simulation.includes {
             lines.push(model_include(pdk, root, include)?);
         }
