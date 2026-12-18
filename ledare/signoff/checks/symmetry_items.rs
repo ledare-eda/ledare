@@ -47,9 +47,10 @@ pub fn format_resistance_terminal<S: AsRef<str>>(pins: &[S]) -> String {
 /// `"resistance on <net> between <a> and <b>"` with an optional
 /// `" (<n> paths)"` suffix when mirrored path counts differ.
 pub fn format_resistance(net: &str, a: &str, b: &str, paths: Option<usize>) -> String {
+    let base = format!("{RESISTANCE_PREFIX}{net} between {a} and {b}");
     match paths {
-        Some(n) => format!("{RESISTANCE_PREFIX}{net} between {a} and {b} ({n} paths)"),
-        None => format!("{RESISTANCE_PREFIX}{net} between {a} and {b}"),
+        Some(n) => with_paths(&base, n),
+        None => base,
     }
 }
 
@@ -60,11 +61,7 @@ pub fn with_paths(quantity: &str, paths: usize) -> String {
 
 /// Strips a trailing `" (<digits> paths)"` suffix, if present.
 pub fn without_paths(words: &str) -> &str {
-    words
-        .strip_suffix(" paths)")
-        .and_then(|rest| rest.rsplit_once(" ("))
-        .filter(|(_, count)| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
-        .map_or(words, |(rest, _)| rest)
+    split_paths(words).0
 }
 
 /// Splits a trailing `" (<digits> paths)"` suffix, returning `(head, Some(digits))`

@@ -39,30 +39,9 @@ const PARASITIC: &str = r#"isn't a parasitic as the report names it, "capacitanc
 /// Why a placed block's group can't be listed under `symmetry` or `drops`.
 const PLACED: &str = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it";
 
-/// The quantities that the voltage check holds a device or a class to.
-const VOLTAGE_QUANTITIES: &[&str] = &[
-    "V_GS",
-    "V_GD",
-    "V_GB",
-    "V_DS",
-    "forward V_SB",
-    "forward V_DB",
-    "reverse V_SB",
-    "reverse V_DB",
-    "V_AB",
-    "supply",
-];
-
 /// What puts a voltage check's item over its figure at a node, by which a
 /// node's entry bounds it.
-pub const VOLTAGE_CAUSES: &[&str] = &["NMOS forward bias", "PMOS forward bias", "overshoot"];
-
-/// What the guard rings' check finds short of a ring's side.
-const RING_SIDES: &[&str] = &["top", "bottom", "left", "right"];
-const RING_FINDINGS: &[&str] = &["contacts", "room", "width"];
-
-/// The hot carrier check's findings of a device.
-const HOT_CARRIER_FINDINGS: &[&str] = &["V_DS", "bidirectional", "aging-critical"];
+pub const VOLTAGE_CAUSES: &[&str] = &signoff_checks::item_keys::VOLTAGE_CAUSES;
 
 /// Looks up the plural counted-check description for `check`, if any, from
 /// `signoff_checks`. Counted checks require an exact decimal integer spelling
@@ -72,23 +51,11 @@ pub fn counted_noun(check: &str) -> Option<&'static str> {
     signoff_checks::counted(check).map(|c| c.plural)
 }
 
-/// Characters that Python's `str.strip()` trims (Unicode whitespace plus ASCII
-/// separators `\x1c`..=`\x1f`).
-pub(crate) fn is_py_whitespace(ch: char) -> bool {
-    ch.is_whitespace() || matches!(ch, '\x1c'..='\x1f')
-}
-
-/// Trims leading and trailing whitespace matching Python's `str.strip()`.
-pub(crate) fn py_trim(s: &str) -> &str {
-    s.trim_matches(is_py_whitespace)
-}
+pub(crate) use signoff_checks::item_keys::py_trim;
 
 /// What is wrong with `item` as a net's layer, `"vdd: m3"`, or `None`.
 fn net_and_layer(item: &str) -> Option<String> {
-    let Some((net, layer)) = item.rsplit_once(": ") else {
-        return Some(r#"isn't a net and a layer, as the check names them: "vdd: m3""#.to_string());
-    };
-    if net.is_empty() || net != py_trim(net) || layer.is_empty() || layer.contains(' ') {
+    if signoff_checks::item_keys::split_net_layer(item).is_none() {
         return Some(r#"isn't a net and a layer, as the check names them: "vdd: m3""#.to_string());
     }
     None
@@ -126,12 +93,9 @@ fn group_problem(group: &str) -> Option<String> {
 /// symmetry checks name them; or why it isn't one, the group's problem
 /// where the group is of no form, and none where `item` has no rule.
 fn split_group_and_rule(item: &str) -> Result<(&str, &str), Option<String>> {
-    let Some((group, rule)) = item.rsplit_once(": ") else {
+    let Some((group, rule)) = signoff_checks::item_keys::split_group_rule(item) else {
         return Err(None);
     };
-    if rule.is_empty() || rule != py_trim(rule) {
-        return Err(None);
-    }
     if let Some(problem) = group_problem(group) {
         return Err(Some(format!("{group} {problem}")));
     }
@@ -336,18 +300,7 @@ fn rule_item(item: &str) -> Option<String> {
 
 /// What is wrong with `item` as an expectation of the spec, or `None`.
 fn expectation_item(item: &str) -> Option<String> {
-    let Some((test, label)) = item.split_once(": ") else {
-        return Some(
-            r#"isn't a test of the spec and an expectation, as the qualification table names its rows: "delay: energy""#
-                .to_string(),
-        );
-    };
-    if test.is_empty()
-        || test.contains(' ')
-        || test.contains(':')
-        || label.is_empty()
-        || label != py_trim(label)
-    {
+    if signoff_checks::item_keys::split_expectation(item).is_none() {
         return Some(
             r#"isn't a test of the spec and an expectation, as the qualification table names its rows: "delay: energy""#
                 .to_string(),
@@ -388,24 +341,13 @@ fn is_net(leaf: &Leaf<'_>) -> bool {
 
 /// What is wrong with `item` as a voltage check's shortfall, or `None`.
 fn device_and_quantity(item: &str) -> Option<String> {
-    let Some((device, quantity)) = item.rsplit_once(": ") else {
+    let Some((device, _)) = signoff_checks::item_keys::split_voltage_quantity(item) else {
         return Some(format!(
             r#"isn't a device and a quantity, as the check names them, "M3: V_GS", nor a class and its supply, "core: supply", nor a node and a cause, "fn: overshoot"; the quantities are {}, and the causes {}"#,
-            VOLTAGE_QUANTITIES.join(", "),
+            signoff_checks::item_keys::VOLTAGE_QUANTITIES.join(", "),
             VOLTAGE_CAUSES.join(", ")
         ));
     };
-    if device.is_empty()
-        || device != py_trim(device)
-        || device.contains(' ')
-        || !VOLTAGE_QUANTITIES.contains(&quantity)
-    {
-        return Some(format!(
-            r#"isn't a device and a quantity, as the check names them, "M3: V_GS", nor a class and its supply, "core: supply", nor a node and a cause, "fn: overshoot"; the quantities are {}, and the causes {}"#,
-            VOLTAGE_QUANTITIES.join(", "),
-            VOLTAGE_CAUSES.join(", ")
-        ));
-    }
     if let Some(problem) = device_problem(device) {
         return Some(format!("names {device}, which {problem}"));
     }
@@ -423,14 +365,14 @@ fn node_problem(node: &str) -> Option<String> {
 
 /// What is wrong with `item` as the voltage check lists a shortfall, or `None`.
 fn voltage_item(item: &str) -> Option<String> {
-    let Some((node, cause)) = item.rsplit_once(": ") else {
+    if let Some((node, _)) = signoff_checks::item_keys::split_voltage_node_cause(item) {
+        return node_problem(node).map(|problem| format!("names {node}, which {problem}"));
+    }
+    if !item.contains(": ") {
         return Some(format!(
             r#"isn't a node and a cause, "fn: overshoot", as the check lists what a node puts over its figure; the causes are {}"#,
             VOLTAGE_CAUSES.join(", ")
         ));
-    };
-    if VOLTAGE_CAUSES.contains(&cause) {
-        return node_problem(node).map(|problem| format!("names {node}, which {problem}"));
     }
     device_and_quantity(item)
 }
@@ -451,22 +393,9 @@ fn undeclinable(_item: &str) -> Option<String> {
 /// What is wrong with `item` as the guard rings' check's shortfall, or `None`.
 fn ring_item(item: &str) -> Option<String> {
     const WRONG: &str = r#"isn't a ring and what falls short, as the check names them, "pair_ring: metal", "pair_ring: left contacts", "pair_ring: top width" or "pair_ring: top room""#;
-    let Some((ring, what)) = item.split_once(": ") else {
-        return Some(WRONG.to_string());
-    };
-    if ring.is_empty() || ring.contains(' ') || ring.contains(':') {
-        return Some(WRONG.to_string());
-    }
-    if what == "metal" {
-        return None;
-    }
-    let Some((side, finding)) = what.split_once(' ') else {
-        return Some(WRONG.to_string());
-    };
-    if !RING_SIDES.contains(&side) || !RING_FINDINGS.contains(&finding) {
-        return Some(WRONG.to_string());
-    }
-    None
+    signoff_checks::item_keys::parse_ring_item(item)
+        .is_none()
+        .then(|| WRONG.to_string())
 }
 
 /// What is wrong with `item` as a U of the U-shaped diffusion's, or `None`:
@@ -493,18 +422,12 @@ fn u_item(item: &str) -> Option<String> {
 
 /// What is wrong with `item` as the hot carrier check's shortfall, or `None`.
 fn hot_carrier_item(item: &str) -> Option<String> {
-    let Some((device, finding)) = item.rsplit_once(": ") else {
+    let Some((device, _)) = signoff_checks::item_keys::split_hot_carrier_item(item) else {
         return Some(format!(
             r#"isn't a device and a finding, as the check names them, "M3: V_DS"; the findings are {}"#,
-            HOT_CARRIER_FINDINGS.join(", ")
+            signoff_checks::item_keys::HOT_CARRIER_FINDINGS.join(", ")
         ));
     };
-    if !HOT_CARRIER_FINDINGS.contains(&finding) {
-        return Some(format!(
-            r#"isn't a device and a finding, as the check names them, "M3: V_DS"; the findings are {}"#,
-            HOT_CARRIER_FINDINGS.join(", ")
-        ));
-    }
     if let Some(problem) = device_problem(device) {
         return Some(format!("names {device}, which {problem}"));
     }
@@ -513,18 +436,12 @@ fn hot_carrier_item(item: &str) -> Option<String> {
 
 /// What is wrong with `item` as a matched device's cut layer, or `None`.
 fn device_and_cut(item: &str) -> Option<String> {
-    let Some((device, cut)) = item.rsplit_once(": ") else {
+    let Some((device, _)) = signoff_checks::item_keys::split_device_cut(item) else {
         return Some(
             r#"isn't a device and a cut's layer, as the check names them, "M1: contact""#
                 .to_string(),
         );
     };
-    if device.is_empty() || device != py_trim(device) || cut.is_empty() || cut.contains(' ') {
-        return Some(
-            r#"isn't a device and a cut's layer, as the check names them, "M1: contact""#
-                .to_string(),
-        );
-    }
     if let Some(problem) = device_problem(device) {
         return Some(format!("names {device}, which {problem}"));
     }
@@ -533,22 +450,20 @@ fn device_and_cut(item: &str) -> Option<String> {
 
 /// What is wrong with `item` as a tap contacts' region, or `None`.
 fn region_item(item: &str) -> Option<String> {
-    if item == "substrate" {
-        return None;
-    }
+    use signoff_checks::item_keys::{TapRegionItem, parse_tap_region_item};
     const FORM: &str = r#"isn't a region as the check names it, "substrate" or an n-well by the first of its devices, "n-well of M7", a placed block's device by the path of its instances and the device, "n-well of X1/M3""#;
-    let Some(rest) = item.strip_prefix("n-well of ") else {
-        return Some(FORM.to_string());
-    };
-    if let Some(problem) = device_problem(rest) {
-        return Some(format!("{FORM}: {rest} {problem}"));
+    match parse_tap_region_item(item) {
+        Some(TapRegionItem::Substrate) => None,
+        Some(TapRegionItem::NWell { device, .. }) => {
+            device_problem(device).map(|problem| format!("{FORM}: {device} {problem}"))
+        }
+        None => Some(FORM.to_string()),
     }
-    None
 }
 
 /// What is wrong with `item` as the MOS capacitors' item, or `None`.
 fn mos_capacitors_item(item: &str) -> Option<String> {
-    if item != "MOS capacitors" {
+    if item != signoff_checks::item_keys::MOS_CAPACITORS_ITEM {
         return Some(
             r#"isn't the item as the check names it, "MOS capacitors", a block's MOSFETs wired as capacitors together"#
                 .to_string(),
@@ -566,7 +481,7 @@ fn net(item: &str) -> Option<String> {
     reference_problem(item, NET, is_net)
 }
 
-/// Item-form validators for every check key in `CHECKS` (`ledare/listing.bzl`).
+/// Item-form validators for every built-in check in `signoff_checks::BUILTIN_CHECKS`.
 pub const ITEM_CHECKS: &[(&str, ItemValidator)] = &[
     ("antenna", rule_item),
     ("butted_taps", device_item),

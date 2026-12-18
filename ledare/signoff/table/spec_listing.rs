@@ -58,7 +58,7 @@ pub fn unsimulated(lines: &[String]) -> Result<Vec<(String, String)>, String> {
 pub fn expectations_of(entries: &Dict<Entry>) -> Result<Expectations, String> {
     let mut listed: Expectations = Vec::new();
     for (named, entry) in &entries.items {
-        let Some((test, label)) = named.split_once(": ") else {
+        let Some((test, label)) = signoff_checks::item_keys::split_expectation_raw(named) else {
             return Err(format!(
                 "{POSTLAYOUT} item {} isn't a test and an expectation, \"delay: energy\"",
                 quoted(named)

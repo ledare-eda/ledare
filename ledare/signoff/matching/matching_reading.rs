@@ -54,7 +54,7 @@ const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE)
 /// How `known_violations` names a group's rule for the check (`item`):
 /// "M1+M2: end_dummies".
 pub fn item(group: &str, rule: &str) -> String {
-    format!("{group}: {rule}")
+    signoff_checks::item_keys::format_group_rule(group, rule)
 }
 
 /// Rules listed, each with why, by group, in the order first listed.

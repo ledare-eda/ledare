@@ -1079,7 +1079,7 @@ fn coverage_parts(
                 dr.channels.iter().map(|r| inv.checked_rect(r)).collect();
             Some((
                 inst_idx,
-                format!("{local_net}: {layer_name}"),
+                signoff_checks::item_keys::format_net_layer(&local_net, layer_name),
                 local_rects,
                 local_segments?,
                 local_cuts?,
@@ -1496,7 +1496,10 @@ impl Reading<'_> {
         for k in shapes {
             let shape = self.shape(k);
             let local_net = &shape.message(self.tree).net;
-            let item = format!("{}: {layer}", self.nets.net(&shape.path, local_net));
+            let item = signoff_checks::item_keys::format_net_layer(
+                &self.nets.net(&shape.path, local_net),
+                layer,
+            );
             let place = *at.entry(item.clone()).or_insert_with(|| {
                 found.push((item, Vec::new()));
                 meta.push(Vec::new());
@@ -2277,7 +2280,7 @@ fn stated_cut_parts(
                 let block = rel_segs.join("/");
                 let cell_idx = holders.cell_of(tree, inst_idx);
                 let local_net = child_nets.net(cell_idx, &block, &s.local);
-                let local_item = format!("{local_net}: {}", s.layer);
+                let local_item = signoff_checks::item_keys::format_net_layer(&local_net, &s.layer);
                 let (sized, sized_device, sized_terminal) = match &s.sized {
                     Some((dev, term)) => (
                         true,

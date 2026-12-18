@@ -530,6 +530,7 @@ rust_library(
         "//ledare:listing_rust",
         "//ledare:python_format_rust",
         "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff/checks:checks_rust",
     ],
 )
 

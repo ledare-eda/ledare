@@ -75,7 +75,7 @@ message Part {
 
 message Reference {
   oneof target {
-    // Key of CHECKS in ledare/listing.bzl.
+    // Check key from `ledare.PdkList` or `signoff_checks::INVARIANT_CHECKS`.
     string check = 1;
     // Repository-relative path.
     string file = 2;

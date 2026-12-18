@@ -271,7 +271,10 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
 /// rule.
 pub(crate) fn normal_item(item: &str) -> Option<String> {
     let (group, rule) = item.rsplit_once(": ")?;
-    Some(format!("{}: {rule}", normal_name(group)))
+    Some(signoff_checks::item_keys::format_group_rule(
+        &normal_name(group),
+        rule,
+    ))
 }
 
 /// A rule's ratio to its figure, as signoff_table.proto's `Item.ratio`
@@ -351,7 +354,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
             waivers.set(&waiver.drawing, waiver.why.clone());
         }
         for rule in &group.rules {
-            let item = format!("{}: {}", group.name, rule.rule);
+            let item = signoff_checks::item_keys::format_group_rule(&group.name, &rule.rule);
             let held = holds(&rule.rule, rule.limit, &rule.inapplicable);
             let least = rule.rule == SIZE_RULE;
             let accepted = !rule.known.is_empty();

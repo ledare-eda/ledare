@@ -35,7 +35,7 @@ pub const READS: &str = "its devices' terminals' voltages";
 pub const SUBJECT: &str = "device";
 
 /// What puts an item over its figure, as a node's entry names it.
-pub const CAUSES: [&str; 3] = ["NMOS forward bias", "PMOS forward bias", "overshoot"];
+pub const CAUSES: [&str; 3] = signoff_checks::item_keys::VOLTAGE_CAUSES;
 
 /// How many of an item's tolerances its `at_most` stands above its ratio.
 pub const TOLERANCES: f64 = 2.0;
@@ -453,8 +453,7 @@ fn override_way(entries: &HashSet<String>, findings: &[&Finding]) -> Option<Stri
 /// The node and the cause that an entry names, "fn: overshoot", or None of
 /// an item's entry (`node_entry`).
 pub fn node_entry(listed: &str) -> Option<(&str, &str)> {
-    let (node, what) = listed.rsplit_once(": ")?;
-    CAUSES.contains(&what).then_some((node, what))
+    signoff_checks::item_keys::split_voltage_node_cause(listed)
 }
 
 fn reltol(finding: &Finding) -> f64 {
@@ -599,7 +598,10 @@ fn accepting(
         vec![finding.item.clone()]
     } else {
         let what = cause(finding)?;
-        nodes.iter().map(|node| format!("{node}: {what}")).collect()
+        nodes
+            .iter()
+            .map(|node| signoff_checks::item_keys::format_voltage_node_cause(node, what))
+            .collect()
     };
     Ok(names.into_iter().find(|name| {
         known
@@ -951,7 +953,7 @@ pub fn known_issues_with_notes(
         } else {
             let what = cause(&finding)?;
             by.iter()
-                .map(|node| format!("{node}: {what}"))
+                .map(|node| signoff_checks::item_keys::format_voltage_node_cause(node, what))
                 .filter(|name| entries.contains_key(name.as_str()))
                 .collect()
         };
@@ -1626,7 +1628,7 @@ pub fn entries(report: &Report) -> Result<Vec<Entry>, Raised> {
                 }
             }
             found.push(Entry {
-                key: format!("{node}: {what}"),
+                key: signoff_checks::item_keys::format_voltage_node_cause(&node, what),
                 findings: covered,
                 node: node.clone(),
                 cause: what.to_string(),
@@ -1741,7 +1743,7 @@ pub fn to_list(
         let what = cause(f)?;
         let mut existing: Vec<String> = nodes
             .iter()
-            .map(|node| format!("{node}: {what}"))
+            .map(|node| signoff_checks::item_keys::format_voltage_node_cause(node, what))
             .filter(|name| entries.contains_key(name.as_str()))
             .collect();
         if nodes.is_empty() && entries.contains_key(f.item.as_str()) {

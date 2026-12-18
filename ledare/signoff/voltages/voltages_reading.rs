@@ -179,19 +179,20 @@ pub fn applied_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
 pub fn cause(finding: &Finding) -> Result<&'static str, NoKind> {
     if finding.quantity.starts_with("forward") {
         return match finding.kind.as_str() {
-            "nmos" => Ok("NMOS forward bias"),
-            "pmos" => Ok("PMOS forward bias"),
+            "nmos" => Ok(signoff_checks::item_keys::VOLTAGE_CAUSE_NMOS_FORWARD_BIAS),
+            "pmos" => Ok(signoff_checks::item_keys::VOLTAGE_CAUSE_PMOS_FORWARD_BIAS),
             other => Err(NoKind(other.to_string())),
         };
     }
-    Ok("overshoot")
+    Ok(signoff_checks::item_keys::VOLTAGE_CAUSE_OVERSHOOT)
 }
 
 /// Whether a target's own figure for its class's transients may hold
 /// `finding` (`holds_transients`): one with a time past its figure, of an
 /// overshoot.
 pub fn holds_transients(finding: &Finding) -> Result<bool, NoKind> {
-    Ok(finding.past.is_set() && cause(finding)? == "overshoot")
+    Ok(finding.past.is_set()
+        && cause(finding)? == signoff_checks::item_keys::VOLTAGE_CAUSE_OVERSHOOT)
 }
 
 /// `math.isclose(a, b, rel_tol)`, of no absolute tolerance.

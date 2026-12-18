@@ -90,6 +90,7 @@ rust_library(
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff/checks:checks_rust",
     ],
 )
 

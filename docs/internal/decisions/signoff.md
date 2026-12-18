@@ -1033,12 +1033,12 @@ The opt-out is the electromigration check's entry alone (the user's decision of
 2026-11-23): the pool simulates nothing where nothing declares a DC state or an
 activity, so that no check of it has anything to read there, and a target says
 so once, in `unchecked` for `electromigration`. Each other check of the pool,
-the diode bias check's included, follows that entry, as `opt_out_follows` in
-`CHECKS` (ledare/listing.bzl) says: the exceptions' extraction
-(`name_exceptions_extract`) gives the check's own file that entry's reason, so
-that its test and its line of the sign-off table give it, as the check's
-("Unchecked, as its exceptions file lists: ..."), and an edit of the reason
-reruns their tests, the tables and any sign-off view data
+the diode bias check's included, follows that entry, as `opt_out_follows` in the
+PDK's compiled `ledare.PdkList` (`ledare_check`) says: the exceptions'
+extraction (`name_exceptions_extract`) gives the check's own file that entry's
+reason, so that its test and its line of the sign-off table give it, as the
+check's ("Unchecked, as its exceptions file lists: ..."), and an edit of the
+reason reruns their tests, the tables and any sign-off view data
 (`name_<pdk>_signoff_data`) that someone builds, as an edit of any reason does.
 The extraction refuses an `unchecked` entry of a check that follows, saying to
 remove it and to add an `electromigration` entry only for a target that needs
@@ -1827,37 +1827,37 @@ rounded up to two decimals across the whole finite range, its exact value cut to
 hundredths where that parses to the ratio, else the hundredth above, so that
 pasting it can't fail, and `<at_most>` where the ratio isn't a finite number
 above 1, which the validation refuses; of a counted check
-(`answers_reading::COUNTED`), the exact count; of any other, none. A rule's
-items get no entry, and the redundant cuts' findings get none either: a single
-cut that no statement covers has no count for a pin, and a listing accepts none
-of it. The redundant cuts' entry declines instead the stated single cuts that
-the file doesn't, a statement's or a size's (`SignoffReport.stated`), each item
-with its exact count, summed over its reasons, which the stated cuts' problem
-asks for and names the reasons of without an entry of its own, so that one entry
-covers the check (the user's decision of 2026-12-06; "The redundant cuts hold
-every connection to two cuts ..."). Only the judge prints it: the sign-off
-table, which reads the list's entry for each item's statement, prints none. The
-user decided on 2026-12-06 the guidelines alone, the rounded-up figure, the
-placeholder and one entry per check. The sign-off table names the entry that
-accepts a sign-off check's listed item by the same part: its `Item.accepted_by`
-and its acceptance's statement are `guideline_decline` of an item that the list
-gives a guideline's basis, else `known_violation` (`accepts::accepts_as`, a
-sentence each statement and reason). The gate holds each item to its
-acceptance's statement, each such acceptance to naming its items and counting
-none, and takes a bound and its words of a sign-off check's finding's decline
-(`accepts::bounds`, `of_entries`), so that a guideline's item declined with an
-`at_most` passes and the view reads it "declined". G13's and a guideline deck's
-declines still count their findings and bound none, and the other families still
-name every entry of the file `known_violation`. *Why:* the failure is what a
-block copies into its file, and a whole entry with a bound that holds saves a
-round of the build per item; the table and the view say the part that the
-block's file lists the item in. *Rejected:* an entry of `known_violations` too
-(a rule's shortfall is read and fixed, not pasted); the ratio as the failure
-prints it, to the nearest hundredth (pasted below the ratio, it fails); a
-placeholder for every bound (each needs a look-up); an entry of each item (one
-`why` is written over the check's items); `known_violation` of every sign-off
-item (the view read a guideline's decline as a known violation); the check's
-basis for the table's statement (an item's own basis may differ).
+(`signoff_checks::finding_counted`), the exact count; of any other, none. A
+rule's items get no entry, and the redundant cuts' findings get none either: a
+single cut that no statement covers has no count for a pin, and a listing
+accepts none of it. The redundant cuts' entry declines instead the stated single
+cuts that the file doesn't, a statement's or a size's (`SignoffReport.stated`),
+each item with its exact count, summed over its reasons, which the stated cuts'
+problem asks for and names the reasons of without an entry of its own, so that
+one entry covers the check (the user's decision of 2026-12-06; "The redundant
+cuts hold every connection to two cuts ..."). Only the judge prints it: the
+sign-off table, which reads the list's entry for each item's statement, prints
+none. The user decided on 2026-12-06 the guidelines alone, the rounded-up
+figure, the placeholder and one entry per check. The sign-off table names the
+entry that accepts a sign-off check's listed item by the same part: its
+`Item.accepted_by` and its acceptance's statement are `guideline_decline` of an
+item that the list gives a guideline's basis, else `known_violation`
+(`accepts::accepts_as`, a sentence each statement and reason). The gate holds
+each item to its acceptance's statement, each such acceptance to naming its
+items and counting none, and takes a bound and its words of a sign-off check's
+finding's decline (`accepts::bounds`, `of_entries`), so that a guideline's item
+declined with an `at_most` passes and the view reads it "declined". G13's and a
+guideline deck's declines still count their findings and bound none, and the
+other families still name every entry of the file `known_violation`. *Why:* the
+failure is what a block copies into its file, and a whole entry with a bound
+that holds saves a round of the build per item; the table and the view say the
+part that the block's file lists the item in. *Rejected:* an entry of
+`known_violations` too (a rule's shortfall is read and fixed, not pasted); the
+ratio as the failure prints it, to the nearest hundredth (pasted below the
+ratio, it fails); a placeholder for every bound (each needs a look-up); an entry
+of each item (one `why` is written over the check's items); `known_violation` of
+every sign-off item (the view read a guideline's decline as a known violation);
+the check's basis for the table's statement (an item's own basis may differ).
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
@@ -1918,6 +1918,65 @@ its parents would push an author to lower the intent instead, which blocks.md's
 "Blocks declare their groups at the levels their targets ask for" refuses); no
 listing marking it (a listed DRC violation or post-layout shortfall would reach
 a parent and a chip).
+
+**Per-PDK check policy lives solely in `ledare.PdkList` (`ledare_check` and
+`ledare_pdk`), not in Starlark or Rust lookup tables.** Every per-PDK check
+attribute (`shortfall_uses_figure`, `purposes`, `unfinished`, `opt_out`,
+`opt_out_follows`, `basis`, `reads_layout`, `reads_spec` on `ledare_check`, plus
+`guideline_matching_rules` and `spec_held` on `ledare_pdk`) is authored once in
+each PDK package and compiled into `ledare.PdkList` (`ledare/pdk/list.proto`).
+Consumers read the compiled `PdkList` directly: `ledare/listing.bzl`'s retired
+`CHECKS` table, `ledare/signoff/table/accepts.rs`'s hardcoded `FIGURE_CHECKS`,
+and `ledare/signoff/table/lines.rs`'s hardcoded guideline `PURPOSES` array are
+gone. Pool-check Starlark metadata (`POOL_CHECK_SPECS` in
+`ledare/pdk_checks.bzl`) serves both `ledare.bzl` and fixture pools without
+duplicating parallel dicts. In the sign-off table, each `Line` records its
+resolved `Bound` (`signoff_table.proto`, populated by `accepts::link_for` from
+`PdkList` and `signoff_checks::counted`) and `consistency_main` validates every
+table line's bound against each PDK's decoded `PdkList`
+(`gate::consistent_with_lists`). *Rejected:* keeping parallel Starlark
+(`listing.bzl::CHECKS`) or Rust (`FIGURE_CHECKS`, `PURPOSES`) tables beside
+`ledare_check` (every new check or custom PDK had to update multiple distant
+lists and silently drifted when any was missed); leaving guideline `purposes`
+hardcoded in `signoff_table` (hides per-PDK guideline intent from the PDK
+package that declares the check).
+
+**Intrinsic built-in check traits and shared item-string codecs live in the pure
+leaf crate `//ledare/signoff/checks:checks_rust` (`signoff_checks`).** What is
+intrinsic to Ledare's own invariants and built-in checks — rather than per-PDK
+policy — lives in one pure leaf crate (`ledare/signoff/checks/`):
+
+- `registry`: `INVARIANT_CHECKS`, `INVARIANT_CHECK_KEYS`,
+  `INVARIANT_UNFINISHING`, `CountedKind`/`CountedNoun` (`counted`,
+  `finding_counted`), and `check_reads_fill` (whether a check reads fill during
+  inheritance, defaulting to `true` — fail-closed — for unknown/custom PDK
+  checks).
+- `symmetry_items`: formatting, parsing, canonicalization, and `drops` vs
+  `symmetry` classification of parasitic and group item strings, shared by
+  `signoff_symmetry`, `ledare_exceptions`, `layout_reading`, and
+  `signoff_table`.
+- `item_keys`: shared item vocabularies, formatters, and parsers for paired
+  `<net>: <layer>` / `<device>: <cut>` / `<group>: <rule>` / `<test>: <label>`
+  items, `voltages`, `hot_carriers`, `guard_rings`, `tap_contacts`, and
+  `mos_capacitor_area`, shared by report producers, `ledare_exceptions`, check
+  judges, and `signoff_table`.
+
+`checks_rust` depends only on pure circuit-name leaf crates
+(`//ledare/circuit:names_rust`, `//ledare/circuit:references_rust`) and carries
+no measuring code, judging code, heavy dependencies, or PDK data (PDK and proto
+deps are confined to its `rust_test` targets), so producers,
+`exceptions_extract`, judges, and `signoff_table` all link it without violating
+`no_dependency_test` or `no_judging_test`. Contract tests hold `BUILTIN_CHECKS`
+complete against all shipped PDK lists, `ITEM_CHECKS` in `ledare_exceptions`
+equal to `BUILTIN_CHECKS`, emitted voltage quantities equal to
+`VOLTAGE_QUANTITIES` (which surfaced the missing `"V_AC"` diode quantity), and
+formatted item keys accepted by `builtin_item_validator` (which surfaced
+`tap_contacts` `"n-well of <dev> (<i> of <n>)"` disambiguation suffixes).
+*Rejected:* placing codecs in `ledare_exceptions` (producers cannot depend on
+exceptions extraction); keeping independent item-string parsers and vocabulary
+arrays in each producer, judge, validator, and table module (caused silent
+grammar drift between what a check emits and what exceptions or the table
+accept).
 
 ## DRC and LVS
 

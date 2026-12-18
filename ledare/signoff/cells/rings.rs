@@ -493,7 +493,11 @@ impl Cells {
                 if drawn < fits {
                     found.push(ring_finding(
                         hazard,
-                        format!("{name}: {side} contacts"),
+                        signoff_checks::item_keys::format_ring_side_finding(
+                            &name,
+                            side,
+                            signoff_checks::item_keys::RING_CONTACTS,
+                        ),
                         format!(
                             "its {side} side holds {drawn} contacts where {fits} fit; {} asks \
                              for as many as fit",
@@ -507,7 +511,7 @@ impl Cells {
             if !guard_rings::closed(&held, shapes).map_err(Failure::Rings)? {
                 found.push(ring_finding(
                     hazard,
-                    format!("{name}: metal"),
+                    signoff_checks::item_keys::format_ring_metal(&name),
                     format!(
                         "its m1 on {} isn't closed around its rows; {} asks for its metal at \
                          its widest",
@@ -537,7 +541,11 @@ impl Cells {
                 };
                 found.push(ring_finding(
                     hazard,
-                    format!("{name}: {side} width"),
+                    signoff_checks::item_keys::format_ring_side_finding(
+                        &name,
+                        side,
+                        signoff_checks::item_keys::RING_WIDTH,
+                    ),
                     format!(
                         "{said}; {} asks for its metal at its widest",
                         limits.contacts
@@ -551,7 +559,11 @@ impl Cells {
             for (side, place) in rooms {
                 found.push(ring_finding(
                     hazard,
-                    format!("{name}: {side} room"),
+                    signoff_checks::item_keys::format_ring_side_finding(
+                        &name,
+                        side,
+                        signoff_checks::item_keys::RING_ROOM,
+                    ),
                     format!(
                         "the cell leaves room {place} its {side} side for another row of \
                          contacts; {} asks for a ring widened where the layout leaves room",

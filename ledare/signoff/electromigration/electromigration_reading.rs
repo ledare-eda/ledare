@@ -141,7 +141,7 @@ pub enum Event {
 /// How `known_violations` names a net's layer, as a failure of the check
 /// names it (`item`): "vdd: m3".
 pub fn item(net: &str, layer: &str) -> String {
-    format!("{net}: {layer}")
+    signoff_checks::item_keys::format_net_layer(net, layer)
 }
 
 /// The figures that a wire's verdicts read, its value, its limit and its

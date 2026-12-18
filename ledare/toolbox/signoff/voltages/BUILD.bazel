@@ -182,6 +182,7 @@ rust_library(
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:readings_rust",
+        "//ledare/signoff/checks:checks_rust",
         "//ledare/signoff/voltages:devices_rust",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
         "//third_party/numpy:signoff_numpy",

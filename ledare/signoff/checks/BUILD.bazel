@@ -20,6 +20,7 @@ package(
 rust_library(
     name = "checks_rust",
     srcs = [
+        "item_keys.rs",
         "lib.rs",
         "registry.rs",
         "symmetry_items.rs",
@@ -31,6 +32,15 @@ rust_library(
         "//ledare/circuit:names_rust",
         "//ledare/circuit:references_rust",
     ],
+)
+
+rust_test(
+    name = "item_keys_test",
+    size = "small",
+    srcs = ["item_keys_tests.rs"],
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [":checks_rust"],
 )
 
 rust_test(

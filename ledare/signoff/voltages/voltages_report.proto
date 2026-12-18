@@ -138,10 +138,10 @@ message VoltageFinding {
   // the class.
   string device = 2;
   string device_class = 3;
-  // "nmos", "pmos", "resistor" or "capacitor"; empty for a class's supply.
+  // "nmos", "pmos", "resistor", "capacitor" or "diode"; empty for a class's supply.
   string kind = 4;
   // "V_GS", "V_GD", "V_GB", "V_DS", "forward V_SB", "forward V_DB",
-  // "reverse V_SB", "reverse V_DB", "V_AB" or "supply".
+  // "reverse V_SB", "reverse V_DB", "V_AB", "V_AC" or "supply".
   string quantity = 5;
   // Its worst value, in volts, and where: the DC state or the activity, by
   // the name of the spec's method that builds it, and the condition, as

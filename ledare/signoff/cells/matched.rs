@@ -1182,7 +1182,11 @@ impl Cells {
             }
             let inv = self.holders.inverse(&self.tree, inst_idx)?;
             let local_rect = inv.checked_rect(&cut.rect)?;
-            Some((inst_idx, format!("{local_dev}: {}", cut.layer), local_rect))
+            Some((
+                inst_idx,
+                signoff_checks::item_keys::format_device_cut(local_dev, &cut.layer),
+                local_rect,
+            ))
         });
         match candidate {
             Some((inst_idx, local_item, local_rect)) => FindingPart {
@@ -1246,7 +1250,7 @@ impl Cells {
                 f64::INFINITY
             };
             let device = held_by(&cut, &excluded).to_string();
-            let item = format!("{device}: {}", cut.layer);
+            let item = signoff_checks::item_keys::format_device_cut(&device, &cut.layer);
             if ratio > 1.0 {
                 let part = self.matched_cut_part(
                     &device,

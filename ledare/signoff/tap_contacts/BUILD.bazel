@@ -33,6 +33,7 @@ rust_library(
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/checks:checks_rust",
         "@crates//:buffa",
         "@crates//:num-bigint",
         "@crates//:num-traits",

@@ -524,7 +524,7 @@ pub fn findings_with_singles(
     let mut by_item: BTreeMap<String, Vec<Single>> = BTreeMap::new();
     let mut stated: BTreeMap<(String, String), Vec<Single>> = BTreeMap::new();
     for single in singles(layers, statements) {
-        let item = format!("{}: {}", single.net, single.layer);
+        let item = signoff_checks::item_keys::format_net_layer(&single.net, &single.layer);
         if single.why.is_empty() {
             by_item.entry(item).or_default().push(single);
         } else {

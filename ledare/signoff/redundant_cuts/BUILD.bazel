@@ -30,6 +30,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/signoff/checks:checks_rust",
     ],
 )
 

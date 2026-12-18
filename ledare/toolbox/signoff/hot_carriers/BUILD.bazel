@@ -249,6 +249,7 @@ rust_library(
         "//ledare/signoff:python_int_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/checks:checks_rust",
         "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
         "//ledare/signoff/voltages:devices_rust",

@@ -598,6 +598,8 @@ fn tap_contacts_and_contact_coverage() {
     for (check, item) in [
         ("tap_contacts", "substrate"),
         ("tap_contacts", "n-well of X1/M7"),
+        ("tap_contacts", "n-well of M7 (1 of 2)"),
+        ("tap_contacts", "n-well of X1/M7 (2 of 2)"),
         ("contact_coverage", "vdd: diff"),
     ] {
         assert_eq!(
@@ -610,6 +612,23 @@ fn tap_contacts_and_contact_coverage() {
                 WHY,
             )),
             Vec::<String>::new()
+        );
+    }
+    for bad in [
+        "n-well of M7 (1 of 1)",
+        "n-well of M7 (0 of 2)",
+        "n-well of M7 (3 of 2)",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "guideline_decline",
+                "tap_contacts",
+                "gf180mcuD",
+                bad,
+                Some("1.2"),
+                WHY,
+            )),
+            &["isn't a region as the check names it"],
         );
     }
 }
@@ -1290,6 +1309,7 @@ fn voltages() {
         "X1/M3: reverse V_DB",
         "X1/X3/M3: V_DS",
         "R1: V_AB",
+        "D1: V_AC",
         "core: supply",
     ] {
         assert_eq!(
@@ -7742,4 +7762,93 @@ fn effective_inputs_empty_bytes_and_cli_validation() {
             && printed.contains("--out-inheritable-effective-inputs=gf180mcuD"),
         "stderr: {printed}"
     );
+}
+
+#[test]
+fn shared_item_key_formatters_accepted_by_validators() {
+    use signoff_checks::item_keys;
+    let cases: &[(&str, Vec<String>)] = &[
+        (
+            "contact_coverage",
+            vec![
+                item_keys::format_net_layer("vdd", "diff"),
+                item_keys::format_net_layer("X1/mid", "m2"),
+            ],
+        ),
+        (
+            "electromigration",
+            vec![item_keys::format_net_layer("vss", "m3")],
+        ),
+        (
+            "redundant_cuts",
+            vec![item_keys::format_net_layer("out", "via1")],
+        ),
+        (
+            "matched_cuts",
+            vec![
+                item_keys::format_device_cut("M1", "contact"),
+                item_keys::format_device_cut("X1/M2", "via1"),
+            ],
+        ),
+        (
+            "matching",
+            vec![item_keys::format_group_rule("M1+M2", "end_dummies")],
+        ),
+        (
+            "postlayout",
+            vec![item_keys::format_expectation("delay", "energy")],
+        ),
+        (
+            "voltages",
+            item_keys::VOLTAGE_QUANTITIES
+                .iter()
+                .map(|q| item_keys::format_voltage_item("M1", q))
+                .chain(
+                    item_keys::VOLTAGE_CAUSES
+                        .iter()
+                        .map(|c| item_keys::format_voltage_node_cause("X1/mid", c)),
+                )
+                .collect(),
+        ),
+        (
+            "hot_carriers",
+            item_keys::HOT_CARRIER_FINDINGS
+                .iter()
+                .map(|f| item_keys::format_hot_carrier_item("X1/M3", f))
+                .collect(),
+        ),
+        (
+            "guard_rings",
+            std::iter::once(item_keys::format_ring_metal("pair_ring"))
+                .chain(item_keys::RING_SIDES.iter().flat_map(|side| {
+                    item_keys::RING_FINDINGS.iter().map(move |finding| {
+                        item_keys::format_ring_side_finding("pair_ring", side, finding)
+                    })
+                }))
+                .collect(),
+        ),
+        (
+            "tap_contacts",
+            vec![
+                item_keys::TAP_SUBSTRATE.to_string(),
+                item_keys::format_tap_n_well("M7", None),
+                item_keys::format_tap_n_well("X1/M7", Some((2, 2))),
+            ],
+        ),
+        (
+            "mos_capacitor_area",
+            vec![item_keys::MOS_CAPACITORS_ITEM.to_string()],
+        ),
+    ];
+    for (check, items) in cases {
+        let validate = crate::items::builtin_item_validator(check)
+            .unwrap_or_else(|| panic!("missing validator for {check}"));
+        for item in items {
+            assert_eq!(
+                validate(item),
+                None,
+                "validator for {check} rejected formatted item {item:?}"
+            );
+        }
+    }
 }
