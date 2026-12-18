@@ -63,9 +63,10 @@ spec(
 )
 "#;
 
-/// The same test's keys held at each of its conditions: the high's spread,
-/// which records, and flat's, whose samples at each condition are one
-/// value, so that its record raises at every condition.
+/// The same test's keys held at each of its conditions: `high`'s spread, which
+/// records, `flat`'s, whose samples at each condition are one value so its
+/// record raises at every condition, and `after`'s, which follows `flat` inside
+/// `each(...)` and therefore isn't recorded.
 const AT_CONDITIONS: &str = r#"
 spec(
     dc_states = {
@@ -79,7 +80,11 @@ spec(
             measures = [gains := monte_carlo(bench().gain, samples = 4)],
             expect = [
                 at_most(
-                    each({"high": 3 * sigma(gains.high), "flat": 3 * sigma(gains.outputs["flat"].low)}),
+                    each({
+                        "high": 3 * sigma(gains.high),
+                        "flat": 3 * sigma(gains.outputs["flat"].low),
+                        "after": 3 * sigma(gains.outputs["outb"].low),
+                    }),
                     q("10 V"),
                     label = "spread_{}",
                 ),
@@ -343,11 +348,15 @@ fn checked_of(
         }
         let recorded = evaluation.test(test, index, condition, vdds[index]);
         report.measurements.extend(recorded.measurements);
-        if let Some(message) = recorded.error {
+        for error in recorded.errors {
             report.errors.push(TestError {
                 test: "test_drift".to_string(),
                 condition: MessageField::some(condition.recorded(vdds[index])),
-                message,
+                message: error.message,
+                label: error.label,
+                expectation: error
+                    .expectation
+                    .map(|at| i32::try_from(at).expect("an index")),
                 ..Default::default()
             });
         }
@@ -366,7 +375,7 @@ fn checked_of(
                 grouping,
             );
             report.measurements.extend(recorded.measurements);
-            if let Some(message) = recorded.error {
+            for error in recorded.errors {
                 report.errors.push(TestError {
                     test: "test_drift".to_string(),
                     condition: MessageField::some(spec_runner::evaluation::group_condition(
@@ -375,7 +384,7 @@ fn checked_of(
                         &points.axes,
                         &case.kept,
                     )),
-                    message,
+                    message: error.message,
                     label: case.expectation.label.clone(),
                     group_conditions: members
                         .iter()
@@ -954,9 +963,10 @@ fn keys_after_one_whose_record_raised_have_rows_of_the_runs_error() {
 
 #[test]
 fn a_key_whose_record_raised_at_every_condition_has_a_row_of_the_tests_errors() {
-    // At each condition the run records high's spread, flat's record raises
-    // and the test stops: flat, of no measurement anywhere, has a row whose
-    // cells show the test's error at each condition, as it erred there.
+    // At each condition the run records `high`'s spread, `flat`'s record raises
+    // and the `each(...)` stops before `after`: `high` stays measured and passes
+    // on its own row, while `flat` and `after` each have a row whose cells show
+    // the run's error at each condition.
     let check = checked_of(AT_CONDITIONS, Netlist::SCHEMATIC, BEFORE, None);
     let report = check.reports[0].clone();
     assert!(
@@ -968,27 +978,40 @@ fn a_key_whose_record_raised_at_every_condition_has_a_row_of_the_tests_errors() 
     assert_eq!(errors.len(), 2, "{errors:?}");
     let view = made_view(AT_CONDITIONS, check, None);
     let results = view.schematic.as_option().expect("the check's results");
-    let flat = results
+    let high = results
         .lines
         .iter()
-        .find(|l| l.test == "drift" && l.label == "spread_flat")
-        .expect("flat's row");
-    let shown: Vec<(&str, bool)> = flat
-        .cells
-        .iter()
-        .map(|c| (c.error.as_str(), c.measured))
-        .collect();
-    assert_eq!(shown, [(errors[0], false), (errors[1], false)]);
-    assert!(!flat.passed);
+        .find(|l| l.test == "drift" && l.label == "spread_high")
+        .expect("high's row");
+    assert!(high.cells.iter().all(|c| c.measured), "{:?}", high.cells);
+    assert!(high.passed);
+    for label in ["spread_flat", "spread_after"] {
+        let line = results
+            .lines
+            .iter()
+            .find(|l| l.test == "drift" && l.label == label)
+            .unwrap_or_else(|| panic!("{label}: no row"));
+        let shown: Vec<(&str, bool)> = line
+            .cells
+            .iter()
+            .map(|c| (c.error.as_str(), c.measured))
+            .collect();
+        assert_eq!(shown, [(errors[0], false), (errors[1], false)], "{label}");
+        assert!(!line.passed, "{label}");
+    }
     let words = crate::summary::render(&view);
+    assert!(
+        words
+            .lines()
+            .find(|l| l.starts_with("  drift/spread_high: "))
+            .is_some_and(|l| l.ends_with("; pass")),
+        "{words}"
+    );
     let headline = words
         .lines()
         .find(|l| l.starts_with("Results"))
         .expect("the headline");
-    assert!(
-        headline.contains(" of 2 expectations pass") && !headline.contains("2 of 2"),
-        "{headline}"
-    );
+    assert!(headline.contains("1 of 3 expectations pass"), "{headline}");
 }
 
 #[test]

@@ -523,9 +523,12 @@ pub fn fallback(view: &BenchView) -> Markup {
                 let found = crate::results::worst_of(line).filter(|(c, _)| c.measured);
                 let worst = found.map(|(cell, _)| cell);
                 let worst_group = found.and_then(|(_, name)| name).map(str::to_owned);
-                // Of a line of groups, each group that erred, which errs it
-                // as its row, the summary and the ranking say.
+                // Of a line of groups or conditions, each group or condition
+                // whose cell holds a real error, which errs it as its row, the
+                // summary and the ranking say.
                 let groups_erred = crate::results::erred_groups(line);
+                let cells_erred = crate::results::erred_conditions(line);
+                let has_cell_error = !groups_erred.is_empty() || !cells_erred.is_empty();
                 // The unit in its own column, of a measured line or one whose
                 // limit is its expectation's own (results.rs,
                 // `stated_limit`), which reads as a measured line's.
@@ -549,7 +552,7 @@ pub fn fallback(view: &BenchView) -> Markup {
                 };
                 let erred = crate::results::line_errors(results, line);
                 let (worst_text, worst_tip) = match worst {
-                    _ if !groups_erred.is_empty() || !line.refused.is_empty() => {
+                    _ if has_cell_error || !line.refused.is_empty() => {
                         ("✕ error".to_string(), None)
                     }
                     Some(c) => (
@@ -587,7 +590,7 @@ pub fn fallback(view: &BenchView) -> Markup {
                     },
                     worst: worst_text,
                     margin: worst
-                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty())
+                        .filter(|_| !has_cell_error && line.refused.is_empty())
                         .map_or(String::new(), |c| bound(&c.margin_text)),
                     unit: shown_unit,
                     why: worst_tip,
@@ -597,9 +600,21 @@ pub fn fallback(view: &BenchView) -> Markup {
                             groups_erred
                                 .first()
                                 .map(|(name, why)| format!("{name}: {why}"))
+                        })
+                        .or_else(|| {
+                            cells_erred.first().map(|&(at, why)| {
+                                let where_ = crate::summary::condition_label(
+                                    crate::summary::conditions_of(view, &line.test),
+                                    at,
+                                );
+                                if where_.is_empty() {
+                                    why.to_string()
+                                } else {
+                                    format!("{where_}: {why}")
+                                }
+                            })
                         }),
-                    group: worst_group
-                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty()),
+                    group: worst_group.filter(|_| !has_cell_error && line.refused.is_empty()),
                 });
             }
         }

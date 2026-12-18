@@ -78,7 +78,7 @@ fn bytes(found: &Recorded) -> Bytes {
             .iter()
             .map(|measurement| measurement.encode_to_vec())
             .collect(),
-        found.error.is_some(),
+        !found.errors.is_empty(),
     )
 }
 
@@ -335,7 +335,7 @@ fn a_formula_and_an_expectation_read_an_element_of_the_blocks_lists_and_maps() {
         let at = Condition::default();
         let vdd = at.vdd(&pdk()).expect("a supply");
         let found = evaluation.test(&loaded.spec.tests[0], 0, &at, vdd);
-        assert_eq!(found.error, None, "{spec}");
+        assert_eq!(found.errors, Vec::new(), "{spec}");
         found
             .measurements
             .iter()
@@ -391,7 +391,11 @@ fn a_table_reads_the_case_of_its_axis_value_at_each_condition() {
     let vdd = at(1.0).vdd(&pdk()).expect("a supply");
     assert_eq!(values, [(1.0, "V"), (vdd * 2.0, "V")]);
     let refused = recorded(&spec, &[at(2.0)]).expect("the spec checks");
-    let error = refused[0].error.as_deref().expect("an error");
+    let error = refused[0]
+        .errors
+        .first()
+        .map(|e| e.message.as_str())
+        .expect("an error");
     assert!(
         error.contains("limit has no case of 2, its key's value here: its keys are 0, 1"),
         "{error}"

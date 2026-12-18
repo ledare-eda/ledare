@@ -2211,8 +2211,8 @@ mod reading {
         for (idx, cond) in resolved.iter().enumerate() {
             let vdd = cond.vdd(&pdk).expect("vdd");
             let rec = eval.test(spec_test, idx, cond, vdd);
-            if let Some(err) = rec.error {
-                assert!(allow_errors, "runner eval error at {idx}: {err}");
+            for err in rec.errors {
+                assert!(allow_errors, "runner eval error at {idx}: {:?}", err);
                 report.errors.push(TestError {
                     test: format!("test_{test_name}"),
                     condition: MessageField::some(measurement_rust_proto::ledare::Condition {
@@ -2224,7 +2224,11 @@ mod reading {
                         vdd: MessageField::some(crate::testing::q(vdd, "V")),
                         ..Default::default()
                     }),
-                    message: err,
+                    message: err.message,
+                    label: err.label,
+                    expectation: err
+                        .expectation
+                        .map(|at| i32::try_from(at).unwrap_or(i32::MAX)),
                     ..Default::default()
                 });
             }
@@ -4265,7 +4269,7 @@ spec(
             .expect("mc_and_grad");
         let vdd = nom_cond.vdd(&pdk).expect("vdd");
         let rec = eval.test(spec_test, 0, &nom_cond, vdd);
-        assert!(rec.error.is_none(), "{:?}", rec.error);
+        assert!(rec.errors.is_empty(), "{:?}", rec.errors);
         let runner_in_estimate = rec
             .measurements
             .iter()
@@ -6076,6 +6080,161 @@ mod groups {
                 && err.contains("\"its member gives no value\",\"spread\"]]"),
             "{}",
             &err[..err.len().min(200)]
+        );
+    }
+
+    #[test]
+    fn a_condition_expectations_error_is_of_its_own_line_alone() {
+        // Two condition-level expectations in one test: expectation 0 (`bad`)
+        // errs at ss, 125 °C while expectation 1 (`gain`) passes at every
+        // condition. `gain` passes in every reading; `bad` errs on its cell,
+        // summary, fallback and ranking, and its error carries its label.
+        let spec = spec(
+            "",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"bad\"),\n                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n",
+        );
+        let bads: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "bad", corner, t, 34.0, 30.0))
+            .collect();
+        let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
+            .collect();
+        let mut measurements = bads.clone();
+        measurements.extend(gains.clone());
+        let cond_error = TestError {
+            test: "test_response".into(),
+            condition: MessageField::some(measurement_rust_proto::ledare::Condition {
+                corner: "ss".into(),
+                temperature: MessageField::some(crate::testing::q(125.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: "test.spec:10:5: inl isn't set".into(),
+            label: "bad".into(),
+            expectation: Some(0),
+            ..Default::default()
+        };
+        let found = view(
+            spec,
+            measurements,
+            vec![summary("bad", &bads), summary("gain", &gains)],
+            vec![cond_error],
+            Vec::new(),
+        );
+        let results = found.schematic.as_option().expect("results");
+        let (bad_idx, bad) = line(&found, "bad");
+        let (_, gain) = line(&found, "gain");
+        // Labelled per-expectation error does not taint sibling `gain`.
+        assert!(crate::results::line_errors(results, gain).is_empty());
+        assert!(crate::results::line_errors(results, bad).is_empty());
+        assert!(gain.cells.iter().all(|c| c.measured), "{:?}", gain.cells);
+        assert_eq!(
+            crate::results::erred_conditions(bad),
+            [(3, "test.spec:10:5: inl isn't set")]
+        );
+        assert_eq!(crate::results::tightest_first(results)[bad_idx].1, 0);
+        let words = crate::summary::render(&found);
+        assert!(said(&words, "gain").ends_with("; pass"), "{words}");
+        assert!(
+            said(&words, "bad").ends_with("; ERROR at ss, 125 °C: test.spec:10:5: inl isn't set"),
+            "{words}"
+        );
+        assert!(
+            words.contains("  Error in test_response/bad at ss, 125 °C, vdd 1.8 V: test.spec:10:5: inl isn't set\n"),
+            "{words}"
+        );
+        // Headline counts `bad` as not passing despite its 3 passing cells.
+        assert!(bad.passed);
+        assert!(
+            words.contains("): 1 of 2 expectations pass"),
+            "{}",
+            words
+                .lines()
+                .find(|l| l.starts_with("Results"))
+                .unwrap_or(&words)
+        );
+        // Static fallback marks `bad` as `✕ error` and keeps `gain` measured.
+        let bad_row = row(&found, "bad");
+        assert!(
+            bad_row.contains("title=\"ss, 125 °C: test.spec:10:5: inl isn't set\">✕ error<"),
+            "{bad_row}"
+        );
+        let gain_row = row(&found, "gain");
+        assert!(!gain_row.contains("✕ error"), "{gain_row}");
+        // Page JSON carries `"bad"` as the error's fourth field.
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        let err = &data[data.find("\"err\":").expect("its errors")..];
+        assert!(
+            err.starts_with("\"err\":[[\"response\",")
+                && err.contains("\"test.spec:10:5: inl isn't set\",\"bad\"]]"),
+            "{}",
+            &err[..err.len().min(200)]
+        );
+    }
+
+    #[test]
+    fn a_shared_label_keeps_a_sibling_expectations_condition_error() {
+        // Two expectations sharing label `gain`: expectation 0 measures at all
+        // 4 conditions, expectation 1 errs at ss, 125 °C. Cell 3 keeps the
+        // error so the line does not falsely pass.
+        let spec = spec(
+            "",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\"),\n                at_most(amplitude_db(gain.gain), q(\"50 dB\"), label = \"gain\"),\n",
+        );
+        let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
+            .collect();
+        let cond_error = TestError {
+            test: "test_response".into(),
+            condition: MessageField::some(measurement_rust_proto::ledare::Condition {
+                corner: "ss".into(),
+                temperature: MessageField::some(crate::testing::q(125.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: "test.spec:11:5: upper bound isn't set".into(),
+            label: "gain".into(),
+            expectation: Some(1),
+            ..Default::default()
+        };
+        let found = view(
+            spec,
+            gains.clone(),
+            vec![summary("gain", &gains)],
+            vec![cond_error],
+            Vec::new(),
+        );
+        let (_, gain) = line(&found, "gain");
+        assert!(!gain.cells[3].measured);
+        assert_eq!(gain.cells[3].error, "test.spec:11:5: upper bound isn't set");
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "gain")
+                .ends_with("; ERROR at ss, 125 °C: test.spec:11:5: upper bound isn't set"),
+            "{words}"
+        );
+        assert!(
+            words.contains("): 0 of 1 expectations pass"),
+            "{}",
+            words
+                .lines()
+                .find(|l| l.starts_with("Results"))
+                .unwrap_or(&words)
+        );
+        // Condition-wide error also marks its fallback row `✕ error` (matching
+        // JS `stageOf`), even when other conditions of that line measured.
+        let wide = crate::testing::made_with(
+            Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+            None,
+        );
+        let gain_row = row(&wide, "gain");
+        assert!(
+            gain_row.contains("title=\"ss, 125 °C: the solver didn't converge\">✕ error<"),
+            "{gain_row}"
         );
     }
 

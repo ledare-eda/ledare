@@ -264,7 +264,7 @@ fn checked(spec: &'static str) -> crate::results::Check {
             panic!("one condition, not {}", resolved.len());
         };
         let recorded = evaluation.test(test, 0, condition, condition.vdd(&pdk).expect("vdd"));
-        assert_eq!(recorded.error, None, "{}", test.name);
+        assert_eq!(recorded.errors, Vec::new(), "{}", test.name);
         report.measurements.extend(recorded.measurements);
     }
     for measurement in &report.measurements {

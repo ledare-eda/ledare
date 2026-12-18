@@ -306,15 +306,17 @@ export function problemsOf() {
     const notes = [];
     for (const check of stages) {
       const found = data.results[check];
-      for (const [test, condition, message] of found.err || [])
+      for (const [test, condition, message, label] of found.err || []) {
+        const target = label && condition ? test + "/" + label : test;
         errors.push(
           (stages.length > 1 ? capital(STAGES[check]) + ": " : "") +
-            test +
+            target +
             " at " +
             condition +
             ": " +
             message,
         );
+      }
       for (const note of found.notes || [])
         notes.push(
           (stages.length > 1 ? capital(STAGES[check]) + ": " : "") + note,

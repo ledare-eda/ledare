@@ -697,8 +697,9 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 js(&display::text(&e.condition)),
                 js(&e.message)
             );
-            // Of a group's error, the label of its expectation, whose line
-            // alone it is of; none of any other, whose data keeps its bytes.
+            // Of an expectation's error (at a condition or a group) or a
+            // label refused by the run, its label, whose line(s) alone it is
+            // of; none of a test-wide error, whose data keeps its bytes.
             if !e.label.is_empty() {
                 let _ = write!(out, ",{}", js(&e.label));
             }

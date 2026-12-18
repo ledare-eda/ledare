@@ -18,10 +18,11 @@
 //! limit holds, as spec.py's `_recorded` recorded it.
 //!
 //! A test at a condition records its measurements in its expectations'
-//! order. A call of it that has no extraction fails it before any; and an
-//! expectation that can't be evaluated or recorded, as of a figure that its
-//! type left unset, records the test's error there, after the measurements
-//! before it, as a Python test method's exception does.
+//! order. A call of it that has no extraction fails the condition before any
+//! expectation; otherwise every condition-level expectation is evaluated on
+//! its own: one that can't be evaluated or recorded, as of a figure that its
+//! type left unset, records an error naming its label and position while the
+//! later expectations still evaluate.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,12 +86,24 @@ impl Figure {
     }
 }
 
-/// What a test at a condition recorded: its measurements, and its error,
-/// where it failed.
+/// One error that a test recorded: its message, and, where a specific
+/// expectation failed to evaluate or record, its label as the spec writes it
+/// and its position among the test's expectations (`TestError.label`,
+/// `TestError.expectation`). Condition-wide errors (a refused extraction or
+/// "made no expectations") leave `label` empty and `expectation` unset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedError {
+    pub message: String,
+    pub label: String,
+    pub expectation: Option<usize>,
+}
+
+/// What a test at a condition, or a group of them, recorded: its
+/// measurements, and each error where it failed.
 #[derive(Debug, Default, PartialEq)]
 pub struct Recorded {
     pub measurements: Vec<Measurement>,
-    pub error: Option<String>,
+    pub errors: Vec<RecordedError>,
 }
 
 /// What a spec's tests read beside their measures' extractions: the spec's
@@ -166,8 +179,9 @@ impl Evaluation<'_> {
     /// `test` at its condition `index`, `condition`, whose supply is `vdd`:
     /// its measurements, each with the test, `test_<name>`, as a Python
     /// spec's method is named, and the condition as a report records it,
-    /// and its error, where it failed; "made no expectations" where it
-    /// recorded none and didn't fail.
+    /// and its errors, one per expectation that failed (or a single
+    /// condition-wide error where a call failed extraction or the test
+    /// recorded neither measurements nor errors).
     pub fn test(&self, test: &Test, index: usize, condition: &Condition, vdd: f64) -> Recorded {
         self.test_inner(test, index, condition, vdd).0
     }
@@ -290,7 +304,13 @@ impl Evaluation<'_> {
             measurement.group = MessageField::some(of);
             recorded.measurements.push(measurement);
         }
-        recorded.error = stopped;
+        if let Some(why) = stopped {
+            recorded.errors.push(RecordedError {
+                message: why,
+                label: stated.label.clone(),
+                expectation: Some(index),
+            });
+        }
         recorded
     }
 
@@ -412,7 +432,11 @@ impl Evaluation<'_> {
         for found in &test.measures {
             for id in ids(test, index, condition, found, self.block) {
                 if let Some(why) = self.extracted.refusal(&id) {
-                    recorded.error = Some(format!("{id}: {why}"));
+                    recorded.errors.push(RecordedError {
+                        message: format!("{id}: {why}"),
+                        label: String::new(),
+                        expectation: None,
+                    });
                     return (recorded, empty_counts);
                 }
             }
@@ -442,7 +466,7 @@ impl Evaluation<'_> {
             grouped: None,
             sample: None,
         };
-        for stated in &test.expectations {
+        for (position, stated) in test.expectations.iter().enumerate() {
             // An expectation that reads a reduction over conditions is held
             // at its groups, in cases of their own (`group`).
             if axes::reads_over_conditions(test, stated) {
@@ -458,12 +482,19 @@ impl Evaluation<'_> {
                 recorded.measurements.push(measurement);
             }
             if let Some(why) = stopped {
-                recorded.error = Some(why);
-                return (recorded, at.derived_evaluations.into_inner());
+                recorded.errors.push(RecordedError {
+                    message: why,
+                    label: stated.label.clone(),
+                    expectation: Some(position),
+                });
             }
         }
-        if recorded.measurements.is_empty() {
-            recorded.error = Some("made no expectations".to_string());
+        if recorded.measurements.is_empty() && recorded.errors.is_empty() {
+            recorded.errors.push(RecordedError {
+                message: "made no expectations".to_string(),
+                label: String::new(),
+                expectation: None,
+            });
         }
         (recorded, at.derived_evaluations.into_inner())
     }

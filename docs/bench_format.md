@@ -964,6 +964,14 @@ spec(
   expectation's value reads, a measure's figure or a derived value among them,
   except a Monte Carlo statistic (an estimate, directly or through a derived
   value); gradient sensitivities are quantities and may stand in a limit.
+- At a condition whose measure calls all extracted cleanly, each expectation is
+  evaluated independently in written order: one that can't be evaluated or
+  recorded (for example, because a result leaves a field unset) records its own
+  `TestError` naming its `label` and its position among the test's expectations
+  (`TestError.expectation`) without stopping later expectations of the same test
+  (within a single `each(...)`, keys recorded before one whose record fails are
+  kept and that `each(...)` records one error; a refused measure extraction
+  fails the condition before any expectation).
 - `layout().area` and `layout().width` are the size of the cell that the block's
   layout draws, which only the check after layout reads: the check before layout
   leaves a test that reads either — directly or through a derived value — out
@@ -1289,18 +1297,18 @@ spec(
   bounds, statistics, collection reductions in `derived` and unset file fields —
   apply only to the operands each rule needs. A plan refusal establishes a
   mismatch in those resolved bound units before simulating (even if a run would
-  have stopped earlier for another reason before reaching that expectation),
-  naming the source of any file, sweep, layout or declared-field unit in
-  parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan
-  refusal names the label as written (its template) rather than expanding `{}`.
-  The same plan-time refusal applies where bench tests and characterization
-  scripts plan a spec's tests in process (`data_run.calls`, through
-  `runner_extension.rs`). Whenever a run records cleanly, planning accepts.
-  Every unit check that neither the static checker nor planning makes —
-  including required operands that read a table, keyed dict, crossing bound,
-  statistic or unset file field, and `at_least` and `at_most` runtime unit
-  checks — is deferred to recording after simulating, where it is checked if the
-  expectation is reached.
+  fail that condition at extraction or fail that expectation's value before
+  recording its limit), naming the source of any file, sweep, layout or
+  declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
+  under `each(...)`, a plan refusal names the label as written (its template)
+  rather than expanding `{}`. The same plan-time refusal applies where bench
+  tests and characterization scripts plan a spec's tests in process
+  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
+  cleanly, planning accepts. Every unit check that neither the static checker
+  nor planning makes — including required operands that read a table, keyed
+  dict, crossing bound, statistic or unset file field, and `at_least` and
+  `at_most` runtime unit checks — is deferred to recording after simulating,
+  where it is checked if the expectation evaluates its limit.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio

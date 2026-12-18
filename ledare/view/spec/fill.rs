@@ -173,12 +173,10 @@ pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> b
     !line.unowned.is_empty()
         || !line.refused.is_empty()
         || !erred.is_empty()
-        || crate::results::line_cells(line).iter().any(|c| {
-            !c.measured
-                && !c.error.is_empty()
-                && c.error != NO_MEASUREMENT
-                && c.error != NOT_RUN_AFTER_LAYOUT
-        })
+        || crate::results::line_cells(line)
+            .iter()
+            .copied()
+            .any(crate::results::cell_erred)
 }
 
 /// What a line of `test_name` says where `results`' check, before layout,
