@@ -1867,14 +1867,15 @@ on both, their windows overlapping across by at least the width of an escape,
 they share it, the upper one's, as the inverter's two rows' gates join on one
 via between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`.
 Several joins of the row below may share one of the row above's so. Two that
-stand aligned each with the other alone are joined as the next paragraph says
-instead, with one via that both share among the choices, where their joins'
-`cuts` or `no_end_pads` ask their vias two ways (see **Cuts** below), or where
-another net's contact or gate strap of either row, escaping into their gap on
-their layer, stands within twice the pitch of the escapes' metal of where their
-windows overlap, and their windows differ across or the wire is the two joins
-alone. A pair that a symmetry statement maps to such a pair is joined so too, as
-its image.
+stand aligned each with the other alone, neither in brackets with a column, are
+joined as the next paragraph says instead, with one via that both share among
+the choices, where their joins' `cuts` or `no_end_pads` ask their vias two ways
+(see **Cuts** below), or where another net's contact or gate strap of either
+row, escaping into their gap on their layer, stands within twice the pitch of
+the escapes' metal of where their windows overlap, and their windows differ
+across or the wire is the two joins alone. A pair that a symmetry statement maps
+to such a pair is joined so too, as its image. Aligned joins inside brackets
+with a column keep one shared plain via rather than opening as a site.
 
 Two that face each other and can't share one via, each the other's nearest
 across of the other row's and either both in the same brackets with a column
@@ -1916,7 +1917,9 @@ diagram does say constrains the choice:
 - **Cuts.** A join's `cuts` names the via that serves the join, and a
   `no_end_pads` that names the join names it too: one via that both share takes
   the `cuts` that either join states. Where both state `cuts` that differ, or a
-  `no_end_pads` names one join and not the other, the two take a via each.
+  `no_end_pads` names one join and not the other, the two take a via each
+  (unless they stand aligned in brackets with a column, where they keep one
+  shared plain via).
 - **Distance.** Two joins farther apart across than six times the pitch of the
   escapes' metal, its least width and space, take a via each without a choice;
   the pairs that symmetry statements make each other's images are judged

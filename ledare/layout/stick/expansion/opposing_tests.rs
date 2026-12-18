@@ -1196,3 +1196,99 @@ fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
     assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
     assert!(has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
 }
+
+#[test]
+fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
+    // 1. A bracketed pair straddling an outside join of the same group stays
+    // plain so `brackets::stand` never collapses a landing onto one junction.
+    // `left(pair)` (x <= 0) holds two tail contacts: outer `pair.tail.sd.4`
+    // (at -300 nm, written before the bracket) and inner `pair.tail.sd.5`
+    // (at -150 nm, inside the bracket with `tail.tail.sd.1` at -450 nm).
+    // `sd.4` stands strictly between `tail` (-450) and `sd.5` (-150), so
+    // `brackets::stand` keeps only `sd.5` eligible and `c` lands on `sd.5`'s
+    // plain via.
+    let straddle = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        outer(contacts(left(pair), \"tail\")),
+                        [
+                            inner(contacts(left(pair), \"tail\"), -1),
+                            contacts(tail, \"tail\"),
+                            c,
+                        ],
+                    ),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(
+        straddle,
+        |rows| {
+            set_window(rows, "pair.tail.sd.4", -300, None);
+            set_window(rows, "pair.tail.sd.5", -150, None);
+            set_window(rows, "tail.tail.sd.1", -450, None);
+        },
+        |_| {},
+    )
+    .unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, "t_tail.tail/pair.tail.sd.5.via"));
+    assert!(has_via(&found, "t_tail.tail/tail.tail.sd.1.via"));
+
+    // 2. An axis contact taken once inside brackets with a column and once
+    // outside (`twice`) has no consistent bracket slot and stays plain.
+    let split_axis = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        [contacts(left(pair), \"tail\"), contacts(tail, \"tail\"), c],
+                        contacts(right(pair), \"tail\"),
+                    ),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(
+        split_axis,
+        |rows| {
+            // Move tail.tail.sd.1 300 nm away from the axis contact pair.tail.sd.5
+            // so it is not aligned with it, and move sd.4/sd.6 far away.
+            set_window(rows, "pair.tail.sd.4", -5000, None);
+            set_window(rows, "pair.tail.sd.5", 0, None);
+            set_window(rows, "pair.tail.sd.6", 5000, None);
+            set_window(rows, "tail.tail.sd.1", 300, None);
+        },
+        |_| {},
+    )
+    .unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+}

@@ -2100,14 +2100,14 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     let layer = u.first_layer.as_str();
     let graph = expanded.graph.as_option()?;
     let mut pins: HashSet<&str> = HashSet::new();
-    let mut vias: HashSet<&str> = HashSet::new();
+    let mut vias: HashMap<&str, &str> = HashMap::new();
     for n in &graph.nodes {
         match &n.kind {
             Some(node::Kind::Pin(p)) => {
                 pins.insert(p.name.as_str());
             }
             Some(node::Kind::Via(v)) => {
-                vias.insert(v.name.as_str());
+                vias.insert(v.name.as_str(), v.bottom.as_str());
             }
             _ => {}
         }
@@ -2115,25 +2115,28 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     let vertical = |dir: Option<segment::Direction>| {
         dir.filter(|d| matches!(d, segment::Direction::UP | segment::Direction::DOWN))
     };
+    let via_escape_dirs = |via: &str, bottom: &str| -> Vec<segment::Direction> {
+        let mut dirs: Vec<segment::Direction> = graph
+            .segments
+            .iter()
+            .filter(|s| s.layer == bottom && s.end == via && pins.contains(s.start.as_str()))
+            .filter_map(|s| vertical(s.direction.as_known()))
+            .collect();
+        dirs.sort_by_key(|d| *d as i32);
+        dirs.dedup();
+        dirs
+    };
     let escape_of = |name: &str| -> Option<(segment::Direction, &str)> {
         if let Some(s) = graph.segments.iter().find(|s| {
             s.name == name
                 && s.layer == layer
                 && pins.contains(s.start.as_str())
-                && vias.contains(s.end.as_str())
+                && vias.contains_key(s.end.as_str())
         }) {
             return Some((vertical(s.direction.as_known())?, s.end.as_str()));
         }
-        let &via = vias.get(name)?;
-        let mut dirs: Vec<segment::Direction> = graph
-            .segments
-            .iter()
-            .filter(|s| s.layer == layer && s.end == via && pins.contains(s.start.as_str()))
-            .filter_map(|s| vertical(s.direction.as_known()))
-            .collect();
-        dirs.sort_by_key(|d| *d as i32);
-        dirs.dedup();
-        match dirs.as_slice() {
+        let (&via, &bottom) = vias.get_key_value(name)?;
+        match via_escape_dirs(via, bottom).as_slice() {
             &[dir] => Some((dir, via)),
             _ => None,
         }
@@ -2167,10 +2170,18 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
             }
         }
     }
+    let has_pin_escape = |node: &str| {
+        vias.get(node)
+            .is_some_and(|&bottom| !via_escape_dirs(node, bottom).is_empty())
+    };
     let (lo, hi) = (i1.min(i2), i1.max(i2));
     let mut cols_between: Vec<&str> = Vec::new();
     for stop in &wire.stops[lo + 1..hi] {
+        // A column station rising directly from an intermediate contact via
+        // (`over`) has an incoming pin escape and may share brackets with both
+        // joins, so only plain fixed column stops count as written between them.
         if let Some(&label) = col_of.get(stop.as_str())
+            && !has_pin_escape(stop.as_str())
             && !cols_between.contains(&label)
         {
             cols_between.push(label);
@@ -2208,10 +2219,11 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     if !cols_split.is_empty() {
         let cols = listed_columns(&cols_split);
         return Some(format!(
-            "These two joins face each other on the wire of {:?} on `{track}`, with {cols} in \
-             brackets with one of them and not the other, so each took a via of its own instead \
-             of sharing a construction: write {cols} in brackets with both (or outside brackets \
-             beside both), or put each row's join on a wire of its own on separate tracks.",
+            "These two joins face each other on the wire of {:?} on `{track}`, while {cols} \
+             lands over only one of them (for example in brackets with one and not the other, or \
+             narrowed by `over`), so each took a via of its own instead of sharing a \
+             construction: write {cols} in brackets with both (or outside brackets beside both), \
+             or put each row's join on a wire of its own on separate tracks.",
             wire.net
         ));
     }

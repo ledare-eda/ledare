@@ -601,23 +601,54 @@ impl<'a> Expander<'a> {
         // the same group written outside those brackets: otherwise
         // `brackets::stand` could keep only one of the pair as eligible
         // (`first == last`), leaving a landing with a single junction end.
+        // Precompute sorted outside x positions per bracket item so the check
+        // is O(1) when a bracket has no outside joins in its group and
+        // O(log K) otherwise.
+        let mut bracket_outside: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
+        for (item, (bracket, parts)) in run.items.iter().enumerate() {
+            if !(*bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))) {
+                continue;
+            }
+            let Some(group) = taken
+                .iter()
+                .chain(twice.iter().map(|(t, _)| t))
+                .find(|t| t.item == item)
+                .map(group_of)
+            else {
+                continue;
+            };
+            let mut xs: Vec<i64> = taken
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.item != item && group_of(t) == group)
+                .map(|(k, _)| middle(taken[k].contact))
+                .chain(
+                    twice
+                        .iter()
+                        .filter(|(t, _)| t.item != item && group_of(t) == group)
+                        .map(|(_, u)| middle(taken[*u].contact)),
+                )
+                .collect();
+            xs.sort_unstable();
+            xs.dedup();
+            if !xs.is_empty() {
+                bracket_outside.insert(item, xs);
+            }
+        }
         let bracket_straddles = |lower_k: usize, upper_k: usize| -> bool {
             let Some(Some(item)) = bracket_slot(lower_k) else {
                 return false;
             };
-            let group = group_of(&taken[lower_k]);
+            let Some(outside) = bracket_outside.get(&item) else {
+                return false;
+            };
             let (a, b) = (
                 middle(taken[lower_k].contact),
                 middle(taken[upper_k].contact),
             );
             let (lo, hi) = (a.min(b), a.max(b));
-            let hits = |t: &Taken, k: usize| {
-                t.item != item
-                    && group_of(t) == group
-                    && (lo..=hi).contains(&middle(taken[k].contact))
-            };
-            taken.iter().enumerate().any(|(k, t)| hits(t, k))
-                || twice.iter().any(|(t, u)| hits(t, *u))
+            let idx = outside.partition_point(|&x| x < lo);
+            outside.get(idx).is_some_and(|&x| x <= hi)
         };
         let below_wire = |t: &Taken| {
             self.metal(layer_of(t.contact))

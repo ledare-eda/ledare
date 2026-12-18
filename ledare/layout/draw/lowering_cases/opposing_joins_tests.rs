@@ -1375,7 +1375,9 @@ fn cross_bracket_facing_gate_straps_report_actionable_unproven_note() {
         "expected updated Unproven wording:\n{said}"
     );
     assert!(
-        said.contains("These two joins face each other on the wire of \"g\" on `t`, with `c` in brackets with one of them and not the other"),
+        said.contains(
+            "These two joins face each other on the wire of \"g\" on `t`, while `c` lands over only one of them"
+        ),
         "expected Stick-level facing-joins note:\n{said}"
     );
 }

@@ -1474,7 +1474,8 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
         "{said}"
     );
 
-    // 2. Column in brackets with one of them and not the other.
+    // 2. Column landing over only one of the two facing vias (cross-bracket or
+    // narrowed by `over`).
     let split = expanded_with(
         base_graph(vec![via_node("c@t3", Some(("vu", "vu")))]),
         frame_with(vec!["vu", "vl"], vec!["c@t3"]),
@@ -1482,7 +1483,7 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
     let said = located(&failure, &split, b"", "f.stk", "diagram").expect("located");
     assert!(
         said.contains(
-            "These two joins face each other on the wire of \"evb\" on `t3`, with `c_evb` in brackets with one of them and not the other"
+            "These two joins face each other on the wire of \"evb\" on `t3`, while `c_evb` lands over only one of them"
         ),
         "{said}"
     );
@@ -1541,5 +1542,54 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
     assert!(
         !col_said.contains("These two joins face each other"),
         "{col_said}"
+    );
+
+    // 7. Two facing m1->m2 vias failing on their cut layer (`via1`) still
+    // resolve through their incoming vertical escapes on `via.bottom` (`m1`)
+    // and emit the facing-joins note.
+    let cut_failure = Failure::Unproven(Unproven {
+        lacking: Lacking::Unseparated(Unseparated {
+            first: "vu".into(),
+            first_layer: "via1".into(),
+            first_net: "evb".into(),
+            second: "vl".into(),
+            second_layer: "via1".into(),
+            second_net: "evb".into(),
+            by: By::None,
+            gap: 0,
+            statement: String::new(),
+            one_net: true,
+        }),
+        lacks: Vec::new(),
+        others: 0,
+        ruled_out: None,
+    });
+    let cut_said = located(&cut_failure, &between, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        cut_said.contains(
+            "These two joins face each other on the wire of \"evb\" on `t3`, with `c_evb` written between them"
+        ),
+        "{cut_said}"
+    );
+
+    // 8. A column rising directly (`over`) from an intermediate contact via
+    // between `vu` and `vl` has an incoming pin escape and must not be
+    // misreported as a column written between them.
+    let mut over_mid_graph = base_graph(vec![pin_node("pm"), via_node("vm", None)]);
+    over_mid_graph
+        .segments
+        .push(seg("em", "pm", "vm", segment::Direction::DOWN));
+    let over_mid = expanded_with(
+        over_mid_graph,
+        frame_with(vec!["vu", "vm", "vl"], vec!["vm"]),
+    );
+    let over_mid_said = located(&failure, &over_mid, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        !over_mid_said.contains("written between them"),
+        "{over_mid_said}"
+    );
+    assert!(
+        over_mid_said.contains("but each took a via of its own instead of sharing a construction"),
+        "{over_mid_said}"
     );
 }

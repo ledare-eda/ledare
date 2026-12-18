@@ -727,6 +727,58 @@ fn two_landings_on_a_junction_run_are_refused_when_their_cuts_cannot_stack() {
     // are not cross-layer stacked and remain allowed here.
     let same_cut = vec![f("col", "via2"), f("site", "via2")];
     assert!(unstacked(&apart, &landings, &tracks, &same_cut, &alias).is_ok());
+
+    // Two sibling landings sharing a single aliased via (`track.run == None`)
+    // are also checked against each other's cuts.
+    let single_landings = ordered(vec![
+        ("col".to_string(), make_via("col", "m2", "m3", ("u", "u"))),
+        ("site".to_string(), make_via("site", "m1", "m2", ("u", "u"))),
+    ]);
+    let single_tracks = ordered(vec![
+        (
+            "col".to_string(),
+            Track {
+                run: None,
+                ends: ("u".into(), "u".into()),
+            },
+        ),
+        (
+            "site".to_string(),
+            Track {
+                run: None,
+                ends: ("u".into(), "u".into()),
+            },
+        ),
+    ]);
+    let single_alias = ordered(
+        [("col", "col"), ("site", "site"), ("u", "pb"), ("pb", "pb")]
+            .iter()
+            .map(|&(a, b)| (a.to_string(), b.to_string()))
+            .collect(),
+    );
+    assert!(
+        unstacked(
+            &stacked,
+            &single_landings,
+            &single_tracks,
+            &fps,
+            &single_alias
+        )
+        .is_ok()
+    );
+    let err = unstacked(
+        &apart,
+        &single_landings,
+        &single_tracks,
+        &fps,
+        &single_alias,
+    )
+    .expect_err("sibling landings on one aliased via must check cross-layer cuts");
+    let words = failure(&err);
+    assert!(
+        words.contains("col:") && words.contains("via2") && words.contains("site's via1"),
+        "{words}"
+    );
 }
 
 #[test]
