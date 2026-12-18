@@ -1,0 +1,471 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ledare · Physical interface studies</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: var(--foreground, light-dark(#192e43, #e0ebf4));
+      --line: var(--border, light-dark(#cbd6de, #405068));
+      --dim: var(--muted-foreground, light-dark(#4b6479, #a2b3c4));
+      --blue: var(--primary, light-dark(#254bc0, #9fbaff));
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 930px;
+      color: var(--ink);
+      font: 14px/1.45 var(--font-sans, system-ui);
+    }
+    header,
+    nav,
+    footer,
+    .group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    header,
+    nav,
+    footer {
+      justify-content: space-between;
+      margin: 10px 0;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      border: 1px solid var(--line);
+      padding: 5px 10px;
+      background: transparent;
+      border-radius: 6px;
+    }
+    select {
+      font-weight: 600;
+    }
+    button:hover {
+      border-color: var(--blue);
+    }
+    button[aria-pressed="true"] {
+      color: #fff;
+      background: #3156bc;
+      border-color: #3156bc;
+    }
+    small,
+    footer {
+      font-size: 12px;
+      color: var(--dim);
+    }
+    figure {
+      margin: 0;
+      padding: 16px;
+      border-radius: var(--radius, 10px);
+      background: #101e30;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      font: 14px var(--font-mono, monospace);
+      fill: #ecf5fe;
+    }
+    text {
+      text-anchor: middle;
+      paint-order: stroke;
+      stroke: #101e30;
+      stroke-width: 3;
+      stroke-linejoin: round;
+    }
+    .box {
+      fill: #192f46;
+      stroke: #7894b2;
+      stroke-width: 1.4;
+    }
+    .axis {
+      stroke: #c4a0ff;
+      stroke-dasharray: 6 5;
+      stroke-width: 1.6;
+    }
+    .hot {
+      cursor: pointer;
+    }
+    .hot:hover {
+      filter: brightness(1.3);
+    }
+    figcaption {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px 16px;
+      color: #c2d3e6;
+      font-size: 12px;
+    }
+    article {
+      border-top: 1px solid var(--line);
+      margin-top: 12px;
+      padding-top: 10px;
+    }
+    p {
+      margin: 4px 0;
+    }
+    @media (max-width: 480px) {
+      button,
+      select {
+        font-size: 12px;
+        padding: 5px 7px;
+      }
+      figure {
+        overflow-x: auto;
+      }
+      svg {
+        min-width: 0;
+      }
+    }
+  </style>
+  <header>
+    <select id="example" aria-label="Layout study">
+      <option>StrongARM + DAC arrays</option>
+      <option>Four-stage comparator</option>
+    </select>
+    <small>Design study · Selected ports only</small>
+  </header>
+  <nav aria-label="Representation">
+    <div class="group" id="views"></div>
+    <div class="group" id="focus"></div>
+  </nav>
+  <figure>
+    <svg id="scene" viewBox="0 0 680 350" role="img"></svg>
+    <figcaption id="legend"></figcaption>
+  </figure>
+  <article aria-live="polite">
+    <strong id="title"></strong>
+    <p id="detail"></p>
+  </article>
+  <footer>
+    <span id="scale"></span>
+    <button id="child"></button>
+    <button id="change"></button>
+  </footer>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const modes = ["Interface", "Logical", "Proportional"];
+    const mint = "#54e1c3",
+      amber = "#ffc069",
+      violet = "#c4a0ff",
+      grey = "#8eaac4";
+    let mode = 1,
+      pick = 0,
+      changed = -1,
+      alone = false;
+    function buttons(id, names, active, set) {
+      byId(id).replaceChildren(
+        ...names.map((name, i) => {
+          const b = document.createElement("button");
+          b.textContent = name;
+          b.setAttribute("aria-pressed", active === i);
+          b.onclick = () => {
+            set(i);
+            render();
+            byId(id).children[i].focus();
+          };
+          return b;
+        }),
+      );
+    }
+    function box(x, y, w, h) {
+      return `<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/>`;
+    }
+    function label(x, y, name, color = "#ebf4ff", size = 14) {
+      return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}">${name}</text>`;
+    }
+    function wire(d, color, width = 3) {
+      return `<path d="${d}" stroke="${color}" fill="none" stroke-width="${width}"/>`;
+    }
+    function pad(x, y, color) {
+      return `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" fill="${color}"/>`;
+    }
+    function selectable(i, shapes) {
+      return `<g class="hot" data-pick="${i}">${shapes}</g>`;
+    }
+    function describe(title, detail, scale, keys) {
+      byId("title").textContent = title;
+      byId("detail").textContent = detail;
+      byId("scale").textContent = scale;
+      byId("legend").innerHTML = keys
+        .map(([color, name]) => `<span><b style="color:${color}">■</b> ${name}</span>`)
+        .join("");
+      byId("scene").setAttribute("aria-label", title + ". " + detail);
+    }
+    function dac() {
+      const exposed = mode === 0,
+        physical = mode === 2;
+      const [net, instance, input] = pick ? ["topn", "XN", "inn"] : ["topp", "XP", "inp"];
+      const side = pick ? 1 : -1;
+      // GF180 bounds in micrometres. Enlarge the seam separately for inspection.
+      const k = 3.2,
+        cx = physical ? 240 : 340;
+      const half = physical ? k * 60.565 : 238,
+        top = 27;
+      const seam = physical ? top + k * 20.7 : 146;
+      const bottom = physical ? top + k * 92.635 : 306;
+      const offset = physical ? k * 0.59 : 54;
+      const gap = physical ? k * 0.31 : 22;
+      const arm = physical ? k * 7.5 : 147;
+      const error = changed >= 0 && !exposed;
+      let s = "";
+      if (exposed) {
+        s += box(102, top, 476, bottom - top) + label(cx, 140, "DAC comparator", "#e5eef8", 20);
+        s += label(cx, 163, "External ports", grey);
+      } else {
+        s += box(cx - arm, top, 2 * arm, seam - top);
+        s += label(cx, physical ? 64 : 88, physical ? "XC" : "XC  StrongARM");
+        if (physical) s += label(112, 60, "XC · StrongARM", grey);
+        s += `<path class="axis" d="M${cx} 10V${bottom + 6}"/>`;
+      }
+      for (const i of [0, 1]) {
+        const dir = i ? 1 : -1,
+          color = pick === i ? mint : grey;
+        const dx = i === changed && error ? dir * (physical ? k : 23) : 0;
+        const pin = cx + dir * offset,
+          x = pin + dx;
+        const mid = cx + (dir * (half + gap)) / 2 + dx;
+        if (!exposed) {
+          s += box(cx + (i ? gap : -half) + dx, seam, half - gap, bottom - seam);
+          s += label(mid, seam + 66, i ? "XN · CDAC" : "XP · CDAC");
+          s += label(mid, seam + 86, i ? "upright" : "mirrored", grey, 12);
+          s += wire(`M${pin} ${seam - 22}V${seam}`, color, physical ? 1.8 : 6);
+          if (!physical) s += label(pin, seam - 30, i ? "inn" : "inp", color);
+        }
+        const y = exposed ? bottom - 60 : seam;
+        s += selectable(
+          i,
+          wire(`M${x} ${y}V${bottom}`, color, physical ? 1.8 : 6) +
+            label(x + dir * (physical ? 26 : 0), bottom + 21, i ? "topn" : "topp", color) +
+            (!physical ? pad(x, y, dx ? amber : color) : ""),
+        );
+      }
+      const clockPins = ["clkb", "outn", "clk", "outp", "clkb"];
+      if (!physical)
+        clockPins.forEach((v, i) => {
+          const x = cx + (i - 2) * 59;
+          s += pad(x, top, grey) + label(x, top - 10, v, grey, 12);
+        });
+      if (physical) {
+        s += box(465, 60, 205, 188) + label(568, 86, "Seam detail", grey);
+        s += wire("M480 158H655", grey, 1);
+        for (const dir of [-1, 1]) {
+          const x = 568 + dir * 24,
+            c = dir === side ? mint : grey,
+            dx = dir === (changed ? 1 : -1) && error ? dir * 41 : 0;
+          s += wire(`M${x} 125V158`, c, 12) + wire(`M${x + dx} 158V199`, c, 12);
+        }
+        s +=
+          label(568, 115, "XC inputs") +
+          label(568, 226, error ? "1 µm offset" : "1.18 µm pitch", error ? amber : mint);
+        s += label(564, 274, "Detail enlarged", grey, 12);
+      }
+      describe(
+        exposed ? net + " · Bottom edge" : instance + ".top → " + net + " → XC." + input,
+        exposed
+          ? "The array exports its plate at the bottom of the assembly. Select Logical to follow it to the comparator."
+          : error && changed === pick
+            ? "The plate moved away from its input. Both children still expose their pins. The parent fails its meet constraint."
+            : "The array column touches the comparator input directly. The same column reaches the parent’s bottom edge. The parent owns this alignment.",
+        physical
+          ? "GF180 · Golden bounds · Pin widths exaggerated"
+          : "Topology · Distances expanded for legibility",
+        [
+          [mint, "Selected plate"],
+          [grey, "Other ports"],
+          ...(exposed ? [] : [[violet, "Placement axis"]]),
+        ],
+      );
+      return s;
+    }
+    function comparator() {
+      const exposed = mode === 0,
+        scaled = mode === 2;
+      const upper = pick === 0,
+        color = upper ? mint : amber;
+      const id = upper ? "upper" : "lower";
+      const missing = changed >= 0 && !exposed;
+      let s = "";
+      if (exposed) {
+        s += box(75, 42, 530, 260) + label(340, 132, "Comparator", "#ebf4ff", 20);
+        s += label(340, 221, "busy is internal", grey);
+        s += label(340, 244, "Select Logical to inspect the pump", grey, 12);
+      } else {
+        // Abstract example. Each child has its own distance from the local axis to its edges.
+        const cells = scaled
+          ? [
+              [42, 73, 55, 55],
+              [115, 207, 132, 132],
+              [343, 78, 80, 80],
+              [470, 170, 88, 58],
+            ]
+          : [
+              [42, 110, 84, 84],
+              [175, 133, 98, 98],
+              [333, 112, 84, 84],
+              [482, 158, 98, 98],
+            ];
+        cells.forEach(([x, w, up, down], i) => {
+          s += box(x, 172 - up, w, up + down);
+          s += label(x + w / 2, 151, ["Switch", "Preamp", "Latch", "Pump"][i], "#ebf4ff", 13);
+        });
+        const start = cells[1][0] + cells[1][1],
+          end = cells[3][0];
+        const branch = start + 10;
+        s += wire(`M${start} 172H${branch}`, grey, 5) + pad(start, 172, grey);
+        for (const i of [0, 1]) {
+          const y = 172 + (i ? 1 : -1) * (scaled ? 44 : 53);
+          const c = i === pick ? color : grey,
+            stop = missing && i === changed ? end - 21 : end;
+          s += selectable(
+            i,
+            wire(`M${branch} 172V${y}H${stop}`, c, 4) +
+              pad(end, y, c) +
+              label(end + 52, y + 1, i ? "lower" : "upper", c) +
+              label((branch + end) / 2, y - 7, "busy", c, 12),
+          );
+        }
+      }
+      s += `<path class="axis" d="M22 172H658"/>`;
+      s += label(230, 189, "signal", violet, 12);
+      const a = exposed ? 75 : 42,
+        b = exposed ? 302 : scaled ? 227 : 256;
+      const c = exposed ? 440 : 390,
+        d = exposed ? 42 : scaled ? 92 : 88;
+      s +=
+        pad(a, 145, grey) +
+        label(a - 21, 149, "inp", grey) +
+        pad(a + 30, b, grey) +
+        label(a + 30, b + 19, "inn", grey);
+      s += pad(c, d, grey) + label(c, d - 11, "cmp", grey);
+      describe(
+        exposed
+          ? "Comparator · Public boundary"
+          : "Pump · busy." + id + " · " + (missing && changed === pick ? "Open" : "Attached"),
+        exposed
+          ? "The parent sees the signal axis and external pins. The two busy terminals belong to the pump inside."
+          : missing && changed === pick
+            ? "One feed is missing. Even if the two terminals connect inside the pump, the parent owes a separate attachment to each."
+            : missing
+              ? "This terminal is fed. Select the other terminal to inspect the open."
+              : "The pump exports two named terminals on one port. Its parent feeds both. The dashed axis aligns all four stages independently of their heights.",
+        "Illustrative geometry and two-feed requirement · Selected signals",
+        [
+          [violet, "Signal axis"],
+          ...(exposed ? [] : [[color, "Selected terminal"]]),
+          [grey, "Other contacts"],
+        ],
+      );
+      return s;
+    }
+    function child(adc) {
+      let s = box(114, 44, 452, 262);
+      if (adc) {
+        s += label(340, 113, "Pump", "#ebf4ff", 21);
+        s += '<path class="axis" d="M75 175H605"/>' + label(340, 165, "signal", violet);
+        for (const [i, name] of ["upper", "lower"].entries()) {
+          const y = 110 + i * 130,
+            c = pick === i ? (i ? amber : mint) : grey;
+          s += selectable(
+            i,
+            wire(`M114 ${y}h62`, c, 6) + pad(114, y, c) + label(60, y + 5, name, c),
+          );
+        }
+        describe(
+          "busy · Both terminals required",
+          "Open until placed. A parent can route to each terminal or explicitly forward the obligation. The local names stay fixed when the pump turns.",
+          "Standalone · Logical interface",
+          [
+            [violet, "Signal axis"],
+            [grey, "Two terminals on one port"],
+          ],
+        );
+      } else {
+        s += label(340, 148, "XC · StrongARM", "#ebf4ff", 20);
+        s += label(340, 175, "Input positions fixed by parameters", grey);
+        s +=
+          '<rect x="107" y="37" width="466" height="276" fill="none" stroke="#c4a0ff" stroke-dasharray="6 5"/>';
+        ["clkb", "outn", "clk", "outp", "clkb"].forEach((v, i) => {
+          const x = 340 + (i - 2) * 87;
+          s += pad(x, 44, grey) + label(x, 26, v, grey);
+        });
+        for (const [i, name] of ["inp", "inn"].entries()) {
+          const x = 286 + i * 108,
+            c = pick === i ? mint : grey;
+          s += selectable(i, wire(`M${x} 256V306`, c, 6) + pad(x, 306, c) + label(x, 334, name, c));
+        }
+        describe(
+          "XC · Abutment margins on all sides",
+          "The child keeps its edge margins and fixes the two input positions. The parent chooses which pins meet them.",
+          "Standalone · Logical interface",
+          [
+            [violet, "Abutting edges"],
+            [mint, "Selected input"],
+            [grey, "Other ports"],
+          ],
+        );
+      }
+      return s;
+    }
+    function render() {
+      const adc = byId("example").selectedIndex === 1;
+      buttons("views", alone ? ["Interface"] : modes, alone ? 0 : mode, (i) => {
+        if (!alone) mode = i;
+      });
+      byId("focus").hidden = adc && !mode;
+      buttons(
+        "focus",
+        adc && !mode ? [] : adc ? ["Upper", "Lower"] : alone ? ["inp", "inn"] : ["topp", "topn"],
+        pick,
+        (i) => {
+          pick = i;
+        },
+      );
+      byId("change").hidden = !mode || alone;
+      byId("child").hidden = !mode;
+      byId("child").textContent = alone ? "Back to assembly" : adc ? "Inspect pump" : "Inspect XC";
+      byId("change").textContent = adc
+        ? changed >= 0
+          ? "Restore feed"
+          : "Remove feed"
+        : changed >= 0
+          ? "Restore alignment"
+          : "Offset array";
+      byId("scene").innerHTML = alone ? child(adc) : adc ? comparator() : dac();
+      document.querySelectorAll("[data-pick]").forEach(
+        (g) =>
+          (g.onclick = () => {
+            pick = Number(g.dataset.pick);
+            render();
+          }),
+      );
+    }
+    byId("example").onchange = () => {
+      pick = 0;
+      changed = -1;
+      alone = false;
+      render();
+    };
+    byId("child").onclick = () => {
+      alone = !alone;
+      render();
+    };
+    byId("change").onclick = () => {
+      changed = changed >= 0 ? -1 : pick;
+      render();
+    };
+    render();
+  </script>
+</html>
