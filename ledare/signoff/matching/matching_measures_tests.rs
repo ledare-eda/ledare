@@ -1180,3 +1180,191 @@ fn a_unit_s_neighbour_is_the_first_of_the_nearest() {
         }
     }
 }
+
+/// For three or more members whose centroids differ, `common_centroid` and
+/// `interdigitation` name each member's signed offset along the rule's
+/// worst axis from the group's area-weighted centroid, while pairs and
+/// coinciding groups keep their short text.
+#[test]
+fn centroid_details_name_each_member_s_offset_for_three_or_more() {
+    let square = |device: &str, cx: i64, cy: i64| {
+        let ch = rect(cx - 500, cy - 500, cx + 500, cy + 500);
+        finger(device, ch, ch, None)
+    };
+    let check = |fingers: Vec<Finger>, names: &[&str], rule: &str| {
+        let cell = Measured::new(fingers, vec![], vec![], vec![], vec![], vec![], vec![]);
+        only(&measured_rules(&cell, names, &[rule])).clone()
+    };
+
+    // Unequal member areas along x: C6 (4 units) sits on the group's
+    // centroid while C7_0 (1) and C7_2 (3) stand -18 and +6 um from it.
+    let weighted_x = vec![
+        square("C6", 5_000, 0),
+        square("C6", 17_000, 0),
+        square("C6", 29_000, 0),
+        square("C6", 41_000, 0),
+        square("C7_0", 5_000, 0),
+        square("C7_2", 17_000, 0),
+        square("C7_2", 29_000, 0),
+        square("C7_2", 41_000, 0),
+    ];
+    let names = &["C6", "C7_0", "C7_2"];
+    assert_eq!(
+        check(weighted_x.clone(), names, COMMON_CENTROID).detail,
+        "centroids 24 um apart along x: C6 0, C7_0 -18 and C7_2 +6 um from the group's centroid"
+    );
+    assert_eq!(
+        check(weighted_x, names, INTERDIGITATION_RULE).detail,
+        "centroids 24 um apart along x, 0.67 of the group's extent there (36 um): \
+         C6 0, C7_0 -18 and C7_2 +6 um from the group's centroid"
+    );
+
+    // Along y.
+    let along_y = vec![
+        square("M1", 0, 0),
+        square("M2", 0, 5_000),
+        square("M3", 0, 10_000),
+    ];
+    assert_eq!(
+        check(along_y.clone(), &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+        "centroids 10 um apart along y: M1 -5, M2 0 and M3 +5 um from the group's centroid"
+    );
+    assert_eq!(
+        check(along_y, &["M1", "M2", "M3"], INTERDIGITATION_RULE).detail,
+        "centroids 10 um apart along y, 1.00 of the group's extent there (10 um): \
+         M1 -5, M2 0 and M3 +5 um from the group's centroid"
+    );
+
+    // Binary-weighted outlier against tied symmetric members.
+    let cdac = vec![
+        square("C2", -100_000, 0),
+        square("C3", -10_000, 0),
+        square("C3", 10_000, 0),
+        square("C4", -20_000, 0),
+        square("C4", -10_000, 0),
+        square("C4", 10_000, 0),
+        square("C4", 20_000, 0),
+        square("C5", -20_000, -2_000),
+        square("C5", -10_000, -2_000),
+        square("C5", 10_000, -2_000),
+        square("C5", 20_000, -2_000),
+        square("C5", -20_000, 2_000),
+        square("C5", -10_000, 2_000),
+        square("C5", 10_000, 2_000),
+        square("C5", 20_000, 2_000),
+    ];
+    assert_eq!(
+        check(cdac, &["C2", "C3", "C4", "C5"], COMMON_CENTROID).detail,
+        "centroids 100 um apart along x: C2 -93.3, C3 +6.67, C4 +6.67 and C5 +6.67 um \
+         from the group's centroid"
+    );
+
+    // Each rule names offsets along its own worst axis: common_centroid
+    // picks x (20 um > 10 um), while interdigitation picks y (1.00 > 0.20).
+    let split_axes = vec![
+        square("M1", 0, 0),
+        square("M1", 100_000, 0),
+        square("M2", 50_000, 5_000),
+        square("M3", 70_000, 10_000),
+    ];
+    assert_eq!(
+        check(split_axes.clone(), &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+        "centroids 20 um apart along x: M1 -5, M2 -5 and M3 +15 um from the group's centroid"
+    );
+    assert_eq!(
+        check(split_axes, &["M1", "M2", "M3"], INTERDIGITATION_RULE).detail,
+        "centroids 10 um apart along y, 1.00 of the group's extent there (10 um): \
+         M1 -3.75, M2 +1.25 and M3 +6.25 um from the group's centroid"
+    );
+
+    // Two members stay concise even with unequal areas.
+    let ratioed_pair = vec![
+        square("M1", 0, 0),
+        square("M2", 10_000, 0),
+        square("M2", 10_000, 2_000),
+        square("M2", 10_000, 4_000),
+    ];
+    assert_eq!(
+        check(ratioed_pair.clone(), &["M1", "M2"], COMMON_CENTROID).detail,
+        "centroids 10 um apart along x"
+    );
+    assert_eq!(
+        check(ratioed_pair, &["M1", "M2"], INTERDIGITATION_RULE).detail,
+        "centroids 10 um apart along x, 1.00 of the group's extent there (10 um)"
+    );
+
+    // Coinciding centroids stay short, and exact integer arithmetic keeps
+    // centered members at 0 even when translated far from the origin.
+    for shift in [0_i64, 100_000_000] {
+        let coinciding = vec![
+            square("M1", shift, 0),
+            square("M1", shift + 3_000, 0),
+            square("M1", shift + 6_000, 0),
+            square("M2", shift + 3_000, 0),
+            square("M3", shift + 1_000, 0),
+            square("M3", shift + 5_000, 0),
+        ];
+        assert_eq!(
+            check(coinciding.clone(), &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+            "centroids 0 um apart along x",
+            "shift={shift}"
+        );
+        assert_eq!(
+            check(coinciding, &["M1", "M2", "M3"], INTERDIGITATION_RULE).detail,
+            "centroids within 10 nm of each other",
+            "shift={shift}"
+        );
+
+        let shifted = vec![
+            square("M1", shift, 0),
+            square("M2", shift + 3_000, 0),
+            square("M2", shift + 6_000, 0),
+            square("M2", shift + 9_000, 0),
+            square("M3", shift + 12_000, 0),
+        ];
+        assert_eq!(
+            check(shifted, &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+            "centroids 12 um apart along x: M1 -6, M2 0 and M3 +6 um from the group's centroid",
+            "shift={shift}"
+        );
+    }
+
+    // Passing common_centroid with a small non-zero spread still names
+    // offsets, while interdigitation treats <= 10 nm as coinciding.
+    let small_spread = vec![square("M1", 0, 0), square("M2", 3, 0), square("M3", 6, 0)];
+    let passed = check(small_spread.clone(), &["M1", "M2", "M3"], COMMON_CENTROID);
+    assert!(passed.passed);
+    assert_eq!(
+        passed.detail,
+        "centroids 0.006 um apart along x: M1 -0.003, M2 0 and M3 +0.003 um \
+         from the group's centroid"
+    );
+    assert_eq!(
+        check(small_spread, &["M1", "M2", "M3"], INTERDIGITATION_RULE).detail,
+        "centroids within 10 nm of each other"
+    );
+
+    // Denominators past `signoff_exact::BITS` (192 bits) fall back to
+    // float division cleanly.
+    let side = 1_000_000_000_000_000_i64;
+    let huge = vec![
+        finger("M1", rect(0, 0, side, side), rect(0, 0, side, side), None),
+        finger(
+            "M2",
+            rect(2 * side, 0, 3 * side, side),
+            rect(2 * side, 0, 3 * side, side),
+            None,
+        ),
+        finger(
+            "M3",
+            rect(4 * side, 0, 5 * side, side),
+            rect(4 * side, 0, 5 * side, side),
+            None,
+        ),
+    ];
+    assert_eq!(
+        check(huge, &["M1", "M2", "M3"], COMMON_CENTROID).detail,
+        "centroids 4000000000000 um apart along x: M1 -2000000000000, M2 0 and \
+         M3 +2000000000000 um from the group's centroid"
+    );
+}

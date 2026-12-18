@@ -5364,6 +5364,31 @@ conductors (other nets' `m3` over half a gate and `m4` over the other half would
 pass); the routing metals alone (`li` over a gate is as near it as `m1`, and a
 MIM plate covers more of it than a wire does).
 
+**For groups of three or more members whose centroids differ, `common_centroid`
+and `interdigitation` append each member's signed offset from the group's
+area-weighted centroid along the rule's reported axis to `detail`.** Without
+member names in `detail`, a multi-member group (such as a 10-bit tiled CDAC)
+shows only the worst spread along x or y and leaves the author to reconstruct
+every member's centroid from drawn places by hand. Both rules use
+`matching_measures.rs`'s `centroid_offsets`, which computes each member's offset
+in exact integer arithmetic (`BigInt`) so origin translation cancels and
+centered members format as `0` without rounding noise, e.g.
+`centroids 24 um apart along x: C6 0, C7_0 -18 and C7_2 +6 um from the group's centroid`.
+Two-member groups and coinciding groups keep their short text, matching
+`proximity`'s two-vs-three-or-more split and leaving pair reports concise.
+Because `detail` is opaque text in `MatchingEvidence`, no proto or evidence
+format change is needed, and both the matching test summary and the sign-off
+table surface the breakdown automatically. *Rejected:* naming only the two
+furthest-apart members (breaks down on ties and hides which member is the
+outlier in a ratioed array, where the area-weighted group centroid sits on the
+symmetric bulk); adding rule-specific centroid fields to `MatchingRule`
+(`MatchingRule` stays rule-agnostic apart from `crossings`, which waiver
+checking reads programmatically); reporting absolute cell coordinates
+(`common_centroid` and `interdigitation` are inherited verbatim from verified
+child blocks, whose cell origin differs from their parent's); and reporting both
+`(dx, dy)` per member (doubles line width for every group, including 1D rows
+whose cross-axis offsets are all 0).
+
 **The matching check's measures find a cell's shapes, fingers and units near a
 rectangle by a tree of each list's boxes, built at the query that pays for it,
 and find what a scan of the list finds, in the list's order.** `Measured`
