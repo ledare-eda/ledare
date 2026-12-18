@@ -321,7 +321,7 @@ def unproven(
         head = (
             "no order can keep them apart: every relation contradicts the differences"
         )
-        after = "Change what these rows state, or the explicit path."
+        after = "Change the constraints above, or the routing."
     else:
         head = (
             "no relation keeps them apart on all the layers that it names "
@@ -330,7 +330,7 @@ def unproven(
         alone = f"on {lacked[0]} alone" if len(lacked) == 1 else "on every layer"
         after = (
             f"An order of them {alone} isn't ruled out: state one, or change "
-            "what these rows state, or the explicit path."
+            "the constraints above, or the routing."
         )
     lines = [f"{lacking.said}; {head}:"]
     for ruled in ruled_out.relations:

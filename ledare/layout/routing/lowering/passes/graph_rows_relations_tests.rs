@@ -662,6 +662,74 @@ fn a_landing_is_refused_where_the_rules_keep_its_cut_from_its_tracks() {
 }
 
 #[test]
+fn two_landings_on_a_junction_run_are_refused_when_their_cuts_cannot_stack() {
+    let mut d = descriptor("gf180mcuD");
+    d.layout.get_or_insert_default().rules.push(Rule {
+        layer: "via2".into(),
+        other: "via1".into(),
+        space_nm: Some(260),
+        ..Default::default()
+    });
+    let apart = Tech::new(d).expect("its rules");
+    let stacked = tech("gf180mcuD");
+
+    let make_via = |name: &str, bottom: &str, top: &str, on: (&str, &str)| -> Via {
+        match request_testing::via(name, bottom, top, None, Some(on)).kind {
+            Some(Kind::Via(v)) => *v,
+            _ => unreachable!(),
+        }
+    };
+    // A junction-bounded straight run (no endpoint vias) shared by a bottom-layer
+    // column landing (`col`, m2->m3) and a top-layer site landing (`site`, m1->m2).
+    let run = vec![seg("w", "m2", "jl", "jr", RIGHT, 0)];
+    let landings = ordered(vec![
+        ("col".to_string(), make_via("col", "m2", "m3", ("jl", "jr"))),
+        (
+            "site".to_string(),
+            make_via("site", "m1", "m2", ("jl", "jr")),
+        ),
+    ]);
+    let tracks = ordered(vec![
+        (
+            "col".to_string(),
+            Track {
+                run: Some(run.clone()),
+                ends: ("jl".into(), "jr".into()),
+            },
+        ),
+        (
+            "site".to_string(),
+            Track {
+                run: Some(run),
+                ends: ("jl".into(), "jr".into()),
+            },
+        ),
+    ]);
+    let alias = ordered(
+        [("col", "col"), ("site", "site"), ("jl", "jl"), ("jr", "jr")]
+            .iter()
+            .map(|&(a, b)| (a.to_string(), b.to_string()))
+            .collect(),
+    );
+    let f = |owner: &str, layer: &str| at(owner, owner, &s(layer, 0, 0, 1, 1), BTreeSet::new());
+    let fps = vec![f("col", "via2"), f("site", "via1")];
+
+    assert!(unstacked(&stacked, &landings, &tracks, &fps, &alias).is_ok());
+    let err = unstacked(&apart, &landings, &tracks, &fps, &alias)
+        .expect_err("via2 and via1 cannot stack on a shared junction run");
+    let words = failure(&err);
+    assert!(
+        words.contains("col:") && words.contains("via2") && words.contains("site's via1"),
+        "{words}"
+    );
+
+    // Two landings with the same cut layer (e.g. two columns on the same run)
+    // are not cross-layer stacked and remain allowed here.
+    let same_cut = vec![f("col", "via2"), f("site", "via2")];
+    assert!(unstacked(&apart, &landings, &tracks, &same_cut, &alias).is_ok());
+}
+
+#[test]
 fn a_runs_least_length_meets_its_area_with_its_ends_pads() {
     let mut lines = Vec::new();
     for pdk in ["sky130A", "gf180mcuD"] {

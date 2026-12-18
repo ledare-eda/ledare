@@ -273,8 +273,11 @@ specified declaratively by four parts:
 
    - **v1 ownership scope:** each terminal belongs to at most one opposing-join
      site (matching `reach.rs`'s unique-candidate rule), and bracketed joins
-     stay unconditional in v1. Multi-terminal clusters and bracketed sites can
-     follow later if needed.
+     stayed unconditional in v1. *(Follow-up: same-bracket opposing pairs—for
+     both `opposing_joins_on_track` and `facing_feet_on_track`—were subsequently
+     enabled within each family's envelope using base anchor junctions on the
+     straight run, reusing `<wire>.left`/`.right` or existing stops when
+     available; cross-bracket pairs stay plain.)*
    - **Coarse envelope applied by symmetry orbit:** expansion opens a
      multi-alternative site only when opposing joins lie within a generous
      coarse envelope derived from the PDK's own layer pitch (e.g., `6 ×` the

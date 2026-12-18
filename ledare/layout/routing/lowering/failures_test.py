@@ -262,7 +262,7 @@ no order can keep them apart: every relation contradicts the differences:
   col1 above bar on m1: these 2 can't all hold, as they add up to 0 >= 0.005 um:
     q at least 5 nm up: q.y >= 0.005 um
     q at most at 0: q.y <= 0 um
-Change what these rows state, or the explicit path. No detour was chosen."""
+Change the constraints above, or the routing. No detour was chosen."""
 
 
 class RuledOutTest(unittest.TestCase):
@@ -377,7 +377,7 @@ class LayersTest(unittest.TestCase):
             "no relation keeps them apart on all the layers that it names "
             "together: each contradicts the differences there:\n"
         )
-        changes = "change what these rows state, or the explicit path."
+        changes = "change the constraints above, or the routing."
         same = Unseparated("p", "m2", "x", "q", "m2", "y")
         across = Unseparated("p", "m1", "x", "q", "via1", "y")
         stacked = ("m1", "m2", "m3")

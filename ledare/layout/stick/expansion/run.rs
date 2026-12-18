@@ -553,19 +553,72 @@ impl<'a> Expander<'a> {
         // (a contact with a contact, a gate strap with a gate strap, never
         // one with the other) and in one group: aligned for one via over
         // both, they share it (below), but where a pair of them opens as a
-        // site (`promoted`, below); else, each the
-        // other's nearest of its row, on one layer below the wire's and in no
-        // brackets with a column, the construction catalogue joins them
-        // (opposing.rs), the lowering choosing how.
+        // site (`promoted`, below); else, each the other's nearest of its
+        // row, on one layer below the wire's and in the same brackets with
+        // a column (or neither in such brackets), the construction catalogue
+        // joins them (opposing.rs), the lowering choosing how.
         if run.wire.is_some() {
             self.find_escaping_once();
         }
-        let bracketed = |t: &Taken| {
+        let bracket_of = |t: &Taken| {
             let (bracket, parts) = &run.items[t.item];
-            *bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))
+            (*bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))).then_some(t.item)
         };
-        let in_brackets =
-            |k: usize| bracketed(&taken[k]) || twice.iter().any(|(t, u)| *u == k && bracketed(t));
+        let in_brackets = |k: usize| {
+            bracket_of(&taken[k]).is_some()
+                || twice
+                    .iter()
+                    .any(|(t, u)| *u == k && bracket_of(t).is_some())
+        };
+        // The brackets-with-column item that `k` stands in (`Some(Some(i))`),
+        // `Some(None)` where it stands in no such brackets, or `None` where a
+        // second occurrence on the frame's axis (`twice`) puts it in two
+        // different brackets (or in brackets once and outside once), so it
+        // pairs with none.
+        let bracket_slot = |k: usize| -> Option<Option<usize>> {
+            let first = bracket_of(&taken[k]);
+            let consistent = twice
+                .iter()
+                .filter(|(_, u)| *u == k)
+                .all(|(t, _)| bracket_of(t) == first);
+            consistent.then_some(first)
+        };
+        // A degenerate `Spine::Gap` whose two contacts stand at the same x
+        // (for example one axis contact taken twice by `over`): keep its
+        // join plain so no landing collapses onto a single junction.
+        let zero_gap: BTreeSet<usize> = spines
+            .iter()
+            .filter_map(|s| match s {
+                Spine::Gap(_, l, r)
+                    if *l == *r || middle(taken[*l].contact) == middle(taken[*r].contact) =>
+                {
+                    Some(*l)
+                }
+                _ => None,
+            })
+            .collect();
+        // A pair inside brackets with a column must not straddle a join of
+        // the same group written outside those brackets: otherwise
+        // `brackets::stand` could keep only one of the pair as eligible
+        // (`first == last`), leaving a landing with a single junction end.
+        let bracket_straddles = |lower_k: usize, upper_k: usize| -> bool {
+            let Some(Some(item)) = bracket_slot(lower_k) else {
+                return false;
+            };
+            let group = group_of(&taken[lower_k]);
+            let (a, b) = (
+                middle(taken[lower_k].contact),
+                middle(taken[upper_k].contact),
+            );
+            let (lo, hi) = (a.min(b), a.max(b));
+            let hits = |t: &Taken, k: usize| {
+                t.item != item
+                    && group_of(t) == group
+                    && (lo..=hi).contains(&middle(taken[k].contact))
+            };
+            taken.iter().enumerate().any(|(k, t)| hits(t, k))
+                || twice.iter().any(|(t, u)| hits(t, *u))
+        };
         let below_wire = |t: &Taken| {
             self.metal(layer_of(t.contact))
                 .is_some_and(|bottom| top.is_some_and(|top| top > bottom))
@@ -716,15 +769,16 @@ impl<'a> Expander<'a> {
         // wire, the upper row's legs leaving down and the lower one's up, on
         // one metal and in one group (decisions/routing.md, "Two rows of
         // capacitor units' feet that face each other on one wire are joined
-        // as the construction catalogue offers, ..."): a foot in no brackets
-        // with a column, under no column, below the wire's layer and in no
-        // group that holds a terminal on the wire's own metal may pair. Two
-        // whose windows overlap, each with the other alone, share one plain
-        // via, the first written's (feet.rs), but where their windows differ
-        // across, so that the one via may not fit where they overlap, where
-        // their statements ask their vias two ways, or where a pass opens
-        // them for their symmetry's sake, when they pair as any two do;
-        // else, each the other's nearest across, they pair within the
+        // as the construction catalogue offers, ..."): two feet in the same
+        // brackets with a column (or neither in such brackets), under no
+        // column, below the wire's layer and in no group that holds a terminal
+        // on the wire's own metal may pair. Two whose windows overlap, each
+        // with the other alone, share one plain via, the first written's
+        // (feet.rs), but where neither is in brackets with a column and their
+        // windows differ across, so that the one via may not fit where they
+        // overlap, where their statements ask their vias two ways, or where a
+        // pass opens them for their symmetry's sake, when they pair as any
+        // two do; else, each the other's nearest across, they pair within the
         // family's envelope, a site of `facing_feet_on_track`, and beyond it
         // each keeps a via of its own, a stop of the run, as it did before
         // the catalogue.
@@ -739,13 +793,15 @@ impl<'a> Expander<'a> {
             let (w, v) = (window(a.contact), window(b.contact));
             w.x0 < v.x1 && v.x0 < w.x1
         };
-        let foot_free = |k: usize| {
+        let foot_can_pair = |k: usize| {
             run.track.is_some()
-                && !in_brackets(k)
+                && bracket_slot(k).is_some()
                 && !rises.contains_key(&k)
+                && !zero_gap.contains(&k)
                 && below_wire(&taken[k])
                 && !pin_groups.contains(&group_of(&taken[k]))
         };
+        let foot_free = |k: usize| foot_can_pair(k) && !in_brackets(k);
         let mut feet_partners: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         if run.wire.is_some() {
             for (k, lower) in taken.iter().enumerate() {
@@ -806,8 +862,9 @@ impl<'a> Expander<'a> {
         let mut candidates: Vec<(usize, usize, i64)> = Vec::new();
         if run.wire.is_some() {
             let free = |k: usize| {
-                !in_brackets(k)
+                bracket_slot(k).is_some()
                     && !rises.contains_key(&k)
+                    && !zero_gap.contains(&k)
                     && !aligned.contains(&k)
                     && !pin_groups.contains(&group_of(&taken[k]))
             };
@@ -824,11 +881,15 @@ impl<'a> Expander<'a> {
                 for (u, upper) in taken.iter().enumerate() {
                     if !free(u)
                         || !facing(lower, upper)
+                        || bracket_slot(k) != bracket_slot(u)
                         || layer_of(upper.contact) != layer_of(lower.contact)
                     {
                         continue;
                     }
                     let apart = (middle(upper.contact) - middle(lower.contact)).abs();
+                    if in_brackets(k) && (apart == 0 || bracket_straddles(k, u)) {
+                        continue;
+                    }
                     candidates.push((k, u, apart));
                 }
             }
@@ -838,14 +899,17 @@ impl<'a> Expander<'a> {
                 let apart = (middle(taken[u].contact) - middle(taken[k].contact)).abs();
                 candidates.push((k, u, apart));
             }
-            let lone = |k: usize| foot_free(k) && !feet_partners.contains_key(&k);
+            let lone = |k: usize| foot_can_pair(k) && !feet_partners.contains_key(&k);
             for (k, lower) in taken.iter().enumerate() {
                 if !lone(k) {
                     continue;
                 }
                 for (u, upper) in taken.iter().enumerate() {
-                    if lone(u) && facing_feet(lower, upper) {
+                    if lone(u) && facing_feet(lower, upper) && bracket_slot(k) == bracket_slot(u) {
                         let apart = (middle(upper.contact) - middle(lower.contact)).abs();
+                        if in_brackets(k) && (apart == 0 || bracket_straddles(k, u)) {
+                            continue;
+                        }
                         candidates.push((k, u, apart));
                     }
                 }
@@ -854,14 +918,27 @@ impl<'a> Expander<'a> {
         let mut pairs = opposing::nearest(&candidates);
         // Two feet that pair stand within the feet's family's envelope, its
         // pitch the plates' metal's; beyond it each keeps its own via.
+        // Likewise two contacts or gate straps in brackets with a column:
+        // beyond `opposing_joins_on_track`'s envelope, each keeps its own
+        // plain via as a stop of the run, so distant bracketed joins need
+        // neither anchor junctions nor fallback sites.
         let feet_family = constructions::family(constructions::FEET_ON_TRACK);
+        let on_track_family = constructions::family(constructions::ON_TRACK);
         pairs.retain(|&(k, u)| {
-            taken[k].foot.is_none()
-                || promoted_feet.contains(&(k, u))
-                || feet_family.as_ref().is_ok_and(|f| {
+            if taken[k].foot.is_some() {
+                promoted_feet.contains(&(k, u))
+                    || feet_family.as_ref().is_ok_and(|f| {
+                        let apart = middle(taken[u].contact) - middle(taken[k].contact);
+                        constructions::opens(f, self.pitch(layer_of(taken[k].contact)), apart)
+                    })
+            } else if in_brackets(k) {
+                on_track_family.as_ref().is_ok_and(|f| {
                     let apart = middle(taken[u].contact) - middle(taken[k].contact);
                     constructions::opens(f, self.pitch(layer_of(taken[k].contact)), apart)
                 })
+            } else {
+                true
+            }
         });
         let joins: Vec<(usize, usize)> = (pairs.iter().copied())
             .filter(|&(k, _)| taken[k].foot.is_none())
@@ -1810,10 +1887,10 @@ impl<'a> Expander<'a> {
                 entry.1 = node;
             }
         }
-        stops.retain(|s| s.mark.is_none());
         // The free ends made, the left one and the right one, past which the
         // run may stand.
         let mut overhang: [Option<String>; 2] = [None, None];
+        let mut free_end: [Option<(usize, String)>; 2] = [None, None];
         for (k, side) in [(0, "left"), (1, "right")] {
             if !free[k] {
                 continue;
@@ -1861,8 +1938,9 @@ impl<'a> Expander<'a> {
                 pin: false,
                 mark: None,
             };
-            if outermost[k].is_some() {
+            if let Some(o) = outermost[k] {
                 overhang[k] = Some(end.clone());
+                free_end[k] = Some((o, end.clone()));
             }
             if k == 0 {
                 stops.insert(0, stop);
@@ -1874,6 +1952,105 @@ impl<'a> Expander<'a> {
                 at.get_or_insert_with(|| end.clone());
             }
         }
+        // A column in brackets with a paired join lands between base nodes of
+        // the straight run (never a site's via slot, which `sites.rs` forbids
+        // in base `Via.on`). Reuse a free end or an existing stop in the same
+        // group at the same x, or insert an interior anchor junction at the
+        // join's mark held at the join's pin by a distance of 0.
+        let mut anchors: BTreeMap<usize, String> = BTreeMap::new();
+        for &(_, first, last) in &landings {
+            for k in [first, last] {
+                if !sited.contains_key(&k) || anchors.contains_key(&k) {
+                    continue;
+                }
+                let &(p, upper) = &sited[&k];
+                let (lower_k, upper_k) = pairs[p];
+                let other = if upper { lower_k } else { upper_k };
+                let x = middle(taken[k].contact);
+                let is_left = x < middle(taken[other].contact);
+                let Some(mark_idx) = stops.iter().position(|s| s.mark == Some((p, is_left))) else {
+                    continue;
+                };
+                if let Some((o, ref end)) = free_end[0]
+                    && middle(taken[o].contact) == x
+                    && stops[1..mark_idx].iter().all(|s| s.mark.is_some())
+                {
+                    anchors.insert(k, end.clone());
+                    continue;
+                }
+                if let Some((o, ref end)) = free_end[1]
+                    && middle(taken[o].contact) == x
+                    && stops[mark_idx + 1..stops.len() - 1]
+                        .iter()
+                        .all(|s| s.mark.is_some())
+                {
+                    anchors.insert(k, end.clone());
+                    continue;
+                }
+                let group_lo = (0..mark_idx)
+                    .rev()
+                    .take_while(|&j| stops[j].x.is_some())
+                    .last()
+                    .unwrap_or(mark_idx);
+                let group_hi = (mark_idx + 1..stops.len())
+                    .take_while(|&j| stops[j].x.is_some())
+                    .last()
+                    .unwrap_or(mark_idx);
+                if let Some(existing) = stops[group_lo..=group_hi]
+                    .iter()
+                    .find(|s| s.mark.is_none() && s.x == Some(x))
+                {
+                    anchors.insert(k, existing.node.clone());
+                    continue;
+                }
+                let contact = &taken[k].contact.name;
+                let anchor = format!("{name}/{contact}.anchor");
+                if !self.claim(&anchor, taken[k].range) {
+                    continue;
+                }
+                let kind = node_junction(&anchor, &wire_layer);
+                self.node(
+                    kind,
+                    &anchor,
+                    taken[k].range,
+                    format!(
+                        "the place of one of {} on {words}, which a column in brackets with it \
+                         lands within",
+                        taken[k].set
+                    ),
+                );
+                let distance = format!("{anchor}/{contact}");
+                if self.claim(&distance, taken[k].range) {
+                    self.graph.distances.push(Distance {
+                        name: distance.clone(),
+                        first: anchor.clone(),
+                        second: contact.clone(),
+                        most: 0,
+                        ..Default::default()
+                    });
+                    self.distances.push(origin(
+                        &distance,
+                        taken[k].range,
+                        format!(
+                            "the distance that holds the place of one of {} on {words} at its pin",
+                            taken[k].set
+                        ),
+                    ));
+                }
+                stops[mark_idx] = Stop {
+                    node: anchor.clone(),
+                    key: format!("{contact}.anchor"),
+                    x: Some(x),
+                    range: taken[k].range,
+                    rail: None,
+                    lands: None,
+                    pin: false,
+                    mark: None,
+                };
+                anchors.insert(k, anchor);
+            }
+        }
+        stops.retain(|s| s.mark.is_none());
         // A wire that takes one terminal alone, on the terminal's own
         // metal, would be its pin and nothing else: no via, escape or run,
         // which the lowering refuses as a terminal that nothing meets; and
@@ -1916,7 +2093,8 @@ impl<'a> Expander<'a> {
         }
         let mut landed: Vec<(Id, String, String)> = Vec::new();
         for (via, first, last) in landings {
-            let (Some(a), Some(b)) = (node_of(first), node_of(last)) else {
+            let landing_node = |k: usize| anchors.get(&k).cloned().or_else(|| node_of(k));
+            let (Some(a), Some(b)) = (landing_node(first), landing_node(last)) else {
                 continue;
             };
             let column = self.variant.via(via).column;

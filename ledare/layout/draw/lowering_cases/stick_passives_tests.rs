@@ -144,8 +144,8 @@ fn a_via_down_from_terminal_b_is_refused_on_the_plate() {
             "    down: its via3 by its cuts: down.x >= $pad.down.via3.x0 + 0.1 um\n",
             "    down at b: b.x >= down.x\n",
             "    b: native m4 pin window upper x: b.x <= -3.5 um\n",
-            "An order of them on via3 alone isn't ruled out: state one, or change what these ",
-            "rows state, or the explicit path. No detour was chosen. (13 more pairs lack one too)"
+            "An order of them on via3 alone isn't ruled out: state one, or change the constraints ",
+            "above, or the routing. No detour was chosen. (13 more pairs lack one too)"
         )
     );
     assert!(

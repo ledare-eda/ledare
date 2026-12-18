@@ -1349,3 +1349,197 @@ fn located_formats_unanchored_box_dependent_unproven_and_work_limit() {
         "{limited}"
     );
 }
+
+#[test]
+fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
+    use expansion_rust_proto::ledare::stick::ColumnIndex;
+    use failures::Unseparated;
+    use graph_rust_proto::ledare::routing::{
+        Graph, Landing, Node, Pin, Segment, Via, node, segment,
+    };
+
+    let pin_node = |name: &str| Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: name.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let via_node = |name: &str, on: Option<(&str, &str)>| {
+        let mut via = Via {
+            name: name.into(),
+            bottom: "m1".into(),
+            top: "m2".into(),
+            ..Default::default()
+        };
+        if let Some((a, b)) = on {
+            *via.on.get_or_insert_default() = Landing {
+                first: a.into(),
+                second: b.into(),
+                ..Default::default()
+            };
+        }
+        Node {
+            kind: Some(node::Kind::Via(Box::new(via))),
+            ..Default::default()
+        }
+    };
+    let seg = |name: &str, start: &str, end: &str, dir: segment::Direction| Segment {
+        name: name.into(),
+        layer: "m1".into(),
+        start: start.into(),
+        end: end.into(),
+        direction: dir.into(),
+        ..Default::default()
+    };
+
+    let base_graph = |extra_nodes: Vec<Node>| Graph {
+        nodes: [
+            vec![
+                pin_node("pu"),
+                pin_node("pl"),
+                via_node("vu", None),
+                via_node("vl", None),
+            ],
+            extra_nodes,
+        ]
+        .concat(),
+        segments: vec![
+            seg("eu", "pu", "vu", segment::Direction::DOWN),
+            seg("el", "pl", "vl", segment::Direction::UP),
+        ],
+        ..Default::default()
+    };
+    let failure = Failure::Unproven(Unproven {
+        lacking: Lacking::Unseparated(Unseparated {
+            first: "eu".into(),
+            first_layer: "m1".into(),
+            first_net: "evb".into(),
+            second: "el".into(),
+            second_layer: "m1".into(),
+            second_net: "evb".into(),
+            by: By::None,
+            gap: 0,
+            statement: String::new(),
+            one_net: true,
+        }),
+        lacks: Vec::new(),
+        others: 0,
+        ruled_out: None,
+    });
+    let frame_with = |stops: Vec<&str>, col_nodes: Vec<&str>| FrameIndex {
+        tracks: vec![TrackIndex {
+            label: "t3".into(),
+            wires: vec![WireIndex {
+                name: "t3.evb".into(),
+                net: "evb".into(),
+                layer: "m2".into(),
+                stops: stops.into_iter().map(String::from).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        columns: if col_nodes.is_empty() {
+            Vec::new()
+        } else {
+            vec![ColumnIndex {
+                label: "c_evb".into(),
+                net: "evb".into(),
+                layer: "m3".into(),
+                nodes: col_nodes.into_iter().map(String::from).collect(),
+                ..Default::default()
+            }]
+        },
+        ..Default::default()
+    };
+    let expanded_with = |graph: Graph, frame: FrameIndex| {
+        let mut expanded = Expanded {
+            frames: vec![frame],
+            ..Default::default()
+        };
+        *expanded.graph.get_or_insert_default() = graph;
+        expanded
+    };
+
+    // 1. Column written between the two facing vias.
+    let between = expanded_with(
+        base_graph(vec![via_node("c@t3", None)]),
+        frame_with(vec!["vu", "c@t3", "vl"], vec!["c@t3"]),
+    );
+    let said = located(&failure, &between, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        said.contains(
+            "These two joins face each other on the wire of \"evb\" on `t3`, with `c_evb` written between them"
+        ),
+        "{said}"
+    );
+
+    // 2. Column in brackets with one of them and not the other.
+    let split = expanded_with(
+        base_graph(vec![via_node("c@t3", Some(("vu", "vu")))]),
+        frame_with(vec!["vu", "vl"], vec!["c@t3"]),
+    );
+    let said = located(&failure, &split, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        said.contains(
+            "These two joins face each other on the wire of \"evb\" on `t3`, with `c_evb` in brackets with one of them and not the other"
+        ),
+        "{said}"
+    );
+
+    // 3. Column rising directly from one of the vias (`over`).
+    let on_via = expanded_with(base_graph(vec![]), frame_with(vec!["vu", "vl"], vec!["vu"]));
+    let said = located(&failure, &on_via, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        said.contains(
+            "These two joins face each other on the wire of \"evb\" on `t3`, with `c_evb` rising directly from one of them"
+        ),
+        "{said}"
+    );
+
+    // 4. General unpaired facing escapes on the same wire.
+    let general = expanded_with(base_graph(vec![]), frame_with(vec!["vu", "vl"], vec![]));
+    let said = located(&failure, &general, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        said.contains(
+            "These two joins face each other on the wire of \"evb\" on `t3`, but each took a via of its own instead of sharing a construction"
+        ),
+        "{said}"
+    );
+
+    // 5. Procedural scripts (`writer == "script"`) emit no Stick-specific note.
+    let script_said = located(&failure, &between, b"", "f.py", "script").expect("located");
+    assert!(
+        !script_said.contains("These two joins face each other"),
+        "{script_said}"
+    );
+
+    // 6. Vias with no vertical escape segments on the lacking layer (e.g. two
+    // column vias failing on via2) must not panic and emit no facing note.
+    let col_failure = Failure::Unproven(Unproven {
+        lacking: Lacking::Unseparated(Unseparated {
+            first: "c@t3".into(),
+            first_layer: "via2".into(),
+            first_net: "evb".into(),
+            second: "c2@t3".into(),
+            second_layer: "via2".into(),
+            second_net: "evb".into(),
+            by: By::None,
+            gap: 0,
+            statement: String::new(),
+            one_net: true,
+        }),
+        lacks: Vec::new(),
+        others: 0,
+        ruled_out: None,
+    });
+    let two_cols = expanded_with(
+        base_graph(vec![via_node("c@t3", None), via_node("c2@t3", None)]),
+        frame_with(vec!["c@t3", "c2@t3"], vec!["c@t3", "c2@t3"]),
+    );
+    let col_said = located(&col_failure, &two_cols, b"", "f.stk", "diagram").expect("located");
+    assert!(
+        !col_said.contains("These two joins face each other"),
+        "{col_said}"
+    );
+}

@@ -2319,8 +2319,9 @@ pub fn anchors(
 }
 
 /// Refuse a landing whose cuts the rules keep a space from the cuts of the
-/// vias on its track, of another layer (`unstacked`): where a process
-/// doesn't stack vias, the landing stands in one gap between contacts,
+/// vias on its track — segment endpoints and sibling landings sharing its
+/// straight run (or single via) — of another layer (`unstacked`): where a
+/// process doesn't stack vias, the landing stands in one gap between contacts,
 /// which nothing says, and the lowering doesn't choose.
 pub fn unstacked(
     tech: &Tech,
@@ -2336,10 +2337,16 @@ pub fn unstacked(
                 .insert(f.layer.clone());
         }
     }
+    fn track_key<'a>(track: &'a Track, alias: &'a Ordered<String, String>) -> (bool, &'a str) {
+        match &track.run {
+            Some(run) => (true, run[0].name.as_str()),
+            None => (false, alias_of(alias, &track.ends.0)),
+        }
+    }
     for (name, _) in landings.iter() {
         // `tracks` holds every landing; one that it doesn't is a bug.
         let track = tracks.get(name.as_str()).expect("a landing's track");
-        let on: HashSet<&str> = match &track.run {
+        let mut on: HashSet<&str> = match &track.run {
             Some(run) => run
                 .iter()
                 .flat_map(|s| [alias_of(alias, &s.start), alias_of(alias, &s.end)])
@@ -2350,6 +2357,14 @@ pub fn unstacked(
             ]
             .into(),
         };
+        let key = track_key(track, alias);
+        let own = alias_of(alias, name);
+        for (other, other_track) in tracks.iter() {
+            let other_pt = alias_of(alias, other);
+            if other_pt != own && track_key(other_track, alias) == key {
+                on.insert(other_pt);
+            }
+        }
         let mut others: Vec<(&String, &String)> = cuts
             .iter()
             .filter(|(owner, _)| on.contains(alias.get(owner.as_str()).unwrap_or(owner).as_str()))

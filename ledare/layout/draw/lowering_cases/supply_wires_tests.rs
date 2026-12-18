@@ -44,7 +44,7 @@ const UNMARKED_NARROW: &str = "rail (m1, vss) and strap (m1, vss) lack a proven 
     um:\n    order completed: strap left of rail: strap left of rail on m1: edge.x >= source.x + \
     0.525 um\n    edge within the cell's left edge: $left >= edge.x - 0.18 um\n    shapes drawn \
     before within the cell's left edge: $left <= -3.45 um\n    source: native m1 pin window \
-    lower x: source.x >= -3.04 um\nChange what these rows state, or the explicit path. No detour \
+    lower x: source.x >= -3.04 um\nChange the constraints above, or the routing. No detour \
     was chosen.";
 
 /// The same, the rail as tall as the rail.
@@ -65,7 +65,7 @@ const UNMARKED_TALL: &str = "rail (m1, vss) and strap (m1, vss) lack a proven se
     um:\n    order completed: strap left of rail: strap left of rail on m1: edge.x >= source.x + \
     0.535 um\n    edge within the cell's left edge: $left >= edge.x - 0.19 um\n    shapes drawn \
     before within the cell's left edge: $left <= -3.45 um\n    source: native m1 pin window \
-    lower x: source.x >= -3.04 um\nChange what these rows state, or the explicit path. No detour \
+    lower x: source.x >= -3.04 um\nChange the constraints above, or the routing. No detour \
     was chosen.";
 
 /// What finish refuses of the wire up from ina's gate where the cell abuts
