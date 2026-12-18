@@ -5,6 +5,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk_checks.bzl", "RESERVED_CHECK_KEYS")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -25,6 +26,7 @@ rust_library(
         "inheritance.rs",
         "inheritance_tests.rs",
         "python_casing.rs",
+        "relaxed.rs",
     ],
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     crate_name = "guidelines",
@@ -54,6 +56,11 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":guidelines_rust",
     edition = RUST_EDITION,
+    # Held in sync with `RELAXED_SPECS` / `ROWS_SPECS` table keys by
+    # `relaxed::tests::every_relaxed_and_rows_table_key_is_reserved_in_pdk_checks_bzl`.
+    env = {
+        "RESERVED_CHECK_KEYS": ",".join(sorted(RESERVED_CHECK_KEYS.keys())),
+    },
 )
 
 # The crate's lower case of a str and its tables of Python's Unicode,

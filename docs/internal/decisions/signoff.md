@@ -10105,6 +10105,48 @@ a new scope changes no current finding.
 every guideline in every block, which hides real choices in boilerplate; one
 mixed list, which hides whether a bypassed Not OK is a rule or guideline.
 
+**Relaxed-geometry findings and end-pad outcomes carry PDK-neutral wire enums
+(`cell.proto`), and their sign-off taxonomy and precedence live once in
+`ledare/signoff/guidelines/`.** Scattering relaxed-geometry kinds, magic
+explanation strings, end-pad status triples, and check metadata across drawing,
+records, the judge, the sign-off table, and the gate lets judge and table
+silently drift and lets unrecognized wire values fail open. Following the
+exhaustive-match rule in [decisions.md](../decisions.md) ("Code that branches on
+a device's kind matches every kind"), every layer shares one typed contract:
+
+- `RelaxedKind`, `RelaxedExplanation`, and `EndPadStatus` in
+  `ledare/layout/cell.proto` (reused by `ledare/signoff/report.proto`) make
+  kind/statement mismatches and magic-string sentinels unrepresentable on the
+  wire. Unspecified or unrecognized wire `RelaxedKind` values always fail closed
+  in `guidelines::problems_with_inheritance` (whether or not `G13` is declined)
+  and never inherit. Unspecified or unrecognized wire `EndPadStatus` values (and
+  statement or blocker statuses with an empty `why`) count as padless and fail
+  closed as unexplained; when an unscoped partner in a shared notch-fill cluster
+  or mirror pair is held padless by another pad's `no_notch_fill` statement,
+  `finishing_relaxed.rs` records `END_PAD_BLOCKED` with
+  `relaxed_pads::PARTNER_FILL_STATED` so it carries an explicit blocker.
+- `guidelines::classify_end_pad` holds the sole `package.end_pads` verdict
+  precedence shared by the judge and `signoff_table::deck_guidelines`, matching
+  `Shape.Source` through `buffa::EnumValue` and failing closed on unrecognized
+  wire sources as `EndPadVerdict::UnknownProvenance`.
+- `ledare/signoff/guidelines/relaxed.rs` holds the single `RELAXED_SPECS` and
+  `ROWS_SPECS` sign-off metadata tables consumed by the judge, `signoff_table`,
+  and `signoff_table::gate` (with exhaustive `match` on `RelaxedKind` and
+  `RowsKind` in `table/lines.rs` instead of positional zips). Contract tests
+  hold every table key reserved in `ledare/pdk_checks.bzl`'s
+  `RESERVED_CHECK_KEYS`, every statement present in `accepts::ACCEPTED_BY`,
+  every non-unspecified `RelaxedKind` registered, and judge/table/gate parity
+  across all specified `(RelaxedKind, RelaxedExplanation)` and all
+  `(EndPadStatus, Shape.Source)` combinations.
+
+*Rejected:* placing relaxed-geometry proto metadata in `signoff_checks`
+(`//ledare/signoff/checks` stays a proto-free leaf crate for intrinsic check
+registry and item-string codecs); naming new proto enums or Rust modules after
+GF180MCU's historical `G13` ledger ID (`LayoutRules.relaxed_*_percent` is
+PDK-agnostic, while existing user-facing `"G13"` / `"g13_*"` keys stay
+unchanged); keeping parallel string tables and duplicate end-pad precedence
+logic in the judge and table.
+
 **The sign-off table names guideline checks in words in Check and puts their
 published IDs with the deck in What checked it.** The words are the DRC
 package's title of the guideline's outputs, such as "Diffusion resistor width"

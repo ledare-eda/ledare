@@ -1306,3 +1306,196 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
     assert_eq!(nested_line.items[0].places[0].child, "//blocks/mid:mid");
     assert!(nested_line.items[0].places[0].box_nm.as_option().is_none());
 }
+
+#[test]
+fn every_relaxed_spec_statement_is_accepted_by_the_table() {
+    for spec in &guidelines::RELAXED_SPECS {
+        assert!(
+            crate::accepts::ACCEPTED_BY.contains(&spec.statement),
+            "RelaxedSpec {:?} statement {:?} missing from accepts::ACCEPTED_BY",
+            spec.kind,
+            spec.statement
+        );
+    }
+    for spec in &guidelines::ROWS_SPECS {
+        assert!(
+            crate::accepts::ACCEPTED_BY.contains(&spec.statement),
+            "RowsSpec {:?} statement {:?} missing from accepts::ACCEPTED_BY",
+            spec.kind,
+            spec.statement
+        );
+    }
+    assert!(crate::accepts::ACCEPTED_BY.contains(&OUTCOME));
+}
+
+#[test]
+fn gate_rejects_unknown_rows_table_key() {
+    let report = SignoffReport {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        stated_least_rows: vec![StatedLeastRows {
+            path: String::new(),
+            layers: vec!["poly".into()],
+            why: "tight rows".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut line = rows_line(&report, 10, SOURCE, "poly").expect("poly rows line");
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    line.key = "rows_m1".into();
+    assert!(
+        !crate::gate::consistent_line(&line).is_empty(),
+        "gate must reject unregistered rows key `rows_m1`"
+    );
+}
+
+#[test]
+fn judge_table_and_gate_agree_across_all_relaxed_kinds_and_explanations() {
+    use buffa::{EnumValue, Enumeration};
+    use guidelines::{Package, is_unexplained_g13, problems};
+
+    let drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "toy".into(),
+        ..Default::default()
+    };
+    let explanations: Vec<EnumValue<RelaxedExplanation>> = RelaxedExplanation::values()
+        .iter()
+        .copied()
+        .map(EnumValue::Known)
+        .chain(std::iter::once(EnumValue::Unknown(99)))
+        .collect();
+    let kinds: Vec<EnumValue<RelaxedKind>> = RelaxedKind::values()
+        .iter()
+        .copied()
+        .map(EnumValue::Known)
+        .chain(std::iter::once(EnumValue::Unknown(99)))
+        .collect();
+
+    for kind in kinds {
+        let Some(spec) = guidelines::relaxed_spec_of(kind) else {
+            // Unspecified and unrecognized wire `RelaxedKind` always fail closed in the judge
+            // (with or without a `G13` decline); non-inheritance under real verified child
+            // baselines is covered in `guidelines/inheritance_tests.rs`.
+            let report = SignoffReport {
+                pdk: "gf180mcuD".into(),
+                cell: "toy".into(),
+                g13_lines: vec![G13LineFinding {
+                    cell: "toy".into(),
+                    net: "clk".into(),
+                    layer: "m1".into(),
+                    kind,
+                    explanation: RelaxedExplanation::RELAXED_EXPLANATION_STATED.into(),
+                    why: "ignored".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            for judge_declines in [vec![], vec![("G13", vec![])]] {
+                let errs = problems(&drc, &judge_declines, Package::default(), Some(&report))
+                    .expect("problems");
+                assert!(
+                    errs.iter()
+                        .any(|e| e.contains("unspecified or unrecognized kind")),
+                    "{kind:?} declines={judge_declines:?}: {errs:?}"
+                );
+            }
+            continue;
+        };
+
+        for &explanation in &explanations {
+            for why in ["", "kept tight"] {
+                let finding = G13LineFinding {
+                    cell: "toy".into(),
+                    net: "clk".into(),
+                    layer: "m1".into(),
+                    line: Some(Rect {
+                        x0: 0,
+                        y0: 0,
+                        x1: 230,
+                        y1: 500,
+                        ..Default::default()
+                    })
+                    .into(),
+                    target_width_nm: 300,
+                    drawn_width_nm: 230,
+                    kind,
+                    explanation,
+                    why: why.into(),
+                    ..Default::default()
+                };
+                let report = SignoffReport {
+                    pdk: "gf180mcuD".into(),
+                    cell: "toy".into(),
+                    g13_lines: vec![finding.clone()],
+                    ..Default::default()
+                };
+                let explained_kind = match explanation.as_known() {
+                    Some(RelaxedExplanation::RELAXED_EXPLANATION_STATED) if !why.is_empty() => {
+                        Some(spec.statement)
+                    }
+                    Some(RelaxedExplanation::RELAXED_EXPLANATION_OUTCOME) if !why.is_empty() => {
+                        Some(OUTCOME)
+                    }
+                    _ => None,
+                };
+                assert_eq!(
+                    is_unexplained_g13(&finding),
+                    explained_kind.is_none(),
+                    "{:?} {explanation:?} {why:?}",
+                    spec.kind
+                );
+                let out_key = spec.output_key("m1");
+                for declined in [false, true] {
+                    let table_declines: Vec<Decline> = if declined {
+                        vec![("G13".into(), vec![(out_key.clone(), 1)], "waived".into())]
+                    } else {
+                        Vec::new()
+                    };
+                    let judge_declines: Vec<(&str, Vec<(&str, i64)>)> = if declined {
+                        vec![("G13", vec![(out_key.as_str(), 1)])]
+                    } else {
+                        Vec::new()
+                    };
+                    let judge_problems =
+                        problems(&drc, &judge_declines, Package::default(), Some(&report))
+                            .expect("problems");
+                    let expect_judge_ok = match (explained_kind.is_some(), declined) {
+                        (true, false) | (false, true) => true,
+                        // Explained + G13 decline fails because the decline has no unexplained findings.
+                        (true, true) | (false, false) => false,
+                    };
+                    assert_eq!(
+                        judge_problems.is_empty(),
+                        expect_judge_ok,
+                        "judge mismatch for {:?} {explanation:?} why={why:?} declined={declined}: {judge_problems:?}",
+                        spec.kind
+                    );
+
+                    let line = g13_line(&report, &table_declines, 10, SOURCE, spec.kind)
+                        .expect("g13_line");
+                    assert_eq!(line.key, spec.table_key);
+                    assert_eq!(
+                        crate::gate::consistent_line(&line),
+                        Vec::<String>::new(),
+                        "{:?} {explanation:?} why={why:?} declined={declined}: {}",
+                        spec.kind,
+                        line.result
+                    );
+                    assert_eq!(line.items.len(), 1);
+                    let want_by = match (explained_kind, declined) {
+                        (Some(by), _) => by,
+                        (None, true) => "guideline_decline",
+                        (None, false) => "",
+                    };
+                    assert_eq!(
+                        line.items[0].accepted_by, want_by,
+                        "{:?} {explanation:?} why={why:?} declined={declined}",
+                        spec.kind
+                    );
+                }
+            }
+        }
+    }
+}

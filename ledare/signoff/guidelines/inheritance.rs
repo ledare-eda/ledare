@@ -60,7 +60,7 @@ use exceptions_rust_proto::ledare::EffectiveInputs;
 use placement_transform_rust_proto::ledare::PlacementTransform;
 use report_rust_proto::ledare::{G13LineFinding, SignoffReport, TestedChild};
 
-use crate::{Package, corners, finding, grouped_at, known_relaxed_kind};
+use crate::{Package, corners, finding, grouped_at, relaxed_spec_of};
 
 #[cfg(test)]
 #[path = "inheritance_tests.rs"]
@@ -1076,7 +1076,7 @@ pub fn inherit_g13(
 
     let mut summary_entries: Vec<(String, Vec<String>)> = Vec::new();
     for (idx, line) in parent_signoff.g13_lines.iter().enumerate() {
-        if known_relaxed_kind(line.kind).is_none() {
+        if relaxed_spec_of(line.kind).is_none() {
             continue;
         }
         if !is_unexplained_g13(line) {

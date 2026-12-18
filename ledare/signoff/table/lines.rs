@@ -28,6 +28,8 @@
 
 use std::collections::HashSet;
 
+use cell_rust_proto::ledare::RelaxedKind;
+use guidelines::{RELAXED_SPECS, ROWS_SPECS, RowsKind};
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind,
     SpecHeldPurposeSource, check_entry::Kind as CheckKind,
@@ -54,7 +56,7 @@ use crate::hot_carriers::hot_carriers_line_with_inheritance;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line_with_inheritance;
-use crate::relaxed::{G13, ROWS, g13_line_with_inheritance, gaps_alike_line, rows_line};
+use crate::relaxed::{g13_line_with_inheritance, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line_with_inheritance;
 use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
@@ -864,19 +866,26 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             }
         }
         if let Some(rules) = inputs.descriptor.layout.as_option() {
-            let g13 = [
-                (
-                    rules.relaxed_line_width_percent,
-                    &rules.relaxed_line_width_source,
-                ),
-                (rules.relaxed_end_cap_percent, &rules.relaxed_end_cap_source),
-                (
-                    rules.relaxed_enclosure_percent,
-                    &rules.relaxed_enclosure_source,
-                ),
-                (rules.relaxed_space_percent, &rules.relaxed_space_source),
-            ];
-            for (of, (percent, source)) in G13.iter().zip(g13) {
+            for spec in &RELAXED_SPECS {
+                let (percent, source) = match spec.kind {
+                    RelaxedKind::RELAXED_WIDTH => (
+                        rules.relaxed_line_width_percent,
+                        &rules.relaxed_line_width_source,
+                    ),
+                    RelaxedKind::RELAXED_END_CAP => {
+                        (rules.relaxed_end_cap_percent, &rules.relaxed_end_cap_source)
+                    }
+                    RelaxedKind::RELAXED_ENCLOSURE => (
+                        rules.relaxed_enclosure_percent,
+                        &rules.relaxed_enclosure_source,
+                    ),
+                    RelaxedKind::RELAXED_SPACE => {
+                        (rules.relaxed_space_percent, &rules.relaxed_space_source)
+                    }
+                    RelaxedKind::RELAXED_KIND_UNSPECIFIED => {
+                        unreachable!("RELAXED_SPECS contains only specified kinds")
+                    }
+                };
                 if let Some(percent) = percent {
                     let signoff = need(&reports.signoff, "signoff")?;
                     let made = g13_line_with_inheritance(
@@ -885,24 +894,26 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                         &accepted,
                         percent,
                         source,
-                        of.kind,
+                        spec.kind,
                         block,
                         &guideline_inh,
                     )?;
                     found.push(Slot::line(made));
                 }
             }
-            let rows = [
-                (
-                    rules.relaxed_poly_to_diffusion_percent,
-                    &rules.relaxed_poly_to_diffusion_source,
-                ),
-                (rules.relaxed_step_percent, &rules.relaxed_step_source),
-            ];
-            for ((layer, _, _, _), (percent, source)) in ROWS.iter().zip(rows) {
+            for spec in &ROWS_SPECS {
+                let (percent, source) = match spec.kind {
+                    RowsKind::PolyToDiffusion => (
+                        rules.relaxed_poly_to_diffusion_percent,
+                        &rules.relaxed_poly_to_diffusion_source,
+                    ),
+                    RowsKind::StepGateEnd => {
+                        (rules.relaxed_step_percent, &rules.relaxed_step_source)
+                    }
+                };
                 if let Some(percent) = percent {
                     let signoff = need(&reports.signoff, "signoff")?;
-                    found.push(Slot::line(rows_line(signoff, percent, source, layer)?));
+                    found.push(Slot::line(rows_line(signoff, percent, source, spec.layer)?));
                 }
             }
         }

@@ -8,7 +8,8 @@
 //! least-width line or an end without a pad, as it states or G13's end-pad
 //! pass measured (`stated_width_why`, `stated_pad_why`,
 //! `measured_pad_blocker`, `stated_fill_why`, `classify_end_pad`,
-//! `EndPadVerdict`, `unflagged_ends`); what is
+//! `EndPadVerdict`, `unflagged_ends`); the shared relaxed-geometry taxonomy
+//! (`relaxed`); what is
 //! wrong with a file of declines (`declines`); the matched cuts' markers
 //! outside the check's intent (`scope`); and the verdict (`problems`). A
 //! judge's crate (decisions/signoff.md, "No action's program contains
@@ -39,6 +40,8 @@ pub use report_rust_proto::ledare::SignoffReport;
 pub mod inheritance;
 #[path = "python_casing.rs"]
 mod python_casing;
+#[path = "relaxed.rs"]
+pub mod relaxed;
 
 pub use inheritance::{
     CanonicalGeom, GuidelineChildBaseline, GuidelineInheritanceInputs, GuidelineInheritanceOutcome,
@@ -46,51 +49,14 @@ pub use inheritance::{
     inherit_g13, inherit_guidelines, inv_transform_pt, is_unexplained_g13, natural_set,
     parse_and_canonicalize, parse_um_to_fm,
 };
+pub use relaxed::{
+    RELAXED_SPECS, ROWS_SPECS, RelaxedSpec, RowsKind, RowsSpec, relaxed_spec, relaxed_spec_by_key,
+    relaxed_spec_of, rows_spec_by_key, rows_spec_by_layer,
+};
 
 #[cfg(test)]
 #[path = "guidelines_tests.rs"]
 mod tests;
-
-/// Returns the known, non-unspecified [`RelaxedKind`] of a wire enum value, or
-/// `None` for `RELAXED_KIND_UNSPECIFIED` or unrecognized wire values.
-pub(crate) fn known_relaxed_kind(kind: EnumValue<RelaxedKind>) -> Option<RelaxedKind> {
-    match kind.as_known() {
-        Some(RelaxedKind::RELAXED_KIND_UNSPECIFIED) | None => None,
-        known => known,
-    }
-}
-
-/// The `G13` decline output key for a known [`RelaxedKind`] and layer.
-fn g13_output_key(kind: RelaxedKind, layer: &str) -> String {
-    match kind {
-        RelaxedKind::RELAXED_WIDTH => format!("G13_{layer}"),
-        RelaxedKind::RELAXED_END_CAP => format!("G13_end_cap_{layer}"),
-        RelaxedKind::RELAXED_ENCLOSURE => format!("G13_enclosure_{layer}"),
-        RelaxedKind::RELAXED_SPACE => format!("G13_space_{layer}"),
-        RelaxedKind::RELAXED_KIND_UNSPECIFIED => unreachable!("filtered by known_relaxed_kind"),
-    }
-}
-
-/// G13's findings by kind (`G13Line.kind`), as a report counts them, in
-/// their order.
-pub const G13_KINDS: [(RelaxedKind, &str); 4] = [
-    (
-        RelaxedKind::RELAXED_WIDTH,
-        "line(s) with room for the relaxed figure",
-    ),
-    (
-        RelaxedKind::RELAXED_END_CAP,
-        "gate end cap(s) with room for the relaxed figure",
-    ),
-    (
-        RelaxedKind::RELAXED_ENCLOSURE,
-        "cut enclosure(s) with room for the relaxed figure",
-    ),
-    (
-        RelaxedKind::RELAXED_SPACE,
-        "pair(s) of nets' metal nearer than the relaxed space",
-    ),
-];
 
 /// One package guideline marker and its recorded landing's source
 /// (`Finding`): its output's name, its violation, and its `Shape.Source`.
@@ -1053,7 +1019,7 @@ pub fn problems_with_inheritance(
         let invalid_kind: Vec<String> = signoff
             .g13_lines
             .iter()
-            .filter(|line| known_relaxed_kind(line.kind).is_none())
+            .filter(|line| relaxed_spec_of(line.kind).is_none())
             .map(|line| {
                 let (x0, y0, _, _) = corners(line.line.as_option());
                 format!(
@@ -1072,19 +1038,19 @@ pub fn problems_with_inheritance(
                 invalid_kind.join("; ")
             ));
         }
-        let unaccepted: Vec<(RelaxedKind, _)> = signoff
+        let unaccepted: Vec<(&RelaxedSpec, _)> = signoff
             .g13_lines
             .iter()
             .enumerate()
             .filter_map(|(idx, line)| {
-                let kind = known_relaxed_kind(line.kind)?;
+                let spec = relaxed_spec_of(line.kind)?;
                 (is_unexplained_g13(line) && !inheritance.inherited_g13.contains_key(&idx))
-                    .then_some((kind, line))
+                    .then_some((spec, line))
             })
             .collect();
         let mut by_layer: Vec<(String, i64)> = Vec::new();
-        for &(kind, line) in &unaccepted {
-            let key = g13_output_key(kind, &line.layer);
+        for &(spec, line) in &unaccepted {
+            let key = spec.output_key(&line.layer);
             match by_layer.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, n)) => *n += 1,
                 None => by_layer.push((key, 1)),
@@ -1093,10 +1059,10 @@ pub fn problems_with_inheritance(
         let by_layer: Vec<(&str, i64)> = by_layer.iter().map(|(k, n)| (k.as_str(), *n)).collect();
         match accepted.iter().find(|(n, _)| *n == "G13") {
             None if !unaccepted.is_empty() => {
-                for (kind, what) in G13_KINDS {
+                for spec in &RELAXED_SPECS {
                     let found: Vec<_> = unaccepted
                         .iter()
-                        .filter(|&&(k, _)| k == kind)
+                        .filter(|&&(s, _)| s.kind == spec.kind)
                         .map(|&(_, line)| line)
                         .collect();
                     if found.is_empty() {
@@ -1113,8 +1079,9 @@ pub fn problems_with_inheritance(
                         })
                         .collect();
                     errors.push(format!(
-                        "G13: {} {what} and no statement, recorded outcome or decline: {}",
+                        "G13: {} {} and no statement, recorded outcome or decline: {}",
                         found.len(),
+                        spec.judge_prose,
                         lines.join("; ")
                     ));
                 }
