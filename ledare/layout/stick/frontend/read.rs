@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use circuit_references::Leaf;
 use formulas::read::Host;
 use formulas::{Diagnostic, Schema, Type, Typer};
 use ruff_python_ast::token::TokenKind;
@@ -2139,7 +2140,7 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                let (of, net, cuts, _, range) = self.contacts_args(call)?;
+                let (of, net, cuts, _, _, range) = self.contacts_args(call, false)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
                     label: None,
@@ -2147,6 +2148,7 @@ impl<'t> Reader<'t> {
                     net,
                     cuts,
                     parts: Vec::new(),
+                    pins: None,
                     range,
                 }))
             }
@@ -2188,14 +2190,21 @@ impl<'t> Reader<'t> {
     fn contacts_args<'e>(
         &mut self,
         call: &'e ExprCall,
+        allow_pins: bool,
     ) -> Option<(
         &'e Py,
         Spanned<String>,
         Option<Formula<Option<types::Cuts>>>,
         Option<Formula<Option<types::HeadCuts>>>,
+        Option<PinFilter>,
         Span,
     )> {
-        const SIG: Sig = sig(&["of", "net"], None, &[("cuts", false)], false);
+        const SIG: Sig = sig(
+            &["of", "net"],
+            None,
+            &[("only", false), ("without", false), ("cuts", false)],
+            false,
+        );
         // A gate join lands on heads, whose cuts it may state too.
         const GATE: Sig = sig(
             &["of", "net"],
@@ -2210,13 +2219,108 @@ impl<'t> Reader<'t> {
             self.bind(call, "contacts", &SIG)?
         };
         let net = self.string(args.positional[1], &format!("the net of `{}`", args.word))?;
+        let pins = if gate {
+            None
+        } else if !allow_pins {
+            for kw in ["only", "without"] {
+                if let Some(expr) = args.keyword(kw) {
+                    return self.fail(
+                        span(expr.range()),
+                        format!(
+                            "`{kw}` on a rail's `contacts`: a rail takes a row's contacts whole"
+                        ),
+                    );
+                }
+            }
+            None
+        } else {
+            self.pin_filter(&args, "`contacts`")?
+        };
         let cuts = self.optional(&args, "cuts");
         let head_cuts = if gate {
             self.optional(&args, "head_cuts")
         } else {
             None
         };
-        Some((args.positional[0], net, cuts, head_cuts, args.range))
+        Some((args.positional[0], net, cuts, head_cuts, pins, args.range))
+    }
+
+    /// `only = [...]` or `without = [...]` on `contacts(...)` or
+    /// `contact_set(...)`: a non-empty list of distinct `"<device>.<pin>"`
+    /// string literals, refused when both keywords are given, when empty, when
+    /// an entry is not a `Leaf::Pin`, or when an entry repeats.
+    fn pin_filter(&mut self, args: &Args<'_>, what: &str) -> Option<Option<PinFilter>> {
+        let (kind, expr) = match (args.keyword("only"), args.keyword("without")) {
+            (Some(_), Some(_)) => {
+                return self.fail(
+                    args.range,
+                    format!("{what} takes `only` or `without`, not both"),
+                );
+            }
+            (Some(expr), None) => (PinFilterKind::Only, expr),
+            (None, Some(expr)) => (PinFilterKind::Without, expr),
+            (None, None) => return Some(None),
+        };
+        let keyword = kind.word();
+        let Py::List(list) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("`{keyword}` of {what} is a list of pin names, `[\"X1.y\"]`"),
+            );
+        };
+        let range = span(list.range);
+        if list.elts.is_empty() {
+            return self.fail(
+                range,
+                format!(
+                    "`{keyword}` of {what} lists no pins: name one or more pins as \
+                     `\"instance.pin\"`"
+                ),
+            );
+        }
+        let mut pins = Vec::with_capacity(list.elts.len());
+        let mut seen = BTreeSet::new();
+        let mut failed = false;
+        for elt in &list.elts {
+            let Some(entry) = self.string(elt, &format!("an entry of `{keyword}` of {what}"))
+            else {
+                failed = true;
+                continue;
+            };
+            let Ok(Leaf::Pin(pin)) = Leaf::parse(&entry.value) else {
+                self.error(
+                    entry.range,
+                    format!(
+                        "`{keyword}` of {what} holds {:?}, which is no pin's name: name each pin \
+                         as `\"instance.pin\"`, such as `\"X3.y\"`",
+                        entry.value
+                    ),
+                );
+                failed = true;
+                continue;
+            };
+            let pair = (pin.part.to_string(), pin.pin.to_string());
+            if !seen.insert(pair.clone()) {
+                self.error(
+                    entry.range,
+                    format!(
+                        "`{keyword}` of {what} names {:?} twice: name each pin once",
+                        entry.value
+                    ),
+                );
+                failed = true;
+                continue;
+            }
+            pins.push(PinEntry {
+                device: pair.0,
+                terminal: pair.1,
+                range: entry.range,
+            });
+        }
+        if failed {
+            return None;
+        }
+        Some(Some(PinFilter { kind, pins, range }))
     }
 
     fn of(&mut self, expr: &Py, what: &str) -> Option<Of> {
@@ -2283,14 +2387,21 @@ impl<'t> Reader<'t> {
             Some("inner") => PartEnd::Inner,
             Some("outer") => PartEnd::Outer,
             _ => {
-                const SIG: Sig = sig(&["of", "net"], None, &[], false);
+                const SIG: Sig = sig(
+                    &["of", "net"],
+                    None,
+                    &[("only", false), ("without", false)],
+                    false,
+                );
                 let args = self.bind(call, "contact_set", &SIG)?;
                 let of = self.contacts_of(args.positional[0], "`contact_set`'s `of`");
                 let net = self.string(args.positional[1], "the net of `contact_set`");
+                let pins = self.pin_filter(&args, "`contact_set`");
                 return Some(ContactSet {
                     of: of?,
                     net: net?,
                     parts: Vec::new(),
+                    pins: pins?,
                     set: args.range,
                     range: args.range,
                 });
@@ -2307,6 +2418,16 @@ impl<'t> Reader<'t> {
             None => None,
         };
         let mut set = self.contact_set(args.positional[0], &format!("`{word}`'s `set`"))?;
+        if let Some(filter) = &set.pins {
+            return self.fail(
+                filter.range,
+                format!(
+                    "`{word}` can't wrap `contact_set` with `{}`: choose pins by \
+                     `inner`/`outer` or by `only`/`without`, not both",
+                    filter.kind.word()
+                ),
+            );
+        }
         if set.parts.is_empty() && !matches!(set.of, ContactsOf::Half(_)) {
             return self.fail(
                 set.set,
@@ -2477,7 +2598,7 @@ impl<'t> Reader<'t> {
     }
 
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
-        let (of, net, cuts, _, range) = self.contacts_args(call)?;
+        let (of, net, cuts, _, pins, range) = self.contacts_args(call, true)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
             label: None,
@@ -2485,12 +2606,13 @@ impl<'t> Reader<'t> {
             net,
             cuts,
             parts: Vec::new(),
+            pins,
             range,
         })
     }
 
     fn gate(&mut self, call: &ExprCall) -> Option<Gate> {
-        let (of, net, cuts, head_cuts, range) = self.contacts_args(call)?;
+        let (of, net, cuts, head_cuts, _, range) = self.contacts_args(call, false)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
             label: None,
@@ -2545,6 +2667,18 @@ impl<'t> Reader<'t> {
             Some("gate") => Join::Gate(self.gate(set)?),
             _ => self.part_join(set)?,
         };
+        if let Join::Contacts(c) = &join
+            && let Some(filter) = &c.pins
+        {
+            return self.fail(
+                filter.range,
+                format!(
+                    "`{word}` can't wrap `contacts` with `{}`: choose pins by `inner`/`outer` \
+                     or by `only`/`without`, not both",
+                    filter.kind.word()
+                ),
+            );
+        }
         let (half, parts, range) = match &mut join {
             Join::Contacts(c) => (
                 matches!(c.of, ContactsOf::Half(_)),
@@ -2918,8 +3052,9 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A set of `meet`'s at `what`: `contact_set(of, net)`, whole, as two
-    /// sets meet pin for pin, every pin of one at one of the other's.
+    /// A set of `meet`'s at `what`: `contact_set(of, net)`, whole or narrowed
+    /// with `only`/`without`, without `inner` or `outer`, as two sets meet pin
+    /// for pin, every pin of one at one of the other's.
     fn met(&mut self, expr: &Py, what: &str) -> Option<ContactSet> {
         let set = self.contact_set(expr, what)?;
         if !set.parts.is_empty() {
@@ -2934,8 +3069,9 @@ impl<'t> Reader<'t> {
         Some(set)
     }
 
-    /// A set of `line_up`'s at `what`: `contact_set(of, net)`, whole, as a
-    /// line-up moves its row by the middle of all of a set's pins.
+    /// A set of `line_up`'s at `what`: `contact_set(of, net)`, whole or
+    /// narrowed with `only`/`without`, without `inner` or `outer`, as a
+    /// line-up moves its row by the middle of all of the set's pins.
     fn lined(&mut self, expr: &Py, what: &str) -> Option<ContactSet> {
         let set = self.contact_set(expr, what)?;
         if !set.parts.is_empty() {

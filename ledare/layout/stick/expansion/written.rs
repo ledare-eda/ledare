@@ -26,8 +26,8 @@ use placed_rust_proto::ledare::rows::contact::Kind;
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Coverage, Cuts, Def, Gate, Half, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
-    Variant,
+    Coverage, Cuts, Def, Gate, Half, Id, Item, Join, PinFilter, RailJoin, Released, StatementKind,
+    StrapJoin, Variant,
 };
 use units_rust_proto::ledare::{Length, length};
 
@@ -137,7 +137,7 @@ impl Expander<'_> {
                     for port in ports {
                         let mut contacts = Vec::new();
                         for &row in rows {
-                            contacts.extend(self.pins(row, None, port, range));
+                            contacts.extend(self.pins(row, None, port, None, range));
                         }
                         if contacts.is_empty() {
                             self.fail(
@@ -160,12 +160,22 @@ impl Expander<'_> {
                 StatementKind::Meet { a, b } => {
                     let mut sets = Vec::new();
                     for set in [a, b] {
-                        let pins = self.pins(set.of.band, set.of.half, &set.net, set.range);
+                        let pins = self.pins(
+                            set.of.band,
+                            set.of.half,
+                            &set.net,
+                            set.pins.as_ref(),
+                            set.range,
+                        );
                         if pins.is_empty() {
+                            let filter = match &set.pins {
+                                Some(f) => format!(" ({})", f.words()),
+                                None => String::new(),
+                            };
                             self.fail(
                                 set.range,
                                 format!(
-                                    "{} has no pins of {:?} as placed, which this `meet` \
+                                    "{} has no pins of {:?}{filter} as placed, which this `meet` \
                                      joins",
                                     self.variant.name(set.of.band),
                                     set.net
@@ -212,13 +222,21 @@ impl Expander<'_> {
     }
 
     /// The names of the pins of `net` of the cells of row of cells `row`, or
-    /// of its `half`, left to right as placed: its terminals and its rails.
-    fn pins(&mut self, row: Id, half: Option<Half>, net: &str, range: Span) -> Vec<String> {
+    /// of its `half`, narrowed by `pins` when given, left to right as placed:
+    /// its terminals and its rails.
+    fn pins(
+        &mut self,
+        row: Id,
+        half: Option<Half>,
+        net: &str,
+        pins: Option<&PinFilter>,
+        range: Span,
+    ) -> Vec<String> {
         let Some(placed) = self.row(row, range) else {
             return Vec::new();
         };
         self.placed
-            .select(placed, &[Kind::TERMINAL, Kind::RAIL], net, half)
+            .select(placed, &[Kind::TERMINAL, Kind::RAIL], net, half, pins)
             .into_iter()
             .map(|c| c.name.clone())
             .collect()

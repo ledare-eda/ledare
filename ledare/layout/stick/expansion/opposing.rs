@@ -561,7 +561,7 @@ impl Expander<'_> {
                     continue;
                 };
                 let (kinds, _) = super::kinds(def, net, gate);
-                for contact in self.placed.select(row, kinds, net, of.half) {
+                for contact in self.placed.select(row, kinds, net, of.half, None) {
                     let w = window(contact);
                     found.push(Escaping {
                         band: of.band,

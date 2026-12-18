@@ -8,9 +8,10 @@
 //! `inner` and `outer` take, and its objects by their role, its bound and
 //! its rail, and each contact's support, which orders name.
 //!
-//! It selects by row, kind, net and order, and never takes a name apart, as
-//! the lowering takes none apart (proposals/done/lowering.md, "Names are the
-//! clients' keys"): the rows' crate names a contact
+//! It selects by row, kind, net, order and (when narrowed by `only`/`without`)
+//! structured `Contact.device`/`Contact.terminal`, and never takes a name
+//! apart, as the lowering takes none apart (proposals/done/lowering.md, "Names
+//! are the clients' keys"): the rows' crate names a contact
 //! `{row}.{net}.{gate|sd}.{i}`, a passive device's terminal
 //! `{row}.{device}.{a|b}` and a cell's pin `{row}.{instance}.{port}[.{k}]`
 //! (rows/native.rs), none of which is read here. The one name that it
@@ -22,7 +23,7 @@ use std::collections::BTreeMap;
 
 use cell_rust_proto::ledare::Rect;
 use placed_rust_proto::ledare::rows::{Contact, Object, Row, Rows, contact::Kind, object::Role};
-use stick_frontend::variant::{Half, Part};
+use stick_frontend::variant::{Half, Part, PinFilter};
 
 /// The placed rows, by name, the axis of each frame, and each row's
 /// objects by their role.
@@ -119,16 +120,17 @@ impl<'a> Placed<'a> {
     }
 
     /// `row`'s contacts of any of `kinds` on `net`, left to right, in
-    /// `half` or all of them: a row of cells' pins are its terminals and its
-    /// rails together. A half holds the contacts whose window lies on its
-    /// side of the frame's axis, and both halves hold one whose window
-    /// meets it.
+    /// `half` or all of them, narrowed by `pins` (`only`/`without`) when
+    /// given: a row of cells' pins are its terminals and its rails together.
+    /// A half holds the contacts whose window lies on its side of the frame's
+    /// axis, and both halves hold one whose window meets it.
     pub fn select(
         &self,
         row: &'a Row,
         kinds: &[Kind],
         net: &str,
         half: Option<Half>,
+        pins: Option<&PinFilter>,
     ) -> Vec<&'a Contact> {
         let axis = self.axis(row);
         let mut found: Vec<&Contact> = row
@@ -143,6 +145,7 @@ impl<'a> Placed<'a> {
                     Some(Half::Right) => w.x1 >= axis,
                 }
             })
+            .filter(|c| pins.is_none_or(|f| f.matches(&c.device, &c.terminal)))
             .collect();
         found.sort_by_key(|c| {
             let w = window(c);

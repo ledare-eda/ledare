@@ -611,7 +611,7 @@ impl Expansion<'_> {
     }
 
     /// The set `set` as the rows' declarations name its pins: its row's
-    /// label, its half and its net.
+    /// label, its half, its net, and its `only`/`without` pin filter, if any.
     fn pins(&self, set: &ContactSet) -> Pins {
         Pins {
             row: self.label(set.of.band),
@@ -621,7 +621,7 @@ impl Expansion<'_> {
                 Some(Half::Right) => PinsHalf::Right,
             },
             net: set.net.clone(),
-            filter: None,
+            filter: set.pins.as_ref().map(|f| f.to_rows()),
         }
     }
 

@@ -2317,6 +2317,7 @@ impl<'a> Builder<'a> {
                             net,
                             cuts,
                             parts: Vec::new(),
+                            pins: None,
                             range: contacts.range,
                         }));
                     }
@@ -2468,6 +2469,7 @@ impl<'a> Builder<'a> {
             net,
             cuts,
             parts: parts?,
+            pins: contacts.pins.clone(),
             range: contacts.range,
         })
     }
@@ -2503,6 +2505,7 @@ impl<'a> Builder<'a> {
             of: of?,
             net,
             parts: parts?,
+            pins: set.pins.clone(),
             range: set.range,
         })
     }

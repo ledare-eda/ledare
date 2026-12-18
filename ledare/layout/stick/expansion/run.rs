@@ -67,7 +67,8 @@ use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Half, Id, Line, Of, Part as SetPart, Place, Point, Set, Side, StatementKind,
+    Def, Edge, Half, Id, Line, Of, Part as SetPart, PinFilter, Place, Point, Set, Side,
+    StatementKind,
 };
 
 use super::brackets::{self, Stand, Written};
@@ -85,6 +86,7 @@ pub(super) enum Part {
         net: String,
         gate: bool,
         parts: Vec<SetPart>,
+        pins: Option<PinFilter>,
         range: Span,
     },
     /// A column: its via.
@@ -304,11 +306,22 @@ impl<'a> Expander<'a> {
                     net,
                     gate,
                     parts,
+                    pins,
                     range,
                 } = part
                 {
                     let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
-                    let found = self.take(run.track, of, net, *gate, parts, *range, (i, j), by);
+                    let found = self.take(
+                        run.track,
+                        of,
+                        net,
+                        *gate,
+                        parts,
+                        pins.as_ref(),
+                        *range,
+                        (i, j),
+                        by,
+                    );
                     taken.extend(found.into_iter().map(|t| Taken { key, ..t }));
                 }
             }
@@ -398,9 +411,10 @@ impl<'a> Expander<'a> {
                 if sets.is_empty() {
                     continue;
                 }
-                // Of a part, its contacts alone, which the spine stands over.
+                // Of a part or pin filter, its contacts alone, which the spine
+                // stands over.
                 let chosen = match over {
-                    Some(over) if !over.parts.is_empty() => {
+                    Some(over) if !over.parts.is_empty() || over.pins.is_some() => {
                         let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
@@ -461,12 +475,32 @@ impl<'a> Expander<'a> {
                 // the run's joins it between two.
                 if flush && n != 1 {
                     spined.insert(*via);
+                    let distinct_pins: BTreeSet<(&str, &str)> = members
+                        .iter()
+                        .map(|&(k, _)| {
+                            let c = taken[k].contact;
+                            (c.device.as_str(), c.terminal.as_str())
+                        })
+                        .filter(|(d, t)| !d.is_empty() && !t.is_empty())
+                        .collect();
+                    let filterable = distinct_pins.len() > 1
+                        && members.iter().all(|&(k, _)| {
+                            !matches!(
+                                &self.variant.thing(taken[k].band).def,
+                                Def::Cells(c) if c.subcell.is_some()
+                            )
+                        });
+                    let how = if filterable {
+                        "by `only`/`without` or a part of its set"
+                    } else {
+                        "by a part of its set"
+                    };
                     self.fail(
                         self.variant.thing(*via).range,
                         format!(
                             "{} is on {wire_layer}, the layer of {words}, so it stands on one of \
                              the pins in its brackets, on its metal, but they are {n} as placed: \
-                             name the one that it stands on by a part of its set in `over`",
+                             name the one that it stands on {how} in `over`",
                             self.variant.name(column)
                         ),
                     );
@@ -497,7 +531,7 @@ impl<'a> Expander<'a> {
                     .column(column)
                     .over
                     .as_ref()
-                    .is_some_and(|over| !over.parts.is_empty())
+                    .is_some_and(|over| !over.parts.is_empty() || over.pins.is_some())
             })
             .map(|(_, k)| k)
             .collect();
@@ -1353,7 +1387,7 @@ impl<'a> Expander<'a> {
                 };
                 let mut landed = super::symmetry::landed(node.clone(), t.contact);
                 landed.site = site_end(k);
-                self.made_point(point, landed, t.key);
+                self.made_point(point, landed, t.key, t.filtered);
             }
         }
         // A column in brackets against the stops of its group written before
@@ -1597,7 +1631,12 @@ impl<'a> Expander<'a> {
                                 line: Line::Line(track),
                                 place: Place::End(wire, half),
                             };
-                            self.made_point(point, super::symmetry::nowhere(end.clone()), *range);
+                            self.made_point(
+                                point,
+                                super::symmetry::nowhere(end.clone()),
+                                *range,
+                                false,
+                            );
                         }
                         slots.push(Slot::Fixed(Stop {
                             node: end,
@@ -1640,6 +1679,7 @@ impl<'a> Expander<'a> {
                             point,
                             super::symmetry::nowhere(stop.node.clone()),
                             run.range,
+                            false,
                         );
                         slots.push(Slot::Fixed(stop));
                     }
@@ -2359,7 +2399,7 @@ impl<'a> Expander<'a> {
             .into_iter()
             .filter(|&half| {
                 self.placed
-                    .select(row, kinds, &t.net, Some(half))
+                    .select(row, kinds, &t.net, Some(half), None)
                     .iter()
                     .any(|c| c.name == t.contact.name)
             })

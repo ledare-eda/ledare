@@ -8919,10 +8919,11 @@ lowering, counting each via stack's metal, refuses where the drawn metal shares
 none. An expansion that lands a route on a pin above it must check widths on the
 placed pins' layers, which no stage after the front end checks today.
 *Rejected:* `row` for a row of cells (the schematic would decide which keywords
-it takes, "Each thing is defined in one place ..."); a pin named by its instance
-and port, `"X1.y"` (a diagram joins nets, and the parent's net is what two pins
-of one share); the children's pins in the front end now (the cells as inputs to
-the front end's three programs and the editor's targets, for refusals that the
+it takes, "Each thing is defined in one place ..."); overloading `contacts`'s
+net argument with `"X1.y"` instead of naming the net and optionally narrowing by
+`only`/`without` (a diagram joins nets, and the parent's net is what two pins of
+one share); the children's pins in the front end now (the cells as inputs to the
+front end's three programs and the editor's targets, for refusals that the
 placement and the expansion make anyway); a row of cells without tracks of its
 own, as a passive row (the buffer's tracks lie over its cells, where their pins
 are); `gate` on its pins (a cell has none of a transistor's gate straps); a
@@ -8932,10 +8933,10 @@ refused on layers that its net may not have).
 **A row of cells has three statements of its own, and `exclude_fill` takes rows
 of cells, of resistors and of a capacitor: `line_up(a, b)` moves `b`'s row
 across by the middles of two sets of pins of one net (`contact_set(of, net)`,
-whole, or in a script narrowed with `only`/`without`), of two rows of one frame
-in either order, and joins nothing; `meet(a, b)`, a `line_up` whose pins touch,
-joins two sets of pins of one net by touching, `a`'s row right above `b`'s and
-the two pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
+whole or narrowed with `only`/`without`), of two rows of one frame in either
+order, and joins nothing; `meet(a, b)`, a `line_up` whose pins touch, joins two
+sets of pins of one net by touching, `a`'s row right above `b`'s and the two
+pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
 `pass_through(row, ...)` makes the rows' cells' pins the pins of each port that
 the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` keeps the fill
 out of the rows' cells and passive devices; the front end checks them against
@@ -8948,20 +8949,20 @@ Python's `_place_under` did. `line_up` is what the SAR ADC's DAC driver asked
 for, a row under a corner of a wider one, its pins joined by a wire
 (proposals/done/line_up.md): the rows' placement moves the row as it moves a
 meet's ("A `line_up` places its `b` row, ..."). A line-up takes
-`contact_set(of, net)` sets (whole, or in a script narrowed with
-`only`/`without`), as a meet does, of a row of cells or a half of one, `b` a
-half where its row has an axis, of one net, of two rows standing in one frame,
-which the front end refuses otherwise at the statement, a row lined up with
-itself among them, each refusal saying what to write; it asks no neighbours, no
-order of its rows, no pinned gap, and lets a set stand in several statements, as
-nothing of a join asks them. Whether its sets' pins stand where it moves them, a
-lone cell's axis, two statements that move one row by different amounts and a
-cycle of rows placing each other through either word are the placement's, which
-knows the cells. The rows' declarations write each line-up as the layout's
-`LineUp` (`Declarations.line_ups`), as a meet's `Meet`, and the expansion writes
-nothing else of it: neither `Expanded.meets` nor the drawing step's touch check
-sees one, and `Expanded` has no field of it. A whole row lined up off the axis
-under a `mirror_x` is held by the statement's checks as they stand: its pins are
+`contact_set(of, net)` sets (whole or narrowed with `only`/`without`), as a meet
+does, of a row of cells or a half of one, `b` a half where its row has an axis,
+of one net, of two rows standing in one frame, which the front end refuses
+otherwise at the statement, a row lined up with itself among them, each refusal
+saying what to write; it asks no neighbours, no order of its rows, no pinned
+gap, and lets a set stand in several statements, as nothing of a join asks them.
+Whether its sets' pins stand where it moves them, a lone cell's axis, two
+statements that move one row by different amounts and a cycle of rows placing
+each other through either word are the placement's, which knows the cells. The
+rows' declarations write each line-up as the layout's `LineUp`
+(`Declarations.line_ups`), as a meet's `Meet`, and the expansion writes nothing
+else of it: neither `Expanded.meets` nor the drawing step's touch check sees
+one, and `Expanded` has no field of it. A whole row lined up off the axis under
+a `mirror_x` is held by the statement's checks as they stand: its pins are
 paired where they stand once moved, those that then have no image listed
 (`Expanded.unpaired`), as a meet-moved row's are, and the move itself adds no
 refusal, as the front end, knowing no child's pins, can't tell a move of 0 from
@@ -8970,19 +8971,19 @@ aren't neighbours, or whose gap isn't pinned at 0, name `line_up` too, which
 takes them, as an author may reach for one word where the other is meant
 (proposals/done/line_up.md, "Risks"); a meet's rule is as it was. A meet takes
 `contact_set(of, net)` sets of a row of cells or a half of one, optionally
-narrowed in a script on a row of schematic instances with `only = [...]` or
+narrowed on a row of schematic instances with `only = [...]` or
 `without = [...]` (each entry `instance.pin`, canonically sorted
 lexicographically; refused on rows that place subcells because subcells' ports
 are not known at plan time and their cut names are not `is_name` identifiers),
 so a layout whose row places several instances on one net can align or meet one
-instance's pin without disturbing the others (a diagram's `contact_set` still
-takes whole sets alone); its `a` is the row above and its `b` the row below,
-neighbours in one frame's `rows` with no track or band between, their own tracks
-aside, as two pins touch only where their rows abut; `b` is a half where its row
-has an axis, never the whole row, as the rows' placement moves a mirrored row's
-half with its image; and in a script no pin meets more than one other (disjoint
-filtered sets on the same row and net are allowed, whereas identical sets, a
-whole row with one of its halves, or overlapping filters are refused), as the
+instance's pin without disturbing the others; its `a` is the row above and its
+`b` the row below, neighbours in one frame's `rows` with no track or band
+between, their own tracks aside, as two pins touch only where their rows abut;
+`b` is a half where its row has an axis, never the whole row, as the rows'
+placement moves a mirrored row's half with its image; and no pin meets more than
+one other (disjoint filtered sets on the same row and net are allowed, whereas
+identical sets, a whole row with one of its halves, or overlapping filters are
+refused by the front end, a script's host and the rows' placement), as the
 placement moves a row's cells to one place. A meet joins two rows of one frame,
 of a layout of one frame or of several, and the front end, a script's host and
 the rows' placement refuse one whose rows stand in two frames: frames side by
@@ -9070,23 +9071,48 @@ the front end's own check of a cycle of rows placing each other (the placement
 refuses it naming its rows, after the statement's line, and holds the meets and
 line-ups in one order, which the front end would have to repeat).
 
-**Picking one of a cell's several pins of a net, or passing some of a port's
-pins through, is a script's.** A diagram names one of a set's contacts only as a
-part of a half's ("A diagram names some of a set's contacts or gate straps by
-their distance from the frame's axis, ..."), so not in a row without an axis: a
-lone cell's or a subcell's pins of one net, which the folded cascode's cut
-specimen met, or one contact of a row of transistors with no `|`, as the power
-switch's column O. And `pass_through` passes a port's pins all, or all those at
-its edge. A script takes a pin by its place in `contacts(row, net)`'s list or by
-its name, and exports each that it passes (procedural_layouts.md, "Rows of
-cells"), and no diagram parent needs either while the SAR ADC's top level, the
-block that would, is a script's (the user's decision of 2026-11-23,
-proposals/done/expressivity_gaps.md, decision 4). *Rejected:* a part counted
-from an end, for a row of cells or a row with no `|` (one word that would close
-most of these, which no diagram needs yet); a list of pins in `pass_through`,
-which "A row of cells has three statements of its own, ..." rejects as a keyword
-that names the pins to pass. It waits for the first diagram parent that needs
-one pin of several.
+**Stick diagrams narrow a row of schematic instances' or a passive row's
+contacts with `only = [...]` or `without = [...]` on `contacts(...)` and
+`contact_set(...)`; splitting one multi-shape port or capacitor's units, picking
+one contact of an unmirrored transistor row or subcell row, and passing some of
+a port's pins through stay a script's.** Narrows the 2026-11-23 decision
+(proposals/done/expressivity_gaps.md, decision 4; R3, R46 and R57 stay a
+script's) after a downstream multi-cell parent needed per-pin `cuts = "one"` on
+an unmirrored row of cells (user's decision of 2026-12-18 to adopt
+`only`/`without` on `contacts` and `contact_set`). A parent whose unmirrored row
+of cells shares a net across several instances (such as a logic row whose `via3`
+landings fit two cuts on one cell's pin and one cut on another's) needs to state
+`cuts = "one"` or `no_end_pads(at = [...])` on the one pin that needs it without
+downgrading the pins where two cuts fit. `contacts(of, net, only = [...])` and
+`without = [...]` (and the same keywords on `contact_set`, so `over`, `left_of`,
+`about`, `meet` and `line_up` share the mechanism) take a non-empty list of
+distinct `"<device>.<pin>"` strings (`circuit_references::Leaf::Pin`),
+canonically sorted lexicographically by the formatter, validated against the
+schematic and row/half in `resolve`, and filtered via structured
+`Contact.device`/`Contact.terminal` in expansion without parsing contact names.
+A wire or strap may take a subset of a net's pins in a row (connectivity is left
+to `finish` and LVS, while pins joined on one wire or strap must be disjoint and
+cannot mix `inner`/`outer` with `only`/`without` on the same set); on mirrored
+rows, per-via `cuts` and `no_end_pads` symmetry across filtered joins is left to
+the lowering's per-via mirror groups, any filtered pin or terminal without a
+mirror image in the partner join is listed in `Expanded.unpaired`, and
+expansion's `over_images` checks placed contacts when `over` uses
+`only`/`without`. `only`/`without` is refused on transistor rows (use
+`inner`/`outer` on halves), on rails and `gate(...)`, and on subcell rows
+(subcells' ports aren't known at plan time and cut names aren't `is_name`
+identifiers). Splitting a multi-shape cell port's shapes or a `capacitor_units`
+capacitor's individual units, picking one contact of a row of transistors with
+no `|` (as the power switch's column O), picking one of a subcell's pins of a
+net without an axis, and passing only some pins of a port through stay a
+script's (procedural_layouts.md, "Rows of cells"). *Rejected:* requiring every
+filtered wire to cover 100 % of a row's pins on a net as `inner`/`outer` does
+(prevents routing two pins of one net on separate wires/straps or tracks, while
+`finish` and LVS already catch missing connections); indexing contacts by
+position from an end (brittle to reordering and unused for schematic pins);
+overloading `contacts`'s net argument with `"X3.y"` or adding `cells.X3` syntax
+or expansion via-name statements (leaks expansion names into `.stk` or blurs
+nets with pins); a list of pins in `pass_through`, which "A row of cells has
+three statements of its own, ..." rejects.
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is

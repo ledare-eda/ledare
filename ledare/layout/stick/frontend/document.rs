@@ -501,6 +501,7 @@ pub struct Via<K = kinds::Column> {
 }
 
 /// `contacts(of, net)`: every contact of `net` in a row, a half or a passive
+/// row, optionally narrowed by `only`/`without` on a row of cells or a passive
 /// row; or, as a wire's join, a part of a half's, `inner(contacts(...), n)`
 /// or `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -518,6 +519,10 @@ pub struct Contacts<O = ContactsOf> {
     /// one before leaves: none for the whole set, and always none on a rail
     /// or a strap.
     pub parts: Vec<Part>,
+    /// `only = [...]` or `without = [...]`: schematic pins selected or excluded
+    /// on a row of schematic instances or a passive row; always `None` on a
+    /// rail or inside `inner`/`outer`.
+    pub pins: Option<PinFilter>,
     /// The join, its words of parts included.
     pub range: Span,
 }
@@ -584,9 +589,9 @@ pub enum Side {
     Right,
 }
 
-/// `contact_set(of, net)`: a net's contacts, which `over`, `about` and
-/// `left_of` name; or a part of them, `inner(set, n)` or `outer(set, n)`,
-/// the words nested.
+/// `contact_set(of, net)`: a net's contacts, which `over`, `about`, `left_of`,
+/// `meet` and `line_up` name, optionally narrowed by `only`/`without`; or a
+/// part of them, `inner(set, n)` or `outer(set, n)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContactSet {
     /// Whose contacts.
@@ -596,6 +601,10 @@ pub struct ContactSet {
     /// The parts taken of the set, innermost word first, each of what the
     /// one before leaves: none for the whole set.
     pub parts: Vec<Part>,
+    /// `only = [...]` or `without = [...]`: schematic pins selected or excluded
+    /// on a row of schematic instances or a passive row; always `None` inside
+    /// `inner`/`outer`.
+    pub pins: Option<PinFilter>,
     /// The call `contact_set(...)`.
     pub set: Span,
     /// The whole reference, its words of parts included.
@@ -639,6 +648,119 @@ impl PartEnd {
             PartEnd::Inner => PartEnd::Outer,
             PartEnd::Outer => PartEnd::Inner,
         }
+    }
+}
+
+/// Whether a pin filter keeps only the listed pins or drops them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PinFilterKind {
+    /// `only = [...]`: keep only the listed pins.
+    Only,
+    /// `without = [...]`: drop the listed pins.
+    Without,
+}
+
+impl PinFilterKind {
+    /// The keyword name.
+    pub fn word(self) -> &'static str {
+        match self {
+            PinFilterKind::Only => "only",
+            PinFilterKind::Without => "without",
+        }
+    }
+}
+
+/// One `"<device>.<terminal>"` entry in a pin filter, with its span in the
+/// source text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinEntry {
+    /// The schematic instance or passive device name.
+    pub device: String,
+    /// The port or terminal name on `device`.
+    pub terminal: String,
+    /// The string literal's span.
+    pub range: Span,
+}
+
+impl PinEntry {
+    /// The written `"device.terminal"` spelling.
+    pub fn name(&self) -> String {
+        format!("{}.{}", self.device, self.terminal)
+    }
+}
+
+/// `only = [...]` or `without = [...]` on `contacts(...)` or
+/// `contact_set(...)`: selects pins by schematic `"<device>.<terminal>"`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinFilter {
+    /// Whether to keep or drop the listed pins.
+    pub kind: PinFilterKind,
+    /// The listed pins, in the order written (the printer sorts them).
+    pub pins: Vec<PinEntry>,
+    /// The keyword argument's value span (the list `[...]`).
+    pub range: Span,
+}
+
+impl PinFilter {
+    /// Whether a placed contact's `(device, terminal)` passes this filter.
+    pub fn matches(&self, device: &str, terminal: &str) -> bool {
+        let listed = self
+            .pins
+            .iter()
+            .any(|p| p.device == device && p.terminal == terminal);
+        match self.kind {
+            PinFilterKind::Only => listed,
+            PinFilterKind::Without => !listed,
+        }
+    }
+
+    /// The listed pins sorted lexicographically by `(device, terminal)`,
+    /// which matches `"device.terminal"` order for identifier names.
+    pub fn sorted_pins(&self) -> Vec<&PinEntry> {
+        let mut pins: Vec<&PinEntry> = self.pins.iter().collect();
+        pins.sort_by(|a, b| (&a.device, &a.terminal).cmp(&(&b.device, &b.terminal)));
+        pins
+    }
+
+    /// Sorted `(device, terminal)` pairs, independent of source spans or written
+    /// order.
+    pub fn sorted_pairs(&self) -> Vec<(&str, &str)> {
+        self.sorted_pins()
+            .into_iter()
+            .map(|p| (p.device.as_str(), p.terminal.as_str()))
+            .collect()
+    }
+
+    /// Whether two filters have the same kind and pin set (ignoring spans and
+    /// written order).
+    pub fn same(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.sorted_pairs() == other.sorted_pairs()
+    }
+
+    /// As the rows crate's [`rows::declarations::PinFilter`], sorted.
+    pub fn to_rows(&self) -> rows::declarations::PinFilter {
+        let pins: Vec<rows::declarations::PinRef> = self
+            .sorted_pins()
+            .into_iter()
+            .map(|p| rows::declarations::PinRef {
+                device: p.device.clone(),
+                terminal: p.terminal.clone(),
+            })
+            .collect();
+        match self.kind {
+            PinFilterKind::Only => rows::declarations::PinFilter::Only(pins),
+            PinFilterKind::Without => rows::declarations::PinFilter::Without(pins),
+        }
+    }
+
+    /// Canonical filter clause for diagnostics, e.g. `only = ["X3.y"]`.
+    pub fn words(&self) -> String {
+        let items: Vec<String> = self
+            .sorted_pins()
+            .into_iter()
+            .map(|p| format!("{:?}", p.name()))
+            .collect();
+        format!("{} = [{}]", self.kind.word(), items.join(", "))
     }
 }
 

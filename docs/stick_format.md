@@ -506,6 +506,7 @@ String types checked against the block in each variant, from its schematic:
 | -- | -- |
 | `Net` | a net of the block's schematic by its one name (`"M1.d"` too); another pin on it is refused with the name to write |
 | `Device` | a device of the schematic, or an instance of a block in it |
+| `Pin` | a schematic pin `"<device>.<terminal>"`, naming an instance's port or a passive device's contact terminal (`"X3.y"`, `"R1.b"`) |
 | `Pattern` | a row's pattern in `place_rows`'s syntax, whose words are devices |
 
 And free text, `Text`, for `why`.
@@ -552,10 +553,11 @@ Unions of kinds that the signatures use:
 - `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
 - `ContactsOf` = `Of` |
   `Ref<Resistors | Capacitors | CapacitorUnits | Diodes | Cells>`.
-- `ContactSet` = `contact_set(ContactsOf, Net)` |
-  `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
-  contacts that exist, or a part of them (see [Halves](#halves)), which `over`,
-  `about` and `left_of` name.
+- `ContactSet` = `contact_set(ContactsOf, Net, *, only = None, without = None)`
+  | `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
+  contacts that exist, optionally narrowed by `only`/`without` or a part of them
+  (see [Halves](#halves) and [Wires and joins](#wires-and-joins)), which `over`,
+  `about`, `left_of`, `meet` and `line_up` name.
 
 ### Joins
 
@@ -976,10 +978,14 @@ any finger count: a group of six fingers has three contacts of a net in its half
 and a group of four has two, and `contacts(left(row), net)` is all of them.
 
 So where a row has no `|`, a diagram names none of a net's contacts apart from
-the rest: not one contact of a row of transistors, as the power switch's column
-O lands among its row's `vvdd` contacts rather than on the last (its README),
-nor one of a subcell's or a lone cell's several pins of a net. A script takes
-one by its place in `contacts(row, net)`'s list, or by its name with
+the rest by position: not one contact of a row of transistors, as the power
+switch's column O lands among its row's `vvdd` contacts rather than on the last
+(its README), nor one of a subcell's several pins of a net, nor one shape of a
+cell port that exports several shapes. On a row of schematic instances
+(`cells(...)` with a pattern) or a passive row, however, `contacts(...)` and
+`contact_set(...)` can narrow by schematic pin name with `only = [...]` or
+`without = [...]` (see [Wires and joins](#wires-and-joins)). A script takes
+contacts by their place in `contacts(row, net)`'s list, or by name with
 `terminal(name, source = ...)`
 ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 
@@ -1020,13 +1026,16 @@ know how many a half holds.
 
 #### Joins on parts
 
-A wire takes a set whole: it runs from the first of what its joins take to the
-last, and a set's contacts that it doesn't take would be joined by nothing. So a
-wire that takes a part of a set as a join takes the rest of the set beside it,
-by the part's complement: `inner(S, n)` beside `outer(S, -n)`, or `outer(S, n)`
-beside `inner(S, -n)`, each written whole or itself parted so. The parts of one
-set that a wire joins cover it exactly once, on the text, which is certain at
-every finger count, and `resolve` refuses parts that don't: one without its
+A wire takes a transistor set whole — and any set that it splits by
+`inner`/`outer` parts: it runs from the first of what its joins take to the
+last, and a transistor set's contacts that it doesn't take would be joined by
+nothing. (On a row of schematic instances or a passive row, a wire may narrow a
+set with `only`/`without`; see [Wires and joins](#wires-and-joins).) So a wire
+that takes a part of a set as a join takes the rest of the set beside it, by the
+part's complement: `inner(S, n)` beside `outer(S, -n)`, or `outer(S, n)` beside
+`inner(S, -n)`, each written whole or itself parted so. The parts of one set
+that a wire joins cover it exactly once, on the text, which is certain at every
+finger count, and `resolve` refuses parts that don't: one without its
 complement, two that overlap, a part beside the whole set. Each part's join
 states its own `cuts`, which names its part's vias alone:
 
@@ -1118,7 +1127,10 @@ length swapped: the cell records the turn, LVS compares the capacitor with its
 width and length swapped, as Magic reads them, and the extraction that
 post-layout simulation reads gives it back the schematic's. A terminal is named
 by its net, `contacts(chain, "out")`, and that names every terminal of the net
-in the row.
+in the row; `only = [...]` or `without = [...]` narrows it by schematic
+`"device.terminal"` (such as `["R1.b"]` or `["C1.a"]`, never a resistor's or
+diode's body rail; on `capacitor_units`, `"C1.a"` / `"C1.b"` matches every unit
+of `C1` in the row or named half).
 
 A row of resistors brings its own tap, below it (`tap = "down"`) or above it
 (`tap = "up"`), whose metal 1 rail is the units' body. `tap` must be written, as
@@ -1319,15 +1331,20 @@ A row of cells' contacts are its cells' pins. `contacts(row, net)` names every
 pin of the row's cells on the parent's net `net`, whatever the port, read
 through the schematic's connections, as it names a passive row's terminals of a
 net: in the buffer, `contacts(stages, "mid")` is X1's `y` pin and X2's `a` pin.
-`contact_set`, the halves `left(row)` and `right(row)` of a row whose pattern
-has a `|`, and the parts `inner` and `outer` of a half's pins, counted from the
-axis, take a row of cells as they take a row of transistors (see
-[Halves](#halves)). A row of cells has no gate straps, so `gate` refuses one,
-and a rail joins none: a rail's joins are the contacts of a row of transistors
-on m1, where a cell's pins needn't be, so a wire or a strap joins them. One of a
-cell's several pins of a net is named only as a part of a half's, so not in a
-row without an axis, a lone cell's: a script takes it from
-`contacts(row, net)`'s list (see [Halves](#halves)).
+On a row of schematic instances (not a subcell's row), `only = [...]` or
+`without = [...]` narrows `contacts` or `contact_set` by `"instance.port"` (such
+as `only = ["X3.y"]` or `without = ["X3.y"]`), so a wire can state
+`cuts = "one"` or `no_end_pads` on one instance's pin without changing the
+others, even on an unmirrored row. Every shape of a multi-shape port shares one
+`"instance.port"` and stays together. `contact_set`, the halves `left(row)` and
+`right(row)` of a row whose pattern has a `|`, and the parts `inner` and `outer`
+of a half's pins, counted from the axis, take a row of cells as they take a row
+of transistors (see [Halves](#halves)). A row of cells has no gate straps, so
+`gate` refuses one, and a rail joins none: a rail's joins are the contacts of a
+row of transistors on m1, where a cell's pins needn't be, so a wire or a strap
+joins them. Splitting one multi-shape port's shapes, or picking one of a
+subcell's several pins of a net without an axis, stays a script's: a script
+takes it from `contacts(row, net)`'s list (see [Halves](#halves)).
 
 A track over a row of cells, the row's own or one that lands on its pins, may
 stand over the row on `m1` to `m5`, kept its space from the cells' own shapes
@@ -1361,12 +1378,12 @@ maybe on those below it, as the front end reads it (above).
 
 A column in brackets with a row of cells' set may be on its run's own layer,
 where elsewhere it lands on the run from above it: it stands on one of the pins
-in its brackets, the one that a part in its `over` names, or the only one, on
-the pin's metal where the pin is on that layer, as the run stops on it there,
-and rises from the via at the pin where the pin is below. So the DAC
-comparator's arrays' `vss` pins, columns on m2 from each array's bottom edge to
-its top, take the comparator's ground by columns on m2, which a via1 joins to
-the comparator's ground rail continued on m1:
+in its brackets, the one that `only`/`without` or a part in its `over` names, or
+the only one, on the pin's metal where the pin is on that layer, as the run
+stops on it there, and rises from the via at the pin where the pin is below. So
+the DAC comparator's arrays' `vss` pins, columns on m2 from each array's bottom
+edge to its top, take the comparator's ground by columns on m2, which a via1
+joins to the comparator's ground rail continued on m1:
 
 ```python
 vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
@@ -1521,45 +1538,50 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
 
 - **`line_up(a, b)`** moves `b`'s row across so that the middle of its pins of a
   net stands at the middle of `a`'s, and joins nothing: a wire that the diagram
-  writes on the net joins the pins, now near each other. `a` and `b` are whole
-  sets, `contact_set(of, net)`, of a row of cells or a half of one, of one net,
-  of two rows of one frame; `a`'s row stands, and `b`'s moves. Either may stand
-  above the other, other rows may stand between them, their gap is any gap,
-  written or not, and a set may stand in several statements. A set's middle is
-  halfway between the middle of its leftmost pin and the middle of its
-  rightmost, pins on every layer counted, so a set of two pins lines up with a
-  set of one; the move is rounded towards zero to the PDK's grid, as the two
-  middles may stand a fraction of a step apart. `b` is a half where its row has
-  an axis, `left(arrays)` or `right(arrays)`, never the whole row: the rows'
-  placement moves the half by the move and its image the other way, so that the
-  halves spread apart or close up as mirror images and the row stays on the
-  axis. A lone cell that stands with its own axis on the frame's is moved by
-  none, so the other row is lined up with it, the cell's set as `a`. The rows
-  stack by the rules between their shapes, as any two rows of cells do. A frame
-  of rows of cells and no transistors spans its tap rows over its rows of cells
-  where they stand once lined up, and the frame's box covers a row lined up past
-  the others. The rows' placement refuses, after the statement's line, a row
-  that two statements, a `line_up` and a `meet` among them, move by different
-  amounts, naming both, and rows that place each other through either word.
+  writes on the net joins the pins, now near each other. `a` and `b` are
+  `contact_set(of, net)` sets (whole, or narrowed with `only`/`without` on a row
+  of schematic instances; without `inner`/`outer`), of a row of cells or a half
+  of one, of one net, of two rows of one frame; `a`'s row stands, and `b`'s
+  moves. Either may stand above the other, other rows may stand between them,
+  their gap is any gap, written or not, and a set may stand in several
+  statements. A set's middle is halfway between the middle of its leftmost pin
+  and the middle of its rightmost, pins on every layer counted, so a set of two
+  pins lines up with a set of one; the move is rounded towards zero to the PDK's
+  grid, as the two middles may stand a fraction of a step apart. `b` is a half
+  where its row has an axis, `left(arrays)` or `right(arrays)`, never the whole
+  row: the rows' placement moves the half by the move and its image the other
+  way, so that the halves spread apart or close up as mirror images and the row
+  stays on the axis. A lone cell that stands with its own axis on the frame's is
+  moved by none, so the other row is lined up with it, the cell's set as `a`.
+  The rows stack by the rules between their shapes, as any two rows of cells do.
+  A frame of rows of cells and no transistors spans its tap rows over its rows
+  of cells where they stand once lined up, and the frame's box covers a row
+  lined up past the others. The rows' placement refuses, after the statement's
+  line, a row that two statements, a `line_up` and a `meet` among them, move by
+  different amounts, naming both, and rows that place each other through either
+  word.
 - **`meet(a, b)`** is a `line_up` whose pins touch, and joins its two sets of
   pins by touching, where no wire joins them: the pins of `a` and those of `b`
   stand at one place across, and the metal of each pin of one touches a pin of
-  the other. `a` and `b` are whole sets, `contact_set(of, net)`, of a row of
-  cells or a half of one, of one net, and `a`'s row stands right above `b`'s,
-  the two neighbours in their frame's `rows` with no track or band between them,
-  their own tracks aside. The rows abut there, which the diagram writes out
-  beside the meet, `exact_gap(upper, lower, 0)`: a meet without its rows' gap
-  pinned at 0 is refused, and the refusal says what to write. `b` is a half
-  where its row has an axis, `left(arrays)` or `right(arrays)`, never the whole
-  row, as the rows' placement moves a mirrored row's half with its image. The
-  rows' placement moves `b`'s cells so that their pins stand under `a`'s, as
-  Python's `_place_under` placed the DAC comparator's arrays under its
-  comparator, each pin of `b`'s at one of `a`'s, pin for pin, as `line_up` moves
-  a row where the two sets' pins pair so; and the drawing step checks that they
-  touch. A set meets one other. A meet joins two rows of one frame, of a layout
-  of one frame or of several: frames side by side stand as far apart as the
-  rules between their shapes ask, their cells' among them, so a meet whose rows
-  stand in two frames is refused.
+  the other. `a` and `b` are `contact_set(of, net)` sets (whole, or narrowed
+  with `only`/`without` on a row of schematic instances; without
+  `inner`/`outer`), of a row of cells or a half of one, of one net, and `a`'s
+  row stands right above `b`'s, the two neighbours in their frame's `rows` with
+  no track or band between them, their own tracks aside. The rows abut there,
+  which the diagram writes out beside the meet, `exact_gap(upper, lower, 0)`: a
+  meet without its rows' gap pinned at 0 is refused, and the refusal says what
+  to write. `b` is a half where its row has an axis, `left(arrays)` or
+  `right(arrays)`, never the whole row, as the rows' placement moves a mirrored
+  row's half with its image. The rows' placement moves `b`'s cells so that their
+  pins stand under `a`'s, as Python's `_place_under` placed the DAC comparator's
+  arrays under its comparator, each pin of `b`'s at one of `a`'s, pin for pin,
+  as `line_up` moves a row where the two sets' pins pair so; and the drawing
+  step checks that they touch. No pin meets more than one other (disjoint
+  narrowed sets on one row and net are allowed; identical sets, overlapping
+  filters, or a whole row with one of its halves are refused). A meet joins two
+  rows of one frame, of a layout of one frame or of several: frames side by side
+  stand as far apart as the rules between their shapes ask, their cells' among
+  them, so a meet whose rows stand in two frames is refused.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
   the rows' cells, where they stand, as its own; but of a port that the
@@ -1734,12 +1756,25 @@ wire(
 ) -> Wire
 
 via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
-contacts(of: ContactsOf, net: Net, *, cuts: F<Cuts>? = None) -> Join
+contacts(
+    of: ContactsOf,
+    net: Net,
+    *,
+    only: List[Pin]? = None,
+    without: List[Pin]? = None,
+    cuts: F<Cuts>? = None,
+) -> Join
 gate(of: Of, net: Net, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
 inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 outer(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 end() -> Join
-contact_set(of: ContactsOf, net: Net) -> ContactSet
+contact_set(
+    of: ContactsOf,
+    net: Net,
+    *,
+    only: List[Pin]? = None,
+    without: List[Pin]? = None,
+) -> ContactSet
 ```
 
 A wire is one horizontal piece on its track, on `net`. It runs from its leftmost
@@ -1788,16 +1823,33 @@ Widen the fingers, or take the contact with a wire of its own,
 In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
 
 No contact or gate strap is written alone by a number or by its place from the
-left. A join names all of a net's contacts or gate straps in a row or in a half,
-or a part of a half's counted from the frame's axis, which holds at any finger
-count. So a wire takes all of a set or none of it, and a contact of a set has
-its own `cuts` where a part's join names it, beside its complement (see
-[Joins on parts](#joins-on-parts)). Which contact or gap of a set a column
-stands at is the lowering's to choose, except where `over` on the column names
-the set's middle, or a part's (see [Columns](#columns)), and a column is held
-beside contacts that it doesn't join by `left_of` against a set or a part of
-one, counted from the frame's axis (see [Halves](#halves) and
-[Stating a choice](#stating-a-choice)).
+left. On a transistor row, a join names all of a net's contacts or gate straps
+in a row or in a half, or a part of a half's counted from the frame's axis,
+which holds at any finger count: so a wire takes all of a transistor set or none
+of it, and a contact of a set has its own `cuts` where a part's join names it,
+beside its complement (see [Joins on parts](#joins-on-parts)).
+
+On a row of schematic instances (`cells(...)` with a pattern, not a subcell's
+row) or a passive row (`resistors`, `capacitors`, `capacitor_units`, `diodes`),
+`contacts(...)` (on a wire or a strap, never a rail) and `contact_set(...)`
+accept either `only = [...]` or `without = [...]`: a non-empty list of distinct
+`"<device>.<pin>"` strings naming schematic pins on that net (such as
+`only = ["X3.y"]` or `without = ["X3.y"]`). A wire or strap may take a subset of
+a row's pins on a net, or split the net's pins across disjoint `contacts(...)`
+joins — for example, `contacts(cells, "fb", without = ["X3.y"])` beside
+`contacts(cells, "fb", only = ["X3.y"], cuts = "one")` — so `cuts` or
+`no_end_pads(at = [...])` applies to the selected pins alone while connectivity
+stays with `finish` and LVS. Joins of one wire or strap that narrow pins with
+`only` or `without` must name disjoint pins, and a wire may not mix
+`inner`/`outer` with `only`/`without` on the same set. On a mirrored row,
+per-via `cuts` and `no_end_pads` symmetry across filtered joins is enforced by
+the lowering on the paired vias, and any filtered pin or terminal without a
+mirror image in the partner join is listed as unpaired. Which contact or gap of
+a set a column stands at is the lowering's to choose, except where `over` on the
+column names the set's middle, a part's, or a narrowed `contact_set`'s (see
+[Columns](#columns)), and a column is held beside contacts that it doesn't join
+by `left_of` against a set, a part of one, or a narrowed `contact_set` (see
+[Halves](#halves) and [Stating a choice](#stating-a-choice)).
 
 A wire runs from the first to the last contact of a `contacts` join. A `gate`
 join is one via on the strap, and the wire runs to that via, not along the
@@ -2060,15 +2112,18 @@ half's may stand for them too (see [Halves](#halves)), and the column then
 stands on the part's middle contact, or between its middle two:
 `over = outer(contact_set(left(pair), "M1.d"))` stands it on the left half's
 outermost `M1.d` contact, and `over = inner(contact_set(left(quad1), "f1"), 2)`
-between the two nearest the axis. `over` only places the column: what joins it
-there is still written, as a wire, a rail or a strap that lists it, and a wire
-that lists both the column and those contacts writes the column in brackets with
-joins that take every contact that `over` names: the whole set,
-`contacts(left(pair), "M1.d")`, whatever part `over` names, or, where the wire
-joins the set in parts (see [Joins on parts](#joins-on-parts)), the parts that
-hold them. A contact on the axis that a wire takes once, in both halves' joins,
-is each half's. `over` is written only where brackets can't say it: where the
-wire takes all the net's contacts as one `contacts(row, net)` and the column
+between the two nearest the axis. On a row of schematic instances or a passive
+row, `over = contact_set(row, net, only = [...])` or `without = [...]` stands
+the column on the middle of the selected pins, or between the middle two. `over`
+only places the column: what joins it there is still written, as a wire, a rail
+or a strap that lists it, and a wire that lists both the column and those
+contacts writes the column in brackets with joins that take every contact that
+`over` names: the whole set, `contacts(left(pair), "M1.d")`, whatever part or
+narrowed set `over` names, or, where the wire joins the set in parts (see
+[Joins on parts](#joins-on-parts)) or split `only`/`without` joins, the joins
+that hold them. A contact on the axis that a wire takes once, in both halves'
+joins, is each half's. `over` is written only where brackets can't say it: where
+the wire takes all the net's contacts as one `contacts(row, net)` and the column
 stands on one of them, or between two next to each other. Where the column is in
 brackets with that one contact alone, the brackets say it and `over` is not
 written. A gate strap has no `over`: a column stands on a gate via by being in
@@ -2898,8 +2953,8 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
-| `line_up(contact_set(a, net), contact_set(b, net))` | Two whole sets of pins of one net, of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
-| `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
+| `line_up(contact_set(a, net), contact_set(b, net))` | Two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
+| `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
 | `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
@@ -3354,32 +3409,36 @@ rows or the drawn cell, as below.
   lowering: it states `pins_at`, which refuses a place off the grid, and ends
   each port's exported wire there. `finish`: a pin of each port centred there.
 - **`require(test, why = ...)`.** `resolve` alone.
-- **`line_up(a, b)`.** Reading: whole sets. `resolve`: each set of a row of
-  cells or a half of one, and each exists; `b` a half of a row with an axis; one
-  net; two rows, standing in one frame. The rows' declarations: a `LineUp` of
-  the layout's (`Declarations.line_ups`), its sets its rows' labels, halves and
-  nets, and its source its line. The rows' placement, `place_rows` and the
-  drawing program's placing again (`draw/draw_rows.rs`) alike, placing the meets
-  and the line-ups in one order: `b`'s row, or its half with its image, moved so
-  that the middle of its pins stands at the middle of `a`'s, rounded towards
-  zero to the grid, or refused, after the line-up's source, where a set has no
-  pins, where a lone cell on its own axis would move off it, where two
-  statements move one row or half by different amounts, a mirrored row's halves
-  other than as images or nearer than the rules allow, and where rows place each
-  other through a `meet` or a `line_up`. The expansion writes nothing of it, and
-  the drawing step checks nothing of it.
-- **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
-  or a half of one, and each exists; `b` a half of a row with an axis; one net;
-  its rows standing in one frame, neighbours in it, `a`'s above, their gap
-  pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations: a
-  `Meet` of the layout's (`Declarations.meets`), its sets its rows' labels,
-  halves and nets, and its source its line. The rows' placement, `place_rows`
-  and the drawing program's placing again (`draw/draw_rows.rs`) alike: `b`'s
-  cells moved so that its pins stand under `a`'s, or refused, after the meet's
-  source, where they can't. The expansion: each set's pins as placed, refused at
-  the set where it has none (`Expanded.meets`). The drawing step: each pin of
-  one set touching a pin of the other on its layer, on the meet's net, in the
-  drawn cell, refused at the meet's place.
+- **`line_up(a, b)`.** Reading: `contact_set(of, net, ...)` sets without
+  `inner`/`outer`. `resolve`: each set of a row of cells or a half of one, and
+  each exists (with valid `only`/`without` pins on a row of schematic instances,
+  if narrowed); `b` a half of a row with an axis; one net; two rows, standing in
+  one frame. The rows' declarations: a `LineUp` of the layout's
+  (`Declarations.line_ups`), its sets its rows' labels, halves, nets and
+  optional pin filters, and its source its line. The rows' placement,
+  `place_rows` and the drawing program's placing again (`draw/draw_rows.rs`)
+  alike, placing the meets and the line-ups in one order: `b`'s row, or its half
+  with its image, moved so that the middle of its pins stands at the middle of
+  `a`'s, rounded towards zero to the grid, or refused, after the line-up's
+  source, where a set has no pins, where a lone cell on its own axis would move
+  off it, where two statements move one row or half by different amounts, a
+  mirrored row's halves other than as images or nearer than the rules allow, and
+  where rows place each other through a `meet` or a `line_up`. The expansion
+  writes nothing of it, and the drawing step checks nothing of it.
+- **`meet(a, b)`.** Reading: `contact_set(of, net, ...)` sets without
+  `inner`/`outer`. `resolve`: each set of a row of cells or a half of one, and
+  each exists (with valid `only`/`without` pins on a row of schematic instances,
+  if narrowed); `b` a half of a row with an axis; one net; its rows standing in
+  one frame, neighbours in it, `a`'s above, their gap pinned at 0 by an
+  `exact_gap`; no pin in more than one meet. The rows' declarations: a `Meet` of
+  the layout's (`Declarations.meets`), its sets its rows' labels, halves, nets
+  and optional pin filters, and its source its line. The rows' placement,
+  `place_rows` and the drawing program's placing again (`draw/draw_rows.rs`)
+  alike: `b`'s cells moved so that its pins stand under `a`'s, or refused, after
+  the meet's source, where they can't. The expansion: each set's pins as placed,
+  refused at the set where it has none (`Expanded.meets`). The drawing step:
+  each pin of one set touching a pin of the other on its layer, on the meet's
+  net, in the drawn cell, refused at the meet's place.
 - **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
   `resolve`: each row passed through once, and the ports that it passes, a port
   at least. The expansion: the pins of those ports' nets of the rows' cells, as
@@ -3577,14 +3636,17 @@ those checks in some variants.
 - a part, `inner(...)` or `outer(...)`, of a whole row's contacts or gate
   straps, where it is of a half's (see [Halves](#halves)); a part of anything
   but `contact_set`, `contacts`, `gate` or a part, and a part among a rail's or
-  a strap's joins; an `above` that names contacts; a `left_of` between two sets
-  of contacts, or with `layers` and a set;
-- a `meet` or a `line_up` of other than two whole sets, `contact_set(of, net)`;
-  a `pass_through` that names no row, or names other than rows of cells; an
-  `exclude_fill` that names no row, or names other than rows of cells, of
-  resistors or of a capacitor; an `align_axes` that names fewer than two items,
-  or names other than frames and rails; a symmetry statement's `nets` that is
-  neither a literal dict nor `schematic()`, which takes no argument.
+  a strap's joins; `only` and `without` together, empty, with a non-pin string,
+  with a duplicate pin, on `gate(...)`, on a rail's `contacts(...)`, or wrapped
+  in `inner(...)`/`outer(...)`; an `above` that names contacts; a `left_of`
+  between two sets of contacts, or with `layers` and a set;
+- a `meet` or a `line_up` of a part (`inner`/`outer`) or other than two
+  `contact_set(of, net, ...)` sets; a `pass_through` that names no row, or names
+  other than rows of cells; an `exclude_fill` that names no row, or names other
+  than rows of cells, of resistors or of a capacitor; an `align_axes` that names
+  fewer than two items, or names other than frames and rails; a symmetry
+  statement's `nets` that is neither a literal dict nor `schematic()`, which
+  takes no argument.
 
 ### Each variant checks
 
@@ -3624,7 +3686,12 @@ schematic; a row of cells that calls a subcell places no instance, and its
   device whose terminal of that kind (a source or drain, a gate or a passive
   unit's end) is on that net, a row with dummies has gate straps on its bulk's
   net too, and a row of cells, or a half of one, has an instance that the
-  schematic joins to that net, and no gate straps.
+  schematic joins to that net, and no gate straps; `only`/`without` names pins
+  of a row of schematic instances or a passive row (never a transistor row or a
+  subcell's row), each device in the row or named half, each terminal a real
+  non-body port or terminal on that net, `without` leaving at least one pin,
+  filtered joins on one wire or strap disjoint and unmixed with `inner`/`outer`,
+  and `over` naming only pins taken by joins in the column's brackets.
 - **Counts:** the counted references (see
   [Counted references](#counted-references)).
 - **Order:** the order of a wire's or strap's joins; the columns in a wire's
@@ -3725,46 +3792,47 @@ schematic; a row of cells that calls a subcell places no instance, and its
   sets are a row of cells' pins alone, as it stands on one; an `over` that no
   wire or strap places, by listing the column in brackets with the contacts that
   it names, or that names a whole set that the run joins some parts of outside
-  those brackets; a column on m1 that lands on a rail within its ends; a diode
-  on another layer than m1; a strap on another layer than m1 over a transistor's
-  contacts or gate straps, on which no via stands; a strap on m1 that lands on a
-  rail; a strap that lists a rail between other joins, or alone, so that no end
-  of the rail stands on the one side where its other joins do; a second strap
-  that lands on one end of one rail, whose via would stand where the first's
-  does; a pin between a thing and itself; and a rail's pin between two columns
-  that it doesn't list itself, or that don't both stand beyond one of its ends,
-  as only there is a piece of its metal between them. What needs the placed rows
-  is the expansion's to refuse: a column written between two bands' ends that
-  the rows place the other way, of the bands that it isn't unordered against,
-  columns held at equal x by `mirror_y` (directly or across statements) whose
-  emitted left-to-right orders or placed band ends leave no valid x, a
-  track-only `mirror_y(..., about = track)` whose `about` track holds no matched
-  point and draws no wire or several separate horizontal runs that Stick does
-  not hold at one height, contacts between two columns that the rows place
-  against the written order, a contact of a strap between rows that faces none
-  or two, a landing among terminals on a run's own metal, a wire's pin that is
-  no piece of its run, a row of cells' pins of a join's net that the rows place
-  none of, a pin above its route's layer, which a via up from it can't reach, a
-  wire that takes a cell's rail pin alone on its own layer, which continues it
-  nowhere, a column in brackets with sets whose first and last contacts a
-  continued rail pin stands between, and a column on its run's own layer with
-  two pins or more in its brackets and no part of its `over` to choose one, a
-  second column over a contact below their layer, as a via at the contact rises
-  to one alone, and a column `over` a transistor's contacts that a strap takes
-  where they are odd in number as placed, as it would rise from a via on the
-  middle one, which its window can't hold; over an even number, it rises from a
-  via of the strap between the middle two. And of the parts of sets, a part that
-  takes more contacts than its set has as placed, or with `n` negative as many,
-  and two columns that a `half_turn` with `about` pairs, one of them over a
-  part, whose `over`s don't name contacts at each other's mirror places; a
-  part's join that takes more contacts or gate straps than its set has as
-  placed, or with `n` negative as many; and an `over` of a part that names
-  contacts that the joins in the column's brackets don't take as placed. Two of
-  these a script writes: a column that rises from a contact on its run's own
-  layer, which a diagram draws a layer higher, at two vias more, is a `segment`
-  on that layer from the contact's `access` landing; and a strap of columns
-  alone is a `segment` between two junctions on them, at a height that an order
-  holds ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+  those brackets, or pins not taken by the filtered joins in those brackets; a
+  column on m1 that lands on a rail within its ends; a diode on another layer
+  than m1; a strap on another layer than m1 over a transistor's contacts or gate
+  straps, on which no via stands; a strap on m1 that lands on a rail; a strap
+  that lists a rail between other joins, or alone, so that no end of the rail
+  stands on the one side where its other joins do; a second strap that lands on
+  one end of one rail, whose via would stand where the first's does; a pin
+  between a thing and itself; and a rail's pin between two columns that it
+  doesn't list itself, or that don't both stand beyond one of its ends, as only
+  there is a piece of its metal between them. What needs the placed rows is the
+  expansion's to refuse: a column written between two bands' ends that the rows
+  place the other way, of the bands that it isn't unordered against, columns
+  held at equal x by `mirror_y` (directly or across statements) whose emitted
+  left-to-right orders or placed band ends leave no valid x, a track-only
+  `mirror_y(..., about = track)` whose `about` track holds no matched point and
+  draws no wire or several separate horizontal runs that Stick does not hold at
+  one height, contacts between two columns that the rows place against the
+  written order, a contact of a strap between rows that faces none or two, a
+  landing among terminals on a run's own metal, a wire's pin that is no piece of
+  its run, a row of cells' pins of a join's net that the rows place none of, a
+  pin above its route's layer, which a via up from it can't reach, a wire that
+  takes a cell's rail pin alone on its own layer, which continues it nowhere, a
+  column in brackets with sets whose first and last contacts a continued rail
+  pin stands between, and a column on its run's own layer with two pins or more
+  in its brackets and no part of its `over` to choose one, a second column over
+  a contact below their layer, as a via at the contact rises to one alone, and a
+  column `over` a transistor's contacts that a strap takes where they are odd in
+  number as placed, as it would rise from a via on the middle one, which its
+  window can't hold; over an even number, it rises from a via of the strap
+  between the middle two. And of the parts of sets, a part that takes more
+  contacts than its set has as placed, or with `n` negative as many, and two
+  columns that a `half_turn` with `about` pairs, one of them over a part, whose
+  `over`s don't name contacts at each other's mirror places; a part's join that
+  takes more contacts or gate straps than its set has as placed, or with `n`
+  negative as many; and an `over` of a part that names contacts that the joins
+  in the column's brackets don't take as placed. Two of these a script writes: a
+  column that rises from a contact on its run's own layer, which a diagram draws
+  a layer higher, at two vias more, is a `segment` on that layer from the
+  contact's `access` landing; and a strap of columns alone is a `segment`
+  between two junctions on them, at a height that an order holds
+  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
@@ -3937,6 +4005,8 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
 - A table's keys in alphabetical order, whatever its key: the formatter reads a
   file without its block's descriptor. A table that doesn't fit on one line is
   broken as a dict is, its key after the closing brace: `}[pdk()]`.
+- `only` and `without` pin lists on `contacts` and `contact_set` in
+  lexicographical order (`only = ["X1.d", "X3.y"]`), printed before `cuts`.
 - A string but a `why` is never broken, and a line may be longer for it. A
   formula that does not fit stands in parentheses, broken before `if` and before
   `else`, or before each `and` or each `or`.

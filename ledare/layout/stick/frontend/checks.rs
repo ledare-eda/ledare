@@ -2507,7 +2507,11 @@ type Joined = (Id, String, bool);
 
 /// An item of a wire's or a side-by-side strap's joins: whether it is in
 /// brackets, its columns' vias, and its sets of contacts and gate straps.
-type RunItem<'v> = (bool, Vec<Id>, Vec<(Of, &'v str, bool)>);
+type RunItem<'v> = (
+    bool,
+    Vec<Id>,
+    Vec<(Of, &'v str, bool, Option<&'v PinFilter>)>,
+);
 
 /// A wire's or a side-by-side strap's line, layer and items.
 type RunItems<'v> = (Option<Id>, String, Vec<RunItem<'v>>);
@@ -2853,10 +2857,10 @@ impl<'a> Checker<'a> {
         let mut listed: BTreeSet<Id> = BTreeSet::new();
         // The columns that a run places on the sets that their `over` names.
         let mut placed: BTreeSet<Id> = BTreeSet::new();
-        let sets = |joins: &[(Of, &str, bool)], over: &ContactSet| {
+        let sets = |joins: &[(Of, &str, bool, Option<&PinFilter>)], over: &ContactSet| {
             joins
                 .iter()
-                .any(|&(of, net, gate)| !gate && of == over.of && net == over.net)
+                .any(|&(of, net, gate, _)| !gate && of == over.of && net == over.net)
         };
         let mut runs: Vec<RunItems> = Vec::new();
         // The ends of rails that a strap lands on, by the rail and whether
@@ -2874,8 +2878,10 @@ impl<'a> Checker<'a> {
                             for join in item.joins() {
                                 match join {
                                     Join::Via(via) => vias.push(*via),
-                                    Join::Contacts(c) => found.push((c.of, c.net.as_str(), false)),
-                                    Join::Gate(g) => found.push((g.of, g.net.as_str(), true)),
+                                    Join::Contacts(c) => {
+                                        found.push((c.of, c.net.as_str(), false, c.pins.as_ref()))
+                                    }
+                                    Join::Gate(g) => found.push((g.of, g.net.as_str(), true, None)),
                                     Join::End(_) => {}
                                 }
                             }
@@ -3014,8 +3020,12 @@ impl<'a> Checker<'a> {
                         for join in item.joins() {
                             match join {
                                 StrapJoin::Via(via) => vias.push(*via),
-                                StrapJoin::Contacts(c) => found.push((c.of, c.net.as_str(), false)),
-                                StrapJoin::Gate(g) => found.push((g.of, g.net.as_str(), true)),
+                                StrapJoin::Contacts(c) => {
+                                    found.push((c.of, c.net.as_str(), false, c.pins.as_ref()))
+                                }
+                                StrapJoin::Gate(g) => {
+                                    found.push((g.of, g.net.as_str(), true, None))
+                                }
                                 StrapJoin::Rail(_) => {}
                             }
                         }
@@ -3037,28 +3047,62 @@ impl<'a> Checker<'a> {
                             && sets(found, over)
                         {
                             placed.insert(column);
-                            // A whole set's `over` stands the column on the
-                            // set's middle, which brackets that hold some of
-                            // its parts alone don't take.
-                            let outside = items
-                                .iter()
-                                .enumerate()
-                                .any(|(l, (_, _, other))| l != k && sets(other, over));
-                            if over.parts.is_empty() && outside {
-                                self.fail(
-                                    over.range,
-                                    format!(
-                                        "{}'s `over` stands it on the middle of {}'s \
-                                         contacts of {:?}, but this run joins some of them \
-                                         outside the brackets that list it: a column stands \
-                                         over contacts that its brackets hold, so list it in \
-                                         brackets with every part of the set, or name in \
-                                         `over` a part of those in its brackets",
-                                        self.name(column),
-                                        self.whose(over.of),
-                                        over.net
-                                    ),
-                                );
+                            let has_filter = over.pins.is_some()
+                                || found.iter().any(|&(of, net, gate, pins)| {
+                                    !gate && of == over.of && net == over.net && pins.is_some()
+                                });
+                            if has_filter
+                                && over.parts.is_empty()
+                                && self.filterable_row(over.of.band)
+                            {
+                                let mut in_brackets = BTreeSet::new();
+                                for &(of, net, gate, pins) in found {
+                                    if !gate && of == over.of && net == over.net {
+                                        in_brackets.extend(self.selected_pins(of, net, pins));
+                                    }
+                                }
+                                let wanted =
+                                    self.selected_pins(over.of, &over.net, over.pins.as_ref());
+                                if let Some((dev, term)) = wanted.difference(&in_brackets).next() {
+                                    self.fail(
+                                        over.range,
+                                        format!(
+                                            "{}'s `over` names pin \"{dev}.{term}\" of {}'s \
+                                             contacts of {:?}, which the joins in brackets with \
+                                             it don't take: a column stands over contacts that \
+                                             its brackets hold, so list it in brackets with the \
+                                             join that takes them, or narrow `over` with \
+                                             `only`/`without`",
+                                            self.name(column),
+                                            self.whose(over.of),
+                                            over.net
+                                        ),
+                                    );
+                                }
+                            } else {
+                                // A whole set's `over` stands the column on the
+                                // set's middle, which brackets that hold some of
+                                // its parts alone don't take.
+                                let outside = items
+                                    .iter()
+                                    .enumerate()
+                                    .any(|(l, (_, _, other))| l != k && sets(other, over));
+                                if over.parts.is_empty() && outside {
+                                    self.fail(
+                                        over.range,
+                                        format!(
+                                            "{}'s `over` stands it on the middle of {}'s \
+                                             contacts of {:?}, but this run joins some of them \
+                                             outside the brackets that list it: a column stands \
+                                             over contacts that its brackets hold, so list it in \
+                                             brackets with every part of the set, or name in \
+                                             `over` a part of those in its brackets",
+                                            self.name(column),
+                                            self.whose(over.of),
+                                            over.net
+                                        ),
+                                    );
+                                }
                             }
                         }
                         // On a row of cells' pins, a column on the run's own layer
@@ -3070,7 +3114,7 @@ impl<'a> Checker<'a> {
                             Index::level(self.facts, &c.layer),
                             Index::level(self.facts, layer),
                         );
-                        let cells = found.iter().all(|&(of, _, gate)| {
+                        let cells = found.iter().all(|&(of, _, gate, _)| {
                             !gate && matches!(v.thing(of.band).def, Def::Cells(_))
                         });
                         if column_level < run_level || (column_level == run_level && !cells) {
@@ -3744,7 +3788,107 @@ impl<'a> Checker<'a> {
     /// A row of cells' contacts are its instances' pins, on the nets of
     /// their connections, whatever the port, or a subcell's row's its
     /// subcell's pins, on their nets, and it has no gate straps.
-    fn set(&mut self, of: Of, net: &str, gate: bool, range: Span) {
+    /// Whether `band` supports `only`/`without` pin filters: a row of schematic
+    /// instances (`cells(...)` with a pattern, not a subcell) or a passive row.
+    fn filterable_row(&self, band: Id) -> bool {
+        match &self.v.thing(band).def {
+            Def::Cells(c) => c.subcell.is_none(),
+            Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Diodes(_) => {
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// All schematic `(device, terminal)` contact pins of `of` on `net`, for
+    /// a filterable row (empty otherwise).
+    fn row_pins(&self, of: Of, net: &str) -> BTreeSet<(String, String)> {
+        let mut found = BTreeSet::new();
+        let (pattern, cells, diode, terminals): (&Pattern, bool, bool, &[&str]) =
+            match &self.v.thing(of.band).def {
+                Def::Cells(c) if c.subcell.is_none() => (&c.pattern, true, false, &[]),
+                Def::Resistors(r) => (&r.pattern, false, false, &["a", "b"]),
+                Def::Capacitors(c) => (&c.pattern, false, false, &["a", "b"]),
+                Def::CapacitorUnits(u) => (&u.pattern, false, false, &["a", "b"]),
+                Def::Diodes(d) => (&d.pattern, false, true, &["a", "c"]),
+                _ => return found,
+            };
+        for device in pattern.half(of.half) {
+            let Some(d) = self.facts.devices.get(device.as_str()) else {
+                continue;
+            };
+            if cells {
+                for (term, term_net) in &d.terminals {
+                    if term_net == net {
+                        found.insert((device.clone(), term.clone()));
+                    }
+                }
+            } else {
+                let body = if diode { self.facts.body(device) } else { None };
+                for &t in terminals {
+                    if Some(t) != body && d.net(t) == Some(net) {
+                        found.insert((device.clone(), t.to_string()));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The schematic `(device, terminal)` pins of `of` on `net` kept by `pins`
+    /// (or all of them when `pins` is `None`), for a filterable row.
+    fn selected_pins(
+        &self,
+        of: Of,
+        net: &str,
+        pins: Option<&PinFilter>,
+    ) -> BTreeSet<(String, String)> {
+        let all = self.row_pins(of, net);
+        match pins {
+            None => all,
+            Some(filter) => all
+                .into_iter()
+                .filter(|(device, terminal)| filter.matches(device, terminal))
+                .collect(),
+        }
+    }
+
+    /// The earliest `(device, terminal)` shared by two joins/sets on the same
+    /// `(band, net)`, if they overlap: opposite halves of one band are
+    /// disjoint, while a whole band overlaps either half when both select a
+    /// common pin.
+    fn shared_pin(
+        &self,
+        a_of: Of,
+        a_pins: Option<&PinFilter>,
+        b_of: Of,
+        b_pins: Option<&PinFilter>,
+        net: &str,
+    ) -> Option<(String, String)> {
+        if a_of.band != b_of.band {
+            return None;
+        }
+        if matches!(
+            (a_of.half, b_of.half),
+            (Some(Half::Left), Some(Half::Right)) | (Some(Half::Right), Some(Half::Left))
+        ) {
+            return None;
+        }
+        let sa = self.selected_pins(a_of, net, a_pins);
+        let sb = self.selected_pins(b_of, net, b_pins);
+        sa.intersection(&sb).next().cloned()
+    }
+
+    /// Checks a join or set of contacts or gate straps (and its `only`/`without`
+    /// pin filter, if any). Returns whether all checks succeeded.
+    fn set(
+        &mut self,
+        of: Of,
+        net: &str,
+        gate: bool,
+        pins: Option<&PinFilter>,
+        range: Span,
+    ) -> bool {
         let (pattern, dummies) = match &self.v.thing(of.band).def {
             Def::Row(row) => (&row.pattern, row.dummies),
             Def::Resistors(r) => (&r.pattern, 0),
@@ -3760,10 +3904,10 @@ impl<'a> Checker<'a> {
                         self.name(of.band)
                     ),
                 );
-                return;
+                return false;
             }
             Def::Cells(c) => (&c.pattern, 0),
-            _ => return,
+            _ => return false,
         };
         if of.half.is_some() && pattern.right.is_none() {
             self.fail(
@@ -3774,7 +3918,36 @@ impl<'a> Checker<'a> {
                     pattern.text
                 ),
             );
-            return;
+            return false;
+        }
+        if let Some(filter) = pins {
+            let keyword = filter.kind.word();
+            match &self.v.thing(of.band).def {
+                Def::Row(_) => {
+                    self.fail(
+                        filter.range,
+                        format!(
+                            "`{keyword}` selects pins of a row of cells or a passive row, not a \
+                             row of transistors: {} is a row of transistors",
+                            self.name(of.band)
+                        ),
+                    );
+                    return false;
+                }
+                Def::Cells(c) if c.subcell.is_some() => {
+                    let sub = c.subcell.as_deref().unwrap_or_default();
+                    self.fail(
+                        filter.range,
+                        format!(
+                            "`{keyword}` selects pins of a row of schematic instances or passive \
+                             devices, not a subcell's row: {} places the subcell `{sub}`",
+                            self.name(of.band)
+                        ),
+                    );
+                    return false;
+                }
+                _ => {}
+            }
         }
         let terminals: &[&str] = match (gate, &self.v.thing(of.band).def) {
             (true, _) => &["g"],
@@ -3788,6 +3961,7 @@ impl<'a> Checker<'a> {
         // resistor's body is none: that terminal alone, whatever net its
         // other terminal is on.
         let diode = matches!(self.v.thing(of.band).def, Def::Diodes(_));
+        let resistor = matches!(self.v.thing(of.band).def, Def::Resistors(_));
         let exported = matches!(&self.v.thing(of.band).def,
             Def::Cells(c) if c.exports.iter().any(|n| n == net));
         let found = exported
@@ -3805,7 +3979,117 @@ impl<'a> Checker<'a> {
             let whose = self.whose(of);
             let what = if gate { "gate strap" } else { "contact" };
             self.fail(range, format!("{whose} has no {what} of {net:?}"));
+            return false;
         }
+        let Some(filter) = pins else {
+            return true;
+        };
+        let keyword = filter.kind.word();
+        let whose = self.whose(of);
+        let in_half: BTreeSet<&str> = pattern
+            .half(of.half)
+            .into_iter()
+            .map(String::as_str)
+            .collect();
+        let in_whole: BTreeSet<&str> = pattern.half(None).into_iter().map(String::as_str).collect();
+        let mut ok = true;
+        for entry in &filter.pins {
+            let pin_name = entry.name();
+            if !in_half.contains(entry.device.as_str()) {
+                let hint = if of.half.is_some() && in_whole.contains(entry.device.as_str()) {
+                    " (it stands in the other half)"
+                } else {
+                    ""
+                };
+                self.fail(
+                    entry.range,
+                    format!(
+                        "`{keyword}` names {pin_name:?}, but `{}` is not in {whose}{hint}",
+                        entry.device
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            let Some(dev) = self.facts.devices.get(entry.device.as_str()) else {
+                self.fail(
+                    entry.range,
+                    format!(
+                        "`{keyword}` names {pin_name:?}, but `{}` is no device of the schematic",
+                        entry.device
+                    ),
+                );
+                ok = false;
+                continue;
+            };
+            if resistor && entry.terminal == "body" && dev.terminals.contains_key("body") {
+                self.fail(
+                    entry.range,
+                    format!(
+                        "`{keyword}` names {pin_name:?}, which is the resistor's body, tied to \
+                         its row's tap rail rather than a contact of the row"
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            if diode && self.facts.body(&entry.device) == Some(entry.terminal.as_str()) {
+                self.fail(
+                    entry.range,
+                    format!(
+                        "`{keyword}` names {pin_name:?}, which is the diode's body, tied to its \
+                         row's tap rail rather than a contact of the row"
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            match dev.net(&entry.terminal) {
+                None => {
+                    let what = if cells { "port" } else { "terminal" };
+                    self.fail(
+                        entry.range,
+                        format!(
+                            "`{keyword}` names {pin_name:?}, but `{}` has no {what} {:?}",
+                            entry.device, entry.terminal
+                        ),
+                    );
+                    ok = false;
+                }
+                Some(_) if !cells && !terminals.contains(&entry.terminal.as_str()) => {
+                    self.fail(
+                        entry.range,
+                        format!(
+                            "`{keyword}` names {pin_name:?}, which is no contact terminal of `{}`",
+                            entry.device
+                        ),
+                    );
+                    ok = false;
+                }
+                Some(actual) if actual != net => {
+                    self.fail(
+                        entry.range,
+                        format!(
+                            "`{keyword}` names {pin_name:?}, whose net is {actual:?}, not {net:?}"
+                        ),
+                    );
+                    ok = false;
+                }
+                Some(_) => {}
+            }
+        }
+        if ok
+            && filter.kind == PinFilterKind::Without
+            && self.selected_pins(of, net, Some(filter)).is_empty()
+        {
+            let what = if cells { "pins" } else { "contacts" };
+            self.fail(
+                filter.range,
+                format!("`without` leaves {whose} with no {what} of {net:?}"),
+            );
+            return false;
+        }
+        ok
     }
 
     /// `of` in the diagram's words: its band, or the half of it.
@@ -3842,6 +4126,13 @@ impl<'a> Checker<'a> {
         };
         for &(a, b) in &symmetry.columns {
             let (x, y) = (self.v.column(a), self.v.column(b));
+            if x.over.as_ref().is_some_and(|o| o.pins.is_some())
+                || y.over.as_ref().is_some_and(|o| o.pins.is_some())
+            {
+                // Expansion's `over_images` checks placed contacts when either
+                // column narrows `over` by `only`/`without`.
+                continue;
+            }
             let (px, py) = (parts(x), parts(y));
             if px == py {
                 continue;
@@ -3865,7 +4156,7 @@ impl<'a> Checker<'a> {
     }
 
     fn contact_set(&mut self, set: &ContactSet) {
-        self.set(set.of, &set.net, false, set.range);
+        self.set(set.of, &set.net, false, set.pins.as_ref(), set.range);
     }
 
     /// The bands that a wire or a rail on `line` may name: a row's own track
@@ -4245,6 +4536,7 @@ impl<'a> Checker<'a> {
         let what = format!("{}'s joins", self.name(id));
         let mut items = Vec::new();
         let mut runs: Vec<Vec<(Of, bool, Span)>> = vec![Vec::new()];
+        let mut valid_contacts: Vec<&Contacts> = Vec::new();
         let count = wire.joins.len();
         for (i, item) in wire.joins.iter().enumerate() {
             let mut places = Vec::new();
@@ -4261,25 +4553,43 @@ impl<'a> Checker<'a> {
                         seen_column = true;
                         runs.push(Vec::new());
                     }
-                    Join::Contacts(Contacts { of, net, range, .. })
-                    | Join::Gate(Gate { of, net, range, .. }) => {
-                        let gate = matches!(join, Join::Gate(_));
+                    Join::Contacts(c) => {
                         if seen_column {
                             self.fail(
-                                *range,
+                                c.range,
                                 "inside brackets, `contacts` and `gate` are written first and the \
                                  columns after",
                             );
                         }
-                        self.join_net(&wire.net, net, *range);
-                        self.set(*of, net, gate, *range);
-                        if self.feet(of.band, net) {
-                            self.feet_track(wire.track, of.band, net, *range);
-                        } else {
-                            self.names_row(wire.track, of.band, true, *range);
+                        self.join_net(&wire.net, &c.net, c.range);
+                        if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
+                            valid_contacts.push(c);
                         }
-                        places.push((self.band_place(of.band, false), *range));
-                        runs.last_mut().expect("a run").push((*of, gate, *range));
+                        if self.feet(c.of.band, &c.net) {
+                            self.feet_track(wire.track, c.of.band, &c.net, c.range);
+                        } else {
+                            self.names_row(wire.track, c.of.band, true, c.range);
+                        }
+                        places.push((self.band_place(c.of.band, false), c.range));
+                        runs.last_mut().expect("a run").push((c.of, false, c.range));
+                    }
+                    Join::Gate(g) => {
+                        if seen_column {
+                            self.fail(
+                                g.range,
+                                "inside brackets, `contacts` and `gate` are written first and the \
+                                 columns after",
+                            );
+                        }
+                        self.join_net(&wire.net, &g.net, g.range);
+                        self.set(g.of, &g.net, true, None, g.range);
+                        if self.feet(g.of.band, &g.net) {
+                            self.feet_track(wire.track, g.of.band, &g.net, g.range);
+                        } else {
+                            self.names_row(wire.track, g.of.band, true, g.range);
+                        }
+                        places.push((self.band_place(g.of.band, false), g.range));
+                        runs.last_mut().expect("a run").push((g.of, true, g.range));
                     }
                     Join::End(range) => {
                         if i != 0 && i + 1 != count {
@@ -4294,8 +4604,56 @@ impl<'a> Checker<'a> {
         self.order(&what, &items);
         let frame = self.ix.height(wire.track).map(|(f, _)| f);
         self.canonical(frame, &runs);
-        self.covered(wire);
+        self.covered(wire, &valid_contacts);
         self.pin(id, wire.pin.as_ref(), &wire.to);
+    }
+
+    /// Checks that `contacts` joins of one wire or strap on the same
+    /// `(band, net)` select disjoint schematic pins whenever any of them
+    /// narrows pins with `only`/`without`.
+    fn disjoint_pins(&mut self, contacts: &[&Contacts], what: &str) {
+        let mut by_band_net: BTreeMap<(Id, &str), Vec<&Contacts>> = BTreeMap::new();
+        for &c in contacts {
+            if self.filterable_row(c.of.band) {
+                by_band_net
+                    .entry((c.of.band, c.net.as_str()))
+                    .or_default()
+                    .push(c);
+            }
+        }
+        for ((band, net), joins) in by_band_net {
+            if joins.len() < 2 || joins.iter().all(|c| c.pins.is_none()) {
+                continue;
+            }
+            let mut seen: Vec<&Contacts> = Vec::new();
+            for c in joins {
+                let mut dup = None;
+                for earlier in &seen {
+                    if let Some((dev, term)) = self.shared_pin(
+                        earlier.of,
+                        earlier.pins.as_ref(),
+                        c.of,
+                        c.pins.as_ref(),
+                        net,
+                    ) {
+                        dup = Some((dev, term));
+                        break;
+                    }
+                }
+                if let Some((dev, term)) = dup {
+                    self.fail(
+                        c.range,
+                        format!(
+                            "{what} joins {}'s pin \"{dev}.{term}\" of {net:?} twice: joins that \
+                             narrow pins with `only` or `without` must name disjoint pins",
+                            self.name(band)
+                        ),
+                    );
+                } else {
+                    seen.push(c);
+                }
+            }
+        }
     }
 
     /// The parts of one set that a wire joins cover the set exactly once, as
@@ -4303,8 +4661,48 @@ impl<'a> Checker<'a> {
     /// text, each `inner(S, n)` beside its complement `outer(S, -n)`, or
     /// `outer(S, n)` beside `inner(S, -n)`, and each of those whole or
     /// itself parted so. Contacts of the set that the rows place would make
-    /// no other split certain at every finger count.
-    fn covered(&mut self, wire: &Wire) {
+    /// no other split certain at every finger count. Also refuses mixing
+    /// `inner`/`outer` with `only`/`without` on one set, and enforces pin
+    /// disjointness among filtered joins of one wire.
+    fn covered(&mut self, wire: &Wire, valid_contacts: &[&Contacts]) {
+        let mut mixed_bands: BTreeSet<(Id, &str)> = BTreeSet::new();
+        let contacts: Vec<&Contacts> = wire
+            .joins
+            .iter()
+            .flat_map(Item::joins)
+            .filter_map(|j| match j {
+                Join::Contacts(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        for c in &contacts {
+            if c.pins.is_none() {
+                continue;
+            }
+            let has_part = contacts.iter().any(|o| {
+                o.of.band == c.of.band
+                    && o.net == c.net
+                    && !o.parts.is_empty()
+                    && !matches!(
+                        (o.of.half, c.of.half),
+                        (Some(Half::Left), Some(Half::Right))
+                            | (Some(Half::Right), Some(Half::Left))
+                    )
+            });
+            if has_part {
+                mixed_bands.insert((c.of.band, c.net.as_str()));
+                self.fail(
+                    c.range,
+                    format!(
+                        "this wire mixes `inner`/`outer` and `only`/`without` on {}'s contacts \
+                         of {:?}: split one set by position (`inner`/`outer`) or by pin name \
+                         (`only`/`without`), not both",
+                        self.whose(c.of),
+                        c.net
+                    ),
+                );
+            }
+        }
         let mut sets: BTreeMap<(Of, &str, bool), Vec<PartJoin>> = BTreeMap::new();
         for join in wire.joins.iter().flat_map(Item::joins) {
             let (of, net, gate, parts, range) = match join {
@@ -4312,6 +4710,9 @@ impl<'a> Checker<'a> {
                 Join::Gate(g) => (g.of, g.net.as_str(), true, &g.parts, g.range),
                 Join::Via(_) | Join::End(_) => continue,
             };
+            if !gate && mixed_bands.contains(&(of.band, net)) {
+                continue;
+            }
             sets.entry((of, net, gate))
                 .or_default()
                 .push((parts.as_slice(), range));
@@ -4334,6 +4735,12 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+        let unmixed: Vec<&Contacts> = valid_contacts
+            .iter()
+            .copied()
+            .filter(|c| !mixed_bands.contains(&(c.of.band, c.net.as_str())))
+            .collect();
+        self.disjoint_pins(&unmixed, "this wire");
     }
 
     fn rail(&mut self, id: Id, rail: &Rail) {
@@ -4354,7 +4761,7 @@ impl<'a> Checker<'a> {
                         );
                     }
                     self.join_net(&rail.net, &c.net, c.range);
-                    self.set(c.of, &c.net, false, c.range);
+                    self.set(c.of, &c.net, false, None, c.range);
                     if self.feet(c.of.band, &c.net) {
                         self.feet_elsewhere(c.of.band, &c.net, "a rail", c.range);
                     } else {
@@ -4369,7 +4776,7 @@ impl<'a> Checker<'a> {
                         );
                     }
                     self.join_net(&rail.net, &g.net, g.range);
-                    self.set(g.of, &g.net, true, g.range);
+                    self.set(g.of, &g.net, true, None, g.range);
                     self.names_row(id, g.of.band, false, g.range);
                 }
             }
@@ -4626,6 +5033,7 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        let mut valid_contacts: Vec<&Contacts> = Vec::new();
         for join in strap.joins.iter().flat_map(Item::joins) {
             match join {
                 StrapJoin::Rail(Landing { rail, .. }) => {
@@ -4648,17 +5056,20 @@ impl<'a> Checker<'a> {
                 }
                 StrapJoin::Contacts(c) => {
                     self.join_net(&strap.net, &c.net, c.range);
-                    self.set(c.of, &c.net, false, c.range);
+                    if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
+                        valid_contacts.push(c);
+                    }
                     if self.feet(c.of.band, &c.net) {
                         self.feet_elsewhere(c.of.band, &c.net, "a strap", c.range);
                     }
                 }
                 StrapJoin::Gate(g) => {
                     self.join_net(&strap.net, &g.net, g.range);
-                    self.set(g.of, &g.net, true, g.range);
+                    self.set(g.of, &g.net, true, None, g.range);
                 }
             }
         }
+        self.disjoint_pins(&valid_contacts, "this strap");
         if Index::vertical(strap) {
             // Upper first, `contacts` before `gate` within one row.
             let mut last: Option<((usize, usize), bool)> = None;
@@ -4796,7 +5207,7 @@ impl<'a> Checker<'a> {
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
         // The sets that meet, the rows passed through and the rows that
         // the fill keeps out of, each once.
-        let mut met: BTreeSet<(Of, &str)> = BTreeSet::new();
+        let mut met: Vec<&ContactSet> = Vec::new();
         let mut passed: BTreeSet<Id> = BTreeSet::new();
         let mut excluded: BTreeSet<Id> = BTreeSet::new();
         let mut duplicate_excluded = false;
@@ -5213,16 +5624,73 @@ impl<'a> Checker<'a> {
                 StatementKind::Meet { a, b } => {
                     if self.meet(a, b, range) {
                         for set in [a, b] {
-                            if !met.insert((set.of, set.net.as_str())) {
-                                self.fail(
-                                    set.range,
-                                    format!(
-                                        "the pins of {:?} of {} meet others already: a set meets \
-                                         one other",
-                                        set.net,
-                                        self.whose(set.of)
-                                    ),
-                                );
+                            let mut overlapped = false;
+                            for earlier in &met {
+                                if earlier.of.band != set.of.band || earlier.net != set.net {
+                                    continue;
+                                }
+                                let same_filter = match (&earlier.pins, &set.pins) {
+                                    (None, None) => true,
+                                    (Some(x), Some(y)) => x.same(y),
+                                    _ => false,
+                                };
+                                if earlier.of.half == set.of.half && same_filter {
+                                    self.fail(
+                                        set.range,
+                                        format!(
+                                            "the pins of {:?} of {} meet others already: a set \
+                                             meets one other",
+                                            set.net,
+                                            self.whose(set.of)
+                                        ),
+                                    );
+                                    overlapped = true;
+                                    break;
+                                }
+                                if let Some((dev, term)) = self.shared_pin(
+                                    earlier.of,
+                                    earlier.pins.as_ref(),
+                                    set.of,
+                                    set.pins.as_ref(),
+                                    &set.net,
+                                ) {
+                                    self.fail(
+                                        set.range,
+                                        format!(
+                                            "the pins of {:?} of {} meet others already (pin \
+                                             \"{dev}.{term}\"): a pin meets one other",
+                                            set.net,
+                                            self.whose(set.of)
+                                        ),
+                                    );
+                                    overlapped = true;
+                                    break;
+                                }
+                                // Subcell rows have no schematic devices for `shared_pin`, so
+                                // compare whole-vs-half directly.
+                                if matches!(
+                                    &self.v.thing(set.of.band).def,
+                                    Def::Cells(c) if c.subcell.is_some()
+                                ) && !matches!(
+                                    (earlier.of.half, set.of.half),
+                                    (Some(Half::Left), Some(Half::Right))
+                                        | (Some(Half::Right), Some(Half::Left))
+                                ) {
+                                    self.fail(
+                                        set.range,
+                                        format!(
+                                            "the pins of {:?} of {} meet others already: a set \
+                                             meets one other",
+                                            set.net,
+                                            self.whose(set.of)
+                                        ),
+                                    );
+                                    overlapped = true;
+                                    break;
+                                }
+                            }
+                            if !overlapped {
+                                met.push(set);
                             }
                         }
                     }
