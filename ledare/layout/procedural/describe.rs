@@ -33,15 +33,32 @@ fn gap_text(gap: &StatedGap) -> String {
 }
 
 /// A meet's or a line-up's set of pins, as a script writes it:
-/// `contact_set(left("arrays"), "topp")`.
+/// `contact_set(left("arrays"), "topp")` or
+/// `contact_set("cells", "fb", only = ["X3.y"])`.
 fn pins_text(pins: Option<&PinSet>) -> String {
+    use placement_rust_proto::ledare::rows::pin_set::Filter;
     let pins = pins.cloned().unwrap_or_default();
     let row = match pins.half.as_known() {
         Some(Half::LEFT) => format!("left({:?})", pins.row),
         Some(Half::RIGHT) => format!("right({:?})", pins.row),
         _ => format!("{:?}", pins.row),
     };
-    format!("contact_set({row}, {:?})", pins.net)
+    let filter = match &pins.filter {
+        None => String::new(),
+        Some(f) => {
+            let (keyword, list) = match f {
+                Filter::Only(list) => ("only", list),
+                Filter::Without(list) => ("without", list),
+            };
+            let items: Vec<String> = list
+                .pins
+                .iter()
+                .map(|p| format!("{:?}", format!("{}.{}", p.device, p.terminal)))
+                .collect();
+            format!(", {keyword} = [{}]", items.join(", "))
+        }
+    };
+    format!("contact_set({row}, {:?}{filter})", pins.net)
 }
 
 /// An `x0 y0 x1 y1` of a rectangle, in nm.

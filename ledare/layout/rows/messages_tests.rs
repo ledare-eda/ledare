@@ -945,6 +945,7 @@ mod rows_of_cells {
             row: row.to_string(),
             half,
             net: "mid".to_string(),
+            filter: None,
         };
         for (a, b, source) in [
             (Half::Whole, Half::Left, Some("dac.stk:9".to_string())),
@@ -1044,6 +1045,7 @@ mod rows_of_cells {
             row: row.to_string(),
             half,
             net: "mid".to_string(),
+            filter: None,
         };
         for (a, b, source) in [
             (Half::Whole, Half::Left, Some("cells.stk:9".to_string())),
@@ -1700,5 +1702,57 @@ mod subcells {
         let (cell, x, y) = &near["chain"];
         assert_eq!(far["chain"], (cell.clone(), *x, *y + 1000));
         assert_eq!(near["chain"].1, first["chain"].1);
+    }
+
+    #[test]
+    fn pin_set_filters_round_trip_and_contacts_carry_device_and_terminal() {
+        let pin = |device: &str, terminal: &str| PinRef {
+            device: device.to_string(),
+            terminal: terminal.to_string(),
+        };
+        let meet = Meet {
+            a: Pins {
+                row: "upper".to_string(),
+                half: Half::Whole,
+                net: "vss".to_string(),
+                filter: Some(PinFilter::Only(vec![pin("X1", "vss")])),
+            },
+            b: Pins {
+                row: "lower".to_string(),
+                half: Half::Left,
+                net: "vss".to_string(),
+                filter: Some(PinFilter::Without(vec![pin("X2", "vss"), pin("X3", "vss")])),
+            },
+            source: Some("cells.stk:12".to_string()),
+        };
+        assert_eq!(meet_of(&meet_message(&meet)), meet);
+        let line_up = LineUp {
+            a: meet.a.clone(),
+            b: meet.b.clone(),
+            source: Some("cells.stk:13".to_string()),
+        };
+        assert_eq!(line_up_of(&line_up_message(&line_up)), line_up);
+
+        // Placed cell contacts carry structured `device` and `terminal` fields
+        // in the placed proto, even when a port has multiple pin shapes.
+        let found = place(&request(None));
+        let Some(message::place_result::Result::Placed(placed)) = found.result else {
+            panic!("placed: {found:?}");
+        };
+        let rows = placed.rows.as_option().expect("rows");
+        let x4_row = rows.rows.iter().find(|r| r.name == "X4").expect("row X4");
+        let fields: Vec<(&str, &str, &str)> = x4_row
+            .contacts
+            .iter()
+            .map(|c| (c.name.as_str(), c.device.as_str(), c.terminal.as_str()))
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("X4.X4.a.0", "X4", "a"),
+                ("X4.X4.a.1", "X4", "a"),
+                ("X4.X4.y", "X4", "y"),
+            ]
+        );
     }
 }

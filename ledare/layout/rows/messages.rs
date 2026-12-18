@@ -27,8 +27,8 @@ use placement_rust_proto::ledare::rows as message;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, LineUp, Meet, Pins,
-    Resistors, RowImage, Taps, Transistors,
+    self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, LineUp, Meet, PinFilter,
+    PinRef, Pins, Resistors, RowImage, Taps, Transistors,
 };
 use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
@@ -270,10 +270,28 @@ fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAl
     Ok(out)
 }
 
+/// The pin references of a declarations' message's `PinList`.
+fn pin_refs_of(list: &message::PinList) -> Vec<PinRef> {
+    list.pins
+        .iter()
+        .map(|p| PinRef {
+            device: p.device.clone(),
+            terminal: p.terminal.clone(),
+        })
+        .collect()
+}
+
 /// A set of pins of a declarations' message, its half as given, an
 /// unknown one the whole row's.
 fn pins_of(pins: Option<&message::PinSet>) -> Pins {
     let p = pins.cloned().unwrap_or_default();
+    let filter = match &p.filter {
+        Some(message::pin_set::Filter::Only(list)) => Some(PinFilter::Only(pin_refs_of(list))),
+        Some(message::pin_set::Filter::Without(list)) => {
+            Some(PinFilter::Without(pin_refs_of(list)))
+        }
+        None => None,
+    };
     Pins {
         row: p.row,
         half: match p.half.as_known() {
@@ -282,6 +300,7 @@ fn pins_of(pins: Option<&message::PinSet>) -> Pins {
             _ => Half::Whole,
         },
         net: p.net,
+        filter,
     }
 }
 
@@ -305,8 +324,27 @@ pub fn line_up_of(line_up: &message::LineUp) -> LineUp {
     }
 }
 
+/// A list of pin references as its message holds it.
+fn pin_list_message(pins: &[PinRef]) -> Box<message::PinList> {
+    Box::new(message::PinList {
+        pins: pins
+            .iter()
+            .map(|pin| message::PinRef {
+                device: pin.device.clone(),
+                terminal: pin.terminal.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    })
+}
+
 /// A set of pins as its message holds it.
 fn pins_message(p: &Pins) -> message::PinSet {
+    let filter = p.filter.as_ref().map(|f| match f {
+        PinFilter::Only(pins) => message::pin_set::Filter::Only(pin_list_message(pins)),
+        PinFilter::Without(pins) => message::pin_set::Filter::Without(pin_list_message(pins)),
+    });
     message::PinSet {
         row: p.row.clone(),
         half: match p.half {
@@ -316,6 +354,7 @@ fn pins_message(p: &Pins) -> message::PinSet {
         }
         .into(),
         net: p.net.clone(),
+        filter,
         ..Default::default()
     }
 }
@@ -1119,6 +1158,8 @@ fn contact_view(c: &native::Contact) -> view::Contact {
             })
             .collect(),
         scope: c.scope.clone(),
+        device: c.device.clone(),
+        terminal: c.terminal.clone(),
         ..Default::default()
     }
 }

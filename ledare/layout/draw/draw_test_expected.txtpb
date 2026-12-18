@@ -84,7 +84,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ccf75b6141bb04bff7b943f338e3bd36d8120ced2c5a8f18a5a6c7f026c8ba83"
+    sha256: "2cfae0f2fa5544140b70079d42e093c9f5730b7a13a55d486dd6f20f5afc934f"
     rows: "overflow"
     cell { placed { name: "X3" cell: "double" x: -2250 } }
   }
@@ -2773,7 +2773,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "de70b43c1a602fe1af01b189c2dbd087c24a5b660420737f1296124c7568e3f3"
+    sha256: "2412129b5f899b6b69a2eb594c82eb9606f71c52f87e1856a5db27989d799ef2"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2788,7 +2788,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "de70b43c1a602fe1af01b189c2dbd087c24a5b660420737f1296124c7568e3f3"
+    sha256: "2412129b5f899b6b69a2eb594c82eb9606f71c52f87e1856a5db27989d799ef2"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2803,7 +2803,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3b802b356ec2d4712f84541375f751898cf44d9311fa9f2b35958033857b9f48"
+    sha256: "194db6d9250de978428c53fde055e938a24e99ba44d4e447bccec68300a2ec61"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2818,7 +2818,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3b802b356ec2d4712f84541375f751898cf44d9311fa9f2b35958033857b9f48"
+    sha256: "194db6d9250de978428c53fde055e938a24e99ba44d4e447bccec68300a2ec61"
     rows: "stages"
     rows: "wide"
     cell {
@@ -2833,7 +2833,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "88789342cf146b58db63325750f1097249d7e93ca567cf964428033afc9ed3c8"
+    sha256: "0658a033a077147651533381c811ccf7680440763fd5ee93654abf734917d10b"
     rows: "pair"
     cell {
       placed {
@@ -13666,7 +13666,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "83410cbd01ddb8e6c08bff43ac2cf34ba1d83865f1169ef29177d78097c6a055"
+    sha256: "cd4ce3f69e658ff52a50daaa53993363f376cb6f5acdbd4c07141fc1da5015bf"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13708,7 +13708,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "83410cbd01ddb8e6c08bff43ac2cf34ba1d83865f1169ef29177d78097c6a055"
+    sha256: "cd4ce3f69e658ff52a50daaa53993363f376cb6f5acdbd4c07141fc1da5015bf"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13842,7 +13842,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5c313308c6209bbcf493dcedcea5d19529502c7041966276871f5c52d10d73c1"
+    sha256: "ce4102e0363ed064bb57a81bbd1002211429af5971ad74927e7e70530612adbc"
     rows: "comparator"
     rows: "arrays"
     cell {
@@ -14076,7 +14076,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4f4c941280bec33f63c010831f13fb9ee14a7796455663aaf7ffa14e35f18179"
+    sha256: "c05855243d364ff2e1511bdd32b9aa3dcabe03197615432c998d58b35248bf8e"
     rows: "whole"
     cell { placed { name: "outer" cell: "drawn_nested_063a67a9072d/outer" } }
   }
@@ -14086,7 +14086,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0922bc76984e713383a2407890ef0fca94fb7074ba0570503510fd5cd41228d0"
+    sha256: "c8a2f5b0ca3b6bd6c2fc317eafdc76a84ccadd7ad9a28ba257a5a0876a85019b"
     stated: 1
     rows: "whole"
     cell {
@@ -14103,7 +14103,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2a5d00345eb9964d153b15aea2ab71ae148dee6fa18e46393127e1038e386a44"
+    sha256: "2be980b749d3ad583bef51f850f9297f6f8aedcc541e3e75c05c5f0705b01674"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14216,8 +14216,8 @@ cases {
   written {
     flag: "--lowered-rows"
     left: FILE
-    sha256: "f1e6103877ad73a5481def9fefbca80ebb4d785c9d0497d29a2986a1e214e896"
-    size: 21539
+    sha256: "7b8b25e6665329e38d6228331dfb67b6df45ec0726c9fb4a40707bf6ae2d8496"
+    size: 21601
   }
 }
 cases {
@@ -14241,7 +14241,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "7c4641563a345696dd481610d7e8ad3ac517ea2876012837dd39b9aacdafc688"
+    sha256: "0a739e810318b04cca5079dbdbfc7ff14804f93dc9fd49dd1bfbc2e37407e67b"
     rows: "core"
     cell {
       placed {
@@ -14259,7 +14259,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5149c1b3ddf20235c92ff959b251a911dfd923a9e2ec2f67ec5d2cca2a988be7"
+    sha256: "bd4a7e870f8a9475d9040a6f200007a79999e5d9ace7e095b811772ce37a4494"
     rows: "core"
     cell {
       shapes { name: "m3" count: 5 }
@@ -14281,7 +14281,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0d11a96887e81d1ac95e8e804fc68651adb6628bc6a92901042043350ed2d8d6"
+    sha256: "36dab75c17454ad366dd17dead61440b81a17cda77095ef5d503458731b72c87"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14764,7 +14764,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "208e50afeb0b90ded6a9c9f58baa78deb6b613fd0afdb3e709e5471e214d5089"
+    sha256: "480886780b769a9ce54d94b5029b0df21225cdb5f52f1949ff2bc7d71167e3d7"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14842,7 +14842,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "94fa0758ed4d59a3b0645db98432da28c276ae62ae0708dd8b01cf36d2ac44dd"
+    sha256: "96a73f28b52753e62040a776fcb3272b2f628fd493596f5fb140d89dbdce8c20"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14920,7 +14920,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "5ff64082cbbf660658f1b77162d68f97e3c04e440c2762ef4de3eabcb2b075d6"
+    sha256: "d92876e067bc1473373dde0f3b2f6405bb13541cdb006e01665652050e27a91f"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14998,7 +14998,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "1c439eb81dd12a08fcb56a06e4f08323afe1fc53abebfeb2e7e80035a57afad5"
+    sha256: "6e201221785d4a1f4fdb628aad8f5ec6d79d286eae96cdfaccd44bde9f763061"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15076,7 +15076,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "60129e44083a48f95cc31aab9a4235d5bb397462d840480d43de94367ea487bc"
+    sha256: "90b03322838c9980025298bf8303453dbaa3449a67a261c619ad84f03a32f9c4"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15175,7 +15175,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "31ca92dc876b1ff3f319b719051d9d2e2eae8b13746cb194c7f0eb0e703f394c"
+    sha256: "426852d9b17b7618bdf91185279df74d5b7f9196617180eebcdb1487f7b21a17"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15959,7 +15959,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "513c2470d701f76a82045907ab9bc96c2611e7d155cb9282fcddb71c559dc739"
+    sha256: "8c0b9f5174c31b6f4353c8292e1a6b6d4addd73c0418b771dc59770e38417d2a"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16012,7 +16012,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "affb7920d22d1d058206536232ed4292e764bd29acdf4c25a0cdd3b0a80dcbe5"
+    sha256: "77ac9bd8b5510cfec4d95c517c72b95892b96e61c6964184db6f1144995a40b2"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16068,7 +16068,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "009bf3fee4678fd9d52d3431ba182d40859ebeef4bf41fa876a60827eeabec92"
+    sha256: "8058bdb90e68d12f9ba004bf41538c8ee1682edd0b6cc8239839d1f377436ad9"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }

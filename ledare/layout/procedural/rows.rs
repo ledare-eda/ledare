@@ -348,6 +348,10 @@ fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
                 c.kind.as_known(),
                 Some(ContactKind::TERMINAL | ContactKind::RAIL)
             ) && c.shape.as_option().is_some_and(|s| s.net == set.net)
+                && set
+                    .filter
+                    .as_ref()
+                    .is_none_or(|f| f.matches(&c.device, &c.terminal))
         })
         .filter(|c| {
             let w = window(c);

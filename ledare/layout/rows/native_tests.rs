@@ -604,6 +604,12 @@ mod rows_of_cells {
                 ("stages.X4.y", "m4", "out"),
             ]
         );
+        let device_terminals: Vec<(&str, &str)> = found.rows[0]
+            .contacts
+            .iter()
+            .map(|c| (c.device.as_str(), c.terminal.as_str()))
+            .collect();
+        assert_eq!(device_terminals, [("X4", "a"), ("X4", "a"), ("X4", "y")]);
         let (a0, a1) = (&found.rows[0].contacts[0], &found.rows[0].contacts[1]);
         assert_eq!(a0.shape.rect, a1.shape.rect);
         for c in [a0, a1] {
@@ -1269,6 +1275,7 @@ mod rows_of_cells {
             row: row.to_string(),
             half,
             net: net.to_string(),
+            filter: None,
         };
         [("topp", Half::Left), ("topn", Half::Right)]
             .into_iter()
@@ -1484,11 +1491,13 @@ mod rows_of_cells {
                 row: a.to_string(),
                 half: Half::Whole,
                 net: "vss".to_string(),
+                filter: None,
             },
             b: Pins {
                 row: b.to_string(),
                 half: Half::Whole,
                 net: "vss".to_string(),
+                filter: None,
             },
             source: Some(format!("plates.stk:{line}")),
         };
@@ -1739,6 +1748,7 @@ mod rows_of_cells {
             row: row.to_string(),
             half: Half::Whole,
             net: net.to_string(),
+            filter: None,
         };
         LineUp {
             a: pins(a),
@@ -4269,6 +4279,8 @@ mod mirrored_cases {
                 upright: false,
                 no_cuts: Vec::new(),
                 scope: String::new(),
+                device: String::new(),
+                terminal: String::new(),
             };
             let inputs = format!("(Contact({}),)", quoted(name));
             let obstacle = contact.obstacle();
@@ -7215,6 +7227,39 @@ fn passive_exclude_fill_defers_across_tradable_beyond_gap_and_refuses_when_pinne
     ];
     let pinned_baseline =
         place_case(&gf, &pinned_groups, &pinned_gaps).expect("pinned baseline passes");
+    // Passive contacts carry device and base terminal (stripping `.k` on
+    // capacitor_units), while body rails leave both empty.
+    let res1 = pinned_baseline
+        .rows
+        .iter()
+        .find(|r| r.name == "res1")
+        .expect("res1");
+    assert_eq!(
+        res1.contacts
+            .iter()
+            .map(|c| (c.device.as_str(), c.terminal.as_str()))
+            .collect::<Vec<_>>(),
+        [("R1", "a"), ("R1", "b")]
+    );
+    let rail = res1.rail.as_ref().expect("res1 rail");
+    assert_eq!((rail.device.as_str(), rail.terminal.as_str()), ("", ""));
+    let c_top = pinned_baseline
+        .rows
+        .iter()
+        .find(|r| r.name == "c_top")
+        .expect("c_top");
+    assert!(
+        c_top
+            .contacts
+            .iter()
+            .all(|c| c.device == "C1" && (c.terminal == "a" || c.terminal == "b")),
+        "expected base terminal names on capacitor_units, got {:?}",
+        c_top
+            .contacts
+            .iter()
+            .map(|c| (&c.name, &c.device, &c.terminal))
+            .collect::<Vec<_>>()
+    );
     assert!(
         pinned_baseline
             .beyond

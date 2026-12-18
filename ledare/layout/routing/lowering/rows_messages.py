@@ -355,6 +355,9 @@ def _contact(c: Contact) -> placed_pb2.Contact:
         matched=c.matched,
         upright=c.upright,
         no_cuts=[placed_pb2.NoCut(cut=cut, why=why) for cut, why in c.no_cuts],
+        scope=c.scope,
+        device=c.device,
+        terminal=c.terminal,
     )
     if c.up is not None:
         message.up = c.up
@@ -387,6 +390,9 @@ def _contact_of(m: placed_pb2.Contact, field: str) -> Contact:
         m.matched,
         m.upright,
         tuple((n.cut, n.why) for n in m.no_cuts),
+        m.scope,
+        m.device,
+        m.terminal,
     )
 
 

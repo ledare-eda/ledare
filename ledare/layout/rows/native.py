@@ -378,7 +378,12 @@ class NativeContact:
     cell's pin, the drawing of the cell's that drew it, its path in the
     cell (cell.proto's `Pin.scope`), "" for the cell's own, which a layout
     that passes the pin on composes with the cell's instance
-    (`Layout.pass_pin`); "" of any other contact.
+    (`Layout.pass_pin`); "" of any other contact. ``device`` and ``terminal``
+    name the passive device or placed cell instance (such as "R1" or "X3")
+    and its base terminal or port (such as "a" or "y"; the `.k` unit index is
+    dropped on `capacitor_units` so `C1.a.3` carries `("C1", "a")`, and all
+    shapes of a multi-shape cell port share the same pair), or "" for a
+    transistor contact or a tap or body rail.
     """
 
     name: str
@@ -390,6 +395,8 @@ class NativeContact:
     upright: bool = False
     no_cuts: tuple[tuple[str, str], ...] = ()
     scope: str = ""
+    device: str = ""
+    terminal: str = ""
 
 
 @dataclass(frozen=True)
@@ -541,10 +548,10 @@ class NativeRow:
         )
 
     def terminal(self, device: str, terminal: str) -> NativeContact | None:
-        """Terminal ``terminal`` ("a" or "b", and of a row of capacitor
-        units "a.<k>" or "b.<k>", of its kth unit from the left) of passive
-        device ``device`` of a passive row; None if the row has none
-        such."""
+        """Contact for passive device ``device`` at contact suffix ``terminal``
+        ("a" or "b", or "a.<k>" / "b.<k>" for the kth unit from the left of a
+        row of capacitor units, matching ``c.name`` rather than the base
+        ``NativeContact.terminal`` field); None if the row has none such."""
         name = f"{self.declaration.name}.{device}.{terminal}"
         return next(
             (c for c in self.contacts if c.kind == "terminal" and c.name == name),
@@ -1032,6 +1039,8 @@ def _view(
             c.upright,
             tuple((n.cut, n.why) for n in c.no_cuts),
             c.scope,
+            c.device,
+            c.terminal,
         )
 
     def groups(found: Sequence[placement_pb2.PlannedGroup]) -> list[mos.Group]:

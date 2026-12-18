@@ -89,7 +89,7 @@ use ledare_literals::quoted;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    Half, Instances, LineUp, Meet, Pins, instances_repr, line_up_repr, located, meet_repr,
+    Half, Instances, LineUp, Meet, PinRef, Pins, instances_repr, line_up_repr, located, meet_repr,
     pins_repr,
 };
 use placed::{MatchedGroup, MatchedMember, PlacedChannels};
@@ -2450,15 +2450,15 @@ pub struct Named<'a> {
 /// each pair at one place across, left to right.
 pub type Pairs = Vec<(PinAt, PinAt)>;
 
-/// The pins of `row` in `half` on net `net`, left to right by their
-/// middles across, those of one middle by their layers, so that two sets'
-/// pins at one place pair layer by layer, whatever order their cells hold
-/// them in.
-fn pins_of(row: &Named<'_>, half: Half, net: &str) -> Vec<PinAt> {
+/// The pins of `row` selected by `pins` (its half, net, and optional
+/// `only`/`without` filter), left to right by their middles across, those of
+/// one middle by their layers, so that two sets' pins at one place pair layer
+/// by layer, whatever order their cells hold them in.
+fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
     let split = row.declared.left.len();
     let mut found: Vec<PinAt> = Vec::new();
     for (k, cell) in row.drawn.cells.iter().enumerate() {
-        let inside = match half {
+        let inside = match pins.half {
             Half::Whole => true,
             Half::Left => k < split,
             Half::Right => k >= split,
@@ -2467,7 +2467,12 @@ fn pins_of(row: &Named<'_>, half: Half, net: &str) -> Vec<PinAt> {
             continue;
         }
         for (j, pin) in cell.pins.iter().enumerate() {
-            if pin.shape.net == net {
+            if pin.shape.net == pins.net
+                && pins
+                    .filter
+                    .as_ref()
+                    .is_none_or(|f| f.matches(&cell.instance, &pin.port))
+            {
                 found.push(PinAt { cell: k, pin: j });
             }
         }
@@ -2483,10 +2488,95 @@ fn pins_of(row: &Named<'_>, half: Half, net: &str) -> Vec<PinAt> {
     found
 }
 
+/// Validates `pins.filter` (if any) against the cells and pins of `row`.
+fn check_filter(row: &Named<'_>, pins: &Pins) -> std::result::Result<(), String> {
+    let Some(filter) = &pins.filter else {
+        return Ok(());
+    };
+    let (keyword, list) = filter.keyword_and_pins();
+    if list.is_empty() {
+        return Err(format!(
+            "{keyword} names no pin: give one or more as \"instance.pin\""
+        ));
+    }
+    let split = row.declared.left.len();
+    let in_half = |k: usize| match pins.half {
+        Half::Whole => true,
+        Half::Left => k < split,
+        Half::Right => k >= split,
+    };
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for pin_ref in list {
+        if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
+            return Err(format!(
+                "{keyword} names {}: each pin is \"instance.pin\"",
+                quoted(&pin_ref.written())
+            ));
+        }
+        if !seen.insert((pin_ref.device.as_str(), pin_ref.terminal.as_str())) {
+            return Err(format!(
+                "{keyword} names {} twice: name each pin once",
+                quoted(&pin_ref.written())
+            ));
+        }
+        let Some(cell) = row
+            .drawn
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| in_half(*k))
+            .find(|(_, c)| c.instance == pin_ref.device)
+            .map(|(_, c)| c)
+        else {
+            return Err(format!(
+                "{keyword} names {}, but {} is no cell of {}",
+                quoted(&pin_ref.written()),
+                pin_ref.device,
+                what_moves(pins)
+            ));
+        };
+        let matching_port: Vec<&str> = cell
+            .pins
+            .iter()
+            .filter(|p| p.port == pin_ref.terminal)
+            .map(|p| p.shape.net.as_str())
+            .collect();
+        if matching_port.is_empty() {
+            return Err(format!(
+                "{keyword} names {}, but {} has no pin {}",
+                quoted(&pin_ref.written()),
+                pin_ref.device,
+                quoted(&pin_ref.terminal)
+            ));
+        }
+        if !matching_port.contains(&pins.net.as_str()) {
+            return Err(format!(
+                "{keyword} names {}, whose net is {}, not {}",
+                quoted(&pin_ref.written()),
+                quoted(matching_port[0]),
+                quoted(&pins.net)
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A set of pins as a refusal names it: "pins of topp in the left half of
-/// row arrays".
+/// row arrays", or "pins of fb (only X3.y) in row cells".
 fn pins_named(pins: &Pins) -> String {
-    format!("pins of {} in {}", pins.net, what_moves(pins))
+    match &pins.filter {
+        None => format!("pins of {} in {}", pins.net, what_moves(pins)),
+        Some(filter) => {
+            let (keyword, list) = filter.keyword_and_pins();
+            let names: Vec<String> = list.iter().map(PinRef::written).collect();
+            format!(
+                "pins of {} ({keyword} {}) in {}",
+                pins.net,
+                names.join(", "),
+                what_moves(pins)
+            )
+        }
+    }
 }
 
 /// A statement that places a row of cells across by its pins, as [`met`]
@@ -2550,8 +2640,8 @@ const MIRRORED_HALVES: &str = "a mirrored row's halves move as mirror images, so
 /// one place, refused where no one move does so on the grid.
 fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> Result<i64> {
     let refused = |words: String| Across::Meet(meet).refused(words);
-    let theirs = pins_of(&rows[a], meet.a.half, &meet.a.net);
-    let ours = pins_of(&rows[b], meet.b.half, &meet.b.net);
+    let theirs = pins_of(&rows[a], &meet.a);
+    let ours = pins_of(&rows[b], &meet.b);
     if theirs.is_empty() || ours.is_empty() {
         let none = if theirs.is_empty() { &meet.a } else { &meet.b };
         return Err(refused(format!("there are no {}", pins_named(none))));
@@ -2614,8 +2704,8 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
 /// may stand a fraction of a grid step from the other's. Refused where a
 /// set has no pins.
 fn lining_up(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, line_up: &LineUp) -> Result<i64> {
-    let theirs = pins_of(&rows[a], line_up.a.half, &line_up.a.net);
-    let ours = pins_of(&rows[b], line_up.b.half, &line_up.b.net);
+    let theirs = pins_of(&rows[a], &line_up.a);
+    let ours = pins_of(&rows[b], &line_up.b);
     if theirs.is_empty() || ours.is_empty() {
         let none = if theirs.is_empty() {
             &line_up.a
@@ -2723,6 +2813,9 @@ pub fn met(
                         })
                     ),
                 }));
+            }
+            if let Err(words) = check_filter(&rows[k], pins) {
+                return Err(statement.refused(words));
             }
         }
         if a.row == b.row {
@@ -2953,8 +3046,8 @@ pub fn met(
             index(&meet.a.row).expect("a row of cells"),
             index(&meet.b.row).expect("a row of cells"),
         );
-        let theirs = pins_of(&rows[a], meet.a.half, &meet.a.net);
-        let ours = pins_of(&rows[b], meet.b.half, &meet.b.net);
+        let theirs = pins_of(&rows[a], &meet.a);
+        let ours = pins_of(&rows[b], &meet.b);
         pairs.push(theirs.into_iter().zip(ours).collect());
     }
     Ok(pairs)

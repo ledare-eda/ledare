@@ -332,3 +332,323 @@ fn oversized_exclude_fill_over_a_row_of_cells_is_refused_at_place_rows() {
         "{shown}"
     );
 }
+
+#[test]
+fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
+    use placement_rust_proto::ledare::rows::pin_set::Filter;
+
+    // On the DAC: `comparator` has `XC.inp` (topp) and `XC.inn` (topn);
+    // `arrays` has `XP.top` (topp), `XN.top` (topn), `XP.vss`, and `XN.vss`.
+    let text = program(
+        "comparator = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         meet(contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"]), \
+              contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"]))\n\
+         meet(contact_set(\"comparator\", \"topn\", only = None), \
+              contact_set(right(\"arrays\"), \"topn\", without = None))\n\
+         place_rows([comparator, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n",
+    );
+    let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let meet0 = &outputs.declarations.meets[0];
+    let Some(Filter::Only(a_only)) = &meet0.a.as_option().expect("a").filter else {
+        panic!("expected Filter::Only on meet0.a");
+    };
+    assert_eq!(a_only.pins.len(), 1);
+    assert_eq!(
+        (
+            a_only.pins[0].device.as_str(),
+            a_only.pins[0].terminal.as_str()
+        ),
+        ("XC", "inp")
+    );
+    assert!(
+        outputs.declarations.meets[1]
+            .a
+            .as_option()
+            .expect("a")
+            .filter
+            .is_none(),
+        "only = None should leave filter unset"
+    );
+    assert_eq!(
+        outputs.expanded.meets[0].name,
+        "meet(contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"]), \
+         contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"]))"
+    );
+    assert_eq!(outputs.expanded.meets[0].a, ["comparator.XC.inp"]);
+    assert_eq!(outputs.expanded.meets[0].b, ["arrays.XP.top"]);
+
+    let described = crate::describe::describe(&outputs, "test.stk.star", &text);
+    assert!(
+        described.contains(
+            "meet contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"]) above \
+             contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"])"
+        ),
+        "{described}"
+    );
+
+    // Line-up with `only` and `without`, plus canonical lexicographic sorting
+    // of the pin list.
+    let line_up_text = program(
+        "comparator = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         line_up(contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"]), \
+                 contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"]))\n\
+         place_rows([comparator, arrays])\n",
+    );
+    let lined = run(&dac_inputs(&line_up_text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let described_line_up = crate::describe::describe(&lined, "test.stk.star", &line_up_text);
+    assert!(
+        described_line_up.contains(
+            "line_up contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"]) by \
+             contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"])"
+        ),
+        "{described_line_up}"
+    );
+
+    let without_text = program(
+        "comparator = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         s = contact_set(\"arrays\", \"vss\", only = [\"XP.vss\", \"XN.vss\"])\n\
+         w = contact_set(\"arrays\", \"vss\", without = [\"XN.vss\"])\n\
+         fail(str(s) + \" | \" + str(w))\n",
+    );
+    let shown = dac_error(&without_text);
+    assert!(
+        shown.ends_with(
+            ": contact_set(\"arrays\", \"vss\", only = [\"XN.vss\", \"XP.vss\"]) | \
+             contact_set(\"arrays\", \"vss\", without = [\"XN.vss\"])"
+        ),
+        "{shown}"
+    );
+}
+
+#[test]
+fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
+    for (body, expected) in [
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP.vss\"], without = [\"XN.vss\"])",
+            "`contact_set` takes `only` or `without`, not both",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [])",
+            "`only` is empty",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", without = [])",
+            "`without` is empty",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP\"])",
+            "which is no pin's name",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP.vss.0\"])",
+            "which is no pin's name",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP.vss\", \"XP.vss\"])",
+            "`only` names \"XP.vss\" twice",
+        ),
+        (
+            "contact_set(left(\"arrays\"), \"vss\", only = [\"XN.vss\"])",
+            "`XN` is not in the left half of `arrays` (it stands in the other half)",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XC.vss\"])",
+            "`XC` is not in `arrays`",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP.nope\"])",
+            "`XP` has no port \"nope\"",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", only = [\"XP.top\"])",
+            "whose net is \"topp\", not \"vss\"",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", without = [\"XP.vss\", \"XN.vss\"])",
+            "`without` leaves no pin of \"vss\" in `arrays`",
+        ),
+        (
+            "contact_set(left(\"arrays\"), \"vss\", without = [\"XP.vss\"])",
+            "`without` leaves no pin of \"vss\" in the left half of `arrays`",
+        ),
+        (
+            "contact_set(\"arrays\", \"vss\", bogus = 1)",
+            "`contact_set` takes no `bogus`",
+        ),
+        // Overlapping filtered meets on the same row and net are refused, naming
+        // the shared pin.
+        (
+            "meet(contact_set(\"comparator\", \"topp\"), contact_set(left(\"arrays\"), \"topp\"))\n\
+             meet(contact_set(\"comparator\", \"topp\", only = [\"XC.inp\"]), \
+                  contact_set(left(\"arrays\"), \"topp\", only = [\"XP.top\"]))",
+            "meets others already (pin \"XC.inp\")",
+        ),
+        // Whole-row set vs one of its halves on the same mirrored row and net
+        // shares that half's pins and is refused, naming the shared pin.
+        (
+            "meet(contact_set(\"arrays\", \"vss\"), contact_set(\"comparator\", \"vss\"))\n\
+             meet(contact_set(left(\"arrays\"), \"vss\"), contact_set(\"comparator\", \"vss\"))",
+            "meets others already (pin \"XP.vss\")",
+        ),
+    ] {
+        let text = program(&format!(
+            "comparator = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             {body}\n"
+        ));
+        let shown = dac_error(&text);
+        assert!(shown.contains(expected), "{body}: {shown}");
+    }
+
+    // Disjoint filtered meets on the same row and net succeed end to end through
+    // `place_rows`, each producing its own `Expanded.meets` entry with only its
+    // selected pin: row `middle` (`U2 U3`) meets `upper` (`U1`) on `U2.vss` and
+    // `lower` (`U4`) on `U3.vss`.
+    {
+        use crate::Inputs;
+        use crate::testing::{NAME, cells_parameters, pdk};
+        use buffa::MessageField;
+        use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Rect, Shape, cell};
+        use circuit_rust_proto::ledare::{
+            Connection, Instance, Module, Netlist, Package, Port, module, port,
+        };
+
+        let gf = pdk();
+        let unit_lib = Library {
+            pdk: gf.name.clone(),
+            top: "unit".into(),
+            cells: vec![Cell {
+                name: "unit".into(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![Shape {
+                        layer: "m2".into(),
+                        net: "vss".into(),
+                        rect: MessageField::some(Rect {
+                            x0: 0,
+                            y0: 0,
+                            x1: 500,
+                            y1: 2000,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    pins: vec![Pin {
+                        layer: "m2".into(),
+                        net: "vss".into(),
+                        rect: MessageField::some(Rect {
+                            x0: 0,
+                            y0: 0,
+                            x1: 500,
+                            y1: 2000,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let package = Package {
+            top: "top".into(),
+            modules: vec![
+                Module {
+                    name: "unit".into(),
+                    kind: module::Kind::MANUFACTURABLE.into(),
+                    ports: vec![Port {
+                        name: "vss".into(),
+                        direction: port::Direction::INOUT.into(),
+                        role: port::Role::GROUND.into(),
+                        ..Default::default()
+                    }],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["vss".into()],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "top".into(),
+                    kind: module::Kind::MANUFACTURABLE.into(),
+                    ports: vec![Port {
+                        name: "vss".into(),
+                        direction: port::Direction::INOUT.into(),
+                        role: port::Role::GROUND.into(),
+                        ..Default::default()
+                    }],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["vss".into()],
+                        instances: ["U1", "U2", "U3", "U4"]
+                            .into_iter()
+                            .map(|name| Instance {
+                                name: name.into(),
+                                module: "unit".into(),
+                                connections: vec![Connection {
+                                    port: "vss".into(),
+                                    net: "vss".into(),
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let text = program(
+            "upper = cells(\"upper\", \"U1\")\n\
+             middle = cells(\"middle\", \"U2 U3\")\n\
+             lower = cells(\"lower\", \"U4\")\n\
+             meet(contact_set(\"upper\", \"vss\"), \
+                  contact_set(\"middle\", \"vss\", only = [\"U2.vss\"]))\n\
+             meet(contact_set(\"middle\", \"vss\", without = [\"U2.vss\"]), \
+                  contact_set(\"lower\", \"vss\"))\n\
+             place_rows([upper, middle, lower], \
+                        gaps = [exact_gap(\"upper\", \"middle\", 0), \
+                                exact_gap(\"middle\", \"lower\", 0)])\n",
+        );
+        let inputs = Inputs::new(NAME, text, cells_parameters(), package, gf)
+            .expect("inputs")
+            .with_cells(vec![unit_lib])
+            .without_port_pin_check();
+        let outputs = run(&inputs).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(outputs.expanded.meets.len(), 2);
+        assert_eq!(outputs.expanded.meets[0].a, ["upper.U1.vss"]);
+        assert_eq!(outputs.expanded.meets[0].b, ["middle.U2.vss"]);
+        assert_eq!(outputs.expanded.meets[1].a, ["middle.U3.vss"]);
+        assert_eq!(outputs.expanded.meets[1].b, ["lower.U4.vss"]);
+        assert_eq!(
+            twice_middle(&outputs, "upper.U1.vss"),
+            twice_middle(&outputs, "middle.U2.vss")
+        );
+        assert_eq!(
+            twice_middle(&outputs, "middle.U3.vss"),
+            twice_middle(&outputs, "lower.U4.vss")
+        );
+    }
+}
+
+#[test]
+fn contact_set_filter_is_refused_on_a_row_of_subcells() {
+    let text = "def sub():\n    place_rows([rail(\"ground\", \"vss\")])\n\n\
+                def layout():\n    r = cells(\"r\", sub)\n    \
+                contact_set(\"r\", \"vss\", only = [\"sub.vss\"])\n";
+    let Err(diagnostics) = crate::plan(&crate::testing::inputs(text).with_depth(1)) else {
+        panic!("expected refusal on subcell row");
+    };
+    let shown: String = diagnostics
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, text))
+        .collect();
+    assert!(
+        shown.contains("`r` places subcells: `only` selects schematic instances' pins"),
+        "{shown}"
+    );
+}

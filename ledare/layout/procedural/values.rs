@@ -15,7 +15,7 @@
 use std::fmt;
 
 use allocative::Allocative;
-use rows::declarations::Half;
+use rows::declarations::{Half, PinFilter};
 use starlark::starlark_simple_value;
 use starlark::values::starlark_value;
 use starlark::values::{
@@ -149,8 +149,9 @@ impl fmt::Display for HalfValue {
 impl<'v> StarlarkValue<'v> for HalfValue {}
 
 /// The pins of a row of cells, or of a half of a mirrored one, on one of
-/// the layout's nets, as `contact_set(row, net)` gives them, which `meet`
-/// takes (declarations.proto's `PinSet`).
+/// the layout's nets, as `contact_set(row, net)` gives them, optionally
+/// narrowed by `only` or `without`, which `meet` and `line_up` take
+/// (declarations.proto's `PinSet`).
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PinSetValue {
@@ -158,20 +159,32 @@ pub(crate) struct PinSetValue {
     pub row: String,
     pub half: Half,
     pub net: String,
+    pub filter: Option<PinFilter>,
 }
 
 starlark_simple_value!(PinSetValue);
 
 impl PinSetValue {
-    /// The set as a script writes it, `contact_set(left("arrays"), "topp")`,
-    /// which a meet's name and refusals say.
+    /// The set as a script writes it, `contact_set(left("arrays"), "topp")` or
+    /// `contact_set("cells", "fb", only = ["X3.y"])`, which a meet's name and
+    /// refusals say.
     pub fn text(&self) -> String {
-        format!(
-            "contact_set({}, {:?})",
-            half_text(&self.row, self.half),
-            self.net
-        )
+        pin_set_text(&self.row, self.half, &self.net, self.filter.as_ref())
     }
+}
+
+/// A set of pins as a script writes it: `contact_set(left("arrays"), "topp")`
+/// or `contact_set("cells", "fb", only = ["X3.y"])`.
+pub(crate) fn pin_set_text(row: &str, half: Half, net: &str, filter: Option<&PinFilter>) -> String {
+    let suffix = match filter {
+        None => String::new(),
+        Some(filter) => {
+            let (keyword, pins) = filter.keyword_and_pins();
+            let items: Vec<String> = pins.iter().map(|p| format!("{:?}", p.written())).collect();
+            format!(", {keyword} = [{}]", items.join(", "))
+        }
+    };
+    format!("contact_set({}, {net:?}{suffix})", half_text(row, half))
 }
 
 impl fmt::Display for PinSetValue {

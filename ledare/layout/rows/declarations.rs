@@ -349,14 +349,61 @@ pub enum Half {
     Right,
 }
 
+/// One device or instance pin, as a pin filter names it (declarations.proto's
+/// `PinRef`): `device` (such as `"X3"`) and `terminal` (such as `"y"`).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PinRef {
+    pub device: String,
+    pub terminal: String,
+}
+
+impl PinRef {
+    /// A pin's written form, `device.terminal`, such as `"X3.y"`.
+    pub fn written(&self) -> String {
+        format!("{}.{}", self.device, self.terminal)
+    }
+}
+
+/// Which pins of a row or half on a net a `contact_set` selects
+/// (declarations.proto's `PinSet.filter`): only the listed pins, or every pin
+/// except the listed ones.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PinFilter {
+    Only(Vec<PinRef>),
+    Without(Vec<PinRef>),
+}
+
+impl PinFilter {
+    /// Whether `(device, terminal)` is selected by this filter.
+    pub fn matches(&self, device: &str, terminal: &str) -> bool {
+        let has = |pins: &[PinRef]| {
+            pins.iter()
+                .any(|p| p.device == device && p.terminal == terminal)
+        };
+        match self {
+            PinFilter::Only(pins) => has(pins),
+            PinFilter::Without(pins) => !has(pins),
+        }
+    }
+
+    /// The keyword (`"only"` or `"without"`) and pins of this filter.
+    pub fn keyword_and_pins(&self) -> (&'static str, &[PinRef]) {
+        match self {
+            PinFilter::Only(pins) => ("only", pins),
+            PinFilter::Without(pins) => ("without", pins),
+        }
+    }
+}
+
 /// The pins of a row of cells, or of a half of a mirrored one, on one of
 /// the layout's nets (declarations.proto's `PinSet`, Stick's
-/// `contact_set(row, net)`).
+/// `contact_set(row, net)`), optionally narrowed by `only` or `without`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pins {
     pub row: String,
     pub half: Half,
     pub net: String,
+    pub filter: Option<PinFilter>,
 }
 
 /// Two sets of pins of neighbouring rows of cells that stand at one place
@@ -398,14 +445,23 @@ pub struct RowImage {
 }
 
 /// A set of a meet's or a line-up's pins as the diagram writes it:
-/// `contact_set(left(arrays), "topp")`.
+/// `contact_set(left(arrays), "topp")` or
+/// `contact_set(cells, "fb", only = ["X3.y"])`.
 pub fn pins_repr(pins: &Pins) -> String {
     let row = match pins.half {
         Half::Whole => pins.row.clone(),
         Half::Left => format!("left({})", pins.row),
         Half::Right => format!("right({})", pins.row),
     };
-    format!("contact_set({row}, {})", quote(&pins.net))
+    let filter = match &pins.filter {
+        None => String::new(),
+        Some(filter) => {
+            let (keyword, list) = filter.keyword_and_pins();
+            let items: Vec<String> = list.iter().map(|p| quote(&p.written())).collect();
+            format!(", {keyword} = [{}]", items.join(", "))
+        }
+    };
+    format!("contact_set({row}, {}{filter})", quote(&pins.net))
 }
 
 /// A meet as the stick diagram that states it writes it, its rows by
