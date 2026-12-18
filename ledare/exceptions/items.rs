@@ -68,20 +68,12 @@ const RING_FINDINGS: &[&str] = &["contacts", "room", "width"];
 /// The hot carrier check's findings of a device.
 const HOT_CARRIER_FINDINGS: &[&str] = &["V_DS", "bidirectional", "aging-critical"];
 
-/// The checks of a rule whose entries pin as `at_most` the exact count of what
-/// their item names, by what that is. Counted checks require an exact decimal
-/// integer spelling representable without loss in `double` (e.g. `4`, not `4.0`
-/// or >53-bit lossy integers).
-pub const COUNTED: &[(&str, &str)] = &[
-    ("redundant_cuts", "stated single cuts"),
-    ("u_shaped_diffusion", "Us"),
-];
-
-/// Looks up the counted-check description for `check`, if any.
+/// Looks up the plural counted-check description for `check`, if any, from
+/// `signoff_checks`. Counted checks require an exact decimal integer spelling
+/// representable without loss in `double` (e.g. `4`, not `4.0` or >53-bit
+/// lossy integers).
 pub fn counted_noun(check: &str) -> Option<&'static str> {
-    COUNTED
-        .iter()
-        .find_map(|&(key, noun)| (key == check).then_some(noun))
+    signoff_checks::counted(check).map(|c| c.plural)
 }
 
 /// Characters that Python's `str.strip()` trims (Unicode whitespace plus ASCII

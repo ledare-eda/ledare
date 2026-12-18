@@ -81,28 +81,20 @@ impl TargetSpec {
     }
 }
 
-/// Ledare's own invariant checks, which no PDK's list declares.
-/// Each tuple is `(key, figure, layout, opt_out, spec, unfinished)`.
-pub const INVARIANT_CHECKS: [(&str, bool, bool, bool, bool, bool); 4] = [
-    ("drops", false, true, true, false, false),
-    ("matching", false, true, false, false, false),
-    ("postlayout", false, true, false, true, true),
-    ("symmetry", false, true, false, false, false),
-];
-
-/// Returns Ledare's invariant checks as a map from key to `CheckSpec`.
+/// Returns Ledare's invariant checks as a map from key to `CheckSpec`,
+/// derived from `signoff_checks::INVARIANT_CHECKS`.
 pub fn invariant_checks() -> BTreeMap<String, CheckSpec> {
-    INVARIANT_CHECKS
+    signoff_checks::INVARIANT_CHECKS
         .iter()
-        .map(|&(key, figure, layout, opt_out, spec, unfinished)| {
+        .map(|inv| {
             (
-                key.to_string(),
+                inv.key.to_string(),
                 CheckSpec {
-                    figure,
-                    layout,
-                    opt_out,
-                    spec,
-                    unfinished,
+                    figure: inv.figure,
+                    layout: inv.layout,
+                    opt_out: inv.opt_out,
+                    spec: inv.spec,
+                    unfinished: inv.unfinished,
                     opt_out_follows: None,
                     circuit: false,
                 },
@@ -194,7 +186,10 @@ impl PdkChecks {
     /// duplicates, invariant collisions).
     pub fn from_pdk_list(list: &PdkList) -> Result<Self, String> {
         let mut checks = Self::with_invariants();
-        let invariant_keys: BTreeSet<&str> = INVARIANT_CHECKS.iter().map(|&(k, ..)| k).collect();
+        let invariant_keys: BTreeSet<&str> = signoff_checks::INVARIANT_CHECK_KEYS
+            .iter()
+            .copied()
+            .collect();
 
         for pool in &list.pools {
             if pool.opt_out_key.is_empty() {

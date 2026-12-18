@@ -12,7 +12,6 @@
 
 use std::collections::HashMap;
 
-use answers_reading::COUNTED;
 use buffa::Message;
 use list_rust_proto::ledare::PdkList;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -147,7 +146,7 @@ fn acceptance_problems(
                 bound(at_most, true, "").is_ok_and(|words| words == first.bound_words)
             }
             Some(at_most) => std::iter::once("")
-                .chain(COUNTED.iter().map(|(_, counted)| *counted))
+                .chain(signoff_checks::finding_counted_nouns())
                 .any(|counted| {
                     bound(at_most, false, counted).is_ok_and(|words| words == first.bound_words)
                 }),

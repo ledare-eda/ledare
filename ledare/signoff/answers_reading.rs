@@ -47,11 +47,6 @@ mod inheritance_tests;
 /// that a deck answers.
 pub const DRC: &str = "drc";
 
-/// The sign-off checks of a rule whose finding's value is how many of what
-/// it counts its item names, by what that is, which a decline pins as their
-/// exact count: the U-shaped diffusion's Us.
-pub const COUNTED: [(&str, &str); 1] = [("u_shaped_diffusion", "U")];
-
 /// The hazard whose stated single cuts a decline pins.
 const REDUNDANT_CUTS: &str = "redundant_cuts";
 
@@ -1156,7 +1151,7 @@ pub fn guideline_decline_entry(
             .collect();
         return pasted(check, &report.pdk, &items);
     }
-    let counted = COUNTED.iter().any(|(hazard, _)| *hazard == check);
+    let counted = signoff_checks::finding_counted(check).is_some();
     let items: Vec<String> = short_findings(report)
         .items
         .iter()
@@ -1434,7 +1429,7 @@ pub fn typed_signoff_problems_with_inheritance(
     }
     for (_, f) in &short.items {
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
-        let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
+        let counted = signoff_checks::finding_counted(hazard);
         let listing = section(hazard, item);
         // A redundant cut's finding is a single cut that no statement
         // covers, which has no count (its value and its ratio are 0), apart
@@ -1488,14 +1483,18 @@ pub fn typed_signoff_problems_with_inheritance(
                         None => "none".to_string(),
                         Some(at_most) => rounded(*at_most)?,
                     };
-                    let (_, what) = counted.expect("a counted hazard");
+                    let noun = counted.expect("a counted hazard");
+                    let what = if count == "1" {
+                        noun.singular
+                    } else {
+                        noun.plural
+                    };
                     problems.push(Problem::new(
                         ProblemKind::CountPin,
                         format!(
-                            "{}: {} has {count} {what}{}, not the {pin} that its {} pins",
+                            "{}: {} has {count} {what}, not the {pin} that its {} pins",
                             f.hazard,
                             f.item,
-                            if count == "1" { "" } else { "s" },
                             listing.statement()
                         ),
                     ));

@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Leaf registry of Ledare's intrinsic sign-off check metadata and item codecs."""
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# Pure leaf crate: carries no measuring code, no judging code, no PDK files,
+# and no heavy dependencies, so producers, `//ledare/exceptions`, judges, and
+# `//ledare/signoff/table` can all share it without violating
+# `no_dependency_test` or `no_judging_test`.
+rust_library(
+    name = "checks_rust",
+    srcs = [
+        "lib.rs",
+        "registry.rs",
+    ],
+    crate_name = "signoff_checks",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+)
+
+rust_test(
+    name = "checks_rust_test",
+    size = "small",
+    srcs = ["registry_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [PDK_TARGETS[pdk].list for pdk in PDKS],
+    edition = RUST_EDITION,
+    env = {
+        "PDKS": " ".join(PDKS),
+    } | {
+        pdk.upper() + "_LIST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].list
+        for pdk in PDKS
+    },
+    deps = [
+        ":checks_rust",
+        "//ledare/pdk:list_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

@@ -178,11 +178,11 @@ pub struct Reports {
 /// Ledare's own invariant check keys, which no PDK list declares and which
 /// every process may list exceptions for alongside its list's checks and
 /// pools' opt-out keys.
-pub const INVARIANT_CHECKS: [&str; 4] = ["drops", "matching", "postlayout", "symmetry"];
+pub use signoff_checks::INVARIANT_CHECK_KEYS as INVARIANT_CHECKS;
 
 /// Ledare's own invariant checks whose listed shortfall marks a block
 /// unfinished on every PDK.
-pub const INVARIANT_UNFINISHING: [&str; 1] = ["postlayout"];
+pub use signoff_checks::INVARIANT_UNFINISHING;
 
 /// Every check key a block may list exceptions for on a process whose PDK list
 /// is `list`: Ledare's invariants, every non-spec-held entry of `list.checks`,

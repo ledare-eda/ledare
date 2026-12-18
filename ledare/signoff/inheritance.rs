@@ -55,19 +55,10 @@ const SPEED_CRITICAL_FANOUT: &str = "speed_critical_fanout";
 
 /// Returns whether `hazard` reads fill polygons (Rule 2: a placement whose
 /// fill the parent pruned keeps its baseline only for checks that read no
-/// fill). Fails closed (`true`) for any hazard not known to ignore fill.
+/// fill). Delegates to `signoff_checks::check_reads_fill`, failing closed
+/// (`true`) for any hazard not known to ignore fill.
 pub(crate) fn check_reads_fill(hazard: &str) -> bool {
-    !matches!(
-        hazard,
-        REDUNDANT_CUTS
-            | WELL_BIAS
-            | MATCHED_CUTS
-            | TAP_CONTACTS
-            | CONTACT_COVERAGE
-            | ROUTING_OVER_RESISTORS
-            | MOS_CAPACITOR_AREA
-            | SPEED_CRITICAL_FANOUT
-    )
+    signoff_checks::check_reads_fill(hazard)
 }
 
 /// Returns whether `parent_report.removed_fill` records pruned fill for direct

@@ -330,27 +330,16 @@ fn a_bound_is_of_a_least_where_its_words_say_so() {
 }
 
 /// What each check's entries bound (`bound_of_in`) comes from `PdkList`
-/// (`shortfall_uses_figure`) and `COUNTS` (held in sync with
-/// `ledare_exceptions::COUNTED`), including custom PDK checks that no
-/// hardcoded table knows about.
+/// (`shortfall_uses_figure`) and `signoff_checks::counted`, including custom
+/// PDK checks that no hardcoded table knows about.
 #[test]
 fn what_each_check_bounds_comes_from_pdk_list() {
-    let counted: Vec<(&str, String)> = ledare_exceptions::COUNTED
-        .iter()
-        .map(|(check, noun)| (*check, noun.to_string()))
-        .collect();
-    let ours: Vec<(&str, String)> = COUNTS
-        .iter()
-        .map(|(check, noun)| (*check, format!("{noun}s")))
-        .collect();
-    assert_eq!(ours, counted);
-
     for pdk in ["gf180mcuD", "sky130A"] {
         let list = crate::pool_shared::testing::pdk_list(pdk);
         assert!(list.checks.len() > 20, "{pdk}: {}", list.checks.len());
         for entry in &list.checks {
             let (bound, counts) = bound_of_in(&entry.key, &list);
-            let expected = if COUNTS.iter().any(|(c, _)| *c == entry.key) {
+            let expected = if signoff_checks::counted(&entry.key).is_some() {
                 Bound::COUNT
             } else if entry.shortfall_uses_figure {
                 Bound::RATIO

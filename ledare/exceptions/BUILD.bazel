@@ -35,6 +35,7 @@ rust_library(
         "//ledare/circuit:names_rust",
         "//ledare/circuit:references_rust",
         "//ledare/pdk:list_rust_proto",
+        "//ledare/signoff/checks:checks_rust",
         "@crates//:buffa",
         "@crates//:lexopt",
         "@rules_rust//rust/runfiles",

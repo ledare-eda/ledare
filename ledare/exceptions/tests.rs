@@ -295,13 +295,18 @@ impl Drop for TempDir {
 fn item_checks_matches_pdk_lists_and_invariants_exactly() {
     let meta = listing_metadata();
     let rust_keys: BTreeSet<&str> = ITEM_CHECKS.iter().map(|&(k, _)| k).collect();
-    let mut list_keys: BTreeSet<&str> = INVARIANT_CHECKS.iter().map(|&(k, ..)| k).collect();
+    let mut list_keys: BTreeSet<&str> = INVARIANT_CHECKS.iter().map(|inv| inv.key).collect();
     for pc in meta.pdk_checks.values() {
         for (key, _) in pc.implemented_entries() {
             list_keys.insert(key);
         }
     }
     assert_eq!(rust_keys, list_keys);
+    let registry_keys: BTreeSet<&str> = signoff_checks::BUILTIN_CHECKS
+        .iter()
+        .map(|entry| entry.key)
+        .collect();
+    assert_eq!(rust_keys, registry_keys);
     assert_eq!(
         ITEM_CHECKS.len(),
         rust_keys.len(),
