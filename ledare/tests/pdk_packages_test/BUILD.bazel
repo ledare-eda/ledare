@@ -2494,6 +2494,58 @@ signoff_tool(
     tags = ["manual"],
 )
 
+# Two tools of the `electromigration` readings family: the first has no
+# block filler and keeps the legacy report path by label order, while the
+# second fills its configuration for each block in its own directory under
+# the target's (`<target>/<key>/config.binpb`).
+ledare_check_tool(
+    name = "first_electromigration_tool",
+    config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    memory_mb = 1024,
+    mnemonic = "LedareElectromigrationReport",
+    program = "//ledare/toolbox/signoff:electromigration_report",
+    progress_message = "Measuring the current in the wires of %{label}",
+    readings = "electromigration",
+    reads_cells = True,
+    reads_children = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "first_electromigration",
+    title = "First electromigration",
+    tool = ":first_electromigration_tool",
+)
+
+ledare_check_tool(
+    name = "second_electromigration_tool",
+    block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
+    config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    memory_mb = 1024,
+    mnemonic = "LedareElectromigrationReport",
+    plans_pool = "electromigration",
+    program = "//ledare/toolbox/signoff:electromigration_report",
+    progress_message = "Measuring the current in the wires of %{label}",
+    readings = "electromigration",
+    reads_cells = True,
+    reads_children = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "second_electromigration",
+    title = "Second electromigration",
+    tool = ":second_electromigration_tool",
+)
+
 # An unfilled geometric sign-off tool under a key of the PDK's own alone, and
 # under `voltages`, which names another family's field.
 ledare_check(
@@ -2701,12 +2753,35 @@ _FIXTURE_ENTRY_KEYS = {
     ] + _LONE_RUNS_FIXTURE_CHECKS.items()
 ]
 
+ledare_pdk(
+    name = "secondary_filler_pdk",
+    checks = [
+        ":first_electromigration",
+        ":second_electromigration",
+    ],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    matching = "//pdks/sky130A:matching_config",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    pdk_name = "sky130A",
+    pools = [":unnamed_planned_em_pool"],
+    root = "@sky130//:PDK_ROOT",
+    simulator = "//pdks/sky130A:ngspice",
+)
+
 _RUNS_FIXTURES = {
     "custom_geometry": ":custom_geometry_pdk",
     "geometric_voltages": ":geometric_voltages_pdk",
     "greedy_drc": ":greedy_drc_pdk",
     "negative_memory": ":negative_memory_pdk",
     "ordered_runs": ":ordered_runs_pdk",
+    "secondary_filler": ":secondary_filler_pdk",
     "secondary_forward": ":secondary_forward_pdk",
     "secondary_reverse": ":secondary_reverse_pdk",
     "secondary_supply": ":secondary_supply_pdk",
@@ -2942,6 +3017,27 @@ signoff_runs_test(
     groups = {"supply_voltage": ["supply_faulted_sky130A_voltages_report.binpb"]},
     runs = ["LedareSignoffFault||supply_faulted_sky130A_voltages_report.binpb"],
     target_under_test = ":supply_faulted_sky130A_signoff_reports",
+)
+
+# A secondary run of the `electromigration` readings family whose tool fills
+# its configuration for each block writes and reads its filled configuration
+# in its own directory under the target's (`<target>/<key>/config.binpb`).
+signoff_runs_test(
+    name = "secondary_filler_runs_test",
+    counts = {
+        "LedareElectromigrationConfig": "1",
+        "LedareElectromigrationReport": "2",
+        "LedareSignoffFault": "0",
+    },
+    groups = {
+        "first_electromigration": ["secondary_filler_sky130A_electromigration_report.binpb"],
+        "second_electromigration": ["secondary_filler_sky130A_signoff_reports/second_electromigration/report.binpb"],
+    },
+    runs = [
+        "LedareElectromigrationConfig||secondary_filler_sky130A_signoff_reports/second_electromigration/config.binpb",
+        "LedareElectromigrationReport|config.binpb|secondary_filler_sky130A_signoff_reports/second_electromigration/report.binpb",
+    ],
+    target_under_test = ":secondary_filler_sky130A_signoff_reports",
 )
 
 # A tool's memory that no action may reserve fails that run alone, from an

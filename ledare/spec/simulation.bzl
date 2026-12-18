@@ -2230,7 +2230,7 @@ def listed_pool(pdk_info, kind):
 
     Args:
       pdk_info: The process's `PdkInfo` provider.
-      kind: The toolbox pool kind, `"electromigration"` or `"channel"`.
+      kind: The toolbox pool kind (currently `"electromigration"`).
 
     Returns:
       The pool's `PdkPoolInfo`, or None where the PDK lists no pool of `kind`.
@@ -2345,8 +2345,8 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
       schedule: A `simulation_schedule(...)` struct.
       answers_flag: The planner's flag of `answers`.
       of: Whose schedule it is (`_round_of`).
-      kind: Toolbox pool kind in `PdkInfo.pools` (`"electromigration"` or
-        `"channel"`).
+      kind: Toolbox pool kind in `PdkInfo.pools` (currently
+        `"electromigration"`).
 
     Returns:
       The round's providers.

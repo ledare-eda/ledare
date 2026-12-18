@@ -38,7 +38,7 @@ from ledare.signoff.readings_pb2 import PoolReadings
 # A recording's message: a pool check's readings, or the hot carriers'.
 M = TypeVar("M", bound=message_lib.Message)
 
-# The check whose readings are its own message, with its pool of channels'.
+# The check whose readings are its own message, with its activity channels.
 _CHANNELS_READER = "hot_carriers"
 
 
@@ -77,7 +77,7 @@ class Simulated:
 
 def kind(check: str) -> type[PoolReadings] | type[HotCarriersReadings]:
     """The message of `check`'s readings: the hot carrier check's own, with
-    its pool of channels', or a pool check's."""
+    its activity channels, or a pool check's."""
     return HotCarriersReadings if check == _CHANNELS_READER else PoolReadings
 
 

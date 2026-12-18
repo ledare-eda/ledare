@@ -99,8 +99,8 @@ type Found<T> = Result<T, Fault>;
 
 /// What the check reads at its conditions (hot_carriers.py's `Readings`):
 /// of the electromigration check's pool, each DC state's currents into each
-/// terminal (`currents`) and its terminals' voltages (`voltages`); and of
-/// its own, each activity's channels over its period (`channels`).
+/// terminal (`currents`), its terminals' voltages (`voltages`), and each
+/// activity's channels over its period (`channels`).
 pub struct HotReadings<'a, E> {
     pub currents: Vec<(&'a At, &'a Voltages)>,
     pub voltages: &'a Dict<At, Voltages>,
@@ -108,8 +108,8 @@ pub struct HotReadings<'a, E> {
     /// What fetches a channel's series that the channels don't hold, of
     /// its index among the caller's arrays (`Values::At`), of its shape.
     pub fetch: &'a dyn Fn(usize) -> Result<Nd<f64>, Fault<E>>,
-    /// The pool of channels' results, of which the check reads a period
-    /// that names its plot's rows (`Values::Stored`).
+    /// The electromigration pool's results, of which the check reads a
+    /// period that names its plot's rows (`Values::Stored`).
     pub plots: &'a Plots,
 }
 
@@ -858,7 +858,7 @@ pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint
 }
 
 /// `frontier` of `read`, each period held or named in its plot, the
-/// latter read of `plots`, the pool of channels' results (`stored_points`),
+/// latter read of `plots`, the electromigration pool's results (`stored_points`),
 /// in their order, so that the points are those of the periods held whole
 /// in the same order.
 pub fn frontier_of(
@@ -1597,10 +1597,10 @@ pub struct Late<P, D, C, R> {
 }
 
 /// The report that `target`'s action writes of the circuit `package`,
-/// whose spec and pools it reads in `readings`, on `pdk`, whose answers,
+/// whose spec and pool it reads in `readings`, on `pdk`, whose answers,
 /// filled from Ledare's estimates, are `filled`, what it reads late read
 /// where it reads it by `late`, a period of channels that names its plot's
-/// rows read of `plots`, the pool of channels' results (hot_carriers.py's
+/// rows read of `plots`, the electromigration pool's results (hot_carriers.py's
 /// `measure_target`, whose docstring says what it records and when).
 #[allow(clippy::too_many_arguments)]
 pub fn measure_target<'d, E, P, D, C, G, R>(

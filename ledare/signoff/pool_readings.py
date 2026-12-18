@@ -78,7 +78,7 @@ READERS: Mapping[str, Reads] = {
     ),
     "high_voltage_wells": Reads(currents=False, voltages=True, dut=True, children=True),
     # Each DC state's currents and voltages, and each activity's channels
-    # of the check's own pool (ledare/signoff/measure/channels_plan.rs).
+    # from the electromigration pool (ledare/toolbox/signoff/pools/em_plan.rs).
     "hot_carriers": Reads(
         currents=True,
         voltages=True,

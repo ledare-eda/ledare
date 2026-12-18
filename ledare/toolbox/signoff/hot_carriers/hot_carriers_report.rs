@@ -18,8 +18,9 @@
 //!         [--unrecorded=<k> [--unrecorded-error=<path>]] [--in-process]
 //!
 //! It reads the circuit that the block's layout action drew, its readings
-//! of the block's spec, the electromigration check's pool and the check's
-//! own pool of channels (channel_readings.proto's `HotCarriersReadings`),
+//! of the block's spec and the electromigration check's pool (both DC states
+//! and activity channel currents, channel_readings.proto's
+//! `HotCarriersReadings`),
 //! which it refuses where they state no kind or another check's
 //! (`held_kind`), the PDK's descriptor, with the electromigration limits of
 //! the pool's programs' answers file, and the tool's configuration, the
@@ -62,8 +63,9 @@ const PROGRAM: &str = "hot_carriers_report";
 const KIND: &str = "hot_carriers";
 
 /// What the program takes beside what every pool check's does and
-/// `--config`: its own pool's part apart, and the fills' records that
-/// couldn't be made in process.
+/// `--config`: the activity channel readings part apart (for in-process
+/// callers), the electromigration pool's results directories for stored
+/// periods, and the fills' records that couldn't be made in process.
 const TAKES: Takes = Takes {
     signoff: false,
     answers: false,

@@ -524,14 +524,14 @@ x86's reports, and a figure at a rounding's edge still rounds apart); the PDK's
 sign-off file, the case's answer in place of the PDK's where it changes it, and,
 of a check that reads the drawn cells too, as the high-voltage wells' does, the
 cells (`Program.cells`, check_fixtures.bzl's `pooled_cells`), and, of the hot
-carrier check, which reads answers and a pool of its own, the readings of both
-pools (`HotCarriersReadings`) and its answers file, the case's or the PDK's
-(`PoolFixture.answers`, `Program.answers`); and the report that each check's
-program writes of them, run as its action runs it, through programs.py, the
-program in the generator's runfiles, on the PDK's answers file of the pool's
-programs (`pool_report`), but the electromigration check's own, whose answers of
-the PDK's limits, the case's as check.py's `answers` makes them, which
-`measure_target` gives the program too, hold them in its place
+carrier check, which reads answers and activity channel readings from the
+electromigration pool, its `HotCarriersReadings` and its answers file, the
+case's or the PDK's (`PoolFixture.answers`, `Program.answers`); and the report
+that each check's program writes of them, run as its action runs it, through
+programs.py, the program in the generator's runfiles, on the PDK's answers file
+of the pool's programs (`pool_report`), but the electromigration check's own,
+whose answers of the PDK's limits, the case's as check.py's `answers` makes
+them, which `measure_target` gives the program too, hold them in its place
 (`Program.pool_answers`). A fixture whose readings leave out the pools' parts
 tells the program so, of each part that it reads (`--pool-part=deferred`,
 `--channels-part=deferred`, `Program.parts`), and is refused where its check
@@ -9528,15 +9528,9 @@ toolbox/signoff/hot_carriers/hot_carriers_report.rs, which reads the tool's
   `savecurrents_bsim4`). `pool_readings.rs` extracts the hot-carrier channel
   readings in the same single pass over the electromigration pool, and
   `hot_carriers_report` reads the electromigration pool's `--simulation-results`
-  directories (`reads_periods = True`). *Later reversal (2026-12-18):* the
-  original Nov 2026 implementation put activity channel currents in a separate
-  `channel_pool` (`:<block>_<pdk>_hot_carriers_simulations`, `channels_plan.rs`)
-  solely to avoid a one-time cache rebuild of existing activity simulations. On
-  large blocks such as comparators, simulating every metered activity transient
-  twice doubled both simulation time and Arrow plot storage (tens of GB per
-  block). Merging `kept_channels` into `em_plan::metered_transient` and removing
-  the redundant `channel` pool halves activity simulation work and disk usage
-  while keeping every hot-carrier reading bit-identical.
+  directories (`reads_periods = True`). Sharing the electromigration pool avoids
+  simulating every metered activity transient twice and keeps the measured
+  hot-carrier values identical.
 - A device is at the least length where its length is the descriptor's least of
   its class and polarity (`min_length_nm`); the report counts the longer, which
   it doesn't hold.
@@ -9634,10 +9628,11 @@ drop; both pass b (their READMEs). *Rejected:*
   the deck compiler, which an edit reruns, and a probe would name each PDK's
   device inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which the option
   finds by the metered instance alone);
-- the electromigration check's activity requests saving it too *(originally
-  rejected in Nov 2026 to avoid a one-time cache rebuild; reversed on 2026-12-18
-  because duplicating every activity transient doubled runtime and tens of GB of
-  plot storage on switching blocks)*;
+- a separate `channel_pool` (`:<block>_<pdk>_hot_carriers_simulations`,
+  `channels_plan.rs`) simulating every metered activity transient a second time
+  with `savecurrents_bsim4` (originally used in Nov 2026 to avoid a one-time
+  cache rebuild, but duplicating every activity transient doubled runtime and
+  added tens of GB of Arrow plot storage on large switching blocks);
 - ngspice's plain `savecurrents` (it saves `is`, `ig` and `ib` too, which a
   BSIM4 device hasn't, so that the deck's write fails where nothing fills them,
   as of the transient figures' tests' transistor);

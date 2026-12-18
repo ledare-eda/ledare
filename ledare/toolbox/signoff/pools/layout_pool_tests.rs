@@ -359,8 +359,7 @@ fn kept(condition: &Condition) -> (String, u64, u64, u64) {
 /// activity at the use's 25 conditions, 50 logical entries in today's order
 /// and 10 stored ones, densely named, each the first of its group in the
 /// use's order, at the typical passive corner, its group's logical entries
-/// at each passive corner, at its own corner, temperature and supply; and
-/// of the hot carrier check's pool of channels, 25 and 5.
+/// at each passive corner, at its own corner, temperature and supply.
 #[test]
 fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);

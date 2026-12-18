@@ -95,9 +95,10 @@ use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, val
 /// What a check reads of the pool and of the spec, beside what the spec
 /// declares and the conditions of its use: the currents, the terminals'
 /// voltages, either of the DC states alone or of the activities' periods
-/// too; the channels of its own pool; the spec's block under test; which
-/// states and activities hold an input above its mirror image, and why
-/// none does; and the children of a parent (pool_readings.py's `Reads`).
+/// too; each activity's MOSFET channel currents (from the same pool); the
+/// spec's block under test; which states and activities hold an input above
+/// its mirror image, and why none does; and the children of a parent
+/// (pool_readings.py's `Reads`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Reads {
     pub currents: bool,
@@ -229,9 +230,9 @@ pub const FAILURES: [Class; 4] = [
     Class::DecodeError,
 ];
 
-/// What reading the pool of channels may raise that fails the hot carrier
-/// check's action where it reads the channels (channel_readings.py's
-/// `FAILURES`).
+/// What reading the hot carrier check's activity channels may raise that
+/// fails the hot carrier check's action where it reads them
+/// (channel_readings.py's `FAILURES`).
 pub const CHANNEL_FAILURES: [Class; 6] = [
     Class::ValueError,
     Class::KeyError,
@@ -1413,51 +1414,6 @@ fn channels_period(
     })
 }
 
-/// Each activity's channels at each condition of `pool` (skipping DC states),
-/// encoded in memory as repeated field 2 of `HotCarriersReadings`.
-pub fn channels(mut pool: Pool, hooks: &dyn HooksSource, dut: &Package) -> Result<Vec<u8>, Fault> {
-    let mut seen = BTreeSet::new();
-    let mut found = Sequence::of(None, "channels", 0);
-    bind(&mut pool, |index, entry, at, bound| {
-        if matches!(entry.measure, Measure::Terminals(_)) {
-            return Ok(());
-        }
-        let twice = (!seen.insert(at.clone())).then(|| {
-            Fault::Raised(Raised::new(
-                Class::ChannelsError,
-                format!("{} at {} is simulated twice", at.0, at.1),
-            ))
-        });
-        let data = match (bound, twice) {
-            (_, Some(fault)) => {
-                return found.push(index, &at, &Err::<(), Fault>(fault), 2, |()| {
-                    unreachable!("a reading refused")
-                });
-            }
-            (Bound::Same(own), None) => return found.same(&at, own, 2),
-            (Bound::Failed(words), None) => {
-                return found.push(index, &at, &Ok::<String, Fault>(words), 2, |words| {
-                    Measured::Failed(words.clone())
-                });
-            }
-            (Bound::Own(_, data), None) => data,
-        };
-        let read = channels_period(hooks, dut, entry, data);
-        found.push(index, &at, &read, 2, ChannelsPeriod::measured)?;
-        Ok(())
-    })?;
-    match found.failed {
-        Some(fault) => Err(fault),
-        None => {
-            found.share();
-            Ok(found
-                .shared
-                .into_memory()
-                .expect("in-memory channels returned a spooled piece"))
-        }
-    }
-}
-
 /// A check's readings, as its file holds them: what the spec declares and
 /// its use, the block under test, its children, and the pool's part; of the
 /// hot carrier check, its channels too, or what reading them raised; and
@@ -1634,11 +1590,10 @@ fn write_readings(
         if written.channels.is_none() || !written.part.clean {
             continue;
         }
-        let channels_read = match &read {
-            Ok(read) => read.channels.read(),
-            Err(_) => unreachable!("clean part implies pool read succeeded"),
+        let Ok(read) = &read else {
+            continue;
         };
-        written.channels = Some(match channels_read {
+        written.channels = Some(match read.channels.read() {
             Ok(records) => records,
             Err(fault) => match recorded(fault, &CHANNEL_FAILURES, false)? {
                 Record::Failure(class, words) => spool::Bytes::memory(

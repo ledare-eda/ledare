@@ -125,7 +125,6 @@ _POOL = "|".join(
     [
         "pool_answers",
         r"electromigration_simulations(_plan_\d+)?",
-        r"hot_carriers_simulations(_plan_\d+)?",
         "electromigration_readings",
         "signoff_reports",
     ]

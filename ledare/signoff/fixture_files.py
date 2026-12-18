@@ -48,7 +48,7 @@ them:
 - `<case>_<pdk>.circuit.binpb` and `<case>_<pdk>.descriptor.binpb`, as a
   drawn fixture's;
 - `<case>_<pdk>.readings.binpb`: its readings, a `PoolReadings`, or of
-  the hot carrier check, which reads a pool of its own, a
+  the hot carrier check, which also carries activity channel readings, a
   `HotCarriersReadings`;
 - `<case>_<pdk>.signoff_file.binpb`: the PDK's sign-off file, which the
   programs that read it are given (`--signoff`), a `HazardAnswers`: the PDK's own
@@ -133,7 +133,7 @@ class PoolFixture:
     readings action writes them, or, where `deferred`, without their pool's
     part, as a sweep gives a program readings built in process before the
     check reads the pool (pool_program.py), and, of the hot carrier check,
-    which reads a pool of its own, its channels' part too
+    its channels' part too
     (`HotCarriersReadings`); the PDK's sign-off file that its programs read
     their hazards' answers of, where not the PDK's own
     (`signoff.file_of`); the target that its programs are given, which

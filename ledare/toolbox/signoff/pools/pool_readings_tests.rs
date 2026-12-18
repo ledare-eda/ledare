@@ -33,7 +33,7 @@ use signoff_prepared::{Fault, Simulations, Start};
 
 use super::{
     CHANNEL_FAILURES, Child, FAILURES, PlacedChildren, Pool, READERS, Reads, Record, Sequence,
-    Target, Written, channels, child_fields_bytes, children_arguments, children_bytes, children_of,
+    Target, Written, child_fields_bytes, children_arguments, children_bytes, children_of,
     declared_part, once, readings_paths, reads_of, recorded, run, run_with, write_readings,
     written,
 };
@@ -1735,42 +1735,6 @@ fn the_channels_failure_is_the_hot_carrier_checks_alone() {
     assert!(carried.channels.is_empty());
 }
 
-/// An activity at a condition twice in `channels(...)` is refused with a
-/// ChannelsError in its words.
-#[test]
-fn an_activity_twice_is_the_hot_carrier_checks_alone() {
-    let owned = given(Some(1));
-    let given = &owned;
-    let hooks = Fixed::of(&["rest"], &["cycling"]);
-    let (condition,) =
-        match &conditions(given, Some(&hooks), || given.tech()).expect("the conditions")[..] {
-            [condition] => (condition.clone(),),
-            found => panic!("one condition: {found:?}"),
-        };
-    let scratch = Scratch::new("twice");
-    let directory = scratch.0.join("results");
-    let base = catalog(Some(&hooks), std::slice::from_ref(&condition));
-    let mut entries: Vec<Entry> = base
-        .into_iter()
-        .filter(|e| matches!(e.measure, Measure::Period(_)))
-        .collect();
-    let again = Entry {
-        id: format!("{}_again", entries[0].id),
-        ..entries[0].clone()
-    };
-    entries.push(again);
-    let twice = Pooled::apart(entries);
-    let built = pool_of(&twice, "pool", &directory, &hooks);
-    let err = channels(built.read_as("pool", twice), &hooks, &mirror()).unwrap_err();
-    assert_eq!(
-        err,
-        Fault::Raised(Raised::new(
-            Class::ChannelsError,
-            format!("cycling at {} is simulated twice", condition.described),
-        ))
-    );
-}
-
 /// The program's files of the mirror's pool on gf180mcuD, at the first
 /// condition of its use, of the hooks `hooks()`: the pool's files, its last
 /// plan and its results (`pool_of`), its declarations' instances XA and XB
@@ -2090,15 +2054,16 @@ fn unbound(program: &Program, file: &str) {
 /// Replaces channel_readings_test.py's `CommandLineTest`, of the program
 /// on its files, as the action runs it: each check's file the library's,
 /// the children of XA and XB the first's of their generator and parameters,
-/// `--child`'s order. On a modified copy: a pool of channels whose manifest
-/// doesn't parse, whose result doesn't, that isn't given, or of another
-/// pool, or of no identity, is the hot carrier check's failure alone, its
-/// readings of the pool kept and every other file the same bytes; the
-/// pool's own manifest of another pool, or of no identity, each reading
-/// check's failure, each file the same bytes either way; a manifest that isn't
-/// there, or a pool's that doesn't parse, fails the action, as protobuf's
-/// and the system's errors failed the Python's; a child's argument not of
-/// its parts, the usage's.
+/// `--child`'s order. On a modified copy: missing channel vectors in an
+/// activity plot fail only the hot carrier check (KeyError), leaving its
+/// pool part intact and every other file identical; a malformed Arrow plot
+/// fails the whole action (RawFileError) and writes no files; a corrupt DC
+/// state result is each reading check's DecodeError and suppresses hot
+/// carrier channels; a manifest of another pool, or of no identity, is each
+/// reading check's failure, each file the same bytes either way; a manifest
+/// that isn't there, or a pool's that doesn't parse, fails the action, as
+/// protobuf's and the system's errors failed the Python's; a child's
+/// argument not of its parts, the usage's.
 #[test]
 fn the_programs_files_and_what_fails_them() {
     let good = Program::new("program");

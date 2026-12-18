@@ -71,10 +71,10 @@ fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
 
 /// An activity's metered transient is its period's, on SPARSE: the one
 /// analysis of its simulation, of the period's steps, stopping where it stops,
-/// of its greatest step where it states one, by the trapezoidal rule, and
-/// read from the period's start where that is above 0, whether or not the
-/// simulation keeps each metered MOSFET's channel current. A period names no
-/// solver, and nothing else makes the simulation.
+/// of its greatest step where it states one, by the trapezoidal rule, read
+/// from the period's start where that is above 0, and keeping each metered
+/// MOSFET's channel current (and none when the DUT places no MOSFETs). A
+/// period names no solver, and nothing else makes the simulation.
 #[test]
 fn a_metered_transient_is_its_periods_on_sparse() {
     let dut = nested();
@@ -120,6 +120,59 @@ fn a_metered_transient_is_its_periods_on_sparse() {
         assert_eq!(metered.plan.kept, kept);
         assert!(!metered.plan.kept.is_empty());
     }
+
+    // A block without MOSFETs keeps no channel currents, so its deck emits
+    // no `.options savecurrents_bsim4`.
+    let resistor_only = package(
+        "divider",
+        vec![module(
+            "divider",
+            module::Kind::MANUFACTURABLE,
+            vec![inout("in"), inout("out"), ground("gnd")],
+            &["in", "out", "gnd"],
+            vec![],
+            vec![Device {
+                name: "R1".to_string(),
+                kind: Some(device::Kind::IdealResistor(Box::new(
+                    circuit_rust_proto::ledare::IdealResistor {
+                        a: "in".to_string(),
+                        b: "out".to_string(),
+                        ohms: 1_000.0,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+        )],
+    );
+    let resistor_bench = bench(
+        "bench",
+        &resistor_only,
+        &["in", "out", "gnd"],
+        vec![instance(
+            "DUT",
+            "divider",
+            &[("in", "in"), ("out", "out"), ("gnd", "gnd")],
+        )],
+        vec![vsource("VIN", "in", "gnd", dc(3.3))],
+    );
+    let resistor_period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(resistor_bench),
+            ..Default::default()
+        },
+        step_s: 10e-12,
+        max_step_s: None,
+        start_s: 0.0,
+        stop_s: 9e-9,
+    };
+    let metered = metered_transient(&resistor_period, &resistor_only, &condition)
+        .expect("resistor-only metered transient");
+    assert!(
+        metered.plan.kept.is_empty(),
+        "non-MOSFET DUT should keep no channel currents: {:?}",
+        metered.plan.kept
+    );
 }
 
 /// The conditions of the mirror's use, 125 °C at the nominal supply, the

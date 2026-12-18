@@ -91,11 +91,10 @@ fn transient_of(rows: usize) -> Plot {
     labelled("tran", &vectors)
 }
 
-/// Every check's readings of the mirror's pools of `given`, of `hooks`,
-/// their transients of `rows` times in `scratch`, each pool written there
-/// and kept in `kept` where it is empty, else read of `kept`, the pool's
-/// then the pool of channels'; and the bytes held at most while the action
-/// read them.
+/// Every check's readings of the mirror's pool of `given`, of `hooks`,
+/// its transients of `rows` times in `scratch`, the pool written there
+/// and kept in `kept` where it is empty, else read of `kept`; and the
+/// bytes held at most while the action read them.
 fn read(
     given: &Given,
     hooks: &Fixed,
