@@ -1616,7 +1616,13 @@ or layoutless) also declares a whole-hierarchy sign-off test per PDK,
 judge once for every distinct target in its effective hierarchy—its layout judge
 for laid-out targets and its circuit-only judge for layoutless targets,
 including children from other packages or repositories—writing one JUnit
-`<testsuite>` per target. When a parent block inherits shortfalls from placed
+`<testsuite>` per target. Running the tree therefore builds each of those
+targets' own sign-off checks, among them the pools that a layoutless
+descendant's own sign-off simulates where its spec declares a DC state or an
+activity. A layoutless target's `:<name>_<pdk>_circuit_signoff` builds its own
+checks alone: it inherits nothing from its children and reads none of their
+reports, so its children's pools are built only by a tree that contains them or
+by their own sign-offs. When a parent block inherits shortfalls from placed
 children (below), its own `:<name>_<pdk>_signoff` verdict is provisional—its
 output notes which children's verdicts it takes as given—and
 `:<name>_<pdk>_signoff_tree` is the test that verifies the parent together with
