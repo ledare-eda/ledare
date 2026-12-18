@@ -121,7 +121,8 @@ interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])
 port(name, access, *, when = True)
 port(name, *, sites, optional_sites = [], when = True)
 forward(pin, *, when = True)
-forward_group(instance, group, *, when = True)
+forward_group(instance, group, *, without = [], when = True)
+union(first_access, second_access, *more_access)
 edge_part(run, edge) | run_at_end(run, edge) | between_joins(run, first, last)
 axis(mirror) | axis_of(instance, landmark)
 site(pin, key) -> named site in a filter or access expression
@@ -140,19 +141,24 @@ connect(port, *, all_of | any_of | all_sites = True, when = True)
    resolve its sites and collect **all** active `connect` calls by port. Keep
    the source of each call. Check the rules below after group expansion.
 3. Accept a run or piece, a singleton private subcell contact set, or a selected
-   site on a direct child's pin. Reject ambiguous sets, mismatched nets, ends
-   the run does not reach and inactive joins. Check the union of selected metal
-   after lowering. Keep the existing pin selection's effects on construction,
-   pad sizing, shield checks and symmetry pairing. Route and copy the metal as
-   today, including physical pins for passed ports.
+   site on a direct child's pin, or a `union` of such expressions. Reject
+   ambiguous sets, mismatched nets, ends the run does not reach and inactive
+   joins. Check the union of selected metal after lowering. Keep the existing
+   pin selection's effects on construction, pad sizing, shield checks and
+   symmetry pairing. Route and copy the metal as today, including physical pins
+   for passed ports.
 4. Filter the row's contacts by public identity as described below. Keep the
    existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
    Accept a single unnamed export or one export per named site. Mark extra
    access with `export("vss", end, site = "rail_l", optional = True)`. Extend
    [export](../../ledare/layout/procedural/routing.rs) to take a selected child
-   site directly, preserving its origin. Keep `run` for one straight run. For a
-   public site let `parts` also collect connected bends and branches. The
+   site directly, preserving its origin. Keep `run` for one straight run. For
+   public access accept
+   `export("vdd", union(left, xc.port("vdd").site(), right))`, with placed site
+   and segment handles. Let `parts` collect local bends and branches as well.
+   Use the same region and component checks for both forms. Keep `union`
+   self-contained and reject combining it with `run` or `parts`. The
    [current check](../../ledare/layout/routing/lowering/passes/reading.rs)
    expects a straight run or rail. Keep that check wherever lowering depends on
    a rectangular pin. For a compound site validate the selected handles, net and
@@ -191,8 +197,9 @@ replacements.
 Each supplied requirement list is nonempty. Within each list, including
 `optional_sites`, require distinct known site names. Optional sites must be
 disjoint from all requirements. Together the lists must cover the active sites.
-Reject marking every site optional. Whole-pin selection, metal support, edge
-checks and electrical connectivity are unchanged for optional sites.
+Reject marking every site optional. Optional sites still need metal support,
+edge checks and electrical connectivity. Only a named request selects one for
+routing.
 
 Check redundancy **by site name before placement**. Expand `all_of` into
 singleton choices and keep each `any_of` as one choice. Reject equal choices or
@@ -224,8 +231,16 @@ automatically.
 
 Resolve access against the routing graph before consulting coordinates. Reuse
 the [existing pin expansion](../../ledare/layout/stick/expansion/joins.rs). Each
-access expression selects a particular terminal, continuous run or portion.
-Preserve its contributions through lowering.
+leaf of an access expression selects a terminal, run, portion or public child
+site. Preserve its contributions through lowering.
+
+Flatten nested `union` calls and resolve each operand independently. A union
+introduces no route, copy that can conduct on its own, or additional contact.
+For each placed child take exactly its selected site in the wrapper's frame. A
+private subcell can supply local pieces under the same visibility rules as a
+simple export. Check region connectivity below, then check
+[component membership](#build-the-external-wiring-once) before publishing. Use
+the same checks for a union supplied as one value in `sites`.
 
 - A whole strap on one terminal exports the terminal's metal under the
   [current pad and ownership rules](../stick_format.md#edges-and-pins). A
@@ -302,41 +317,40 @@ spelling on all other row kinds where pin filters already work. Refuse site
 selectors there and on private subcell rows. A schematic device terminal has no
 block layout interface.
 
-1. At read time check the syntax and reject repetitions and a whole pin
-   alongside one of its sites in a list. Format by pin and then by site name.
-   Never treat list order as geometric order. Keep `only` and `without` mutually
-   exclusive.
-2. At schematic resolution validate row, half, instance, pin and parent net for
-   every entry, including excluded ones. Keep all existing static errors that
-   can be decided on whole pins. Defer tests that need a site's membership. In
-   particular two joins naming the same pin need not overlap.
-3. At placement look up each key in the selected variant's interface. A stale
-   `without` key is an error too. Use the contacts of this row or half on this
-   net as the universe. For a block instance a bare pin selects one contact per
-   public site. A keyed selector takes exactly one of them. Take the union for
-   `only` or its complement within that universe for `without`. Reject an empty
-   result. Preserve the row's physical order. Neither backing records nor
-   alternative landing positions add contacts. Leave the existing multiplicity
-   of device and private subcell rows alone.
-4. Check disjointness of the resulting contacts across joins of one wire or
-   strap. Reject a whole pin beside one of its sites. Accept two distinct sites
-   or an exclusion and its exact complement. Preserve the restriction on mixing
-   positional `inner` or `outer` with filters, the image checks on `over` and
-   the lowering's per-via symmetry checks. Do not infer reflected partners from
-   names such as `left`. A routing subset does not change `connect`.
-5. Carry the key beside the origin pin into cut choices. Suggest the least
-   specific exact filter. If one choice covers the whole pin, keep the bare
-   string. If only one site differs, name it and keep all other selected
-   contacts. A suggestion must partition the **original filtered set**, never
-   reintroducing a previously excluded pin. Do not generate a selector for an
-   individual backing piece or a landing alternative.
+1. Check syntax, duplicate entries and mutual exclusion of `only` and `without`
+   at read time. Format by pin and then by site name. Preserve physical order
+   when returning contacts.
+2. Resolve row, half, instance, pin and parent net for every entry, including
+   excluded ones. Keep static errors that can be decided on whole pins. Defer
+   overlap checks that need site membership to placement.
+3. At placement collect all sites on this net in the row or half. The default
+   set omits optional sites and includes every member of every `any_of`. A bare
+   pin denotes its part of that default. Resolve a keyed selector against
+   **all** sites, rejecting stale keys even in `without`. Leave device and
+   private subcell rows unchanged.
+4. With no filter take the default. For `only` take the union of the selections.
+   For `without` subtract the selections from the default. Reject an optional
+   site in `without` and explain that it is already excluded. Reject an empty
+   result. Backing records and landing alternatives never multiply contacts.
+5. Reject overlapping selections within a filter or across joins of one wire or
+   strap. Thus a bare pin and one of its optional sites can appear together in
+   `only`, while a bare pin and one of its ordinary sites cannot. Check
+   disjointness after subtraction too. Retain the restrictions on `inner`,
+   `outer`, `over` and per-via symmetry. Never infer reflected partners from
+   site names. A routing subset does not change `connect`.
+6. Carry the key beside the origin pin into cut choices. Suggest the least
+   specific exact filter. A bare string covers the default contacts of its pin.
+   Name optional sites explicitly. A suggestion must partition the **original
+   filtered set**, never reintroducing a previously excluded pin. Never name a
+   backing piece or a landing alternative.
 
 Test a pin with two sites on a renamed net, a second pin tied to it, a mirrored
-copy, a missing key on one PDK and a changed `without` remainder after adding a
-third site. Round-trip suggestions through formatting and expansion. Check
-`cuts` and `no_end_pads` on actual vias and verify the ordinary selector tests
-still pass. The procedural equivalent is a lookup on a placed pin. It does not
-need a second list filter.
+copy and a missing key on one PDK. Adding an ordinary site changes the `without`
+remainder. Adding an optional site leaves it unchanged. Round-trip suggestions
+through formatting and expansion, including a cut override on an optional site.
+Check `cuts` and `no_end_pads` on actual vias and verify the ordinary selector
+tests still pass. The procedural equivalent is a lookup on a placed pin.
+Enumerating its sites includes optional access.
 
 ### Aligning the comparator
 
@@ -414,7 +428,12 @@ would miss that case.
    child site maps directly to its node even without local routing. A copy adds
    no edge. Verify that every point of the advertised access region is supported
    by the same component. Reject an export that would manufacture a bridge
-   across two child sites. Preserve the binding for diagnostics.
+   across two child sites. Resolve every operand of a `union` against this graph
+   before associating the export. For example, two adjacent sites of one child
+   might form a rectangle. They still need a genuine external join before the
+   wrapper can offer them as one site. Conversely, an external bridge on another
+   layer cannot fill a gap in the advertised region. Report which operands lack
+   a join or leave a gap.
 
 ### What counts as an attachment
 
@@ -553,15 +572,28 @@ port can be left open, using the same components with **no** help from public
 choices. Store the result as a derived fact on the port. No additional author
 declaration is needed.
 
-- With no internal endpoints there is no demand. With only local device or tap
-  pieces they must already share one component. An unused leaf output therefore
-  stays usable single-endedly regardless of its number of sites.
-- If the only endpoint is one child pin, leaving the wrapper open leaves that
-  pin unused too. Propagate the child's answer, even through a rename.
-- With multiple endpoints apply the internal-net test. The wrapper can be left
-  open only if its own wiring already meets the internal requirements. For
-  example, two receiver branches relying on a pump's two external feeds still
-  need those feeds when the output leaves the block unused.
+Use the same intersection as for an internal net. Count endpoints before
+grouping physical pieces by component.
+
+```text
+if there are no internal endpoints: return true
+if one component occurs in every internal choice: return true
+if the sole endpoint is one child pin: return that pin's can_leave_open
+return false
+```
+
+The second line includes every local terminal piece and tap. It deliberately
+omits the distinct-endpoint test for a connected use. Suppose X requires
+external help joining its receiver branches. A lone strap in the wrapper joining
+both required sites satisfies the distribution condition even if nothing else
+uses the signal. It would still fail as evidence that the wrapper had connected
+X to another endpoint.
+
+Without the strap, a transparent forward inherits X's restriction. Conversely,
+if X is an unused leaf output with two required sites and no internal need for a
+feed, it may stay open through any number of forwards. When the wrapper adds a
+receiver, the last shortcut no longer applies. Check that receiver along with
+every other internal choice.
 
 If this test fails the port remains valid for connected use. Reject an actual
 `no_connect()` on that port and identify the dependence in the wrapper's report.
@@ -576,7 +608,10 @@ supply or clock open is independent.
 Use `forward("X.p")` as shorthand for reproducing the complete connected pin,
 including its site keys, optional flags and all its requirements. Keep those
 requirements even when local wiring also uses the pin. A group expands into
-whole forwards. Two declarations for the same destination still collide. To
+whole forwards in schematic order after removing `without` members. Check the
+exclusions against the source group first. Reject unknown or duplicate names.
+Omitted pins keep their original wiring obligations. Excluding a pin removes
+only its forward. Two declarations for the same destination still collide. To
 combine several sources, select a subset, change keys or change policy, write
 one new `port` with its own requirements. Apply the same component test in all
 cases.
@@ -641,7 +676,10 @@ Expanding the two bottom-plate groups at four and twelve bits in a small mapping
 experiment produced 10 and 26 distinct destinations including both dummies,
 identical to explicit enumeration. An extra calibration pin was ignored. Tying
 the positive dummy to the first positive plate collided at `b0p`. The real tests
-must exercise the schematic resolver and actual mirrored placements too.
+must exercise the schematic resolver and actual mirrored placements too. Tie
+`bd` to an internal net, explicitly omit it from the forward and verify its
+local attachment. Remove the exclusion and expect a destination error. Remove
+the wiring and expect a connection error even with the exclusion.
 
 ## Routing to a site
 
@@ -827,9 +865,17 @@ reason the simplified experiment cannot serve as a standalone landing checker.
 - For [row placement](../../ledare/layout/rows/instances.rs), use the middle of
   each site's bounds for ordering and `line_up`. Keep the existing midpoint
   alignment for `meet`, then check actual metal on the seam. A midpoint can lie
-  in empty space. A rail continuation needs a straight run of the required width
-  reaching the selected end. Spanning the cell in bounding coordinates alone
-  cannot establish one.
+  in empty space. Keep
+  [today's rail rule](../../ledare/layout/rows/instances.rs) for a rectangular
+  site spanning the local cell from left to right. For a nonrectangular site
+  spanning those edges, intersect the region with the selected edge just inside
+  the cell. Merge touching intervals. Require one interval of legal width and a
+  straight strip of that full width reaching the edge for positive depth.
+  Continue on its centreline at its width. Refuse an ambiguous end and show the
+  competing spans. Test the final join and ordinary design rules independently.
+  Compute ends in child coordinates and transform them with the instance,
+  including upright rails. An ordinary landing remains possible even if an end
+  cannot be continued.
 - Keep [`pins_at` at port scope](../../ledare/layout/finish/pinning.rs). At
   least one actual exported pin reaching the declared edge must be centred at
   the stated coordinate. Preserve the backing pins and current lowering
@@ -860,13 +906,15 @@ integer nm and any accessible straight ends. Use a deterministic representation,
 for example disjoint vertical slabs with merged y intervals, coalescing adjacent
 slabs with identical intervals. Compare regions by coverage. Keep the
 contributing pieces, pin indices and routing graph handles in drawing bindings.
-A name is local to the port. Record an origin for forwarding and for selected
-child sites used in new exports. Store it as a direct instance, port and site
-key. Follow successive interfaces for the full breadcrumb. Retain the original
-requirement's source for diagnostics. A whole forward preserves optionality. A
-new port declares its own optional sites. Recompute the open status in either
-case. Keep identities independent of rectangle order. Keep report evidence out
-of these records even when the two are emitted by the same program.
+A name is local to the port. Record each contributing child site by direct
+instance, port and site key. A union can have several origins. Follow those
+references across interfaces on demand. Copy group order and membership from the
+bound schematic for standalone readers. Never author it twice. Retain the
+original requirement's source for diagnostics. A whole forward preserves
+optionality. A new port declares its own optional sites. Recompute the open
+status in either case. Keep identities independent of rectangle order. Keep
+report evidence out of these records even when the two are emitted by the same
+program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.
@@ -882,6 +930,17 @@ A wrapper can move and reflect X. It can never make the second record by looking
 for whatever column happens to be on the right. A guarantee gets a new source
 and a new check if declared again. Preserve declarations even when their
 associated check fails.
+
+Before checking attachments, test the drawing bindings independently. Follow
+each contribution from the
+[lowering result](../../ledare/layout/routing/lowering/lowering.proto) through
+private row copies, flattening and finishing. Keep overlapping contributions
+distinct even at identical coordinates. A required via pad, an independent wire
+and a finishing extension can all cover one point. Keep the association from a
+site to its backing pin records and extraction points inspectable through
+placements. A union has one public identity even when several sources
+contribute. Retain the existing pin voltage weights. A site-specific probe would
+need its own electrical definition.
 
 ### Cells drawn elsewhere
 

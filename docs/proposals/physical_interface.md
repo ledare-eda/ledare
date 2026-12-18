@@ -115,7 +115,7 @@ The [naming rules](../concepts.md#names-inside-a-block) stay as they are. A
 block declares a **port**. An instance of that block has a **pin** of that name.
 A **connection site** is a place on that pin the parent can address separately.
 Each site offers **one contiguous region of conductor on one layer**. A join
-selects one logical contact per site. An **attachment** is the physical
+requests one contact per selected site. An **attachment** is the physical
 connection the parent actually makes there. A site may receive several
 attachments. A join request alone proves none.
 
@@ -152,9 +152,11 @@ contacts(pump, "busy", only = [site("XC.busy", "lower")])
 ### Selecting a site on a row
 
 Build on [per-pin selection](https://github.com/ledare-eda/ledare/pull/535).
-Keep the row and parent net. In either `only` or `without`, a bare pin selects
-everything the instance exports for that pin. A `site` selects one named part of
-it. Both work in `contacts` and `contact_set`.
+Keep the row and parent net. A bare pin selects all its non-optional sites. A
+`site` selects one named site. Both forms work in `contacts` and `contact_set`.
+This extends Stick to selections
+[previously left to scripts](../internal/decisions/routing.md#stick-diagrams).
+Assume both sites below are non-optional.
 
 ```python
 wire(
@@ -202,13 +204,14 @@ port("vdd", sites = {
 
 The second positional argument of `port` and every value in `sites` accept the
 same access expression. Use a whole column, wire, rail or strap, or select a
-portion. `edge_part` runs from the edge to the nearest join.
-`between_joins(run, a, b)` preserves today's two-join selection. The run still
-declares `to`. In the third example a parent can be required to feed both ends
-of a continuous conductor. This requires disjoint end regions. On a column with
-no joins both selections take the whole column. With one join the ends can
-overlap at its pad. In either case reject overlapping sites and show their
-common metal. Use the whole column as one site if either end will do.
+portion. Combine these with child sites using
+[`union`](#one-rail-through-a-wrapper). `edge_part` runs from the edge to the
+nearest join. `between_joins(run, a, b)` preserves today's two-join selection.
+The run still declares `to`. In the third example a parent can be required to
+feed both ends of a continuous conductor. This requires disjoint end regions. On
+a column with no joins both selections take the whole column. With one join the
+ends can overlap at its pad. In either case reject overlapping sites and show
+their common metal. Use the whole column as one site if either end will do.
 
 Use either one positional region (an unnamed site) or a nonempty literal
 dictionary of named sites. A key is a string literal naming the site. Reject
@@ -346,6 +349,19 @@ cannot replace either column. Compare an `any_of` pair, where either member can
 fulfil the requirement. Marking a site optional says nothing about whether the
 parent may leave the whole pin open.
 
+Adding optional access should leave existing routing requests alone. Both
+`contacts(latches, "vss")` and a bare pin in a filter take the columns and skip
+the rail ends. To include one end on X3 as well, write
+
+```python
+contacts(latches, "vss", only = ["X3.vss", site("X3.vss", "rail_l")])
+```
+
+This requests three contacts on X3. Another optional site added later would
+leave this request unchanged. The drawing can still change if new metal
+obstructs a route. Whole forwards, script enumeration and the viewer retain
+**every** site, including optional ones.
+
 - Account for every site of a multi-site port, either in the active requirements
   or in `optional_sites`. Keep at least one required choice. Reject a choice
   already guaranteed by another. For example, requiring `col_l` makes
@@ -355,9 +371,9 @@ parent may leave the whole pin open.
 - A single site needs no declaration. Allow `all_sites = True` even in a
   one-site variant. It always includes every site and cannot accompany
   `optional_sites`.
-- A bare pin and bulk `contacts(row, net)` still select every site, including
-  optional ones. Name a site to select it individually. Requirements never
-  instruct the router to pick a site.
+- Bulk selection includes **all** members of an `any_of` choice. The parent can
+  request just one by name. A requirement checks the resulting hookup. It never
+  instructs the router to pick a site.
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and supports on the wrong net.
   Keep schematic edge commitments. Each region needs actual metal of that port
@@ -367,12 +383,13 @@ parent may leave the whole pin open.
 **`connect` describes how to wire a pin when used.** A parent using
 [`outn = no_connect()`](../schematic_scripts.md) can still leave an unused
 output open after its author adds a second access site. Check that the block can
-meet its internal obligations without help on that port. A wrapper that relies
-on external wiring to connect internal loads must say so in its
-[compiled interface](physical_interface_checks.md#leaving-a-pin-open). The
-child's own [`no_connect = True`](../schematic_format.md#ports) means zero
-schematic pins on that port inside the child. Its layout still exports the port
-and its substrate taps still need checking.
+meet its internal obligations without help on that port. Ledare derives
+[whether a port can be left open](physical_interface_checks.md#leaving-a-pin-open).
+A wrapper can make this possible by joining the branches itself. A transparent
+forward alone preserves the child's answer. The child's own
+[`no_connect = True`](../schematic_format.md#ports) means zero schematic pins on
+that port inside the child. Its layout still exports the port and its substrate
+taps still need checking.
 
 ### Evidence of a connection
 
@@ -531,11 +548,38 @@ belongs to the assembly. The assembly declares `forward("XC.clkb")`. This passes
 both sites and their outstanding requirement to the next parent. It makes no
 clock attachment of its own.
 
-The assembly's own supply wire continues XC's rail at both ends. The child rail
-in between is outside the export. Select the two wings separately with
-`run_at_end(supply_run, "left")` and `run_at_end(supply_run, "right")`. Each
-selection takes the whole straight extension, including any intermediate joins.
-See the [complete assembly](physical_interface_examples.md#dac-comparator).
+#### One rail through a wrapper
+
+The assembly continues XC's supply rail in both directions. Today
+[Stick exports just the two wings](../stick_format.md#rows-of-cells). To give
+the next parent one continuous rail, include XC's public rail too.
+
+```python
+port("vdd", union(
+    run_at_end(supply_run, "left"),
+    site("XC.vdd"),
+    run_at_end(supply_run, "right"),
+))
+```
+
+A parent sees one unnamed site. It can land on the middle, continue either end
+or conduct through the rail to another instance. It needs no knowledge of XC.
+Publishing the middle is a deliberate change in access. To demand a separate
+feed at each wing instead, see the
+[two versions of the assembly](physical_interface_examples.md#dac-comparator).
+
+When a parent uses the rail to feed another instance, the assembly's
+electromigration check must account for the current through XC's metal. XC's own
+bench cannot establish that the additional current is safe.
+
+Use `union` wherever a site takes an access expression, including a dictionary
+value. Any number of local pieces and public sites of direct children can
+contribute. For example, a row of abutting gates can publish its mating rails as
+one site. The selected metal must form one connected region on one layer of one
+net. The
+[external wiring check](physical_interface_checks.md#build-the-external-wiring-once)
+must already put the contributions on one component. Merely naming two adjacent
+sites of the same child cannot short them together.
 
 #### A variable number of bottom plates
 
@@ -560,10 +604,12 @@ placement. A new calibration port stays outside this group. Compare the result
 with a procedural layout that explicitly enumerates the group. Keep arbitrary
 repetition in scripts. `forward_group` expands to the same whole-pin forwards as
 listing each member. Carry each pin's sites and outstanding requirements
-independently. Reject a member wired to an internal net or a duplicate
-destination, naming the group, instance and member. The assembly's own schematic
-decides how its ports are grouped. Mirroring XP changes physical order and
-preserves group order.
+independently. If another assembly ties the dummy plate to ground locally, use
+`forward_group("XP", "bottom_plates", without = ["bd"])`. The exclusion uses the
+child's port name. The parent still has to connect that pin. Reject a remaining
+member wired to an internal net or a duplicate destination, naming the group,
+instance and member. The assembly's own schematic decides how its ports are
+grouped. Mirroring XP changes physical order and preserves group order.
 
 The study uses the GF180 outer dimensions from the
 [array](../../blocks/cdac/cdac_layout_golden.txtpb),
@@ -774,8 +820,11 @@ covers how to place these features in the existing scene.
 A child guarantee can pass, fail or lack evidence. A valid standalone block can
 have open integration obligations. On a placement, show each obligation as
 satisfied locally, covered by a public requirement, deliberately unused,
-violated or unchecked. Label optional sites as extra access. Show when internal
-wiring depends on a port being connected. Group repeated `connect` lines under
+violated or unchecked. Label optional sites as extra access. Show which internal
+branches need help when a port cannot be left open. Selecting a union highlights
+one outline and lets the reader inspect each contributing origin. Label feed
+policies as authored physical requirements. An attachment check says nothing
+about which hookups a bench exercised. Group repeated `connect` lines under
 their port. Show “one of A, B” and “one of C, D” on separate rows with
 independent results. Selecting a row highlights its sites and the wiring or
 public requirement that covers it. For a failure show a permitted hookup that
@@ -798,11 +847,12 @@ parent never asks its children to redraw.
    each PDK. Reuse [cell](../../ledare/layout/cell.proto) and placement
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
-   local bounds, landmarks (axes in doubled nm), ports with their schematic
-   group membership and order, sites, access regions, guarantees and the block's
-   own requirements, including whole forwards. Include optional site flags and
-   whether each port can be left open. Use schematic order for ports, authored
-   order for site names and separate fields for their origins.
+   local bounds, landmarks (axes in doubled nm), ports with group membership and
+   order copied from the resolved schematic for standalone viewing, sites,
+   access regions, guarantees and the block's own requirements, including whole
+   forwards. Include optional site flags and whether each port can be left open.
+   Use schematic order for ports, authored order for site names and separate
+   fields for their origins.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
    geometry once per placement and resolve port aliases separately. Preserve
@@ -838,44 +888,48 @@ projection.
 Each step should be reviewable on its own. Update the relevant decisions, public
 language references and examples with the implementation of each step. Take the
 per-pin `only` and `without` selectors as a prerequisite. Extend their selector
-type for sites. A whole pin still selects everything exported. Review joins that
-used to contact each backing piece. Where the designer needs independent feeds,
-declare sites and a policy explicitly. Compare the resulting parent routes and
-electrical results even when the child drawing is unchanged.
+type for sites. Try the representative rewrites early so the examples inform the
+language while it is still easy to change.
 
-1. **Identity and build products.** Project today's pins into interfaces
-   alongside cells. Exercise variants, unfinished library aliases, cross-repo
-   blocks, subcells, repeated placements and cold builds. Require identical
-   drawing goldens and reports for this step. Do not silently guess multi-feed
-   policies during migration.
-2. **Author and consume.** Add explicit exports, landmarks and selection in both
-   languages. Carry regions through both paths. Until the solver step, refuse
-   routing to a nonrectangular site explicitly. Never substitute its bounds.
-   Migrate the inverter, buffer, StrongARM and DAC assembly first. Test all
-   eight orientations, half-grid axes, renamed nets and the two-branch
+1. **Identity and evidence.** Build the resolved interface and the private
+   drawing bindings on dedicated fixtures. Trace wire, via and terminal
+   contributions through private rows, copies and finishing before building the
+   attachment checker. Exercise variants, unfinished library aliases, cross-repo
+   blocks, repeated placements and cold builds. Keep existing drawings and
+   reports unchanged.
+2. **Author and consume.** Add explicit exports, unions, landmarks, guarantees
+   and selection in both languages. Carry regions through both paths. Until the
+   solver step, refuse routing to a nonrectangular site explicitly. Never
+   substitute its bounds. Try the inverter, buffer, StrongARM and DAC assembly.
+   Test all eight orientations, half-grid axes, renamed nets and the two-branch
    comparator without axis wrappers or sorting private pins.
-3. **Forward and check.** Add attachment validation, explicit bank exports and
-   diagnostics by net, occurrence and requirement. Compare the component test to
-   exhaustive hookups on small assemblies. Exercise both drawing paths. Reject
-   duplicate, wrong-net and inaccessible exports. Verify that neither an
-   internal short nor a forwarded label masks a missing feed.
+3. **Forward and check.** Add attachment validation, bank exports, open-port
+   derivation and diagnostics by net, occurrence and requirement. Compare the
+   component test to exhaustive hookups on small assemblies. Exercise both
+   drawing paths. Reject duplicate, wrong-net and inaccessible exports. Verify
+   that neither an internal short nor a forwarded label masks a missing feed.
 4. **Access and solver.** Test the digital row and driver examples against
    exhaustive placements on small grids for both PDKs. Include a legal
    alternative when the first landing is blocked and a full-width continuation
    past a narrow label. Check generated cuts on real drawings. Run DRC, LVS, EM
    and extraction comparisons. Document any intentional golden changes.
-5. **Reviewer workflow.** Build the three projections with shared identity. Test
-   that every selected logical contact meets its parent's route, that
-   proportional coordinates agree with placed geometry and that a forwarded site
-   can be traced through both wrappers. Check keyboard navigation, standalone
-   and embedded rendering, selection across modes and Mask-only operation.
-   Inspect the two examples by eye.
-6. **Finish migration.** Audit all in-tree block layouts, templates and
-   fixtures. Replace top-level inline `pin` and implicit `pass_through` with
-   explicit declarations. Preserve the supported private subcell forms. Remove
-   transitional paths. Run full build, tests, lint, formatting and required
-   manual layout goldens. Check that editing a parent repeats no child work and
-   that changing an interface alone reruns the affected parent.
+5. **Migrate the corpus.** Rewrite blocks, templates, generators and fixtures by
+   family, leaves first. Review each multi-record port against its design and
+   parent uses. Neither one site per record nor one per port is a safe
+   conversion. Compare routes, labels, extraction points, excitation and
+   electrical results even when child metal is unchanged. The old reader can
+   coexist during development. Give old layouts no inferred policy or interim
+   interface format. Switch each hierarchy to checked interfaces with its
+   dependencies. Remove public inline `pin` and implicit `pass_through`,
+   preserving the private subcell forms.
+6. **Review and qualify.** Build the three projections with shared identity.
+   Check the migrated corpus, keyboard navigation, standalone and embedded
+   rendering, selection across modes and Mask-only operation. Trace a forward
+   through two wrappers and compare proportional coordinates and logical
+   contacts with the placed routes. Inspect both studies by eye. Run full build,
+   tests, lint, formatting and required manual layout goldens. Check that
+   editing a parent repeats no child work and that changing an interface alone
+   reruns the affected parent.
 
 ### Acceptance cases for the implementation
 
@@ -894,12 +948,18 @@ electrical results even when the child drawing is unchanged.
   in just one variant and verify that explicit lists flag the omission there and
   `all_sites` includes it.
 - **Optional access.** Require the columns and allow extra rail ends. Check that
-  feeding the rails alone fails, bulk selection still includes them and a
-  redundant choice fails at declaration. Exercise a one-site variant.
+  feeding the rails alone fails. Adding optional ends leaves bulk contacts
+  unchanged. Select one explicitly alongside a bare pin. Verify whole forwards
+  retain both ends. Reject redundant choices. Exercise a one-site variant.
 - **Unused outputs.** Add a second site to the
   [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
-  Leave the output open directly and through a wrapper. Check the contrasting
-  case where opening the wrapper would disconnect internal loads.
+  Leave the output open directly and through a wrapper. Contrast a forward that
+  would strand internal loads with the same wrapper after it joins the branches
+  locally.
+- **Through rails.** Abut two wrappers with a feed at the first one's left end.
+  Compare one continuous supply site with independently required wings. Only the
+  former can carry that feed across both wrappers without additional straps.
+  Check the same case through another level and after a quarter turn.
 - **Physical evidence.** Test split source diffusion, a substrate tap with no
   schematic device, two private rows joined outside, a via pad spanning a notch,
   a stack contacting two layers and a widened pin copy. Require the same verdict
@@ -922,19 +982,38 @@ electrical results even when the child drawing is unchanged.
   [solver experiments](physical_interface_checks.md#routing-to-a-site) to real
   pad constructors and a digital row. Include a narrow corner, a blocked band, a
   via straddling a subdivision and a case where filling a notch changes the
-  legal pad. Check the finished assembly and retain final DRC.
+  legal pad. The OTA's U cannot hold even a bare via1 cut. Add a wider U that
+  can. On both PDKs route a real parent to it through a wrapper with one arm and
+  the crossbar blocked. Require a legal landing on the other arm, inspect the
+  finished pad and cuts, and pass DRC and LVS. Block both arms and the crossbar
+  to show that empty space inside the bounds cannot supply a landing.
 
 ### Separate projects
 
-For electrical characterization, explore a child-defined measurement of its
-environment applied both in its own bench and to its instance in a parent
-session. Distinguish observed conditions from declared limits. A setup time
-outside the observed range is uncharacterized. Violating a declared minimum is a
-different result. Start with passive waveform observations. Driving an impedance
-experiment needs a separate analysis.
+A physical connection requirement plays the same role as a geometric
+[matching intent](../intents.md). A designer can require both supply columns
+without proving that one would fail. Passing a simulation cannot waive a missing
+feed. Feeding both establishes neither the voltage at each column nor the
+performance of the circuit.
+
+For
+[electrical characterization](https://github.com/ledare-eda/ledare/pull/500),
+explore a child-defined measurement of its environment applied both in its own
+bench and to its instance in a parent session. Distinguish observed conditions
+from declared limits. A setup time outside the observed range is
+uncharacterized. Violating a declared minimum is a different result. Start with
+passive waveform observations. Driving an impedance experiment needs a separate
+analysis.
+
+Once individual physical and electrical requirements have real uses, look for
+recurring combinations that merit schematic presets like `precise_match`. A
+preset should expand into requirements authors can already state separately.
+Replacing it with that expansion should preserve obligations, measurements and
+verdicts. Keep the source of each requirement for inspection. Leave the syntax
+and where to write it open. The layout still chooses its physical sites.
 
 For statistics, keep sample identity and correlation across analyses explicit.
 The probability that an assembly works depends on shared variation, redundancy
 and calibration. Do not derive a parent yield target from per-block figures.
-Defer both projects, changes to supply excitation and EM policy, mandatory
+Defer those projects, changes to supply excitation and EM policy, mandatory
 neighbours, arbitrary attachment expressions and graphical editing.

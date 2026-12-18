@@ -227,10 +227,9 @@ Use the [proposed port groups](https://github.com/ledare-eda/ledare/pull/543)
 with [the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam
 makes two local joins. The array columns still serve as the external top-plate
 pins. Forward the columns once each, never the mating comparator inputs too. The
-m1 supplies are new exports. Choose both wings as required here to exercise the
-policy. The existing drawing establishes their extent only. Taking the entire
-extension on each side preserves the ground metal beyond the intermediate
-columns without exposing the comparator rail. The two bottom-plate groups expand
+m1 supplies continue the StrongARM's rails. Here the assembly offers the entire
+rail for access, including the middle. Taking each whole extension preserves the
+ground metal beyond the intermediate columns. The two bottom-plate groups expand
 through the actual connections, independently of the mirrored row.
 
 ```python
@@ -245,18 +244,16 @@ layout(
             forward("XC.clkb"),
             forward("XC.outp"),
             forward("XC.outn"),
-            port("vdd", sites = {
-                "left": run_at_end(supply_run, "left"),
-                "right": run_at_end(supply_run, "right"),
-            }),
-            port("vss", sites = {
-                "left": run_at_end(ground_run, "left"),
-                "right": run_at_end(ground_run, "right"),
-            }),
-        ],
-        requires_from_parent = [
-            connect("vdd", all_of = ["left", "right"]),
-            connect("vss", all_of = ["left", "right"]),
+            port("vdd", union(
+                run_at_end(supply_run, "left"),
+                site("XC.vdd"),
+                run_at_end(supply_run, "right"),
+            )),
+            port("vss", union(
+                run_at_end(ground_run, "left"),
+                site("XC.vss"),
+                run_at_end(ground_run, "right"),
+            )),
         ],
     ),
     frames = [
@@ -320,6 +317,45 @@ layout(
     ],
 )
 ```
+
+### The same drawing with separate feeds
+
+To retain today's two exposed wings per supply, replace the two `union`
+declarations with these entries and add the requirements to the interface.
+Requiring both wings is a design choice here. The old pin records tell us only
+where the metal is.
+
+```python
+ports = [
+    # Same forwards as above.
+    port("vdd", sites = {
+        "left": run_at_end(supply_run, "left"),
+        "right": run_at_end(supply_run, "right"),
+    }),
+    port("vss", sites = {
+        "left": run_at_end(ground_run, "left"),
+        "right": run_at_end(ground_run, "right"),
+    }),
+],
+requires_from_parent = [
+    connect("vdd", all_of = ["left", "right"]),
+    connect("vss", all_of = ["left", "right"]),
+],
+```
+
+Consider the supply alone in a parent that brings two such rails together at a
+legal seam and feeds the far left. With a single site on each instance, the seam
+joins two rails and the feed reaches both. With separate wings, the seam joins
+only the inner wings. Neither instance offers the middle to the parent. Even
+changing both policies to `any_of` cannot bring a wing of the second instance
+onto the feed's component. A parent strap reaching all four wings satisfies both
+`all_of` requirements.
+
+This comparison assumes a legal placement. A supply declaration alone gives no
+abutment guarantee. Use an abuttable fixture for the seam test if the assembly
+needs space for other layers. Compare the DAC exports and parent routes on both
+PDKs, including changes to labels, extraction and excitation when the middle
+becomes public.
 
 ## Driver bank supply
 
