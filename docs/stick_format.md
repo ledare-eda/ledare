@@ -2819,6 +2819,15 @@ What follows from the statements:
 
 - A point that at least one statement gives an image is held at its mirror
   place, by every statement that gives it one.
+- A `mirror_y` or `half_turn` that pairs points holds each gap between two
+  adjacent bands of its frame equal (envelope to envelope) to the gap between
+  their image bands, as `alike` does in a procedural layout (listed under "Gaps
+  held equal" in the sign-off table). Because those gap equalities cancel across
+  image bands, image bands between paired native pins (or an axis rail) must
+  have equal heights for the points on both sides to stand at mirror heights:
+  the expansion refuses a statement whose derived equal gaps make its paired
+  native pins contradictory over unequal image band heights, naming the
+  conflicting bands and the unequal rows' heights.
 - Two points that are each other's image say the same of their vias: a `cuts`
   written for one is written for the other, alike, and of a set joined in parts,
   for the image part's join (today a statement that names a via must name its
@@ -3812,7 +3821,9 @@ schematic; a row of cells that calls a subcell places no instance, and its
   left-to-right orders or placed band ends leave no valid x, a track-only
   `mirror_y(..., about = track)` whose `about` track holds no matched point and
   draws no wire or several separate horizontal runs that Stick does not hold at
-  one height, contacts between two columns that the rows place against the
+  one height, a `mirror_y` or `half_turn` whose derived equal gaps make its
+  paired native pins contradictory because image bands between or at them differ
+  in height, contacts between two columns that the rows place against the
   written order, a contact of a strap between rows that faces none or two, a
   landing among terminals on a run's own metal, a wire's pin that is no piece of
   its run, a row of cells' pins of a join's net that the rows place none of, a

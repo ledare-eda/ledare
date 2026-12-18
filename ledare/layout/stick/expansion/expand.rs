@@ -358,6 +358,7 @@ fn expand_pass(
     expander.correspond();
     expander.check_x_equalities();
     expander.check_pinned(rows);
+    expander.check_image_heights(rows);
     expander.check_centroids(rows, facts);
     // The statements that pair no node are refused once the pins that
     // `pass_through` passes are listed too, which `written` finds, and
