@@ -1013,9 +1013,10 @@ impl MeasuredRule {
 /// A rule of a group as the report gives it: as measured; whether its
 /// shortfall is the placed block's, the report's judgment
 /// (`MatchingRule.inner`); and the cell whose axes its detail names, by its
-/// path in the cell measured, where they are turned a quarter from the cell
-/// measured's, "" where they aren't or it names none (`reuse::axes_of`),
-/// which labels the detail: the evidence leaves both out.
+/// path in the cell measured, where the frame's placement turns or
+/// (for directed/signed details) reverses them, "" where aligned or it
+/// names none (`reuse::axes_of`), which labels the detail: the evidence
+/// leaves both out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleResult {
     pub measured: MeasuredRule,
@@ -1853,25 +1854,33 @@ fn placement(tree: &Tree, path: &str) -> Option<(usize, Transform, Option<Transf
 
 /// The cell read along the axes of the cells placed in it that groups are
 /// measured along (frame.rs), each reading made once, by the frame's path,
-/// and whether each frame is turned a quarter; and the bounds of the cells'
-/// shapes, which give a frame's box, made with the first reading.
+/// and each frame's orientation against the cell measured; and the bounds of
+/// the cells' shapes, which give a frame's box, made with the first reading.
 struct Framings<'t> {
     tree: &'t Tree,
     bounds: Option<Bounds<'t>>,
     read: HashMap<String, Measured>,
-    turned: HashMap<String, bool>,
+    orientations: HashMap<String, reuse::Orientation>,
 }
 
 impl<'t> Framings<'t> {
-    /// Whether the cell placed at `path` is turned a quarter in the top:
-    /// its x along the top's y.
-    fn turned(&mut self, path: &str) -> bool {
-        if let Some(&found) = self.turned.get(path) {
+    /// How the cell placed at `path` is oriented in the top: aligned,
+    /// reversed (mirrored or turned 180 degrees) or turned a quarter.
+    fn orientation(&mut self, path: &str) -> reuse::Orientation {
+        if let Some(&found) = self.orientations.get(path) {
             return found;
         }
-        let found = placement(self.tree, path)
-            .is_some_and(|(_, linear, _)| matches!(linear.rotation, 90 | 270));
-        self.turned.insert(path.to_string(), found);
+        let found =
+            placement(self.tree, path).map_or(reuse::Orientation::Aligned, |(_, linear, _)| {
+                if matches!(linear.rotation, 90 | 270) {
+                    reuse::Orientation::Turned
+                } else if linear.rotation == 180 || linear.mirror {
+                    reuse::Orientation::Reversed
+                } else {
+                    reuse::Orientation::Aligned
+                }
+            });
+        self.orientations.insert(path.to_string(), found);
         found
     }
 
@@ -2323,7 +2332,7 @@ fn measured(
         tree,
         bounds: None,
         read: HashMap::new(),
-        turned: HashMap::new(),
+        orientations: HashMap::new(),
     };
     for (k, group) in every.iter().enumerate() {
         let mut entry = GroupResult {
@@ -2440,12 +2449,22 @@ fn measured(
             Err(raised) => return Err(raised),
             Ok(found) => found,
         };
-        // Whether the frame's axes are turned a quarter from the cell's,
-        // which labels a detail that names them.
-        let turned = !entry.frame.is_empty() && framings.turned(&entry.frame);
+        // How the frame's axes stand against the cell's, which labels a
+        // detail whose words depend on them.
+        let orientation = if entry.frame.is_empty() {
+            reuse::Orientation::Aligned
+        } else {
+            framings.orientation(&entry.frame)
+        };
+        let members = entry.members.len();
         let axes = |found: &MeasuredRule| -> String {
             let along = reuse_of(k, &found.rule) != Some(Reuse::Flat);
-            reuse::axes_of(found, devices, &entry.frame, turned && along)
+            let frame_orientation = if along {
+                orientation
+            } else {
+                reuse::Orientation::Aligned
+            };
+            reuse::axes_of(found, devices, members, &entry.frame, frame_orientation)
         };
         // Whose each shortfall is: the placed block's where its cell falls
         // as far short by itself.

@@ -229,15 +229,71 @@ fn names_axes(property: Geometry, devices: Devices) -> bool {
     }
 }
 
+/// How a frame's axes stand against the cell measured's: aligned (identity
+/// linear part), reversed (mirrored or turned 180 degrees, so x stays x
+/// and y stays y while at least one axis reverses sign), or turned a
+/// quarter (90 or 270 degrees, swapping x and y).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Orientation {
+    Aligned,
+    Reversed,
+    Turned,
+}
+
+/// Whether the detail of `found` (of a group of `members` members) names a
+/// side or signed offset along its frame's axes, which reverses under a
+/// mirror or a 180-degree turn: a source's side (`current_direction`), and
+/// the per-member signed centroid offsets of `common_centroid` (failing)
+/// and `interdigitation` (spread above 10 nm) for three or more members.
+fn names_direction(property: Geometry, found: &MeasuredRule, members: usize) -> bool {
+    match property {
+        Geometry::CURRENT_DIRECTION => true,
+        Geometry::COMMON_CENTROID => members > 2 && !found.passed,
+        Geometry::INTERDIGITATION => members > 2 && found.value > 0.0,
+        Geometry::UNIT_DEVICES
+        | Geometry::GATE_DIRECTION
+        | Geometry::PROXIMITY
+        | Geometry::END_DUMMIES
+        | Geometry::EQUAL_DIFFUSION_LENGTHS
+        | Geometry::EQUAL_METAL_COVERAGE
+        | Geometry::EQUAL_SECOND_MOMENTS
+        | Geometry::COMPACT_PLACEMENT
+        | Geometry::EQUAL_WELL_EDGES
+        | Geometry::NO_UNRELATED_CONDUCTORS
+        | Geometry::NO_MIM_ABOVE
+        | Geometry::NON_MINIMUM_SIZE
+        | Geometry::SAME_WELL
+        | Geometry::SAME_CONTACT_POSITIONS
+        | Geometry::EQUAL_WIRING
+        | Geometry::GEOMETRY_UNSPECIFIED => false,
+    }
+}
+
 /// The cell whose axes `found`'s detail is to be labelled by, of a group of
-/// `devices` measured along the axes of `frame`, the path of a cell placed
-/// in the cell measured, turned a quarter from it where `turned`: `frame`
-/// where its detail names the axes, "" where they are the cell measured's
-/// or it says why the rule doesn't apply to the devices, naming none.
-pub fn axes_of(found: &MeasuredRule, devices: Devices, frame: &str, turned: bool) -> String {
-    let named = found.inapplicable.is_empty()
-        && property(&found.rule).is_some_and(|p| names_axes(p, devices));
-    if turned && named && !frame.is_empty() {
+/// `members` members of `devices` measured along the axes of `frame`, the
+/// path of a cell placed in the cell measured with `orientation`: `frame`
+/// where its detail names axes that `orientation` changes (any axis-naming
+/// rule when turned a quarter; directed or signed rules when mirrored or
+/// turned 180 degrees), "" where aligned or it names none or doesn't apply.
+pub fn axes_of(
+    found: &MeasuredRule,
+    devices: Devices,
+    members: usize,
+    frame: &str,
+    orientation: Orientation,
+) -> String {
+    if frame.is_empty() || !found.inapplicable.is_empty() {
+        return String::new();
+    }
+    let Some(property) = property(&found.rule) else {
+        return String::new();
+    };
+    let label = match orientation {
+        Orientation::Aligned => false,
+        Orientation::Reversed => names_direction(property, found, members),
+        Orientation::Turned => names_axes(property, devices),
+    };
+    if label {
         frame.to_string()
     } else {
         String::new()
@@ -249,13 +305,14 @@ pub fn axes_of(found: &MeasuredRule, devices: Devices, frame: &str, turned: bool
 /// names that cell's nets or drawings (`names_others`), "(names of
 /// <namespace>)" after it,
 /// so that "s" in "each member's wiring on s to its pin" reads as the
-/// placed cell's net; and, where its words name the axes of a cell turned
-/// a quarter in the cell measured, `axes` (`axes_of`), "(axes of <axes>)"
-/// after that, so that "every gate along y" reads as along the placed
-/// cell's y, which is the cell measured's x. The labels are the report's
-/// alone, made once where the report is written: the evidence keeps the
-/// text, its namespace and its group's frame apart, so that a parent of
-/// the parent prefixes them and labels the text once, "(names of X1/X2)".
+/// placed cell's net; and, where its words name axes or directions that the
+/// frame's placement turns or reverses in the cell measured, `axes`
+/// (`axes_of`), "(axes of <axes>)" after that, so that "every gate along y"
+/// reads as along the placed cell's y and signed centroid offsets read in
+/// the placed cell's signs. The labels are the report's alone, made once
+/// where the report is written: the evidence keeps the text, its namespace
+/// and its group's frame apart, so that a parent of the parent prefixes
+/// them and labels the text once, "(names of X1/X2)".
 pub fn shown(found: &MeasuredRule, axes: &str) -> String {
     let mut shown = found.detail.clone();
     if !found.namespace.is_empty() && names_others(found) {

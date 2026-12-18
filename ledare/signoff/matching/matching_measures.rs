@@ -22,8 +22,8 @@ use std::hash::Hash;
 
 use circuit_rust_proto::ledare::match_group::Geometry;
 use geometry::{Rect, Within};
-use num_bigint::BigUint;
-use num_traits::Zero;
+use num_bigint::{BigInt, BigUint};
+use num_traits::{Signed, ToPrimitive, Zero};
 use signoff_items::{NamePart, natural};
 use static_bvh::{LazyRectBvh, StaticBvh};
 
@@ -1642,6 +1642,89 @@ fn apart(members: &[Held]) -> Result<(f64, f64), Raised> {
     Ok((along(|c| c.0)?, along(|c| c.1)?))
 }
 
+/// Exact true division `n / d` for display formatting, falling back to
+/// float division only past `signoff_exact::BITS`. Callers pass positive
+/// numerator and denominator.
+fn biguint_divided(n: &BigUint, d: &BigUint) -> f64 {
+    debug_assert!(!n.is_zero() && !d.is_zero());
+    if n.bits() <= signoff_exact::BITS && d.bits() <= signoff_exact::BITS {
+        return signoff_exact::divided(n, d);
+    }
+    n.to_f64().unwrap_or(f64::INFINITY) / d.to_f64().unwrap_or(f64::INFINITY)
+}
+
+/// `value` to three significant digits, signed ("+6", "-18", "0").
+fn signed_three_digits(value: f64) -> String {
+    if value > 0.0 {
+        format!("+{}", three_digits(value))
+    } else if value < 0.0 {
+        format!("-{}", three_digits(-value))
+    } else {
+        "0".to_string()
+    }
+}
+
+/// Each member's signed centroid offset from the group's area-weighted
+/// centroid along `axis` (0 for x, 1 for y), in words, e.g.
+/// "C6 0, C7_0 -18 and C7_2 +6 um from the group's centroid"; None for
+/// fewer than three members, or where every member coincides with the
+/// group's centroid. Computed in exact integers so that translation
+/// cancels and coinciding centroids stay 0.
+fn centroid_offsets(members: &[Held], axis: usize) -> Option<String> {
+    if members.len() <= 2 {
+        return None;
+    }
+    let mut moments: Vec<BigInt> = Vec::with_capacity(members.len());
+    let mut group_moment = BigInt::zero();
+    let mut group_area = BigUint::zero();
+    for m in members {
+        let mut sum = BigInt::zero();
+        for r in &m.rects {
+            let twice = if axis == 0 {
+                i128::from(r.x0) + i128::from(r.x1)
+            } else {
+                i128::from(r.y0) + i128::from(r.y1)
+            };
+            sum += BigInt::from(twice) * BigInt::from(r.wide_area());
+        }
+        group_moment += &sum;
+        group_area += &m.area;
+        moments.push(sum);
+    }
+    if group_area.is_zero() {
+        return None;
+    }
+    let group_area_int = BigInt::from(group_area.clone());
+    let mut offsets: Vec<f64> = Vec::with_capacity(members.len());
+    for (m, moment) in members.iter().zip(&moments) {
+        if m.area.is_zero() {
+            offsets.push(0.0);
+            continue;
+        }
+        let num = moment * &group_area_int - &group_moment * BigInt::from(m.area.clone());
+        if num.is_zero() {
+            offsets.push(0.0);
+            continue;
+        }
+        let den = BigUint::from(2000u32) * &m.area * &group_area;
+        let magnitude = biguint_divided(num.magnitude(), &den);
+        offsets.push(if num.is_negative() {
+            -magnitude
+        } else {
+            magnitude
+        });
+    }
+    if offsets.iter().all(|&d| d == 0.0) {
+        return None;
+    }
+    let named: Vec<String> = members
+        .iter()
+        .zip(offsets)
+        .map(|(m, offset)| format!("{} {}", m.name, signed_three_digits(offset)))
+        .collect();
+    Some(format!("{} um from the group's centroid", in_words(&named)))
+}
+
 fn interdigitation(members: &[Held]) -> Result<Rule, Raised> {
     let every: Vec<&Rect> = members.iter().flat_map(|m| &m.rects).collect();
     let xs: Vec<f64> = every.iter().map(|r| centre(r).0).collect();
@@ -1668,12 +1751,17 @@ fn interdigitation(members: &[Held]) -> Result<Rule, Raised> {
     let detail = if fractions[k] == 0.0 {
         "centroids within 10 nm of each other".to_string()
     } else {
-        format!(
+        let mut detail = format!(
             "centroids {} apart along {axis}, {} of the group's extent there ({})",
             um(Num::Float(apart[k])),
             python_format::format_fixed(fractions[k], 2),
             um(Num::Float(extent[k]))
-        )
+        );
+        if let Some(offsets) = centroid_offsets(members, k) {
+            detail.push_str(": ");
+            detail.push_str(&offsets);
+        }
+        detail
     };
     let value = fractions[k];
     Ok(rule(
@@ -2040,17 +2128,22 @@ fn non_minimum(members: &[Held], devices: Devices, sizes: &Sizes) -> Result<Rule
 fn common_centroid(members: &[Held]) -> Result<Rule, Raised> {
     let (ax, ay) = apart(members)?;
     let (k, along) = if ax >= ay { (0, ax) } else { (1, ay) };
-    let detail = format!(
+    let passed = along <= CENTROID_NM as f64;
+    let mut detail = format!(
         "centroids {} apart along {}",
         um(Num::Float(along)),
         ["x", "y"][k]
     );
+    if !passed && let Some(offsets) = centroid_offsets(members, k) {
+        detail.push_str(": ");
+        detail.push_str(&offsets);
+    }
     Ok(rule(
         COMMON_CENTROID,
         along / 1000.0,
         CENTROID_NM as f64 / 1000.0,
         "um",
-        along <= CENTROID_NM as f64,
+        passed,
         detail,
     ))
 }

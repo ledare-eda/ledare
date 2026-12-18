@@ -406,6 +406,7 @@ fn a_placed_block_alone_keeps_its_own_measurement_under_every_turn() {
         assert!(short >= 4, "{case}: {short}");
         let gates = rule_in(placed, "gate_direction");
         let turned = matches!(rotation, 90 | 270);
+        let reoriented = rotation != 0 || mirror;
         let report = found.report();
         let shown = rule_of_group(&report, "X1/M0+M1", "gate_direction").detail;
         if turned {
@@ -414,6 +415,14 @@ fn a_placed_block_alone_keeps_its_own_measurement_under_every_turn() {
             assert_eq!(shown, "every gate along y", "{case}");
         }
         assert_eq!(gates.axes, if turned { "X1" } else { "" }, "{case}");
+        // current_direction names a side ("on the left"), so mirrors and
+        // 180-degree turns label its axes too, while a 2-member
+        // common_centroid (no signed offsets) stays labelled only when
+        // turned a quarter.
+        let current = rule_in(placed, "current_direction");
+        assert_eq!(current.axes, if reoriented { "X1" } else { "" }, "{case}");
+        let centroid = rule_in(placed, "common_centroid");
+        assert_eq!(centroid.axes, if turned { "X1" } else { "" }, "{case}");
         // Measured where it is placed, as no test checks it, it is read
         // across where turned.
         let untested = measured_of(&tree, &package, &pdk, None, Coverage::Flat);
@@ -937,6 +946,78 @@ fn a_parent_s_contact_that_adds_to_a_count_apart_adds_to_the_shortfall() {
         );
         assert_eq!(contacts.measured.value, theirs.value, "{case}");
         assert_eq!(contacts.inner, !adds, "{case}");
+    }
+}
+
+/// A verified three-member block whose centroids differ carries signed
+/// offsets in `common_centroid` and `interdigitation`; placing it mirrored
+/// or turned 180 degrees reverses those signs, so the parent labels them
+/// `(axes of X1)` while leaving `equal_second_moments` labelled only on
+/// quarter turns.
+#[test]
+fn mirrored_and_turned_three_member_centroid_details_label_their_frame() {
+    use match_group::Geometry as G;
+    let pdk = gf180_pdk();
+    let mut shapes = plate("top", "b1", 0, 0, 5_000, 5_000);
+    shapes.extend(plate("top", "b2", 10_000, 0, 5_000, 5_000));
+    shapes.extend(plate("top", "b3", 20_000, 0, 5_000, 5_000));
+    let cell = cell_of("trio", shapes, Vec::new(), Vec::new());
+    let module = module_of(
+        "trio",
+        &["top", "b1", "b2", "b3"],
+        vec![
+            mim("C1", "top", "b1", 5_000, 5_000, 1),
+            mim("C2", "top", "b2", 5_000, 5_000, 1),
+            mim("C3", "top", "b3", 5_000, 5_000, 1),
+        ],
+        Vec::new(),
+        vec![group(
+            &["C1", "C2", "C3"],
+            &[
+                G::UNIT_DEVICES,
+                G::INTERDIGITATION,
+                G::COMMON_CENTROID,
+                G::EQUAL_SECOND_MOMENTS,
+            ],
+        )],
+    );
+    for (rotation, mirror) in TURNS {
+        let case = format!("rotation={rotation} mirror={mirror}");
+        let (tree, package) = alone_in_top(&cell, &module, rotation, mirror);
+        let scope = scope_of(
+            &tree,
+            &[("top", Some("top"), &["trio"]), ("trio", Some("trio"), &[])],
+        );
+        let own = evidence_of(&tree, &package, &pdk, None, &scope, "trio", Vec::new());
+        let found = measured_of(
+            &tree,
+            &package,
+            &pdk,
+            None,
+            scoped(&scope, "top", vec![own.clone()]),
+        );
+        let report = found.report();
+        let turned = matches!(rotation, 90 | 270);
+        let reoriented = rotation != 0 || mirror;
+        let cc = rule_of_group(&report, "X1/C1+C2+C3", "common_centroid").detail;
+        let inter = rule_of_group(&report, "X1/C1+C2+C3", "interdigitation").detail;
+        let moments = rule_of_group(&report, "X1/C1+C2+C3", "equal_second_moments").detail;
+        let base_cc =
+            "centroids 20 um apart along x: C1 -10, C2 0 and C3 +10 um from the group's centroid";
+        let base_inter = "centroids 20 um apart along x, 1.00 of the group's extent there \
+                          (20 um): C1 -10, C2 0 and C3 +10 um from the group's centroid";
+        if reoriented {
+            assert_eq!(cc, format!("{base_cc} (axes of X1)"), "{case}");
+            assert_eq!(inter, format!("{base_inter} (axes of X1)"), "{case}");
+        } else {
+            assert_eq!(cc, base_cc, "{case}");
+            assert_eq!(inter, base_inter, "{case}");
+        }
+        assert_eq!(
+            moments.ends_with(" (axes of X1)"),
+            turned,
+            "{case}: {moments}"
+        );
     }
 }
 

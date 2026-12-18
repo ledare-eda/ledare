@@ -933,7 +933,12 @@ class CapacitorsTest(unittest.TestCase):
                 centred = rules["common_centroid"]
                 self.assertEqual(
                     (centred.passed, centred.value, centred.detail),
-                    (False, 24.0, "centroids 24 um apart along x"),
+                    (
+                        False,
+                        24.0,
+                        "centroids 24 um apart along x: C6 0, C7_0 -18 and C7_2 +6 um "
+                        "from the group's centroid",
+                    ),
                 )
                 rule = rules["compact_placement"]
                 # Plates 10 um square 12 um apart: 2 um between them in a

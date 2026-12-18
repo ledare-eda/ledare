@@ -5364,6 +5364,38 @@ conductors (other nets' `m3` over half a gate and `m4` over the other half would
 pass); the routing metals alone (`li` over a gate is as near it as `m1`, and a
 MIM plate covers more of it than a wire does).
 
+**For groups of three or more members whose centroids stand more than 10 nm
+apart, `common_centroid` and `interdigitation` append each member's signed
+offset from the group's area-weighted centroid along the rule's reported axis to
+`detail`.** Without member names in `detail`, a multi-member group (such as a
+10-bit tiled CDAC) shows only the worst spread along x or y and leaves the
+author to reconstruct every member's centroid from drawn places by hand. Both
+rules gate the breakdown on the same 10 nm threshold (`CENTROID_NM`, i.e.
+`common_centroid` failing and `interdigitation` non-zero) and share
+`matching_measures.rs`'s `centroid_offsets`, which computes each member's offset
+in exact integer arithmetic (`BigInt`) so origin translation cancels and
+centered members format as `0` without rounding noise, e.g.
+`centroids 24 um apart along x: C6 0, C7_0 -18 and C7_2 +6 um from the group's centroid`.
+Two-member groups and groups within 10 nm keep their short text: unlike
+`equal_second_moments`, whose per-member squared distances are informative even
+for a pair, a pair's centroid spread already names the only two members, so
+centroids follow `proximity`'s two-vs-three-or-more split and keep pair reports
+concise. Offsets are signed along the measuring cell's axes; when a parent
+inherits such a detail from a verified child placed mirrored or turned 180° (as
+well as turned a quarter), `reuse::axes_of` appends `(axes of <frame>)` so the
+signs are never misread in the parent's orientation. Because `detail` is opaque
+text in `MatchingEvidence`, no proto or evidence format change is needed, and
+both the matching test summary and the sign-off table surface the breakdown
+automatically. *Rejected:* naming only the two furthest-apart members (breaks
+down on ties and hides which member is the outlier in a ratioed array, where the
+area-weighted group centroid sits on the symmetric bulk); adding rule-specific
+centroid fields to `MatchingRule` (`MatchingRule` stays rule-agnostic apart from
+`crossings`, which waiver checking reads programmatically); reporting absolute
+cell coordinates (`common_centroid` and `interdigitation` are inherited from
+verified child blocks whose cell origin and orientation differ from their
+parent's); and reporting both `(dx, dy)` per member (doubles line width for
+every group, including 1D rows whose cross-axis offsets are all 0).
+
 **The matching check's measures find a cell's shapes, fingers and units near a
 rectangle by a tree of each list's boxes, built at the query that pays for it,
 and find what a scan of the list finds, in the list's order.** `Measured`
@@ -5636,34 +5668,37 @@ report is written, before any judgment's words: `(names of X1)` after the text
 of a rule whose text names nets or drawings beside the members (no unrelated
 conductors, compactness, the same wiring; reuse.rs's `shown`), as "on s" in a
 placed block's text is the block's net `s`, which the parent may call `vss`; and
-`(axes of X1/XG)` after that, where the frame's axes are the report's cell's
-turned a quarter and the text names them (`reuse::axes_of`: a gate's direction,
-a source's side, the centroids' and second moments' axes, and of plates, their
-sizes and the compactness's rows), as "every gate along y" in a turned block's
-text runs along the parent's x. Inapplicable rules name no axis and receive no
-axis label. Mirrored, x stays x and the text is shown as it is. *Rejected:* the
-labels in the evidence (each level would label it again, "(names of X3) (names
-of X1)"); the text rewritten in the parent's names or along its axes (it would
-be parsed, and a child's local net, `clk_in`, can be the parent's `sys_clk`); a
-label of the axes wherever a frame isn't the report's cell (most placements
-aren't turned, and their words read as they stand). Beside the cell, the
-evidence says what the measurement was made of (`MatchingProvenance`), each a
-SHA-256 digest that a reader holding the same inputs derives again: the circuit,
-bottom up by module (`evidence::circuit`: each module's message, then each
-module that it places, in the order first placed, by its name and digest; a
-module that the package lacks by its name), so that a parent derives a placed
-child's digest from its own circuit, which holds the child's modules alike (on
-2026-12-17, each of the 148 pairs of a report and the evidence of a target below
-it agreed); the PDK's descriptor and matching configuration as the action read
-them, the figures, fills and poly's resistance; and the target's coverage
-(`Scope::coverage`). The drawing is bound by its fingerprint. Scoped matching
-checks each drawn placement against the corresponding schematic instance.
-Otherwise a drawing could select a module outside the schematic digest, allowing
-changed terminals to go unnoticed. The origins, the exceptions and a parent's
-declines and overrides of estimates are no input of a measurement. The report's
-action (`_matching_report`) declares the evidence,
-`<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays its
-default output, and gives it by a provider of its package
+`(axes of X1/XG)` after that, where the frame's placement turns a quarter and
+the text names the axes (`reuse::axes_of`: a gate's direction, a source's side,
+the centroids' and second moments' axes, and of plates, their sizes and the
+compactness's rows), as "every gate along y" in a turned block's text runs along
+the parent's x, or where the frame is mirrored or turned 180° and the text names
+a side or signed offset (`current_direction`, and three-or-more member
+`common_centroid` / `interdigitation` spreads above 10 nm), whose signs reverse
+in the parent. Inapplicable rules name no axis and receive no axis label;
+undirected axis text stays unlabelled when mirrored or turned 180°, where x
+stays x. *Rejected:* the labels in the evidence (each level would label it
+again, "(names of X3) (names of X1)"); the text rewritten in the parent's names
+or along its axes (it would be parsed, and a child's local net, `clk_in`, can be
+the parent's `sys_clk`); a label of the axes wherever a frame isn't the report's
+cell (most placements aren't turned, and their words read as they stand). Beside
+the cell, the evidence says what the measurement was made of
+(`MatchingProvenance`), each a SHA-256 digest that a reader holding the same
+inputs derives again: the circuit, bottom up by module (`evidence::circuit`:
+each module's message, then each module that it places, in the order first
+placed, by its name and digest; a module that the package lacks by its name), so
+that a parent derives a placed child's digest from its own circuit, which holds
+the child's modules alike (on 2026-12-17, each of the 148 pairs of a report and
+the evidence of a target below it agreed); the PDK's descriptor and matching
+configuration as the action read them, the figures, fills and poly's resistance;
+and the target's coverage (`Scope::coverage`). The drawing is bound by its
+fingerprint. Scoped matching checks each drawn placement against the
+corresponding schematic instance. Otherwise a drawing could select a module
+outside the schematic digest, allowing changed terminals to go unnoticed. The
+origins, the exceptions and a parent's declines and overrides of estimates are
+no input of a measurement. The report's action (`_matching_report`) declares the
+evidence, `<name>_<pdk>_matching_evidence.binpb`, beside the report, which stays
+its default output, and gives it by a provider of its package
 (`_MatchingReportInfo`) to the target's `<name>_<pdk>_matching_evidence`, whose
 optional `report`, given where the target has a layout, fills
 `LedareMatchingEvidenceInfo.evidence`, None without one; its default files are
