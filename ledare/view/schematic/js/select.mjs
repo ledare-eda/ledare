@@ -139,9 +139,14 @@ export function painter(target) {
         shownMarks.push(el);
       }
     };
+    const markPortGroup = (name, cls) => {
+      const members = own(data.portGroups, name) || [];
+      for (const net of members) mark(index.nets.get(net), cls);
+    };
     if (sel) {
       if (sel.kind === "part") mark(index.parts.get(sel.name), "is-sel");
       else if (sel.kind === "net") mark(index.nets.get(sel.name), "is-sel");
+      else if (sel.kind === "port-group") markPortGroup(sel.name, "is-sel");
       else if (sel.kind === "intent") intent(sel.name);
     }
     for (const it of [hover, peeked]) {
@@ -149,12 +154,20 @@ export function painter(target) {
       if (it.kind === "intent") intent(it.name);
       else if (it.kind === "part") mark(index.parts.get(it.name), "is-hover");
       else if (it.kind === "net") mark(index.nets.get(it.name), "is-hover");
+      else if (it.kind === "port-group") markPortGroup(it.name, "is-hover");
     }
-    // A net that is selected or pointed at keeps its own colour inside an
-    // intent's boxes too: its copies there yield to it, so the whole net
-    // shows.
+    // A net (or port group's member nets) that is selected or pointed at keeps
+    // its own colour inside an intent's boxes too: its copies there yield to
+    // it, so the whole net shows.
     for (const it of [sel, hover, peeked]) {
-      if (it && it.kind === "net") mark(copies.get(it.name), "yields");
+      if (!it) continue;
+      if (it.kind === "net") {
+        mark(copies.get(it.name), "yields");
+      } else if (it.kind === "port-group") {
+        for (const net of own(data.portGroups, it.name) || []) {
+          mark(copies.get(net), "yields");
+        }
+      }
     }
   };
 }
@@ -199,7 +212,8 @@ export function followed(view, detail, sel, options = {}) {
   const group =
     options.group !== undefined ? options.group : probeGroupOf(root);
   if (!matchesProbe(root, detail, group)) return sel;
-  const kept = sel && sel.kind === "intent" ? sel : null;
+  const kept =
+    sel && (sel.kind === "intent" || sel.kind === "port-group") ? sel : null;
   if (!detail.kind) return kept;
   if (data.outside) {
     const key = detail.kind + ":" + detail.name;

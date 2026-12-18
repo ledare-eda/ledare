@@ -969,6 +969,28 @@ message Role {
   // views light and read it as they do a net's probe; empty of a probe of a
   // net, and none where no probe names a terminal or a pin.
   repeated string on = 4;
+  // When the role was authored via `sources_for(group, [...], terminal = ...)`,
+  // the group name, checked terminal, and ordered member correspondence.
+  PortGroupBinding port_group = 5;
+}
+
+// Authored `sources_for` correspondence for a measurement role: the DUT's port
+// group name, explicit terminal ("p" or "n"), and each member in declaration
+// order without collapsing shared nets.
+message PortGroupBinding {
+  string group = 1;
+  string terminal = 2;
+  repeated PortGroupMember members = 3;
+}
+
+message PortGroupMember {
+  string port = 1;
+  string dut_pin = 2;
+  string source = 3;
+  string source_pin = 4;
+  string net = 5;
+  // Non-empty only when the underlying view already carries a member error.
+  string error = 6;
 }
 
 message Reader {

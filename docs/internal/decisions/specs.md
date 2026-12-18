@@ -7450,6 +7450,35 @@ an activity's paths would differ from a test's); an activity's devices joined to
 the schematic by the meters' names (the published message names each meter, not
 each device's card, and a name's form is the planner's).
 
+**A repeated source role may bind to a DUT port group at the measurement call
+with `sources_for(group, sources, terminal = "p" | "n")`, validated on the
+call's effective fixture before simulation and lowered to an ordinary ordered
+source list (`proposals/done/port_groups.md`).** The check belongs at the call
+rather than the fixture because only the call states which ordered list a
+measurement reads; `terminal` is always explicit (`"p"` or `"n"`) because some
+benches connect the positive terminal (`cdac`) and others the negative terminal
+(`mirror_bank`). Validation runs on one shared path across `.bench` files and
+`.look` inline and `altered(...)` calls: it requires a repeated source role,
+checks the group exists on the DUT (from the elaborated module, before and after
+layout), checks equal length and distinct sources, requires distinct DUT nets in
+the resolved fixture (refusing shared-net excitation and resistor-buffered paths
+such as `current_dac`, where explicit source lists remain supported), and
+verifies at each index that `source.<terminal>` shares the resolved fixture net
+of `DUT.<member>` (working even when fixture nets are renamed). In `plan.rs`, a
+valid `sources_for` lowers to the identical ordered source list, keeping
+`measurement_type.py`, simulation requests, and spec report item keys unchanged
+and imposing no output-vector convention. In `bench_view`, `Role.port_group`
+retains the authored group name, terminal, and ordered per-member correspondence
+(`port → DUT.port → source.terminal` on its fixture net) without collapsing
+occurrences; invalid bindings fail during loading before `bench_view` builds,
+and member error badges render only if an underlying view already supplies a
+member error. *Rejected:* binding groups on the fixture alone (still lets a call
+swap sources); defaulting `terminal = "p"` (hides polarity on ammeter benches);
+traversing series resistors to match sources (ambiguous over arbitrary
+circuits); adding a parallel failed-build bench viewer or fabricating
+simulation-to-member error mappings; inferring spec result vector order from
+port groups.
+
 ## The runner
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`

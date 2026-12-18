@@ -16,6 +16,8 @@ import {
   FOCUS_GOLD,
   activeFocus,
   focusColor,
+  portFocusNets,
+  portFocusPinBoxes,
   shapeRelation,
   statementHasTarget,
 } from "./labels.mjs";
@@ -167,6 +169,8 @@ export function drawMaskFocus(view, focus) {
   const usePhysicalMask =
     (data.maskPolys.length > 0 &&
       (focus.kind === "net" ||
+        focus.kind === "port" ||
+        focus.kind === "port-group" ||
         focus.kind === "device" ||
         focus.kind === "set" ||
         (focus.kind === "statement" &&
@@ -260,7 +264,33 @@ export function drawMaskFocus(view, focus) {
   strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
   strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
 
-  // 4. For a host `"set"` focus, always outline its explicit boxes and points
+  // 4. For a `"port"` or `"port-group"` focus, outline every pin rectangle
+  //    (preserving split pins) over the highlighted net shapes.
+  if (focus.kind === "port" || focus.kind === "port-group") {
+    const pinBoxes = portFocusPinBoxes(focus, data);
+    if (pinBoxes.length > 0) {
+      drawSetMarkers(view, focus, pinBoxes, []);
+      return;
+    }
+    if (anyMatched) return;
+    const netSet = new Set(portFocusNets(focus, data));
+    const fallbackBoxes = [];
+    data.entities.forEach((ent) => {
+      if (
+        ent.net !== null &&
+        netSet.has(ent.net) &&
+        nonDegenerateBox(ent.pBox)
+      ) {
+        fallbackBoxes.push(ent.pBox);
+      }
+    });
+    if (fallbackBoxes.length > 0) {
+      drawSetMarkers(view, focus, fallbackBoxes, []);
+    }
+    return;
+  }
+
+  // 5. For a host `"set"` focus, always outline its explicit boxes and points
   //    (even when polygons also matched) with a dark halo under the gold stroke
   //    so markers remain legible directly over gold net outlines. For existing
   //    focus kinds (or a set with zero matched polygons), fall back to bounding

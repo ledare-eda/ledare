@@ -4967,3 +4967,234 @@ test("keyboard navigation: host omits tabindex, Tab order flows toolbar -> sideb
 
   window.close();
 });
+
+test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split pins, and flags missing pins", async () => {
+  const data = sampleSceneData();
+  data.hasMaskGeometry = true;
+  data.nets = [
+    {
+      name: "vdd",
+      role: "PWR",
+      dir: "",
+      edge: "top",
+      color: "#ef4444",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "b0",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      color: "#f59e0b",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "b1",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      color: "#10b981",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "out",
+      role: "SIG",
+      dir: "OUT",
+      edge: "right",
+      color: "#ec4899",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "x",
+      role: "INT",
+      dir: "",
+      edge: "",
+      color: "#a855f7",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+  ];
+  // Mirrored physical coordinates (b0 sits right of b1), but declaration order
+  // stays vdd, bits[b0, b1], out. `b0` has two split pins; `b1` has no pin.
+  data.ports = [
+    {
+      name: "vdd",
+      role: "PWR",
+      dir: "",
+      edge: "top",
+      net: 0,
+      pins: [{ layer: "m2", rect: [-2000, 2600, 2000, 2800] }],
+    },
+    {
+      name: "b0",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      group: "bits",
+      net: 1,
+      pins: [
+        { layer: "m1", rect: [1000, 200, 1400, 600] },
+        { layer: "m1", rect: [1800, 200, 2200, 600] },
+      ],
+    },
+    {
+      name: "b1",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      group: "bits",
+      net: 2,
+      pins: [],
+    },
+    {
+      name: "out",
+      role: "SIG",
+      dir: "OUT",
+      edge: "right",
+      net: 3,
+      pins: [{ layer: "m1", rect: [2400, 1000, 2800, 1400] }],
+    },
+  ];
+  data.portGroups = [{ name: "bits", ports: [1, 2] }];
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const api = root._layoutView;
+  const sr = root.shadowRoot;
+
+  // Nets tab stays unchanged and still lists internal net `x`.
+  const netsTab = sr.querySelector('.tabs button[data-tab="nets"]');
+  const portsTab = sr.querySelector('.tabs button[data-tab="ports"]');
+  assert.ok(
+    portsTab && !portsTab.hidden,
+    "Ports tab visible with circuit ports",
+  );
+  netsTab.click();
+  await tick(window);
+  const netNames = Array.from(
+    sr.querySelectorAll("ul.panel button.row-btn .main-lbl"),
+  ).map((el) => el.textContent);
+  assert.deepEqual(netNames, ["vdd", "b0", "b1", "out", "x"]);
+
+  // Switch to Ports tab: schematic declaration order, internal net excluded.
+  portsTab.click();
+  await tick(window);
+  const readPortRows = () =>
+    Array.from(sr.querySelectorAll("ul.panel button.row-btn")).map((btn) => ({
+      kind: btn.dataset.kind,
+      index: Number(btn.dataset.index),
+      label: btn.querySelector(".main-lbl").textContent,
+      sub: btn.querySelector(".sub")?.textContent || "",
+      missing: Boolean(btn.querySelector(".sub.missing-pin")),
+    }));
+
+  const expanded = readPortRows();
+  assert.deepEqual(expanded, [
+    { kind: "port", index: 0, label: "vdd", sub: "", missing: false },
+    {
+      kind: "port-group",
+      index: 0,
+      label: "bits",
+      sub: "1 missing",
+      missing: true,
+    },
+    { kind: "port", index: 1, label: "b0", sub: "2 pins", missing: false },
+    { kind: "port", index: 2, label: "b1", sub: "missing pin", missing: true },
+    { kind: "port", index: 3, label: "out", sub: "OUT", missing: false },
+  ]);
+
+  // Collapse the `bits` group via its toggle button: member rows disappear.
+  const toggleBtn = sr.querySelector(
+    'button.pg-toggle[data-toggle-group="bits"]',
+  );
+  assert.ok(toggleBtn);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+  toggleBtn.click();
+  await tick(window);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(
+    readPortRows().map((r) => `${r.kind}:${r.label}`),
+    ["port:vdd", "port-group:bits", "port:out"],
+  );
+
+  // Re-expand the group.
+  toggleBtn.click();
+  await tick(window);
+  assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+  assert.equal(readPortRows().length, 5);
+
+  // Pinning `bits` shows group inspector (member names, 2 pins, 1 missing pin, net chips).
+  const groupBtn = sr.querySelector(
+    'button.row-btn[data-kind="port-group"][data-index="0"]',
+  );
+  groupBtn.click();
+  await tick(window);
+  assert.deepEqual({ ...api.view.pinned }, { kind: "port-group", index: 0 });
+  assert.equal(
+    sr.querySelector(".inspector .title").textContent,
+    "Port group bits",
+  );
+  const groupInspText = sr.querySelector(".inspector").textContent;
+  assert.match(groupInspText, /Members: b0, b1\./);
+  assert.match(groupInspText, /Pin geometry missing for b1\./);
+
+  // Spy on canvas strokeRect calls in Proportional and Mask modes: split pins on
+  // `b0` must produce 2 pin marker boxes (each stroked twice: halo + gold).
+  const ctx = api.view.context;
+  const origStrokeRect = ctx.strokeRect.bind(ctx);
+  let goldStrokeCount = 0;
+  ctx.strokeRect = (...args) => {
+    if (ctx.strokeStyle === "#facc15") goldStrokeCount += 1;
+    return origStrokeRect(...args);
+  };
+
+  // Logical -> Proportional -> Mask all redraw cleanly with `port-group` pinned.
+  api.setMode("logical", true);
+  await tick(window);
+  goldStrokeCount = 0;
+  api.setMode("prop", true);
+  await tick(window);
+  assert.ok(
+    goldStrokeCount >= 2,
+    `Proportional mode draws both split pin boxes (got ${goldStrokeCount})`,
+  );
+
+  goldStrokeCount = 0;
+  api.setMode("mask", true);
+  await tick(window);
+  assert.ok(
+    goldStrokeCount >= 2,
+    `Mask mode draws both split pin boxes (got ${goldStrokeCount})`,
+  );
+
+  // Pinning individual missing-pin port `b1` flags missing pin geometry cleanly.
+  const b1Btn = sr.querySelector(
+    'button.row-btn[data-kind="port"][data-index="2"]',
+  );
+  b1Btn.click();
+  await tick(window);
+  assert.deepEqual({ ...api.view.pinned }, { kind: "port", index: 2 });
+  assert.equal(sr.querySelector(".inspector .title").textContent, "Port b1");
+  const b1InspText = sr.querySelector(".inspector").textContent;
+  assert.match(b1InspText, /pin geometry missing/);
+  assert.match(b1InspText, /Pin geometry is missing from the finished cell\./);
+
+  // Clicking the net chip on `b1` jumps cleanly to the Nets tab.
+  const netChip = sr.querySelector(".inspector button.net-jump");
+  assert.ok(netChip);
+  netChip.click();
+  await tick(window);
+  assert.deepEqual({ ...api.view.pinned }, { kind: "net", index: 2 });
+
+  window.close();
+});

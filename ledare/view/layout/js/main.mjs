@@ -91,6 +91,7 @@ function mount(root) {
     if (
       data.devices.length === 0 &&
       data.nets.length === 0 &&
+      data.ports.length === 0 &&
       data.statements.length === 0
     ) {
       root.classList.add("no-tabs", "no-inspector");

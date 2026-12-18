@@ -1322,3 +1322,93 @@ fn a_probe_of_a_terminal_or_a_pin_is_on_the_net_that_the_views_name() {
     }
     assert_eq!(crate::fill::reading_net(None, "DUT/M1.g"), "");
 }
+
+const GROUPED_BENCH: &str = r#"
+driver = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN0": vsource(q("0 V"), at = (6, 14)),
+        "VIN1": vsource(q("0 V"), at = (6, 22)),
+    },
+    labels = [
+        label("drive0", at = "VIN0.p"),
+        label("drive0", at = "DUT.inp0"),
+        label("drive1", at = "VIN1.p"),
+        label("drive1", at = "DUT.inp1"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN0.n"),
+        label("vss", at = "VIN1.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "drive": probe(
+            driver,
+            output = "out",
+            source = "VIN0",
+            bit_sources = sources_for("inputs", ["VIN0", "VIN1"], terminal = "p"),
+            start = q("1 kHz"),
+        ),
+    },
+)
+"#;
+
+#[test]
+fn sources_for_populates_ordered_port_group_binding_with_and_without_scenes() {
+    for with_scenes in [true, false] {
+        let view = made_grouped_port_binding(GROUPED_BENCH, with_scenes)
+            .unwrap_or_else(|errs| panic!("with_scenes={with_scenes}: {}", errs.join("\n")));
+        let drive = view
+            .measurements
+            .iter()
+            .find(|m| m.name == "drive")
+            .expect("drive");
+        let role = drive
+            .roles
+            .iter()
+            .find(|r| r.field == "bit_sources")
+            .expect("bit_sources role");
+        assert_eq!(role.binds, "source");
+        assert_eq!(role.names, vec!["VIN0", "VIN1"]);
+        let pg = role.port_group.as_option().expect("port_group populated");
+        assert_eq!(pg.group, "inputs");
+        assert_eq!(pg.terminal, "p");
+        let rows: Vec<(&str, &str, &str, &str, &str)> = pg
+            .members
+            .iter()
+            .map(|m| {
+                (
+                    m.port.as_str(),
+                    m.dut_pin.as_str(),
+                    m.source.as_str(),
+                    m.source_pin.as_str(),
+                    m.net.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("inp0", "DUT.inp0", "VIN0", "VIN0.p", "drive0"),
+                ("inp1", "DUT.inp1", "VIN1", "VIN1.p", "drive1"),
+            ]
+        );
+    }
+
+    // Invalid binding (swapped sources) fails before bench_view builds.
+    let swapped = GROUPED_BENCH.replace(r#"["VIN0", "VIN1"]"#, r#"["VIN1", "VIN0"]"#);
+    let errs = made_grouped_port_binding(Box::leak(swapped.into_boxed_str()), true)
+        .expect_err("swapped sources must fail before view construction");
+    let joined = errs.join("\n");
+    assert!(
+        joined.contains("VIN1.p") && joined.contains("DUT.inp0"),
+        "expected swapped pin diagnostic, got: {joined}"
+    );
+}

@@ -65,10 +65,14 @@ pub enum ModuleArgKind {
         children: Vec<(String, String)>,
     },
     /// A child without a drawing (such as a `.schi.star` script), with the
-    /// reason shown in its parent's inspector.
+    /// reason shown in its parent's inspector and optional declarations so
+    /// its port groups appear on parent instances.
     Undrawn {
         /// Why this child cannot be descended into.
         reason: String,
+        /// Optional declarations (`ledare.procedural.Declarations`) supplying
+        /// the undrawn child's declared ports and port groups.
+        declarations: Option<PathBuf>,
     },
 }
 
@@ -111,7 +115,8 @@ pub const USAGE: &str = "usage: schematic_view --scene=<scene.binpb> \
     [--module=<key> [--module-title=<name>] \
       (--module-scene=<scene.binpb> --module-declarations=<declarations.binpb> \
        --module-schematic=<block.schi> [--module-probe-group=<group>] \
-       [--module-child=<field>=<key> ...] | --module-reason=<why>) ...]";
+       [--module-child=<field>=<key> ...] | \
+       --module-reason=<why> [--module-declarations=<declarations.binpb>]) ...]";
 
 struct ModuleBuilder {
     key: String,
@@ -144,7 +149,6 @@ impl ModuleBuilder {
         let key = self.key;
         if let Some(reason) = self.reason {
             if self.scene.is_some()
-                || self.declarations.is_some()
                 || self.schematic.is_some()
                 || self.probe_group.is_some()
                 || !self.children.is_empty()
@@ -156,7 +160,10 @@ impl ModuleBuilder {
             return Ok(ModuleArg {
                 key,
                 title: self.title,
-                kind: ModuleArgKind::Undrawn { reason },
+                kind: ModuleArgKind::Undrawn {
+                    reason,
+                    declarations: self.declarations,
+                },
             });
         }
         let missing = |flag: &str| {
@@ -409,6 +416,7 @@ enum LoadedKind {
     },
     Undrawn {
         reason: String,
+        declarations: Option<Vec<u8>>,
     },
 }
 
@@ -435,7 +443,13 @@ impl LoadedModule {
                     probe_group: probe_group.as_deref(),
                     children,
                 },
-                LoadedKind::Undrawn { reason } => ChildModuleKind::Undrawn { reason },
+                LoadedKind::Undrawn {
+                    reason,
+                    declarations,
+                } => ChildModuleKind::Undrawn {
+                    reason,
+                    declarations: declarations.as_deref(),
+                },
             },
         }
     }
@@ -477,10 +491,14 @@ pub fn load_modules(modules: &[ModuleArg]) -> Result<Vec<LoadedModule>, String> 
                     },
                 )
             }
-            ModuleArgKind::Undrawn { reason } => (
+            ModuleArgKind::Undrawn {
+                reason,
+                declarations,
+            } => (
                 module.title.clone().unwrap_or_default(),
                 LoadedKind::Undrawn {
                     reason: reason.clone(),
+                    declarations: declarations.as_deref().map(read).transpose()?,
                 },
             ),
         };
@@ -526,6 +544,9 @@ pub enum ChildModuleKind<'a> {
     Undrawn {
         /// Why this child cannot be inspected.
         reason: &'a str,
+        /// Optional declarations bytes (`ledare.procedural.Declarations`)
+        /// supplying the child's declared ports and port groups.
+        declarations: Option<&'a [u8]>,
     },
 }
 
@@ -645,7 +666,105 @@ struct DecodedChild<'a> {
     /// The ports that it declares, drawn or not: a port that nothing in the
     /// module connects (`no_connect`) is on no net of its drawing.
     ports: BTreeSet<String>,
+    /// Ordered `(group_name, member_port_names)` declared on this child.
+    port_groups: Vec<(String, Vec<String>)>,
     edges: BTreeMap<&'a str, &'a str>,
+}
+
+struct DecodedUndrawn<'a> {
+    title: &'a str,
+    reason: &'a str,
+    ports: Option<BTreeSet<String>>,
+    port_groups: Vec<(String, Vec<String>)>,
+}
+
+/// Ordered port groups extracted from a child module's declarations.
+fn child_port_groups(declarations: &Declarations) -> Vec<(String, Vec<String>)> {
+    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    for declared in &declarations.ports {
+        let Some(port) = declared.port.as_option() else {
+            continue;
+        };
+        if port.group.is_empty() {
+            continue;
+        }
+        if let Some((name, members)) = groups.last_mut()
+            && name == &port.group
+        {
+            members.push(port.name.clone());
+        } else {
+            groups.push((port.group.clone(), vec![port.name.clone()]));
+        }
+    }
+    groups
+}
+
+/// Checks that every pin of `part` is declared in `ports`.
+fn check_instance_pins(
+    owner: &str,
+    part: &model::Part,
+    target_key: &str,
+    ports: &BTreeSet<String>,
+) -> Result<(), String> {
+    let missing: Vec<&str> = part
+        .pins
+        .iter()
+        .map(|(pin, _)| pin.as_str())
+        .filter(|pin| !ports.contains(*pin))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "`{owner}`: the instance `{}` places the child `{}`, but the module \
+             `{target_key}` given for it has no port `{}` (its ports are {}): it is \
+             not the block that the instance places",
+            part.name,
+            part.child_field,
+            missing.join("`, `"),
+            if ports.is_empty() {
+                "none".to_owned()
+            } else {
+                format!(
+                    "`{}`",
+                    ports
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join("`, `")
+                )
+            },
+        ));
+    }
+    Ok(())
+}
+
+/// Resolves a child's ordered port groups against `part`'s wired pins in the
+/// parent, keeping duplicate parent nets distinct and leaving open pins empty.
+fn instance_port_groups(
+    part: &model::Part,
+    child_groups: &[(String, Vec<String>)],
+) -> Vec<model::PartPortGroup> {
+    let pin_map: BTreeMap<&str, &str> = part
+        .pins
+        .iter()
+        .map(|(pin, net)| (pin.as_str(), net.as_str()))
+        .collect();
+    child_groups
+        .iter()
+        .map(|(group_name, members)| model::PartPortGroup {
+            name: group_name.clone(),
+            members: members
+                .iter()
+                .map(|member| {
+                    let net = pin_map
+                        .get(member.as_str())
+                        .copied()
+                        .unwrap_or_default()
+                        .to_owned();
+                    (member.clone(), net)
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// The drawn children that an instance is linked to, in the order of their
@@ -686,7 +805,7 @@ fn link_parts<'a>(
     model: &mut model::Model,
     edges: &BTreeMap<&'a str, &'a str>,
     decoded: &BTreeMap<&'a str, DecodedChild<'a>>,
-    undrawn: &BTreeMap<&'a str, (&'a str, &'a str)>,
+    undrawn: &BTreeMap<&'a str, DecodedUndrawn<'a>>,
     linked: &mut Linked<'a>,
 ) -> Result<(), String> {
     for part in &mut model.parts {
@@ -697,45 +816,22 @@ fn link_parts<'a>(
             continue;
         };
         if let Some(child) = decoded.get(target_key) {
-            let ports = &child.ports;
-            let missing: Vec<&str> = part
-                .pins
-                .iter()
-                .map(|(pin, _)| pin.as_str())
-                .filter(|pin| !ports.contains(*pin))
-                .collect();
-            if !missing.is_empty() {
-                return Err(format!(
-                    "`{owner}`: the instance `{}` places the child `{}`, but the module \
-                     `{target_key}` given for it has no port `{}` (its ports are {}): it is \
-                     not the block that the instance places",
-                    part.name,
-                    part.child_field,
-                    missing.join("`, `"),
-                    if ports.is_empty() {
-                        "none".to_owned()
-                    } else {
-                        format!(
-                            "`{}`",
-                            ports
-                                .iter()
-                                .map(String::as_str)
-                                .collect::<Vec<_>>()
-                                .join("`, `")
-                        )
-                    },
-                ));
-            }
+            check_instance_pins(owner, part, target_key, &child.ports)?;
             let module_index = linked.index_of(target_key);
             part.child = Some(ChildLink::Drawn {
                 module_index,
                 title: child.title.to_owned(),
             });
-        } else if let Some(&(title, reason)) = undrawn.get(target_key) {
+            part.port_groups = instance_port_groups(part, &child.port_groups);
+        } else if let Some(child) = undrawn.get(target_key) {
+            if let Some(ports) = &child.ports {
+                check_instance_pins(owner, part, target_key, ports)?;
+            }
             part.child = Some(ChildLink::Undrawn {
-                title: title.to_owned(),
-                reason: reason.to_owned(),
+                title: child.title.to_owned(),
+                reason: child.reason.to_owned(),
             });
+            part.port_groups = instance_port_groups(part, &child.port_groups);
         }
     }
     Ok(())
@@ -816,7 +912,7 @@ pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
 
     // Decode and validate every supplied drawn child module once.
     let mut decoded_drawn: BTreeMap<&str, DecodedChild<'_>> = BTreeMap::new();
-    let mut undrawn: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
+    let mut undrawn: BTreeMap<&str, DecodedUndrawn<'_>> = BTreeMap::new();
     for (&key, &module) in &by_key {
         match &module.kind {
             ChildModuleKind::Drawn {
@@ -839,6 +935,7 @@ pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
                     .iter()
                     .filter_map(|port| port.port.as_option().map(|port| port.name.clone()))
                     .collect();
+                let port_groups = child_port_groups(&child_decl);
                 let group = probe_group.map(str::to_owned).unwrap_or_else(|| {
                     view_common::html::probe_group(module.title, &inputs.heading.pdk)
                 });
@@ -854,12 +951,38 @@ pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
                         scene: child_scene,
                         model: child_model,
                         ports,
+                        port_groups,
                         edges,
                     },
                 );
             }
-            ChildModuleKind::Undrawn { reason } => {
-                undrawn.insert(key, (module.title, *reason));
+            ChildModuleKind::Undrawn {
+                reason,
+                declarations,
+            } => {
+                let (ports, port_groups) = match declarations {
+                    Some(decl_bytes) => {
+                        let child_decl = build_decode::decode::<Declarations>(decl_bytes)
+                            .map_err(|error| format!("module `{key}` declarations: {error:?}"))?;
+                        let ports = child_decl
+                            .ports
+                            .iter()
+                            .filter_map(|port| port.port.as_option().map(|port| port.name.clone()))
+                            .collect();
+                        let port_groups = child_port_groups(&child_decl);
+                        (Some(ports), port_groups)
+                    }
+                    None => (None, Vec::new()),
+                };
+                undrawn.insert(
+                    key,
+                    DecodedUndrawn {
+                        title: module.title,
+                        reason,
+                        ports,
+                        port_groups,
+                    },
+                );
             }
         }
     }
@@ -1011,9 +1134,15 @@ pub fn render(
                             parts.push(target.as_bytes());
                         }
                     }
-                    ChildModuleKind::Undrawn { reason } => {
+                    ChildModuleKind::Undrawn {
+                        reason,
+                        declarations,
+                    } => {
                         parts.push(b"undrawn");
                         parts.push(reason.as_bytes());
+                        if let Some(d) = declarations {
+                            parts.push(d);
+                        }
                     }
                 }
             }
@@ -1210,6 +1339,7 @@ mod tests {
                     title: Some("scr".to_owned()),
                     kind: ModuleArgKind::Undrawn {
                         reason: "Cannot open: script (scr.schi.star), a=b.".to_owned(),
+                        declarations: None,
                     },
                 },
                 ModuleArg {
@@ -1781,7 +1911,10 @@ mod tests {
         let stray = ChildModule {
             key: "//pkg:stray",
             title: "stray",
-            kind: ChildModuleKind::Undrawn { reason: "script" },
+            kind: ChildModuleKind::Undrawn {
+                reason: "script",
+                declarations: None,
+            },
         };
         let err = run(&[], &[stray]).unwrap_err();
         assert!(err.contains("//pkg:stray"), "{err}");
@@ -1898,5 +2031,171 @@ mod tests {
         )
         .unwrap();
         assert!(html.contains(r#"data-open="X1""#));
+    }
+
+    #[test]
+    fn undrawn_module_accepts_declarations_and_populates_instance_port_groups() {
+        let parsed = parse(
+            [
+                "--scene=top.scene",
+                "--declarations=top.decl",
+                "--schematic=top.schi",
+                "--output=out.html",
+                "--child=dac=//blocks/cdac:cdac",
+                "--module=//blocks/cdac:cdac",
+                "--module-title=cdac",
+                "--module-reason=Cannot open: script.",
+                "--module-declarations=cdac.decl",
+            ]
+            .map(String::from),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.modules[0].kind,
+            ModuleArgKind::Undrawn {
+                reason: "Cannot open: script.".to_owned(),
+                declarations: Some(PathBuf::from("cdac.decl")),
+            }
+        );
+
+        let (top_s, top_d, top_t) = parent_with_instances(
+            "top",
+            &[(
+                "XP",
+                "cdac",
+                "dac",
+                &[("b0", "bus"), ("b1", "bus"), ("bd", "")],
+            )],
+        );
+        let child_decl = Declarations {
+            module: "cdac".into(),
+            ports: vec![
+                procedural::DeclaredPort {
+                    port: MessageField::some(Port {
+                        name: "b0".into(),
+                        group: "bottom_plates".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                procedural::DeclaredPort {
+                    port: MessageField::some(Port {
+                        name: "b1".into(),
+                        group: "bottom_plates".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                procedural::DeclaredPort {
+                    port: MessageField::some(Port {
+                        name: "bd".into(),
+                        group: "bottom_plates".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let children = vec![("dac".to_owned(), "//blocks/cdac:cdac".to_owned())];
+        let with_decl = render(
+            &Inputs {
+                scene: &top_s,
+                declarations: &top_d,
+                text: &top_t,
+                file_name: "top.schi",
+                heading: Heading {
+                    title: "top".into(),
+                    pdk: "sky130A".into(),
+                },
+                probe_group: None,
+                children: &children,
+                modules: &[ChildModule {
+                    key: "//blocks/cdac:cdac",
+                    title: "cdac",
+                    kind: ChildModuleKind::Undrawn {
+                        reason: "Cannot open: script.",
+                        declarations: Some(&child_decl),
+                    },
+                }],
+            },
+            true,
+            &Options::default(),
+        )
+        .unwrap();
+        assert!(with_decl.contains("bottom_plates (3)"));
+        assert!(with_decl.contains(r#"<span class="pin-name">b0→</span><button class="jump" type="button" data-net="bus">bus</button>"#));
+        assert!(with_decl.contains(r#"<span class="pin-name">b1→</span><button class="jump" type="button" data-net="bus">bus</button>"#));
+        assert!(
+            with_decl
+                .contains(r#"<span class="pin-name">bd→</span><span class="pin-open">open</span>"#)
+        );
+
+        let without_decl = render(
+            &Inputs {
+                scene: &top_s,
+                declarations: &top_d,
+                text: &top_t,
+                file_name: "top.schi",
+                heading: Heading {
+                    title: "top".into(),
+                    pdk: "sky130A".into(),
+                },
+                probe_group: None,
+                children: &children,
+                modules: &[ChildModule {
+                    key: "//blocks/cdac:cdac",
+                    title: "cdac",
+                    kind: ChildModuleKind::Undrawn {
+                        reason: "Cannot open: script.",
+                        declarations: None,
+                    },
+                }],
+            },
+            true,
+            &Options::default(),
+        )
+        .unwrap();
+        assert!(!without_decl.contains("bottom_plates"));
+        let id_of = |html: &str| {
+            let start = html.find("id=\"schematic-view-top-").unwrap() + 4;
+            html[start..start + html[start..].find('"').unwrap()].to_owned()
+        };
+        assert_ne!(id_of(&with_decl), id_of(&without_decl));
+
+        // Mismatched undrawn declarations are rejected just like drawn ones.
+        let wrong_decl = Declarations {
+            module: "other".into(),
+            ports: declared_ports(&["only_x"]),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let err = render(
+            &Inputs {
+                scene: &top_s,
+                declarations: &top_d,
+                text: &top_t,
+                file_name: "top.schi",
+                heading: Heading {
+                    title: "top".into(),
+                    pdk: "sky130A".into(),
+                },
+                probe_group: None,
+                children: &children,
+                modules: &[ChildModule {
+                    key: "//blocks/cdac:cdac",
+                    title: "cdac",
+                    kind: ChildModuleKind::Undrawn {
+                        reason: "Cannot open: script.",
+                        declarations: Some(&wrong_decl),
+                    },
+                }],
+            },
+            true,
+            &Options::default(),
+        )
+        .unwrap_err();
+        assert!(err.contains("XP") && err.contains("only_x"), "{err}");
     }
 }

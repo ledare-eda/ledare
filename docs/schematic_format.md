@@ -155,6 +155,7 @@ scripts' port words:
 | -- | -- | -- |
 | `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False`, `at = None` |
 | `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False`, `at = None` |
+| `port_group` | the group's name, a list of member ports |  |
 
 `inp` is an input signal, `out` an output signal, `inout` an inout signal,
 `supply` and `ground` inout supplies, `bias` an input bias and `clock` an input
@@ -164,7 +165,33 @@ schematic's net of its name, so its name is letters and digits, as a label's is.
 `"bottom"`, `"left"` or `"right"`
 ([writing_a_block.md, Schematic](writing_a_block.md#schematic)); `complement`
 names a clock's complement, another port. Every argument is a literal: no drawn
-block's ports follow from its parameters, and a port takes no `when`.
+block's ports follow from its parameters, and neither a port nor a `port_group`
+takes `when`.
+
+`port_group("name", [...])` declares a named ordered collection of ports in
+place without changing the module's flat SPICE pin order:
+
+```python
+ports = [
+    bias("ibias", at = (8, 4)),
+    port_group("outputs", [
+        out("outa", at = (16, 4)),
+        out("outb", at = (24, 4)),
+        out("outc", at = (32, 4)),
+        out("outd", at = (40, 4)),
+    ]),
+    ground("vss"),
+]
+```
+
+A group's name uses the same identifier rule as a port or net, is unique within
+the module, and lives in its own namespace separate from nets (so a group name
+never claims a net or pin spelling). Each group must hold at least one ordinary
+port declaration; nesting a `port_group` inside another, declaring the same
+group name twice (even adjacently), or declaring the same port twice across the
+whole `ports` list is refused at the conflicting source locations. Every member
+keeps its own `at`, `edge`, `no_connect`, `complement` and symbol coverage rules
+unchanged.
 
 A port may state `at = (x, y)` (a non-negative integer grid point reached by one
 wire naming `port("<name>")`) or `at = "Part.pin"` (a port flag attached
@@ -767,17 +794,23 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   intents that name it. Its names are links, which select what they name. A
   click on nothing or `Esc` clears the selection; a click on what is selected
   keeps it.
-- **The intents** are listed by kind, each kind in the order of its first in the
-  file; a `preset_match` stands with the preset that the variant's level chose.
-  Pointing at one, or clicking it to pin it, colours its parts and nets, draws a
-  dashed box around each part with its name and size, inside which the wires
-  take the intent's colour too, and a pair's axis, and shows its declaration as
-  the file writes it, without its `doc`, and its reason, the `doc` (and a
-  `forward_biased`'s `why`). An intent whose `when` fails in the variant is
-  listed last, under "Not in this variant", and marks nothing. In a frame too
-  narrow for the list beside the drawing, the list stands under it and shows
-  some of its rows: an intent that is pinned by a link or a script has its row
-  scrolled into view there, the list alone and never the page that holds the
+- **The intents and ports tabs:** The sidebar opens on **Intents** by default
+  and offers a **Ports** tab beside it. **Intents** lists intents by kind, each
+  kind in the order of its first in the file; a `preset_match` stands with the
+  preset that the variant's level chose. Pointing at an intent, or clicking it
+  to pin it, colours its parts and nets, draws a dashed box around each part
+  with its name and size, inside which the wires take the intent's colour too,
+  and a pair's axis, and shows its declaration as the file writes it, without
+  its `doc`, and its reason, the `doc` (and a `forward_biased`'s `why`). An
+  intent whose `when` fails in the variant is listed last, under "Not in this
+  variant", and marks nothing. **Ports** lists declared port groups
+  (collapsible, with member count) and ungrouped ports in declaration order;
+  pointing at or clicking a port group highlights every member's port flags,
+  wires and pins without moving flags or changing any custom symbol, and
+  clicking a member selects its net and shows its group and file location. In a
+  frame too narrow for the list beside the drawing, the list stands under it and
+  shows some of its rows: an intent that is pinned by a link or a script has its
+  row scrolled into view there, the list alone and never the page that holds the
   view.
 - **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
@@ -799,8 +832,12 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   never from a page's own control. Going up restores the parent's zoom and
   scroll and selects the instance you came from. A child without a drawing (such
   as a `.schi.star` script) is not descendable and its inspector entry says why;
-  an instance with no supplied child renders without **Open** and ignores
-  double-click.
+  when its declarations are supplied (`--module-declarations`, passed
+  automatically by `name_<pdk>_schematic_view`), the parent's part inspector
+  still lists the child instance's declared port groups with each member's
+  parent net (keeping distinct tied pins separate and marking open pins `open`),
+  as it does for drawn children. An instance with no supplied child renders
+  without **Open** and ignores double-click.
 
 A standalone browser page fills the viewport and scrolls in short windows. An
 inline T3 Code view or an HTML fragment fills its container's width and defaults

@@ -278,13 +278,34 @@ class SchematicViewTest(unittest.TestCase):
             self.assertEqual(
                 set(titles), {"sub_mid", "sub_leaf", "sub_leaf_wide"}, flag
             )
-            # Script child `US` is not descendable and states why.
+            # Script child `US` is not descendable, states why, and shows its
+            # declared port group wired onto parent nets.
             us = _entry(view, "part", "US")
             self.assertIn("script_stub.schi.star", us)
             self.assertNotIn("Open", us)
+            self.assertIn("io (2)", us)
+            self.assertIn("vin→", us)
+            self.assertIn("n2", us)
+            self.assertIn("vout→", us)
             # Drawn children U1 and U2 have Open buttons.
             self.assertIn("Open", _entry(view, "part", "U1"))
             self.assertIn("Open", _entry(view, "part", "U2"))
+
+    def test_port_groups_appear_in_ports_tab_inspector_and_json(self) -> None:
+        grouped = _read("grouped_fragment")
+        data = _model(grouped)
+        self.assertEqual(data["portGroups"], {"inputs": ["a", "b"]})
+        self.assertIn('data-tab="intents"', grouped)
+        self.assertIn('data-tab="ports"', grouped)
+        self.assertIn('data-port-group="inputs"', grouped)
+        pg = _entry(grouped, "port-group", "inputs")
+        self.assertIn("port group", pg)
+        self.assertIn("2 ports", pg)
+        self.assertIn("grouped.schi:", pg)
+        net_a = _entry(grouped, "net", "a")
+        self.assertIn("Group", net_a)
+        self.assertIn("inputs", net_a)
+        self.assertIn("grouped.schi:", net_a)
 
 
 def main() -> None:
@@ -298,6 +319,7 @@ def main() -> None:
         "hier-page",
         "hier-fragment",
         "hier-v2-page",
+        "grouped-fragment",
     ):
         parser.add_argument(f"--{flag}", required=True)
     arguments, rest = parser.parse_known_args()

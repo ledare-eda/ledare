@@ -404,6 +404,7 @@ fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
             module_index: 1,
             title: "leaf_v2".into(),
         }),
+        port_groups: vec![],
         doc: String::new(),
         pins: vec![("a".into(), "x".into()), ("vss".into(), "vss".into())],
         line: 11,
@@ -422,6 +423,7 @@ fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
             title: "scr".into(),
             reason: "Cannot open: its schematic is a script (scr.schi.star).".into(),
         }),
+        port_groups: vec![],
         doc: String::new(),
         pins: vec![],
         line: 12,
@@ -564,6 +566,91 @@ fn levels_are_held_once_and_views_of_a_scene_open_them() {
     assert_eq!(with.matches(r#"<template class="level-tpl""#).count(), 2);
     assert!(with.find(r#"<script class="levels""#).unwrap() < with.rfind("<script>").unwrap());
     assert_eq!(super::shared(&views), super::shared_with_levels(&views, ""));
+}
+
+#[test]
+fn port_groups_render_in_ports_tab_inspector_part_entry_and_json() {
+    let mut m = model::model(&scene(), &declarations(), TEXT, "pair.schi").unwrap();
+    m.port_items = vec![model::PortItem::Group(model::PortGroupView {
+        name: "inputs".into(),
+        line: 3,
+        ports: vec![
+            model::PortView {
+                name: "a".into(),
+                role: model::NetRole::Input,
+                group: "inputs".into(),
+                line: 4,
+            },
+            model::PortView {
+                name: "vss".into(),
+                role: model::NetRole::Ground,
+                group: "inputs".into(),
+                line: 5,
+            },
+        ],
+    })];
+    if let Some(net) = m.nets.iter_mut().find(|n| n.name == "a") {
+        net.group = "inputs".into();
+        net.line = 4;
+    }
+    m.parts.push(model::Part {
+        name: "XP".into(),
+        kind: "instance".into(),
+        class: String::new(),
+        size: String::new(),
+        formula: String::new(),
+        module: "cdac".into(),
+        child_field: "dac".into(),
+        child: Some(model::ChildLink::Undrawn {
+            title: "cdac".into(),
+            reason: "Cannot open: script.".into(),
+        }),
+        port_groups: vec![model::PartPortGroup {
+            name: "bottom_plates".into(),
+            members: vec![
+                ("b0".into(), "bus".into()),
+                ("b1".into(), "bus".into()),
+                ("bd".into(), String::new()),
+            ],
+        }],
+        doc: String::new(),
+        pins: vec![
+            ("b0".into(), "bus".into()),
+            ("b1".into(), "bus".into()),
+            ("bd".into(), String::new()),
+        ],
+        line: 15,
+        frame: [0.0; 4],
+        marked: [0.0; 4],
+    });
+    let html = fragment(
+        &m,
+        &Heading {
+            title: "pair".into(),
+            pdk: "sky130A".into(),
+        },
+        None,
+        r#"<svg class="schematic" viewBox="0 0 600 300"></svg>"#,
+        [0.0, 0.0, 600.0, 300.0],
+        "pg-1",
+        480,
+    );
+    assert!(html.contains(r#"data-tab="intents""#));
+    assert!(html.contains(r#"data-tab="ports""#));
+    assert!(html.contains(r#"data-port-group="inputs""#));
+    assert!(html.contains(r#"data-kind="port-group" data-name="inputs""#));
+    assert!(html.contains("pair.schi:3"));
+    assert!(html.contains("pair.schi:4"));
+    assert!(html.contains(r#""portGroups":{"inputs":["a","vss"]}"#));
+    // Child instance port group preserves tied parent nets as distinct entries
+    // and labels an open member as `open` without an empty data-net button.
+    assert!(html.contains(r#"data-child-port-group="bottom_plates""#));
+    assert!(html.contains("bottom_plates (3)"));
+    assert!(html.contains(r#"<span class="pin-name">b0→</span><button class="jump" type="button" data-net="bus">bus</button>"#));
+    assert!(html.contains(r#"<span class="pin-name">b1→</span><button class="jump" type="button" data-net="bus">bus</button>"#));
+    assert!(
+        html.contains(r#"<span class="pin-name">bd→</span><span class="pin-open">open</span>"#)
+    );
 }
 
 /// A colour of the stylesheet, `value`, resolved under the theme `tokens`

@@ -664,6 +664,38 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
                                 td {
                                     span.k { (roles_word(&role.binds)) " " }
                                     @for name in &role.names { code.chip { (name) } " " }
+                                    @if let Some(pg) = role.port_group.as_option() {
+                                        @let has_err = pg.members.iter().any(|mem| !mem.error.is_empty());
+                                        details.pg-bind {
+                                            summary {
+                                                span.k { "port group " }
+                                                code.chip { (pg.group) }
+                                                span.note { " (" (pg.members.len()) ")" }
+                                                @if has_err {
+                                                    " "
+                                                    span.bad { "error" }
+                                                }
+                                            }
+                                            ol.pg-members {
+                                                @for mem in &pg.members {
+                                                    li {
+                                                        code { (mem.port) }
+                                                        " \u{2192} "
+                                                        code { (mem.dut_pin) }
+                                                        " \u{2192} "
+                                                        code { (mem.source_pin) }
+                                                        @if !mem.net.is_empty() {
+                                                            span.note { " on " code { (mem.net) } }
+                                                        }
+                                                        @if !mem.error.is_empty() {
+                                                            " "
+                                                            span.bad { (mem.error) }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

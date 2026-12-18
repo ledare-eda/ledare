@@ -2430,3 +2430,12 @@ test("gds_view defaults leave host options off and configure() toggles hide-titl
   assert.equal(view.root.classList.contains("hide-title"), false);
   assert.equal(view.root.classList.contains("slim-inspector"), false);
 });
+
+test("bare geometry-only gds_view hides the Ports tab and keeps no-tabs", async () => {
+  const { views } = await load("square.html");
+  const [view] = views;
+  assert.equal(view.root.classList.contains("no-tabs"), true);
+  const portsTab = view.sr.querySelector('.tabs button[data-tab="ports"]');
+  assert.ok(portsTab);
+  assert.equal(portsTab.classList.contains("hidden"), true);
+});

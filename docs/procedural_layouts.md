@@ -139,22 +139,41 @@ A script reads these at its top level and in its functions alike:
 - **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
   `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
   finds and checks it.
+- **`port_group(name)`**, the block's own declared schematic port group `name`
+  in schematic declaration order: a list of port records, each with `name`,
+  `direction`, `role`, `edge`, `complement` and `group`. Usable at top level and
+  inside `layout()` before `place_rows` is called. Refuses an unknown group and
+  lists the module's available groups.
+- **`instance(name).port_group(group)`**, a direct schematic child instance's
+  declared port group `group` in the child's declaration order: a list of port
+  records keeping the child's local `name`, `direction`, `role`, `edge` (in the
+  child's declaration coordinates), `complement` and `group`, together with the
+  connected parent `net` (`None` when the child pin is open) and the
+  selector-ready `pin` (`"<instance>.<port>"`). Usable before rows are placed;
+  placement and mirroring never change group identity or order, and two child
+  pins tied to the same parent net remain two distinct records.
+
+Port group names live in their own namespace separate from nets: passing a group
+name where a net is expected (such as `contacts(row, net)`) looks up a real net
+first and hints that the name is a port group only if no such net exists, while
+passing a list of port records where a net is expected is a type error.
 
 Within `layout()` and a subcell's function alone, as the words that give them
 run there, it reads the placed rows, the value that `place_rows` gives, and the
 attributes of the handles that the routing's words give (below).
 
 Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
-and no result of the lowering, which runs after the script, in the drawing's
-action. Starlark's own functions are there; f-strings, `print`, `struct`, `json`
-and `load` aren't. `/` divides two ints to a float, `3 / 2` to 1.5, and `//` to
-their floor, 1. `//:format` leaves `/` as it is, as buildifier's fix of its
-integer-division warning would write `//` and change what the script means, but
-its check warns of a `/` between ints: write `float(a) / b` for a true division,
-or `a // b` for a floor. So a script can't list its circuit's devices, nor read
-which net each one's terminals are on: it names its rows' devices as its
-schematic names them, as a diagram does, and where the schematic makes the names
-by a rule, the script states the rule again.
+`port_group` and `instance(...).port_group`, and no result of the lowering,
+which runs after the script, in the drawing's action. Starlark's own functions
+are there; f-strings, `print`, `struct`, `json` and `load` aren't. `/` divides
+two ints to a float, `3 / 2` to 1.5, and `//` to their floor, 1. `//:format`
+leaves `/` as it is, as buildifier's fix of its integer-division warning would
+write `//` and change what the script means, but its check warns of a `/`
+between ints: write `float(a) / b` for a true division, or `a // b` for a floor.
+So a script can't list its circuit's devices, nor read which net each one's
+terminals are on: it names its rows' devices as its schematic names them, as a
+diagram does, and where the schematic makes the names by a rule, the script
+states the rule again.
 
 ## The rows
 

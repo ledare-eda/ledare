@@ -112,6 +112,33 @@ class BenchViewBlocksTest(unittest.TestCase):
         self.assertIn('class="ledare-view bench-view"', fragment)
         self.assertIn('<div class="results"', fragment)
 
+    def test_port_group_bindings_render_for_cdac_and_mirror_bank(self) -> None:
+        cdac_page, cdac_summary = self._page("cdac")
+        self.assertIn(
+            '<span class="k">port group </span><code class="chip">bottom_plates</code><span class="note"> (6)</span>',
+            cdac_page,
+        )
+        self.assertIn(
+            "<li><code>b0</code> → <code>DUT.b0</code> → <code>VB0.p</code>",
+            cdac_page,
+        )
+        self.assertIn("[port group bottom_plates (6), terminal p]", cdac_summary)
+
+        mb_page, mb_summary = self._page("mirror_bank")
+        self.assertIn(
+            '<span class="k">port group </span><code class="chip">outputs</code><span class="note"> (4)</span>',
+            mb_page,
+        )
+        self.assertIn(
+            "<li><code>outa</code> → <code>DUT.outa</code> → <code>AA.n</code>",
+            mb_page,
+        )
+        self.assertIn("[port group outputs (4), terminal n]", mb_summary)
+
+        # Ungrouped block omits `.pg-bind` markup from measurement cards.
+        ota_page, _ = self._page("ota")
+        self.assertNotIn('<details class="pg-bind">', ota_page)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]

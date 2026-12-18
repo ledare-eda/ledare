@@ -773,3 +773,117 @@ pub(crate) fn extracted(
     }
     .encode_to_vec()
 }
+
+/// Builds a `BenchView` for a 2-bit grouped circuit whose `inputs` port group
+/// `[inp0, inp1]` is bound through `sources_for(...)` in `bench_text`.
+pub(crate) fn made_grouped_port_binding(
+    bench_text: &'static str,
+    with_scenes: bool,
+) -> Result<BenchView, Vec<String>> {
+    let descriptors = descriptors();
+    let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
+    let parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![("bias_current", quantity(&pool, 20.0, "uA"))],
+    );
+    let requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![
+            ("load", quantity(&pool, 1e-12, "F")),
+            ("min_gain", quantity(&pool, 30.0, "dB")),
+            ("high_per_supply", Field::F64(0.9)),
+        ],
+    );
+    let port = |name: &str, dir: port::Direction, role: port::Role, group: &str| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(dir),
+        role: buffa::EnumValue::from(role),
+        group: group.to_string(),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "amp".to_string(),
+        modules: vec![Module {
+            name: "amp".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("inp0", port::Direction::INPUT, port::Role::SIGNAL, "inputs"),
+                port("inp1", port::Direction::INPUT, port::Role::SIGNAL, "inputs"),
+                port("out", port::Direction::OUTPUT, port::Role::SIGNAL, ""),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY, ""),
+                port("vss", port::Direction::INOUT, port::Role::GROUND, ""),
+            ],
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut probe_type = probe(&descriptors);
+    probe_type.parameters = "ledare.bench_view_test.GroupedProbeParameters".to_string();
+    probe_type.roles.push(TypeRole {
+        field: "bit_sources".to_string(),
+        reference: "ledare.Source".to_string(),
+        repeated: true,
+    });
+    let scenes = if with_scenes {
+        let bench = read_bench(bench_text).expect("the grouped bench reads");
+        bench
+            .fixtures
+            .iter()
+            .map(|fixture| {
+                let resolved = fixture_scene(fixture, "grouped.bench", &package, None)
+                    .unwrap_or_else(|errors| panic!("{} draws: {errors:?}", fixture.name));
+                (fixture.name.clone(), resolved.scene)
+            })
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+    let spec_text = r#"
+spec(
+    no_dc_state = "grouped port test",
+    no_activity = "grouped port test",
+    no_steering = "grouped port test",
+    tests = {
+        "check": test(
+            measures = [drive := bench().drive],
+            expect = [at_least(drive.gain, q("1 V/V"), label = "gain")],
+        ),
+    },
+)
+"#;
+    // SAFETY: the test's own in-memory inputs, no concurrent writes.
+    unsafe {
+        view(Inputs {
+            block: "amp",
+            pdk_name: "test",
+            bench: Text {
+                path: "grouped.bench",
+                text: bench_text,
+            },
+            spec: Text {
+                path: "grouped.spec",
+                text: spec_text,
+            },
+            types: vec![probe_type],
+            descriptors,
+            parameters_type: PARAMETERS,
+            requirements_type: REQUIREMENTS,
+            circuit: package,
+            parameters,
+            requirements,
+            pdk: pdk(),
+            scenes,
+            schematic: None,
+            extracted: None,
+            probe_group: "//amp:amp@test",
+            block_scene: None,
+            block_levels: None,
+            unsimulated: Vec::new(),
+            all_curves: false,
+            saved_curves: false,
+        })
+    }
+}

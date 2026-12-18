@@ -13,6 +13,8 @@ import {
   focusColor,
   focusTone,
   netInFocus,
+  portFocusNets,
+  portFocusPinBoxes,
   repelLabels,
   shapeRelation,
   spreadPositions,
@@ -232,4 +234,60 @@ test("set focus classifies nets, devices, mirror mates, and layer filters consis
     shapeRelation({ layer: 1, net: 0, device: null }, emptyLayer, data),
     null,
   );
+});
+
+test("port and port-group focus collect member nets and split pin boxes without collapsing pins", () => {
+  const data = {
+    ports: [
+      {
+        name: "b0",
+        group: "bits",
+        net: 0,
+        pins: [
+          { layer: "m2", rect: [100, 0, 200, 100] },
+          { layer: "m2", rect: [300, 0, 400, 100] },
+        ],
+      },
+      {
+        name: "b1",
+        group: "bits",
+        net: 1,
+        pins: [{ layer: "m2", rect: [500, 0, 600, 100] }],
+      },
+      { name: "b2", group: "bits", net: 0, pins: [] },
+    ],
+    portGroups: [{ name: "bits", ports: [0, 1, 2] }],
+    entities: [
+      { net: 0, device: null },
+      { net: 1, device: null },
+      { net: 2, device: null },
+    ],
+  };
+
+  const single = { kind: "port", index: 0 };
+  assert.deepEqual(portFocusNets(single, data), [0]);
+  assert.deepEqual(portFocusPinBoxes(single, data), [
+    [100, 0, 200, 100],
+    [300, 0, 400, 100],
+  ]);
+  assert.equal(netInFocus(0, single, data), true);
+  assert.equal(netInFocus(1, single, data), false);
+  assert.equal(shapeRelation({ net: 0, device: null }, single, data), "hi");
+  assert.equal(shapeRelation({ net: 1, device: null }, single, data), null);
+  assert.equal(entityRelation(0, single, data), "hi");
+  assert.equal(entityRelation(1, single, data), null);
+
+  const group = { kind: "port-group", index: 0 };
+  assert.deepEqual(portFocusNets(group, data), [0, 1]);
+  assert.deepEqual(portFocusPinBoxes(group, data), [
+    [100, 0, 200, 100],
+    [300, 0, 400, 100],
+    [500, 0, 600, 100],
+  ]);
+  assert.equal(netInFocus(0, group, data), true);
+  assert.equal(netInFocus(1, group, data), true);
+  assert.equal(netInFocus(2, group, data), false);
+  assert.equal(shapeRelation({ net: 1, device: null }, group, data), "hi");
+  assert.equal(entityRelation(1, group, data), "hi");
+  assert.equal(entityRelation(2, group, data), null);
 });

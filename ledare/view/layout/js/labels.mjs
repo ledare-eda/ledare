@@ -113,12 +113,70 @@ export function focusTone(focus) {
   return focus && focus.kind === "entity" ? "focusWhite" : "focusGold";
 }
 
+// Member net indices for a `"port"` or `"port-group"` focus.
+export function portFocusNets(focus, data) {
+  if (!focus) return [];
+  if (focus.kind === "port") {
+    const port = (data.ports || [])[focus.index];
+    return port && port.net !== null && port.net !== undefined
+      ? [port.net]
+      : [];
+  }
+  if (focus.kind === "port-group") {
+    const group = (data.portGroups || [])[focus.index];
+    if (!group) return [];
+    const nets = [];
+    for (const pi of group.ports || []) {
+      const port = (data.ports || [])[pi];
+      if (
+        port &&
+        port.net !== null &&
+        port.net !== undefined &&
+        !nets.includes(port.net)
+      ) {
+        nets.push(port.net);
+      }
+    }
+    return nets;
+  }
+  return [];
+}
+
+// Physical pin rectangles (in nm) for a `"port"` or `"port-group"` focus,
+// preserving split pins as separate rectangles.
+export function portFocusPinBoxes(focus, data) {
+  if (!focus) return [];
+  const boxes = [];
+  const addPort = (port) => {
+    if (!port || !Array.isArray(port.pins)) return;
+    for (const pin of port.pins) {
+      if (pin && Array.isArray(pin.rect) && pin.rect.length === 4) {
+        boxes.push(pin.rect);
+      }
+    }
+  };
+  if (focus.kind === "port") {
+    addPort((data.ports || [])[focus.index]);
+  } else if (focus.kind === "port-group") {
+    const group = (data.portGroups || [])[focus.index];
+    if (group) {
+      for (const pi of group.ports || []) {
+        addPort((data.ports || [])[pi]);
+      }
+    }
+  }
+  return boxes;
+}
+
 // Whether `net` is among what the focus marks: the focused net, one of a
-// focused statement's nets, or one of a set focus's nets, as `shapeRelation`
-// marks their shapes.
+// focused port or port group's nets, one of a focused statement's nets, or one
+// of a set focus's nets, as `shapeRelation` marks their shapes.
 export function netInFocus(net, focus, data) {
   if (!focus || net === null || net === undefined) return false;
   if (focus.kind === "net") return net === focus.index;
+  if (focus.kind === "port" || focus.kind === "port-group") {
+    return portFocusNets(focus, data).includes(net);
+  }
   if (focus.kind === "statement") {
     const st = data.statements[focus.index];
     return Boolean(st && (st.nets || []).includes(net));
@@ -175,6 +233,11 @@ export function entityRelation(entityIdx, focus, data) {
     if (ent && ent.net === focus.index) return "hi";
     return null;
   }
+  if (focus.kind === "port" || focus.kind === "port-group") {
+    const ent = data.entities[entityIdx];
+    if (ent && netInFocus(ent.net, focus, data)) return "hi";
+    return null;
+  }
   if (focus.kind === "set") {
     const ent = data.entities[entityIdx];
     if (!ent) return null;
@@ -221,6 +284,16 @@ export function shapeRelation(item, focus, data) {
     if (net && net.mate && item.net !== null) {
       const other = data.nets[item.net];
       if (other && other.name === net.mate) return "mate";
+    }
+    return null;
+  }
+  if (focus.kind === "port" || focus.kind === "port-group") {
+    if (
+      item.net !== null &&
+      item.net !== undefined &&
+      portFocusNets(focus, data).includes(item.net)
+    ) {
+      return "hi";
     }
     return null;
   }

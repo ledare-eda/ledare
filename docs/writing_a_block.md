@@ -1253,8 +1253,13 @@ hidden and the pin layers shown. The bar reads the layout's dimensions and the
 pointer's place in µm, and labels are drawn at a readable size at every zoom.
 Each block's `<block>_<pdk>_gds_view` runs the unified viewer in Mask-only mode
 with the block's cells and circuit metadata, so its sidebar also lets you
-inspect and highlight **Devices** and **Nets** (including nets routed inside
-placed child blocks) directly on the finished mask:
+inspect and highlight **Devices**, **Nets**, and **Ports** (including nets
+routed inside placed child blocks) directly on the finished mask. The **Ports**
+tab appears whenever circuit data is supplied (staying hidden on geometry-only
+standalone GDS views), lists declared port groups (collapsible) and ungrouped
+ports in schematic declaration order regardless of layout mirroring, outlines
+all pin shapes of a port (preserving split pins as separate boxes), and flags
+ports whose finished pin geometry is missing:
 
 ```sh
 bazel build //blocks/inverter:inverter_sky130A_gds_view

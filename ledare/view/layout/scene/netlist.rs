@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_rust_proto::ledare::{Device, Polarity, device, intent, module, port};
+use cell_rust_proto::ledare::Geometry;
+use circuit_rust_proto::ledare::{Device, Module, Polarity, device, intent, module, port};
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{Graph, node};
 use placed_rust_proto::ledare::rows::Rows;
@@ -15,7 +16,7 @@ use placed_rust_proto::ledare::rows::Rows;
 use super::SceneInput;
 use super::statements::dedup_preserve;
 use super::transistors::collect_row_devices;
-use super::types::{DeviceItem, NetItem};
+use super::types::{DeviceItem, NetItem, PortGroupItem, PortItem, PortPinRect};
 
 pub(super) struct NetlistData {
     pub(super) net_index: BTreeMap<String, usize>,
@@ -423,6 +424,87 @@ pub(super) fn infer_node_nets(
     map
 }
 
+/// Collects declared ports and ordered port groups from `top_module` in
+/// schematic declaration order, pairing each port with its net index and all
+/// matching pin shapes from `top_geom.pins` (preserving split pins).
+///
+/// Returns empty vectors when `top_module` is `None` (geometry-only views such
+/// as bare `gds_view`), so the **Ports** tab stays hidden when no circuit data
+/// was supplied.
+pub(super) fn collect_ports(
+    top_module: Option<&Module>,
+    top_geom: Option<&Geometry>,
+    net_index: &BTreeMap<String, usize>,
+) -> (Vec<PortItem>, Vec<PortGroupItem>) {
+    let Some(mod_) = top_module else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut pins_by_net: BTreeMap<&str, Vec<PortPinRect>> = BTreeMap::new();
+    if let Some(geom) = top_geom {
+        for pin in &geom.pins {
+            if let Some(r) = pin.rect.as_option() {
+                pins_by_net
+                    .entry(pin.net.as_str())
+                    .or_default()
+                    .push(PortPinRect {
+                        layer: pin.layer.clone(),
+                        rect: [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64],
+                    });
+            }
+        }
+    }
+    let mut ports = Vec::with_capacity(mod_.ports.len());
+    let mut port_groups: Vec<PortGroupItem> = Vec::new();
+    for p in &mod_.ports {
+        let role = match p.role.as_known() {
+            Some(port::Role::SUPPLY) => "PWR",
+            Some(port::Role::GROUND) => "GND",
+            Some(port::Role::BIAS) => "BIAS",
+            Some(port::Role::CLOCK) => "CLK",
+            _ => "SIG",
+        };
+        let direction = match p.direction.as_known() {
+            Some(port::Direction::INPUT) => "IN",
+            Some(port::Direction::OUTPUT) => "OUT",
+            Some(port::Direction::INOUT) => "IO",
+            _ => "",
+        };
+        let edge = match p.edge.as_known() {
+            Some(port::Edge::TOP) => "top",
+            Some(port::Edge::BOTTOM) => "bottom",
+            Some(port::Edge::LEFT) => "left",
+            Some(port::Edge::RIGHT) => "right",
+            _ => "",
+        };
+        let port_idx = ports.len();
+        ports.push(PortItem {
+            name: p.name.clone(),
+            role: role.to_owned(),
+            direction: direction.to_owned(),
+            edge: edge.to_owned(),
+            group: p.group.clone(),
+            net: net_index.get(&p.name).copied(),
+            pins: pins_by_net
+                .get(p.name.as_str())
+                .cloned()
+                .unwrap_or_default(),
+        });
+        if !p.group.is_empty() {
+            if let Some(last) = port_groups.last_mut()
+                && last.name == p.group
+            {
+                last.ports.push(port_idx);
+            } else {
+                port_groups.push(PortGroupItem {
+                    name: p.group.clone(),
+                    ports: vec![port_idx],
+                });
+            }
+        }
+    }
+    (ports, port_groups)
+}
+
 pub(super) fn net_accent_color(index: usize, name: &str) -> String {
     let lower = name.to_ascii_lowercase();
     if lower.starts_with("vdd") || lower.starts_with("avdd") {
@@ -439,10 +521,13 @@ pub(super) fn net_accent_color(index: usize, name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use buffa::EnumValue;
-    use circuit_rust_proto::ledare::{Device, Mosfet, Polarity, device};
+    use std::collections::BTreeMap;
 
-    use super::{describe_device, net_accent_color};
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::{Geometry, Pin, Rect};
+    use circuit_rust_proto::ledare::{Device, Module, Mosfet, Polarity, Port, device, port};
+
+    use super::{collect_ports, describe_device, net_accent_color};
 
     #[test]
     fn describes_mosfet_geometry_and_terminals() {
@@ -475,5 +560,111 @@ mod tests {
         assert_eq!(net_accent_color(1, "vss"), "#60a5fa");
         assert_eq!(net_accent_color(2, "gnd"), "#60a5fa");
         assert!(net_accent_color(3, "sig").starts_with('#'));
+    }
+
+    #[test]
+    fn collect_ports_omits_ports_without_circuit_and_preserves_order_groups_and_split_pins() {
+        // Without a circuit module (geometry-only GDS view), no ports or groups are emitted.
+        let (empty_ports, empty_groups) = collect_ports(None, None, &BTreeMap::new());
+        assert!(empty_ports.is_empty());
+        assert!(empty_groups.is_empty());
+
+        let module = Module {
+            name: "dac".to_owned(),
+            ports: vec![
+                Port {
+                    name: "vdd".to_owned(),
+                    role: EnumValue::from(port::Role::SUPPLY),
+                    edge: EnumValue::from(port::Edge::TOP),
+                    ..Default::default()
+                },
+                Port {
+                    name: "b0".to_owned(),
+                    direction: EnumValue::from(port::Direction::INPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    edge: EnumValue::from(port::Edge::BOTTOM),
+                    group: "bits".to_owned(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "b1".to_owned(),
+                    direction: EnumValue::from(port::Direction::INPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    edge: EnumValue::from(port::Edge::BOTTOM),
+                    group: "bits".to_owned(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "out".to_owned(),
+                    direction: EnumValue::from(port::Direction::OUTPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    edge: EnumValue::from(port::Edge::RIGHT),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        // Two split pins for `b0` (mirrored x coordinates), one for `vdd`, none for `b1` or `out`.
+        let geom = Geometry {
+            pins: vec![
+                Pin {
+                    layer: "m2".to_owned(),
+                    net: "b0".to_owned(),
+                    rect: MessageField::some(Rect {
+                        x0: 3000,
+                        y0: 0,
+                        x1: 3200,
+                        y1: 200,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                Pin {
+                    layer: "m2".to_owned(),
+                    net: "b0".to_owned(),
+                    rect: MessageField::some(Rect {
+                        x0: 1000,
+                        y0: 0,
+                        x1: 1200,
+                        y1: 200,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                Pin {
+                    layer: "m3".to_owned(),
+                    net: "vdd".to_owned(),
+                    rect: MessageField::some(Rect {
+                        x0: 0,
+                        y0: 4000,
+                        x1: 4000,
+                        y1: 4400,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let net_index = BTreeMap::from([
+            ("vdd".to_owned(), 0),
+            ("b0".to_owned(), 1),
+            ("b1".to_owned(), 2),
+            ("out".to_owned(), 3),
+        ]);
+
+        let (ports, groups) = collect_ports(Some(&module), Some(&geom), &net_index);
+        let names: Vec<&str> = ports.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["vdd", "b0", "b1", "out"]);
+        assert_eq!(ports[0].pins.len(), 1);
+        assert_eq!(ports[1].pins.len(), 2, "split pins stay distinct");
+        assert_eq!(ports[1].pins[0].rect, [3000.0, 0.0, 3200.0, 200.0]);
+        assert_eq!(ports[1].pins[1].rect, [1000.0, 0.0, 1200.0, 200.0]);
+        assert!(ports[2].pins.is_empty(), "missing pin stays empty");
+        assert!(ports[3].pins.is_empty());
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "bits");
+        assert_eq!(groups[0].ports, vec![1, 2]);
     }
 }

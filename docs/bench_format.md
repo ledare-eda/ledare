@@ -729,11 +729,40 @@ parameters by keyword, each a field of its parameters message:
 - a role, a field of `ledare.Net` or `ledare.Source`, binds a named net
   (declared by a `wire` or `label`), or a voltage source, of the fixture by its
   name, `output = "out"`, or by a list of names where it is repeated,
-  `currents = ["VDD"]`, and one of `ledare.Probe` where a voltage is read inside
-  the block under test, by its path, `probes = ["DUT/tail"]`, the block's
-  element's name and the instances' inside it joined by a slash, then a net's
-  name (`DUT/X1/mid`), a device's terminal, the device's name and the terminal's
-  joined by a dot (`DUT/M1.g`), or an instance's pin (`DUT/X1.out`)
+  `currents = ["VDD"]`. A repeated `ledare.Source` role may also be bound
+  against a declared port group of the block under test with
+  `sources_for("group", ["S0", "S1", ...], terminal = "p")` (or
+  `terminal = "n"`):
+
+  ```python
+  plates = sources_for(
+      "bottom_plates",
+      ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+      terminal = "p",
+  )
+  ```
+
+  `terminal` is required (`"p"` or `"n"`). Before simulation, Ledare checks on
+  the call's effective fixture (in `.bench` files and in `.look` inline or
+  `altered(...)` calls alike) that the group exists on the block under test,
+  that the source list has the same length with no repeated sources, that the
+  group's DUT pins land on distinct nets in the fixture, and that at each
+  position `i` the chosen source terminal (`S_i.p` or `S_i.n`) shares the
+  resolved fixture net of `DUT.<member_i>` (so renamed fixture nets work, while
+  swapped sources or a stale variant fail at the call). At runtime a valid
+  `sources_for(...)` lowers to the same ordered source list as an explicit list;
+  it implies no output-vector convention. Keep an explicit source list when
+  sources share a DUT net or connect through intervening passives such as series
+  drive resistors. In `bench_view`, a `sources_for(...)` role displays its group
+  name, member count, and checked per-member correspondence
+  (`port → DUT.port → S.terminal` on its fixture net), surfacing a member error
+  badge only if the underlying view already carries a member-level error
+  (invalid bindings fail before `bench_view` builds). A role of `ledare.Probe`
+  where a voltage is read inside the block under test is bound by its path,
+  `probes = ["DUT/tail"]`, the block's element's name and the instances' inside
+  it joined by a slash, then a net's name (`DUT/X1/mid`), a device's terminal,
+  the device's name and the terminal's joined by a dot (`DUT/M1.g`), or an
+  instance's pin (`DUT/X1.out`)
   ([A terminal's or a pin's voltage](#a-terminals-or-a-pins-voltage)), whose
   figure the type gives by its path inside the instance, `voltages["tail"]`
   (`X1/mid` of `DUT/X1/mid`, `M1.g` of `DUT/M1.g`), and one of `ledare.Terminal`
@@ -745,6 +774,7 @@ parameters by keyword, each a field of its parameters message:
   MOSFET, and after layout where no one node of its net separates its fingers
   from the rest of the net ([measurement_types.md](measurement_types.md#a-type),
   "A break"); every role is bound;
+
 - a quantity is an expression of its field's dimension, a level of its linear
   unit too, which converts as a comparison converts it, `span = q("-20 dBV")`
   for a field in `V`, and never a value in dB for a linear field
@@ -766,6 +796,7 @@ parameters by keyword, each a field of its parameters message:
   instance sets no other kind of field, a message, a map, an enum, or a list of
   bools, strings or messages, which the checker refuses, so a type that takes
   one from a bench takes it in a kind above;
+
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the

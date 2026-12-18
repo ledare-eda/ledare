@@ -3871,12 +3871,14 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# The bench views of three blocks, a variant and their summaries
-# (bench_view_blocks_test.py): of the OTA, ota_fast, the StrongARM and the
-# current mirror, whose conditions sweep an axis of its own. Nothing that they
-# build simulates or draws a layout (ledare/view/spec).
+# The bench views of five blocks, a variant and their summaries
+# (bench_view_blocks_test.py): of the CDAC, current mirror, mirror bank, OTA,
+# ota_fast, and StrongARM. Nothing that they build simulates or draws a layout
+# (ledare/view/spec).
 _BENCH_VIEWS = {
+    "cdac": "//blocks/cdac:cdac_sky130A_bench_view",
     "current_mirror": "//blocks/current_mirror:current_mirror_sky130A_bench_view",
+    "mirror_bank": "//blocks/mirror_bank:mirror_bank_sky130A_bench_view",
     "ota": "//blocks/ota:ota_sky130A_bench_view",
     "ota_fast": "//blocks/ota:ota_fast_sky130A_bench_view",
     "strongarm": "//blocks/strongarm:strongarm_sky130A_bench_view",

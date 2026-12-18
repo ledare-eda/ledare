@@ -842,7 +842,7 @@ impl Filler<'_> {
             .bench
             .measurements
             .iter()
-            .map(|instance| self.measurement(instance))
+            .map(|instance| self.measurement(instance, scenes))
             .collect();
         for measurement in &mut measurements {
             measurement.readers = readers(&tests, &measurement.name);
@@ -1653,7 +1653,100 @@ impl Filler<'_> {
         }
     }
 
-    fn measurement(&self, instance: &format::Instance) -> proto::Measurement {
+    fn port_group_binding(
+        &self,
+        instance: &format::Instance,
+        sf: &format::SourcesFor,
+        scenes: &BTreeMap<String, Scene>,
+    ) -> proto::PortGroupBinding {
+        let fixture_name = &instance.fixture.fixture.name;
+        let fixture = self
+            .loaded
+            .bench
+            .fixtures
+            .iter()
+            .find(|f| &f.name == fixture_name);
+        let dut_name = fixture
+            .and_then(|f| {
+                f.elements
+                    .iter()
+                    .find(|e| matches!(e.kind, Some(element::Kind::Dut(_))))
+                    .map(|e| e.name.as_str())
+            })
+            .unwrap_or("DUT");
+        let top_ports: Vec<&circuit_rust_proto::ledare::Port> = self
+            .loaded
+            .block
+            .schematic
+            .as_option()
+            .and_then(|pkg| pkg.modules.iter().find(|m| m.name == pkg.top))
+            .map(|m| m.ports.iter().collect())
+            .unwrap_or_default();
+        let group_ports: Vec<&str> = top_ports
+            .iter()
+            .filter(|p| p.group == sf.group.name)
+            .map(|p| p.name.as_str())
+            .collect();
+
+        // Build `(part, pin) -> net` from the fixture's prebuilt scene when
+        // available, falling back to resolving the fixture scene directly when
+        // a caller omits scenes (e.g. unit tests).
+        let fallback_scene = if scenes.contains_key(fixture_name) {
+            None
+        } else if let (Some(fixture), Some(pkg)) =
+            (fixture, self.loaded.block.schematic.as_option())
+        {
+            spec_format::fixture_scene(fixture, &self.loaded.bench_file, pkg, None)
+                .ok()
+                .map(|resolved| resolved.scene)
+        } else {
+            None
+        };
+        let mut pin_nets: BTreeMap<(String, String), String> = BTreeMap::new();
+        if let Some(scene) = scenes.get(fixture_name).or(fallback_scene.as_ref()) {
+            for part in &scene.parts {
+                for pin in &part.pins {
+                    if !pin.net.is_empty() {
+                        pin_nets.insert((part.name.clone(), pin.name.clone()), pin.net.clone());
+                    }
+                }
+            }
+        }
+
+        let terminal = sf.terminal.as_option().map_or("", |r| r.name.as_str());
+        let members = group_ports
+            .iter()
+            .zip(&sf.sources)
+            .map(|(&port, source)| {
+                let net = pin_nets
+                    .get(&(dut_name.to_owned(), port.to_owned()))
+                    .or_else(|| pin_nets.get(&(source.name.clone(), terminal.to_owned())))
+                    .cloned()
+                    .unwrap_or_default();
+                proto::PortGroupMember {
+                    port: port.to_owned(),
+                    dut_pin: format!("{dut_name}.{port}"),
+                    source: source.name.clone(),
+                    source_pin: format!("{}.{terminal}", source.name),
+                    net,
+                    error: String::new(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        proto::PortGroupBinding {
+            group: sf.group.name.clone(),
+            terminal: terminal.to_owned(),
+            members,
+            ..Default::default()
+        }
+    }
+
+    fn measurement(
+        &self,
+        instance: &format::Instance,
+        scenes: &BTreeMap<String, Scene>,
+    ) -> proto::Measurement {
         let loaded = self.loaded;
         let type_name = &instance.r#type.name;
         let described = loaded.types.iter().find(|t| &t.name == type_name);
@@ -1669,15 +1762,19 @@ impl Filler<'_> {
                     Some(spec_format::Binds::Terminal) => "terminal",
                     None => "net",
                 };
-                let names = match &given.value {
-                    Some(argument::Value::Reference(one)) => vec![one.name.clone()],
-                    Some(argument::Value::References(many)) => {
-                        many.names.iter().map(|n| n.name.clone()).collect()
+                let (names, port_group) = match &given.value {
+                    Some(argument::Value::Reference(one)) => {
+                        (vec![one.name.clone()], MessageField::none())
                     }
-                    Some(argument::Value::SourcesFor(sf)) => {
-                        sf.sources.iter().map(|n| n.name.clone()).collect()
-                    }
-                    _ => Vec::new(),
+                    Some(argument::Value::References(many)) => (
+                        many.names.iter().map(|n| n.name.clone()).collect(),
+                        MessageField::none(),
+                    ),
+                    Some(argument::Value::SourcesFor(sf)) => (
+                        sf.sources.iter().map(|n| n.name.clone()).collect(),
+                        MessageField::some(self.port_group_binding(instance, sf, scenes)),
+                    ),
+                    _ => (Vec::new(), MessageField::none()),
                 };
                 // Of a probe that names a terminal or a pin, the net that it
                 // is on, by which the views light and read it.
@@ -1699,6 +1796,7 @@ impl Filler<'_> {
                         Vec::new()
                     },
                     names,
+                    port_group,
                     ..Default::default()
                 });
                 continue;

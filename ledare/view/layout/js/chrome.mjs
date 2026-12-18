@@ -106,6 +106,8 @@ export function isSidebarHover(hover) {
     (hover.kind === "layer" ||
       hover.kind === "device" ||
       hover.kind === "net" ||
+      hover.kind === "port" ||
+      hover.kind === "port-group" ||
       hover.kind === "statement"),
   );
 }
@@ -121,9 +123,12 @@ function deviceNetChips(view, deviceIndex) {
   return netChips;
 }
 
-function listCount(view, tab) {
+function listCount(view, tab, collapsedGroups = null) {
   if (tab === "devices") return view.data.devices.length;
   if (tab === "nets") return view.data.nets.length;
+  if (tab === "ports") {
+    return buildPortListItems(view, collapsedGroups || {}).length;
+  }
   if (tab === "statements") return view.data.statements.length;
   return 0;
 }
@@ -266,6 +271,99 @@ export function buildInspectorModel(view) {
         net.mate ? `mate: ${net.mate}` : "",
       ].filter(Boolean),
       desc: parts.length > 0 ? parts.join(" ") : "Connected routing net.",
+    };
+  }
+
+  if (focus.kind === "port") {
+    const port = (view.data.ports || [])[focus.index];
+    if (!port) return empty;
+    const pins = Array.isArray(port.pins) ? port.pins : [];
+    const hasFinished = Boolean(view.data.hasMaskGeometry);
+    const missingPin = hasFinished && pins.length === 0;
+    const netChips = [];
+    if (
+      port.net !== null &&
+      port.net !== undefined &&
+      view.data.nets[port.net]
+    ) {
+      netChips.push({ name: view.data.nets[port.net].name, index: port.net });
+    }
+    const tags = [
+      port.role,
+      port.dir,
+      port.edge ? `edge: ${port.edge}` : "",
+      port.group ? `group: ${port.group}` : "",
+      pins.length > 0
+        ? `${pins.length} ${pins.length === 1 ? "pin" : "pins"}`
+        : missingPin
+          ? "pin geometry missing"
+          : "",
+    ].filter(Boolean);
+    let desc = "Declared circuit port.";
+    if (pins.length > 0) {
+      const layers = [...new Set(pins.map((p) => p.layer).filter(Boolean))];
+      const layerNote = layers.length > 0 ? ` on ${layers.join(", ")}` : "";
+      desc =
+        pins.length === 1
+          ? `Pin shape${layerNote}.`
+          : `${pins.length} split pin shapes${layerNote}.`;
+    } else if (missingPin) {
+      desc = "Pin geometry is missing from the finished cell.";
+    }
+    return {
+      ...empty,
+      title: `Port ${port.name}`,
+      tags,
+      netChips,
+      desc,
+    };
+  }
+
+  if (focus.kind === "port-group") {
+    const group = (view.data.portGroups || [])[focus.index];
+    if (!group) return empty;
+    const members = (group.ports || [])
+      .map((pi) => (view.data.ports || [])[pi])
+      .filter(Boolean);
+    const hasFinished = Boolean(view.data.hasMaskGeometry);
+    const missingMembers = hasFinished
+      ? members.filter((p) => !Array.isArray(p.pins) || p.pins.length === 0)
+      : [];
+    const totalPins = members.reduce(
+      (sum, p) => sum + (Array.isArray(p.pins) ? p.pins.length : 0),
+      0,
+    );
+    const netChips = [];
+    const seenNets = new Set();
+    for (const p of members) {
+      if (
+        p.net !== null &&
+        p.net !== undefined &&
+        view.data.nets[p.net] &&
+        !seenNets.has(p.net)
+      ) {
+        seenNets.add(p.net);
+        netChips.push({ name: view.data.nets[p.net].name, index: p.net });
+      }
+    }
+    const tags = [
+      "port group",
+      `${members.length} ${members.length === 1 ? "port" : "ports"}`,
+      totalPins > 0 ? `${totalPins} ${totalPins === 1 ? "pin" : "pins"}` : "",
+      missingMembers.length > 0 ? `${missingMembers.length} missing pin` : "",
+    ].filter(Boolean);
+    const parts = [`Members: ${members.map((p) => p.name).join(", ")}.`];
+    if (missingMembers.length > 0) {
+      parts.push(
+        `Pin geometry missing for ${missingMembers.map((p) => p.name).join(", ")}.`,
+      );
+    }
+    return {
+      ...empty,
+      title: `Port group ${group.name}`,
+      tags,
+      netChips,
+      desc: parts.join(" "),
     };
   }
 
@@ -488,13 +586,134 @@ export function buildLayerEntries(view) {
   return entries;
 }
 
-// Builds keyed sidebar items for Devices, Nets, or Statements tabs.
-export function buildListItems(view, tab) {
+// Builds keyed items for the Ports tab in schematic declaration order (groups
+// collapsible, ungrouped ports inline, declaration order invariant under
+// layout mirroring).
+function buildPortListItems(view, collapsedGroups) {
+  const ports = view.data.ports || [];
+  const groups = view.data.portGroups || [];
+  const hasFinished = Boolean(view.data.hasMaskGeometry);
+  const groupIdxByName = new Map();
+  groups.forEach((g, idx) => groupIdxByName.set(g.name, idx));
+  const items = [];
+  const emittedGroups = new Set();
+
+  const portSub = (port) => {
+    const pins = Array.isArray(port.pins) ? port.pins : [];
+    if (hasFinished && pins.length === 0) {
+      return { subText: "missing pin", missing: true };
+    }
+    if (pins.length > 1) {
+      return { subText: `${pins.length} pins`, missing: false };
+    }
+    return { subText: port.dir || "", missing: false };
+  };
+
+  for (let pi = 0; pi < ports.length; pi++) {
+    const port = ports[pi];
+    if (port.group && groupIdxByName.has(port.group)) {
+      if (emittedGroups.has(port.group)) continue;
+      emittedGroups.add(port.group);
+      const gi = groupIdxByName.get(port.group);
+      const group = groups[gi];
+      const collapsed = Boolean(
+        collapsedGroups &&
+        Object.hasOwn(collapsedGroups, group.name) &&
+        collapsedGroups[group.name],
+      );
+      const members = (group.ports || [])
+        .map((mi) => ports[mi])
+        .filter(Boolean);
+      const missingCount = hasFinished
+        ? members.filter((m) => !Array.isArray(m.pins) || m.pins.length === 0)
+            .length
+        : 0;
+      const gSub = missingCount > 0 ? `${missingCount} missing` : "";
+      items.push({
+        key: `port-group:${gi}`,
+        kind: "port-group",
+        index: gi,
+        listPos: items.length,
+        isGroup: true,
+        collapsed,
+        nested: false,
+        missing: missingCount > 0,
+        badge: String(members.length),
+        mainText: group.name,
+        subText: gSub,
+        dotColor: "",
+        accent: "acc-port-group",
+        stmtBtn: false,
+        title: `${group.name} (${members.length} ${members.length === 1 ? "port" : "ports"})`,
+      });
+      if (!collapsed) {
+        for (const mi of group.ports || []) {
+          const mp = ports[mi];
+          if (!mp) continue;
+          const net =
+            mp.net !== null && mp.net !== undefined
+              ? view.data.nets[mp.net]
+              : null;
+          const { subText, missing } = portSub(mp);
+          items.push({
+            key: `port:${mi}`,
+            kind: "port",
+            index: mi,
+            listPos: items.length,
+            isGroup: false,
+            collapsed: false,
+            nested: true,
+            missing,
+            badge: mp.role,
+            mainText: mp.name,
+            subText,
+            dotColor: net?.color || "",
+            accent: "",
+            stmtBtn: false,
+            title: subText ? `${mp.name} — ${subText}` : mp.name,
+          });
+        }
+      }
+    } else {
+      const net =
+        port.net !== null && port.net !== undefined
+          ? view.data.nets[port.net]
+          : null;
+      const { subText, missing } = portSub(port);
+      items.push({
+        key: `port:${pi}`,
+        kind: "port",
+        index: pi,
+        listPos: items.length,
+        isGroup: false,
+        collapsed: false,
+        nested: false,
+        missing,
+        badge: port.role,
+        mainText: port.name,
+        subText,
+        dotColor: net?.color || "",
+        accent: "",
+        stmtBtn: false,
+        title: subText ? `${port.name} — ${subText}` : port.name,
+      });
+    }
+  }
+  return items;
+}
+
+// Builds keyed sidebar items for Devices, Nets, Ports, or Statements tabs.
+export function buildListItems(view, tab, collapsedGroups = null) {
   if (tab === "devices") {
     return view.data.devices.map((dev, index) => ({
       key: `device:${index}`,
       kind: "device",
       index,
+      listPos: index,
+      isGroup: false,
+      collapsed: false,
+      nested: false,
+      missing: false,
       badge: dev.kind,
       mainText: dev.name,
       subText: dev.summary || "",
@@ -511,6 +730,11 @@ export function buildListItems(view, tab) {
         key: `net:${index}`,
         kind: "net",
         index,
+        listPos: index,
+        isGroup: false,
+        collapsed: false,
+        nested: false,
+        missing: false,
         badge: net.role,
         mainText: net.name,
         subText,
@@ -521,11 +745,19 @@ export function buildListItems(view, tab) {
       };
     });
   }
+  if (tab === "ports") {
+    return buildPortListItems(view, collapsedGroups || {});
+  }
   if (tab === "statements") {
     return view.data.statements.map((st, index) => ({
       key: `statement:${index}`,
       kind: "statement",
       index,
+      listPos: index,
+      isGroup: false,
+      collapsed: false,
+      nested: false,
+      missing: false,
       badge: st.badge || "",
       mainText: st.title,
       subText: st.source || "",
@@ -780,6 +1012,12 @@ export function announceSelection(view) {
   } else if (pinned && pinned.kind === "net" && data.nets[pinned.index]) {
     kind = "net";
     name = data.nets[pinned.index].name;
+  } else if (pinned && pinned.kind === "port" && data.ports?.[pinned.index]) {
+    const port = data.ports[pinned.index];
+    if (port.net !== null && port.net !== undefined && data.nets[port.net]) {
+      kind = "net";
+      name = data.nets[port.net].name;
+    }
   }
   announceProbe(win, root, {
     kind,
@@ -853,6 +1091,7 @@ export function followSelection(view, detail) {
 function tabForKind(kind) {
   if (kind === "device") return "devices";
   if (kind === "net") return "nets";
+  if (kind === "port" || kind === "port-group") return "ports";
   if (kind === "statement") return "statements";
   return null;
 }
@@ -944,6 +1183,11 @@ export function chromeComponent(view) {
       hidden: maskOnly && data.nets.length === 0,
     },
     {
+      id: "ports",
+      label: "Ports",
+      hidden: (data.ports || []).length === 0,
+    },
+    {
       id: "statements",
       label: "Stmts",
       hidden: maskOnly && data.statements.length === 0,
@@ -958,8 +1202,9 @@ export function chromeComponent(view) {
     mode: view.mode,
     modeT: view.modeT,
     activeTab: view.activeTab,
+    collapsedPortGroups: {},
     focusedLayerByMode: { mask: null, nonmask: null },
-    focusedItemByTab: { devices: 0, nets: 0, statements: 0 },
+    focusedItemByTab: { devices: 0, nets: 0, ports: 0, statements: 0 },
     compact: Boolean(root && root.classList.contains("compact")),
     tip: {
       visible: false,
@@ -999,7 +1244,19 @@ export function chromeComponent(view) {
     },
 
     get listItems() {
-      return buildListItems(view, this.activeTab);
+      return buildListItems(view, this.activeTab, this.collapsedPortGroups);
+    },
+
+    togglePortGroup(name) {
+      if (view.destroyed || !name) return;
+      const was =
+        Object.hasOwn(this.collapsedPortGroups, name) &&
+        Boolean(this.collapsedPortGroups[name]);
+      this.collapsedPortGroups = {
+        ...this.collapsedPortGroups,
+        [name]: !was,
+      };
+      this.version += 1;
     },
 
     isLayerVisible(index) {
@@ -1088,7 +1345,7 @@ export function chromeComponent(view) {
     },
 
     activeListFocusIndex(tab = this.activeTab) {
-      const len = listCount(view, tab);
+      const len = listCount(view, tab, this.collapsedPortGroups);
       const saved = this.focusedItemByTab[tab];
       if (
         cachedListRoving.tab === tab &&
@@ -1109,18 +1366,20 @@ export function chromeComponent(view) {
 
     itemTabIndex(item) {
       if (!item) return -1;
-      return item.index === this.activeListFocusIndex(this.activeTab) ? 0 : -1;
+      const pos = item.listPos !== undefined ? item.listPos : item.index;
+      return pos === this.activeListFocusIndex(this.activeTab) ? 0 : -1;
     },
 
     itemPressed(item) {
       return String(Boolean(item && this.isPinned(item.kind, item.index)));
     },
 
-    onItemFocus(kind, index) {
+    onItemFocus(kind, index, listPos) {
       if (view.destroyed) return;
       const tab = tabForKind(kind);
-      if (tab && this.focusedItemByTab[tab] !== index) {
-        this.focusedItemByTab[tab] = index;
+      const pos = listPos !== undefined ? listPos : index;
+      if (tab && this.focusedItemByTab[tab] !== pos) {
+        this.focusedItemByTab[tab] = pos;
       }
     },
 
@@ -1219,9 +1478,8 @@ export function chromeComponent(view) {
             idx;
         }
       } else {
-        const idx = Number(target.dataset.index);
         const tab = tabForKind(target.dataset.kind);
-        if (tab && Number.isInteger(idx)) this.focusedItemByTab[tab] = idx;
+        if (tab) this.focusedItemByTab[tab] = nextIdx;
       }
       focusWithoutScroll(target);
       const scrollEl =
@@ -1373,10 +1631,11 @@ export function chromeComponent(view) {
       }
     },
 
-    onItemClick(kind, index) {
+    onItemClick(kind, index, listPos) {
       if (view.destroyed) return;
       const tab = tabForKind(kind);
-      if (tab) this.focusedItemByTab[tab] = index;
+      const pos = listPos !== undefined ? listPos : index;
+      if (tab) this.focusedItemByTab[tab] = pos;
       const wasSet = view.pinned?.kind === "set";
       if (
         view.pinned &&

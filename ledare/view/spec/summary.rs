@@ -248,7 +248,31 @@ pub fn render(view: &BenchView) -> String {
         let roles: Vec<String> = measurement
             .roles
             .iter()
-            .map(|r| format!("{} -> {} {}", r.field, r.binds, r.names.join(", ")))
+            .map(|r| {
+                if let Some(pg) = r.port_group.as_option() {
+                    let mut line = format!(
+                        "{} -> {} {} [port group {} ({}), terminal {}]",
+                        r.field,
+                        r.binds,
+                        r.names.join(", "),
+                        pg.group,
+                        pg.members.len(),
+                        pg.terminal,
+                    );
+                    let member_errs: Vec<String> = pg
+                        .members
+                        .iter()
+                        .filter(|m| !m.error.is_empty())
+                        .map(|m| format!("{}: {}", m.port, m.error))
+                        .collect();
+                    if !member_errs.is_empty() {
+                        line.push_str(&format!("; ERROR {}", member_errs.join(", ")));
+                    }
+                    line
+                } else {
+                    format!("{} -> {} {}", r.field, r.binds, r.names.join(", "))
+                }
+            })
             .collect();
         if !roles.is_empty() {
             let _ = writeln!(out, "    roles: {}", roles.join("; "));

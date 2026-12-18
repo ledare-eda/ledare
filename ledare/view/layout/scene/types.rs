@@ -75,6 +75,36 @@ pub struct DeviceItem {
     pub detail: String,
 }
 
+/// One physical pin rectangle on a port in `top_geom.pins` (nm coordinates).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PortPinRect {
+    pub layer: String,
+    pub rect: [f64; 4],
+}
+
+/// Declared circuit port entry for the **Ports** tab, in schematic declaration
+/// order (invariant under layout mirroring).
+#[derive(Debug, Clone)]
+pub struct PortItem {
+    pub name: String,
+    pub role: String,
+    pub direction: String,
+    pub edge: String,
+    pub group: String,
+    pub net: Option<usize>,
+    /// All pin shapes from `top_geom.pins` on this port, preserving split pins
+    /// as separate rectangles; empty when pin geometry is missing.
+    pub pins: Vec<PortPinRect>,
+}
+
+/// Ordered port group entry for the **Ports** tab, referencing member indices
+/// in [`Scene::ports`] in declaration order.
+#[derive(Debug, Clone)]
+pub struct PortGroupItem {
+    pub name: String,
+    pub ports: Vec<usize>,
+}
+
 /// Net entry for the **Nets** tab.
 #[derive(Debug, Clone)]
 pub struct NetItem {
@@ -394,6 +424,8 @@ pub struct Scene {
     pub mask_polys: Vec<UnionPoly>,
     pub devices: Vec<DeviceItem>,
     pub nets: Vec<NetItem>,
+    pub ports: Vec<PortItem>,
+    pub port_groups: Vec<PortGroupItem>,
     pub instances: Vec<InstanceItem>,
     pub statements: Vec<StatementItem>,
     pub entities: Vec<EntityItem>,
