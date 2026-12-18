@@ -428,9 +428,10 @@ from the directory where `bazel run` wrote it, so give it absolute paths.
 
 A session is named by its request's digest, 64 hexadecimal digits:
 
-- **A look's tables** name each call's session (`calls.arrow`'s `session`
-  column, and `abort`, `<session>/<file>`), and `<name>_plan` lists the first
-  round's sessions ([looks.md](looks.md#the-tables)).
+- **A look's tables** name each plot's session (`plots.arrow`'s `session`
+  column, and of a `failed after` call, `calls.arrow`'s `abort`,
+  `<session>/<file>`), and `<name>_plan` lists the first round's sessions of a
+  look's own pool ([looks.md](looks.md#the-tables)).
 - **A failing build** names it: a call of an aborted analysis gives
   `session 5997f0bf0878...:` before ngspice's words, and a solver action's
   progress and failure name its request, `<digest>.binpb`.
