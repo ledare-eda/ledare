@@ -31,7 +31,6 @@ load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
 load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
-    "channel_pool",
     "diode_bias_config",
     "diode_bias_tool",
     "electromigration_config",
@@ -629,12 +628,6 @@ electromigration_pool(
     figures = [":sky130A_pool_answers"],
 )
 
-channel_pool(
-    name = "channel_pool",
-    estimates = ["estimated_electromigration_at_125c"],
-    figures = [":sky130A_pool_answers"],
-)
-
 ledare_check(
     name = "drc",
     left_out = {
@@ -939,7 +932,6 @@ ledare_pdk(
     model_bins = ":sky130A_model_bins_binpb",
     pools = [
         ":electromigration_pool",
-        ":channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
     simulator = ":ngspice",

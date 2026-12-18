@@ -411,8 +411,8 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_cells = False,
         reads_children = False,
         reads_circuit = True,
-        reads_periods = False,
-        reads_pools = ["electromigration", "channel"],
+        reads_periods = True,
+        reads_pools = ["electromigration"],
     ),
     "narrow_poly": struct(
         circuit_mode = False,
@@ -499,11 +499,6 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_preferred_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_voltages_config": attr.label_list(allow_files = True),
-    "_expected_channel_planner": attr.label(
-        cfg = "exec",
-        default = "//ledare/toolbox/signoff:channel_planner",
-        executable = True,
-    ),
     "_expected_diode_bias_report": attr.label(
         cfg = "exec",
         default = "//ledare/toolbox/signoff:diode_bias_report",
@@ -599,8 +594,8 @@ def _check_executable(errors, what, files_to_run, expected_file):
 def _pdk_tools_agreement_errors(ctx, info):
     errors = []
     planned_estimates = sorted([e.name for e in info.estimates if e.plans])
-    _check_eq(errors, "pool kinds", ["electromigration", "channel"], [p.kind for p in info.pools])
-    if len(info.pools) == 2:
+    _check_eq(errors, "pool kinds", ["electromigration"], [p.kind for p in info.pools])
+    if len(info.pools) == 1:
         em_pool = info.pools[0]
         _check_eq(errors, "electromigration pool opt_out_key", "electromigration", em_pool.opt_out_key)
         _check_eq(errors, "electromigration pool estimates", planned_estimates, em_pool.estimates)
@@ -622,23 +617,6 @@ def _pdk_tools_agreement_errors(ctx, info):
             em_pool.readings_program,
             ctx.executable._expected_pool_readings,
         )
-
-        ch_pool = info.pools[1]
-        _check_eq(errors, "channel pool opt_out_key", "", ch_pool.opt_out_key)
-        _check_eq(errors, "channel pool estimates", planned_estimates, ch_pool.estimates)
-        _check_eq(
-            errors,
-            "channel pool figures",
-            [info.descriptor.short_path.removesuffix(".binpb") + "_pool_answers.binpb"],
-            [f.short_path for f in ch_pool.figures.to_list()],
-        )
-        _check_executable(
-            errors,
-            "channel pool planner",
-            ch_pool.planner,
-            ctx.executable._expected_channel_planner,
-        )
-        _check_eq(errors, "channel pool readings_program", None, ch_pool.readings_program)
 
     for check in info.checks:
         if check.kind != "tool":
@@ -1214,7 +1192,6 @@ def _unlisted_pool_target_impl(ctx):
         readings = target[LedareReadingsInfo]
         asserts.equals(env, {}, readings.files, "%s LedareReadingsInfo.files must be empty" % target.label)
         asserts.equals(env, [], readings.results.pool, "%s LedareReadingsInfo.results.pool must be empty" % target.label)
-        asserts.equals(env, [], readings.results.channels, "%s LedareReadingsInfo.results.channels must be empty" % target.label)
     return analysistest.end(env)
 
 # Tests that a layout pool round, stage results, final pool, pool readings,
@@ -1246,24 +1223,12 @@ def _pool_readings_outputs_impl(ctx):
             if arg.startswith("--readings=")
         ])
         asserts.equals(env, expected, reading_checks, "%s --readings checks" % target.label)
-        has_channel_manifest = any([arg.startswith("--channel-manifest=") for arg in argv])
-        has_channel_results = any([arg.startswith("--channel-results=") for arg in argv])
-        asserts.equals(env, ctx.attr.expect_channels, has_channel_manifest, "%s --channel-manifest presence" % target.label)
-        asserts.equals(env, ctx.attr.expect_channels, has_channel_results, "%s --channel-results presence" % target.label)
-    asserts.equals(
-        env,
-        ctx.attr.expect_channels,
-        bool(readings.results.channels),
-        "%s LedareReadingsInfo.results.channels presence" % target.label,
-    )
     return analysistest.end(env)
 
-# Tests that a `_pool_readings` target emits outputs only for `expected_checks`
-# and passes `--channel-manifest`/`--channel-results` iff `expect_channels`.
+# Tests that a `_pool_readings` target emits outputs only for `expected_checks`.
 pool_readings_outputs_test = analysistest.make(
     _pool_readings_outputs_impl,
     attrs = {
-        "expect_channels": attr.bool(mandatory = True),
         "expected_checks": attr.string_list(mandatory = True),
     },
 )

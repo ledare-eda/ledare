@@ -12,7 +12,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "all_actions", "estimate_inputs", "pool_actions", "spec_simulations_test")
-load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/spec:simulation.bzl", "electromigration_pool")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 
 visibility(INTERNAL)
@@ -97,7 +97,6 @@ _CHECKS = {
 # results directories whose plots its readings name (`_RESULTS`).
 _READ_ELSEWHERE = [
     "--simulation-manifest",
-    "--channel-manifest",
     "--generator=",
     "--spec=",
     "--spec-file=",
@@ -126,14 +125,14 @@ _RESULTS = {
     "diode_bias": _POOL_RESULTS,
     "electromigration": _POOL_RESULTS,
     "high_voltage_wells": _POOL_RESULTS,
-    "hot_carriers": ["--channel-results=ordinary="],
+    "hot_carriers": _POOL_RESULTS,
     "narrow_poly": [],
     "poly_currents": [],
     "preferred_resistor_currents": _POOL_RESULTS,
     "resistor_currents": _POOL_RESULTS,
     "voltages": _POOL_RESULTS,
 }
-_ALL_RESULTS = _POOL_RESULTS + ["--channel-results=ordinary="]
+_ALL_RESULTS = _POOL_RESULTS
 
 # The estimate of a figure that only the electromigration check holds,
 # licon's, whose edit reruns no planning and no readings, as the pools'
@@ -150,9 +149,8 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     `name` by, without its tests, as its electromigration test would refuse
     what it takes where nothing in it rests on it; under `of`'s label, so
     that `of`'s layout on `pdk` is its own. Its answers file of the pool's
-    programs, `name_pool_answers`, its pool's planning, `name_pool`, the hot
-    carrier check's pool of channels, `name_channels`, the pools' readings,
-    `name_readings`, and its sign-off reports, `name_signoff_reports`, whose
+    programs, `name_pool_answers`, its pool's planning, `name_pool`, the pool's
+    readings, `name_readings`, and its sign-off reports, `name_signoff_reports`, whose
     runs are each check's report, by the checks' programs, and the
     electromigration check's configuration of the block,
     `name_electromigration_config.binpb`, which its tool's filler writes,
@@ -293,36 +291,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         stages = 2,
         target_under_test = ":" + pool,
     )
-    channels = name + "_channels"
-    channel_pool(
-        name = channels,
-        testonly = True,
-        answers = ":%s_pool_answers" % name,
-        block = ":" + name,
-        layout = layout,
-        tags = ["manual"],
-    )
-    pool_actions_test(
-        name = channels + "_test",
-        absent = absent,
-        absent_inputs = _CHECKS_OWN + unread,
-        mnemonic = "LedarePlan",
-        target_under_test = ":" + channels,
-    )
-    spec_simulations_test(
-        name = channels + "_files_test",
-        absent = _NOT_GIVEN,
-        arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
-        file_targets = given_targets,
-        files = dict(given, **{"--pool-answers": own_answers}),
-        stages = 1,
-        target_under_test = ":" + channels,
-    )
     rules_for_tests.pool_readings(
         name = readings,
         testonly = True,
         block = ":" + name,
-        channels = ":" + channels,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
@@ -333,9 +305,8 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         name = readings + "_test",
         absent = absent + [flag + "=" for flag in _NOT_GIVEN],
         absent_inputs = _CHECKS_OWN + unread,
-        # Each of the pools' files by its path, which no other flag's names.
+        # Each of the pool's files by its path, which no other flag's names.
         containing = [
-            "--channel-manifest=",
             "--readings=hot_carriers=",
         ] + ["/" + path for path in given.values() + [own_answers]],
         containing_files = [descriptor_target],

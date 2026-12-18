@@ -90,13 +90,11 @@ pub struct Arguments {
     /// Python's `measure`'s: its error as the check gave it, never naming a
     /// declined column, which only the action's did (`uncovered`).
     pub in_process: bool,
-    /// The pool's results directories (`--simulation-results`) and the hot
-    /// carrier check's pool of channels' (`--channel-results`), each by its
+    /// The pool's results directories (`--simulation-results`), each by its
     /// set, `<set>=<directory>`, in the order that the readings action was
     /// given them (`signoff_readings::set_directories`), whose plots the
     /// readings' periods name (readings.proto's `Stored`, `plots`).
     pub results: Vec<(String, PathBuf)>,
-    pub channel_results: Vec<(String, PathBuf)>,
 }
 
 /// What a program's `report` command takes beside what every one does: the
@@ -104,17 +102,15 @@ pub struct Arguments {
 /// (`--answers`), and the cells that the layout action drew (`--cells`),
 /// each required where it takes it and refused where it doesn't, as
 /// pool.py's `report` command asked for its own; and, of a check that
-/// reads a pool of its own beside the electromigration check's, the hot
-/// carriers' of channels (`channels`), that pool's part apart where a sweep
-/// read it in process (`--channels-part`, `--channels`,
+/// reads hot-carrier channel readings (`channels`), that part apart where a
+/// test or Python caller supplies it (`--channels-part`, `--channels`,
 /// `--channels-error`), as the pool's own (`pool`); and, of a check whose
 /// own answers file holds its fills' records, which a sweep makes in
 /// process, each that it couldn't make (`records`, `--unrecorded`,
 /// `--unrecorded-error`); of a check that reads the activities' periods of
 /// the electromigration check's pool, the pool's results directories,
 /// whose plots its readings' periods name (`periods`,
-/// `--simulation-results`), and of one that reads a pool of channels, that
-/// pool's (`--channel-results`), each `<set>=<directory>`.
+/// `--simulation-results`), each `<set>=<directory>`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
     pub signoff: bool,
@@ -182,13 +178,10 @@ pub fn options(takes: Takes) -> Vec<Option_> {
             Option_::stored("--channels-part", false).metavar("{given,deferred}"),
             path("--channels", false),
             path("--channels-error", false),
-            Option_::appended("--channel-results").path(),
         ]);
     }
     if takes.periods {
         found.push(Option_::appended("--simulation-results").path());
-    }
-    if takes.periods || takes.channels {
         found.push(Option_::appended("--model-set").metavar("<set>"));
     }
     if takes.records {
@@ -266,9 +259,6 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
         results: set_directories("simulation-results", &given.paths("--simulation-results"))
             .and_then(|found| of_declared("simulation-results", found, &declared))
             .map_err(refuse)?,
-        channel_results: set_directories("channel-results", &given.paths("--channel-results"))
-            .and_then(|found| of_declared("channel-results", found, &declared))
-            .map_err(refuse)?,
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())
@@ -323,7 +313,7 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
 /// `main` gives its action's inputs, which no build changes while it runs.
 pub unsafe fn plots(given: &Arguments) -> Plots {
     // SAFETY: this function's own contract.
-    unsafe { Plots::new(given.results.clone(), given.channel_results.clone()) }
+    unsafe { Plots::new(given.results.clone()) }
 }
 
 /// The error of a library that the tree refused, as `Library.FromString`

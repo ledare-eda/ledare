@@ -190,7 +190,7 @@ fn full_fixture_list_round_trips() {
     assert_eq!(voltages.opt_out_follows, "electromigration");
     assert!(voltages.circuit_mode);
 
-    // 6. Hot carriers reads both electromigration and channel pools.
+    // 6. Hot carriers reads the electromigration pool (including MOSFET channel currents).
     let hc = &list.checks[6];
     match hc.kind.as_ref().expect("hot_carriers kind") {
         CheckKind::Tool(tool) => {
@@ -199,10 +199,7 @@ fn full_fixture_list_round_trips() {
                     .iter()
                     .filter_map(|p| p.as_known())
                     .collect::<Vec<_>>(),
-                vec![
-                    PoolKind::POOL_KIND_ELECTROMIGRATION,
-                    PoolKind::POOL_KIND_CHANNEL,
-                ]
+                vec![PoolKind::POOL_KIND_ELECTROMIGRATION]
             );
             assert_eq!(
                 tool.plans_pool.as_known(),
@@ -265,7 +262,7 @@ fn full_fixture_list_round_trips() {
     }
 
     // Pools in declaration order.
-    assert_eq!(list.pools.len(), 2);
+    assert_eq!(list.pools.len(), 1);
     assert_eq!(
         list.pools[0].kind.as_known(),
         Some(PoolKind::POOL_KIND_ELECTROMIGRATION)
@@ -273,15 +270,6 @@ fn full_fixture_list_round_trips() {
     assert_eq!(list.pools[0].opt_out_key, "electromigration");
     assert_eq!(
         list.pools[0].estimates,
-        vec!["estimated_electromigration_at_125c".to_string()]
-    );
-    assert_eq!(
-        list.pools[1].kind.as_known(),
-        Some(PoolKind::POOL_KIND_CHANNEL)
-    );
-    assert_eq!(list.pools[1].opt_out_key, "");
-    assert_eq!(
-        list.pools[1].estimates,
         vec!["estimated_electromigration_at_125c".to_string()]
     );
 

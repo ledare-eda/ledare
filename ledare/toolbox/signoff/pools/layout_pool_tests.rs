@@ -24,7 +24,6 @@ use spec_fixtures::conditions::ALL_PASSIVE_CORNERS;
 use super::{
     Catalog, Entry, Flags, GROUPING, Measure, Measuring, Planning, Pooled, entries, stored_id,
 };
-use crate::channels_plan;
 use crate::em_plan::{self, Electromigration, conditions};
 use crate::pools_testing::{
     Fixed, compiled, gf180_config_without, gf180_facts, gf180_without, given, lifetime,
@@ -187,20 +186,13 @@ fn a_pool_publishes_its_entries_in_its_first_round_alone() {
             "a pool publishes its entries in its first round, not at stage 1"
         )))
     );
-    let hooks = Fixed::of(&[], &["cycling"]);
-    let at = use_of(&hooks);
-    let dut = mirror();
-    let pooled = channels_plan::pooled(Some(&hooks), &dut, &at, &gf180_facts());
-    let channels = channels_plan::Channels {
-        hooks: Some(Box::new(hooks)),
-        dut: &dut,
-    };
     assert_eq!(
-        channels.published(&pooled),
-        Err(Fault::Raised(Raised::new(
-            Class::ValueError,
-            "the pool publishes nothing of its entries"
-        )))
+        em_plan::Electromigration {
+            hooks: None,
+            dut: &mirror(),
+        }
+        .published(&Pooled::apart(Vec::new())),
+        Ok(Default::default())
     );
 }
 
@@ -245,7 +237,7 @@ fn a_pools_identity_of_its_inputs() {
         mirror.identity(Kind::ELECTROMIGRATION, &catalog),
         electromigration
     );
-    assert_ne!(mirror.identity(Kind::CHANNELS, &catalog), electromigration);
+    assert_ne!(mirror.identity(Kind::SYMMETRY, &catalog), electromigration);
     let mut other = given(None);
     other.answers_bytes.push(0);
     assert_ne!(
@@ -398,14 +390,6 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
             assert_eq!(kept(&entry.condition), kept(&own.condition));
         }
     }
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
-    assert_eq!(channels.logical, channels_plan::catalog(Some(&hooks), &at));
-    assert_eq!((channels.logical.len(), channels.stored.len()), (25, 5));
-    let owns: Vec<String> = (0..5).map(|k| channels.own(k).id.clone()).collect();
-    assert_eq!(
-        owns,
-        ["bench/0", "bench/5", "bench/10", "bench/15", "bench/20"]
-    );
 }
 
 /// A bench that places a PDK passive stores an entry for each logical one,
@@ -418,11 +402,6 @@ fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     let at = use_of(&hooks);
     let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
     assert_eq!(pooled, Pooled::apart(em_plan::catalog(Some(&hooks), &at)));
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_facts());
-    assert_eq!(
-        channels,
-        Pooled::apart(channels_plan::catalog(Some(&hooks), &at))
-    );
     // So does a DC state alone, its testbench's, or an activity alone, its
     // metered testbench's.
     for (states, activities) in [(&["rest"][..], &[][..]), (&[], &["cycling"])] {

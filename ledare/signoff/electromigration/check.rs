@@ -38,7 +38,7 @@ use python_format::format_g;
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::StoredTerminal;
 use signoff_readings::{
-    At, Class, Dict, Failure, PartMeasured, Plots, Pool, PoolPart, Raised, Readings, Stored,
+    At, Class, Dict, Failure, PartMeasured, Plots, PoolPart, Raised, Readings, Stored,
 };
 use tech::Tech;
 
@@ -1034,7 +1034,7 @@ impl<'a> StoredEntering<'a> {
         stored: Rc<Stored>,
         plots: &'a Plots,
     ) -> Result<StoredEntering<'a>, Failure> {
-        let period = plots.period(Pool::Pool, &stored)?;
+        let period = plots.period(&stored)?;
         // Of each device, by its index: of each terminal, its first value
         // that isn't finite; and whether any of its currents is 1 pA or
         // more at any time (`entering_of`'s `draws`).
@@ -1161,7 +1161,7 @@ impl Derive for StoredEntering<'_> {
     }
 
     fn times(&self) -> Result<Vec<f64>, Built> {
-        (self.plots.period(Pool::Pool, &self.stored))
+        (self.plots.period(&self.stored))
             .and_then(|period| period.times())
             .map_err(unread)
     }
@@ -1189,10 +1189,7 @@ impl Derive for StoredEntering<'_> {
     fn regions(&self, regions: &[i64]) -> Result<Derived, Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();
-        let period = self
-            .plots
-            .period(Pool::Pool, &self.stored)
-            .map_err(unread)?;
+        let period = self.plots.period(&self.stored).map_err(unread)?;
         let width = self.points;
         let none = || vec![None; regions.len()];
         let mut found = Derived {
@@ -1236,10 +1233,7 @@ impl Derive for StoredEntering<'_> {
     fn amperes_flat(&self, regions: &[i64]) -> Result<(Vec<f64>, Vec<f64>), Built> {
         let wanted: HashMap<i64, usize> =
             (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();
-        let period = self
-            .plots
-            .period(Pool::Pool, &self.stored)
-            .map_err(unread)?;
+        let period = self.plots.period(&self.stored).map_err(unread)?;
         let width = self.points;
         let total = regions
             .len()

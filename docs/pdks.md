@@ -53,7 +53,6 @@ load(
 )
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
-    "channel_pool",
     "electromigration_config",
     "electromigration_pool",
     "electromigration_tool",
@@ -137,11 +136,6 @@ ledare_pool_answers(
 
 electromigration_pool(
     name = "electromigration_pool",
-    figures = [":my_pdk_pool_answers"],
-)
-
-channel_pool(
-    name = "channel_pool",
     figures = [":my_pdk_pool_answers"],
 )
 
@@ -230,7 +224,6 @@ ledare_pdk(
     ],
     pools = [
         ":electromigration_pool",
-        ":channel_pool",
     ],
     ...
 )
@@ -382,11 +375,10 @@ estimates:
 | `poly_currents_tool` | `pool_check` | Wraps the non-resistor poly DC current density report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
 | `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program; pass the PDK's compiled `ledare.PolyCurrentsConfig` in `config` |
 | `hot_carriers_config` | rule | Compiles a PDK's `ledare.HotCarriers` textproto (or `.binpb`) and fills it from `estimates` into a `ledare.HotCarriersConfig` binary proto |
-| `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools); pass the PDK's compiled `ledare.HotCarriersConfig` in `config` |
+| `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads the `electromigration` pool, which includes MOSFET channel currents); pass the PDK's compiled `ledare.HotCarriersConfig` in `config` |
 | `diode_bias_config` | rule | Wraps a PDK's compiled `ledare.DiodeBias` `.binpb` for `diode_bias_tool`, forwarding it unchanged and declaring the `diode_bias` hazard |
 | `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program; pass `[":<pdk>_diode_bias_config", ":<pdk>_voltages_config"]` in `config` (using `diode_bias_config` and `voltages_config`) |
-| `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
-| `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |
+| `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool (including MOSFET channel currents for hot carriers) with the toolbox's planner and readings program, and its opt-out key |
 
 `signoff_tool` takes three PDK files. `config` is the PDK's own
 `ledare.SignoffToolConfig` (`ledare/pdk/signoff_tool.proto`) as a textproto
@@ -417,8 +409,7 @@ holds the copies equal, and `unchecked` to the PDK's list.
 At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 
 - A `pool_check` tool's `reads_pools` includes every pool required by its
-  `readings` kind (`electromigration` for all pool readings, plus `channel` for
-  `hot_carriers`).
+  `readings` kind (`electromigration` for all pool readings).
 - Every pool kind named in a `pool_check` tool's `reads_pools` is declared in
   `ledare_pdk.pools`.
 - Every estimate named on a pool is declared in `ledare_pdk.estimates` with
@@ -429,8 +420,7 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 - Every estimate with `plans = True` is named by a listed pool, so that a
   block's decline or override of it reaches that answers file.
 - The `electromigration` pool's readings program reads the results of every pool
-  that the listed `pool_check` tools' readings need: `hot_carriers`'s need the
-  `channel` pool's too.
+  that the listed `pool_check` tools' readings need.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
 - Every `signoff` or `pool_check` tool's `program` provides
@@ -457,19 +447,17 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
   an estimate absent from `ledare_pdk.estimates` (or from a different
   `ledare_estimate` target).
 
-The toolbox's layout pools (`electromigration_simulations`,
-`hot_carriers_simulations`), pool readings (`electromigration_readings`), and
-`"pool"` answers (`pool_answers`) targets are declared for every block and PDK
-and read `PdkInfo.pools` at analysis time. Where a PDK does not list a pool of a
-kind, that pool's rounds, solver target, stage results, and (when no layout pool
-is listed) `"pool"` answers and readings declare zero actions and return empty
-providers. When the `electromigration` pool is listed,
+The toolbox's layout pool (`electromigration_simulations`), pool readings
+(`electromigration_readings`), and `"pool"` answers (`pool_answers`) targets are
+declared for every block and PDK and read `PdkInfo.pools` at analysis time.
+Where a PDK does not list the `electromigration` pool, its rounds, solver
+target, stage results, `"pool"` answers, and readings declare zero actions and
+return empty providers. When the `electromigration` pool is listed,
 `electromigration_readings` writes the readings that the PDK's listed
-`pool_check` tools read, none of an entry listed unimplemented, reading
-`hot_carriers_simulations` only when a listed tool reads the `channel` pool. So
-gf180mcuD's readings action writes seven files, without `high_voltage_wells` and
-`preferred_resistor_currents`, which it lists unimplemented, and sky130A's all
-nine.
+`pool_check` tools read (including MOSFET channel currents for `hot_carriers`),
+none of an entry listed unimplemented. So gf180mcuD's readings action writes
+seven files, without `high_voltage_wells` and `preferred_resistor_currents`,
+which it lists unimplemented, and sky130A's all nine.
 
 ## Estimates (`ledare_estimate`)
 
@@ -935,9 +923,8 @@ PDK that only renders layouts or runs non-simulating checks needs none (its
 extraction and LVS take the PDK's cards' facts themselves, as their tools'
 `spice_card_format`, [above](#layout-tools)); any active simulation pool
 (`spec_pool`, `symmetry_pool`, or a listed layout pool such as
-`electromigration_pool` or `channel_pool`) on a PDK that omits `simulator` fails
-at analysis, naming the PDK, while unlisted layout pools still declare zero
-actions.
+`electromigration_pool`) on a PDK that omits `simulator` fails at analysis,
+naming the PDK, while unlisted layout pools still declare zero actions.
 
 A simulator is a `ledare_simulator` target (loaded from
 `@ledare//ledare:pdk.bzl`, returning `PdkSimulatorInfo`), closed by `kind`

@@ -180,15 +180,6 @@ pub fn first_point<E>(
     ))
 }
 
-/// Which pool's results directories a `Stored` names: the electromigration
-/// check's pool's, of a check's currents and voltages, or the hot carrier
-/// check's own pool of channels', of its channels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pool {
-    Pool,
-    Channels,
-}
-
 /// A period's rows in an opened plot, of a time column and a start, as a
 /// report found them (`rows_of`), and the times of the rows that a first
 /// point is interpolated of.
@@ -325,15 +316,12 @@ pub fn of_declared(
 /// the pool's readings action was given them, each set's directories
 /// together, in its stages' order, and the sets in the simulator's
 /// (`result_directories` in ledare/spec/simulation.bzl), by which a `Stored`
-/// names one by its position: of the electromigration check's pool, its
-/// directories by set (`--simulation-results=<set>=<directory>`); of the hot
-/// carrier check's pool of channels, its own (`--channel-results`); and the
-/// plots that it has opened, each kept open, its metadata, its map, its shape
-/// and the rows of its periods' starts, none of its values read but where
-/// they are asked for.
+/// names one by its position: the electromigration pool's directories by set
+/// (`--simulation-results=<set>=<directory>`); and the plots that it has
+/// opened, each kept open, its metadata, its map, its shape and the rows of
+/// its periods' starts, none of its values read but where they are asked for.
 pub struct Plots {
     pool: Vec<PathBuf>,
-    channels: Vec<PathBuf>,
     opened: RefCell<HashMap<PathBuf, Rc<Opened>>>,
     peak_opened: Cell<usize>,
 }
@@ -343,16 +331,14 @@ impl Plots {
     pub fn none() -> Plots {
         Plots {
             pool: Vec::new(),
-            channels: Vec::new(),
             opened: RefCell::new(HashMap::new()),
             peak_opened: Cell::new(0),
         }
     }
 
-    /// The results directories `pool`, of the pool, and `channels`, of the
-    /// hot carrier check's pool of channels, each by its set, in the order
-    /// that the readings action was given them ([`set_directories`]); each
-    /// plot that it opens kept open.
+    /// The results directories `pool`, of the pool, each by its set, in the
+    /// order that the readings action was given them ([`set_directories`]);
+    /// each plot that it opens kept open.
     ///
     /// # Safety
     ///
@@ -360,42 +346,35 @@ impl Plots {
     /// what this returns, or anything read of it, lives, as each plot is
     /// read through a map of its file (`Waveforms::open`): a build action's
     /// inputs, which no build changes while the action runs, meet it.
-    pub unsafe fn new(pool: Vec<(String, PathBuf)>, channels: Vec<(String, PathBuf)>) -> Plots {
-        let paths =
-            |named: Vec<(String, PathBuf)>| named.into_iter().map(|(_, path)| path).collect();
+    pub unsafe fn new(pool: Vec<(String, PathBuf)>) -> Plots {
         Plots {
-            pool: paths(pool),
-            channels: paths(channels),
+            pool: pool.into_iter().map(|(_, path)| path).collect(),
             opened: RefCell::new(HashMap::new()),
             peak_opened: Cell::new(0),
         }
     }
 
-    /// The directory of `pool`'s results at the position `results` in its
+    /// The directory of the pool's results at the position `results` in its
     /// list.
-    fn directory(&self, pool: Pool, stored: &Stored) -> Result<&Path, Raised> {
-        let (directories, which) = match pool {
-            Pool::Pool => (&self.pool, "the pool's results"),
-            Pool::Channels => (&self.channels, "the pool of channels' results"),
-        };
+    fn directory(&self, stored: &Stored) -> Result<&Path, Raised> {
         usize::try_from(stored.results)
             .ok()
-            .and_then(|at| directories.get(at))
+            .and_then(|at| self.pool.get(at))
             .map(PathBuf::as_path)
             .ok_or_else(|| {
                 refused(format!(
-                    "a period names {which}' directory {}, of the {} that the check is given",
+                    "a period names the pool's results' directory {}, of the {} that the check is given",
                     stored.results,
-                    directories.len()
+                    self.pool.len()
                 ))
             })
     }
 
-    /// The plot that `stored`, a period of `pool`'s, names: opened, or as
+    /// The plot that `stored`, a period of the pool's, names: opened, or as
     /// it was opened before, where it is kept; refused, as a fault of the
     /// build's, where the check isn't given its directory or the file isn't
     /// a plot that the reader reads.
-    fn plot(&self, pool: Pool, stored: &Stored) -> Result<Rc<Opened>, Raised> {
+    fn plot(&self, stored: &Stored) -> Result<Rc<Opened>, Raised> {
         for name in [&stored.session, &stored.plot] {
             if !component(name) {
                 return Err(refused(format!(
@@ -405,7 +384,7 @@ impl Plots {
             }
         }
         let path = self
-            .directory(pool, stored)?
+            .directory(stored)?
             .join(&stored.session)
             .join(&stored.plot);
         if let Some(found) = self.opened.borrow().get(&path) {
@@ -440,7 +419,7 @@ impl Plots {
         Ok(opened)
     }
 
-    /// The period that `stored`, a period of `pool`'s, names, its plot
+    /// The period that `stored`, a period of the pool's, names, its plot
     /// opened (`plot`) and held to the one that the readings action read:
     /// refused, as a fault of the build's, where the plot isn't of the shape
     /// that the readings hold (`shape_of`), or the rows after the period's
@@ -449,8 +428,8 @@ impl Plots {
     /// aren't of one build; and where the plot has fewer columns than its
     /// time column, or fewer points than its row. Each series that it reads
     /// is held to its first point (`Period::batches`).
-    pub fn period<'s>(&self, pool: Pool, stored: &'s Stored) -> Result<Period<'s>, Raised> {
-        let opened = self.plot(pool, stored)?;
+    pub fn period<'s>(&self, stored: &'s Stored) -> Result<Period<'s>, Raised> {
+        let opened = self.plot(stored)?;
         let found = &opened.shape;
         let held = stored
             .shape
@@ -535,14 +514,14 @@ impl Plots {
         })
     }
 
-    /// Drops any cached open mapping for the plot named by `stored` in `pool`.
+    /// Drops any cached open mapping for the plot named by `stored`.
     /// Any live [`Period`] still holds its own reference until dropped; a later
     /// call to [`Plots::period`] re-opens the plot if needed.
-    pub fn release(&self, pool: Pool, stored: &Stored) {
+    pub fn release(&self, stored: &Stored) {
         if !component(&stored.session) || !component(&stored.plot) {
             return;
         }
-        let Ok(directory) = self.directory(pool, stored) else {
+        let Ok(directory) = self.directory(stored) else {
             return;
         };
         let path = directory.join(&stored.session).join(&stored.plot);
@@ -1331,18 +1310,18 @@ pub fn resolved(bytes: &[u8], hot_carriers: bool, plots: &Plots) -> Result<Vec<u
             HOT_POOL => {
                 let pool = rewritten(value, |number, value, out| match number {
                     KIND => Ok(true),
-                    _ => held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES]),
+                    _ => held_reading(number, value, out, plots, &[CURRENTS, VOLTAGES]),
                 })?;
                 field(HOT_POOL, &pool, out);
                 Ok(true)
             }
             HOT_KIND => Ok(true),
-            _ => held_reading(number, value, out, plots, Pool::Channels, &[HOT_CHANNELS]),
+            _ => held_reading(number, value, out, plots, &[HOT_CHANNELS]),
         })
     } else {
         rewritten(bytes, |number, value, out| match number {
             KIND => Ok(true),
-            _ => held_reading(number, value, out, plots, Pool::Pool, &[CURRENTS, VOLTAGES]),
+            _ => held_reading(number, value, out, plots, &[CURRENTS, VOLTAGES]),
         })
     }
 }
@@ -1356,7 +1335,6 @@ fn held_reading(
     value: &[u8],
     out: &mut Vec<u8>,
     plots: &Plots,
-    pool: Pool,
     readings: &[u64],
 ) -> Result<bool, Raised> {
     use buffa::Message;
@@ -1371,7 +1349,7 @@ fn held_reading(
     let Some(Measured::Stored(stored)) = &reading.measured else {
         return Ok(false);
     };
-    let cycled = plots.period(pool, stored)?.cycled()?;
+    let cycled = plots.period(stored)?.cycled()?;
     reading.measured = Some(Measured::Cycled(Box::new(cycled)));
     field(number, &reading.encode_to_vec(), out);
     Ok(true)

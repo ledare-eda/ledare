@@ -430,14 +430,12 @@ def signoff_pdk_files(pdk_info):
 def pool_reading_files(found, kind = "simulation"):
     """What a reader of a sign-off pool is given of it, and the Files.
 
-    Every reader is given every set's directories, the hot carrier report's
-    of its pool of channels too (proposals/done/pdk_packages.md, "The map of
-    model sets").
+    Every reader is given every set's directories
+    (proposals/done/pdk_packages.md, "The map of model sets").
 
     Args:
       found: The pool's SimulationsInfo.
-      kind: The flags' kind, `simulation` of the pool that a reader reads
-        first, `channel` of the hot carrier check's pool of channels.
+      kind: The flags' kind, `simulation` by default.
 
     Returns:
       A struct of `args` and `files` (`file_arguments`), in order: its last
@@ -481,7 +479,7 @@ def pool_files(found):
         results = named,
     )
 
-def resolved_readings_action(ctx, resolver, stored, resolved, simulations, channels = None, hot_carriers = False):
+def resolved_readings_action(ctx, resolver, stored, resolved, simulations, hot_carriers = False):
     """An action that writes a check's readings with its periods held whole.
 
     The program `//ledare/signoff:resolved_readings` writes `stored`, a
@@ -499,13 +497,9 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
       stored: The File of the readings as the readings action wrote them.
       resolved: The File that it writes.
       simulations: The electromigration check's pool's SimulationsInfo.
-      channels: The hot carrier check's pool of channels' SimulationsInfo,
-        or None.
       hot_carriers: Whether the file is the hot carrier check's.
     """
     named = [("--simulation-results", name, found) for name, found in result_directories(simulations.results)]
-    if channels:
-        named += [("--channel-results", name, found) for name, found in result_directories(channels.results)]
     single_cpu_action(
         ctx,
         runner = resolver,
@@ -513,32 +507,30 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
                    "--readings=" + stored.path,
                    "--resolved=" + resolved.path,
                ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named] +
-               declared_sets(simulations.results, channels.results if channels else []),
+               declared_sets(simulations.results),
         inputs = [stored] + [found for _, _, found in named],
         outputs = [resolved],
         mnemonic = "LedareResolvedReadings",
         progress_message = "Holding the periods of %{label} whole",
     )
 
-def pool_readings_arguments(block, pdk, files, simulations, readings, channels = None, extra = None):
+def pool_readings_arguments(block, pdk, files, simulations, readings, extra = None):
     """The arguments and inputs of a pool's readings' action.
 
     What the readings' program (//ledare/toolbox/signoff:pool_readings) is
-    given, of a block's pools (`_pool_readings` in ledare/ledare.bzl) and of
+    given, of a block's pool (`_pool_readings` in ledare/ledare.bzl) and of
     a test's fixture's (ledare/signoff/fixture_pools.bzl) alike, so that the
     two can't drift apart.
 
     Args:
       block: The target that the program names, `--block`.
       pdk: The process, `--pdk`.
-      files: (flag, File) pairs of what the pools were planned of, by which
-        the program binds them (`PoolIdentity`): the PDK's files, the
+      files: (flag, File) pairs of what the pool was planned of, by which
+        the program binds it (`PoolIdentity`): the PDK's files, the
         block's or the fixture's, a parent's declarations, the pool's
         answers.
       simulations: The electromigration check's pool's SimulationsInfo.
       readings: The File of each check's readings, by check, in order.
-      channels: The hot carrier check's pool of channels' SimulationsInfo,
-        or None.
       extra: A struct of further `args` and their `files`, after `files`':
         a parent's children (`--child`), or a fixture's
         `--max-conditions`; or None.
@@ -547,20 +539,18 @@ def pool_readings_arguments(block, pdk, files, simulations, readings, channels =
       A struct of `args`, the program's arguments, and `inputs`, its Files.
     """
     given = file_arguments(files)
-    pools = [pool_reading_files(simulations)]
-    if channels:
-        pools.append(pool_reading_files(channels, "channel"))
+    pool = pool_reading_files(simulations)
     extra_args = extra.args if extra else []
     extra_files = extra.files if extra else []
     return struct(
         args = [
             "--block=" + block,
             "--pdk=" + pdk,
-        ] + given.args + extra_args + [arg for pool in pools for arg in pool.args] + [
+        ] + given.args + extra_args + pool.args + [
             "--readings=%s=%s" % (check, found.path)
             for check, found in readings.items()
         ],
-        inputs = given.files + extra_files + [found for pool in pools for found in pool.files],
+        inputs = given.files + extra_files + pool.files,
     )
 
 def _resources(_os, _inputs):
@@ -2461,46 +2451,6 @@ def electromigration_pool(name, testonly = True, tags = [], visibility = None, *
       **kwargs: The attributes of `electromigration_simulations`.
     """
     _pool_targets(name, _ELECTROMIGRATION_SCHEDULE.stages, _electromigration_round, electromigration_simulations, testonly, tags, visibility, **kwargs)
-
-# The hot carrier check's stage: over an activity's period, its transient
-# alone (`Measure::Channels` in ledare/toolbox/signoff/pools/layout_pool.rs).
-_CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
-
-def _channel_simulations_impl(ctx):
-    return _layout_pool(ctx, _CHANNEL_SCHEDULE, "--pool-answers", "the hot carrier check", "channel")
-
-# A round of the hot carrier test's pool but the last.
-_channel_round = rule(
-    implementation = _channel_simulations_impl,
-    cfg = sessions_reset,
-    attrs = dict(_LAYOUT_POOL_ATTRS, **_PLANNING_ATTRS),
-)
-
-# The simulations of the hot carrier test of `block`'s `layout`: each
-# MOSFET's channel current over each activity's period, at every condition
-# of the electromigration check's pool, a transient that saves every
-# device's currents too, so that no request of that pool changes, planned
-# by the check's planner as `electromigration_simulations` plans its own.
-# The pool's own target is its last round (`channel_pool`).
-channel_simulations = rule(
-    implementation = _channel_simulations_impl,
-    attrs = dict(_LAYOUT_POOL_ATTRS, **_ROUND_ATTRS),
-)
-
-# The number of the hot carrier check's pool's stages.
-CHANNEL_STAGES = _CHANNEL_SCHEDULE.stages
-
-def channel_pool(name, testonly = True, tags = [], visibility = None, **kwargs):
-    """The hot carrier test's pool, `name`, and its rounds.
-
-    Args:
-      name: The pool's name.
-      testonly: Its targets' `testonly`.
-      tags: The pool's own target's tags.
-      visibility: The pool's own target's visibility.
-      **kwargs: The attributes of `channel_simulations`.
-    """
-    _pool_targets(name, _CHANNEL_SCHEDULE.stages, _channel_round, channel_simulations, testonly, tags, visibility, **kwargs)
 
 def _sharing_round_impl(ctx):
     sets = ctx.attr.sets

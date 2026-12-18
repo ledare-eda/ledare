@@ -249,21 +249,19 @@ impl Given {
 
 /// What an entry of a pool measures, of a DC state or an activity by its
 /// name: each device's terminals at the DC state (`Terminals`, two stages,
-/// simulation.py's `_DcTerminals`), over the activity's period (`Period`,
-/// `_ActivityTerminals`), or each MOSFET's channel over it (`Channels`,
-/// channels.py's `_ActivityChannels`).
+/// simulation.py's `_DcTerminals`), or over the activity's period (`Period`,
+/// `_ActivityTerminals`, which also keeps MOSFET channel currents).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Measure {
     Terminals(String),
     Period(String),
-    Channels(String),
 }
 
 impl Measure {
     /// The DC state's or the activity's name.
     pub fn name(&self) -> &str {
         match self {
-            Measure::Terminals(name) | Measure::Period(name) | Measure::Channels(name) => name,
+            Measure::Terminals(name) | Measure::Period(name) => name,
         }
     }
 
@@ -273,7 +271,6 @@ impl Measure {
         match self {
             Measure::Terminals(_) => "terminals",
             Measure::Period(_) => "period",
-            Measure::Channels(_) => "channels",
         }
     }
 
@@ -281,7 +278,7 @@ impl Measure {
     pub fn max_stages(&self) -> u32 {
         match self {
             Measure::Terminals(_) => 2,
-            Measure::Period(_) | Measure::Channels(_) => 1,
+            Measure::Period(_) => 1,
         }
     }
 }

@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! End-to-end test (step 2.9) for a PDK listing `voltages` and
-//! `electromigration_pool` without the `electromigration` check or
-//! `channel_pool`: verifies the voltage report actually measures devices from
-//! the simulated electromigration pool and the wired judge produces one passed
-//! JUnit case (`voltages`).
+//! `electromigration_pool` without the `electromigration` check: verifies the
+//! voltage report actually measures devices from the simulated electromigration
+//! pool and the wired judge produces one passed JUnit case (`voltages`).
 
 use std::collections::BTreeMap;
 use std::fs;

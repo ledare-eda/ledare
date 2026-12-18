@@ -7,7 +7,7 @@ ledare.bzl's `ledare_sweep` and `sweep_problem` call, and sweep_bzl_test.bzl
 holds. In a file of its own, which only Ledare's packages load, so that it is
 no API of Ledare's."""
 
-load("//ledare/spec:simulation.bzl", "CHANNEL_STAGES", "DEFAULT_STAGES", "ELECTROMIGRATION_STAGES", "SYMMETRY_STAGES", "pool_target_names")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "ELECTROMIGRATION_STAGES", "SYMMETRY_STAGES", "pool_target_names")
 
 visibility(["//ledare/..."])
 
@@ -83,7 +83,6 @@ _VARIANT_TARGETS = [
 _POOL_TARGETS = [
     "{pdk}_electromigration_readings",
     "{pdk}_electromigration_simulations",
-    "{pdk}_hot_carriers_simulations",
     "{pdk}_pool_answers",
 ]
 
@@ -295,7 +294,6 @@ def variant_targets(name, pdk, layout = True, stages = DEFAULT_STAGES):
     suffixes = list(_VARIANT_TARGETS) + _POOL_TARGETS + (_DRAWN_TARGETS if layout else _UNDRAWN_TARGETS)
     pools = {
         "{pdk}_electromigration_simulations": ELECTROMIGRATION_STAGES,
-        "{pdk}_hot_carriers_simulations": CHANNEL_STAGES,
         "{pdk}_simulations": stages,
     }
     if layout:

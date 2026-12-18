@@ -277,12 +277,11 @@ message PoolReadings {
     // The results directory that holds the session: its position in the
     // list of the pool's results directories, in the order that the
     // readings action was given them and the check's report is given them:
-    // of the electromigration check's pool, the directories of its sessions
-    // with the PDK's models, each stage's in turn (`--simulation-results`),
-    // then those of its sessions with the models that deal mismatch, each
-    // stage's in turn (`--simulation-mismatch-results`); of the hot carrier
-    // check's channels, its pool of channels' (`--channel-results`). A set
-    // of models more would add its directories after them.
+    // the directories of the electromigration pool's sessions with the PDK's
+    // models, each stage's in turn (`--simulation-results`), then those of
+    // its sessions with the models that deal mismatch, each stage's in turn
+    // (`--simulation-mismatch-results`). A set of models more would add its
+    // directories after them.
     uint32 results = 1;
     // The session's directory in it, its digest: of a request that a
     // session of several simulated, that session's.

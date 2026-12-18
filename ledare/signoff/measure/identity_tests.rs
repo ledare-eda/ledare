@@ -71,7 +71,7 @@ fn every_input_changes_the_identity() {
     let changes: Vec<Change> = vec![
         (
             "kind",
-            Box::new(|i| i.kind = EnumValue::from(pool_identity::Kind::CHANNELS)),
+            Box::new(|i| i.kind = EnumValue::from(pool_identity::Kind::SYMMETRY)),
         ),
         ("block", Box::new(|i| i.block.push('x'))),
         ("pdk", Box::new(|i| i.pdk.push(0))),

@@ -30,7 +30,6 @@ load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
 load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
-    "channel_pool",
     "diode_bias_config",
     "diode_bias_tool",
     "electromigration_config",
@@ -576,11 +575,6 @@ electromigration_pool(
     figures = [":gf180mcuD_pool_answers"],
 )
 
-channel_pool(
-    name = "channel_pool",
-    figures = [":gf180mcuD_pool_answers"],
-)
-
 ledare_check(
     name = "drc",
     left_out = {
@@ -918,7 +912,6 @@ ledare_pdk(
     model_bins = ":gf180mcuD_model_bins_binpb",
     pools = [
         ":electromigration_pool",
-        ":channel_pool",
     ],
     root = "@gf180mcu//:PDK_ROOT",
     simulator = ":ngspice",

@@ -36,7 +36,9 @@ enum CheckToolShape {
 enum PoolKind {
   POOL_KIND_UNSPECIFIED = 0;
   POOL_KIND_ELECTROMIGRATION = 1;
-  POOL_KIND_CHANNEL = 2;
+  // Was POOL_KIND_CHANNEL, merged into POOL_KIND_ELECTROMIGRATION.
+  reserved 2;
+  reserved "POOL_KIND_CHANNEL";
 }
 
 // Guideline purpose category for spec-held guideline entries, mirroring

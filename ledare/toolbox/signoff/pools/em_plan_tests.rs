@@ -113,19 +113,12 @@ fn a_metered_transient_is_its_periods_on_sparse() {
             }))),
             ..Default::default()
         };
-        for device_currents in [false, true] {
-            let metered =
-                metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
-            assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
-            let copy = metered.fixture.testbench.as_option().expect("the copy");
-            let kept = if device_currents {
-                kept_channels(copy)
-            } else {
-                Vec::new()
-            };
-            assert_eq!(metered.plan.kept, kept);
-            assert_eq!(metered.plan.kept.is_empty(), !device_currents);
-        }
+        let metered = metered_transient(&period, &dut, &condition).expect("the copy");
+        assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
+        let copy = metered.fixture.testbench.as_option().expect("the copy");
+        let kept = kept_channels(copy);
+        assert_eq!(metered.plan.kept, kept);
+        assert!(!metered.plan.kept.is_empty());
     }
 }
 
@@ -854,7 +847,7 @@ fn physics_a_metered_transient_of_a_nested_block() {
         start_s: 0.0,
         stop_s: stop,
     };
-    let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    let metered = metered_transient(&period, &dut, &condition).expect("the metered copy");
     // The bench itself by a transient of the period's steps that names no
     // solver, as a bench's own names none, so on the decks', KLU.
     let plain = Simulation {
@@ -1091,7 +1084,7 @@ fn physics_a_metered_transients_currents_balance_at_each_net_inside() {
         start_s: start,
         stop_s: stop,
     };
-    let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    let metered = metered_transient(&period, &dut, &condition).expect("the metered copy");
     assert_eq!(solver_of(&metered), compile::tran::Solver::SPARSE);
     let sessions = simulated(vec![metered], "balance");
     let result = &sessions[0][0];
@@ -1188,7 +1181,7 @@ fn physics_a_stored_transient_reads_as_the_whole() {
         start_s: start,
         stop_s: stop,
     };
-    let kept = metered_transient(&activity, &dut, &condition, true).expect("the stored");
+    let kept = metered_transient(&activity, &dut, &condition).expect("the stored");
     assert_eq!(kept.plan.unsaved_nets.len(), 8);
     assert!(
         kept.plan

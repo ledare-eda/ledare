@@ -8,7 +8,7 @@ package, where the `pdk_names` aspect exempts it, and a `Label`. This
 docstring, a comment and a `doc` may name //ledare/toolbox/signoff. Nothing
 loads it."""
 
-load("//ledare/toolbox/signoff:tools.bzl", "channel_pool")
+load("//ledare/toolbox/signoff:tools.bzl", "electromigration_pool")
 
 def _planned_impl(_ctx):
     return [DefaultInfo()]
@@ -28,4 +28,4 @@ planned = rule(
 
 PROGRAMS = [Label("@ledare//ledare/toolbox/signoff:pool_readings")]
 
-MACROS = [channel_pool]
+MACROS = [electromigration_pool]

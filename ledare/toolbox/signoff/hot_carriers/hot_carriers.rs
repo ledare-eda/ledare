@@ -31,8 +31,8 @@ use readings_rust_proto::ledare::pool_readings::StoredTerminal;
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL};
 use signoff_readings::pool_measuring::{self, modules, netlist};
 use signoff_readings::{
-    At, ChannelCurrent, Class, Currents, Dict, Failure, Plots, Pool, PoolPart, PoolReadings,
-    Raised, Readings, Stored, Voltages, described,
+    At, ChannelCurrent, Class, Currents, Dict, Failure, Plots, PoolPart, PoolReadings, Raised,
+    Readings, Stored, Voltages, described,
 };
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
@@ -780,7 +780,7 @@ fn stored_points<'a>(
     plots: &Plots,
     frontier: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
-    let period = plots.period(Pool::Channels, line.stored)?;
+    let period = plots.period(line.stored)?;
     let start = line.stored.start;
     let triples = [line_terminals(line)];
     period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
@@ -798,7 +798,7 @@ fn stored_points_both<'a>(
     forward: &mut Frontier<'a>,
     reverse: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
-    let period = plots.period(Pool::Channels, line.stored)?;
+    let period = plots.period(line.stored)?;
     let start = line.stored.start;
     let triples = [line_terminals(line)];
     period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
@@ -1440,7 +1440,7 @@ pub fn device_findings<E>(
                 triples.push(line_terminals(&dev.stored[p]));
             }
             let step_result: Result<(), Raised> = (|| {
-                let period = readings.plots.period(Pool::Channels, stored)?;
+                let period = readings.plots.period(stored)?;
                 let start = stored.start;
                 if let Some((bad_idx, err)) = period.stream_channels_prefix::<Raised>(
                     &triples,
@@ -1481,7 +1481,7 @@ pub fn device_findings<E>(
                     )
             };
             if !keep_for_next {
-                readings.plots.release(Pool::Channels, stored);
+                readings.plots.release(stored);
             }
             if let Err(err) = step_result {
                 // A period-level or streaming error hits device 0 before any

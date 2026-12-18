@@ -6,8 +6,8 @@ run (ledare/spec/simulation.bzl; proposals/done/bazel_sweeps.md, the lead's deci
 10): a fixture is a circuit that a test's Python builds, not a block, with its
 spec of data's hooks, its parameters and its use's requirements on a process,
 which a test-only generator writes as a build's action (pool_inputs.py,
-`signoff_fixture`); the electromigration check's pool, the hot carrier check's
-pool of channels and the symmetry check's calibration are the rules' targets on
+`signoff_fixture`); the electromigration check's pool and the symmetry
+check's calibration are the rules' targets on
 it (`fixture`), which a block's pools are too, of the same actions; and its
 readings, each check's file, are written by the readings' programs that a
 block's readings' actions run, which its tests and its recordings' recorder
@@ -20,9 +20,9 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:pdk.bzl", "PdkInfo")
-load("//ledare:pdk_checks.bzl", "POOL_READINGS", "POOL_READINGS_POOLS")
+load("//ledare:pdk_checks.bzl", "POOL_CHECK_SPECS", "POOL_READINGS")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "listed_pool", "pool_figures", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "electromigration_pool", "listed_pool", "pool_figures", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
 load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility(INTERNAL)
@@ -31,8 +31,9 @@ visibility(INTERNAL)
 # `POOL_READINGS` in `ledare/pdk_checks.bzl`.
 POOL_CHECKS = POOL_READINGS
 
-def _uses_channels(check):
-    return "channel" in POOL_READINGS_POOLS.get(check, [])
+def _is_hot_carriers(check):
+    spec = POOL_CHECK_SPECS.get(check)
+    return spec != None and spec.hot_carriers
 
 def _signoff_fixture_impl(ctx):
     directory = ctx.label.name + "/"
@@ -119,9 +120,6 @@ def _fixture_readings_impl(ctx):
     fixture = ctx.attr.fixture[SignoffFixtureInfo]
     if not ctx.attr.checks:
         fail("%s: give the checks whose readings to write" % ctx.label)
-    needs_channels = any([_uses_channels(check) for check in ctx.attr.checks])
-    if needs_channels != bool(ctx.attr.channels):
-        fail("%s: `channels` must be given if and only if a check reading the channel pool is in `checks`" % ctx.label)
 
     # Each check's readings as the readings action writes them, their
     # periods named in their plots, and each held whole, which the tests and
@@ -135,14 +133,13 @@ def _fixture_readings_impl(ctx):
         for check in ctx.attr.checks
     }
     simulations = ctx.attr.simulations[SimulationsInfo]
-    channels = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None
     pool = listed_pool(fixture.pdk_info, "electromigration")
     if not pool:
         fail("%s: %s lists no electromigration pool, whose readings these are" % (ctx.label, fixture.pdk))
 
     # What the pool was planned of, as its planner was given it, the pool
     # entry's figures, by which the program binds it (`PoolIdentity`), and
-    # the pools, as a block's readings' action gives them
+    # the pool, as a block's readings' action gives it
     # (`pool_readings_arguments`), of a fixture of no children, at its
     # planning's bound.
     given = pool_readings_arguments(
@@ -152,7 +149,6 @@ def _fixture_readings_impl(ctx):
         [("--pool-answers", pool_figures(ctx.label, pool))],
         simulations,
         stored,
-        channels = channels,
         extra = struct(
             args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
             files = [],
@@ -174,8 +170,7 @@ def _fixture_readings_impl(ctx):
             found,
             files[check],
             simulations,
-            channels = channels,
-            hot_carriers = _uses_channels(check),
+            hot_carriers = _is_hot_carriers(check),
         )
     return [
         DefaultInfo(files = depset(files.values())),
@@ -184,19 +179,15 @@ def _fixture_readings_impl(ctx):
 
 # The readings of a fixture's pool, `<name>/<check>.binpb` of each of
 # `checks`, by the readings' program that a block's readings' action runs,
-# the PDK's electromigration pool entry's, given what its pools were planned of
-# and, of the hot carrier check alone, its own pool of channels, at the first
-# `max_conditions` of its use's conditions where given, as its pools were
-# planned: each period held whole (`resolved_readings_action`), as the
+# the PDK's electromigration pool entry's, given what its pool was planned of,
+# at the first `max_conditions` of its use's conditions where given, as its
+# pool was planned: each period held whole (`resolved_readings_action`), as the
 # readings action wrote it before periods named their plots' rows, which
 # the tests and the recordings read; as the action writes them,
 # `<name>_stored/<check>.binpb`, the output group `stored`.
 _fixture_readings = rule(
     implementation = _fixture_readings_impl,
     attrs = {
-        # The hot carrier check's own pool of channels, where it is among
-        # `checks`.
-        "channels": attr.label(providers = [SimulationsInfo]),
         # The checks whose readings it writes, of `_POOL_CHECKS`.
         "checks": attr.string_list(mandatory = True),
         "fixture": attr.label(mandatory = True, providers = [SignoffFixtureInfo]),
@@ -216,12 +207,10 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
     """A sign-off fixture's pools and the readings of `checks` of them.
 
     The fixture, `<name>_inputs` (`_signoff_fixture`); the electromigration
-    check's pool of it, `<name>_simulations`, and, where the hot carrier check
-    is among `checks`, its pool of channels, `<name>_channel_simulations`,
-    each the rule that a block's is (`electromigration_simulations`,
-    `channel_simulations`), by the PDK's answers file of the pool's programs,
+    check's pool of it, `<name>_simulations` (`electromigration_simulations`),
+    by the PDK's answers file of the pool's programs,
     its pool entries' figures;
-    and their readings, `<name>`, `<name>/<check>.binpb` of each check. Each
+    and its readings, `<name>`, `<name>/<check>.binpb` of each check. Each
     test-only, `manual`, and private to the package, but the readings, of
     `visibility`.
 
@@ -263,14 +252,9 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
         visibility = ["//visibility:private"],
     )
     electromigration_pool(name = name + "_simulations", **pool)
-    channels = None
-    if any([_uses_channels(check) for check in checks]):
-        channels = ":%s_channel_simulations" % name
-        channel_pool(name = name + "_channel_simulations", **pool)
     _fixture_readings(
         name = name,
         testonly = True,
-        channels = channels,
         checks = checks,
         fixture = ":" + fixture,
         max_conditions = max_conditions,

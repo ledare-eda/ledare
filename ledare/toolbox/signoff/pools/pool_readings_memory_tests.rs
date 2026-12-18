@@ -106,7 +106,6 @@ fn read(
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
     let directory = scratch.0.join("results");
-    let channel_directory = scratch.0.join("channel_results");
     let children = PlacedChildren::default();
     let transient = || transient_of(rows);
     let pool = |catalog: Pooled, at: usize, identity: &str, directory: &Path| -> Pool {
@@ -123,11 +122,6 @@ fn read(
             &tech,
             &checks,
             |catalog| Ok(pool(catalog, 0, "pool", &directory)),
-            |catalog| -> ChannelPool<'_> {
-                Some(Box::new(move || {
-                    Ok(pool(catalog, 1, "channels", &channel_directory))
-                }))
-            },
             &children,
         )
         .expect("the readings")

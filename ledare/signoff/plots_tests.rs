@@ -18,7 +18,7 @@ use readings_rust_proto::ledare::pool_readings::{
 use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector, write_points};
 
-use super::{Plots, Pool, shape_of};
+use super::{Plots, shape_of};
 use crate::channel_current;
 
 /// A directory of the test's own, emptied first.
@@ -119,12 +119,7 @@ fn stored(row: u64, start: f64, terminals: Vec<StoredTerminal>) -> Stored {
 fn plots(directory: &Path) -> Plots {
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    unsafe {
-        Plots::new(
-            vec![("ordinary".to_string(), directory.to_path_buf())],
-            Vec::new(),
-        )
-    }
+    unsafe { Plots::new(vec![("ordinary".to_string(), directory.to_path_buf())]) }
 }
 
 /// `values`' bits.
@@ -152,7 +147,7 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
         ),
     );
     let plots = plots(&directory);
-    let period = plots.period(Pool::Pool, &found).expect("the period");
+    let period = plots.period(&found).expect("the period");
     assert_eq!(period.points(), 3);
     assert_eq!(period.times(), Ok(vec![1.5, 2.0, 3.0]));
     assert_eq!(period.series(0, 0), Ok(vec![11.5, 12.0, 13.0]));
@@ -188,7 +183,7 @@ fn a_period_is_its_start_and_the_rows_from_its_row() {
         &directory,
         stored(4, 3.0, vec![terminal("d", 1, None, 13.0)]),
     );
-    let period = plots.period(Pool::Pool, &at_end).expect("the period");
+    let period = plots.period(&at_end).expect("the period");
     assert_eq!(period.points(), 1);
     assert_eq!(period.times(), Ok(vec![3.0]));
     assert_eq!(period.series(0, 0), Ok(vec![13.0]));
@@ -225,7 +220,7 @@ fn a_channels_current_is_signed_by_its_drain_less_its_source() {
         stored(1, 0.5, vec![terminal("id", 1, Some((2, 3)), 1e-6)]),
     );
     let plots = plots(&directory);
-    let period = plots.period(Pool::Pool, &found).expect("the period");
+    let period = plots.period(&found).expect("the period");
     let series = period.series(0, 0).expect("the current");
     let expected: Vec<f64> = std::iter::once(1e-6)
         .chain((1..5).map(|p| channel_current(drains[p], sources[p], magnitudes[p])))
@@ -249,13 +244,10 @@ fn a_period_names_its_directory_in_the_pools_list() {
     // SAFETY: the test's own directories, which nothing else writes while
     // it reads them.
     let plots = unsafe {
-        Plots::new(
-            vec![
-                ("ordinary".to_string(), first.clone()),
-                ("mismatch".to_string(), mismatch.clone()),
-            ],
-            Vec::new(),
-        )
+        Plots::new(vec![
+            ("ordinary".to_string(), first.clone()),
+            ("mismatch".to_string(), mismatch.clone()),
+        ])
     };
     let found = bound(
         &mismatch,
@@ -264,7 +256,7 @@ fn a_period_names_its_directory_in_the_pools_list() {
             ..stored(1, 0.5, vec![terminal("d", 1, None, 100.5)])
         },
     );
-    let period = plots.period(Pool::Pool, &found).expect("the period");
+    let period = plots.period(&found).expect("the period");
     assert_eq!(period.series(0, 0), Ok(vec![100.5, 101.0]));
     let _ = std::fs::remove_dir_all(&first);
     let _ = std::fs::remove_dir_all(&mismatch);
@@ -294,7 +286,7 @@ fn a_period_reads_its_rows_across_record_batches() {
         ),
     );
     let plots = plots(&directory);
-    let period = plots.period(Pool::Pool, &found).expect("the period");
+    let period = plots.period(&found).expect("the period");
     let mut sizes = Vec::new();
     let mut times = Vec::new();
     let mut first = Vec::new();
@@ -340,11 +332,8 @@ fn what_a_report_refuses_of_a_period() {
     );
     let plots = plots(&directory);
     // The period, and its one device's first terminal's series, read.
-    let words = |pool: Pool, found: &Stored| -> String {
-        match plots
-            .period(pool, found)
-            .and_then(|period| period.series(0, 0))
-        {
+    let words = |found: &Stored| -> String {
+        match plots.period(found).and_then(|period| period.series(0, 0)) {
             Ok(_) => panic!("read"),
             Err(raised) => {
                 assert_eq!(raised.class, crate::Class::ValueError);
@@ -357,49 +346,51 @@ fn what_a_report_refuses_of_a_period() {
         stored(1, 0.5, vec![terminal("d", 1, None, 1.5)]),
     );
     assert!(
-        words(
-            Pool::Pool,
-            &Stored {
-                results: 1,
-                ..base.clone()
-            }
-        )
+        words(&Stored {
+            results: 1,
+            ..base.clone()
+        })
         .contains("directory 1, of the 1 that the check is given")
     );
-    assert!(words(Pool::Channels, &base).contains("directory 0, of the 0"));
+    assert!(
+        Plots::none()
+            .period(&base)
+            .err()
+            .expect("missing directory")
+            .words
+            .contains("directory 0, of the 0")
+    );
     // A recipe of a column past the plot's.
     let mut wide = base.clone();
     wide.devices[0].terminals[0].column = 2;
-    assert!(
-        words(Pool::Pool, &wide).contains("has 2 columns, where a period's recipe names column 2")
-    );
+    assert!(words(&wide).contains("has 2 columns, where a period's recipe names column 2"));
     let mut signed = base.clone();
     signed.devices[0].terminals[0].signed = MessageField::some(Signed {
         drain: 1,
         source: 5,
         ..Default::default()
     });
-    assert!(words(Pool::Pool, &signed).contains("names column 5"));
+    assert!(words(&signed).contains("names column 5"));
     let late = Stored {
         time: 3,
         ..base.clone()
     };
-    assert!(words(Pool::Pool, &late).contains("names column 3"));
+    assert!(words(&late).contains("names column 3"));
     for (session, plot) in [("..", "0_0.arrow"), ("s", "../s/0_0.arrow"), ("", "x")] {
         let found = Stored {
             session: session.to_string(),
             plot: plot.to_string(),
             ..base.clone()
         };
-        assert!(words(Pool::Pool, &found).contains("isn't one entry of a directory"));
+        assert!(words(&found).contains("isn't one entry of a directory"));
     }
     let missing = Stored {
         plot: "0_1.arrow".to_string(),
         ..base.clone()
     };
-    assert!(words(Pool::Pool, &missing).contains("doesn't read"));
+    assert!(words(&missing).contains("doesn't read"));
     let past = Stored { row: 3, ..base };
-    assert!(words(Pool::Pool, &past).contains("begins at row 3, of its 2 points"));
+    assert!(words(&past).contains("begins at row 3, of its 2 points"));
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -430,10 +421,11 @@ fn readings_resolve_to_the_periods_that_they_name() {
         });
     }
     let base_stored = stored(1, 0.5, vec![terminal("d", 1, None, 10.5)]);
-    let channel_stored = bound(
+    let mut channel_stored = bound(
         &channels,
         stored(1, 0.5, vec![terminal("d", 1, None, 110.5)]),
     );
+    channel_stored.results = 1;
     let stored = bound(&pool, base_stored);
     let reading = |condition: &str, measured: Measured| Reading {
         state: "cycling".to_string(),
@@ -471,10 +463,10 @@ fn readings_resolve_to_the_periods_that_they_name() {
     // SAFETY: the test's own directories, which nothing else writes while it
     // reads them.
     let plots = unsafe {
-        Plots::new(
-            vec![("ordinary".to_string(), pool.clone())],
-            vec![("ordinary".to_string(), channels.clone())],
-        )
+        Plots::new(vec![
+            ("ordinary".to_string(), pool.clone()),
+            ("ordinary".to_string(), channels.clone()),
+        ])
     };
     let named = of(Measured::Stored(Box::new(stored.clone())), "");
     let held = of(Measured::Cycled(Box::new(cycled(0.0))), "");
@@ -530,16 +522,13 @@ fn a_plot_of_another_build_is_refused() {
     // The plot that the readings were read of.
     let plots_of = |directory: &Path| plots(directory);
     let same = plots_of(&read);
-    let period = same.period(Pool::Pool, &found).expect("the period");
+    let period = same.period(&found).expect("the period");
     assert_eq!(period.series(0, 0), Ok(vec![11.5, 12.0, 13.0]));
     // Of `directory`'s plot, what the report refuses, by the period or by
     // reading its series.
     let refused = |directory: &Path, found: &Stored| -> String {
         let plots = plots_of(directory);
-        match plots
-            .period(Pool::Pool, found)
-            .and_then(|period| period.series(0, 0))
-        {
+        match plots.period(found).and_then(|period| period.series(0, 0)) {
             Ok(_) => panic!("read"),
             Err(raised) => {
                 assert_eq!(raised.class, crate::Class::ValueError);
@@ -772,7 +761,7 @@ fn a_first_point_that_isnt_a_number_agrees_with_any_nan() {
         };
         let read = |directory: &Path, found: &Stored| {
             plots(directory)
-                .period(Pool::Pool, found)
+                .period(found)
                 .and_then(|period| period.series(0, 0))
         };
         // Any NaN agrees, and the series begins with the readings' own.
@@ -907,7 +896,7 @@ fn release_drops_cached_mapping_and_stream_channels_matches_batches() {
 
     let opened = plots(&directory);
     {
-        let period = opened.period(Pool::Pool, &found).expect("period");
+        let period = opened.period(&found).expect("period");
         let t = &found.devices[0].terminals;
         let triples = [
             (&t[0], &t[1], &t[2]),
@@ -941,13 +930,13 @@ fn release_drops_cached_mapping_and_stream_channels_matches_batches() {
         }
     }
     assert_eq!(opened.opened.borrow().len(), 1);
-    opened.release(Pool::Pool, &found);
+    opened.release(&found);
     assert_eq!(opened.opened.borrow().len(), 0);
     // Releasing an invalid or absent entry is a no-op, and re-opening works.
     let mut bad = found.clone();
     bad.session = "../nope".to_string();
-    opened.release(Pool::Pool, &bad);
-    let reopened = opened.period(Pool::Pool, &found).expect("reopened");
+    opened.release(&bad);
+    let reopened = opened.period(&found).expect("reopened");
     assert_eq!(reopened.points(), 301);
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -1050,7 +1039,7 @@ fn zero_terminals_and_zero_signed_sides_decode_across_all_paths() {
         ),
     );
     let opened = plots(&directory);
-    let period = opened.period(Pool::Pool, &found).expect("period");
+    let period = opened.period(&found).expect("period");
 
     let want_zero = vec![0.0; 5];
     assert_eq!(
@@ -1147,7 +1136,7 @@ fn zero_terminals_and_zero_signed_sides_decode_across_all_paths() {
     );
     assert!(
         opened
-            .period(Pool::Pool, &bad_both)
+            .period(&bad_both)
             .expect("period")
             .series(0, 0)
             .unwrap_err()
@@ -1169,7 +1158,7 @@ fn zero_terminals_and_zero_signed_sides_decode_across_all_paths() {
     );
     assert!(
         opened
-            .period(Pool::Pool, &bad_first)
+            .period(&bad_first)
             .expect("period")
             .series(0, 0)
             .unwrap_err()

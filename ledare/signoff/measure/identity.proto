@@ -18,11 +18,12 @@ message PoolIdentity {
   enum Kind {
     KIND_UNSPECIFIED = 0;
     // `electromigration_simulations`: the DC states' and the activities'
-    // terminals at the conditions of the block's use.
+    // terminals (and MOSFET channel currents) at the conditions of the block's
+    // use.
     ELECTROMIGRATION = 1;
-    // `channel_simulations`: the activities' channels, the hot carrier
-    // check's.
-    CHANNELS = 2;
+    // Was `channel_simulations`, merged into `ELECTROMIGRATION`.
+    reserved 2;
+    reserved "CHANNELS";
     // `symmetry_simulations`: the symmetry test's calibration.
     SYMMETRY = 3;
   }

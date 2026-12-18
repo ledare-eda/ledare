@@ -32,12 +32,11 @@ use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Fault, Simulations, Start};
 
 use super::{
-    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, PlacedChildren, Pool, READERS, Reads, Record,
-    Sequence, Target, Written, child_fields_bytes, children_arguments, children_bytes, children_of,
+    CHANNEL_FAILURES, Child, FAILURES, PlacedChildren, Pool, READERS, Reads, Record, Sequence,
+    Target, Written, channels, child_fields_bytes, children_arguments, children_bytes, children_of,
     declared_part, once, readings_paths, reads_of, recorded, run, run_with, write_readings,
     written,
 };
-use crate::channels_plan::Channels;
 use crate::em_plan::{Electromigration, catalog, conditions, workflow};
 use crate::layout_pool::{Entry, Given, Measure, Measuring, Paths, Pooled};
 use crate::pools_testing::{Fixed, Scratch, gf180_without, given, runfile_path};
@@ -443,7 +442,6 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
             let twice = Pooled::apart(twice);
             Ok(pool_of(&twice, "pool", &directory, &hooks).read_as("pool", twice))
         },
-        |_| None,
         &PlacedChildren::default(),
     )
     .expect("the readings");
@@ -555,6 +553,15 @@ fn transient() -> Plot {
         ));
     }
     labelled("tran", &vectors)
+}
+
+/// The mirror's metered transient without `METERED<k>[channel_current]`, so
+/// every check except `hot_carriers` succeeds while `hot_carriers` fails to
+/// read channels alone.
+fn transient_without_channels() -> Plot {
+    let mut plot = transient();
+    plot.vectors.retain(|v| !v.0.ends_with("[channel_current]"));
+    plot
 }
 
 /// A real plot of `role` of `vectors`, each its label and its values.
@@ -675,10 +682,6 @@ fn pool_with(
         hooks: Some(Box::new(hooks.clone())),
         dut: &dut,
     };
-    let channels = Channels {
-        hooks: Some(Box::new(hooks.clone())),
-        dut: &dut,
-    };
     let mut file = Simulations::new(&[]);
     let mut sessions = Vec::new();
     let mut invocations = Vec::new();
@@ -691,7 +694,6 @@ fn pool_with(
                 MessageField::some(workflow(&state())),
             ),
             Measure::Period(_) => (&em, transient(), MessageField::none()),
-            Measure::Channels(_) => (&channels, transient(), MessageField::none()),
         };
         let simulations = match measuring.prepare(entry).expect("the entry's simulations") {
             Start::Once(simulations) | Start::Step { simulations, .. } => simulations,
@@ -748,19 +750,16 @@ fn ordinary(directory: &Path) -> std::path::PathBuf {
     directory.join("ordinary_results_0")
 }
 
-/// Each of `CHECKS`' readings of the mirror's pools, of `hooks`, written
-/// by `written`, each its file's bytes, of a pool of channels where
-/// `channels` and its identity `channel_identity`, its instances XA and XB
-/// placing the children `//t:a` and `//t:b`.
+/// Each of `CHECKS`' readings of the mirror's pool, of `hooks`, written
+/// by `written`, each its file's bytes, its instances XA and XB placing the
+/// children `//t:a` and `//t:b`.
 fn readings_of(
     given: &Given,
     hooks: Option<&Fixed>,
     scratch: &Scratch,
-    channels: bool,
-    channel_identity: &str,
 ) -> Result<Vec<Vec<u8>>, Fault> {
     let children = placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]);
-    readings_with(given, hooks, scratch, channels, channel_identity, &children)
+    readings_with(given, hooks, scratch, &children)
 }
 
 /// `readings_of`, of the children `children`.
@@ -768,14 +767,11 @@ fn readings_with(
     given: &Given,
     hooks: Option<&Fixed>,
     scratch: &Scratch,
-    channels: bool,
-    channel_identity: &str,
     children: &PlacedChildren,
 ) -> Result<Vec<Vec<u8>>, Fault> {
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
     let directory = scratch.0.join("results");
-    let channel_directory = scratch.0.join("channel_results");
     let planning = hooks.cloned().unwrap_or_else(|| Fixed::of(&[], &[]));
     let found = written(
         given,
@@ -783,13 +779,6 @@ fn readings_with(
         &tech,
         &checks,
         |catalog| Ok(pool_of(&catalog, "pool", &directory, &planning).read_as("pool", catalog)),
-        |catalog| -> ChannelPool<'_> {
-            if !channels {
-                return None;
-            }
-            let built = pool_of(&catalog, channel_identity, &channel_directory, &planning);
-            Some(Box::new(move || Ok(built.read_as("channels", catalog))))
-        },
         children,
     )?;
     Ok(unkinded_all(&found))
@@ -922,8 +911,7 @@ fn every_checks_readings_whole() {
     let given = given(Some(1));
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let scratch = Scratch::new("whole");
-    let found =
-        readings_of(&given, Some(&hooks), &scratch, true, "channels").expect("the readings");
+    let found = readings_of(&given, Some(&hooks), &scratch).expect("the readings");
     let condition = "tt, 125 °C, vdd 3.3 V";
     let currents = || {
         vec![
@@ -1045,8 +1033,8 @@ fn every_checks_readings_whole() {
     );
     assert_eq!(id.first, -2e-6);
     assert!(stored.devices[1].terminals[2].zero);
+    assert_eq!(stored.session.as_str(), "s1");
     let results = scratch.0.join("results");
-    let channel_results = scratch.0.join("channel_results");
     // And the plot's shape, as the readings action read it: its file's
     // length, its points, its columns and its footer's SHA-256.
     let path = ordinary(&results).join("s1").join("1_0_tran.arrow");
@@ -1084,7 +1072,6 @@ fn every_checks_readings_whole() {
         cycled_carriers(
             HotCarriersReadings::decode_from_slice(bytes).expect("the hot carriers'"),
             &results,
-            &channel_results,
         )
     };
     // Each part apart first, so that a failure shows what differs.
@@ -1151,7 +1138,7 @@ fn every_checks_readings_whole() {
     // Replaces readings_test.py's `OrderTest`: the same bytes again.
     let again = Scratch::new("whole_again");
     assert_eq!(
-        readings_of(&given, Some(&hooks), &again, true, "channels").expect("the readings"),
+        readings_of(&given, Some(&hooks), &again).expect("the readings"),
         found
     );
 }
@@ -1184,7 +1171,6 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             &tech,
             &checks,
             |catalog| Ok(built.read_as("pool", catalog)),
-            |_| None,
             &PlacedChildren::default(),
         )?;
         Ok(found
@@ -1249,7 +1235,7 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
 fn no_pool_where_its_planning_planned_none() {
     let given = given(Some(1));
     let scratch = Scratch::new("empty");
-    let found = readings_of(&given, None, &scratch, true, "channels").expect("the readings");
+    let found = readings_of(&given, None, &scratch).expect("the readings");
     let mut expected = vec![Vec::new(); 9];
     expected[3] = vec![0x0a, 0x00];
     assert_eq!(found, expected);
@@ -1257,8 +1243,7 @@ fn no_pool_where_its_planning_planned_none() {
         lifetime: Err("//t:mirror states no lifetime".to_string()),
         ..Fixed::of(&["rest"], &[])
     };
-    let found =
-        readings_of(&given, Some(&unlived), &scratch, true, "channels").expect("the readings");
+    let found = readings_of(&given, Some(&unlived), &scratch).expect("the readings");
     let voltages = PoolReadings::decode_from_slice(&found[0]).expect("the voltages'");
     assert!(!voltages.read);
     assert_eq!(
@@ -1278,7 +1263,6 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
     let directory = scratch.0.join("results");
-    let channel_directory = scratch.0.join("channel_results");
     let found = written(
         given,
         Some(hooks as &dyn signoff_measure::hooks::HooksSource),
@@ -1288,11 +1272,6 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             let catalog = Pooled::apart(catalog.logical);
             Ok(pool_of(&catalog, "pool", &directory, hooks).read_as("pool", catalog))
         },
-        |catalog| -> ChannelPool<'_> {
-            let catalog = Pooled::apart(catalog.logical);
-            let built = pool_of(&catalog, "channels", &channel_directory, hooks);
-            Some(Box::new(move || Ok(built.read_as("channels", catalog))))
-        },
         &placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]),
     )
     .expect("the readings");
@@ -1300,25 +1279,21 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
 }
 
 /// `readings`, a repeated field of a file's, each period that names its
-/// plot's rows, of `of`'s results in `directory`, held whole, as the
+/// plot's rows, of the pool's results in `directory`, held whole, as the
 /// readings' resolver gives it (`signoff_readings::Plots`), which the
 /// readings action wrote before periods named their rows.
-fn cycled_in(readings: &[Reading], directory: &Path, of: signoff_readings::Pool) -> Vec<Reading> {
+fn cycled_in(readings: &[Reading], directory: &Path) -> Vec<Reading> {
     let directories = vec![("ordinary".to_string(), ordinary(directory))];
-    let (pool, channels) = match of {
-        signoff_readings::Pool::Pool => (directories, Vec::new()),
-        signoff_readings::Pool::Channels => (Vec::new(), directories),
-    };
     // SAFETY: the test's own directories, which nothing else writes while it
     // reads them.
-    let plots = unsafe { signoff_readings::Plots::new(pool, channels) };
+    let plots = unsafe { signoff_readings::Plots::new(directories) };
     readings
         .iter()
         .map(|reading| match &reading.measured {
             Some(Measured::Stored(stored)) => Reading {
                 measured: Some(Measured::Cycled(Box::new(
                     plots
-                        .period(of, stored)
+                        .period(stored)
                         .and_then(|period| period.cycled())
                         .expect("the period that it names"),
                 ))),
@@ -1332,23 +1307,18 @@ fn cycled_in(readings: &[Reading], directory: &Path, of: signoff_readings::Pool)
 /// `found`'s currents and voltages held whole, of the pool's results in
 /// `directory` (`cycled_in`).
 fn cycled_pool(mut found: PoolReadings, directory: &Path) -> PoolReadings {
-    found.currents = cycled_in(&found.currents, directory, signoff_readings::Pool::Pool);
-    found.voltages = cycled_in(&found.voltages, directory, signoff_readings::Pool::Pool);
+    found.currents = cycled_in(&found.currents, directory);
+    found.voltages = cycled_in(&found.voltages, directory);
     found
 }
 
-/// The hot carrier check's `found` held whole: its pool's part, of the
-/// pool's results in `directory`, and its channels, of the pool of
-/// channels' in `channels` (`cycled_in`).
-fn cycled_carriers(
-    mut found: HotCarriersReadings,
-    directory: &Path,
-    channels: &Path,
-) -> HotCarriersReadings {
+/// The hot carrier check's `found` held whole: its pool's part and its
+/// channels, both from the pool's results in `directory` (`cycled_in`).
+fn cycled_carriers(mut found: HotCarriersReadings, directory: &Path) -> HotCarriersReadings {
     if let Some(part) = found.pool.as_option().cloned() {
         found.pool = MessageField::some(cycled_pool(part, directory));
     }
-    found.channels = cycled_in(&found.channels, channels, signoff_readings::Pool::Channels);
+    found.channels = cycled_in(&found.channels, directory);
     found
 }
 
@@ -1395,8 +1365,7 @@ fn a_groups_logical_entries_share_their_stored_entrys_readings() {
     let given = given(None);
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let (grouped_scratch, apart_scratch) = (Scratch::new("grouped"), Scratch::new("apart"));
-    let grouped = readings_of(&given, Some(&hooks), &grouped_scratch, true, "channels")
-        .expect("the readings");
+    let grouped = readings_of(&given, Some(&hooks), &grouped_scratch).expect("the readings");
     let apart = readings_apart(&given, &hooks, &apart_scratch);
     assert_ne!(grouped, apart);
     let pool = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
@@ -1407,16 +1376,13 @@ fn a_groups_logical_entries_share_their_stored_entrys_readings() {
     };
     // Each period held whole of its own pool's results, whose sessions the
     // stored entries name apart.
-    let results =
-        |scratch: &Scratch| (scratch.0.join("results"), scratch.0.join("channel_results"));
-    let (grouped_results, grouped_channels) = results(&grouped_scratch);
-    let (apart_results, apart_channels) = results(&apart_scratch);
+    let grouped_results = grouped_scratch.0.join("results");
+    let apart_results = apart_scratch.0.join("results");
     for (k, (check, _)) in READERS.iter().enumerate() {
         if *check == "hot_carriers" {
             let mut found = cycled_carriers(
                 HotCarriersReadings::decode_from_slice(&grouped[k]).expect("the hot carriers'"),
                 &grouped_results,
-                &grouped_channels,
             );
             let part = found.pool.as_option().cloned().expect("its pool's part");
             found.pool = MessageField::some(whole(part));
@@ -1426,7 +1392,6 @@ fn a_groups_logical_entries_share_their_stored_entrys_readings() {
                 cycled_carriers(
                     HotCarriersReadings::decode_from_slice(&apart[k]).expect("the hot carriers'"),
                     &apart_results,
-                    &apart_channels,
                 )
             );
         } else {
@@ -1510,7 +1475,6 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
                     };
                     Ok(pool_of(&catalog, "another", &directory, &hooks).read_as("pool", catalog))
                 },
-                |_| None,
                 &PlacedChildren::default(),
             )
             .expect("the readings");
@@ -1575,7 +1539,6 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
             );
             Ok(built.read_as("pool", catalog))
         },
-        |_| None,
         &PlacedChildren::default(),
     );
     assert_eq!(
@@ -1635,7 +1598,6 @@ fn a_failed_stored_entry_is_read_failed_at_each_condition_that_it_stands_for() {
                 );
                 Ok(built.read_as("pool", catalog))
             },
-            |_| None,
             &PlacedChildren::default(),
         )
         .expect("the readings");
@@ -1709,123 +1671,112 @@ fn a_failed_stored_entry_is_read_failed_at_each_condition_that_it_stands_for() {
     assert_eq!(raised.class, Class::RuntimeError);
 }
 
-/// Replaces channel_readings_test.py's `CommandLineTest` and
-/// `MalformedChannelsTest`: what fails to read the pool of channels, its
-/// manifest not given, or another pool's, is the hot carrier check's
-/// failure alone, whose readings of the electromigration check's pool stay.
+/// What fails to read channels from the electromigration pool's activity plot
+/// (for example a missing channel-current vector) is the hot carrier check's
+/// failure alone, whose readings of the pool stay and every other check's
+/// file stays byte-identical.
 #[test]
 fn the_channels_failure_is_the_hot_carrier_checks_alone() {
     let given = given(Some(1));
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let scratch = Scratch::new("channels");
-    let whole =
-        readings_of(&given, Some(&hooks), &scratch, true, "channels").expect("the readings");
-    for (channels, identity, words) in [
-        (
-            false,
-            "channels",
-            "the hot carrier check reads the channels of its own pool, which isn't given \
-             (--channel-manifest)",
-        ),
-        (
-            true,
-            "another",
-            "prepared measurements belong to another circuit or population",
-        ),
-    ] {
-        let again = Scratch::new("channels_failed");
-        let found =
-            readings_of(&given, Some(&hooks), &again, channels, identity).expect("the readings");
-        for k in [0, 1, 2, 4, 5, 6, 7, 8] {
-            assert_eq!(found[k], whole[k]);
-        }
-        let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
-        let kept = HotCarriersReadings::decode_from_slice(&whole[3]).expect("the hot carriers'");
+    let whole = readings_of(&given, Some(&hooks), &scratch).expect("the readings");
+    let again = Scratch::new("channels_failed");
+    let directory = again.0.join("results");
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let children = placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]);
+    let found = written(
+        &given,
+        Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &checks,
+        |catalog| {
+            let built = pool_with(
+                &catalog,
+                "pool",
+                &directory,
+                &hooks,
+                &transient_without_channels,
+                &|_| {},
+            );
+            Ok(built.read_as("pool", catalog))
+        },
+        &children,
+    )
+    .expect("the readings");
+    let found = unkinded_all(&found);
+    // Every check other than hot_carriers is unaffected (though the plot's
+    // shape differs by the 2 dropped columns, decoding to Cycled matches).
+    let whole_results = scratch.0.join("results");
+    for k in [0, 1, 2, 4, 5, 6, 7, 8] {
         assert_eq!(
-            (
-                &carried.failure_type,
-                &carried.failure,
-                carried.channels.len()
+            cycled_pool(
+                PoolReadings::decode_from_slice(&found[k]).expect("readings"),
+                &directory
             ),
-            (&"ValueError".to_string(), &words.to_string(), 0)
-        );
-        assert_eq!(
-            carried,
-            HotCarriersReadings {
-                pool: kept.pool.clone(),
-                failure_type: "ValueError".to_string(),
-                failure: words.to_string(),
-                ..Default::default()
-            }
+            cycled_pool(
+                PoolReadings::decode_from_slice(&whole[k]).expect("readings"),
+                &whole_results
+            ),
+            "{}'s file",
+            READERS[k].0
         );
     }
+    let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+    let kept = HotCarriersReadings::decode_from_slice(&whole[3]).expect("the hot carriers'");
+    assert_eq!(carried.pool, kept.pool);
+    assert_eq!(carried.failure_type, "KeyError");
+    assert!(
+        carried.failure.contains("channel_current"),
+        "{}",
+        carried.failure
+    );
+    assert!(carried.channels.is_empty());
 }
 
-/// An activity at a condition twice in the pool of channels, which its
-/// readings refuse where it comes (`channels`), is the hot carrier check's
-/// failure alone, a ChannelsError in its words, whose readings of the
-/// electromigration check's pool stay, every other check's file the same
-/// bytes (channel_readings_test.py's `test_a_channels_error`, of the
-/// readings' writer).
+/// An activity at a condition twice in `channels(...)` is refused with a
+/// ChannelsError in its words.
 #[test]
 fn an_activity_twice_is_the_hot_carrier_checks_alone() {
     let owned = given(Some(1));
     let given = &owned;
     let hooks = Fixed::of(&["rest"], &["cycling"]);
-    let whole = readings_of(given, Some(&hooks), &Scratch::new("once"), true, "channels")
-        .expect("the readings");
     let (condition,) =
         match &conditions(given, Some(&hooks), || given.tech()).expect("the conditions")[..] {
             [condition] => (condition.clone(),),
             found => panic!("one condition: {found:?}"),
         };
     let scratch = Scratch::new("twice");
-    let tech = given.tech().expect("the limits");
-    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
     let directory = scratch.0.join("results");
-    let channel_directory = scratch.0.join("channel_results");
-    let found = written(
-        given,
-        Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
-        &tech,
-        &checks,
-        |catalog| Ok(pool_of(&catalog, "pool", &directory, &hooks).read_as("pool", catalog)),
-        |catalog| -> ChannelPool<'_> {
-            let entries = catalog.logical;
-            let mut twice = entries.clone();
-            twice.extend(entries.iter().map(|entry| Entry {
-                id: format!("{}_again", entry.id),
-                ..entry.clone()
-            }));
-            let twice = Pooled::apart(twice);
-            let built = pool_of(&twice, "channels", &channel_directory, &hooks);
-            Some(Box::new(move || Ok(built.read_as("channels", twice))))
-        },
-        &placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]),
-    )
-    .expect("the readings");
-    let found: Vec<Vec<u8>> = unkinded_all(&found);
-    for k in [0, 1, 2, 4, 5, 6, 7, 8] {
-        assert_eq!(found[k], whole[k], "{}'s file", READERS[k].0);
-    }
-    let kept = HotCarriersReadings::decode_from_slice(&whole[3]).expect("the hot carriers'");
+    let base = catalog(Some(&hooks), std::slice::from_ref(&condition));
+    let mut entries: Vec<Entry> = base
+        .into_iter()
+        .filter(|e| matches!(e.measure, Measure::Period(_)))
+        .collect();
+    let again = Entry {
+        id: format!("{}_again", entries[0].id),
+        ..entries[0].clone()
+    };
+    entries.push(again);
+    let twice = Pooled::apart(entries);
+    let built = pool_of(&twice, "pool", &directory, &hooks);
+    let err = channels(built.read_as("pool", twice), &hooks, &mirror()).unwrap_err();
     assert_eq!(
-        HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'"),
-        HotCarriersReadings {
-            pool: kept.pool,
-            failure_type: "ChannelsError".to_string(),
-            failure: format!("cycling at {} is simulated twice", condition.described),
-            ..Default::default()
-        }
+        err,
+        Fault::Raised(Raised::new(
+            Class::ChannelsError,
+            format!("cycling at {} is simulated twice", condition.described),
+        ))
     );
 }
 
-/// The program's files of the mirror's pools on gf180mcuD, at the first
-/// condition of its use, of the hooks `hooks()`: the pool's files, each
-/// pool's last plan and its results (`pool_of`), its declarations'
-/// instances XA and XB of the fields `amplifier` and `quiet`, whose
-/// children are of one generator and one parameters, and each check's file
-/// to write; the program's arguments of them, which a case modifies.
+/// The program's files of the mirror's pool on gf180mcuD, at the first
+/// condition of its use, of the hooks `hooks()`: the pool's files, its last
+/// plan and its results (`pool_of`), its declarations' instances XA and XB
+/// of the fields `amplifier` and `quiet`, whose children are of one
+/// generator and one parameters, and each check's file to write; the
+/// program's arguments of them, which a case modifies.
 struct Program {
     scratch: Scratch,
     given: Given,
@@ -1844,17 +1795,16 @@ fn hooks() -> Fixed {
 
 impl Program {
     fn new(name: &str) -> Program {
-        Program::of(name, hooks, &|_| {}, &|_| {})
+        Program::of(name, hooks, &transient, &|_| {})
     }
 
-    /// The program's files of the mirror's pools of the hooks `hooks`, its
-    /// pool's sessions as `pool` changes them and its pool of channels' as
-    /// `channels` does.
+    /// The program's files of the mirror's pool of the hooks `hooks`, with
+    /// activity transient `transient_fn`, its sessions as `pool` changes them.
     fn of(
         name: &str,
         hooks: fn() -> Fixed,
+        transient_fn: &dyn Fn() -> Plot,
         pool: &dyn Fn(&mut [Session]),
-        channels: &dyn Fn(&mut [Session]),
     ) -> Program {
         let scratch = Scratch::new(name);
         let at = |file: &str| scratch.0.join(file);
@@ -1881,20 +1831,10 @@ impl Program {
             &given.identity(Kind::ELECTROMIGRATION, &pooled),
             &at("results"),
             &planning,
-            &transient,
+            transient_fn,
             pool,
         )
         .arguments(&at("manifest.binpb"), "simulation");
-        let pooled = Pooled::apart(crate::channels_plan::catalog(Some(&planning), &found));
-        let channel_manifest = pool_with(
-            &pooled,
-            &given.identity(Kind::CHANNELS, &pooled),
-            &at("channel_results"),
-            &planning,
-            &transient,
-            channels,
-        )
-        .arguments(&at("channels.binpb"), "channel");
         let declarations = Declarations {
             parts: vec![placed("XA", "amplifier"), placed("XB", "quiet")],
             ..Default::default()
@@ -1932,7 +1872,6 @@ impl Program {
             ),
         ];
         argv.extend(manifest);
-        argv.extend(channel_manifest);
         for (check, _) in READERS {
             argv.push(format!(
                 "--readings={check}={}",
@@ -2129,18 +2068,14 @@ fn ungrouped(given: &Given, kind: Kind) -> String {
     })
 }
 
-/// Of the program's pools, of `given`, catalogs of the same stored entries'
-/// names as theirs, of other logical entries: the electromigration check's
-/// and the channels', each its first logical entry at another condition.
-fn another_catalog(given: &Given) -> (Pooled, Pooled) {
+/// Of the program's pool, of `given`, a catalog of the same stored entries'
+/// names, with its first logical entry at another condition.
+fn another_catalog(given: &Given) -> Pooled {
     let hooks = hooks();
     let found = conditions(given, Some(&hooks), || given.tech()).expect("the conditions");
     let mut other = Pooled::apart(catalog(Some(&hooks), &found));
-    let mut channels = Pooled::apart(crate::channels_plan::catalog(Some(&hooks), &found));
-    for pooled in [&mut other, &mut channels] {
-        pooled.logical[0].condition.passive_corner = "ll".to_string();
-    }
-    (other, channels)
+    other.logical[0].condition.passive_corner = "ll".to_string();
+    other
 }
 
 /// Its manifest at `file`, of `program`'s, present but of no identity:
@@ -2175,15 +2110,7 @@ fn the_programs_files_and_what_fails_them() {
     let library = Scratch::new("program_library");
     assert_eq!(
         found,
-        readings_with(
-            &good.given,
-            Some(&hooks()),
-            &library,
-            true,
-            "channels",
-            &own
-        )
-        .expect("the library's readings")
+        readings_with(&good.given, Some(&hooks()), &library, &own).expect("the library's readings")
     );
     let decoded_children = |bytes: &[u8]| -> PlacedChildren {
         let decoded = PoolReadings::decode_from_slice(bytes).expect("pool readings");
@@ -2210,91 +2137,49 @@ fn the_programs_files_and_what_fails_them() {
         own
     );
 
-    // The hot carrier check's failure alone: its file the pool's part, then
-    // its failure, every other file the same.
-    let hot_failed = |program: &Program, class: &str, words: &str| {
-        let files = program.written();
-        for k in [0, 1, 2, 4, 5, 6, 7, 8] {
-            assert_eq!(files[k], found[k], "{}'s file", READERS[k].0);
-        }
-        // Its failure's words, field 3, then their class, 4.
-        let mut expected = first_field(&found[3]).to_vec();
-        upb_maps::delimited(3, words.as_bytes(), &mut expected);
-        upb_maps::delimited(4, class.as_bytes(), &mut expected);
-        assert_eq!(files[3], expected, "{class}: {words}");
-        let kept = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
-        assert_eq!(
-            HotCarriersReadings::decode_from_slice(&files[3]).expect("the hot carriers'"),
-            HotCarriersReadings {
-                pool: kept.pool,
-                failure_type: class.to_string(),
-                failure: words.to_string(),
-                ..Default::default()
-            }
-        );
-    };
-    let corrupt = Program::new("corrupt_channels");
-    std::fs::write(corrupt.at("channels.binpb"), b"\xff").expect("a manifest");
-    hot_failed(
-        &corrupt,
-        "DecodeError",
-        "Error parsing message with type 'ledare.spec.Preparation'",
+    // Missing channel vectors in an activity plot fail only hot_carriers,
+    // leaving its pool part intact and every other check clean.
+    let no_channel_vec = Program::of(
+        "no_channel_vec",
+        hooks,
+        &transient_without_channels,
+        &|_| {},
     );
-    let unparsed = Program::new("corrupt_channel_result");
-    std::fs::write(
-        unparsed.at("channel_results/ordinary_results_0/s0/session.binpb"),
-        b"\xff\xff",
-    )
-    .expect("a result");
-    hot_failed(
-        &unparsed,
-        "DecodeError",
-        "Error parsing message with type 'ledare.sim.SessionResult'",
-    );
+    let no_ch_files = no_channel_vec.written();
+    let carried = HotCarriersReadings::decode_from_slice(&no_ch_files[3]).expect("hot carriers");
+    let kept = HotCarriersReadings::decode_from_slice(&found[3]).expect("hot carriers");
+    assert_eq!(carried.pool, kept.pool);
+    assert_eq!(carried.failure_type, "KeyError");
+    assert!(carried.failure.contains("channel_current"));
+    assert!(carried.channels.is_empty());
+
     // A result that parses, of a plot that doesn't: a RawFileError, which
-    // the readings record by its class, in the plot's reader's words, which
-    // name no path.
-    let malformed = Program::new("malformed_channel_plot");
+    // isn't in `readings.py`'s `FAILURES` and so fails the action and writes
+    // no files, in the plot's reader's words, which name no path.
+    let malformed = Program::new("malformed_plot");
     std::fs::write(
-        malformed.at("channel_results/ordinary_results_0/s0/0_0_tran.arrow"),
+        malformed.at("results/ordinary_results_0/s1/1_0_tran.arrow"),
         b"malformed plot",
     )
     .expect("a plot");
-    hot_failed(
-        &malformed,
-        "RawFileError",
-        "0_0_tran.arrow of s0 doesn't read as a plot: the file is 14 bytes, too short for an \
-         Arrow file: cut short?",
+    let (ran, files) = malformed.run();
+    let Ok(Err(Fault::Raised(raised))) = ran else {
+        panic!("a malformed plot fails the action: {ran:?}");
+    };
+    assert_eq!(raised.class, Class::RawFileError);
+    assert!(
+        raised.words.contains(
+            "1_0_tran.arrow of s1 doesn't read as a plot: the file is 14 bytes, too short for an \
+             Arrow file: cut short?"
+        ),
+        "{}",
+        raised.words
     );
-    let mut ungiven = Program::new("no_channels");
-    ungiven
-        .argv
-        .retain(|argument| !argument.starts_with("--channel-manifest="));
-    hot_failed(
-        &ungiven,
-        "ValueError",
-        "the hot carrier check reads the channels of its own pool, which isn't given \
-         (--channel-manifest)",
-    );
-    let another = Program::new("another_channels");
-    another.rebind("channels.binpb", "another");
-    hot_failed(
-        &another,
-        "ValueError",
-        "prepared measurements belong to another circuit or population",
-    );
-    let unidentified = Program::new("unidentified_channels");
-    unbound(&unidentified, "channels.binpb");
-    hot_failed(
-        &unidentified,
-        "ValueError",
-        "prepared measurements belong to another circuit or population",
-    );
+    assert_eq!(files, vec![None; 9]);
 
     // A DC state's result that doesn't parse: each reading check's failure,
     // the hot carrier check's pool's part's among them, which then reads no
-    // channels, so that a pool of channels that would fail too changes no
-    // file.
+    // channels.
     let dc_failed = Program::new("dc_failed");
     std::fs::write(
         dc_failed.at("results/ordinary_results_0/s0/session.binpb"),
@@ -2302,14 +2187,6 @@ fn the_programs_files_and_what_fails_them() {
     )
     .expect("a result");
     let dc_files = dc_failed.written();
-    let both = Program::new("dc_and_channels_failed");
-    std::fs::write(
-        both.at("results/ordinary_results_0/s0/session.binpb"),
-        b"\xff\xff",
-    )
-    .expect("a result");
-    std::fs::write(both.at("channels.binpb"), b"\xff").expect("a manifest");
-    assert_eq!(both.written(), dc_files);
     let carried = HotCarriersReadings::decode_from_slice(&dc_files[3]).expect("the hot carriers'");
     let part = carried.pool.as_option().cloned().expect("its pool's part");
     assert_eq!(
@@ -2370,8 +2247,7 @@ fn the_programs_files_and_what_fails_them() {
     // The last stage's plan is bound to the catalog that made it: one made
     // the old way, of the pool's identity before its entries were grouped,
     // or of another logical catalog of the same stored entries' names, is
-    // another pool's, each file the same bytes; and so of the pool of
-    // channels, the hot carrier check's failure alone.
+    // another pool's, each file the same bytes.
     let old = Program::new("old_way");
     old.rebind(
         "manifest.binpb",
@@ -2379,33 +2255,21 @@ fn the_programs_files_and_what_fails_them() {
     );
     assert_eq!(old.written(), files);
     let relabelled = Program::new("another_catalog");
-    let (other, channels) = another_catalog(&relabelled.given);
+    let other = another_catalog(&relabelled.given);
     relabelled.rebind(
         "manifest.binpb",
         &relabelled.given.identity(Kind::ELECTROMIGRATION, &other),
     );
     assert_eq!(relabelled.written(), files);
-    let old_channels = Program::new("old_way_channels");
-    old_channels.rebind(
-        "channels.binpb",
-        &ungrouped(&old_channels.given, Kind::CHANNELS),
-    );
-    hot_failed(&old_channels, "ValueError", words);
-    let other_channels = Program::new("another_channels_catalog");
-    other_channels.rebind(
-        "channels.binpb",
-        &other_channels.given.identity(Kind::CHANNELS, &channels),
-    );
-    hot_failed(&other_channels, "ValueError", words);
 
     // What fails the action, and writes no file.
-    let missing = Program::new("missing_channels");
-    std::fs::remove_file(missing.at("channels.binpb")).expect("the manifest");
+    let missing = Program::new("missing_pool");
+    std::fs::remove_file(missing.at("manifest.binpb")).expect("the manifest");
     let (ran, files) = missing.run();
     let Ok(Err(Fault::Io(words))) = ran else {
         panic!("a manifest that isn't there: {ran:?}");
     };
-    let named = format!("{}: ", missing.at("channels.binpb").display());
+    let named = format!("{}: ", missing.at("manifest.binpb").display());
     assert!(words.starts_with(&named), "{words}");
     assert_eq!(files, vec![None; 9]);
     let unread = Program::new("corrupt_pool");
@@ -2604,19 +2468,11 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
         let hooks = Fixed::of(&["rest"], &["cycling"]);
         let scratch = Scratch::new("spool_whole");
         let results = scratch.0.join("results");
-        let ch_results = scratch.0.join("channel_results");
         let spool_dir = scratch.0.join("spool");
         std::fs::create_dir_all(&spool_dir).expect("spool dir");
         let spool = Spool::new(spool_dir.clone());
-        let expected = readings_with(
-            given,
-            Some(&hooks),
-            &Scratch::new("mem_whole"),
-            true,
-            "channels",
-            &children,
-        )
-        .expect("in-memory readings");
+        let expected = readings_with(given, Some(&hooks), &Scratch::new("mem_whole"), &children)
+            .expect("in-memory readings");
         let collision_name = spool.probe_name(0, "currents");
         let spooled = write_readings(
             Target {
@@ -2628,10 +2484,6 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 spool: Some(&spool),
             },
             |catalog| Ok(pool_of(&catalog, "pool", &results, &hooks).read_as("pool", catalog)),
-            |catalog| -> ChannelPool<'_> {
-                let built = pool_of(&catalog, "channels", &ch_results, &hooks);
-                Some(Box::new(move || Ok(built.read_as("channels", catalog))))
-            },
         )
         .expect("spooled readings");
         // Three anonymous spools created (currents, cycled_voltages, channels),
@@ -2687,7 +2539,6 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                         .expect("remove result");
                     Ok(built.read_as("pool", catalog))
                 },
-                |_| None,
             )
             .expect("readings");
             assert!(entry_names(&spool_dir).is_empty());
@@ -2701,13 +2552,12 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
     }
 
     // 3. Entry twice at one condition: activity twice in EM pool (after
-    // spooling) and activity twice in channels pool.
-    for duplicate_channels in [false, true] {
+    // spooling).
+    {
         let hooks = Fixed::of(&["rest"], &["cycling"]);
         let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
             let scratch = Scratch::new(label);
             let results = scratch.0.join("results");
-            let ch_results = scratch.0.join("channel_results");
             let spool_dir = scratch.0.join("spool");
             std::fs::create_dir_all(&spool_dir).expect("spool dir");
             let spool = Spool::new(spool_dir.clone());
@@ -2722,28 +2572,13 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 },
                 |catalog| {
                     let mut entries = catalog.logical;
-                    if !duplicate_channels {
-                        let extra = Entry {
-                            id: format!("{}_again", entries[1].id),
-                            ..entries[1].clone()
-                        };
-                        entries.push(extra);
-                    }
+                    let extra = Entry {
+                        id: format!("{}_again", entries[1].id),
+                        ..entries[1].clone()
+                    };
+                    entries.push(extra);
                     let catalog = Pooled::apart(entries);
                     Ok(pool_of(&catalog, "pool", &results, &hooks).read_as("pool", catalog))
-                },
-                |catalog| -> ChannelPool<'_> {
-                    let mut entries = catalog.logical;
-                    if duplicate_channels {
-                        let extra = Entry {
-                            id: format!("{}_again", entries[0].id),
-                            ..entries[0].clone()
-                        };
-                        entries.push(extra);
-                    }
-                    let catalog = Pooled::apart(entries);
-                    let built = pool_of(&catalog, "channels", &ch_results, &hooks);
-                    Some(Box::new(move || Ok(built.read_as("channels", catalog))))
                 },
             )
             .expect("readings");
@@ -2751,45 +2586,51 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
             streamed_bytes(&found, &scratch.0.join("out"))
         };
         assert_eq!(
-            run_case(true, &format!("spool_twice_{duplicate_channels}")),
-            run_case(false, &format!("mem_twice_{duplicate_channels}")),
-            "duplicate entry (channels={duplicate_channels})"
+            run_case(true, "spool_twice"),
+            run_case(false, "mem_twice"),
+            "duplicate entry"
         );
     }
 
-    // 4. Failed channels pool with a clean EM pool (hot carrier check keeps
+    // 4. Missing channel vectors in activity plot (hot carrier check keeps
     // its length-prefixed pool part and records the channels failure).
     {
         let hooks = Fixed::of(&["rest"], &["cycling"]);
-        let scratch = Scratch::new("spool_ch_fail");
-        let results = scratch.0.join("results");
-        let spool_dir = scratch.0.join("spool");
-        std::fs::create_dir_all(&spool_dir).expect("spool dir");
-        let spool = Spool::new(spool_dir.clone());
-        let expected = readings_with(
-            given,
-            Some(&hooks),
-            &Scratch::new("mem_ch_fail"),
-            false,
-            "channels",
-            &children,
-        )
-        .expect("in-memory readings");
-        let spooled = write_readings(
-            Target {
-                given,
-                hooks: Some(&hooks),
-                tech: &tech,
-                checks: &checks,
-                children: &children,
-                spool: Some(&spool),
-            },
-            |catalog| Ok(pool_of(&catalog, "pool", &results, &hooks).read_as("pool", catalog)),
-            |_| None,
-        )
-        .expect("spooled readings");
-        assert!(entry_names(&spool_dir).is_empty());
-        assert_eq!(streamed_bytes(&spooled, &scratch.0.join("out")), expected);
+        let run_case = |use_spool: bool, label: &str| -> Vec<Vec<u8>> {
+            let scratch = Scratch::new(label);
+            let results = scratch.0.join("results");
+            let spool_dir = scratch.0.join("spool");
+            std::fs::create_dir_all(&spool_dir).expect("spool dir");
+            let spool = Spool::new(spool_dir.clone());
+            let found = write_readings(
+                Target {
+                    given,
+                    hooks: Some(&hooks),
+                    tech: &tech,
+                    checks: &checks,
+                    children: &children,
+                    spool: use_spool.then_some(&spool),
+                },
+                |catalog| {
+                    let built = pool_with(
+                        &catalog,
+                        "pool",
+                        &results,
+                        &hooks,
+                        &transient_without_channels,
+                        &|_| {},
+                    );
+                    Ok(built.read_as("pool", catalog))
+                },
+            )
+            .expect("readings");
+            assert!(entry_names(&spool_dir).is_empty());
+            streamed_bytes(&found, &scratch.0.join("out"))
+        };
+        assert_eq!(
+            run_case(true, "spool_ch_fail"),
+            run_case(false, "mem_ch_fail")
+        );
     }
 
     // 5. Unread pool (no spec): creates zero spools and matches in-memory.
@@ -2798,8 +2639,7 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
         let spool_dir = scratch.0.join("spool");
         std::fs::create_dir_all(&spool_dir).expect("spool dir");
         let spool = Spool::new(spool_dir.clone());
-        let expected =
-            readings_of(given, None, &Scratch::new("mem_no_spec"), true, "channels").expect("mem");
+        let expected = readings_of(given, None, &Scratch::new("mem_no_spec")).expect("mem");
         let spooled = write_readings(
             Target {
                 given,
@@ -2810,7 +2650,6 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
                 spool: Some(&spool),
             },
             |_| panic!("pool not read"),
-            |_| panic!("channels not read"),
         )
         .expect("spooled");
         assert_eq!(spool.created_count(), 0);
@@ -2909,26 +2748,26 @@ fn run_spools_large_sequences_anonymously() {
     expected_names.sort();
     assert_eq!(entry_names(&good.at("out")), expected_names);
 
-    // 3. Lazy spool creation & unused sequences: requesting `hot_carriers`
-    // alone with a missing channel manifest and a non-existent output
-    // directory reports the missing channel manifest (never touching disk for
-    // unused EM spools or for channels before the manifest is read).
-    let mut lazy = Program::new("spool_run_lazy_manifest");
-    std::fs::remove_file(lazy.at("channels.binpb")).expect("remove channel manifest");
-    lazy.argv.retain(|arg| !arg.starts_with("--readings="));
-    let missing_out = lazy.at("no_such_out/hot_carriers.binpb");
-    lazy.argv
-        .push(format!("--readings=hot_carriers={}", missing_out.display()));
-    let (ran, _) = lazy.run();
-    let Ok(Err(Fault::Io(words))) = ran else {
-        panic!("expected missing channel manifest Io error, got {ran:?}");
-    };
-    let expected_prefix = format!("{}: ", lazy.at("channels.binpb").display());
-    assert!(words.starts_with(&expected_prefix), "{words}");
-
-    // Conversely, requesting `electromigration` into a non-existent output
+    // 3. Lazy spool creation & unused sequences: requesting `poly_currents`
+    // alone (DC-only, no spooled sequences) into a non-existent output
+    // directory fails when writing `poly_currents.binpb`, not creating a spool;
+    // conversely, requesting `electromigration` into a non-existent output
     // directory fails when `pub fn run` tries to create the anonymous currents
     // spool file (naming `.ledare_spool.`, not `electromigration.binpb`).
+    let mut lazy = Program::new("spool_run_lazy_dc");
+    lazy.argv.retain(|arg| !arg.starts_with("--readings="));
+    let missing_out = lazy.at("no_such_out/poly_currents.binpb");
+    lazy.argv.push(format!(
+        "--readings=poly_currents={}",
+        missing_out.display()
+    ));
+    let (ran, _) = lazy.run();
+    let Ok(Err(Fault::Io(words))) = ran else {
+        panic!("expected output file Io error, got {ran:?}");
+    };
+    let expected_prefix = format!("{}: ", missing_out.display());
+    assert!(words.starts_with(&expected_prefix), "{words}");
+
     let mut bad_dir = Program::new("spool_run_bad_dir");
     bad_dir.argv.retain(|arg| !arg.starts_with("--readings="));
     let bad_em = bad_dir.at("no_such_out/electromigration.binpb");
@@ -2948,24 +2787,21 @@ fn run_spools_large_sequences_anonymously() {
     // 4. Failure mid-EM-pool after entry 0 already spooled to `currents`:
     // entry 1 (`cycling`) reads back what its solve program couldn't read,
     // failing the action and leaving `out/` empty.
-    let fail_em = Program::of(
-        "spool_run_fail_em",
-        hooks,
-        &|sessions| unread(&mut sessions[1], "stress_0.show: corrupted"),
-        &|_| {},
-    );
+    let fail_em = Program::of("spool_run_fail_em", hooks, &transient, &|sessions| {
+        unread(&mut sessions[1], "stress_0.show: corrupted")
+    });
     let (ran, files) = fail_em.run();
     assert!(matches!(ran, Ok(Err(Fault::Readback(_)))), "{ran:?}");
     assert_eq!(files, vec![None; 9]);
     assert!(entry_names(&fail_em.at("out")).is_empty());
 
-    // 5. Failure mid-channels-pool after EM spools and a first channel entry
-    // have been spooled: `out/` stays empty.
+    // 5. Failure on a second activity after EM and channel spools have written
+    // the first activity: `out/` stays empty.
     let fail_ch = Program::of(
         "spool_run_fail_ch",
         || Fixed::of(&["rest"], &["cycling", "switching"]),
-        &|_| {},
-        &|sessions| unread(&mut sessions[1], "stress_0.show: corrupted"),
+        &transient,
+        &|sessions| unread(&mut sessions[2], "stress_0.show: corrupted"),
     );
     let (ran, _) = fail_ch.run();
     assert!(matches!(ran, Ok(Err(Fault::Readback(_)))), "{ran:?}");

@@ -326,7 +326,6 @@ ledare_pdk(
     model_bins = "@ledare//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
     pools = [
         "@ledare//pdks/gf180mcuD:electromigration_pool",
-        "@ledare//pdks/gf180mcuD:channel_pool",
     ],
     root = "@ledare//pdks/gf180mcuD:root",
     simulator = "@ledare//pdks/gf180mcuD:ngspice",

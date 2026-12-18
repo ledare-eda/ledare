@@ -32,9 +32,8 @@ LedareReadingsInfo = provider(
     fields = {
         "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
         "results": """The results directories whose plots the readings' periods
-name (readings.proto's `Stored`), as the readings action took them, each in
-its order: a struct of `pool`, the electromigration check's pool's, and
-`channels`, the hot carrier check's pool of channels', each a list of
+name (readings.proto's `Stored`), as the readings action took them, in order:
+a struct of `pool`, the electromigration check's pool's list of
 `struct(set, directories)` by the simulator's sets (`SimulationsInfo.results`),
 whose positions `result_directories` gives.""",
     },
@@ -332,9 +331,6 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     if tool.reads_periods:
         named += [("--simulation-results=" + name, result) for name, result in result_directories(given.results.pool)]
         declared.append(given.results.pool)
-    if "channel" in tool.reads_pools:
-        named += [("--channel-results=" + name, result) for name, result in result_directories(given.results.channels)]
-        declared.append(given.results.channels)
 
     # The PDK's descriptor, which a Rust program is given, as it carries no
     # PDK's files.

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The channels that the hot carrier check reads, of its pool of channels
-// (ledare/signoff/measure/channels_plan.rs).
+// The channels that the hot carrier check reads from the electromigration
+// pool's activity transients (ledare/toolbox/signoff/pools/em_plan.rs).
 syntax = "proto3";
 
 package ledare;
