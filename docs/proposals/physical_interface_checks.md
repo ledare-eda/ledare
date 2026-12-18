@@ -91,7 +91,7 @@ forward(pin, *, when = True) | forward(port, *, from_row, when = True)
 forward_group(instance, group, *, when = True)
 edge_part(run, edge) | between_joins(run, first, last)
 axis(mirror) | axis_of(instance, landmark)
-contact(pin, *, site = None, cuts = None)
+site(pin, key) -> selector in only or without
 from_pin(pin, local_site = None)
 connect(port, *, all_of | any_of | all_sites = True, when = True)
 landing(port, *, from_layer, min_cuts, when = True)
@@ -116,13 +116,8 @@ landing(port, *, from_layer, min_cuts, when = True)
    selection's effects on construction, pad sizing, shield checks and symmetry
    pairing. Route and copy the metal as today, including physical pins for
    passed ports.
-4. `contact` supplies one join wherever the corresponding singleton `contacts`
-   is legal. Resolve the direct instance, pin and optional site before checking
-   the wire's net. A site with several possible access rectangles supplies
-   alternative landings for that join. Preserve selected alternatives when the
-   solver backtracks. Bulk `contacts` keeps its existing multiplicity and order,
-   including for mirrored halves. Preserve existing restrictions on layers,
-   straps, joins and cut choices.
+4. Filter the row's contacts by public identity as described below. Keep the
+   existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
    Accept a single unnamed export or one export per named site. Keep `run` and
    the existing routing handles. Let
@@ -140,6 +135,54 @@ owning block. Private row copies do not discharge an obligation. Resolve
 complete pin through unchanged. Reject hidden or ambiguous occurrences. For a
 local reroute check the actual attachment inside the private drawing. Keep the
 same rule for procedural subcells.
+
+### Resolving pin and site filters
+
+Extend the structured pin filters in
+[the Stick change](https://github.com/ledare-eda/ledare/pull/535). A selector
+stores a circuit pin plus an optional site key. Permit strings and
+`site(pin, key)` in the same list. Keep the existing grammar for circuit
+references. A site key is a literal identifier string or the typed `from_pin`
+key of a generated family. Keep the literal pin spelling on all other row kinds
+where pin filters already work. Refuse site selectors there and on private
+subcell rows. A schematic device terminal has no block layout interface.
+
+1. At read time check the syntax and reject repetitions and a whole pin
+   alongside one of its sites in a list. Format by pin and then by structured
+   key. Never treat list order as geometric order. Keep `only` and `without`
+   mutually exclusive.
+2. At schematic resolution validate row, half, instance, pin and parent net for
+   every entry, including excluded ones. Keep all existing static errors that
+   can be decided on whole pins. Defer tests that need a site's membership. In
+   particular two joins naming the same pin need not overlap.
+3. At placement look up each key in the selected variant's interface. A stale
+   `without` key is an error too. Use the contacts of this row or half on this
+   net as the universe. A bare pin denotes all its contacts. A site denotes all
+   contacts belonging to that site. Take the union for `only` or its complement
+   within that universe for `without`. Reject an empty result. Preserve the
+   row's physical order and existing multiplicity. Distinct windows for landing
+   on one contact remain solver alternatives. They never create new contacts or
+   selector keys.
+4. Check disjointness of the resulting contacts across joins of one wire or
+   strap. Reject a whole pin beside one of its sites. Accept two distinct sites
+   or an exclusion and its exact complement. Preserve the restriction on mixing
+   positional `inner` or `outer` with filters, the image checks on `over` and
+   the lowering's per-via symmetry checks. Do not infer reflected partners from
+   names such as `left`. A routing subset does not change `connect`.
+5. Carry the key beside the origin pin into cut choices. Suggest the least
+   specific exact filter. If one choice covers the whole pin, keep the bare
+   string. If only one site differs, name it and keep all other selected
+   contacts. A suggestion must partition the **original filtered set**, never
+   reintroducing a previously excluded pin. If cuts differ within one site and
+   no selector separates them, report that limitation. Never suggest weakening
+   the entire site.
+
+Test a pin with two sites on a renamed net, a second pin tied to it, a mirrored
+copy, a missing key on one PDK and a changed `without` remainder after adding a
+third site. Round-trip suggestions through formatting and expansion. Check
+`cuts` and `no_end_pads` on actual vias and verify the ordinary selector tests
+still pass. The procedural equivalent is a lookup on a placed pin. It does not
+need a second list filter.
 
 ### Aligning the comparator
 

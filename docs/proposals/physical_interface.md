@@ -119,8 +119,8 @@ For example, the charge pump declares `busy` once. Its parent sees one pin
 `XC.busy`. It can route to the two sites independently.
 
 ```python
-contact("XC.busy", site = "upper")
-contact("XC.busy", site = "lower")
+contacts(pump, "busy", only = [site("XC.busy", "upper")])
+contacts(pump, "busy", only = [site("XC.busy", "lower")])
 ```
 
 - Keep the circuit reference and the site in separate fields in the API, build
@@ -144,6 +144,35 @@ contact("XC.busy", site = "lower")
   unchanged. Naming or regrouping access to unchanged pin shapes must neither
   move nor reweight extraction points. Measuring a voltage at one site would
   require separate semantics.
+
+### Selecting a site on a row
+
+Build on [per-pin selection](https://github.com/ledare-eda/ledare/pull/535).
+Keep the row and parent net. In either `only` or `without`, a bare pin selects
+everything the instance exports for that pin. A `site` selects one named part of
+it. Both work in `contacts` and `contact_set`.
+
+```python
+wire(
+    "vdd",
+    contacts(stages, "vdd", without = [site("X3.vdd", "left")]),
+    contacts(stages, "vdd", only = [site("X3.vdd", "left")], cuts = "one"),
+    layer = "m4",
+)
+```
+
+If X3 offers `left` and `right`, the first join still takes `right` as well as
+the other instances. Writing `without = ["X3.vdd"]` instead would remove
+**both** sites. This difference is visible to the attachment check. Use
+`contact_set(stages, "vdd", only = [site("X3.vdd", "left")])` to position a
+column over the same selection.
+
+The string `"X3.vdd"` still identifies the schematic pin even if the instance
+connects to a parent net called `avdd`. Only the net argument would change. The
+child layout determines which site keys exist on this variant. Neither the
+circuit grammar nor a schematic-only reader has to know them. The
+[filter rules](physical_interface_checks.md#resolving-pin-and-site-filters)
+cover disjoint joins, mirrored rows and suggestions for cut choices.
 
 ### When to name a site
 
@@ -201,11 +230,12 @@ connect("vdd", any_of = ["left", "right"])
 - The designer decides what integrations to support. Requiring both feeds needs
   no demonstration that a single feed would fail. Check the stated policy even
   if a simulation passes with a feed missing.
-- Selecting one site of several always requires its name, including under
-  `any_of`. Bulk `contacts(row, net)` keeps selecting the whole set. A single
-  site needs no policy declaration. Where the schematic requires a connection,
-  one attachment suffices. Existing rules for unused instance pins still apply.
-  A schematic port with `no_connect = True` still needs a physical export, as
+- Use a site's name to target it individually. Even under `any_of`, a bare pin
+  selects every site. A policy never instructs the router to pick one. Bulk
+  `contacts(row, net)` keeps selecting the whole set. A single site needs no
+  policy declaration. Where the schematic requires a connection, one attachment
+  suffices. Existing rules for unused instance pins still apply. A schematic
+  port with `no_connect = True` still needs a physical export, as
   [today](../schematic_format.md#ports).
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and a support on the wrong net.
@@ -496,7 +526,7 @@ requires_from_parent = [
 
 In the parent, let `axis_of` select a placed landmark by schematic instance. The
 parent declares the alignment in its own frame and can route the two branches on
-different tracks.
+different tracks. Here `pump` is the row containing XC.
 
 ```python
 align_axes(
@@ -505,8 +535,8 @@ align_axes(
     axis_of("XL", "signal"),
     axis_of("XC", "signal"),
 )
-wire("busy", contact("XC.busy", site = "upper"), up, layer = "m2")
-wire("busy", contact("XC.busy", site = "lower"), down, layer = "m2")
+wire("busy", contacts(pump, "busy", only = [site("XC.busy", "upper")]), up, layer = "m2")
+wire("busy", contacts(pump, "busy", only = [site("XC.busy", "lower")]), down, layer = "m2")
 ```
 
 A script can use `placed.instance("XC").port("busy").site("upper")`. Keep the
@@ -547,9 +577,10 @@ one new policy. Use single-pin forwarding for an open child obligation. A
 generated site key pairs a source pin reference with its optional local site
 name. For example, a bank placing two drivers can expose both `X0.vref` and
 `X1.vref` under `vref`, each with a site called `left`. A parent of the bank
-could write `contact("XB.vref", site = from_pin("X1.vref", "left"))`. This
-selects a key exported by the bank. It cannot reach an unexported grandchild
-pin. Never key by order in the row.
+could write
+`contacts(banks, "vref", only = [site("XB.vref", from_pin("X1.vref", "left"))])`.
+This selects a key exported by the bank. It cannot reach an unexported
+grandchild pin. Never key by order in the row.
 
 The bank can add an obligation on its own exports even if a local strap already
 satisfied the children's requirements. Its parent can use a bulk join or feed
@@ -657,9 +688,9 @@ supplies membership, order, queries and review in the existing views. This one
 adds site-aware forwarding and the Interface projection.
 
 Each step should be reviewable on its own. Update the relevant decisions, public
-language references and examples with the implementation of each step. The
-[existing decision](../internal/decisions/routing.md#stick-diagrams) to reserve
-individual pin selection for scripts predates the comparator case.
+language references and examples with the implementation of each step. Take the
+per-pin `only` and `without` selectors as a prerequisite. Extend their selector
+type for sites. Preserve every whole-pin use.
 
 1. **Identity and build products.** Project today's pins into interfaces
    alongside cells. Exercise variants, unfinished library aliases, cross-repo
