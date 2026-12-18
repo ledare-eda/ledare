@@ -6716,4 +6716,22 @@ pool_readings_outputs_test(
     target_under_test = ":circuit_only_pool_readings",
 )
 
+ledare_check_tool(
+    name = "circuit_mode_electromigration_readings_tool",
+    circuit_mode = True,
+    memory_mb = 512,
+    mnemonic = "LedareCustomEmCheck",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "electromigration",
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "circuit_mode_electromigration_readings_refused_test",
+    message = 'shape "pool_check" with `readings = "electromigration"` cannot support `circuit_mode = True` (a circuit-only pool meters only PDK resistors)',
+    target_under_test = ":circuit_mode_electromigration_readings_tool",
+)
+
 license_check(name = "license_query")

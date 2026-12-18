@@ -583,6 +583,8 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"pool_check\" with `reads_cells = True` cannot support `circuit_mode = True`" % ctx.label)
         if ctx.attr.circuit_mode and plans_pool:
             fail("%s: shape \"pool_check\" with `plans_pool` cannot support `circuit_mode = True`" % ctx.label)
+        if ctx.attr.circuit_mode and readings == "electromigration":
+            fail("%s: shape \"pool_check\" with `readings = \"electromigration\"` cannot support `circuit_mode = True` (a circuit-only pool meters only PDK resistors)" % ctx.label)
         if not readings:
             fail("%s: shape \"pool_check\" requires `readings`, the key of the pool's readings file that its program reads" % ctx.label)
         if readings not in POOL_READINGS:

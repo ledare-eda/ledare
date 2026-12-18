@@ -10,7 +10,8 @@
 //! block probed, then a copy of each device held at its terminals' voltages,
 //! whose currents and voltages its last stage keeps in its state
 //! (`DcTerminalsState`); and each activity's transient, of a copy of its
-//! testbench with each device's terminals through a 0 V source, in one
+//! testbench with each device's terminals through a 0 V source (or only PDK
+//! resistors' terminals under `--circuit-only`), in one
 //! (`catalog`, `Electromigration`). The conditions that differ only in a
 //! passive corner that changes nothing share one stored entry, which alone
 //! is planned (`pooled`). Every stage's plan, the last's too, is bound to
@@ -204,9 +205,9 @@ pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Res
 /// is true (at least one 0 V meter source was inserted), it solves on SPARSE
 /// (`Tran.solver`), because KLU doesn't hold 0 V meter-only rows to the
 /// simulator's tolerance (decisions/netlists_and_simulation.md, "An activity's
-/// metered transient solves on SPARSE ..."). When `sparse` is false (a
-/// circuit-only pool with no PDK resistors, so zero 0 V meters), it leaves
-/// `Tran.solver` at the deck's default, KLU.
+/// metered transient solves on SPARSE ..."). When `sparse` is false (no 0 V
+/// meter source was inserted, such as a circuit-only pool with no PDK
+/// resistors), it leaves `Tran.solver` at the deck's default, KLU.
 fn transient(period: &Period, sparse: bool) -> compile::Analysis {
     let quantity =
         |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));

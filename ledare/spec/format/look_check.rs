@@ -26,7 +26,8 @@
 //!   (`Inside`), a net's or the voltage at a device's terminal or an
 //!   instance's pin, of a pin's form, which no query of a bias point but an
 //!   activity's reads; a terminal's current of an activity's query, whose
-//!   testbench meters each terminal, and of a query that simulates but not
+//!   testbench meters each terminal on laid-out blocks (and PDK resistors
+//!   alone on layout-less targets), and of a query that simulates but not
 //!   of its bias point, as its pool meters what its analyses' columns read
 //!   (proposals/done/looks.md, step 15), and of no test's query, as no test's
 //!   pool meters one;
@@ -570,7 +571,7 @@ impl Checker<'_> {
             if word == CURRENT {
                 let refusal = match kind {
                     Kind::Test => Some(
-                        "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query, whose testbench meters each terminal",
+                        "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal",
                     ),
                     Kind::Activity | Kind::Simulate if !terminal => Some(
                         "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
