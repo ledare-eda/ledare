@@ -117,9 +117,6 @@ pub fn arguments_with_config(
         results: set_directories("simulation-results", &given.paths("--simulation-results"))
             .and_then(|found| of_declared("simulation-results", found, &declared))
             .map_err(refuse)?,
-        channel_results: set_directories("channel-results", &given.paths("--channel-results"))
-            .and_then(|found| of_declared("channel-results", found, &declared))
-            .map_err(refuse)?,
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())

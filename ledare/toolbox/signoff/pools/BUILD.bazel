@@ -8,11 +8,11 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":pool_program.bzl", "pool_program")
 
-# The toolbox's layout pools: the electromigration check's pool and the hot
-# carrier check's of channels, their planners and the readings of every check
-# of the pool, which a PDK's pool entries name (`electromigration_pool`,
-# `channel_pool` in ledare/toolbox/signoff/tools.bzl) and the framework's
-# rounds and readings action run (ledare/spec/simulation.bzl's `_layout_pool`,
+# The toolbox's layout pool: the electromigration pool, its planner, and the
+# readings of every check of the pool (including MOSFET channel currents for
+# hot carriers), which a PDK's pool entry names (`electromigration_pool` in
+# ledare/toolbox/signoff/tools.bzl) and the framework's rounds and readings
+# action run (ledare/spec/simulation.bzl's `_layout_pool`,
 # ledare/ledare.bzl's `_pool_readings`). They moved here from
 # ledare/signoff/measure, electromigration, hot_carriers and the package's
 # root (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.13); the
@@ -42,8 +42,6 @@ buffa_rust_library(
 rust_library(
     name = "layout_pools_rust",
     srcs = [
-        "channels_plan.rs",
-        "channels_plan_tests.rs",
         "em_plan.rs",
         "em_plan_tests.rs",
         "layout_pool.rs",
@@ -121,29 +119,11 @@ pool_program(
     visibility = ["//visibility:public"],
 )
 
-# The planner of the hot carrier check's pool of channels, one for every
-# block and PDK (channels_plan_main.rs), which the pool's entry names
-# (`//ledare/toolbox/signoff:channel_planner`).
-rust_binary(
-    name = "channels_plan",
-    srcs = ["channels_plan_main.rs"],
-    crate_root = "channels_plan_main.rs",
-    edition = RUST_EDITION,
-    deps = [":layout_pools_rust"],
-)
-
-pool_program(
-    name = "channel_planner",
-    plans = "channel",
-    program = ":channels_plan",
-    visibility = ["//visibility:public"],
-)
-
 # The readings' program, one for every block and PDK (pool_readings_main.rs),
 # which the electromigration pool's entry names
 # (`//ledare/toolbox/signoff:pool_readings`): one action of a block's reads
-# the electromigration pool and, for the hot carrier check, the pool of
-# channels.
+# the electromigration pool (including MOSFET channel currents for hot
+# carriers).
 rust_binary(
     name = "pool_readings_binary",
     srcs = ["pool_readings_main.rs"],
@@ -156,7 +136,6 @@ pool_program(
     name = "pool_readings",
     program = ":pool_readings_binary",
     reads = [
-        "channel",
         "electromigration",
     ],
     visibility = ["//visibility:public"],
@@ -264,7 +243,6 @@ rust_test(
 )
 
 _PROGRAMS = [
-    ":channel_planner",
     ":electromigration_planner",
     ":pool_readings",
 ]

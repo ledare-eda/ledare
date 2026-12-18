@@ -131,7 +131,7 @@ ESTIMATE_ANSWER_FIELDS = (
     "well_bias",
 )
 
-POOL_KINDS = ["electromigration", "channel"]
+POOL_KINDS = ["electromigration"]
 
 # The readings that the pools' readings program writes (`//ledare/toolbox/signoff:pool_readings`),
 # and the Starlark traits that build orchestration and sweeps read of each:
@@ -139,19 +139,19 @@ POOL_KINDS = ["electromigration", "channel"]
 #   (`electromigration` alone);
 # - `cells`: whether this check reads the layout's drawn cells (and therefore
 #   does not run in circuit-only mode);
-# - `channels`: whether this check also reads the `channel` pool (`hot_carriers`
-#   alone).
+# - `hot_carriers`: whether this check's readings file is `HotCarriersReadings`
+#   (`hot_carriers` alone).
 # `POOL_READINGS` and `POOL_READINGS_POOLS` are derived directly from this table.
 POOL_CHECK_SPECS = {
-    "diode_bias": struct(plans = False, cells = False, channels = False),
-    "electromigration": struct(plans = True, cells = True, channels = False),
-    "high_voltage_wells": struct(plans = False, cells = True, channels = False),
-    "hot_carriers": struct(plans = False, cells = False, channels = True),
-    "narrow_poly": struct(plans = False, cells = True, channels = False),
-    "poly_currents": struct(plans = False, cells = True, channels = False),
-    "preferred_resistor_currents": struct(plans = False, cells = False, channels = False),
-    "resistor_currents": struct(plans = False, cells = False, channels = False),
-    "voltages": struct(plans = False, cells = False, channels = False),
+    "diode_bias": struct(plans = False, cells = False, hot_carriers = False),
+    "electromigration": struct(plans = True, cells = True, hot_carriers = False),
+    "high_voltage_wells": struct(plans = False, cells = True, hot_carriers = False),
+    "hot_carriers": struct(plans = False, cells = False, hot_carriers = True),
+    "narrow_poly": struct(plans = False, cells = True, hot_carriers = False),
+    "poly_currents": struct(plans = False, cells = True, hot_carriers = False),
+    "preferred_resistor_currents": struct(plans = False, cells = False, hot_carriers = False),
+    "resistor_currents": struct(plans = False, cells = False, hot_carriers = False),
+    "voltages": struct(plans = False, cells = False, hot_carriers = False),
 }
 
 # The sorted keys of `POOL_CHECK_SPECS`, one of which a `pool_check` tool states
@@ -159,11 +159,11 @@ POOL_CHECK_SPECS = {
 POOL_READINGS = sorted(POOL_CHECK_SPECS.keys())
 
 # The layout pools required by each readings kind: every pool reading reads the
-# `electromigration` pool, and readings with `channels = True` also read
-# `channel`.
+# `electromigration` pool (which also carries MOSFET channel currents for
+# `hot_carriers`).
 POOL_READINGS_POOLS = {
-    reading: ["electromigration", "channel"] if spec.channels else ["electromigration"]
-    for reading, spec in POOL_CHECK_SPECS.items()
+    reading: ["electromigration"]
+    for reading in POOL_CHECK_SPECS
 }
 
 SPEC_HELD_HOLDS = ["RESISTOR_SIZE", "SUPPLY_WIRING"]
@@ -195,7 +195,6 @@ _ESTIMATE_FILLS_PROTO = {
 }
 
 _POOL_KIND_PROTO = {
-    "channel": "POOL_KIND_CHANNEL",
     "electromigration": "POOL_KIND_ELECTROMIGRATION",
 }
 
@@ -862,7 +861,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
             doc = "Whether this `pool_check` reads activities' period plots from the pool's results.",
         ),
         "reads_pools": attr.string_list(
-            doc = "Pool kinds (`electromigration`, `channel`) whose readings this tool reads (`shape = \"pool_check\"` only).",
+            doc = "Pool kinds (`electromigration`) whose readings this tool reads (`shape = \"pool_check\"` only).",
         ),
         "shape": attr.string(
             mandatory = True,
@@ -876,7 +875,7 @@ def _pool_program_role(ctx, attr_name):
     """The `PdkPoolProgramInfo` of `ledare_pool`'s `attr_name`, which it requires."""
     program = getattr(ctx.attr, attr_name)
     if PdkPoolProgramInfo not in program:
-        fail("%s: `%s` %s states nothing of the pools that it plans or reads (`PdkPoolProgramInfo`): give the toolbox's (`electromigration_pool` and `channel_pool` of ledare/toolbox/signoff/tools.bzl)" % (
+        fail("%s: `%s` %s states nothing of the pools that it plans or reads (`PdkPoolProgramInfo`): give the toolbox's (`electromigration_pool` of ledare/toolbox/signoff/tools.bzl)" % (
             ctx.label,
             attr_name,
             program.label,
@@ -948,7 +947,7 @@ states what it does of the pools (`PdkPoolProgramInfo`), as the toolbox's do
         "kind": attr.string(
             mandatory = True,
             values = POOL_KINDS,
-            doc = "Toolbox pool kind: `electromigration` or `channel`.",
+            doc = "Toolbox pool kind: `electromigration`.",
         ),
         "opt_out_key": attr.string(
             doc = "Exceptions key by which a block opts out of this pool, or empty if none.",
@@ -961,7 +960,7 @@ states what it does of the pools (`PdkPoolProgramInfo`), as the toolbox's do
         "readings_program": attr.label(
             executable = True,
             cfg = "exec",
-            doc = "Of an `electromigration` pool (required there, refused of a `channel` one), the readings' program that a block's readings action runs, which states that it reads the electromigration pool's results (`PdkPoolProgramInfo`).",
+            doc = "Of an `electromigration` pool (required there), the readings' program that a block's readings action runs, which states that it reads the electromigration pool's results (`PdkPoolProgramInfo`).",
         ),
     },
 )

@@ -268,7 +268,6 @@ no_layout_actions_test(
         ("postlayout", "postlayout_simulations", True),
         ("symmetry", "symmetry_simulations", True),
         ("electromigration", "electromigration_simulations", True),
-        ("hot_carriers", "hot_carriers_simulations", True),
     )
 ]
 
@@ -285,7 +284,6 @@ no_layout_actions_test(
         ("postlayout", "postlayout_simulations"),
         ("symmetry", "symmetry_simulations"),
         ("electromigration", "electromigration_simulations"),
-        ("hot_carriers", "hot_carriers_simulations"),
     )
 ]
 

@@ -36,8 +36,8 @@ pub mod plots;
 pub mod pool_measuring;
 
 pub use plots::{
-    ChannelCurrent, Plots, Pool, Rows, first_point, interpolated_after, of_declared, resolved,
-    rows_of, set_directories, shape_of,
+    ChannelCurrent, Plots, Rows, first_point, interpolated_after, of_declared, resolved, rows_of,
+    set_directories, shape_of,
 };
 
 /// A Python exception's class, of those that a check's Python raised where
@@ -692,9 +692,7 @@ impl PoolPart {
                     continue;
                 };
                 let devices = std::mem::take(devices);
-                let times = plots
-                    .period(Pool::Pool, stored(readings, index)?)?
-                    .times()?;
+                let times = plots.period(stored(readings, index)?)?.times()?;
                 reading.measured = PartMeasured::Cycled { times, devices };
             }
         }
@@ -812,7 +810,7 @@ fn cycled_device(
         match holding(readings, reading).map(|found| &found.measured) {
             Ok(Some(Measured::Cycled(cycled))) => terminals(cycled.devices[device].clone()),
             Ok(Some(Measured::Stored(stored))) => {
-                let period = plots.period(Pool::Pool, stored)?;
+                let period = plots.period(stored)?;
                 let mut found = Dict::new();
                 for (t, terminal) in stored.devices[device].terminals.iter().enumerate() {
                     found.insert(terminal.name.clone(), period.series(device, t)?);

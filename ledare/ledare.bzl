@@ -17,7 +17,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "first_round_name", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "drawn_or_circuit", "electromigration_pool", "file_arguments", "first_round_name", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -5774,8 +5774,7 @@ circuit-only sign-off, ..."):
   `name_<pdk>_signoff_reports` runs them of a layout, of
   `name_<pdk>_schematic_circuit`: the circuit's sign-off, and the checks
   that read the electromigration check's pool and no drawn cells, the pool
-  planned from that circuit (`name_<pdk>_electromigration_simulations`,
-  `name_<pdk>_hot_carriers_simulations`).
+  planned from that circuit (`name_<pdk>_electromigration_simulations`).
 * `name_<pdk>_circuit_signoff`: the sign-off judge's test of them, by what
   the target's `exceptions` file lists, as `name_<pdk>_signoff` judges a
   layout's.
@@ -9512,8 +9511,7 @@ def _listed_readings(pdk_info):
     """The readings that a PDK's list reads of its layout pools.
 
     Of each `pool_check` tool of the list that reads the electromigration
-    pool, its `readings`, the hot carrier check's where the channel pool is
-    listed too, in `_POOL_CHECKS`' order; none of an unimplemented entry,
+    pool, its `readings`, in `_POOL_CHECKS`' order; none of an unimplemented entry,
     which no tool reads, nor where the PDK lists no electromigration pool.
     What a block's readings action writes (`_pool_readings`).
 
@@ -9529,8 +9527,7 @@ def _listed_readings(pdk_info):
     needed = {}
     for entry in pdk_info.checks:
         if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
-            if not getattr(_POOL_CHECKS[entry.tool.readings], "channels", False) or "channel" in listed_pools:
-                needed[entry.tool.readings] = True
+            needed[entry.tool.readings] = True
     return [check for check in _POOL_CHECKS if check in needed]
 
 def _pool_checks_listing_impl(ctx):
@@ -9582,7 +9579,7 @@ def _pool_readings_impl(ctx):
         DefaultInfo(files = depset()),
         LedareReadingsInfo(
             files = {},
-            results = struct(pool = [], mismatch = [], channels = []),
+            results = struct(pool = []),
         ),
     ]
     pool = listed_pool(pdk_info, "electromigration")
@@ -9618,14 +9615,10 @@ def _pool_readings_impl(ctx):
         declarations = [schematic.declarations]
 
     simulations = ctx.attr.simulations[SimulationsInfo]
-    uses_channels = any([getattr(_POOL_CHECKS[check], "channels", False) for check in checks])
-    channels = ctx.attr.channels[SimulationsInfo] if uses_channels else None
 
-    # What the pools were planned of, as their planners are given it, by
-    # which the program binds them (`PoolIdentity`): the PDK's files and the
-    # block's, and the pool's answers; the pool, and the hot carrier check's
-    # pool of channels when listed and read, which no session with the models
-    # that deal mismatch simulates (`pool_readings_arguments`, which a
+    # What the pool was planned of, as its planner is given it, by which the
+    # program binds it (`PoolIdentity`): the PDK's files and the block's, and
+    # the pool's answers; and the pool (`pool_readings_arguments`, which a
     # fixture's readings share).
     given = pool_readings_arguments(
         info.block,
@@ -9635,7 +9628,6 @@ def _pool_readings_impl(ctx):
         [("--pool-answers", pool_answers)],
         simulations,
         files,
-        channels = channels,
         extra = children,
     )
     single_cpu_action(
@@ -9671,7 +9663,6 @@ def _pool_readings_impl(ctx):
             files = files,
             results = struct(
                 pool = simulations.results,
-                channels = channels.results if channels else [],
             ),
         ),
     ]
@@ -9690,9 +9681,7 @@ def _pool_readings_impl(ctx):
 # that the layout action drew, from the layout's LedareLayoutInfo, reads
 # the pool (`simulations`) at the conditions of the use that the pool's
 # planning finds at the limits of the pool's programs' answers
-# (`pool_answers`), and, of the hot carrier check when the `channel` pool is
-# listed and read, its own pool of channels
-# (`channels`), and writes what each check reads, its children too where it
+# (`pool_answers`), and writes what each check reads, its children too where it
 # reads them. Bazel keys each check's report action on its file's bytes
 # alone of what the spec and the pool give, so that an edit of the block's
 # spec or the pool's programs that leaves a check's file the same reruns
@@ -9701,9 +9690,6 @@ _pool_readings = rule(
     implementation = _pool_readings_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The hot carrier check's own pool of channels,
-        # `name_<pdk>_hot_carriers_simulations`.
-        "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
         # The block's `name_<pdk>_schematic_circuit`, in the place of
         # `layout`, of a target without a layout, whose pools
         # were planned from it (`drawn_or_circuit`).
@@ -9732,7 +9718,6 @@ def _resolved_readings_impl(ctx):
     given = ctx.attr.readings[LedareReadingsInfo]
     resolver = ctx.attr._resolver[DefaultInfo].files_to_run
     simulations = struct(results = given.results.pool)
-    channels = struct(results = given.results.channels)
     files = []
     for check, stored in given.files.items():
         resolved = ctx.actions.declare_file("%s/%s" % (ctx.label.name, stored.basename))
@@ -9742,8 +9727,7 @@ def _resolved_readings_impl(ctx):
             stored,
             resolved,
             simulations,
-            channels = channels if getattr(_POOL_CHECKS[check], "channels", False) else None,
-            hot_carriers = getattr(_POOL_CHECKS[check], "channels", False),
+            hot_carriers = getattr(_POOL_CHECKS[check], "hot_carriers", False),
         )
         files.append(resolved)
     return [DefaultInfo(files = depset(files))]
@@ -10095,7 +10079,6 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         name = readings,
         testonly = True,
         block = block,
-        channels = ":%s_hot_carriers_simulations" % name,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
@@ -10115,18 +10098,6 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         readings = ":" + readings,
         tags = ["manual"],
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
-    )
-
-    # The hot carrier check's own pool of channels, which the pool's readings
-    # read (`_pool_readings`).
-    channel_pool(
-        name = name + "_hot_carriers_simulations",
-        testonly = True,
-        answers = ":%s_pool_answers" % name,
-        block = block,
-        layout = layout,
-        tags = pool_tags,
-        visibility = private,
     )
 
 # The checks of `_POOL_CHECKS` that read no drawn cells, which a target
@@ -10197,8 +10168,8 @@ def _circuit_checks(name, block, pdk, test_tags = [], visibility = None):
     `name_circuit_signoff_report.binpb`, the sign-off program's `circuit`;
     and each check that reads the electromigration check's pool beside it
     and no drawn cells (`_CIRCUIT_POOL_CHECKS`), its report and its test as
-    `_layout_checks` makes them, of the pool and the hot carrier check's
-    pool of channels planned from that circuit, and their readings, as
+    `_layout_checks` makes them, of the pool planned from that circuit, and
+    its readings, as
     `_layout_checks` makes them of the circuit that a layout drew. Not the
     checks that read the cells, the electromigration check's own report
     among them, nor DRC, LVS, extraction, symmetry or matching, which read
@@ -10241,12 +10212,10 @@ def _circuit_checks(name, block, pdk, test_tags = [], visibility = None):
     )
     _block_answers(name + "_pool_answers", block, pdk)
     electromigration_pool(name = electromigration_pool_name(name), **pools)
-    channel_pool(name = name + "_hot_carriers_simulations", **pools)
     _pool_readings(
         name = readings,
         testonly = True,
         block = block,
-        channels = ":%s_hot_carriers_simulations" % name,
         circuit = circuit,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,

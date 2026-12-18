@@ -11,16 +11,16 @@ merging, profiling, and `pool_gate`. User-facing simulation concepts and
 
 ## A check's own measurements
 
-A sign-off check that simulates, as the symmetry test's calibration, the
-electromigration test and the hot carrier check's channels, states what it
-simulates in the program that plans its pool, never as a measurement type. The
-electromigration test's, the hot carrier check's and the symmetry test's
-planners are Rust programs, one for every block and PDK (the toolbox's
-`ledare/toolbox/signoff/pools`, `em_plan.rs` and `channels_plan.rs`, which a
-PDK's pool entries name, `//ledare/toolbox/signoff:electromigration_planner` and
-`:channel_planner`; and `ledare/signoff/measure/symmetry_plan.rs`,
-`//ledare/signoff/symmetry:plan`), whose measurements are each a `Measurement`
-of the stages that every sign-off pool shares (the crate `signoff_prepared`,
+A sign-off check that simulates, as the symmetry test's calibration and the
+electromigration pool (which also keeps MOSFET channel currents for hot
+carriers), states what it simulates in the program that plans its pool, never as
+a measurement type. The electromigration pool's and the symmetry test's planners
+are Rust programs, one for every block and PDK (the toolbox's
+`ledare/toolbox/signoff/pools/em_plan.rs`, which a PDK's pool entry names,
+`//ledare/toolbox/signoff:electromigration_planner`; and
+`ledare/signoff/measure/symmetry_plan.rs`, `//ledare/signoff/symmetry:plan`),
+whose measurements are each a `Measurement` of the stages that every sign-off
+pool shares (the crate `signoff_prepared`,
 `ledare/signoff/measure/prepared.rs`): an entry's first stage, `Start::Once` of
 simulations complete once simulated or `Start::Step` with its state, and each
 later stage's `advance`, of that state and the stage's sessions' analyses,
@@ -38,9 +38,8 @@ Measure::Period(name) => {
     let found = period(hooks, name, &entry.condition)?;
     Ok(Start::Once(vec![metered_transient(
         &found,
-        self.dut,
+        dut,
         &entry.condition,
-        false,
     )?]))
 }
 ```

@@ -31,8 +31,8 @@ use readings_rust_proto::ledare::pool_readings::StoredTerminal;
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL};
 use signoff_readings::pool_measuring::{self, modules, netlist};
 use signoff_readings::{
-    At, ChannelCurrent, Class, Currents, Dict, Failure, Plots, Pool, PoolPart, PoolReadings,
-    Raised, Readings, Stored, Voltages, described,
+    At, ChannelCurrent, Class, Currents, Dict, Failure, Plots, PoolPart, PoolReadings, Raised,
+    Readings, Stored, Voltages, described,
 };
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
@@ -99,8 +99,8 @@ type Found<T> = Result<T, Fault>;
 
 /// What the check reads at its conditions (hot_carriers.py's `Readings`):
 /// of the electromigration check's pool, each DC state's currents into each
-/// terminal (`currents`) and its terminals' voltages (`voltages`); and of
-/// its own, each activity's channels over its period (`channels`).
+/// terminal (`currents`), its terminals' voltages (`voltages`), and each
+/// activity's channels over its period (`channels`).
 pub struct HotReadings<'a, E> {
     pub currents: Vec<(&'a At, &'a Voltages)>,
     pub voltages: &'a Dict<At, Voltages>,
@@ -108,8 +108,8 @@ pub struct HotReadings<'a, E> {
     /// What fetches a channel's series that the channels don't hold, of
     /// its index among the caller's arrays (`Values::At`), of its shape.
     pub fetch: &'a dyn Fn(usize) -> Result<Nd<f64>, Fault<E>>,
-    /// The pool of channels' results, of which the check reads a period
-    /// that names its plot's rows (`Values::Stored`).
+    /// The electromigration pool's results, of which the check reads a
+    /// period that names its plot's rows (`Values::Stored`).
     pub plots: &'a Plots,
 }
 
@@ -780,7 +780,7 @@ fn stored_points<'a>(
     plots: &Plots,
     frontier: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
-    let period = plots.period(Pool::Channels, line.stored)?;
+    let period = plots.period(line.stored)?;
     let start = line.stored.start;
     let triples = [line_terminals(line)];
     period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
@@ -798,7 +798,7 @@ fn stored_points_both<'a>(
     forward: &mut Frontier<'a>,
     reverse: &mut Frontier<'a>,
 ) -> Result<(), Raised> {
-    let period = plots.period(Pool::Channels, line.stored)?;
+    let period = plots.period(line.stored)?;
     let start = line.stored.start;
     let triples = [line_terminals(line)];
     period.stream_channels::<Raised>(&triples, |_, times, current, drain, source| {
@@ -858,7 +858,7 @@ pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint
 }
 
 /// `frontier` of `read`, each period held or named in its plot, the
-/// latter read of `plots`, the pool of channels' results (`stored_points`),
+/// latter read of `plots`, the electromigration pool's results (`stored_points`),
 /// in their order, so that the points are those of the periods held whole
 /// in the same order.
 pub fn frontier_of(
@@ -1440,7 +1440,7 @@ pub fn device_findings<E>(
                 triples.push(line_terminals(&dev.stored[p]));
             }
             let step_result: Result<(), Raised> = (|| {
-                let period = readings.plots.period(Pool::Channels, stored)?;
+                let period = readings.plots.period(stored)?;
                 let start = stored.start;
                 if let Some((bad_idx, err)) = period.stream_channels_prefix::<Raised>(
                     &triples,
@@ -1481,7 +1481,7 @@ pub fn device_findings<E>(
                     )
             };
             if !keep_for_next {
-                readings.plots.release(Pool::Channels, stored);
+                readings.plots.release(stored);
             }
             if let Err(err) = step_result {
                 // A period-level or streaming error hits device 0 before any
@@ -1597,10 +1597,10 @@ pub struct Late<P, D, C, R> {
 }
 
 /// The report that `target`'s action writes of the circuit `package`,
-/// whose spec and pools it reads in `readings`, on `pdk`, whose answers,
+/// whose spec and pool it reads in `readings`, on `pdk`, whose answers,
 /// filled from Ledare's estimates, are `filled`, what it reads late read
 /// where it reads it by `late`, a period of channels that names its plot's
-/// rows read of `plots`, the pool of channels' results (hot_carriers.py's
+/// rows read of `plots`, the electromigration pool's results (hot_carriers.py's
 /// `measure_target`, whose docstring says what it records and when).
 #[allow(clippy::too_many_arguments)]
 pub fn measure_target<'d, E, P, D, C, G, R>(

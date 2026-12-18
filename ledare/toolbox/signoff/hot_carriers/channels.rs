@@ -5,7 +5,7 @@
 //! (channel_readings.py's `ChannelReadings.channels`): each activity's
 //! period at each condition, its times, and each MOSFET's current through
 //! its channel and its terminals' voltages, by its name in the block's flat
-//! netlist; or what reading the pool of channels failed with, which the
+//! netlist; or what reading the activity channels failed with, which the
 //! readings record, raised of its class and in its words.
 
 use std::collections::HashMap;
@@ -62,7 +62,7 @@ pub fn failure(name: &str) -> Option<Class> {
 
 /// The channels of `found`, a file's readings, as
 /// `ChannelReadings.channels` read them: what the readings record that
-/// reading the pool of channels failed with, raised of its class; else
+/// reading the activity channels failed with, raised of its class; else
 /// each period, a later of a state and condition in an earlier one's
 /// place, each MOSFET's terminals by name, a later of a name in an earlier
 /// one's place, a KeyError of one without its current, "id", as the

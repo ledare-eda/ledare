@@ -23,7 +23,7 @@ load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
 load("//ledare/signoff:program.bzl", "exec_program")
-load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool", "spec_pool", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "electromigration_pool", "spec_pool", "symmetry_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -47,7 +47,6 @@ load(
     "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
     "fixture_check_program",
-    "fixture_pool_program",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
     "pdk_descriptor_checked_test",
@@ -996,10 +995,8 @@ ledare_check_tool(
     program = ":fixture_hot_carriers_program",
     readings = "hot_carriers",
     reads_circuit = True,
-    reads_pools = [
-        "electromigration",
-        "channel",
-    ],
+    reads_periods = True,
+    reads_pools = ["electromigration"],
     shape = "pool_check",
 )
 
@@ -1010,15 +1007,6 @@ ledare_pool(
     opt_out_key = "electromigration",
     planner = "//ledare/toolbox/signoff:electromigration_planner",
     readings_program = "//ledare/toolbox/signoff:pool_readings",
-)
-
-# As every pool that a PDK lists, it lists the estimates that its fellow
-# lists, as a block's pools share one answers file of their programs.
-ledare_pool(
-    name = "fixture_channel_pool",
-    estimates = ["estimated_electromigration_at_125c"],
-    kind = "channel",
-    planner = "//ledare/toolbox/signoff:channel_planner",
 )
 
 ledare_check(
@@ -1142,7 +1130,6 @@ ledare_pdk(
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
-        ":fixture_channel_pool",
     ],
 )
 
@@ -1167,7 +1154,6 @@ pdk_list_provider_test(
     ],
     expected_pools = [
         "electromigration",
-        "channel",
     ],
     target_under_test = ":list_fixture_pdk",
 )
@@ -1371,7 +1357,7 @@ _BAD_GRAMMAR_KEYS = [
 
 ledare_pool(
     name = "bad_grammar_pool_opt_out",
-    kind = "channel",
+    kind = "electromigration",
     opt_out_key = "bad-key",
     tags = ["manual"],
 )
@@ -1540,22 +1526,6 @@ fails_to_build_test(
     target_under_test = ":unlisted_em_pool_pdk",
 )
 
-ledare_pdk(
-    name = "unlisted_channel_pool_pdk",
-    checks = [":hot_carriers"],
-    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
-    pdk_name = "gf180mcuD",
-    pools = [":fixture_em_pool"],
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "unlisted_channel_pool_refused_test",
-    message = "reads pool \"channel\", but `pools` does not declare it",
-    target_under_test = ":unlisted_channel_pool_pdk",
-)
-
 # A pool that names an estimate not declared on the PDK is refused.
 ledare_estimate(
     name = "undeclared_pool_other_estimate",
@@ -1614,34 +1584,8 @@ fails_to_build_test(
 )
 
 ledare_pool(
-    name = "fixture_channel_pool_dup_opt_out",
-    kind = "channel",
-    opt_out_key = "electromigration",
-    planner = "//ledare/toolbox/signoff:channel_planner",
-    tags = ["manual"],
-)
-
-ledare_pdk(
-    name = "duplicate_pool_opt_out_pdk",
-    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
-    pdk_name = "gf180mcuD",
-    pools = [
-        ":fixture_em_pool",
-        ":fixture_channel_pool_dup_opt_out",
-    ],
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "duplicate_pool_opt_out_refused_test",
-    message = "pools lists opt_out_key \"electromigration\" more than once",
-    target_under_test = ":duplicate_pool_opt_out_pdk",
-)
-
-ledare_pool(
     name = "reserved_pool_opt_out",
-    kind = "channel",
+    kind = "electromigration",
     opt_out_key = "signoff",
     tags = ["manual"],
 )
@@ -1654,7 +1598,7 @@ fails_to_build_test(
 
 ledare_pool(
     name = "underscore_pool_opt_out",
-    kind = "channel",
+    kind = "electromigration",
     opt_out_key = "_channel",
     tags = ["manual"],
 )
@@ -2088,22 +2032,6 @@ fails_to_build_test(
 )
 
 ledare_check_tool(
-    name = "tool_pool_plans_not_in_reads",
-    mnemonic = "LedarePoolReport",
-    plans_pool = "channel",
-    program = ":fixture_tool_bin",
-    reads_pools = ["electromigration"],
-    shape = "pool_check",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "tool_pool_plans_not_in_reads_refused_test",
-    message = "`plans_pool` \"channel\" must also appear in `reads_pools`",
-    target_under_test = ":tool_pool_plans_not_in_reads",
-)
-
-ledare_check_tool(
     name = "tool_pool_circuit_mode_with_cells",
     circuit_mode = True,
     mnemonic = "LedarePoolReport",
@@ -2174,64 +2102,20 @@ pdk_tools_agreement_test(
 
 # A pool entry's programs are held to its kind by what each states
 # (`PdkPoolProgramInfo`), as the rounds and the readings take them from the
-# entry: a planner of the other kind of pool, a readings' program given as a
-# planner, a channel pool's readings' program, and an electromigration pool
+# entry: a readings' program given as a planner and an electromigration pool
 # without one are refused.
 ledare_pool(
-    name = "swapped_em_pool",
-    figures = ["//pdks/gf180mcuD:gf180mcuD_pool_answers"],
-    kind = "electromigration",
-    opt_out_key = "electromigration",
-    planner = "//ledare/toolbox/signoff:channel_planner",
-    readings_program = "//ledare/toolbox/signoff:pool_readings",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "swapped_em_pool_refused_test",
-    message = "plans \"channel\" pools, not \"electromigration\" ones",
-    target_under_test = ":swapped_em_pool",
-)
-
-ledare_pool(
-    name = "swapped_channel_pool",
-    figures = ["//pdks/gf180mcuD:gf180mcuD_pool_answers"],
-    kind = "channel",
-    planner = "//ledare/toolbox/signoff:electromigration_planner",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "swapped_channel_pool_refused_test",
-    message = "plans \"electromigration\" pools, not \"channel\" ones",
-    target_under_test = ":swapped_channel_pool",
-)
-
-ledare_pool(
     name = "readings_as_planner_pool",
-    kind = "channel",
+    kind = "electromigration",
     planner = "//ledare/toolbox/signoff:pool_readings",
+    readings_program = "//ledare/toolbox/signoff:pool_readings",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "readings_as_planner_pool_refused_test",
-    message = "plans no pools, not \"channel\" ones",
+    message = "plans no pools, not \"electromigration\" ones",
     target_under_test = ":readings_as_planner_pool",
-)
-
-ledare_pool(
-    name = "channel_pool_with_readings",
-    kind = "channel",
-    planner = "//ledare/toolbox/signoff:channel_planner",
-    readings_program = "//ledare/toolbox/signoff:pool_readings",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "channel_pool_with_readings_refused_test",
-    message = "a \"channel\" pool's readings are the electromigration pool's `readings_program`'s",
-    target_under_test = ":channel_pool_with_readings",
 )
 
 ledare_pool(
@@ -2251,8 +2135,9 @@ fails_to_build_test(
 # PDK's own, is refused as a planner.
 ledare_pool(
     name = "unstated_planner_pool",
-    kind = "channel",
+    kind = "electromigration",
     planner = "//ledare/toolbox/drc:drc_adapt",
+    readings_program = "//ledare/toolbox/signoff:pool_readings",
     tags = ["manual"],
 )
 
@@ -2316,7 +2201,6 @@ ledare_pdk(
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
-        "//pdks/sky130A:channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
     simulator = "//pdks/sky130A:ngspice",
@@ -2610,21 +2494,15 @@ signoff_tool(
     tags = ["manual"],
 )
 
-# A second tool that reads the electromigration check's readings and fills
-# its configuration for each block (`block_filler`), planning the channel
-# pool, as no two tools plan one pool: beside sky130A's electromigration
-# tool, each run's filled configuration is named by the run's own stem,
-# the family's own run's today's `<prefix>_electromigration_config.binpb`
-# and the other's in its directory under the target's, so that the two
-# don't collide.
+# Two tools of the `electromigration` readings family: the first has no
+# block filler and keeps the legacy report path by label order, while the
+# second fills its configuration for each block in its own directory under
+# the target's (`<target>/<key>/config.binpb`).
 ledare_check_tool(
-    name = "channel_planned_electromigration_tool",
-    block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
+    name = "first_electromigration_tool",
     config = ["//pdks/sky130A:sky130A_electromigration_config"],
-    estimates = ["//pdks/sky130A:estimated_licon_electromigration"],
     memory_mb = 1024,
     mnemonic = "LedareElectromigrationReport",
-    plans_pool = "channel",
     program = "//ledare/toolbox/signoff:electromigration_report",
     progress_message = "Measuring the current in the wires of %{label}",
     readings = "electromigration",
@@ -2632,10 +2510,32 @@ ledare_check_tool(
     reads_children = True,
     reads_circuit = True,
     reads_periods = True,
-    reads_pools = [
-        "electromigration",
-        "channel",
-    ],
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "first_electromigration",
+    title = "First electromigration",
+    tool = ":first_electromigration_tool",
+)
+
+ledare_check_tool(
+    name = "second_electromigration_tool",
+    block_filler = "//ledare/toolbox/signoff/electromigration:fill_electromigration",
+    config = ["//pdks/sky130A:sky130A_electromigration_config"],
+    memory_mb = 1024,
+    mnemonic = "LedareElectromigrationReport",
+    plans_pool = "electromigration",
+    program = "//ledare/toolbox/signoff:electromigration_report",
+    progress_message = "Measuring the current in the wires of %{label}",
+    readings = "electromigration",
+    reads_cells = True,
+    reads_children = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
     shape = "pool_check",
     tags = ["manual"],
 )
@@ -2643,7 +2543,7 @@ ledare_check_tool(
 ledare_check(
     name = "second_electromigration",
     title = "Second electromigration",
-    tool = ":channel_planned_electromigration_tool",
+    tool = ":second_electromigration_tool",
 )
 
 # An unfilled geometric sign-off tool under a key of the PDK's own alone, and
@@ -2770,10 +2670,6 @@ _LONE_RUNS_FIXTURE_CHECKS = {
         "//pdks/sky130A:voltages",
         ":greedy_supply_voltage",
     ],
-    "two_fillers_pdk": [
-        "//pdks/sky130A:electromigration",
-        ":second_electromigration",
-    ],
 }
 
 # The check that reads each of sky130A's estimates (its `readers` in
@@ -2839,7 +2735,6 @@ _FIXTURE_ENTRY_KEYS = {
         pdk_name = "sky130A",
         pools = [
             "//pdks/sky130A:electromigration_pool",
-            "//pdks/sky130A:channel_pool",
         ],
         root = "@sky130//:PDK_ROOT",
         simulator = "//pdks/sky130A:ngspice",
@@ -2858,18 +2753,40 @@ _FIXTURE_ENTRY_KEYS = {
     ] + _LONE_RUNS_FIXTURE_CHECKS.items()
 ]
 
+ledare_pdk(
+    name = "secondary_filler_pdk",
+    checks = [
+        ":first_electromigration",
+        ":second_electromigration",
+    ],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    matching = "//pdks/sky130A:matching_config",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    pdk_name = "sky130A",
+    pools = [":unnamed_planned_em_pool"],
+    root = "@sky130//:PDK_ROOT",
+    simulator = "//pdks/sky130A:ngspice",
+)
+
 _RUNS_FIXTURES = {
     "custom_geometry": ":custom_geometry_pdk",
     "geometric_voltages": ":geometric_voltages_pdk",
     "greedy_drc": ":greedy_drc_pdk",
     "negative_memory": ":negative_memory_pdk",
     "ordered_runs": ":ordered_runs_pdk",
+    "secondary_filler": ":secondary_filler_pdk",
     "secondary_forward": ":secondary_forward_pdk",
     "secondary_reverse": ":secondary_reverse_pdk",
     "secondary_supply": ":secondary_supply_pdk",
     "supply_faulted": ":supply_faulted_pdk",
     "supply_only": ":supply_only_pdk",
-    "two_fillers": ":two_fillers_pdk",
 }
 
 [
@@ -3102,30 +3019,25 @@ signoff_runs_test(
     target_under_test = ":supply_faulted_sky130A_signoff_reports",
 )
 
-# Two tools of one readings family, each filling its configuration for each
-# block, both run: the family's own, `electromigration`'s, fills
-# `<prefix>_electromigration_config.binpb` and writes today's report from
-# it, and the other fills and reads its own in its directory under the
-# target's, by its key, where both at one path would fail the target's
-# analysis.
+# A secondary run of the `electromigration` readings family whose tool fills
+# its configuration for each block writes and reads its filled configuration
+# in its own directory under the target's (`<target>/<key>/config.binpb`).
 signoff_runs_test(
-    name = "two_fillers_runs_test",
+    name = "secondary_filler_runs_test",
     counts = {
-        "LedareElectromigrationConfig": "2",
+        "LedareElectromigrationConfig": "1",
         "LedareElectromigrationReport": "2",
         "LedareSignoffFault": "0",
     },
     groups = {
-        "electromigration": ["two_fillers_sky130A_electromigration_report.binpb"],
-        "second_electromigration": ["two_fillers_sky130A_signoff_reports/second_electromigration/report.binpb"],
+        "first_electromigration": ["secondary_filler_sky130A_electromigration_report.binpb"],
+        "second_electromigration": ["secondary_filler_sky130A_signoff_reports/second_electromigration/report.binpb"],
     },
     runs = [
-        "LedareElectromigrationConfig||two_fillers_sky130A_electromigration_config.binpb",
-        "LedareElectromigrationConfig||two_fillers_sky130A_signoff_reports/second_electromigration/config.binpb",
-        "LedareElectromigrationReport|two_fillers_sky130A_electromigration_config.binpb|two_fillers_sky130A_electromigration_report.binpb",
-        "LedareElectromigrationReport|config.binpb|two_fillers_sky130A_signoff_reports/second_electromigration/report.binpb",
+        "LedareElectromigrationConfig||secondary_filler_sky130A_signoff_reports/second_electromigration/config.binpb",
+        "LedareElectromigrationReport|config.binpb|secondary_filler_sky130A_signoff_reports/second_electromigration/report.binpb",
     ],
-    target_under_test = ":two_fillers_sky130A_signoff_reports",
+    target_under_test = ":secondary_filler_sky130A_signoff_reports",
 )
 
 # A tool's memory that no action may reserve fails that run alone, from an
@@ -3484,7 +3396,6 @@ ledare_pdk(
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
-        "//pdks/sky130A:channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
     simulator = "//pdks/sky130A:ngspice",
@@ -5069,9 +4980,8 @@ fails_to_build_test(
 # read the pool; and a tool reading an unlisted pool is refused end-to-end.
 
 # 18a. A PDK listing `voltages` and `electromigration_pool` without the
-# `electromigration` check (and without `channel_pool`) builds and runs its
-# voltage check while the unlisted channel pool declares zero actions and
-# `_pool_readings` writes only `voltages` with no channel pool inputs.
+# `electromigration` check builds and runs its voltage check while
+# `_pool_readings` writes only `voltages`.
 ledare_pdk(
     name = "voltages_pool_pdk",
     checks = ["//pdks/sky130A:voltages"],
@@ -5129,14 +5039,8 @@ filegroup(
     output_group = "voltages",
 )
 
-unlisted_pool_target_test(
-    name = "voltages_pool_unlisted_channel_test",
-    target_under_test = ":voltages_pool_block_sky130A_hot_carriers_simulations",
-)
-
 pool_readings_outputs_test(
     name = "voltages_pool_readings_outputs_test",
-    expect_channels = False,
     expected_checks = ["voltages"],
     target_under_test = ":voltages_pool_block_sky130A_electromigration_readings",
 )
@@ -5242,25 +5146,16 @@ ledare_block(
     for suffix in (
         "pool_answers",
         "electromigration_simulations",
-        "hot_carriers_simulations",
         "electromigration_readings",
         "electromigration_readings_baseline",
     )
 ]
 
-# Also instantiate the pool macros directly in this package so every planning
+# Also instantiate the pool macro directly in this package so every planning
 # round and `_stage_results` target (`_plan_0`, `_results_0`, `_plan_1`,
 # `_results_1`) is directly tested for zero actions and empty providers.
 electromigration_pool(
     name = "no_layout_pools_direct_em_pool",
-    answers = ":no_layout_pools_block_sky130A_pool_answers",
-    block = ":no_layout_pools_block",
-    layout = ":no_layout_pools_block_sky130A_layout",
-    tags = ["manual"],
-)
-
-channel_pool(
-    name = "no_layout_pools_direct_channel_pool",
     answers = ":no_layout_pools_block_sky130A_pool_answers",
     block = ":no_layout_pools_block",
     layout = ":no_layout_pools_block_sky130A_layout",
@@ -5277,18 +5172,6 @@ channel_pool(
         "_results_0",
         "_plan_1",
         "_results_1",
-        "",
-    )
-]
-
-[
-    unlisted_pool_target_test(
-        name = "no_layout_pools_direct_channel_" + (suffix.removeprefix("_") or "final") + "_test",
-        target_under_test = ":no_layout_pools_direct_channel_pool" + suffix,
-    )
-    for suffix in (
-        "_plan_0",
-        "_results_0",
         "",
     )
 ]
@@ -5344,102 +5227,6 @@ fails_to_build_test(
     target_under_test = ":unlisted_em_pool_e2e_signoff_reports",
 )
 
-ledare_pdk(
-    name = "unlisted_channel_pool_e2e_pdk",
-    checks = ["//pdks/sky130A:hot_carriers"],
-    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
-    pdk_name = "sky130A",
-    pools = ["//pdks/sky130A:electromigration_pool"],
-    tags = ["manual"],
-)
-
-block_with_pdk(
-    name = "unlisted_channel_pool_e2e_block",
-    block = ":omitted_hazard_block_library",
-    pdk = ":unlisted_channel_pool_e2e_pdk",
-    tags = ["manual"],
-)
-
-rules_for_tests.signoff_reports(
-    name = "unlisted_channel_pool_e2e_signoff_reports",
-    block = ":unlisted_channel_pool_e2e_block",
-    layout = ":omitted_hazard_block_sky130A_layout",
-    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
-    prefix = "unlisted_channel_pool_e2e_sky130A",
-    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "unlisted_channel_pool_e2e_refused_test",
-    message = "reads pool \"channel\", but `pools` does not declare it",
-    target_under_test = ":unlisted_channel_pool_e2e_signoff_reports",
-)
-
-# 18d. A `pool_check` tool's `readings` kind implies the pools it requires:
-# `ledare_check_tool` refuses a tool whose `reads_pools` omits a required pool
-# (`channel` for `hot_carriers`, `electromigration` for every pool reading),
-# so a PDK listing that tool cannot pass analysis and defer to a build fault.
-ledare_check_tool(
-    name = "tool_hot_carriers_missing_channel_pool",
-    mnemonic = "LedareHotCarriersReport",
-    program = "//ledare/toolbox/signoff:hot_carriers_report",
-    readings = "hot_carriers",
-    reads_circuit = True,
-    reads_pools = ["electromigration"],
-    shape = "pool_check",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "tool_hot_carriers_missing_channel_pool_refused_test",
-    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
-    target_under_test = ":tool_hot_carriers_missing_channel_pool",
-)
-
-ledare_check_tool(
-    name = "tool_voltages_missing_em_pool",
-    mnemonic = "LedareVoltagesReport",
-    program = "//ledare/toolbox/signoff:voltages_report",
-    readings = "voltages",
-    reads_circuit = True,
-    reads_periods = True,
-    reads_pools = ["channel"],
-    shape = "pool_check",
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "tool_voltages_missing_em_pool_refused_test",
-    message = "`readings` \"voltages\" requires pool \"electromigration\" in `reads_pools`",
-    target_under_test = ":tool_voltages_missing_em_pool",
-)
-
-ledare_check(
-    name = "hot_carriers_missing_channel_check",
-    key = "hot_carriers",
-    tags = ["manual"],
-    title = "Hot carriers",
-    tool = ":tool_hot_carriers_missing_channel_pool",
-)
-
-ledare_pdk(
-    name = "hot_carriers_missing_channel_pdk",
-    checks = [":hot_carriers_missing_channel_check"],
-    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
-    pdk_name = "sky130A",
-    pools = ["//pdks/sky130A:electromigration_pool"],
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "pdk_hot_carriers_missing_channel_pool_refused_test",
-    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
-    target_under_test = ":hot_carriers_missing_channel_pdk",
-)
-
 # A planned estimate that no listed pool names is refused: a block's answers
 # file of the pools' programs holds the estimates that the pools name, so a
 # block's decline of it would find nothing to decline (#141's review: sky130A's
@@ -5455,14 +5242,6 @@ ledare_pool(
     tags = ["manual"],
 )
 
-ledare_pool(
-    name = "unnamed_planned_channel_pool",
-    figures = ["//pdks/sky130A:sky130A_pool_answers"],
-    kind = "channel",
-    planner = "//ledare/toolbox/signoff:channel_planner",
-    tags = ["manual"],
-)
-
 ledare_pdk(
     name = "unnamed_planned_estimate_pdk",
     checks = [":voltages"],
@@ -5471,7 +5250,6 @@ ledare_pdk(
     pdk_name = "sky130A",
     pools = [
         ":unnamed_planned_em_pool",
-        ":unnamed_planned_channel_pool",
     ],
     tags = ["manual"],
 )
@@ -5480,49 +5258,6 @@ fails_to_build_test(
     name = "unnamed_planned_estimate_refused_test",
     message = "sets `plans = True`, but no pool of `pools` names it in its `estimates`",
     target_under_test = ":unnamed_planned_estimate_pdk",
-)
-
-# A readings program that reads no channel pool is refused where a listed
-# check's readings need it, as the hot carrier check's do: the readings
-# action would give it the channel pool's results and a hot carriers file
-# (#141's review). `list_fixture_pdk` lists the same check with the toolbox's
-# readings program, which reads both pools.
-fixture_pool_program(
-    name = "electromigration_only_readings",
-    reads = ["electromigration"],
-    tags = ["manual"],
-)
-
-ledare_pool(
-    name = "electromigration_only_readings_em_pool",
-    estimates = ["estimated_electromigration_at_125c"],
-    kind = "electromigration",
-    opt_out_key = "electromigration",
-    planner = "//ledare/toolbox/signoff:electromigration_planner",
-    readings_program = ":electromigration_only_readings",
-    tags = ["manual"],
-)
-
-ledare_pdk(
-    name = "electromigration_only_readings_pdk",
-    checks = [":hot_carriers"],
-    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = [
-        "//pdks/sky130A:estimated_electromigration_at_125c",
-        "//pdks/gf180mcuD:estimated_hot_carriers",
-    ],
-    pdk_name = "gf180mcuD",
-    pools = [
-        ":electromigration_only_readings_em_pool",
-        ":fixture_channel_pool",
-    ],
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "electromigration_only_readings_refused_test",
-    message = "reads no \"channel\" pool's results",
-    target_under_test = ":electromigration_only_readings_pdk",
 )
 
 # 18e. `answers` and `pool_answers` accept a direct source `.binpb` file on the
@@ -5546,7 +5281,6 @@ direct_answers_action_test(
 rules_for_tests.pool_readings(
     name = "direct_source_answers_pool_readings",
     block = ":voltages_pool_block",
-    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
     layout = ":voltages_pool_block_sky130A_layout",
     pool_answers = "direct_pool_answers.binpb",
     prefix = "direct_source_answers_sky130A",
@@ -5601,7 +5335,6 @@ fails_to_build_test(
 rules_for_tests.pool_readings(
     name = "txt_answers_pool_readings",
     block = ":voltages_pool_block",
-    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
     layout = ":voltages_pool_block_sky130A_layout",
     pool_answers = "not_binpb_answers.txt",
     prefix = "txt_answers_sky130A",
@@ -5665,7 +5398,6 @@ ledare_sweep(
     for suffix in (
         "pool_answers",
         "electromigration_simulations",
-        "hot_carriers_simulations",
         "electromigration_readings",
     )
 ]
@@ -5883,7 +5615,6 @@ ledare_pdk(
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
-        "//pdks/sky130A:channel_pool",
     ],
     simulator = ":custom_simulator",
     tags = ["manual"],
@@ -5931,16 +5662,6 @@ electromigration_pool(
     ],
 )
 
-channel_pool(
-    name = "custom_simulator_channel_pool",
-    block = ":custom_simulator_block",
-    layout = ":voltages_pool_block_sky130A_layout",
-    tags = [
-        "manual",
-        "no-pool-gate",
-    ],
-)
-
 simulator_pool_action_test(
     name = "custom_simulator_spec_pool_wired_test",
     expected_cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
@@ -5966,7 +5687,7 @@ simulator_pool_action_test(
         expected_solve = ":fixture_solve_bin",
         target_under_test = ":custom_simulator_" + pool_kind + "_pool_plan_0",
     )
-    for pool_kind in ("symmetry", "em", "channel")
+    for pool_kind in ("symmetry", "em")
 ]
 
 [
@@ -5976,7 +5697,7 @@ simulator_pool_action_test(
         expected_tag = "no-pool-gate",
         target_under_test = ":custom_simulator_" + pool_kind + "_pool",
     )
-    for pool_kind in ("spec", "symmetry", "em", "channel")
+    for pool_kind in ("spec", "symmetry", "em")
 ]
 
 [
@@ -5988,8 +5709,6 @@ simulator_pool_action_test(
     )
     for test_name, pool_target, expect_listed in (
         ("unlisted_direct_em", ":no_layout_pools_direct_em_pool", False),
-        ("unlisted_direct_channel", ":no_layout_pools_direct_channel_pool", False),
-        ("unlisted_voltages_channel", ":voltages_pool_block_sky130A_hot_carriers_simulations", False),
         ("listed_voltages_em", ":voltages_pool_block_sky130A_electromigration_simulations", True),
         ("listed_voltages_spec", ":voltages_pool_block_sky130A_simulations", True),
         ("listed_voltages_symmetry", ":voltages_pool_block_sky130A_symmetry_simulations", True),
@@ -6004,7 +5723,6 @@ ledare_pdk(
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
-        "//pdks/sky130A:channel_pool",
     ],
     tags = ["manual"],
 )
@@ -6042,20 +5760,13 @@ electromigration_pool(
     tags = ["manual"],
 )
 
-channel_pool(
-    name = "no_simulator_channel_pool",
-    block = ":no_simulator_block",
-    layout = ":voltages_pool_block_sky130A_layout",
-    tags = ["manual"],
-)
-
 [
     fails_to_build_test(
         name = "no_simulator_" + pool_kind + "_" + (suffix.removeprefix("_") or "final") + "_refused_test",
         message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_simulator_pdk) names no simulator",
         target_under_test = ":no_simulator_" + pool_kind + "_pool" + suffix,
     )
-    for pool_kind in ("spec", "symmetry", "em", "channel")
+    for pool_kind in ("spec", "symmetry", "em")
     for suffix in ("_plan_0", "")
 ]
 
@@ -6082,19 +5793,12 @@ electromigration_pool(
     tags = ["manual"],
 )
 
-channel_pool(
-    name = "no_simulator_unlisted_channel_pool",
-    block = ":no_simulator_no_pools_block",
-    layout = ":voltages_pool_block_sky130A_layout",
-    tags = ["manual"],
-)
-
 [
     unlisted_pool_target_test(
         name = "no_simulator_unlisted_" + pool_kind + "_zero_actions_test",
         target_under_test = ":no_simulator_unlisted_" + pool_kind + "_pool",
     )
-    for pool_kind in ("em", "channel")
+    for pool_kind in ("em",)
 ]
 
 # Intrinsic `ledare_simulator` and `ledare_pdk` validation refusals.

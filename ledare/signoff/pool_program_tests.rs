@@ -90,7 +90,7 @@ fn the_report_command() {
     assert_eq!((found.block.as_str(), found.pdk.as_str()), ("//b:b", "p"));
     assert_eq!(found.signoff, None);
     assert!(!found.deferred && found.in_process);
-    assert!(found.results.is_empty() && found.channel_results.is_empty());
+    assert!(found.results.is_empty());
     // The pool's results directories, each by its set as Bazel gives them
     // (`signoff_reports.bzl`), in the order given, whose plots the
     // readings' periods name.

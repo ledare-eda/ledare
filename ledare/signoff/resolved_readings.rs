@@ -10,8 +10,7 @@
 //! baselines (framework_tests/private/python_baselines.py):
 //!
 //!     resolved_readings --readings=<path> --resolved=<path> [--hot-carriers]
-//!         [--simulation-results=<set>=<path> ...]
-//!         [--channel-results=<set>=<path> ...] [--model-set=<set> ...]
+//!         [--simulation-results=<set>=<path> ...] [--model-set=<set> ...]
 //!
 //! the results directories each by its set, in the order that the readings
 //! action was given them (`result_directories` in
@@ -31,7 +30,7 @@ use signoff_readings::{Plots, of_declared, resolved, set_directories};
 /// The program's usage.
 const USAGE: &str = "usage: resolved_readings --readings=<path> --resolved=<path> \
                      [--hot-carriers] [--simulation-results=<set>=<path> ...] \
-                     [--channel-results=<set>=<path> ...] [--model-set=<set> ...]";
+                     [--model-set=<set> ...]";
 
 /// What the command line gives: the readings, where they go held whole,
 /// whether they are the hot carrier check's, and the results directories,
@@ -42,14 +41,13 @@ struct Given {
     resolved: Option<PathBuf>,
     hot_carriers: bool,
     results: Vec<(String, PathBuf)>,
-    channels: Vec<(String, PathBuf)>,
 }
 
 /// The command line `argv`, the program's arguments after its name; why
 /// not, in words.
 fn parsed(argv: &[String]) -> Result<Given, String> {
     let mut given = Given::default();
-    let (mut results, mut channels): (Vec<OsString>, Vec<OsString>) = (Vec::new(), Vec::new());
+    let mut results: Vec<OsString> = Vec::new();
     let mut declared: Vec<String> = Vec::new();
     for argument in argv {
         if argument == "--hot-carriers" {
@@ -64,7 +62,6 @@ fn parsed(argv: &[String]) -> Result<Given, String> {
             "--readings" if given.readings.is_none() => given.readings = Some(path),
             "--resolved" if given.resolved.is_none() => given.resolved = Some(path),
             "--simulation-results" => results.push(value.into()),
-            "--channel-results" => channels.push(value.into()),
             "--model-set" => declared.push(value.to_string()),
             _ => return Err(format!("{flag} isn't the program's, or is given twice")),
         }
@@ -75,11 +72,6 @@ fn parsed(argv: &[String]) -> Result<Given, String> {
     given.results = of_declared(
         "simulation-results",
         set_directories("simulation-results", &results)?,
-        &declared,
-    )?;
-    given.channels = of_declared(
-        "channel-results",
-        set_directories("channel-results", &channels)?,
         &declared,
     )?;
     Ok(given)
@@ -100,7 +92,7 @@ fn main() -> ExitCode {
     // SAFETY: the results directories that the action gives are its inputs,
     // which no build modifies or truncates while it runs, and what is read
     // of them is gone before it returns.
-    let plots = unsafe { Plots::new(given.results.clone(), given.channels.clone()) };
+    let plots = unsafe { Plots::new(given.results.clone()) };
     let found = std::fs::read(readings)
         .map_err(|error| format!("{}: {error}", readings.display()))
         .and_then(|bytes| {
@@ -138,7 +130,6 @@ mod tests {
             "--simulation-results=ordinary=bazel-out/k8/bin/p/solve/ordinary_results",
             "--simulation-results=ordinary=bazel-out/k8/bin/q/solve/ordinary_results",
             "--simulation-results=mismatch=bazel-out/k8/bin/p/solve/mismatch_results",
-            "--channel-results=ordinary=c0",
             "--model-set=ordinary",
             "--model-set=mismatch",
         ]))
@@ -159,10 +150,6 @@ mod tests {
                     PathBuf::from("bazel-out/k8/bin/p/solve/mismatch_results")
                 ),
             ]
-        );
-        assert_eq!(
-            given.channels,
-            vec![("ordinary".to_string(), PathBuf::from("c0"))]
         );
         let base = [
             "--readings=r.binpb",
@@ -201,11 +188,8 @@ mod tests {
                  (--model-set: ordinary, mismatch)",
             ),
             (
-                &[
-                    "--channel-results=ordinary=c0",
-                    "--channel-results=unknown=u0",
-                ][..],
-                "--channel-results: the set unknown isn't one that the simulator declares",
+                &["--channel-results=ordinary=c0"][..],
+                "--channel-results isn't the program's",
             ),
             (
                 &["--simulation-mismatch-results=m0"][..],

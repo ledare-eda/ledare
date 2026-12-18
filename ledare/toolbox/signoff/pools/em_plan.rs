@@ -214,12 +214,11 @@ fn transient(period: &Period) -> compile::Analysis {
 /// (`metered`), with the annotations of the blocks that it still places,
 /// simulated by the period's transient, on SPARSE (`transient`), at
 /// `condition`, keeping each metered MOSFET's static drain current too
-/// where `device_currents` (`kept_channels`), as the channels' pool does.
+/// (`kept_channels`) so hot-carrier and electromigration share one transient.
 pub fn metered_transient(
     period: &Period,
     dut: &Package,
     condition: &Condition,
-    device_currents: bool,
 ) -> Result<Simulation, Fault> {
     let testbench = period
         .fixture
@@ -228,11 +227,7 @@ pub fn metered_transient(
         .cloned()
         .unwrap_or_default();
     let (copy, unsaved_nets) = metered_with_unsaved(&testbench, dut)?;
-    let kept = if device_currents {
-        kept_channels(&copy)
-    } else {
-        Vec::new()
-    };
+    let kept = kept_channels(&copy);
     Ok(Simulation {
         fixture: compile::Fixture {
             testbench: MessageField::some(copy),
@@ -397,13 +392,8 @@ pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<St
                 &found,
                 dut,
                 &entry.condition,
-                false,
             )?]))
         }
-        Measure::Channels(_) => Err(value_error(format!(
-            "{}: the electromigration check's pool measures no channels",
-            entry.id
-        ))),
     }
 }
 

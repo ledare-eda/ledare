@@ -266,8 +266,9 @@ def hot_carriers_tool(name, config = [], **kwargs):
         # (hot_carriers_memory_test: 167 KB at most of one period, 293 KB of
         # 24).
         memory_mb = 512,
-        reads_pools = ["electromigration", "channel"],
+        reads_pools = ["electromigration"],
         reads_circuit = True,
+        reads_periods = True,
         circuit_mode = True,
         config = config,
         **kwargs
@@ -301,17 +302,5 @@ def electromigration_pool(name, figures = [], estimates = [], opt_out_key = "ele
         estimates = estimates,
         planner = Label("//ledare/toolbox/signoff:electromigration_planner"),
         readings_program = Label("//ledare/toolbox/signoff:pool_readings"),
-        **kwargs
-    )
-
-def channel_pool(name, figures = [], estimates = [], opt_out_key = "", **kwargs):
-    """Declares the toolbox channel-current simulation pool (`kind = "channel"`)."""
-    ledare_pool(
-        name = name,
-        kind = "channel",
-        opt_out_key = opt_out_key,
-        figures = figures,
-        estimates = estimates,
-        planner = Label("//ledare/toolbox/signoff:channel_planner"),
         **kwargs
     )

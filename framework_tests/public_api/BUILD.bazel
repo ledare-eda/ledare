@@ -22,7 +22,6 @@ load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
-    "channel_pool",
     "electromigration_config",
     "electromigration_pool",
     "electromigration_tool",
@@ -322,11 +321,6 @@ electromigration_pool(
     testonly = True,
 )
 
-channel_pool(
-    name = "public_channel_pool",
-    testonly = True,
-)
-
 # Exercises public visibility of the layout toolbox macros and config schemas
 # from outside `//ledare:internal`.
 magic_extraction(
@@ -362,7 +356,6 @@ ngspice_simulator(
 build_test(
     name = "toolbox_signoff_public_api_test",
     targets = [
-        ":public_channel_pool",
         ":public_drc_tool",
         ":public_drc_tool_judge",
         ":public_electromigration_config",

@@ -1899,8 +1899,8 @@ py_proto_library(
 )
 
 # The hot carrier check's channels as values, each MOSFET's channel current
-# over each activity's period, which its own pool simulates
-# (ledare/signoff/measure/channels_plan.rs), and the error of a channel
+# over each activity's period, which the electromigration pool simulates
+# (ledare/toolbox/signoff/pools/em_plan.rs), and the error of a channel
 # result that its readings can't read (channel_values.py), which the
 # check's readings and its Python read and raise.
 py_library(

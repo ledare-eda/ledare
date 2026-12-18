@@ -137,16 +137,11 @@ fn stored_channel_beside(
     }
 }
 
-/// The plots of `directory`, the pool of channels' one results directory.
+/// The plots of `directory`, the electromigration pool's one results directory.
 pub(crate) fn plots_of(directory: &Path) -> Plots {
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    unsafe {
-        Plots::new(
-            Vec::new(),
-            vec![("ordinary".to_string(), directory.to_path_buf())],
-        )
-    }
+    unsafe { Plots::new(vec![("ordinary".to_string(), directory.to_path_buf())]) }
 }
 
 /// The line of `stored`'s device, M1, at `at`.

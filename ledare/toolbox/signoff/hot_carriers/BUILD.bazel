@@ -570,9 +570,9 @@ py_test(
     ],
 )
 
-# The programs that the pools' actions run, Rust's, its planner of the pool
-# of channels and the readings', link none of the report's crate, so that an
-# edit of the report reruns no plan or readings
+# The programs that the pools' actions run, Rust's, the electromigration
+# pool's planner and the readings', link none of the report's crate, so that
+# an edit of the report reruns no plan or readings
 # (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
 # program links it, so that the test can tell.
 no_target_test(
@@ -580,10 +580,10 @@ no_target_test(
     size = "small",
     forbidden = [":hot_carriers_rust"],
     programs = [
-        "//ledare/toolbox/signoff:channel_planner",
+        "//ledare/toolbox/signoff:electromigration_planner",
         "//ledare/toolbox/signoff:pool_readings",
     ],
-    why = "The hot carrier check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
+    why = "The electromigration pool's planner and the pool's readings' program are programs of their own, apart from the hot carrier report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
 )
 
 no_target_test(

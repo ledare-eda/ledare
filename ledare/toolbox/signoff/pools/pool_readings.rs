@@ -3,9 +3,10 @@
 
 //! The readings of the checks that read the electromigration check's pool,
 //! each check's file of what it reads of the pool and of the block's spec
-//! (readings.proto's `PoolReadings`, and of the hot carrier check, which
-//! reads a pool of its own, channel_readings.proto's `HotCarriersReadings`),
-//! as `//ledare/toolbox/signoff:pool_readings` writes them, the Python's
+//! (readings.proto's `PoolReadings`, and of the hot carrier check,
+//! channel_readings.proto's `HotCarriersReadings`, reading MOSFET channel
+//! currents from the same electromigration pool), as
+//! `//ledare/toolbox/signoff:pool_readings` writes them, the Python's
 //! ledare/signoff/pool_readings.py:
 //!
 //!     pool_readings --block=<label> --pdk=<name> --descriptor=<path>
@@ -16,9 +17,6 @@
 //!         --simulation-manifest=<path> [--simulation-compiled=<path> ...]
 //!         [--simulation-simulations=<path> ...]
 //!         [--simulation-results=<set>=<path> ...]
-//!         [--channel-manifest=<path> [--channel-compiled=<path> ...]
-//!          [--channel-simulations=<path> ...]
-//!          [--channel-results=<set>=<path> ...]]
 //!         --readings=<check>=<path> ...
 //!
 //! What each check reads is `READERS`'. Each pool is bound once, where a
@@ -97,9 +95,10 @@ use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, val
 /// What a check reads of the pool and of the spec, beside what the spec
 /// declares and the conditions of its use: the currents, the terminals'
 /// voltages, either of the DC states alone or of the activities' periods
-/// too; the channels of its own pool; the spec's block under test; which
-/// states and activities hold an input above its mirror image, and why
-/// none does; and the children of a parent (pool_readings.py's `Reads`).
+/// too; each activity's MOSFET channel currents (from the same pool); the
+/// spec's block under test; which states and activities hold an input above
+/// its mirror image, and why none does; and the children of a parent
+/// (pool_readings.py's `Reads`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Reads {
     pub currents: bool,
@@ -231,9 +230,9 @@ pub const FAILURES: [Class; 4] = [
     Class::DecodeError,
 ];
 
-/// What reading the pool of channels may raise that fails the hot carrier
-/// check's action where it reads the channels (channel_readings.py's
-/// `FAILURES`).
+/// What reading the hot carrier check's activity channels may raise that
+/// fails the hot carrier check's action where it reads them
+/// (channel_readings.py's `FAILURES`).
 pub const CHANNEL_FAILURES: [Class; 6] = [
     Class::ValueError,
     Class::KeyError,
@@ -1042,20 +1041,22 @@ impl Sequence {
 struct Needed {
     currents: bool,
     cycled_voltages: bool,
+    channels: bool,
 }
 
 /// What the checks read of the electromigration check's pool, each entry
 /// bound and read once, in the pool's order, and written as each is read:
-/// for the spooled sequences (`currents` and `cycled_voltages`), at most one
-/// entry's decoded result, period, and encoded record are in memory at once;
-/// the DC-only sequences (`held_currents`, `held_voltages`) and per-entry
-/// `ats` bookkeeping remain in memory.
+/// for the spooled sequences (`currents`, `cycled_voltages`, and `channels`),
+/// at most one entry's decoded result, period, and encoded record are in
+/// memory at once; the DC-only sequences (`held_currents`, `held_voltages`)
+/// and per-entry `ats` bookkeeping remain in memory.
 #[derive(Default)]
 struct Read {
     currents: Sequence,
     held_currents: Sequence,
     held_voltages: Sequence,
     cycled_voltages: Sequence,
+    channels: Sequence,
 }
 
 impl Read {
@@ -1084,6 +1085,7 @@ impl Read {
                 "cycled_voltages",
                 u32::try_from(states).expect("a pool's entries fit in u32"),
             ),
+            channels: Sequence::of(spool, "channels", 0),
             ..Read::default()
         };
         bind(pool, |index, entry, at, bound| {
@@ -1110,6 +1112,9 @@ impl Read {
                             7,
                             failed,
                         )?;
+                        found
+                            .channels
+                            .push_if(needed.channels, index, &at, &words, 2, failed)?;
                         // The checks that read the DC states alone don't
                         // read an activity's failure.
                         found.held_currents.note(at, &Ok::<(), Fault>(()));
@@ -1125,6 +1130,7 @@ impl Read {
                         found
                             .cycled_voltages
                             .same_if(needed.cycled_voltages, &at, own, 7)?;
+                        found.channels.same_if(needed.channels, &at, own, 2)?;
                         // As its own's period, read, which `note` took.
                         found.held_currents.note(at, &Ok::<(), Fault>(()));
                     }
@@ -1173,6 +1179,12 @@ impl Read {
                     7,
                     Period::volts,
                 )?;
+                if needed.channels {
+                    let channels = channels_period(hooks, dut, entry, data);
+                    found
+                        .channels
+                        .push(index, &at, &channels, 2, ChannelsPeriod::measured)?;
+                }
                 // The checks that read the DC states alone read every
                 // activity's currents too, as the Python's `prepared` did
                 // before it kept the states', so what an activity raised is
@@ -1186,6 +1198,7 @@ impl Read {
             &mut found.held_currents,
             &mut found.held_voltages,
             &mut found.cycled_voltages,
+            &mut found.channels,
         ] {
             sequence.share();
         }
@@ -1401,67 +1414,6 @@ fn channels_period(
     })
 }
 
-/// Each activity's channels at each condition, of the hot carrier check's
-/// own pool of channels, `pool`, each bound and read in turn, an activity at
-/// a condition twice refused, as the readings record them, each MOSFET's
-/// channel current, "id", then its drain's and its source's voltages, "d"
-/// and "s" (channels.py's `bound`, `readings` and `channels_from`,
-/// channel_readings.py's `channels_part`): their bytes as `spool::Bytes`
-/// for repeated field 2 of `HotCarriersReadings`, spooled to `spool` when
-/// given or held in memory otherwise.
-fn channels_piece(
-    mut pool: Pool,
-    hooks: &dyn HooksSource,
-    dut: &Package,
-    spool: Option<&Spool>,
-) -> Result<spool::Bytes, Fault> {
-    let mut seen = BTreeSet::new();
-    let mut found = Sequence::of(spool, "channels", 0);
-    bind(&mut pool, |index, entry, at, bound| {
-        // An activity at a condition twice is refused where it comes, after
-        // the readings before it.
-        let twice = (!seen.insert(at.clone())).then(|| {
-            Fault::Raised(Raised::new(
-                Class::ChannelsError,
-                format!("{} at {} is simulated twice", at.0, at.1),
-            ))
-        });
-        let data = match (bound, twice) {
-            (_, Some(fault)) => {
-                return found.push(index, &at, &Err::<(), Fault>(fault), 2, |()| {
-                    unreachable!("a reading refused")
-                });
-            }
-            (Bound::Same(own), None) => return found.same(&at, own, 2),
-            (Bound::Failed(words), None) => {
-                return found.push(index, &at, &Ok::<String, Fault>(words), 2, |words| {
-                    Measured::Failed(words.clone())
-                });
-            }
-            (Bound::Own(_, data), None) => data,
-        };
-        let read = channels_period(hooks, dut, entry, data);
-        found.push(index, &at, &read, 2, ChannelsPeriod::measured)?;
-        Ok(())
-    })?;
-    match found.failed {
-        Some(fault) => Err(fault),
-        None => {
-            found.share();
-            Ok(found.shared)
-        }
-    }
-}
-
-/// Each activity's channels at each condition, of the hot carrier check's
-/// own pool of channels, `pool`, encoded in memory as repeated field 2 of
-/// `HotCarriersReadings` (`channels_piece`).
-pub fn channels(pool: Pool, hooks: &dyn HooksSource, dut: &Package) -> Result<Vec<u8>, Fault> {
-    Ok(channels_piece(pool, hooks, dut, None)?
-        .into_memory()
-        .expect("in-memory channels returned a spooled piece"))
-}
-
 /// A check's readings, as its file holds them: what the spec declares and
 /// its use, the block under test, its children, and the pool's part; of the
 /// hot carrier check, its channels too, or what reading them raised; and
@@ -1550,10 +1502,6 @@ impl Written {
     }
 }
 
-/// What reads the hot carrier check's pool of channels, where its readings
-/// read the channels: none where its action names none.
-pub type ChannelPool<'p> = Option<Box<dyn FnOnce() -> Result<Pool, Fault> + 'p>>;
-
 /// Inputs shared by in-memory (`written`) and spooled (`run`) readings
 /// assembly.
 struct Target<'p, 'a> {
@@ -1568,10 +1516,9 @@ struct Target<'p, 'a> {
 /// Builds each check's `Written` readings for `target`, spooling needed
 /// waveform sequences into `target.spool` when given or keeping them in
 /// memory otherwise.
-fn write_readings<'p>(
-    target: Target<'p, '_>,
+fn write_readings(
+    target: Target<'_, '_>,
     pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
-    channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
 ) -> Result<Vec<Written>, Fault> {
     let mut found = Vec::with_capacity(target.checks.len());
     let mut used = false;
@@ -1609,6 +1556,7 @@ fn write_readings<'p>(
         cycled_voltages: found
             .iter()
             .any(|(reads, _)| reads.voltages && reads.periods),
+        channels: found.iter().any(|(reads, _)| reads.channels),
     };
     // The pool's catalog as its planner made it, which its identity binds,
     // and whose grouping reports nothing: what fails is met where the pool
@@ -1636,32 +1584,16 @@ fn write_readings<'p>(
         written.part = part.clone();
     }
     drop(parts);
-    drop(read);
-    // The hot carrier check's channels, read where its pool's part read the
-    // pool and raised nothing (`_channels_part`).
-    let mut channel_pool = Some(channel_pool);
+    // The hot carrier check's channels, read from the same electromigration
+    // pool where its pool's part read the pool and raised nothing.
     for (_, written) in &mut found {
         if written.channels.is_none() || !written.part.clean {
             continue;
         }
-        let Some(load) = channel_pool.take() else {
+        let Ok(read) = &read else {
             continue;
         };
-        let read = load(crate::channels_plan::pooled(
-            Some(hooks),
-            dut,
-            &conditions,
-            facts,
-        ))
-        .ok_or_else(|| {
-            value_error(
-                "the hot carrier check reads the channels of its own pool, which isn't given \
-                 (--channel-manifest)",
-            )
-        })
-        .and_then(|load| load())
-        .and_then(|pool| channels_piece(pool, hooks, dut, target.spool));
-        written.channels = Some(match read {
+        written.channels = Some(match read.channels.read() {
             Ok(records) => records,
             Err(fault) => match recorded(fault, &CHANNEL_FAILURES, false)? {
                 Record::Failure(class, words) => spool::Bytes::memory(
@@ -1681,23 +1613,21 @@ fn write_readings<'p>(
 
 /// Each of `checks`' readings of the block's spec, `hooks`' (none of a block
 /// without one), of `given`'s target, from the electromigration check's
-/// pool, `pool`, read once for all of them where the first reads it, and,
-/// of the hot carrier check, from its own pool of channels, which
-/// `channel_pool` loads where it reads them (pool_readings.py's
-/// `written`): none of the pool's where the spec declares no DC state and
-/// no activity, or the conditions of its use can't be known at `tech`'s
-/// limits, the pool's planning's, which then planned nothing; the catalog
-/// of each pool, its logical and stored entries, that of its planner at the
-/// conditions of the use (`em_plan::pooled`, `channels_plan::pooled`),
-/// which `pool` and `channel_pool` are given. Kept in memory; `run` spools
-/// large sequences beside the output files instead.
-pub fn written<'p>(
-    given: &'p Given,
+/// pool, `pool`, read once for all of them where the first reads it,
+/// including MOSFET channel currents for the hot carrier check
+/// (pool_readings.py's `written`): none of the pool's where the spec
+/// declares no DC state and no activity, or the conditions of its use can't
+/// be known at `tech`'s limits, the pool's planning's, which then planned
+/// nothing; the pool's catalog, its logical and stored entries, that of its
+/// planner at the conditions of the use (`em_plan::pooled`), which `pool` is
+/// given. Kept in memory; `run` spools large sequences beside the output
+/// files instead.
+pub fn written(
+    given: &Given,
     hooks: Option<&dyn HooksSource>,
     tech: &tech::Tech,
     checks: &[String],
     pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
-    channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
     children: &PlacedChildren,
 ) -> Result<Vec<Written>, Fault> {
     write_readings(
@@ -1710,7 +1640,6 @@ pub fn written<'p>(
             spool: None,
         },
         pool,
-        channel_pool,
     )
 }
 
@@ -1765,7 +1694,7 @@ pub fn children_arguments(
 }
 
 /// What the program takes beside a pool's files, `POOL_FLAGS`.
-const READINGS_FLAGS: [&str; 12] = [
+const READINGS_FLAGS: [&str; 8] = [
     "pool-answers",
     "declarations",
     "child",
@@ -1773,10 +1702,6 @@ const READINGS_FLAGS: [&str; 12] = [
     "simulation-compiled",
     "simulation-simulations",
     "simulation-results",
-    "channel-manifest",
-    "channel-compiled",
-    "channel-simulations",
-    "channel-results",
     "readings",
 ];
 
@@ -1835,18 +1760,12 @@ unsafe fn run_with(
     let manifest = PathBuf::from(flags.required("simulation-manifest")?);
     let children = children_arguments(flags.all("child"))?;
     let declarations = flags.one("declarations")?.map(PathBuf::from);
-    let channel_manifest = flags.one("channel-manifest")?.map(PathBuf::from);
     let paths_of =
         |name: &str| -> Vec<PathBuf> { flags.all(name).iter().map(PathBuf::from).collect() };
     let simulation = (
         paths_of("simulation-compiled"),
         paths_of("simulation-simulations"),
         set_directories("simulation-results", flags.all("simulation-results"))?,
-    );
-    let channel = (
-        paths_of("channel-compiled"),
-        paths_of("channel-simulations"),
-        set_directories("channel-results", flags.all("channel-results"))?,
     );
     Ok((|| -> Result<(), Fault> {
         let files = readings_paths(flags.all("readings"))?;
@@ -1890,22 +1809,6 @@ unsafe fn run_with(
                     identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
                     catalog,
                 })
-            },
-            |catalog| -> ChannelPool<'_> {
-                let manifest = channel_manifest?;
-                let given = &given;
-                Some(Box::new(move || {
-                    let planned: Preparation = decoded(&read(&manifest)?)?;
-                    let (compiled, simulations, results) = channel;
-                    Ok(Pool {
-                        // SAFETY: as of the pool's results above.
-                        stages: unsafe { Stages::read(&compiled, &simulations, results) }
-                            .map_err(unread_stages)?,
-                        planned,
-                        identity: given.identity(Kind::CHANNELS, &catalog),
-                        catalog,
-                    })
-                }))
             },
         )?;
         for ((check, path), written) in files.iter().zip(found) {

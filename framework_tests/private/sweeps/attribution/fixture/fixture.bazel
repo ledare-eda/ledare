@@ -418,7 +418,6 @@ ledare_check(
 
 _GF180_POOLS = [
     "//pdks/gf180mcuD:electromigration_pool",
-    "//pdks/gf180mcuD:channel_pool",
 ]
 
 _COMMON_HEALTHY_CHECKS = [

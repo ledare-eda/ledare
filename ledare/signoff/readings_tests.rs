@@ -487,7 +487,7 @@ fn a_reading_that_shares_a_stored_ones_values_is_read_as_that_one() {
     assert_eq!(named, [("ordinary".to_string(), directory.clone())]);
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    let plots = unsafe { Plots::new(named, Vec::new()) };
+    let plots = unsafe { Plots::new(named) };
     let part = PoolPart::of(&shared);
     for k in [1, 2] {
         assert_eq!(

@@ -196,11 +196,6 @@ alias(
 )
 
 alias(
-    name = "channel_planner",
-    actual = "//ledare/toolbox/signoff/pools:channel_planner",
-)
-
-alias(
     name = "pool_readings",
     actual = "//ledare/toolbox/signoff/pools:pool_readings",
 )
