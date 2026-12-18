@@ -7,7 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 
 **Draft for review.** The examples below propose a language change. Today
 [Stick](../stick_format.md#edges-and-pins) exports pins on the objects that draw
-them. No implementation or block migration is part of this proposal.
+them. This draft builds on [ordered schematic port groups](port_groups.md). It
+changes no implementation or block.
 
 Open [the interactive study](physical_interface.html) locally. Select `topp` and
 follow it from Interface to Logical to Proportional. Inspect XC, go back and
@@ -49,14 +50,20 @@ layout(
 )
 ```
 
-Read an interface from the point of view of the block that declares it.
+Read the child's interface as the author of its parent.
 
 | Section | Question | Checked where |
 | -- | -- | -- |
-| `references` | What can another layout align to? | Resolve in this layout and transform on placement |
-| `ports` | Where can another layout touch each schematic port? | Check correspondence and physical support here, then check actual attachments in the assembly |
-| `guarantees` | What must this implementation provide? | On this block alone |
-| `requires_from_parent` | What must someone integrating this block do? | On each placement, or explicitly forward the remaining obligation |
+| `landmarks` | What can I align to? | Resolve in the child and transform on placement |
+| `ports` | Where can I connect? | Check correspondence and physical support in the child, then actual attachments in the assembly |
+| `guarantees` | What can I rely on? | On the child alone |
+| `requires_from_parent` | What must I do? | On each placement, or explicitly forward the remaining obligation |
+
+A **landmark** is a named geometric feature the parent can use to place or align
+something. Start with axes. Exporting an axis neither obliges the parent to
+align to it nor gives it a place to connect. The
+[four-stage comparator](#5-comparator-with-a-charge-pump) uses one axis from
+each child.
 
 A complete block layout declares its interface once. Only `ports` is mandatory.
 The interface can come first because Stick already knows a thing above its
@@ -109,18 +116,37 @@ be one site. If the parent needs to address the left and right columns
 separately, name both even if either suffices electrically.
 
 ```python
-# One unnamed site.
-port("vdd", supply_column)
+# Three alternative declarations of the same port.
+port("vdd", edge_part(vdd_column, "top"))
 
-# Two named sites on the same port.
-port("vdd", sites = [
-    site("left", vdd_left),
-    site("right", vdd_right),
-])
+port("vdd", sites = {
+    "left": vdd_left,
+    "right": vdd_right,
+})
+
+port("vdd", sites = {
+    "upper": edge_part(vdd_column, "top"),
+    "lower": edge_part(vdd_column, "bottom"),
+})
 ```
 
+The second positional argument of `port` and every value in `sites` accept the
+same access expression. Use a whole column, wire or rail, or select a portion.
+`edge_part` runs from the edge to the nearest join. `between_joins(run, a, b)`
+preserves today's two-join selection. The run still declares `to`. In the third
+example a parent can be required to feed both ends of a continuous conductor.
+
+Use either one positional region (an unnamed site) or a nonempty literal
+dictionary of named sites. A key is a string literal naming the site. Reject
+duplicate keys at the second occurrence before constructing the mapping, as
+[Stick does for turns](../../ledare/layout/stick/frontend/read.rs). Keep
+declaration order for editing and source locations for each key and value. Order
+assigns no priority, geometry or identity. The procedural equivalent names the
+site at `export`.
+
 A port declaring multiple sites must name all of them and state exactly one
-connection policy in `requires_from_parent`. Choose one of these.
+connection policy in `requires_from_parent`. For the left and right columns
+choose one of these.
 
 ```python
 connect("vdd", all_of = ["left", "right"])
@@ -141,10 +167,6 @@ connect("vdd", any_of = ["left", "right"])
   one attachment suffices. Existing rules for unused instance pins still apply.
   A schematic port with `no_connect = True` still needs a physical export, as
   [today](../schematic_format.md#ports).
-- The shorthand second argument is one access region. `edge_part` selects
-  today's pin from the edge to the nearest join. `between_joins(run, a, b)`
-  preserves today's two-join selection. Keep `to` on the run. A wire label alone
-  exports nothing.
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and a support on the wrong net.
   Keep schematic edge commitments. Each declared region must be supported by
@@ -285,10 +307,10 @@ interface = interface(
         port("outn", edge_part(outn, "top")),
         port("outp", edge_part(outp, "top")),
         port("clk", edge_part(clk, "top")),
-        port("clkb", sites = [
-            site("left", edge_part(clkb_left, "top")),
-            site("right", edge_part(clkb_right, "top")),
-        ]),
+        port("clkb", sites = {
+            "left": edge_part(clkb_left, "top"),
+            "right": edge_part(clkb_right, "top"),
+        }),
         port("vdd", vdd),
         port("vss", vss),
     ],
@@ -322,22 +344,11 @@ clock attachment of its own.
 
 #### A variable number of bottom plates
 
-The [assembly's schematic](../../blocks/dac_comparator/dac_comparator.schi.star)
-currently takes every array port except `top` and `vss`. Adding a calibration
-pin would silently add it to the bottom plates. Try a named, ordered group in
-[the array's schematic](../../blocks/cdac/cdac.schi.star) instead.
-
-```python
-ports([
-    out("top"),
-    group("bottom_plates", [inp("b" + bit) for bit in bits] + [inp("bd")]),
-    ground("vss", no_connect = True),
-])
-```
-
-The group expands in place. Preserve each port's name, direction and SPICE
-order. It creates no net or extra pin. The schematic script can read
-`array.port_group("bottom_plates")`. The fixed Stick parent can then say
+The [array's schematic](../../blocks/cdac/cdac.schi.star) declares
+`bottom_plates` under the [port group proposal](port_groups.md). Its
+[parent schematic](../../blocks/dac_comparator/dac_comparator.schi.star) reads
+`array.port_group("bottom_plates")`. The fixed Stick parent selects that same
+group on each instance.
 
 ```python
 ports = [
@@ -351,7 +362,12 @@ Use the schematic instance map to export `XP.b0` as `b0p` and `XN.b0` as `b0n`,
 and likewise through the dummy plate. Reject collisions and missing ports before
 placement. A new calibration port stays outside this group. Compare the result
 with a procedural layout that explicitly enumerates the group. Keep arbitrary
-repetition in scripts. This experiment only selects a declared set of ports.
+repetition in scripts. `forward_group` expands to the same whole-pin forwards as
+listing each member. Carry each pin's sites and outstanding requirements
+independently. Reject a member wired to an internal net or a duplicate
+destination, naming the group, instance and member. The assembly's own schematic
+decides how its ports are grouped. Mirroring XP changes physical order and
+preserves group order.
 
 The study uses the GF180 outer dimensions from the
 [array](../../blocks/cdac/cdac_layout_golden.txtpb),
@@ -406,19 +422,19 @@ A switch, preamp, latch and pump each declare the axis the parent should use. A
 frame may contain other symmetries. Bind the relevant `mirror_y` result (e.g.
 `halves := mirror_y(...)`) and export `axis("signal", halves)`. Resolve its
 coordinate on the block's own drawing. Reject conflicting or undetermined axes
-at that declaration. Preserve half-grid positions exactly. An exported alignment
-reference makes no claim that every shape is mirrored.
+at that declaration. Preserve half-grid positions exactly. An exported landmark
+makes no claim that every shape is mirrored.
 
 The pump also declares the following interface fragment. Assume for this test
 that the design needs both feeds.
 
 ```python
-references = [axis("signal", halves)],
+landmarks = [axis("signal", halves)],
 ports = [
-    port("busy", sites = [
-        site("upper", upper_wire),
-        site("lower", lower_wire),
-    ]),
+    port("busy", sites = {
+        "upper": upper_wire,
+        "lower": lower_wire,
+    }),
     ...
 ],
 requires_from_parent = [
@@ -426,9 +442,9 @@ requires_from_parent = [
 ],
 ```
 
-In the parent, let `axis_of` select a placed reference by schematic instance.
-The parent declares the alignment in its own frame and can route the two
-branches on different tracks.
+In the parent, let `axis_of` select a placed landmark by schematic instance. The
+parent declares the alignment in its own frame and can route the two branches on
+different tracks.
 
 ```python
 align_axes(
@@ -445,8 +461,8 @@ A script can use `placed.instance("XC").port("busy").site("upper")`. Keep the
 procedural graph's existing `terminal(name, source = ...)` for creating a
 routing node. Let it accept the selected handle as `source`. For authors of
 procedural children, let `export` group supports under a site name, e.g.
-`export("busy", up, site = "upper")`, and publish references and policies
-through the same typed declarations as Stick.
+`export("busy", up, site = "upper")`, and publish landmarks and policies through
+the same typed declarations as Stick.
 
 No synthetic subcell is needed to reconstruct an axis from two pins. Moving an
 unrelated clock pin off axis leaves alignment intact. Turning the pump moves its
@@ -514,8 +530,14 @@ Mask-only path. Use one drawing of a block's interface in three contexts.
   drill-down and return. Distinguish a child-local name from its parent net. In
   a dense row label the selection and group the rest until zoomed.
 
-Show axes as named dashed lines, ends as marks on the actual run, and abutting
-edges as a second outline. Selecting a port highlights its sites. Show
+Show the same ordered port groups as the schematic inspector. Selecting a group
+highlights every member, including separated pins. Expanding it reveals
+individual ports and their sites. Preserve selection when a mirrored instance
+puts the first member on the right. Keep a missing feed visible in the collapsed
+group, with the instance, port and site one step away.
+
+Show axis landmarks as named dashed lines, ends as marks on the actual run, and
+abutting edges as a second outline. Selecting a port highlights its sites. Show
 alternative access regions together. For a requested via type show feasible
 centres and, on selection, a pad and cuts or a limiting obstacle. Distinguish a
 witness from the complete set of possibilities. Overlay actual parent
@@ -536,16 +558,17 @@ parent never asks its children to redraw.
 
 1. Resolve the authored declarations per variant and PDK. Keep public names,
    local support handles, locations and policy in typed data. Keep child
-   geometry out of Stick parsing and expansion. Bind child references and
+   geometry out of Stick parsing and expansion. Bind child landmarks and
    selections against declared targets at placement. Lower Stick and scripts
    through the same representation.
 2. Emit a versioned `physical_interface.binpb` alongside the drawn block for
    each PDK. Reuse [cell](../../ledare/layout/cell.proto) and placement
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
-   local bounds, named axes in doubled grid coordinates, ports, sites, access
-   supports, public constraints and remaining obligations. Sort by stable
-   identity. Keep ordered language constructs ordered.
+   local bounds, landmarks (axes in doubled grid coordinates), ports with their
+   schematic group membership and order, sites, access supports, public
+   constraints and remaining obligations. Sort by stable identity. Keep ordered
+   language constructs ordered.
 3. Validate each child interface before use. Reject stale or ambiguous
    interfaces, including equal drawings with different declarations. Transform
    geometry once per placement and resolve port aliases separately. Preserve
@@ -572,6 +595,10 @@ advertised contract and its consumers.
 
 ## Delivery and acceptance
 
+Implement [ordered schematic port groups](port_groups.md) first. That project
+supplies membership, order, queries and review in the existing views. This one
+adds site-aware forwarding and the Interface projection.
+
 Each step should be reviewable on its own. Update the relevant decisions, public
 language references and examples with the implementation of each step. The
 [existing decision](../internal/decisions/routing.md#stick-diagrams) to reserve
@@ -582,10 +609,10 @@ individual pin selection for scripts predates the comparator case.
    blocks, subcells, repeated placements and cold builds. Require identical
    drawing goldens and reports for this step. Do not silently guess multi-feed
    policies during migration.
-2. **Author and consume.** Add explicit exports, references and selection in
-   both languages. Migrate the inverter, buffer, StrongARM and DAC assembly
-   first. Test all eight orientations, half-grid axes, renamed nets and the
-   two-branch comparator without axis wrappers or sorting private pins.
+2. **Author and consume.** Add explicit exports, landmarks and selection in both
+   languages. Migrate the inverter, buffer, StrongARM and DAC assembly first.
+   Test all eight orientations, half-grid axes, renamed nets and the two-branch
+   comparator without axis wrappers or sorting private pins.
 3. **Forward and check.** Add attachment validation, family forwarding and
    per-instance diagnostics. Test an obligation through two wrappers and
    separately one satisfied inside the first wrapper. Reject dropped, duplicate,
@@ -615,10 +642,9 @@ individual pin selection for scripts predates the comparator case.
   `all_of` fails and `any_of` passes. Removing the policy must fail at the
   declaration. Reflect the pump and swap declaration order. The missing site
   must still be `lower`. Keep the old voltage reading and bulk joins intact.
-- **Port groups.** Try the CDAC with two bit counts and an unrelated added port.
-  Check that the schematic, layout and bench can share the same group without
-  changing order. Decide whether this one language addition earns its place
-  before depending on it for migration.
+- **Grouped forwarding.** Compare expanded and explicit forwards at two bit
+  counts, with an unrelated port added. Fail if one required site disappears or
+  two members alias a single export. Check the inspector after mirroring.
 - **Landing.** Prototype the witness check for the inverter and a digital row on
   both PDKs before promising complete window queries. Include a narrow corner, a
   blocked band and a case where filling a notch changes the legal pad. If a PDK
