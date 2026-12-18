@@ -17,7 +17,7 @@ Status: implemented on 2026-12-18 across four stacked pull requests:
 - **#548 (step 3):** `sources_for(...)` call-level source binding across
   `.bench`, `.look`, and `altered(...)`, lowering to ordered source lists, and
   `cdac`, `mirror_bank`, and `current_dac` migrations.
-- **step 4 (PR 4):** **Ports** tabs in the schematic viewer (**Intents**
+- **#552 (step 4):** **Ports** tabs in the schematic viewer (**Intents**
   retained as default) and layout viewer, `bench_view` group correspondence,
   language guides, and recorded decisions in `docs/internal/decisions/`.
 
