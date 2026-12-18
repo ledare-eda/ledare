@@ -228,8 +228,11 @@ Use the [proposed port groups](port_groups.md#parent-schematic) with
 [the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam makes
 two local joins. The array columns still serve as the external top-plate pins.
 Forward the columns once each, never the mating comparator inputs too. The m1
-supplies are new exports. The two bottom-plate groups expand through the actual
-connections, independently of the mirrored row.
+supplies are new exports. Choose both wings as required here to exercise the
+policy. The existing drawing establishes their extent only. Taking the entire
+extension on each side preserves the ground metal beyond the intermediate
+columns without exposing the comparator rail. The two bottom-plate groups expand
+through the actual connections, independently of the mirrored row.
 
 ```python
 layout(
@@ -243,8 +246,18 @@ layout(
             forward("XC.clkb"),
             forward("XC.outp"),
             forward("XC.outn"),
-            port("vdd", supply_run),
-            port("vss", ground_run),
+            port("vdd", sites = {
+                "left": run_at_end(supply_run, "left"),
+                "right": run_at_end(supply_run, "right"),
+            }),
+            port("vss", sites = {
+                "left": run_at_end(ground_run, "left"),
+                "right": run_at_end(ground_run, "right"),
+            }),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_of = ["left", "right"]),
+            connect("vss", all_of = ["left", "right"]),
         ],
     ),
     frames = [
@@ -294,12 +307,10 @@ layout(
             ],
         ),
     ],
-    constraints = [
+    statements = [
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-    ],
-    statements = [
         exclude_fill(
             arrays,
             why = """
@@ -310,3 +321,58 @@ layout(
     ],
 )
 ```
+
+## Driver bank supply
+
+This additional fragment spells out one port of the downstream fixed-size bank.
+The parent of the bank sees only these 37 names. The driver tracks join the
+columns locally first. Assume the three bit columns have the proposed names `a`,
+`b` and `right`, and the reset cell has one unnamed column.
+
+```python
+port("vref", sites = {
+    "bit0_a": site("X0.vref", "a"),
+    "bit0_b": site("X0.vref", "b"),
+    "bit0_right": site("X0.vref", "right"),
+    "bit1_a": site("X1.vref", "a"),
+    "bit1_b": site("X1.vref", "b"),
+    "bit1_right": site("X1.vref", "right"),
+    "bit2_a": site("X2.vref", "a"),
+    "bit2_b": site("X2.vref", "b"),
+    "bit2_right": site("X2.vref", "right"),
+    "bit3_a": site("X3.vref", "a"),
+    "bit3_b": site("X3.vref", "b"),
+    "bit3_right": site("X3.vref", "right"),
+    "bit4_a": site("X4.vref", "a"),
+    "bit4_b": site("X4.vref", "b"),
+    "bit4_right": site("X4.vref", "right"),
+    "bit5_a": site("X5.vref", "a"),
+    "bit5_b": site("X5.vref", "b"),
+    "bit5_right": site("X5.vref", "right"),
+    "bit6_a": site("X6.vref", "a"),
+    "bit6_b": site("X6.vref", "b"),
+    "bit6_right": site("X6.vref", "right"),
+    "bit7_a": site("X7.vref", "a"),
+    "bit7_b": site("X7.vref", "b"),
+    "bit7_right": site("X7.vref", "right"),
+    "bit8_a": site("X8.vref", "a"),
+    "bit8_b": site("X8.vref", "b"),
+    "bit8_right": site("X8.vref", "right"),
+    "bit9_a": site("X9.vref", "a"),
+    "bit9_b": site("X9.vref", "b"),
+    "bit9_right": site("X9.vref", "right"),
+    "bit10_a": site("X10.vref", "a"),
+    "bit10_b": site("X10.vref", "b"),
+    "bit10_right": site("X10.vref", "right"),
+    "bit11_a": site("X11.vref", "a"),
+    "bit11_b": site("X11.vref", "b"),
+    "bit11_right": site("X11.vref", "right"),
+    "reset": site("XR.vref"),
+})
+```
+
+For this example add `connect("vref", all_sites = True)` to
+`requires_from_parent`. The ground port can reuse the same local names. Changing
+the order of the row leaves every mapping alone. A consumer of
+`site("XB.vref", "bit1_a")` knows nothing about X1. These keys are ordinary
+identifiers. The digits and underscores have no meaning to the reader.

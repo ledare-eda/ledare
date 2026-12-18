@@ -76,6 +76,37 @@ rectangle, parent use and original source span. Compare with the new expansion.
   that. Block that conversion pending a real policy decision. Never approximate
   it with `any_of` or remove unused access to make tests pass.
 
+### How often straps are pins
+
+At `e00a221f4` I counted calls in tracked declarative Stick sources using the
+method above. Of 116 outer straps in Ledare blocks, three export pins. The
+[OTA](../../blocks/ota/ota.stk) and
+[low-offset OTA](../../blocks/ota/ota_low_offset.stk) expose a bias connection.
+The [double tail](../../blocks/double_tail/double_tail.stk) exposes a clock
+strap in its plain variant. None of the 50 private straps in those files or the
+37 outer and one private strap in the downstream ADC at `55beaf244` exports a
+pin. Scripts have their own examples, including the
+[double tail's supply](../../blocks/double_tail/double_tail.stk.star). Under
+`ledare/` another 102 strap calls specify `pin`, including private and
+deliberately invalid cases. Retain the
+[existing variety of forms](../../ledare/layout/stick/expansion/fixtures/strap_pins.stk)
+as migration tests.
+
+I also inspected top-cell pin records in 63 Ledare layout targets and 37 ADC
+targets using the ADC's pinned Ledare. Count each variant and PDK separately. Of
+728 port occurrences, 67 had multiple records. No production Stick strap in the
+expansions inspected required several disjoint arms as one site. Two other
+declarations illustrate why counting records alone is insufficient.
+
+- The DAC comparator's supply wire gives two separated extensions on both PDKs.
+  On GF180 the ground extensions span x from −60.565 to −7.120 µm and 7.120 to
+  60.565 µm. The middle belongs to XC. Preserve the two exports.
+- The ADC tapered pump's four m3 records on one column overlap at three
+  intermediate joins. Their union is a rectangle 1 µm wide. The fifth supply
+  record is on m1. Keep all five records under two sites. The author chose the
+  ends of the column's pin to control extracted resistance. Include a
+  redistributable analogue in extraction and parent routing tests.
+
 ### Resolution rules
 
 Use the existing reader, variant resolution and expansion stages. Extend
@@ -87,12 +118,12 @@ rules.
 ```text
 interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])
 port(name, access, *, when = True) | port(name, *, sites, when = True)
-forward(pin, *, when = True) | forward(port, *, from_row, when = True)
+forward(pin, *, when = True)
 forward_group(instance, group, *, when = True)
-edge_part(run, edge) | between_joins(run, first, last)
+edge_part(run, edge) | run_at_end(run, edge) | between_joins(run, first, last)
 axis(mirror) | axis_of(instance, landmark)
-site(pin, key) -> selector in only or without
-from_pin(pin, local_site = None)
+site(pin, key) -> named site in a filter or access expression
+site(pin) -> unnamed site in an access expression
 connect(port, *, all_of | any_of | all_sites = True, when = True)
 landing(port, *, from_layer, min_cuts, when = True)
 ```
@@ -106,27 +137,29 @@ landing(port, *, from_layer, min_cuts, when = True)
 2. Remove inactive declarations first. Require exactly one active definition of
    each referenced label. Check each expanded port against the active circuit,
    resolve the declared sites and require exactly one policy form on every
-   locally defined multi-site port. `all_sites = True` is explicit and reserved
-   for generated row families. Whole forwards inherit their policy and reject a
-   replacement. A single named site needs no policy. Reject an empty family.
-3. An access value denotes one selected support. Accept a run or piece as
-   described above, or a singleton private subcell contact set. Reject ambiguous
-   sets, mismatched nets, ends the run does not reach and inactive joins.
-   Resolve the actual rectangles after lowering. Keep the existing pin
-   selection's effects on construction, pad sizing, shield checks and symmetry
-   pairing. Route and copy the metal as today, including physical pins for
-   passed ports.
+   locally defined multi-site port. Allow `all_sites = True` on any such port.
+   Whole forwards inherit their policy and reject a replacement. A single named
+   site needs no policy. Reject empty dictionaries of sites.
+3. Accept a run or piece, a singleton private subcell contact set, or a selected
+   site on a locally connected child pin. Reject ambiguous sets, mismatched
+   nets, ends the run does not reach and inactive joins. Check the rectangle
+   after lowering. Keep the existing pin selection's effects on construction,
+   pad sizing, shield checks and symmetry pairing. Route and copy the metal as
+   today, including physical pins for passed ports.
 4. Filter the row's contacts by public identity as described below. Keep the
    existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
-   Accept a single unnamed export or one export per named site. Keep `run` and
-   the existing routing handles. Let
+   Accept a single unnamed export or one export per named site. Use `run` or
+   `parts` in that call to describe a compound run. Reject a repeated name even
+   where two calls would cover one rectangle. Let
    `interface(landmarks = ..., guarantees = ..., requires_from_parent = ...)`
    register the other sections once in the script, with ports supplied by those
-   calls. Omit it for an ordinary single-site design. Validate the collected
+   calls. Omit it only when those sections are empty. Validate the collected
    declarations as for Stick. A script's `.site()` returns the sole site or
    reports the available names. A named lookup is stable under every placement
-   transform.
+   transform. One `terminal` with that site as its source selects one window
+   covering the declared rectangle. Retain all backing records for obstruction
+   checks and provenance.
 
 A private layout subcell has no independent block contract. If it places a
 schematic instance, trace that occurrence through the private scope to its
@@ -136,21 +169,84 @@ complete pin through unchanged. Reject hidden or ambiguous occurrences. For a
 local reroute check the actual attachment inside the private drawing. Keep the
 same rule for procedural subcells.
 
+### Selecting one rectangle
+
+Resolve access against the routing graph before consulting coordinates. Reuse
+the [existing pin expansion](../../ledare/layout/stick/expansion/joins.rs). Each
+access expression selects a particular terminal, continuous run or portion.
+Preserve its contributions through lowering.
+
+- A whole strap on one terminal exports the terminal's metal under the
+  [current pad and ownership rules](../stick_format.md#edges-and-pins). A strap
+  that forms a single straight link, including a diode connection, needs only
+  its label. Reject a bare handle with several separate arms.
+- `edge_part` stops at the first join. `run_at_end` selects the entire straight
+  run reaching that local edge. Stop where the run ends, including where a
+  child's rail takes over. The DAC ground wire crosses an intermediate column on
+  each side. Stopping at that column would lose part of the existing pin. Reject
+  a missing or ambiguous end. Neither selector extends a route.
+- `between_joins` preserves
+  [today's endpoint and bracket rules](../stick_format.md#edges-and-pins) for
+  columns, wires, rails and straps. Also accept endpoint sets on the named
+  route. Match them to actual expanded stops, allowing either endpoint order.
+  Require exactly one continuous subrun between the two selections. In
+  particular, two opposing sets on a vertical strap must select one facing pair.
+  Report no match or the competing pairs at the expression. Never choose by
+  expansion index.
+
+For example, suppose a strap labelled `bridge` joins two facing rows, with one
+contact of `out` in each half of each row. This exposes the two links separately
+without requiring two straps.
+
+```python
+port("out", sites = {
+    "left": between_joins(
+        bridge, contact_set(left(upper), "out"), contact_set(left(lower), "out"),
+    ),
+    "right": between_joins(
+        bridge, contact_set(right(upper), "out"), contact_set(right(lower), "out"),
+    ),
+})
+```
+
+Use existing joins such as `gate` and contact selections including `inner` and
+`outer` as endpoint references here. They add no join, via or cut choice. A
+diagram must be able to identify the endpoints with its existing selections. Use
+script handles when a construction needs individual anonymous contacts that
+Stick cannot distinguish. Test a mirrored pair, a third arm making one selection
+ambiguous, a missing arm and a strap with several stops in series.
+
+After lowering, require all selected contributions on the declared net and one
+layer. Check positive area and exact coverage of their bounding rectangle, as
+for
+[multipart exports](../../ledare/layout/routing/lowering/program/realization.rs).
+Count overlap once. Unselected metal cannot repair a gap. Check disjoint site
+interiors separately. Distinct ends of one continuous conductor can be separate
+sites if each has its own declared rectangle.
+
+A landing query uses the complete site rectangle, even across a subdivision. It
+still checks obstacles and existing cuts. Keep the original contacts for bulk
+joins and the original pin records for labels and extraction. A single
+attachment anywhere on the site suffices for that site. In the pump test, verify
+the four column contacts survive filtering together, a pad can span a clear
+subdivision in a synthetic case and the number and weights of voltage
+observations stay unchanged. Check a blocked join as well.
+
 ### Resolving pin and site filters
 
 Extend the structured pin filters in
 [the Stick change](https://github.com/ledare-eda/ledare/pull/535). A selector
 stores a circuit pin plus an optional site key. Permit strings and
 `site(pin, key)` in the same list. Keep the existing grammar for circuit
-references. A site key is a literal identifier string or the typed `from_pin`
-key of a generated family. Keep the literal pin spelling on all other row kinds
-where pin filters already work. Refuse site selectors there and on private
-subcell rows. A schematic device terminal has no block layout interface.
+references. A site key is a literal identifier string. Keep the literal pin
+spelling on all other row kinds where pin filters already work. Refuse site
+selectors there and on private subcell rows. A schematic device terminal has no
+block layout interface.
 
 1. At read time check the syntax and reject repetitions and a whole pin
-   alongside one of its sites in a list. Format by pin and then by structured
-   key. Never treat list order as geometric order. Keep `only` and `without`
-   mutually exclusive.
+   alongside one of its sites in a list. Format by pin and then by site name.
+   Never treat list order as geometric order. Keep `only` and `without` mutually
+   exclusive.
 2. At schematic resolution validate row, half, instance, pin and parent net for
    every entry, including excluded ones. Keep all existing static errors that
    can be decided on whole pins. Defer tests that need a site's membership. In
@@ -297,8 +393,8 @@ makes forwarding a strong, explicit choice by the wrapper author.
 | Whole forward, including after a rename | All sites preserved with their supports and accessible edges as declared by the wrapper | Same policy, new instance and port name |
 | Whole forward plus a local join | Check the join. Give no partial credit across the boundary | Same full policy |
 | Local joining followed by a new export | All child duties met locally | New support and its own policy |
-| One of two required sites dropped or relabelled | Reject, even if a copied pin still connects | No usable interface |
-| Many sources collected into one bank port | Every source duty met locally. Check all selected pins present | Generated keys and explicit bank policy |
+| Forward with a site dropped or renamed | Reject, even if a copied pin still connects | No usable interface |
+| Many sources collected into one bank port | Every source duty met locally. Check all selected pins present | Bank-authored names and explicit bank policy |
 | Two separate forwards to one destination | Reject at expansion | Use an intentional bank or a local join |
 
 Thus the array can meet the comparator and still forward the complete `XP.top`.
@@ -308,12 +404,21 @@ points. Do not copy the comparator input that terminates inside. A wrapper may
 offer a new endpoint only on independently constructed routing. A second name
 for a copied pin cannot make it a new endpoint.
 
-For a row family use a structured key consisting of the contributing pin and its
-optional site key. Permit whole-pin forwarding of a family. Reject collecting a
-family into another family in the first version. This keeps `from_pin` one level
-deep. Diagnose collisions, absent source pins and destinations that are internal
-nets. A bank strap alone can serve several occurrences because each one sees
-another occurrence.
+A bank can reuse a child's site as physical support for a newly declared port
+only after meeting the child's duties locally. A strap joining several children
+can do so because each occurrence sees another occurrence. Evaluate that proof
+without crediting any re-exported copy. Check every source against a direct
+instance, its active physical interface and the destination net. Reject
+duplicate sources, absent sites, internal destinations and overlapping exports.
+`site("XR.vref")` requires an unnamed site. A child switching to named sites
+requires an explicit selection. Keep the origin separately for inspection.
+Renaming a bank site never changes what must be checked below it.
+
+In a script, `export("vref", bit.port("vref").site("a"), site = "bit0_a")` names
+the same reuse as the bank dictionary entry when `bit` is X0. Check the selected
+site and every local duty just as in Stick. Use `forward` for a whole pin with
+outstanding obligations. Never interpret a loop over raw pin records as a public
+naming scheme.
 
 Expanding the two bottom-plate groups at four and twelve bits in a small mapping
 experiment produced 10 and 26 distinct destinations including both dummies,
@@ -462,15 +567,15 @@ drawing and checking, the third is for inspection and judgment.
 | Interface report | Declaration or occurrence, result, witness or limiting obstacle, actual attachments and external endpoints, forwarded destination, diagnostics |
 
 Store an axis by name, orientation and doubled coordinate. A port names a
-schematic port and has a nonempty ordered sequence of sites. Each site has one
-key (unnamed, local identifier or generated pin and optional local name), an
-optional forwarding origin and nonempty supports. A support records layer,
-rectangles in integer nm, oriented ends, backing pin indices and a stable
-reference into the bound cell. Record a forwarded origin as a direct instance,
-port and site key. Follow successive interfaces for the full breadcrumb. Retain
-the original requirement's source for diagnostics. Keep identities independent
-of rectangle order. Keep report evidence out of these records even when the two
-are emitted by the same program.
+schematic port and has either one unnamed site or an ordered list of uniquely
+named sites. Each site records one layer, one rectangle in integer nm, oriented
+ends and references to its backing pieces and pin indices in the bound cell.
+Keep routing graph handles in drawing bindings. A name is local to the port.
+Record an origin for forwarding and for selected child sites used in new
+exports. Store it as a direct instance, port and site key. Follow successive
+interfaces for the full breadcrumb. Retain the original requirement's source for
+diagnostics. Keep identities independent of rectangle order. Keep report
+evidence out of these records even when the two are emitted by the same program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.
@@ -554,6 +659,6 @@ coordinates can separate.
 Proportional and Mask use the actual placed shapes. Interface uses the same
 boundary with no internal routes. A witness is a marker, a complete window is a
 region and an unchecked search has no implied empty window. Include keyboard
-selection and text for every state. Test an off-centre child, a reflected
-family, sites on opposite ends of one run, two aliases on a single wire and a
-failed placement with only declaration data available.
+selection and text for every state. Test an off-centre child, a reflected bank,
+sites on opposite ends of one run, two aliases on a single wire and a failed
+placement with only declaration data available.
