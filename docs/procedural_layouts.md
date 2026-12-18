@@ -434,7 +434,7 @@ rows:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
-| `contact_set` | a row of cells' name or a half of one, a net |  |
+| `contact_set` | a row of cells' name or a half of one, a net | `only`, `without` |
 | `left`, `right` | a mirrored row's name |  |
 | `line_up` | two `contact_set`s, `a` of the row that stands and `b` of the row that moves |  |
 | `meet` | two `contact_set`s, `a` of the row above and `b` of the row below |  |
@@ -459,8 +459,19 @@ rows:
   `b`'s in `place_rows`' list, and their gap is pinned at 0,
   `exact_gap(upper, lower, 0)` in `place_rows`' `gaps`, else the meet is refused
   saying what to write; `b` is a half where its row has an axis,
-  `contact_set(left("arrays"), "topp")`; the two sets are of one net, and a set
-  meets one other.
+  `contact_set(left("arrays"), "topp")`; the two sets are of one net, and two
+  `meet` statements on the same row and net must share no pin (distinct filtered
+  sets on the same row and net are allowed, whereas identical sets, a whole row
+  and one of its halves, or overlapping filters are refused).
+- **`contact_set(row, net, only = ..., without = ...)`** names the pins on `net`
+  of a row of cells (or `left(row)` / `right(row)`). On a row of schematic
+  instances (no subcells), `only = ["X3.y", ...]` selects only the listed
+  `instance.pin` entries and `without = ["X3.y", ...]` excludes them; the two
+  keywords are mutually exclusive, lists must be non-empty without duplicates,
+  every named pin must belong to an instance in the row or half on `net`, and
+  `without` must leave at least one pin. Displayed sets
+  (`str(contact_set(...))`, meet names, and diagnostics) list the filter's pins
+  in lexicographical order rather than the order written.
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the named
   rows of cells and passive rows for the reason `why`: their areas merged over
   the gaps between them, where the rows' placement keeps no fill marker's space,

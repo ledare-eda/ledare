@@ -283,6 +283,16 @@ message Contact {
   // passes the pin on in turn composes with the cell's instance
   // (`Layout.pass_pin`). "" of any other contact.
   string scope = 9;
+  // Of a passive device's terminal or a placed cell's pin, the device's or
+  // instance's name (such as "R1" or "X3") and its base terminal's or port's
+  // name (such as "a" or "y"): what matches contacts by `device.terminal`
+  // without parsing `name`. Several contacts share one `(device, terminal)`
+  // when a cell port has several shapes (`X4.a.0`, `X4.a.1`) or when a
+  // `capacitor_units` device has several units (the `.k` unit index is
+  // dropped from `terminal`, so `C1.a.3` carries `device="C1", terminal="a"`).
+  // "" of a transistor contact or a tap or body rail.
+  string device = 10;
+  string terminal = 11;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

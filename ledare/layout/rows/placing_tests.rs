@@ -586,6 +586,7 @@ fn rows_of_cells_that_meet_are_placed_edge_to_edge_their_pairs_checked() {
         row: row.to_string(),
         half,
         net: net.to_string(),
+        filter: None,
     };
     declared.meets = [("topp", Half::Left), ("topn", Half::Right)]
         .into_iter()

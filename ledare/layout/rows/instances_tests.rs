@@ -1359,6 +1359,7 @@ fn pins(row: &str, half: Half, net: &str) -> Pins {
         row: row.to_string(),
         half,
         net: net.to_string(),
+        filter: None,
     }
 }
 
@@ -4701,4 +4702,175 @@ fn a_cell_nested_deeper_than_the_stack_is_flattened_whole() {
         shapes,
         [Shape::new("m1", at, "a"), Shape::new("m1", at, &private)]
     );
+}
+
+#[test]
+fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
+    use crate::declarations::{PinFilter, PinRef};
+
+    let pin_ref = |device: &str, terminal: &str| PinRef {
+        device: device.to_string(),
+        terminal: terminal.to_string(),
+    };
+    let filtered = |row: &str, half: Half, net: &str, filter: PinFilter| Pins {
+        row: row.to_string(),
+        half,
+        net: net.to_string(),
+        filter: Some(filter),
+    };
+
+    // Formatting of filtered PinSets.
+    assert_eq!(
+        pins_repr(&filtered(
+            "cells",
+            Half::Whole,
+            "vss",
+            PinFilter::Only(vec![pin_ref("X1", "vss")])
+        )),
+        "contact_set(cells, \"vss\", only = [\"X1.vss\"])"
+    );
+    assert_eq!(
+        pins_repr(&filtered(
+            "arrays",
+            Half::Left,
+            "topp",
+            PinFilter::Without(vec![pin_ref("XP", "top")])
+        )),
+        "contact_set(left(arrays), \"topp\", without = [\"XP.top\"])"
+    );
+
+    // On `top`, row `upper` has `X1 X2` (both on `vss`) and row `lower` has
+    // `X3` (one pin on `vss`). Narrowing `upper` with `only = ["X1.vss"]`
+    // aligns `X3.vss` with `X1.vss`, whereas `without = ["X1.vss"]` aligns
+    // `X3.vss` with `X2.vss`.
+    let modules = cell_modules();
+    let instances = instances_of(&modules, "top");
+    let libs = libraries("sky130A");
+    let children = Children {
+        differing: &BTreeSet::new(),
+        instances: &instances,
+        cells: &libs,
+        modules: &modules,
+        subcells: &BTreeMap::new(),
+    };
+    let declared = [
+        named("upper", &["X1", "X2"], None, &[], &[]),
+        named("lower", &["X3"], None, &[], &[]),
+    ];
+    let middle = |r: Rect| r.x0 + r.x1;
+
+    let only_x1 = LineUp {
+        a: filtered(
+            "upper",
+            Half::Whole,
+            "vss",
+            PinFilter::Only(vec![pin_ref("X1", "vss")]),
+        ),
+        b: pins("lower", Half::Whole, "vss"),
+        source: Some("cells.stk:9".to_string()),
+    };
+    let (rows_x1, _) =
+        placed_across("sky130A", &children, &declared, &[], &[only_x1]).expect("only X1.vss");
+    let x1_vss = middle(pin_of(&rows_x1[0].cells[0], "vss").shape.rect);
+    let x2_vss = middle(pin_of(&rows_x1[0].cells[1], "vss").shape.rect);
+    let x3_at_x1 = middle(pin_of(&rows_x1[1].cells[0], "vss").shape.rect);
+    assert_ne!(x1_vss, x2_vss);
+    assert_eq!(x3_at_x1, x1_vss);
+
+    let without_x1 = LineUp {
+        a: filtered(
+            "upper",
+            Half::Whole,
+            "vss",
+            PinFilter::Without(vec![pin_ref("X1", "vss")]),
+        ),
+        b: pins("lower", Half::Whole, "vss"),
+        source: Some("cells.stk:9".to_string()),
+    };
+    let (rows_x2, _) =
+        placed_across("sky130A", &children, &declared, &[], &[without_x1]).expect("without X1.vss");
+    let x3_at_x2 = middle(pin_of(&rows_x2[1].cells[0], "vss").shape.rect);
+    assert_eq!(x3_at_x2, x2_vss);
+
+    // Same narrowing works on `meet`, pairing only X2.vss with X3.vss (an
+    // unfiltered `meet` would fail because `upper` has 2 `vss` pins vs 1).
+    let filtered_meet = meet(
+        filtered(
+            "upper",
+            Half::Whole,
+            "vss",
+            PinFilter::Only(vec![pin_ref("X2", "vss")]),
+        ),
+        pins("lower", Half::Whole, "vss"),
+    );
+    let (met_rows, pairs) = placed_across("sky130A", &children, &declared, &[filtered_meet], &[])
+        .expect("filtered meet");
+    assert_eq!(pairs.len(), 1);
+    assert_eq!(pairs[0].len(), 1);
+    assert_eq!(met_rows[0].cells[pairs[0][0].0.cell].instance, "X2");
+    assert_eq!(met_rows[1].cells[pairs[0][0].1.cell].instance, "X3");
+
+    // Refusals for malformed or mismatched filters.
+    for (filter, expected) in [
+        (PinFilter::Only(vec![]), "only names no pin"),
+        (
+            PinFilter::Only(vec![pin_ref("", "vss")]),
+            "each pin is \"instance.pin\"",
+        ),
+        (
+            PinFilter::Only(vec![pin_ref("X1", "vss"), pin_ref("X1", "vss")]),
+            "names 'X1.vss' twice",
+        ),
+        (
+            PinFilter::Only(vec![pin_ref("X3", "vss")]),
+            "X3 is no cell of row upper",
+        ),
+        (
+            PinFilter::Only(vec![pin_ref("X1", "nope")]),
+            "X1 has no pin 'nope'",
+        ),
+        (
+            PinFilter::Only(vec![pin_ref("X1", "y")]),
+            "whose net is 'mid', not 'vss'",
+        ),
+        (
+            PinFilter::Without(vec![pin_ref("X1", "vss"), pin_ref("X2", "vss")]),
+            "there are no pins of vss (without X1.vss, X2.vss) in row upper",
+        ),
+    ] {
+        let bad = LineUp {
+            a: filtered("upper", Half::Whole, "vss", filter),
+            b: pins("lower", Half::Whole, "vss"),
+            source: Some("cells.stk:9".to_string()),
+        };
+        let err = placed_across("sky130A", &children, &declared, &[], &[bad])
+            .expect_err("expected refusal");
+        let words = format!("{err}");
+        assert!(words.contains(expected), "expected {expected:?} in {words}");
+    }
+
+    // Half-specific filter checks on the mirrored DAC `arrays` row (`XP | XN`):
+    // naming a cell from the opposite half is refused, and `without` on a half
+    // excludes only that half's pin (here leaving none in `left(arrays)`).
+    let dac_declared = [comparator(), arrays(&["XP"], &[])];
+    for (filter, expected) in [
+        (
+            PinFilter::Only(vec![pin_ref("XN", "vss")]),
+            "XN is no cell of the left half of row arrays",
+        ),
+        (
+            PinFilter::Without(vec![pin_ref("XP", "vss")]),
+            "there are no pins of vss (without XP.vss) in the left half of row arrays",
+        ),
+    ] {
+        let bad = LineUp {
+            a: pins("comparator", Half::Whole, "vss"),
+            b: filtered("arrays", Half::Left, "vss", filter),
+            source: Some("dac.stk:9".to_string()),
+        };
+        let err = across_rows("sky130A", &libs, &dac_declared, &[], &[bad])
+            .expect_err("expected half refusal");
+        let words = format!("{err}");
+        assert!(words.contains(expected), "expected {expected:?} in {words}");
+    }
 }

@@ -396,6 +396,14 @@ pub struct Contact {
     /// cell (`instances::Pin::scope`), which a layout that passes the pin
     /// on composes with the cell's instance; "" of any other contact.
     pub scope: String,
+    /// Of a passive device's terminal or a placed cell's pin, the device's
+    /// or instance's name (such as `"R1"` or `"X3"`) and its base terminal's
+    /// or port's name (such as `"a"` or `"y"`, dropping the `.k` unit index on
+    /// `capacitor_units` so `C1.a.3` carries `("C1", "a")`, and shared across
+    /// all shapes of a multi-shape cell port); `""` of a transistor contact or
+    /// a tap or body rail.
+    pub device: String,
+    pub terminal: String,
 }
 
 impl Contact {
@@ -2595,10 +2603,20 @@ fn passive_row(
                     upright: false,
                     no_cuts: Vec::new(),
                     scope: String::new(),
+                    device: String::new(),
+                    terminal: String::new(),
                 });
             }
             continue;
         }
+        let terminal = match declaration {
+            Native::CapacitorUnits(_) => t
+                .name
+                .split_once('.')
+                .map_or(t.name.as_str(), |(base, _)| base)
+                .to_string(),
+            _ => t.name.clone(),
+        };
         contacts.push(Contact {
             name: format!("{name}.{}.{}", t.device, t.name),
             shape: t.shape.clone(),
@@ -2609,6 +2627,8 @@ fn passive_row(
             upright: false,
             no_cuts: Vec::new(),
             scope: String::new(),
+            device: t.device.clone(),
+            terminal,
         });
     }
     if rail.is_none()
@@ -2735,6 +2755,8 @@ fn instance_row(
                 upright: pin.upright,
                 no_cuts: pin.no_cuts.clone(),
                 scope: pin.scope.clone(),
+                device: cell.instance.clone(),
+                terminal: pin.port.clone(),
             });
         }
     }
@@ -5198,6 +5220,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 upright: false,
                 no_cuts: Vec::new(),
                 scope: String::new(),
+                device: String::new(),
+                terminal: String::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), support);
@@ -5218,6 +5242,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 upright: false,
                 no_cuts: Vec::new(),
                 scope: String::new(),
+                device: String::new(),
+                terminal: String::new(),
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), r);

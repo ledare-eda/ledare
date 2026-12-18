@@ -126,9 +126,23 @@ message LineUp {
   optional string source = 3;
 }
 
+// A single device or instance pin, as a filter on a `PinSet` names it:
+// `device` is the instance's name (such as "X3") and `terminal` is its
+// port's name (such as "y").
+message PinRef {
+  string device = 1;
+  string terminal = 2;
+}
+
+// A non-empty list of pins for `PinSet.only` or `PinSet.without`.
+message PinList {
+  repeated PinRef pins = 1;
+}
+
 // The pins of a row of cells, or of one half of a mirrored one, on one of
 // the layout's nets, which the instances' connections give them (Stick's
-// `contact_set(row, net)` and `contact_set(left(row), net)`).
+// `contact_set(row, net)` and `contact_set(left(row), net)`), optionally
+// narrowed by `only` or `without`.
 message PinSet {
   enum Half {
     // The whole row.
@@ -141,6 +155,12 @@ message PinSet {
   string row = 1;
   Half half = 2;
   string net = 3;
+  // Optional pin filter: `only` takes only the listed pins; `without` takes
+  // every pin of the row or half on `net` except the listed ones.
+  oneof filter {
+    PinList only = 4;
+    PinList without = 5;
+  }
 }
 
 message DeclaredFrame {

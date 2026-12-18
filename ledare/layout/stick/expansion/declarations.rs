@@ -621,6 +621,7 @@ impl Expansion<'_> {
                 Some(Half::Right) => PinsHalf::Right,
             },
             net: set.net.clone(),
+            filter: None,
         }
     }
 

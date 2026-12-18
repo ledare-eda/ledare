@@ -98,7 +98,9 @@ class Contact:
     runs bottom to top, a cell's rail pin after a quarter turn; and the cuts
     that no via of the routing may draw on its metal or on metal of its
     layer joined to it, each with why, a cell's pin's (placed.proto's
-    `Contact.no_cuts`)."""
+    `Contact.no_cuts`); its scope (placed.proto's `Contact.scope`); and,
+    for a passive device's terminal or a placed cell's pin, its `device`
+    and base `terminal` (placed.proto's `Contact.device`, `Contact.terminal`)."""
 
     name: str
     shape: Shape
@@ -108,6 +110,9 @@ class Contact:
     matched: bool = False
     upright: bool = False
     no_cuts: tuple[tuple[str, str], ...] = ()
+    scope: str = ""
+    device: str = ""
+    terminal: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(

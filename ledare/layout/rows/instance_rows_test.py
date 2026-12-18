@@ -433,11 +433,14 @@ class PlacementTest(unittest.TestCase):
         stages = testing.instances("X4", name="stages")
         placed = _place(tech, (stages,), cells).row(stages)
         self.assertEqual(
-            [(c.name, [cut for cut, _ in c.no_cuts]) for c in placed.contacts],
             [
-                ("stages.X4.a.0", []),
-                ("stages.X4.a.1", []),
-                ("stages.X4.y", ["via2", "via3"]),
+                (c.name, c.device, c.terminal, [cut for cut, _ in c.no_cuts])
+                for c in placed.contacts
+            ],
+            [
+                ("stages.X4.a.0", "X4", "a", []),
+                ("stages.X4.a.1", "X4", "a", []),
+                ("stages.X4.y", "X4", "y", ["via2", "via3"]),
             ],
         )
         self.assertEqual(

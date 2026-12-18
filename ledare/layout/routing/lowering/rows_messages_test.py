@@ -74,7 +74,17 @@ class RowsMessagesTest(unittest.TestCase):
             return Shape("m1", Rect(0, y, 10, y + 10), "a", source)
 
         twice = shape(0, cell_pb2.Shape.GENERATED)
-        contact = Contact("c", shape(20), Rect(0, 0, 5, 5), "sd", False, True)
+        contact = Contact(
+            "c",
+            shape(20),
+            Rect(0, 0, 5, 5),
+            "sd",
+            False,
+            True,
+            scope="X1",
+            device="X1",
+            terminal="a",
+        )
         rail = Contact(
             "r", shape(40, cell_pb2.Shape.BLOCK), Rect(1, 2, 3, 4), "rail", None
         )

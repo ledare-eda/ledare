@@ -18,13 +18,16 @@
 //! meet's rows' places and their gap, and a line-up's rows' frame, stands
 //! at the statement, found at `place_rows` (rows.rs), as a gap's does.
 
+use std::collections::BTreeSet;
+
+use circuit_references::Leaf;
 use circuit_rust_proto::ledare::Instance;
 use circuit_rust_proto::ledare::module::Body;
 use procedural_host::{
     Call, Calling, Defined, Function, Given as Argument, Host, Keywords, PLAIN, Plain, bind,
     described, function_of, known_keywords, nearest, no_keywords, str_of, strs,
 };
-use rows::declarations::{self as declared, Half, Instances, Pins};
+use rows::declarations::{self as declared, Half, Instances, PinFilter, PinRef, Pins};
 use rows::native::Native;
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
@@ -41,7 +44,7 @@ use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::rows::{
     before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
 };
-use crate::values::{HalfValue, PinSetValue, SubcellValue, half_text};
+use crate::values::{HalfValue, PinSetValue, SubcellValue, pin_set_text};
 
 /// The instances of the block's module, the schematic's, in its order.
 fn instances<'a>(call: &Call<'a, '_>) -> &'a [Instance] {
@@ -430,6 +433,192 @@ fn of_half(row: &Instances, half: Half) -> Vec<String> {
     }
 }
 
+/// How a refusal names `row` or its `half`: `` `arrays` ``,
+/// ``the left half of `arrays` ``.
+fn whose_half(row: &str, half: Half) -> String {
+    match half {
+        Half::Whole => format!("`{row}`"),
+        Half::Left => format!("the left half of `{row}`"),
+        Half::Right => format!("the right half of `{row}`"),
+    }
+}
+
+/// Parses and validates `only = [...]` or `without = [...]` on `contact_set`
+/// against `row`'s instances in `half` and their schematic connections on
+/// `net`, returning a canonically sorted [`PinFilter`].
+#[allow(clippy::too_many_arguments)]
+fn parse_pin_filter(
+    call: &Call,
+    row: &str,
+    cells: &Instances,
+    half: Half,
+    net: &str,
+    subcells: &[String],
+    keyword: &'static str,
+    value: Value<'_>,
+) -> starlark::Result<PinFilter> {
+    if !subcells.is_empty() {
+        return Err(call.fail(format!(
+            "`{row}` places subcells: `{keyword}` selects schematic instances' pins by \
+             \"instance.pin\" on a row of instances alone"
+        )));
+    }
+    let items = strs(
+        call,
+        keyword,
+        value,
+        "a non-empty list of pins, each \"instance.pin\"",
+    )?;
+    if items.is_empty() {
+        return Err(call.fail(format!(
+            "`{keyword}` is empty: name one or more pins as \"instance.pin\""
+        )));
+    }
+    let names = of_half(cells, half);
+    let all_names = cells.names();
+    let all = instances(call);
+    let whose = whose_half(row, half);
+    let mut parsed: Vec<PinRef> = Vec::with_capacity(items.len());
+    let mut seen: BTreeSet<PinRef> = BTreeSet::new();
+    for item in items {
+        let Leaf::Pin(pin) = Leaf::parse(&item).map_err(|_| {
+            call.fail(format!(
+                "`{keyword}` holds {item:?}, which is no pin's name: name each pin as \
+                 \"instance.pin\", such as \"X3.y\""
+            ))
+        })?
+        else {
+            return Err(call.fail(format!(
+                "`{keyword}` holds {item:?}, which is no pin's name: name each pin as \
+                 \"instance.pin\", such as \"X3.y\""
+            )));
+        };
+        let pin_ref = PinRef {
+            device: pin.part.to_string(),
+            terminal: pin.pin.to_string(),
+        };
+        if !seen.insert(pin_ref.clone()) {
+            return Err(call.fail(format!(
+                "`{keyword}` names {:?} twice: name each pin once",
+                pin_ref.written()
+            )));
+        }
+        if !names.iter().any(|n| n == &pin_ref.device) {
+            let hint = if half != Half::Whole && all_names.iter().any(|n| n == &pin_ref.device) {
+                " (it stands in the other half)"
+            } else {
+                ""
+            };
+            return Err(call.fail(format!(
+                "`{keyword}` names {:?}, but `{}` is not in {whose}{hint}",
+                pin_ref.written(),
+                pin_ref.device
+            )));
+        }
+        let Some(inst) = all.iter().find(|i| i.name == pin_ref.device) else {
+            return Err(call.fail(format!(
+                "`{keyword}` names {:?}, but `{}` is no instance of the schematic",
+                pin_ref.written(),
+                pin_ref.device
+            )));
+        };
+        let Some(conn) = inst.connections.iter().find(|c| c.port == pin_ref.terminal) else {
+            return Err(call.fail(format!(
+                "`{keyword}` names {:?}, but `{}` has no port {:?}",
+                pin_ref.written(),
+                pin_ref.device,
+                pin_ref.terminal
+            )));
+        };
+        if conn.net != net {
+            return Err(call.fail(format!(
+                "`{keyword}` names {:?}, whose net is {:?}, not {net:?}",
+                pin_ref.written(),
+                conn.net
+            )));
+        }
+        parsed.push(pin_ref);
+    }
+    parsed.sort();
+    let filter = if keyword == "only" {
+        PinFilter::Only(parsed)
+    } else {
+        let remaining = all
+            .iter()
+            .filter(|i| names.iter().any(|n| n == &i.name))
+            .flat_map(|i| {
+                i.connections
+                    .iter()
+                    .filter(|c| c.net == net)
+                    .map(|c| (i.name.as_str(), c.port.as_str()))
+            })
+            .any(|(dev, port)| !parsed.iter().any(|p| p.device == dev && p.terminal == port));
+        if !remaining {
+            return Err(call.fail(format!(
+                "`without` leaves no pin of {net:?} in {whose}: every pin of {net:?} is excluded"
+            )));
+        }
+        PinFilter::Without(parsed)
+    };
+    Ok(filter)
+}
+
+/// How two sets of pins on a row of cells overlap: none, identical sets,
+/// sharing a named instance pin (the first in sorted order), or overlapping
+/// sets on a row of subcells.
+enum SetOverlap {
+    None,
+    Same,
+    Pin(String),
+    Subcell,
+}
+
+/// Checks whether two sets of pins on a row of cells share any pin.
+fn sets_overlap(call: &Call, a: &Pins, b: &Pins) -> SetOverlap {
+    if a == b {
+        return SetOverlap::Same;
+    }
+    if a.row != b.row || a.net != b.net {
+        return SetOverlap::None;
+    }
+    if a.half != b.half && a.half != Half::Whole && b.half != Half::Whole {
+        return SetOverlap::None;
+    }
+    let Ok((cells, _, subcells)) = cells_row(call, "row", &a.row, "") else {
+        return SetOverlap::Subcell;
+    };
+    if !subcells.is_empty() {
+        return SetOverlap::Subcell;
+    }
+    let a_names = of_half(&cells, a.half);
+    let b_names = of_half(&cells, b.half);
+    let all = instances(call);
+    let selected = |names: &[String], filter: &Option<PinFilter>| -> BTreeSet<(&str, &str)> {
+        let mut pins = BTreeSet::new();
+        for inst in all {
+            if !names.iter().any(|n| n == &inst.name) {
+                continue;
+            }
+            for conn in &inst.connections {
+                if conn.net == a.net
+                    && filter
+                        .as_ref()
+                        .is_none_or(|f| f.matches(&inst.name, &conn.port))
+                {
+                    pins.insert((inst.name.as_str(), conn.port.as_str()));
+                }
+            }
+        }
+        pins
+    };
+    let a_pins = selected(&a_names, &a.filter);
+    let b_pins = selected(&b_names, &b.filter);
+    match a_pins.intersection(&b_pins).next() {
+        Some((device, port)) => SetOverlap::Pin(format!("{device}.{port}")),
+        None => SetOverlap::None,
+    }
+}
+
 /// The rows of cells' words.
 #[starlark_module]
 pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
@@ -599,7 +788,8 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The pins on `net` of the cells of the row of cells `row`, a row's
-    /// name or a half of a mirrored one, `left(row)` or `right(row)`, which
+    /// name or a half of a mirrored one, `left(row)` or `right(row)`,
+    /// optionally narrowed by `only = [...]` or `without = [...]`, which
     /// `meet` and `line_up` take (Stick's `contact_set`).
     fn contact_set<'v>(
         #[starlark(require = pos)] row: Value<'v>,
@@ -608,7 +798,16 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "contact_set")?;
-        no_keywords(&call, "contact_set", kwargs)?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "contact_set", &keywords, &["only", "without"])?;
+        let only = keywords.given("only");
+        let without = keywords.given("without");
+        if only.is_some() && without.is_some() {
+            return Err(call.fail(
+                "`contact_set` takes `only` or `without`, not both: name either the pins to keep \
+                 or the pins to leave out",
+            ));
+        }
         let (name, half) = match HalfValue::from_value(row) {
             Some(given) => (given.row.clone(), given.half),
             None => {
@@ -655,11 +854,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                     .is_some_and(|part| part.ports.contains(&net))
         });
         if !joins {
-            let whose = match half {
-                Half::Whole => format!("`{name}`"),
-                Half::Left => format!("the left half of `{name}`"),
-                Half::Right => format!("the right half of `{name}`"),
-            };
+            let whose = whose_half(&name, half);
             let among: Vec<&String> = names.iter().filter(|n| subcells.contains(n)).collect();
             let why = match among.as_slice() {
                 [] => "none of its instances joins it".to_string(),
@@ -675,10 +870,21 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             };
             return Err(call.fail(format!("{whose} has no pin of {net:?}: {why}")));
         }
+        let filter = match (only, without) {
+            (Some(value), None) => Some(parse_pin_filter(
+                &call, &name, &cells, half, &net, &subcells, "only", value,
+            )?),
+            (None, Some(value)) => Some(parse_pin_filter(
+                &call, &name, &cells, half, &net, &subcells, "without", value,
+            )?),
+            (None, None) => None,
+            (Some(_), Some(_)) => unreachable!("checked above"),
+        };
         Ok(eval.heap().alloc(PinSetValue {
             row: name,
             half,
             net,
+            filter,
         }))
     }
 
@@ -709,6 +915,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                     row: given.row.clone(),
                     half: given.half,
                     net: given.net.clone(),
+                    filter: given.filter.clone(),
                 }),
                 None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
             }
@@ -730,27 +937,39 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                 a.net, b.net
             )));
         }
-        let text_of = |set: &Pins| {
-            format!(
-                "contact_set({}, {:?})",
-                half_text(&set.row, set.half),
-                set.net
-            )
-        };
+        let text_of = |set: &Pins| pin_set_text(&set.row, set.half, &set.net, set.filter.as_ref());
         let layout = Layout::of(call.host);
         {
-            let recorder = layout.recorder.borrow();
-            for set in [&a, &b] {
-                let earlier = recorder
+            let earlier = {
+                let recorder = layout.recorder.borrow();
+                recorder
                     .meets
                     .iter()
-                    .find(|meet| meet.a == *set || meet.b == *set);
-                if let Some(meet) = earlier {
-                    return Err(call.fail(format!(
-                        "{} meets others already, at line {}: a set meets one other",
-                        text_of(set),
-                        call.line(&meet.place)
-                    )));
+                    .map(|m| (m.a.clone(), m.b.clone(), call.line(&m.place)))
+                    .collect::<Vec<_>>()
+            };
+            for set in [&a, &b] {
+                for (ea, eb, line) in &earlier {
+                    let overlap = match sets_overlap(&call, ea, set) {
+                        SetOverlap::None => sets_overlap(&call, eb, set),
+                        found => found,
+                    };
+                    match overlap {
+                        SetOverlap::None => {}
+                        SetOverlap::Same | SetOverlap::Subcell => {
+                            return Err(call.fail(format!(
+                                "{} meets others already, at line {line}: a set meets one other",
+                                text_of(set),
+                            )));
+                        }
+                        SetOverlap::Pin(pin) => {
+                            return Err(call.fail(format!(
+                                "{} meets others already (pin {pin:?}), at line {line}: a set \
+                                 meets one other",
+                                text_of(set),
+                            )));
+                        }
+                    }
                 }
             }
         }
@@ -793,6 +1012,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                     row: given.row.clone(),
                     half: given.half,
                     net: given.net.clone(),
+                    filter: given.filter.clone(),
                 }),
                 None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
             }
