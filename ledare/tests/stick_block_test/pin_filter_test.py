@@ -189,6 +189,23 @@ layout(
         self.assertEqual(len(x1_cuts), 2, f"X1.d should keep 2 cuts: {x1_cuts}")
         self.assertEqual(len(x2_cuts), 1, f"X2.d should have 1 cut: {x2_cuts}")
 
+        # `drawn.choices` keeps the existing `without` filter when reporting
+        # the unsplit `X1.d` room's join suggestion.
+        (choices,) = drawn.choices
+        x1_joins = [
+            rj.join
+            for room in choices.rooms
+            for rj in room.vias
+            if rj.via.name == "t_d.d/stages.X1.d.via"
+        ]
+        self.assertEqual(len(x1_joins), 1, choices)
+        self.assertTrue(
+            x1_joins[0].startswith(
+                'contacts(stages, "d", without = ["X2.d"], cuts = "two_'
+            ),
+            x1_joins[0],
+        )
+
     def test_no_end_pads_on_filtered_join_releases_one_pin_alone(self) -> None:
         text = """# SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only

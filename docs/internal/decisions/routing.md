@@ -13424,7 +13424,15 @@ its def's name. A room is named by its choice, its group's first via, which
 stands for the vias that choose with it, as a work limit's record names it, and
 gives each via at its join with the room's `cuts` written on it
 (`gate(m1, "g", cuts = "two_y")`, a column's label in a wire's list as
-`via(g_col, cuts = "two_x")`); a gap between bands gives the `exact_gap` of
+`via(g_col, cuts = "two_x")`); when rooms sharing one `contacts(...)` join
+choose different `cuts` and the vias carry structured `Origin.pin`
+(`"<device>.<terminal>"`, populated by expansion only on rows where
+`only`/`without` is allowed) that separates each room's cut choice, each room's
+entry narrows the join with `only = [...]` (sorted lexicographically, stripping
+any existing `only`/`without` and omitting any join label so split rooms don't
+duplicate it), while unsplit joins and non-separable joins (transistor rows,
+subcell rows, or a multi-shape port or capacitor's units splitting across ways)
+keep the unnarrowed suggestion; a gap between bands gives the `exact_gap` of
 their labels at its nm, "" where a band has none; a gap between frames gives
 theirs, `<label>` in the stead of a frame's that has none, which is placed at
 its definition for the designer to label there; an order and a side give their
@@ -13447,7 +13455,11 @@ a free lowering chose back into a diagram, ...", and orders and sides still have
 none); a frame's gap stated by its declared name, its top labelled band's label
 (a statement takes that label for the band, and `resolve` refuses it); a room
 stated by a statement of the layout's naming its vias (`two_cuts(at = ...)`,
-which a diagram doesn't write: its `cuts` is written on the join).
+which a diagram doesn't write: its `cuts` is written on the join); parsing a
+via's graph name in `draw/choices.rs` instead of structured `Origin.pin` (names
+are internal and encode neither row kind nor subcell status); emitting
+`only = [...]` on unsplit joins (unnecessary churn when one `cuts` covers the
+whole join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order

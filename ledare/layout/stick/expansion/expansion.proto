@@ -379,6 +379,14 @@ message Origin {
   // tells a rows' object from a name of the graph's, which the graph need
   // not name (`expanded_text::problems`); "" for every other name.
   string row = 6;
+  // Of a via of a join on a schematic-instance or passive row's contact that
+  // `contacts` can narrow with `only`/`without`, the `"<device>.<terminal>"`
+  // pin that selects it (`Contact.device` and `Contact.terminal`); "" for
+  // every other name (transistor rows, subcell rows, columns, rails, segments,
+  // etc.). `draw/choices.rs` reads it to narrow a `contacts(...)` join
+  // suggestion with `only = [...]` when rooms sharing one join choose
+  // different `cuts`.
+  string pin = 7;
 }
 
 // A call of a script's own function, by its text range in bytes of the

@@ -3037,7 +3037,11 @@ net that `single_cuts` states, or at a head that a `gate` join states with
 `head_cuts`. Any other single cut needs a statement, which a listing in the
 exceptions file can't stand in for: the sign-off names a routing via that no
 statement covers by its name in the block's choices, where its join is written
-with `cuts = "one"`.
+with `cuts = "one"`. When a `contacts` join's vias split across different cut
+choices, each room's entry in the choices narrows the join with `only = [...]`
+for that room's pin or pins (where `only`/`without` is allowed on that row and
+separates the room's choice); the join's other pins stay on a join of their own,
+such as the original with `without = [...]`.
 
 `head_cuts = "one"` on a `gate` join states the heads that it lands on, apart
 from their net: each holds one cut, on every cut layer of its stack, where its

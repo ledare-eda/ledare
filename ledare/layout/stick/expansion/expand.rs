@@ -851,6 +851,13 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
     }
 }
 
+fn origin_on_pin(name: &str, range: Span, what: String, pin: String) -> Origin {
+    Origin {
+        pin,
+        ..origin(name, range, what)
+    }
+}
+
 /// What a join on a band's contacts, or a `contact_set` of them, takes of
 /// the placed row (`band`, the band's definition): the contacts' kinds and
 /// their words in a diagnostic. A row of transistors' source and drain
@@ -1287,7 +1294,40 @@ impl<'a> Expander<'a> {
         Some(format!("{set} are none: {refusal}{across}"))
     }
 
+    /// The `"<device>.<terminal>"` pin that selects `taken`'s contact with
+    /// `only`/`without`, or `""` where the join's row does not allow pin
+    /// filtering (transistor rows, subcell rows) or the contact carries no
+    /// structured device/terminal.
+    fn origin_pin(&self, taken: &Taken) -> String {
+        if taken.gate || taken.contact.device.is_empty() || taken.contact.terminal.is_empty() {
+            return String::new();
+        }
+        let filterable = match &self.variant.thing(taken.band).def {
+            Def::Cells(c) => c.subcell.is_none(),
+            Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Diodes(_) => {
+                true
+            }
+            _ => false,
+        };
+        if filterable {
+            format!("{}.{}", taken.contact.device, taken.contact.terminal)
+        } else {
+            String::new()
+        }
+    }
+
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {
+        self.node_on_pin(kind, name, range, what, String::new());
+    }
+
+    fn node_on_pin(
+        &mut self,
+        kind: node::Kind,
+        name: &str,
+        range: Span,
+        what: String,
+        pin: String,
+    ) {
         if matches!(kind, node::Kind::Via(_)) {
             self.vias.insert(name.to_string());
             self.join_vias
@@ -1299,7 +1339,7 @@ impl<'a> Expander<'a> {
             kind: Some(kind),
             ..Default::default()
         });
-        self.nodes.push(origin(name, range, what));
+        self.nodes.push(origin_on_pin(name, range, what, pin));
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -877,11 +877,13 @@ impl<'a> Expander<'a> {
             return None;
         }
         let kind = self.via(&via, own, layer, Some(contact));
-        self.node(
+        let pin = self.origin_pin(taken);
+        self.node_on_pin(
             kind,
             &via,
             taken.range,
             format!("the via of the strap {strap} on one of {}", taken.set),
+            pin,
         );
         Some(via)
     }
