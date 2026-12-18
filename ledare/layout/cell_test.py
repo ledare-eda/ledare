@@ -1685,8 +1685,10 @@ class ProtoTest(unittest.TestCase):
         ]
         cell.g13_outcomes = [G13Outcome(line, "a facing line wants the room")]
         cell.end_pad_outcomes = [
-            EndPadOutcome(cut, "m2", False, "same-net notch spacing"),
-            EndPadOutcome(cut, "m3", False, "", "coupling"),
+            EndPadOutcome(
+                cut, "m2", cell_pb2.END_PAD_BLOCKED, "same-net notch spacing"
+            ),
+            EndPadOutcome(cut, "m3", cell_pb2.END_PAD_STATED_NO_END_PADS, "coupling"),
         ]
         cell.freeze()
         made = from_library(cell.library("gf180mcuD"))
@@ -2323,9 +2325,8 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
                 EndPadOutcome(
                     Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
                     o.metal,
-                    o.drawn,
-                    o.blocker,
-                    o.statement_why,
+                    o.status,
+                    o.why,
                     o.along,
                     o.scope,
                 )

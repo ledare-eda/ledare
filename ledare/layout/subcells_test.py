@@ -128,7 +128,9 @@ def _records(cell: Cell, cut: Shape, via: Shape) -> None:
         G13Line(line, 280, 230, cell_pb2.RELAXED_EXPLANATION_STATED, "narrow")
     ]
     cell.g13_outcomes = [G13Outcome(line, "no room")]
-    cell.end_pad_outcomes = [EndPadOutcome(cut, "m1", False, "no room", along="x")]
+    cell.end_pad_outcomes = [
+        EndPadOutcome(cut, "m1", cell_pb2.END_PAD_BLOCKED, "no room", along="x")
+    ]
     cell.no_matched_enclosures = [NoMatchedEnclosuresStatement(("M1",), "tight")]
     cell.allow_unrelated_conductors = [AllowUnrelatedStatement(("M1", "M2"), "fine")]
     cell.gaps_alike = [GapsAlikeStatement((("p", "n", 400),), "alike")]
@@ -394,24 +396,30 @@ class FlattenTest(unittest.TestCase):
                 top, sub, _ = self._flattened(
                     turn,
                     [
-                        EndPadOutcome(moved, "m1", True, along="y"),
-                        EndPadOutcome(moved, "m2", False, "no room", along="y"),
+                        EndPadOutcome(moved, "m1", cell_pb2.END_PAD_DRAWN, along="y"),
+                        EndPadOutcome(
+                            moved,
+                            "m2",
+                            cell_pb2.END_PAD_BLOCKED,
+                            "no room",
+                            along="y",
+                        ),
                     ],
                 )
                 self.assertEqual(
                     sorted(
-                        (o.metal, o.along, o.drawn, o.scope)
+                        (o.metal, o.along, o.status, o.scope)
                         for o in top.end_pad_outcomes
                         if o.cut == moved
                     ),
                     [
                         *(
-                            [("m1", "x", False, "first")]
+                            [("m1", "x", cell_pb2.END_PAD_BLOCKED, "first")]
                             if turn.rotation % 180 == 0
                             else []
                         ),
-                        ("m1", "y", True, ""),
-                        ("m2", "y", False, ""),
+                        ("m1", "y", cell_pb2.END_PAD_DRAWN, ""),
+                        ("m2", "y", cell_pb2.END_PAD_BLOCKED, ""),
                     ],
                 )
 
@@ -1006,7 +1014,9 @@ def _placer(
         ]
         sub.end_pad_outcomes = [
             *sub.end_pad_outcomes,
-            EndPadOutcome(cut, "m1", True, "", along=rng.choice(["", "x", "y"])),
+            EndPadOutcome(
+                cut, "m1", cell_pb2.END_PAD_DRAWN, "", along=rng.choice(["", "x", "y"])
+            ),
         ]
         sub.subcells = [
             SubcellScope(

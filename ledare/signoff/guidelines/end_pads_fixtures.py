@@ -53,6 +53,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.layout import subcells as subcells_lib
 from ledare.layout.cell import (
     Cell,
@@ -93,16 +94,18 @@ def _fixture(top: Cell, pdk: str) -> Fixture:
 
 
 def _perpendicular(
-    drawn: bool, blocker: str, judged: bool = True, lands: bool = True
+    status: cell_pb2.EndPadStatus.ValueType,
+    why: str,
+    judged: bool = True,
+    lands: bool = True,
 ) -> Callable[[str], Fixture]:
     """A cell that placed a subcell `first` mirrored and flattened it: the
     subcell drew the cut, its m1 line ending at it along x, and stated that
     its end keeps no pad, as its outcome records; the cell's own m1 lands
-    on the cut along y, where `lands`, its end padded where `drawn`, and
-    otherwise left without a pad for `blocker`
-    (subcells_test.py's test_an_end_has_one_outcome_the_cells). Where not
-    `judged`, no end-pad pass judged the cut, which neither outcome records,
-    as of a cut that a drawing draws by hand."""
+    on the cut along y, where `lands`, its outcome recorded with `status`
+    and `why` (subcells_test.py's test_an_end_has_one_outcome_the_cells).
+    Where not `judged`, no end-pad pass judged the cut, which neither
+    outcome records, as of a cut that a drawing draws by hand."""
 
     def drawn_on(pdk: str) -> Fixture:
         sub = Cell("top/first")
@@ -111,7 +114,13 @@ def _perpendicular(
         sub.no_end_pads = [RelaxationStatement(("n",), ("m1",), PERPENDICULAR_WHY)]
         if judged:
             sub.end_pad_outcomes = [
-                EndPadOutcome(_CUT, "m1", False, "", PERPENDICULAR_WHY, along="x")
+                EndPadOutcome(
+                    _CUT,
+                    "m1",
+                    cell_pb2.END_PAD_STATED_NO_END_PADS,
+                    PERPENDICULAR_WHY,
+                    along="x",
+                )
             ]
         sub.subcell = True
         sub.freeze()
@@ -122,9 +131,7 @@ def _perpendicular(
             top.add("m1", Rect(r.x0, r.y0, r.x1, r.y1 + 2000), "n")
         top.place("first", sub).transform = PERPENDICULAR_TURN
         if judged and lands:
-            top.end_pad_outcomes = [
-                EndPadOutcome(moved, "m1", drawn, blocker, along="y")
-            ]
+            top.end_pad_outcomes = [EndPadOutcome(moved, "m1", status, why, along="y")]
         subcells_lib.flatten(top, circuit_pb2.Module())
         top.freeze()
         return _fixture(top, pdk)
@@ -147,8 +154,8 @@ def _two_ends(pdk: str) -> Fixture:
     top.add("m1", _LINE, "n")
     top.add("m1", Rect(90, -1500, 370, 370), "n")
     top.end_pad_outcomes = [
-        EndPadOutcome(_CUT, "m1", True, along="x"),
-        EndPadOutcome(_CUT, "m1", False, "no room", along="y"),
+        EndPadOutcome(_CUT, "m1", cell_pb2.END_PAD_DRAWN, along="x"),
+        EndPadOutcome(_CUT, "m1", cell_pb2.END_PAD_BLOCKED, "no room", along="y"),
     ]
     top.freeze()
     return _fixture(top, pdk)
@@ -173,7 +180,9 @@ def _without_room(along: str = "") -> Cell:
     block = Cell("block")
     block.add(_CUT.layer, _CUT.rect, _CUT.net)
     block.add("m1", _LINE, "n")
-    block.end_pad_outcomes = [EndPadOutcome(_CUT, "m1", False, "no room", along=along)]
+    block.end_pad_outcomes = [
+        EndPadOutcome(_CUT, "m1", cell_pb2.END_PAD_BLOCKED, "no room", along=along)
+    ]
     block.freeze()
     return block
 
@@ -203,7 +212,9 @@ def _covered(along: str, beside: bool) -> Callable[[str], Fixture]:
         block.add(_CUT.layer, _CUT.rect, _CUT.net)
         block.add("m1", _LINE, "n")
         block.end_pad_outcomes = [
-            EndPadOutcome(_CUT, "m1", False, "cell boundary", along=along)
+            EndPadOutcome(
+                _CUT, "m1", cell_pb2.END_PAD_BLOCKED, "cell boundary", along=along
+            )
         ]
         block.freeze()
         metal = Rect(90, 370, 370, 2000) if beside else Rect(-300, -300, 760, 760)
@@ -231,7 +242,9 @@ def _rail(strips: tuple[Rect, ...]) -> Callable[[str], Fixture]:
         for r in strips:
             parent.add("m1", r, "n")
         parent.end_pad_outcomes = [
-            EndPadOutcome(_CUT, "m1", False, "metal spacing", along="x")
+            EndPadOutcome(
+                _CUT, "m1", cell_pb2.END_PAD_BLOCKED, "metal spacing", along="x"
+            )
         ]
         parent.freeze()
         return _fixture(parent, pdk)
@@ -252,7 +265,7 @@ def _parents_via(pdk: str) -> Fixture:
     top.place("X1", _rail_block())
     top.add(_CUT.layer, _CUT.rect, _CUT.net)
     top.end_pad_outcomes = [
-        EndPadOutcome(_CUT, "m1", False, "metal spacing", along="x")
+        EndPadOutcome(_CUT, "m1", cell_pb2.END_PAD_BLOCKED, "metal spacing", along="x")
     ]
     top.freeze()
     return _fixture(top, pdk)
@@ -265,7 +278,9 @@ def _held(how: str) -> Callable[[str], Fixture]:
 
     def drawn_on(pdk: str) -> Fixture:
         block = _rail_block()
-        outcome = EndPadOutcome(_CUT, "m1", False, "metal spacing", along="x")
+        outcome = EndPadOutcome(
+            _CUT, "m1", cell_pb2.END_PAD_BLOCKED, "metal spacing", along="x"
+        )
         if how == "block":
             held = Cell("held")
             held.place("X1", block)
@@ -307,7 +322,9 @@ def _nested(by: str, loaded: bool = False) -> Callable[[str], Fixture]:
         held.place("X1", rail)
         held.add(_CUT.layer, _CUT.rect, _CUT.net)
         held.end_pad_outcomes = [
-            EndPadOutcome(_CUT, "m1", False, "metal spacing", along="x")
+            EndPadOutcome(
+                _CUT, "m1", cell_pb2.END_PAD_BLOCKED, "metal spacing", along="x"
+            )
         ]
         held.subcell = True
         held.freeze()
@@ -336,7 +353,9 @@ def _undirected(pdk: str) -> Fixture:
     block.add(_CUT.layer, _CUT.rect, _CUT.net)
     block.add("m1", _LINE, "n")
     block.add("m1", Rect(90, 700, 370, 2500), "n")
-    block.end_pad_outcomes = [EndPadOutcome(_CUT, "m1", False, "no room")]
+    block.end_pad_outcomes = [
+        EndPadOutcome(_CUT, "m1", cell_pb2.END_PAD_BLOCKED, "no room")
+    ]
     block.freeze()
     return _fixture(
         _placed(block, Rect(-1500, 90, -100, 700), Rect(90, 370, 370, 700)), pdk
@@ -344,12 +363,16 @@ def _undirected(pdk: str) -> Fixture:
 
 
 CASES: dict[str, fixture_files.Case] = {
-    "perpendicular_drawn": _perpendicular(True, ""),
-    "perpendicular_blocked": _perpendicular(False, "metal or cut spacing, or abutment"),
-    "perpendicular_bare": _perpendicular(False, ""),
-    "perpendicular_unjudged": _perpendicular(False, "", judged=False),
+    "perpendicular_drawn": _perpendicular(cell_pb2.END_PAD_DRAWN, ""),
+    "perpendicular_blocked": _perpendicular(
+        cell_pb2.END_PAD_BLOCKED, "metal or cut spacing, or abutment"
+    ),
+    "perpendicular_bare": _perpendicular(cell_pb2.END_PAD_STATUS_UNSPECIFIED, ""),
+    "perpendicular_unjudged": _perpendicular(
+        cell_pb2.END_PAD_STATUS_UNSPECIFIED, "", judged=False
+    ),
     "perpendicular_unjudged_unlanded": _perpendicular(
-        False, "", judged=False, lands=False
+        cell_pb2.END_PAD_STATUS_UNSPECIFIED, "", judged=False, lands=False
     ),
     "contact_poly": _contact_poly,
     "two_ends": _two_ends,

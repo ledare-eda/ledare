@@ -270,7 +270,8 @@ fn an_end_s_reasons() {
     let f = pad_finding(&v, Source::GENERATED);
     // A blocker that the pass measured.
     let mut blocked = end("top", "a");
-    blocked.blocker = "no room".into();
+    blocked.status = EndPadStatus::END_PAD_BLOCKED.into();
+    blocked.why = "no room".into();
     let mut signoff = SignoffReport {
         end_pads: vec![blocked],
         ..Default::default()
@@ -278,13 +279,13 @@ fn an_end_s_reasons() {
     assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "no room");
     assert_eq!(stated_pad_why(&f, Some(&signoff)), "");
     // A drawn or covered end is no end that the marker is of.
-    signoff.end_pads[0].drawn = true;
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_DRAWN.into();
+    signoff.end_pads[0].why.clear();
     assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "");
-    signoff.end_pads[0].drawn = false;
-    signoff.end_pads[0].blocker = ALREADY_COVERED.into();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_ALREADY_COVERED.into();
     assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "");
     // A statement of the drawing that draws it, the cut's.
-    signoff.end_pads[0].blocker.clear();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_STATUS_UNSPECIFIED.into();
     signoff.stated_no_end_pads = vec![StatedNoEndPad {
         cell: "top".into(),
         metal: "m1".into(),
@@ -309,7 +310,8 @@ fn an_end_s_reasons() {
     assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "");
     // The drawing's own outcome's statement explains it.
     signoff.end_pads.push(EndPadFinding {
-        statement_why: "own".into(),
+        status: EndPadStatus::END_PAD_STATED_NO_END_PADS.into(),
+        why: "own".into(),
         ..end("top", "b")
     });
     assert_eq!(stated_pad_why(&f, Some(&signoff)), "own");
@@ -328,14 +330,14 @@ fn a_fill_kept_out_by_a_statement() {
     let v = pad_marker();
     let f = pad_finding(&v, Source::GENERATED);
     let mut kept = end("top", "a");
-    kept.blocker = NO_NOTCH_FILL.into();
-    kept.statement_why = "the notch stays".into();
+    kept.status = EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL.into();
+    kept.why = "the notch stays".into();
     let signoff = SignoffReport {
         end_pads: vec![kept],
         ..Default::default()
     };
     assert_eq!(stated_fill_why(&f, Some(&signoff)), "the notch stays");
-    assert_eq!(measured_pad_blocker(&f, Some(&signoff)), NO_NOTCH_FILL);
+    assert_eq!(measured_pad_blocker(&f, Some(&signoff)), "");
 }
 
 #[test]
@@ -345,16 +347,27 @@ fn ends_that_no_marker_flags() {
     let mut far = end("top", "a");
     far.cut = Some(cut("via1", rect(50, 50, 60, 60))).into();
     let mut drawn = end("top", "a");
-    drawn.drawn = true;
+    drawn.status = EndPadStatus::END_PAD_DRAWN.into();
     // An end that the pass found already covered needs no marker.
     let mut covered = end("top", "a");
-    covered.blocker = ALREADY_COVERED.into();
+    covered.status = EndPadStatus::END_PAD_ALREADY_COVERED.into();
+    // An unrecognized wire status counts as padless and fails closed.
+    let mut unknown = end("top", "a");
+    unknown.cut = Some(cut("via1", rect(90, 90, 100, 100))).into();
+    unknown.status = EnumValue::Unknown(99);
     let signoff = SignoffReport {
-        end_pads: vec![end("top", "a"), far, drawn, end("sub", "a"), covered],
+        end_pads: vec![
+            end("top", "a"),
+            far,
+            drawn,
+            end("sub", "a"),
+            covered,
+            unknown,
+        ],
         ..Default::default()
     };
-    assert_eq!(unflagged_ends(&[f], &signoff, "top"), [1]);
-    assert_eq!(unflagged_ends(&[], &signoff, "top"), [0, 1]);
+    assert_eq!(unflagged_ends(&[f], &signoff, "top"), [1, 5]);
+    assert_eq!(unflagged_ends(&[], &signoff, "top"), [0, 1, 5]);
 }
 
 #[test]
@@ -668,7 +681,8 @@ fn end_pads_by_their_landings_provenance() {
     let mut far = end("top", "a");
     far.cut = Some(cut("via1", rect(50, 50, 60, 60))).into();
     far.along = "x".into();
-    far.statement_why = "w".into();
+    far.status = EndPadStatus::END_PAD_STATED_NO_END_PADS.into();
+    far.why = "w".into();
     let signoff = SignoffReport {
         end_pads: vec![far],
         ..Default::default()
@@ -687,7 +701,8 @@ fn end_pads_by_their_landings_provenance() {
 #[test]
 fn a_marker_stands_on_a_cut_within_a_nanometre() {
     let mut blocked = end("top", "a");
-    blocked.blocker = "no room".into();
+    blocked.status = EndPadStatus::END_PAD_BLOCKED.into();
+    blocked.why = "no room".into();
     let signoff = SignoffReport {
         end_pads: vec![blocked],
         ..Default::default()
@@ -705,15 +720,16 @@ fn a_marker_stands_on_a_cut_within_a_nanometre() {
 }
 
 /// A statement whose why is empty gives way to the outcome's own, as
-/// `stated.get(...) or own.get(...)` reads them; and a fill's reason is a
-/// `no_notch_fill` blocker's alone.
+/// `stated.get(...) or own.get(...)` reads them; and a fill's reason is an
+/// `END_PAD_STATED_NO_NOTCH_FILL` outcome's alone.
 #[test]
 fn an_empty_statement_and_another_blocker() {
     let v = pad_marker();
     let f = pad_finding(&v, Source::GENERATED);
     let signoff = SignoffReport {
         end_pads: vec![EndPadFinding {
-            statement_why: "own".into(),
+            status: EndPadStatus::END_PAD_STATED_NO_END_PADS.into(),
+            why: "own".into(),
             ..end("top", "a")
         }],
         stated_no_end_pads: vec![StatedNoEndPad {
@@ -727,8 +743,8 @@ fn an_empty_statement_and_another_blocker() {
     };
     assert_eq!(stated_pad_why(&f, Some(&signoff)), "own");
     let mut blocked = end("top", "a");
-    blocked.blocker = "no room".into();
-    blocked.statement_why = "a why".into();
+    blocked.status = EndPadStatus::END_PAD_BLOCKED.into();
+    blocked.why = "no room".into();
     let signoff = SignoffReport {
         end_pads: vec![blocked],
         ..Default::default()
@@ -1033,7 +1049,8 @@ fn a_generated_landing_without_a_recorded_blocker_fails() {
             })
             .into(),
             metal: "m1".into(),
-            blocker: blocked.into(),
+            status: EndPadStatus::END_PAD_BLOCKED.into(),
+            why: blocked.into(),
             ..Default::default()
         }],
         ..signoff_of("top")
@@ -1041,22 +1058,23 @@ fn a_generated_landing_without_a_recorded_blocker_fails() {
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
     let first = only_finding(&found);
     assert_eq!(measured_pad_blocker(&first, Some(&signoff)), blocked);
-    for (drawn, blocker) in [(true, ""), (false, "already covered")] {
-        signoff.end_pads[0].drawn = drawn;
-        signoff.end_pads[0].blocker = blocker.into();
+    for status in [
+        EndPadStatus::END_PAD_DRAWN,
+        EndPadStatus::END_PAD_ALREADY_COVERED,
+    ] {
+        signoff.end_pads[0].status = status.into();
+        signoff.end_pads[0].why.clear();
         let words = gf(&found, &[], Some(&signoff)).join(" ");
-        assert!(
-            words.contains("no recorded blocker"),
-            "{drawn} {blocker}: {words}"
-        );
+        assert!(words.contains("no recorded blocker"), "{status:?}: {words}");
     }
-    signoff.end_pads[0].blocker = "same-net notch spacing".into();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_BLOCKED.into();
+    signoff.end_pads[0].why = "same-net notch spacing".into();
     signoff.end_pads[0].metal = "m2".into();
     let words = gf(&found, &[], Some(&signoff)).join(" ");
     assert!(words.contains("no recorded blocker"), "{words}");
     signoff.end_pads[0].metal = "m1".into();
-    signoff.end_pads[0].blocker = NO_NOTCH_FILL.into();
-    signoff.end_pads[0].statement_why = "measured clock coupling".into();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL.into();
+    signoff.end_pads[0].why = "measured clock coupling".into();
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
     assert_eq!(
         stated_fill_why(&first, Some(&signoff)),
@@ -1093,7 +1111,8 @@ fn a_statement_explains_its_own_drawing_s_ends_alone() {
                 cell: "top".into(),
                 cut: Some(cut.clone()).into(),
                 metal: "m1".into(),
-                statement_why: why.into(),
+                status: EndPadStatus::END_PAD_STATED_NO_END_PADS.into(),
+                why: why.into(),
                 along: "x".into(),
                 scope: "first".into(),
                 ..Default::default()
@@ -1102,7 +1121,7 @@ fn a_statement_explains_its_own_drawing_s_ends_alone() {
                 cell: "top".into(),
                 cut: Some(cut.clone()).into(),
                 metal: "m1".into(),
-                drawn: true,
+                status: EndPadStatus::END_PAD_DRAWN.into(),
                 along: "y".into(),
                 ..Default::default()
             },
@@ -1111,17 +1130,18 @@ fn a_statement_explains_its_own_drawing_s_ends_alone() {
     };
     assert_eq!(stated_pad_why(&finding, Some(&signoff)), why);
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
-    signoff.end_pads[1].drawn = false;
-    signoff.end_pads[1].blocker = blocked.into();
+    signoff.end_pads[1].status = EndPadStatus::END_PAD_BLOCKED.into();
+    signoff.end_pads[1].why = blocked.into();
     assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
     assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), blocked);
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
-    signoff.end_pads[1].blocker = String::new();
+    signoff.end_pads[1].status = EndPadStatus::END_PAD_STATUS_UNSPECIFIED.into();
+    signoff.end_pads[1].why = String::new();
     assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
     assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), "");
     let words = gf(&found, &[], Some(&signoff)).join(" ");
     assert!(words.contains("no recorded blocker"), "{words}");
-    signoff.end_pads[0].blocker = NO_NOTCH_FILL.into();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL.into();
     signoff.stated_no_end_pads.clear();
     assert_eq!(stated_fill_why(&finding, Some(&signoff)), "");
     let words = gf(&found, &[], Some(&signoff)).join(" ");
@@ -1137,12 +1157,13 @@ fn a_statement_explains_its_own_drawing_s_ends_alone() {
         why: "the placer's".into(),
         ..Default::default()
     });
-    signoff.end_pads[0].blocker = String::new();
-    signoff.end_pads[0].statement_why = String::new();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_STATUS_UNSPECIFIED.into();
+    signoff.end_pads[0].why = String::new();
     assert_eq!(stated_pad_why(&finding, Some(&signoff)), "");
     let words = gf(&found, &[], Some(&signoff)).join(" ");
     assert!(words.contains("no recorded blocker"), "{words}");
-    signoff.end_pads[0].statement_why = why.into();
+    signoff.end_pads[0].status = EndPadStatus::END_PAD_STATED_NO_END_PADS.into();
+    signoff.end_pads[0].why = why.into();
     assert_eq!(stated_pad_why(&finding, Some(&signoff)), why);
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
 }
@@ -1186,7 +1207,8 @@ fn a_reason_is_its_cut_s_and_its_ends_alone() {
     };
     let mut signoff = SignoffReport {
         end_pads: vec![EndPadFinding {
-            blocker: "no room".into(),
+            status: EndPadStatus::END_PAD_BLOCKED.into(),
+            why: "no room".into(),
             ..pad(&via1)
         }],
         stated_no_end_pads: vec![stated_at(&via1, "the via1's", "")],
@@ -1198,7 +1220,8 @@ fn a_reason_is_its_cut_s_and_its_ends_alone() {
     let words = gf(&found, &[], Some(&signoff)).join(" ");
     assert!(words.contains("no recorded blocker"), "{words}");
     signoff.end_pads.push(EndPadFinding {
-        blocker: "contested".into(),
+        status: EndPadStatus::END_PAD_BLOCKED.into(),
+        why: "contested".into(),
         ..pad(&via2)
     });
     assert_eq!(measured_pad_blocker(&finding, Some(&signoff)), "contested");
@@ -1235,7 +1258,7 @@ fn a_reason_is_its_cut_s_and_its_ends_alone() {
         stated_no_end_pads: vec![stated_at(&via2, "the subcell's", "first")],
         end_pad_landings: vec![landing(&via2, "y", "first")],
         end_pads: vec![EndPadFinding {
-            drawn: true,
+            status: EndPadStatus::END_PAD_DRAWN.into(),
             along: "x".into(),
             ..pad(&via2)
         }],
@@ -1267,11 +1290,13 @@ fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
     let mut signoff = SignoffReport {
         end_pads: vec![
             EndPadFinding {
-                blocker: blocked.into(),
+                status: EndPadStatus::END_PAD_BLOCKED.into(),
+                why: blocked.into(),
                 ..pad("top", 0, "m1")
             },
             EndPadFinding {
-                blocker: blocked.into(),
+                status: EndPadStatus::END_PAD_BLOCKED.into(),
+                why: blocked.into(),
                 ..pad("top", 5, "m2")
             },
         ],
@@ -1280,30 +1305,57 @@ fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
     // Padded, already covered, or a placed block's own cell's: no end.
     signoff.end_pads.push(EndPadFinding {
-        drawn: true,
+        status: EndPadStatus::END_PAD_DRAWN.into(),
         ..pad("top", 9, "m1")
     });
     signoff.end_pads.push(EndPadFinding {
-        blocker: ALREADY_COVERED.into(),
+        status: EndPadStatus::END_PAD_ALREADY_COVERED.into(),
         ..pad("top", 9, "m2")
     });
     signoff.end_pads.push(EndPadFinding {
-        blocker: blocked.into(),
+        status: EndPadStatus::END_PAD_BLOCKED.into(),
+        why: blocked.into(),
         ..pad("inverter", 9, "m1")
     });
     assert_eq!(gf(&found, &[], Some(&signoff)), none());
-    for (metal, why) in [("m1", ""), ("m2", "measured coupling")] {
-        // A via1 on m2 where the marker is of m1 alone, or a stated end
-        // where no marker stands.
+    for (metal, status, why, expected) in [
+        (
+            "m1",
+            EnumValue::Known(EndPadStatus::END_PAD_BLOCKED),
+            blocked,
+            blocked,
+        ),
+        (
+            "m2",
+            EnumValue::Known(EndPadStatus::END_PAD_STATED_NO_END_PADS),
+            "measured coupling",
+            "no_end_pads, measured coupling",
+        ),
+        (
+            "m2",
+            EnumValue::Known(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL),
+            "notch stays",
+            "no_notch_fill, notch stays",
+        ),
+        (
+            "m1",
+            EnumValue::Known(EndPadStatus::END_PAD_STATUS_UNSPECIFIED),
+            "",
+            ": unexplained",
+        ),
+        ("m1", EnumValue::Unknown(99), "", ": unexplained"),
+    ] {
+        // A via1 on m2 where the marker is of m1 alone, or a stated/unexplained
+        // end where no marker stands.
         let mut unflagged = signoff.clone();
         unflagged.end_pads.push(EndPadFinding {
-            blocker: (if why.is_empty() { blocked } else { "" }).into(),
-            statement_why: why.into(),
+            status,
+            why: why.into(),
             along: "y".into(),
             ..pad("top", if metal == "m2" { 0 } else { 7 }, metal)
         });
         let words = gf(&found, &[], Some(&unflagged));
-        assert_eq!(words.len(), 1, "{metal}: {words:?}");
+        assert_eq!(words.len(), 1, "{metal} {status:?}: {words:?}");
         assert!(
             words[0].contains(
                 "DMF.5: 1 end(s) that G13's end-pad pass left without a pad, where the deck \
@@ -1317,11 +1369,7 @@ fn an_end_left_without_a_pad_where_the_deck_finds_none_fails() {
             "{}",
             words[0]
         );
-        assert!(
-            words[0].contains(if why.is_empty() { blocked } else { why }),
-            "{}",
-            words[0]
-        );
+        assert!(words[0].contains(expected), "{status:?}: {}", words[0]);
         let without = gf_words(&found, &[], Some(&unflagged), GF_RELAXED_WIDTHS, &[]).join(" ");
         assert!(!without.contains("end-pad pass"), "{without}");
     }
@@ -1530,7 +1578,8 @@ fn a_final_sigma_s_cut_either_way() {
                 })
                 .into(),
                 metal: "m1".into(),
-                blocker: "no room".into(),
+                status: EndPadStatus::END_PAD_BLOCKED.into(),
+                why: "no room".into(),
                 ..Default::default()
             }],
             ..signoff_of("top")
@@ -1629,7 +1678,8 @@ fn an_end_pad_marker_is_classified_by_statement_then_source_and_blocker() {
     // Untraceable or unrecognized wire source fails closed as UnknownProvenance,
     // even when a measured blocker exists at the cut.
     let mut blocked = end("top", "");
-    blocked.blocker = "metal or cut spacing, or abutment".into();
+    blocked.status = EndPadStatus::END_PAD_BLOCKED.into();
+    blocked.why = "metal or cut spacing, or abutment".into();
     let signoff_blocked = SignoffReport {
         end_pads: vec![blocked],
         ..Default::default()
@@ -1658,11 +1708,11 @@ fn an_end_pad_marker_is_classified_by_statement_then_source_and_blocker() {
         EndPadVerdict::MeasuredBlocker("metal or cut spacing, or abutment")
     );
 
-    // Generated landing kept out by `no_notch_fill`: non-empty statement_why -> StatedNoNotchFill;
-    // empty statement_why falls through to MeasuredBlocker(NO_NOTCH_FILL).
+    // Generated landing kept out by `no_notch_fill`: non-empty why -> StatedNoNotchFill;
+    // empty why fails closed as GeneratedUnexplained.
     let mut unfilled = end("top", "");
-    unfilled.blocker = NO_NOTCH_FILL.into();
-    unfilled.statement_why = "notch stays".into();
+    unfilled.status = EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL.into();
+    unfilled.why = "notch stays".into();
     let signoff_unfilled = SignoffReport {
         end_pads: vec![unfilled.clone()],
         ..Default::default()
@@ -1671,7 +1721,7 @@ fn an_end_pad_marker_is_classified_by_statement_then_source_and_blocker() {
         classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_unfilled)),
         EndPadVerdict::StatedNoNotchFill("notch stays")
     );
-    unfilled.statement_why.clear();
+    unfilled.why.clear();
     let signoff_unfilled_empty = SignoffReport {
         end_pads: vec![unfilled],
         ..Default::default()
@@ -1681,12 +1731,31 @@ fn an_end_pad_marker_is_classified_by_statement_then_source_and_blocker() {
             &pad_finding(&v, Source::GENERATED),
             Some(&signoff_unfilled_empty)
         ),
-        EndPadVerdict::MeasuredBlocker(NO_NOTCH_FILL)
+        EndPadVerdict::GeneratedUnexplained
     );
+
+    // Unspecified or unrecognized wire status fails closed as GeneratedUnexplained.
+    for status in [
+        EnumValue::Known(EndPadStatus::END_PAD_STATUS_UNSPECIFIED),
+        EnumValue::Unknown(99),
+    ] {
+        let mut unknown = end("top", "");
+        unknown.status = status;
+        unknown.why = "should not explain".into();
+        let signoff_unknown = SignoffReport {
+            end_pads: vec![unknown],
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_end_pad(&pad_finding(&v, Source::GENERATED), Some(&signoff_unknown)),
+            EndPadVerdict::GeneratedUnexplained
+        );
+    }
 
     // Covered by `no_end_pads` statement regardless of source.
     let mut stated = end("top", "");
-    stated.statement_why = "tight pitch".into();
+    stated.status = EndPadStatus::END_PAD_STATED_NO_END_PADS.into();
+    stated.why = "tight pitch".into();
     let signoff_stated = SignoffReport {
         end_pads: vec![stated],
         ..Default::default()
@@ -1706,11 +1775,12 @@ fn multi_end_cuts_and_unrecognized_sources_classify_consistently() {
     // Two ends: one measured blocker and one `no_notch_fill` -> `no_notch_fill` takes precedence.
     let mut end_x = end("top", "");
     end_x.along = "x".into();
-    end_x.blocker = "metal or cut spacing, or abutment".into();
+    end_x.status = EndPadStatus::END_PAD_BLOCKED.into();
+    end_x.why = "metal or cut spacing, or abutment".into();
     let mut end_y = end("top", "");
     end_y.along = "y".into();
-    end_y.blocker = NO_NOTCH_FILL.into();
-    end_y.statement_why = "keep notch".into();
+    end_y.status = EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL.into();
+    end_y.why = "keep notch".into();
     let signoff_both = SignoffReport {
         end_pads: vec![end_x.clone(), end_y],
         ..Default::default()
@@ -1723,7 +1793,8 @@ fn multi_end_cuts_and_unrecognized_sources_classify_consistently() {
     // Mix of stated end and blocked end -> not all ends stated, so falls back to source.
     let mut end_stated = end("top", "");
     end_stated.along = "y".into();
-    end_stated.statement_why = "tight pitch".into();
+    end_stated.status = EndPadStatus::END_PAD_STATED_NO_END_PADS.into();
+    end_stated.why = "tight pitch".into();
     let signoff_mixed = SignoffReport {
         end_pads: vec![end_x, end_stated.clone()],
         ..Default::default()

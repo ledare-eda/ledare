@@ -4,7 +4,7 @@
 //! The guideline deck's outputs, on table_test.py's cases of them
 //! (PackageGuidelineTextTest's), and the matched cuts' intent scope.
 
-use cell_rust_proto::ledare::{Rect, Shape, shape::Source};
+use cell_rust_proto::ledare::{EndPadStatus, Rect, Shape, shape::Source};
 use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
 use drc_report_rust_proto::ledare::GuidelineOrigin;
 use report_rust_proto::ledare::{
@@ -320,8 +320,8 @@ fn a_stated_end_without_a_pad_is_accepted() {
 }
 
 /// A sign-off report whose end-pad pass left `metal`'s end at a 260 nm cut
-/// without a pad, for `blocker`.
-fn blocked(metal: &str, blocker: &str, why: &str) -> SignoffReport {
+/// with `status` and `why`.
+fn blocked(metal: &str, status: EndPadStatus, why: &str) -> SignoffReport {
     SignoffReport {
         cell: "toy".into(),
         pdk: "gf180mcuD".into(),
@@ -342,8 +342,8 @@ fn blocked(metal: &str, blocker: &str, why: &str) -> SignoffReport {
                 ..Default::default()
             }
             .into(),
-            blocker: blocker.into(),
-            statement_why: why.into(),
+            status: status.into(),
+            why: why.into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -356,7 +356,11 @@ fn generated_pad_blocker_matches_polys_and_rounded_cut_boxes() {
         let mut report = reported(Source::GENERATED);
         report.guidelines[0].name = name.into();
         bounds(&mut report, 0, 0, 261, 261);
-        let signoff = blocked(metal, "same-net notch spacing", "");
+        let signoff = blocked(
+            metal,
+            EndPadStatus::END_PAD_BLOCKED,
+            "same-net notch spacing",
+        );
         let found = package_guidelines(&report, &[], &end_pads(), Some(&signoff)).expect("lines");
         assert!(
             found[0].result.contains("same-net notch spacing"),
@@ -373,7 +377,11 @@ fn generated_pad_blocker_matches_polys_and_rounded_cut_boxes() {
 fn a_pad_that_no_notch_fill_keeps_out_shows_its_reason() {
     let mut report = reported(Source::GENERATED);
     bounds(&mut report, 0, 0, 260, 260);
-    let signoff = blocked("m1", "no_notch_fill", "measured clock coupling");
+    let signoff = blocked(
+        "m1",
+        EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL,
+        "measured clock coupling",
+    );
     let found = package_guidelines(&report, &[], &end_pads(), Some(&signoff)).expect("lines");
     assert_eq!(
         found[0].result,
@@ -573,11 +581,21 @@ fn the_items_contract() {
         (item.accepted_by.clone(), item.accepted.clone(), item.over)
     };
     assert_eq!(
-        by(&stated, &blocked("m1", "no_notch_fill", "coupling")),
+        by(
+            &stated,
+            &blocked("m1", EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL, "coupling"),
+        ),
         ("no_notch_fill".to_string(), "coupling".to_string(), true)
     );
     assert_eq!(
-        by(&stated, &blocked("m1", "same-net notch spacing", "")),
+        by(
+            &stated,
+            &blocked(
+                "m1",
+                EndPadStatus::END_PAD_BLOCKED,
+                "same-net notch spacing"
+            ),
+        ),
         (
             "pad_blocker".to_string(),
             "same-net notch spacing".to_string(),
@@ -708,15 +726,15 @@ fn the_contract_on_edge_inputs() {
     }
     let mut stated = reported(Source::GENERATED);
     bounds(&mut stated, 0, 0, 260, 260);
-    for (blocker, why) in [("no_notch_fill", ""), ("", ""), ("a blocker", "")] {
-        let found = package_guidelines(
-            &stated,
-            &[],
-            &end_pads(),
-            Some(&blocked("m1", blocker, why)),
-        )
-        .expect("lines");
-        holds(&found[0], blocker);
+    for (status, why) in [
+        (EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL, ""),
+        (EndPadStatus::END_PAD_STATUS_UNSPECIFIED, ""),
+        (EndPadStatus::END_PAD_BLOCKED, "a blocker"),
+    ] {
+        let found =
+            package_guidelines(&stated, &[], &end_pads(), Some(&blocked("m1", status, why)))
+                .expect("lines");
+        holds(&found[0], &format!("{status:?} {why:?}"));
     }
 }
 
@@ -770,12 +788,20 @@ fn the_contract_on_hostile_names() {
                     holds(line, &format!("dfm2 {name:?} {why:?}"));
                 }
             }
-            let mut stated = reported(Source::GENERATED);
-            bounds(&mut stated, 0, 0, 260, 260);
+        }
+    }
+    let mut stated = reported(Source::GENERATED);
+    bounds(&mut stated, 0, 0, 260, 260);
+    for why in crate::gate::HOSTILE {
+        for status in [
+            EndPadStatus::END_PAD_BLOCKED,
+            EndPadStatus::END_PAD_STATED_NO_END_PADS,
+            EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL,
+        ] {
             let found =
-                package_guidelines(&stated, &[], &end_pads(), Some(&blocked("m1", name, why)))
+                package_guidelines(&stated, &[], &end_pads(), Some(&blocked("m1", status, why)))
                     .expect("lines");
-            holds(&found[0], &format!("blocker {name:?} {why:?}"));
+            holds(&found[0], &format!("{status:?} {why:?}"));
         }
     }
 }

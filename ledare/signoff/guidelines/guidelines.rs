@@ -29,7 +29,7 @@ use report_rust_proto::ledare::{EndPadFinding, StatedLeastWidth, StatedNoEndPad}
 use rules_rust_proto::drc::RuleKind;
 
 // The messages that the binding decodes, of crates that it doesn't name.
-pub use cell_rust_proto::ledare::{RelaxedExplanation, RelaxedKind, shape::Source};
+pub use cell_rust_proto::ledare::{EndPadStatus, RelaxedExplanation, RelaxedKind, shape::Source};
 pub use drc_proto::drc::Violation;
 pub use drc_report_rust_proto::ledare::DrcReport;
 pub use exceptions_rust_proto::ledare::GuidelineDeclines;
@@ -50,13 +50,6 @@ pub use inheritance::{
 #[cfg(test)]
 #[path = "guidelines_tests.rs"]
 mod tests;
-
-/// The blocker that G13's end-pad pass records where a block's
-/// `no_notch_fill` statement keeps out a pad that needs a same-net fill.
-pub const NO_NOTCH_FILL: &str = "no_notch_fill";
-/// The blocker that it records where the metal there already covers the
-/// pad: the end is padded.
-pub const ALREADY_COVERED: &str = "already covered";
 
 /// Returns the known, non-unspecified [`RelaxedKind`] of a wire enum value, or
 /// `None` for `RELAXED_KIND_UNSPECIFIED` or unrecognized wire values.
@@ -389,14 +382,34 @@ fn stated_at<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Vec<&'a S
         .collect()
 }
 
-/// An end at a marker's cut and its reason: whether a statement's, the
-/// reason, and the outcome that it is of, if any.
-type Reason<'a> = (bool, &'a str, Option<&'a EndPadFinding>);
+/// Whether `status` represents an end that has a pad (drawn or already covered
+/// by existing metal). Unspecified and unrecognized wire values return `false`
+/// so they fail closed as padless.
+fn is_padded(status: EnumValue<EndPadStatus>) -> bool {
+    matches!(
+        status.as_known(),
+        Some(EndPadStatus::END_PAD_DRAWN | EndPadStatus::END_PAD_ALREADY_COVERED)
+    )
+}
+
+/// Why one padless end at a marker's cut went without a pad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EndReason<'a> {
+    /// Covered by a `no_end_pads` statement (for every drawing landing there).
+    StatedNoEndPads(&'a str),
+    /// Kept out because a `no_notch_fill` statement declined the required fill.
+    StatedNoNotchFill(&'a str),
+    /// Stopped by a measured geometric or symmetry blocker.
+    MeasuredBlocker(&'a str),
+}
 
 /// Each end at a DMF.5 marker's cut, of its layer, on its metal, that the
-/// marker may be of, with its own reason, whether a statement's and which;
-/// None where an end says no reason (`_end_reasons`).
-fn end_reasons<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Option<Vec<Reason<'a>>> {
+/// marker may be of, with its own [`EndReason`]; `None` where any padless end
+/// has no recorded reason (`_end_reasons`).
+fn end_reasons<'a>(
+    finding: &Finding<'_>,
+    signoff: &'a SignoffReport,
+) -> Option<Vec<EndReason<'a>>> {
     let (layer, metal) = (pad_cut(finding), pad_metal(finding));
     let mut stated: HashMap<(&str, &str), &str> = HashMap::new();
     for s in stated_at(finding, signoff) {
@@ -432,21 +445,29 @@ fn end_reasons<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Option<
             ends[k].2.insert(&landing.scope);
         }
     }
-    let mut found: Vec<Reason<'a>> = Vec::new();
+    let mut found: Vec<EndReason<'a>> = Vec::new();
     for ((cell, _), outcomes, drawers) in &ends {
-        if outcomes
-            .iter()
-            .any(|o| o.drawn || o.blocker == ALREADY_COVERED)
-        {
+        if outcomes.iter().any(|o| is_padded(o.status)) {
             continue;
         }
-        if let Some(blocker) = outcomes.iter().find(|o| !o.blocker.is_empty()) {
-            found.push((false, &blocker.blocker, Some(blocker)));
+        if let Some(reason) = outcomes.iter().find_map(|o| match o.status.as_known() {
+            Some(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL) if !o.why.is_empty() => {
+                Some(EndReason::StatedNoNotchFill(&o.why))
+            }
+            Some(EndPadStatus::END_PAD_BLOCKED) if !o.why.is_empty() => {
+                Some(EndReason::MeasuredBlocker(&o.why))
+            }
+            _ => None,
+        }) {
+            found.push(reason);
             continue;
         }
         let mut own: HashMap<&str, &str> = HashMap::new();
-        for o in outcomes.iter().filter(|o| !o.statement_why.is_empty()) {
-            own.insert(&o.scope, &o.statement_why);
+        for o in outcomes.iter().filter(|o| {
+            o.status.as_known() == Some(EndPadStatus::END_PAD_STATED_NO_END_PADS)
+                && !o.why.is_empty()
+        }) {
+            own.insert(&o.scope, &o.why);
         }
         let mut by: Vec<&str> = if drawers.is_empty() {
             outcomes.iter().map(|o| o.scope.as_str()).collect()
@@ -469,40 +490,40 @@ fn end_reasons<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Option<
         if why.is_empty() {
             return None;
         }
-        found.push((true, why, outcomes.first().copied()));
+        found.push(EndReason::StatedNoEndPads(why));
     }
     Some(found)
 }
 
 /// Extracts the covering `no_end_pads` reason when every padless end at the cut
 /// is covered by a statement.
-fn pad_why_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
-    if !reasons.is_empty() && reasons.iter().all(|(stated, _, _)| *stated) {
-        Some(reasons[0].1)
-    } else {
-        None
+fn pad_why_from<'a>(reasons: &[EndReason<'a>]) -> Option<&'a str> {
+    match reasons {
+        [EndReason::StatedNoEndPads(why), rest @ ..]
+            if rest
+                .iter()
+                .all(|r| matches!(r, EndReason::StatedNoEndPads(_))) =>
+        {
+            Some(why)
+        }
+        _ => None,
     }
 }
 
-/// Extracts the first `no_notch_fill` statement reason among unstated ends
-/// (empty if the statement recorded no reason).
-fn fill_why_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
-    reasons
-        .iter()
-        .find_map(|(stated, why, outcome)| match outcome {
-            Some(o) if !stated && *why == NO_NOTCH_FILL => Some(o.statement_why.as_str()),
-            _ => None,
-        })
+/// Extracts the first `no_notch_fill` statement reason among padless ends.
+fn fill_why_from<'a>(reasons: &[EndReason<'a>]) -> Option<&'a str> {
+    reasons.iter().find_map(|r| match *r {
+        EndReason::StatedNoNotchFill(why) => Some(why),
+        _ => None,
+    })
 }
 
-/// Extracts the first unstated blocker reason from `reasons`. `end_reasons`
-/// only emits unstated entries with non-empty blockers, so `Some` is always
-/// non-empty.
-fn measured_blocker_from<'a>(reasons: &[Reason<'a>]) -> Option<&'a str> {
-    reasons
-        .iter()
-        .find(|(stated, _, _)| !stated)
-        .map(|(_, why, _)| *why)
+/// Extracts the first measured blocker reason among padless ends.
+fn measured_blocker_from<'a>(reasons: &[EndReason<'a>]) -> Option<&'a str> {
+    reasons.iter().find_map(|r| match *r {
+        EndReason::MeasuredBlocker(why) => Some(why),
+        _ => None,
+    })
 }
 
 /// Why a DMF.5 marker's cut keeps its end without a pad, as a block's
@@ -547,11 +568,9 @@ pub enum EndPadVerdict<'a> {
     /// Every padless end at the cut is covered by a `no_end_pads` statement.
     StatedNoEndPads(&'a str),
     /// A generated landing whose padless end is kept out by a `no_notch_fill`
-    /// statement (with a non-empty `statement_why`).
+    /// statement (with a non-empty `why`).
     StatedNoNotchFill(&'a str),
-    /// A generated landing whose padless end recorded a measured blocker
-    /// (including a `no_notch_fill` outcome with an empty `statement_why`,
-    /// which falls through here with `NO_NOTCH_FILL`).
+    /// A generated landing whose padless end recorded a measured blocker.
     MeasuredBlocker(&'a str),
     /// A generated landing with no recorded blocker or statement (judge
     /// failure: Ledare's reading and the deck's differ).
@@ -570,8 +589,7 @@ pub enum EndPadVerdict<'a> {
 ///
 /// 1. A covering `no_end_pads` statement on every padless end (any `Source`).
 /// 2. `Source::GENERATED`: a non-empty `no_notch_fill` statement reason, else
-///    a measured blocker (including `no_notch_fill` with empty `statement_why`),
-///    else `GeneratedUnexplained`.
+///    a measured blocker, else `GeneratedUnexplained`.
 /// 3. `Source::BLOCK`: `BlockDrawn`.
 /// 4. `Source::UNKNOWN` or any unrecognized wire enum value: `UnknownProvenance`.
 pub fn classify_end_pad<'a>(
@@ -585,7 +603,7 @@ pub fn classify_end_pad<'a>(
     match finding.source.as_known() {
         Some(Source::GENERATED) => {
             if let Some(reasons) = reasons.as_deref() {
-                if let Some(why) = fill_why_from(reasons).filter(|why| !why.is_empty()) {
+                if let Some(why) = fill_why_from(reasons) {
                     return EndPadVerdict::StatedNoNotchFill(why);
                 }
                 if let Some(blocker) = measured_blocker_from(reasons) {
@@ -617,8 +635,7 @@ pub fn unflagged_ends(findings: &[Finding<'_>], signoff: &SignoffReport, cell: &
             let cut_layer = cut.map_or("", |c| c.layer.as_str());
             let rect = cut.and_then(|c| c.rect.as_option());
             outcome.cell == cell
-                && !outcome.drawn
-                && outcome.blocker != ALREADY_COVERED
+                && !is_padded(outcome.status)
                 && !flagged.iter().any(|(finding, layer, metal)| {
                     layer == cut_layer && metal == &outcome.metal && at_cut(finding, cell, rect)
                 })
@@ -645,10 +662,15 @@ fn ends(outcomes: &[&EndPadFinding]) -> String {
             } else {
                 format!(" by {}", o.scope)
             };
-            let why = if o.blocker.is_empty() {
-                format!("no_end_pads, {}", o.statement_why)
-            } else {
-                o.blocker.clone()
+            let why = match o.status.as_known() {
+                Some(EndPadStatus::END_PAD_STATED_NO_END_PADS) => format!("no_end_pads, {}", o.why),
+                Some(EndPadStatus::END_PAD_STATED_NO_NOTCH_FILL) => {
+                    format!("no_notch_fill, {}", o.why)
+                }
+                Some(EndPadStatus::END_PAD_BLOCKED) => o.why.clone(),
+                Some(EndPadStatus::END_PAD_DRAWN) => "drawn".to_string(),
+                Some(EndPadStatus::END_PAD_ALREADY_COVERED) => "already covered".to_string(),
+                Some(EndPadStatus::END_PAD_STATUS_UNSPECIFIED) | None => "unexplained".to_string(),
             };
             format!(
                 "{} {} of {} on {} at ({x0}, {y0}, {x1}, {y1}) nm{along}{by}: {why}",

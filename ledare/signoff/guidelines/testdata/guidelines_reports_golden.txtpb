@@ -27,7 +27,7 @@ reports {
         }
       }
       metal: "m1"
-      drawn: true
+      status: END_PAD_DRAWN
       along: "y"
     }
     end_pads {
@@ -43,7 +43,8 @@ reports {
         }
       }
       metal: "m1"
-      statement_why: "the subcell\'s measured coupling"
+      status: END_PAD_STATED_NO_END_PADS
+      why: "the subcell\'s measured coupling"
       along: "x"
       scope: "first"
     }
@@ -115,7 +116,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal or cut spacing, or abutment"
+      status: END_PAD_BLOCKED
+      why: "metal or cut spacing, or abutment"
       along: "y"
     }
     end_pads {
@@ -131,7 +133,8 @@ reports {
         }
       }
       metal: "m1"
-      statement_why: "the subcell\'s measured coupling"
+      status: END_PAD_STATED_NO_END_PADS
+      why: "the subcell\'s measured coupling"
       along: "x"
       scope: "first"
     }
@@ -218,7 +221,8 @@ reports {
         }
       }
       metal: "m1"
-      statement_why: "the subcell\'s measured coupling"
+      status: END_PAD_STATED_NO_END_PADS
+      why: "the subcell\'s measured coupling"
       along: "x"
       scope: "first"
     }
@@ -423,7 +427,7 @@ reports {
         }
       }
       metal: "m1"
-      drawn: true
+      status: END_PAD_DRAWN
       along: "x"
     }
     end_pads {
@@ -439,7 +443,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "y"
     }
     end_pad_landings {
@@ -547,7 +552,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
     }
     end_pads {
@@ -563,7 +569,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
       scope: "X1"
     }
@@ -633,7 +640,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
     }
     end_pads {
@@ -649,7 +657,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
       scope: "X1"
     }
@@ -704,7 +713,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
     }
     end_pad_landings {
@@ -742,7 +752,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
     }
     end_pad_landings {
@@ -780,7 +791,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
     }
     end_pads {
@@ -796,7 +808,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
       scope: "X1"
     }
@@ -866,7 +879,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
     }
     end_pads {
@@ -882,7 +896,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "cell boundary"
+      status: END_PAD_BLOCKED
+      why: "cell boundary"
       along: "x"
       scope: "X1"
     }
@@ -952,7 +967,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
     }
     end_pad_landings {
@@ -1021,7 +1037,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
     }
     end_pads {
@@ -1037,7 +1054,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
       scope: "X1"
     }
@@ -1092,7 +1110,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
     }
     end_pad_landings {
@@ -1131,7 +1150,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
     }
     end_pad_landings {
@@ -1185,7 +1205,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
     }
     end_pad_landings {
@@ -1224,7 +1245,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
       scope: "held"
     }
@@ -1264,7 +1286,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
       scope: "held"
     }
@@ -1304,7 +1327,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
     }
     end_pads {
@@ -1320,7 +1344,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
       scope: "held"
     }
@@ -1376,7 +1401,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
       scope: "outer/held"
     }
@@ -1416,7 +1442,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "metal spacing"
+      status: END_PAD_BLOCKED
+      why: "metal spacing"
       along: "x"
       scope: "outer/held"
     }
@@ -1533,7 +1560,8 @@ reports {
         }
       }
       metal: "m1"
-      blocker: "no room"
+      status: END_PAD_BLOCKED
+      why: "no room"
       along: "x"
     }
     end_pad_landings {

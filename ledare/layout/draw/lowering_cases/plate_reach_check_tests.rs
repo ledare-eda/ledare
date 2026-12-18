@@ -11,7 +11,7 @@
 //! rule, in either deck (`clean`).
 
 use buffa::MessageField;
-use cell_rust_proto::ledare::{EndPadOutcome, Rect, Shape};
+use cell_rust_proto::ledare::{EndPadOutcome, EndPadStatus, Rect, Shape};
 use drc_cases::{clean, mandatory, outputs, program, violations, violations_of};
 use plate_reach_check_cases::{PDKS, accepted, build, finished, gds, library, two_cuts_across};
 
@@ -57,8 +57,13 @@ fn outcome(x0: i64, metal: &str, drawn: bool) -> EndPadOutcome {
             ..Default::default()
         }),
         metal: metal.into(),
-        drawn,
-        blocker: if drawn {
+        status: if drawn {
+            EndPadStatus::END_PAD_DRAWN
+        } else {
+            EndPadStatus::END_PAD_BLOCKED
+        }
+        .into(),
+        why: if drawn {
             String::new()
         } else {
             "the MIM plate's space".into()

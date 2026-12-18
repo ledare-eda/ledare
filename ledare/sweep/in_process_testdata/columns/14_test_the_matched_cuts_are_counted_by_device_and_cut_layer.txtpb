@@ -265,7 +265,7 @@ signoff {
       rect { x0: -510 y0: 1845 x1: -290 y1: 2065 }
     }
     metal: "poly"
-    drawn: true
+    status: END_PAD_DRAWN
   }
   end_pads {
     cell: "matched_cuts_b8c0c1f7cd2f"
@@ -275,7 +275,7 @@ signoff {
       rect { x0: 290 y0: 1845 x1: 510 y1: 2065 }
     }
     metal: "poly"
-    drawn: true
+    status: END_PAD_DRAWN
   }
   unstated_least_widths {
     cell: "matched_cuts_b8c0c1f7cd2f"

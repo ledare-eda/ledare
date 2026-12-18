@@ -14,7 +14,7 @@
 //! them, are records_tests.rs'; the records of these fixtures whole, the
 //! golden test's (testdata/guidelines_reports_golden.txtpb).
 
-use cell_rust_proto::ledare::{Geometry, cell};
+use cell_rust_proto::ledare::{EndPadStatus, Geometry, cell};
 use drc_proto::drc::{Place, Rect, Violation};
 use guidelines::{Finding, Source, measured_pad_blocker, stated_pad_why, unflagged_ends};
 use report_rust_proto::ledare::SignoffReport;
@@ -125,17 +125,25 @@ fn text(items: &[&str]) -> Vec<String> {
 #[test]
 fn each_end_carries_its_drawing_and_direction() {
     let found = found("perpendicular_drawn");
+    let mut ends: Vec<_> = found
+        .end_pads
+        .iter()
+        .map(|o| (o.scope.clone(), o.along.clone(), o.status.as_known()))
+        .collect();
+    ends.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     assert_eq!(
-        sorted(
-            found
-                .end_pads
-                .iter()
-                .map(|o| (o.scope.clone(), o.along.clone(), o.drawn))
-                .collect()
-        ),
+        ends,
         [
-            (String::new(), "y".to_string(), true),
-            ("first".to_string(), "x".to_string(), false)
+            (
+                String::new(),
+                "y".to_string(),
+                Some(EndPadStatus::END_PAD_DRAWN),
+            ),
+            (
+                "first".to_string(),
+                "x".to_string(),
+                Some(EndPadStatus::END_PAD_STATED_NO_END_PADS),
+            )
         ]
     );
     assert_eq!(
@@ -236,15 +244,18 @@ fn a_stated_contacts_poly_end_is_read() {
 #[test]
 fn a_cuts_two_ends_on_one_metal_are_each_their_own() {
     let found = found("two_ends");
+    let mut ends: Vec<_> = found
+        .end_pads
+        .iter()
+        .map(|o| (o.along.clone(), o.status.as_known()))
+        .collect();
+    ends.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(
-        sorted(
-            found
-                .end_pads
-                .iter()
-                .map(|o| (o.along.clone(), o.drawn))
-                .collect()
-        ),
-        [("x".to_string(), true), ("y".to_string(), false)]
+        ends,
+        [
+            ("x".to_string(), Some(EndPadStatus::END_PAD_DRAWN)),
+            ("y".to_string(), Some(EndPadStatus::END_PAD_BLOCKED))
+        ]
     );
     assert_eq!(blocker(&found, CUT), "no room");
 }
@@ -309,7 +320,7 @@ fn a_blocks_end_that_its_parent_covers_is_none_of_the_parents() {
             covered
                 .end_pads
                 .iter()
-                .map(|o| (o.cell.as_str(), o.blocker.as_str(), o.along.as_str()))
+                .map(|o| (o.cell.as_str(), o.why.as_str(), o.along.as_str()))
                 .collect::<Vec<_>>(),
             [("block", "cell boundary", "x")],
             "{along}"
@@ -456,7 +467,7 @@ fn an_undirected_blocker_is_of_the_end_that_its_cell_judged() {
         found
             .end_pads
             .iter()
-            .map(|o| (o.cell.as_str(), o.blocker.as_str(), o.along.as_str()))
+            .map(|o| (o.cell.as_str(), o.why.as_str(), o.along.as_str()))
             .collect::<Vec<_>>(),
         [("block", "no room", "x")]
     );

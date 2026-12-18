@@ -24,7 +24,7 @@
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-use cell_rust_proto::ledare::{Rect, Shape};
+use cell_rust_proto::ledare::{EndPadStatus, Rect, Shape};
 use circuit_rust_proto::ledare::{Module, Package as CircuitPackage, Port, port::Role};
 use drc_proto::drc::{
     Place as DrcPlace, Placement as DrcPlacement, Rect as DrcRect, Rule, Violation,
@@ -1151,7 +1151,8 @@ fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signo
                     ..Shape::default()
                 }
                 .into(),
-                blocker: "poly-to-diffusion spacing".into(),
+                status: EndPadStatus::END_PAD_BLOCKED.into(),
+                why: "poly-to-diffusion spacing".into(),
                 ..EndPadFinding::default()
             },
             EndPadFinding {
@@ -1171,7 +1172,8 @@ fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signo
                     ..Shape::default()
                 }
                 .into(),
-                blocker: "poly-to-diffusion spacing".into(),
+                status: EndPadStatus::END_PAD_BLOCKED.into(),
+                why: "poly-to-diffusion spacing".into(),
                 ..EndPadFinding::default()
             },
         ],

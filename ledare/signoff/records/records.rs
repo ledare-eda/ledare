@@ -34,8 +34,8 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
-use buffa::MessageField;
-use cell_rust_proto::ledare::{NamedCut, RelaxationStatement, Shape as ShapeMessage};
+use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::{EndPadStatus, NamedCut, RelaxationStatement, Shape as ShapeMessage};
 use cell_tree::{Overflow, Tree, rect};
 use geometry::{Empty, Rect, Transform};
 use report_rust_proto::ledare::{
@@ -947,7 +947,7 @@ fn record_end_pads(found: &mut SignoffReport, tree: &Tree, tech: &Tech) -> Resul
         }
         for outcome in &geometry.end_pad_outcomes {
             let (layer, net, cut) = shape_of(outcome.cut.as_option());
-            let padless = !outcome.drawn && outcome.blocker != relaxed_fill::COVERED;
+            let padless = !is_padded(outcome.status);
             let mut direction = outcome.along.as_str();
             if padless && direction.is_empty() {
                 // The direction of the one end at the cut that the
@@ -996,9 +996,8 @@ fn record_end_pads(found: &mut SignoffReport, tree: &Tree, tech: &Tech) -> Resul
                     cell: owner.to_string(),
                     cut: MessageField::some(proto_cut(layer, net, &r)),
                     metal: outcome.metal.clone(),
-                    drawn: outcome.drawn,
-                    blocker: outcome.blocker.clone(),
-                    statement_why: outcome.statement_why.clone(),
+                    status: outcome.status,
+                    why: outcome.why.clone(),
                     along: turned.to_string(),
                     scope,
                     ..Default::default()
@@ -1007,4 +1006,14 @@ fn record_end_pads(found: &mut SignoffReport, tree: &Tree, tech: &Tech) -> Resul
         }
     }
     Ok(())
+}
+
+/// Whether `status` represents an end that has a pad (drawn or already covered
+/// by existing metal). Unspecified and unrecognized wire values return `false`
+/// so they fail closed as padless.
+fn is_padded(status: EnumValue<EndPadStatus>) -> bool {
+    matches!(
+        status.as_known(),
+        Some(EndPadStatus::END_PAD_DRAWN | EndPadStatus::END_PAD_ALREADY_COVERED)
+    )
 }

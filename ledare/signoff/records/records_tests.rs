@@ -10,8 +10,8 @@
 
 use buffa::Message;
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, EndPadOutcome, G13Line, Geometry, Library, NamedCut, Placement,
-    Rect as RectMessage, RelaxationStatement, Shape as ShapeMessage, SubcellScope, cell,
+    Cell as CellMessage, EndPadOutcome, EndPadStatus, G13Line, Geometry, Library, NamedCut,
+    Placement, Rect as RectMessage, RelaxationStatement, Shape as ShapeMessage, SubcellScope, cell,
 };
 use pdk_rust_proto::ledare::Pdk;
 
@@ -100,17 +100,15 @@ fn placement(name: &str, cell: &str, t: Transform) -> Placement {
 fn outcome(
     cut: &ShapeMessage,
     metal: &str,
-    drawn: bool,
-    blocker: &str,
+    status: EndPadStatus,
     why: &str,
     along: &str,
 ) -> EndPadOutcome {
     EndPadOutcome {
         cut: MessageField::some(cut.clone()),
         metal: metal.to_string(),
-        drawn,
-        blocker: blocker.to_string(),
-        statement_why: why.to_string(),
+        status: status.into(),
+        why: why.to_string(),
         along: along.to_string(),
         ..Default::default()
     }
@@ -442,7 +440,13 @@ fn an_outcome_takes_the_direction_of_its_drawings_end() {
         "top",
         Geometry {
             shapes: vec![cut(), m1()],
-            end_pad_outcomes: vec![outcome(&cut(), "m1", false, "no room", "", "")],
+            end_pad_outcomes: vec![outcome(
+                &cut(),
+                "m1",
+                EndPadStatus::END_PAD_BLOCKED,
+                "no room",
+                "",
+            )],
             ..Default::default()
         },
     )]);
@@ -458,7 +462,13 @@ fn an_outcome_takes_the_direction_of_its_drawings_end() {
             "top",
             Geometry {
                 placements: vec![placement("X1", "block", IDENTITY)],
-                end_pad_outcomes: vec![outcome(&cut(), "m1", false, "no room", "", "")],
+                end_pad_outcomes: vec![outcome(
+                    &cut(),
+                    "m1",
+                    EndPadStatus::END_PAD_BLOCKED,
+                    "no room",
+                    "",
+                )],
                 ..Default::default()
             },
         ),
@@ -507,7 +517,13 @@ fn a_block_turned_a_quarter_turns_its_ends_directions() {
             Geometry {
                 shapes: vec![cut(), shape("m1", rect(-2000, 50, 410, 410), "n")],
                 no_end_pads: vec![stated(&["n"], &["m1"], why, &[])],
-                end_pad_outcomes: vec![outcome(&cut(), "m1", false, "", why, "x")],
+                end_pad_outcomes: vec![outcome(
+                    &cut(),
+                    "m1",
+                    EndPadStatus::END_PAD_STATED_NO_END_PADS,
+                    why,
+                    "x",
+                )],
                 ..Default::default()
             },
         ),
@@ -649,7 +665,13 @@ fn each_end_reads_the_metal_near_it() {
             rect(x - 1500, 90, x + 370, 370),
             &format!("n{i}"),
         ));
-        outcomes.push(outcome(&c, "m1", false, "no room", "", "x"));
+        outcomes.push(outcome(
+            &c,
+            "m1",
+            EndPadStatus::END_PAD_BLOCKED,
+            "no room",
+            "x",
+        ));
     }
     shapes.push(shape(
         "m1",
@@ -729,7 +751,13 @@ fn a_block_placed_many_times_reads_its_metal_once() {
     let block = Geometry {
         shapes: vec![cut(), shape("m1", rect(-1500, 90, 370, 370), "n")],
         no_end_pads: vec![stated(&["n"], &["m1"], why, &[])],
-        end_pad_outcomes: vec![outcome(&cut(), "m1", false, "no room", why, "x")],
+        end_pad_outcomes: vec![outcome(
+            &cut(),
+            "m1",
+            EndPadStatus::END_PAD_BLOCKED,
+            "no room",
+            "x",
+        )],
         ..Default::default()
     };
     let top = Geometry {
@@ -798,9 +826,8 @@ fn remote_bridge_outside_local_window_preserves_end_pad_blocker() {
         end_pad_outcomes: vec![outcome(
             &via,
             "m1",
-            false,
+            EndPadStatus::END_PAD_BLOCKED,
             "metal or cut spacing, or abutment",
-            "",
             "x",
         )],
         ..Default::default()
@@ -810,8 +837,8 @@ fn remote_bridge_outside_local_window_preserves_end_pad_blocker() {
     assert!(
         found.end_pads.iter().any(|e| e.cell == "top"
             && e.metal == "m1"
-            && !e.drawn
-            && e.blocker == "metal or cut spacing, or abutment"),
+            && e.status.as_known() == Some(EndPadStatus::END_PAD_BLOCKED)
+            && e.why == "metal or cut spacing, or abutment"),
         "expected top blocker to survive remote bridge: {:?}",
         found.end_pads
     );
@@ -823,4 +850,51 @@ fn remote_bridge_outside_local_window_preserves_end_pad_blocker() {
         "expected top end_pad_landing across remote bridge: {:?}",
         found.end_pad_landings
     );
+}
+
+/// Unspecified and unrecognized wire `EndPadStatus` values count as padless
+/// (their undirected end's direction is resolved from the cell's own metal,
+/// and a parent covering the cut drops them from the parent's `end_pads`),
+/// whereas `END_PAD_DRAWN` and `END_PAD_ALREADY_COVERED` count as padded.
+#[test]
+fn unspecified_and_unrecognized_end_pad_status_are_treated_as_padless() {
+    let m1 = shape("m1", rect(-1500, 90, 370, 370), "n");
+    for (status, want_padless) in [
+        (EnumValue::Known(EndPadStatus::END_PAD_DRAWN), false),
+        (
+            EnumValue::Known(EndPadStatus::END_PAD_ALREADY_COVERED),
+            false,
+        ),
+        (
+            EnumValue::Known(EndPadStatus::END_PAD_STATUS_UNSPECIFIED),
+            true,
+        ),
+        (EnumValue::Unknown(99), true),
+    ] {
+        let mut out = outcome(
+            &cut(),
+            "m1",
+            EndPadStatus::END_PAD_STATUS_UNSPECIFIED,
+            "",
+            "",
+        );
+        out.status = status;
+        let placed = tree(vec![(
+            "top",
+            Geometry {
+                shapes: vec![cut(), m1.clone()],
+                end_pad_outcomes: vec![out],
+                ..Default::default()
+            },
+        )]);
+        let found = records(&placed, &gf180()).unwrap();
+        assert_eq!(found.end_pads.len(), 1, "{status:?}");
+        // Undirected padless outcomes resolve their own end's direction ("x");
+        // padded outcomes skip direction lookup and stay "".
+        assert_eq!(
+            found.end_pads[0].along,
+            if want_padless { "x" } else { "" },
+            "{status:?}"
+        );
+    }
 }

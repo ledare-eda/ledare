@@ -1280,6 +1280,7 @@ py_test(
     shard_count = 4,
     deps = [
         ":fixture_goldens",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:statements",

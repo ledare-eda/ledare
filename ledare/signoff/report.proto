@@ -290,9 +290,12 @@ message EndPadFinding {
   string cell = 1;
   Shape cut = 2;
   string metal = 3;
-  bool drawn = 4;
-  string blocker = 5;
-  string statement_why = 6;
+  // As cell.proto's `EndPadOutcome.status` (was `bool drawn = 4`).
+  EndPadStatus status = 4;
+  // As cell.proto's `EndPadOutcome.why` (was `string blocker = 5`).
+  string why = 5;
+  // Was `string statement_why = 6`.
+  reserved 6;
   // As cell.proto's `EndPadOutcome`'s, in `cell`'s frame: the direction of
   // the line whose end it is, "x" or "y", where its cell records it; and
   // the drawing that judged the end, by its path in `cell`, as

@@ -109,6 +109,7 @@ py_test(
     main = "notch_fill_check_test.py",
     python_version = PYTHON_VERSION,
     deps = [
+        ":cell_py_pb2",
         ":notch_fill_case",
         "//ledare/pdk",
         "//ledare/pdk:testing",
@@ -154,6 +155,7 @@ py_library(
         main = "plate_end_pad_test.py",
         python_version = PYTHON_VERSION,
         deps = [
+            ":cell_py_pb2",
             ":cells",
             ":plate_end_pad_case",
             "//ledare/pdk",

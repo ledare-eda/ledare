@@ -13422,7 +13422,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "41194a5edb950d383e8767bc3fe2c94a25e8c8980c160458ce082e0c0bfce575"
+    sha256: "2c3cc53a607421e4ae06f184e5515c51fd7cb5d0958a138f4a448b77e47e26f5"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13625,8 +13625,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "dbcb5202c0767d9c05ee1ed981f8e069e7bc47d495c0a1a963098e08a1ca3f4d"
-    size: 5349
+    sha256: "afdb1b55629c90cc8cf2e3ff784d752831b5a2d14f1a1ee71fa3615c57a0dbfd"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -13646,8 +13646,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -13666,7 +13666,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9b5b23e93659f892a531d9969ee289bd5c3c6f28fda4a796eca0061e346d2e4c"
+    sha256: "83410cbd01ddb8e6c08bff43ac2cf34ba1d83865f1169ef29177d78097c6a055"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13708,7 +13708,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9b5b23e93659f892a531d9969ee289bd5c3c6f28fda4a796eca0061e346d2e4c"
+    sha256: "83410cbd01ddb8e6c08bff43ac2cf34ba1d83865f1169ef29177d78097c6a055"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13776,7 +13776,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b18ef7662599070b57ccad247e118b98a4b9ee0a6934dccee47076c4203c6890"
+    sha256: "63aed224c5b4ffe1204cc051be54302b23d43b088de13b2faa23a98f0b9be7e2"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13900,8 +13900,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "8adf2cffdb3186490d7ed439549ee6ae1850425788057b849addf159012d9246"
-    size: 5349
+    sha256: "6fff8d5349ce3df26ee0225468baffc6eee87d162e6c9d0c9201b36c21e64c05"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -13921,8 +13921,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -14015,8 +14015,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "8adf2cffdb3186490d7ed439549ee6ae1850425788057b849addf159012d9246"
-    size: 5349
+    sha256: "6fff8d5349ce3df26ee0225468baffc6eee87d162e6c9d0c9201b36c21e64c05"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -14036,8 +14036,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -14076,7 +14076,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "d663ace9e03a7d4e8a2e38ba239e7ab179c375799f7051c8621d4c91d2798505"
+    sha256: "4f4c941280bec33f63c010831f13fb9ee14a7796455663aaf7ffa14e35f18179"
     rows: "whole"
     cell { placed { name: "outer" cell: "drawn_nested_063a67a9072d/outer" } }
   }
@@ -14086,7 +14086,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "233c1a3a282db41546fbea476b3e880ca92e91ea652c74dce658a03ee8948abb"
+    sha256: "0922bc76984e713383a2407890ef0fca94fb7074ba0570503510fd5cd41228d0"
     stated: 1
     rows: "whole"
     cell {
@@ -14103,7 +14103,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "bd6a8e218b23c363d3b013a167ebddde1d50f204496fb1e8f188ba6f38a78b33"
+    sha256: "2a5d00345eb9964d153b15aea2ab71ae148dee6fa18e46393127e1038e386a44"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14169,8 +14169,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "080f0fde0874681d44b83a3b7986362a69b9957a2e5c4173552f600c52f3af34"
-    size: 16165
+    sha256: "618f5ceb0479caefb913058b40406d72be115a5d6c4cd0a3de1fa1d146d4a80f"
+    size: 16173
     cells {
       name: "drawn_nested_063a67a9072d"
       shapes { name: "contact" count: 42 }
@@ -14190,8 +14190,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "edbad5214e0b4f30290f2470d885d86932e9a08151f7f2c6d41a1e652836c4b2"
-    size: 15727
+    sha256: "0fabefc8d4b56ea950bd2f3c96ae33ca0dab378951450cb7febdec44821db813"
+    size: 15735
     text: "devices {\n  device: \"M1\"\n  count: 4\n}\ndevices {\n  device: \"M2\"\n  count: 4\n}\nbbox { x0: -4565 x1: 3610 y1: 3805 }\ndescription: \"Native rows (top to bottom):\\ninstances(\'outer\', name=\'whole\'): active y = 0 to 3.805 um\\nminimum gaps (nm): ()\"\n"
   }
   written {
@@ -14241,7 +14241,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "006bd54b74a0398072b4eec695e75eb8257f7106df5dce355acd6acaa2bc2be0"
+    sha256: "7c4641563a345696dd481610d7e8ad3ac517ea2876012837dd39b9aacdafc688"
     rows: "core"
     cell {
       placed {
@@ -14259,7 +14259,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "14dad366133ef13d54a6b7bce3480fbba56832abfa3a29c34893f7d1024c4aed"
+    sha256: "5149c1b3ddf20235c92ff959b251a911dfd923a9e2ec2f67ec5d2cca2a988be7"
     rows: "core"
     cell {
       shapes { name: "m3" count: 5 }
@@ -14281,7 +14281,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e5ddaefcf50c47d596e9d319c309edeb8f70a67f4634d1928c41266c75570a6d"
+    sha256: "0d11a96887e81d1ac95e8e804fc68651adb6628bc6a92901042043350ed2d8d6"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14337,8 +14337,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "ddc74bfa6b308bab203b90876f29da86d6d7f11e7d3b25b9fc163cd91b324f10"
-    size: 13718
+    sha256: "d1bb385e921f822ec7e67d4768915eb673a9624fe5edd48ba71e65756091eddd"
+    size: 13726
     cells {
       name: "drawn_nested_063a67a9072d/outer"
       shapes { name: "contact" count: 42 }
@@ -14358,8 +14358,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "abe3a79c5e82553c6e3b98d0e5179f2e0383c25e8683a55a370734cb4c93280d"
-    size: 13322
+    sha256: "eeed64f809e8727ba65f1f2e7e15c3b8bcafcbfc4a9cdc0f81d3c604477446d3"
+    size: 13330
     text: "devices {\n  device: \"M1\"\n  count: 4\n}\ndevices {\n  device: \"M2\"\n  count: 4\n}\nbbox { x0: -4565 x1: 3610 y1: 3805 }\ndescription: \"Native rows (top to bottom):\\ninstances(\'pair\', name=\'core\', mirrored=(\'pair\',)): active y = 0 to 3.805 um\\nminimum gaps (nm): ()\"\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }
@@ -14439,7 +14439,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5bc3b9544c4b5d31af8fdce6e6f285252bfadf692059f4c64fc505efca6e1935"
+    sha256: "918d788b27ee48b34b89dc8e7bb6e06aa20a135e88f4916784edee274dba7d19"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14500,8 +14500,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "fab5af68c0d3b85511cb9ff2aa088c0365621f410f297e6484928c67fe98d3ef"
-    size: 11119
+    sha256: "988e6cd9b2ffcc33028f0d0020ecbd2f5568c792017d8b05de1fb325a7c686db"
+    size: 11127
     cells {
       name: "drawn_nested_063a67a9072d/pair"
       shapes { name: "contact" count: 42 }
@@ -14521,8 +14521,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "49be9df8f4bf0978448fe814bdfb4b586efe8c53597196d48a8ac75c2b3ab8b0"
-    size: 10917
+    sha256: "79fd4b4a10d5da006f84d100ae1f979c673860df473e1463c8b78e9bf5a38de0"
+    size: 10925
     text: "devices {\n  device: \"M1\"\n  count: 4\n}\ndevices {\n  device: \"M2\"\n  count: 4\n}\nbbox { x0: -3610 y0: -160 x1: 4565 y1: 3645 }\ndescription: \'Native rows (top to bottom):\\nrow(\"M1 | M2\", sd=\"down\", name=\"pair\"): active y = 1.465 to 2.345 um; furthest point (-3.38, 2.345) um, tap distance 2.067 um, limit 20 um, held by tap row ground\\ntap(\"vss\", name=\"ground\"): active y = 0 to 0.36 um\\ngaps (nm): (815,), stated as (auto)\'\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }
@@ -14638,7 +14638,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "fdc1282b942b1a0eb1428f999342c405934580b7125d7424689b704f06bcc2b3"
+    sha256: "624d1cfdceecbed24fec388372ee1b7d24bb76700ce85652fd1b61a55bac5ad6"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -14716,8 +14716,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "4be5b4035b0785bde78b2f31606a3ef9de858f81b018258f3fc26f1c64d4c2d2"
-    size: 6259
+    sha256: "9222cd400fa5491d92c80d6fe159d3ad5c33392905da60b30bcc7cce6278ab7f"
+    size: 6269
     cells {
       name: "drawn_4904cf8cd96f/held"
       shapes { name: "contact" count: 6 }
@@ -14737,8 +14737,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "d600236d1b9a6efd7ab629af5b2c1ccb2bf4919dd5bb60e06da43ce717454490"
-    size: 6162
+    sha256: "01c3a452fc06435607867114620de9e11c870a80fc3f588d6baee7a682e07c07"
+    size: 6172
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -1145 x1: 1145 y1: 2815 }\ndescription: \"Native rows (top to bottom):\\ninstances(\'single\', name=\'x\'): active y = 0 to 2.815 um\\nminimum gaps (nm): ()\"\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }
@@ -14764,7 +14764,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "0d4650d070272c56416449cd6f7475e591eb4926b0045078ab849b60d79e92a9"
+    sha256: "208e50afeb0b90ded6a9c9f58baa78deb6b613fd0afdb3e709e5471e214d5089"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14842,7 +14842,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "b3bcec8489a4a78b7957c4f3be934d2284355c83a7b1e5109176b3af7dce2850"
+    sha256: "94fa0758ed4d59a3b0645db98432da28c276ae62ae0708dd8b01cf36d2ac44dd"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14920,7 +14920,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "71d319f92621d1bc2554465e2754df51ad990e3470a9db536f3395d84ef86dfe"
+    sha256: "5ff64082cbbf660658f1b77162d68f97e3c04e440c2762ef4de3eabcb2b075d6"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14998,7 +14998,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "99be7fa067975694569df3efec652519f700178a3389a4a8aed36c2f80329d5d"
+    sha256: "1c439eb81dd12a08fcb56a06e4f08323afe1fc53abebfeb2e7e80035a57afad5"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15076,7 +15076,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "44fdf5b2ef627a15a168e79f90f60c82d8471f194d9c1520baa63bc2a6c1842f"
+    sha256: "60129e44083a48f95cc31aab9a4235d5bb397462d840480d43de94367ea487bc"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15175,7 +15175,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "a346b1666496c6b17ee1c9076a79e7c70dad2061954b83f174588e61f4859d31"
+    sha256: "31ca92dc876b1ff3f319b719051d9d2e2eae8b13746cb194c7f0eb0e703f394c"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15753,7 +15753,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4c8132b449b2eba208e1a86c01d712dea5365425ffa10f6cfd1877edba5ae25a"
+    sha256: "effd76fe9ebaece8a7280377402f02ade29fbe8b006527f11b2b4e52d5307184"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15810,7 +15810,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4c8132b449b2eba208e1a86c01d712dea5365425ffa10f6cfd1877edba5ae25a"
+    sha256: "effd76fe9ebaece8a7280377402f02ade29fbe8b006527f11b2b4e52d5307184"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15867,7 +15867,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c0b79a13422d04534951186cb2cd31c595ba39121fe12e1e98b947c01e633c71"
+    sha256: "0bc22d9386833629ae3d4f8b95bb89c0768219b86a038f5eda320ef4bc53fd1f"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15959,7 +15959,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "882cdddd6ba7097b2ea1a65a7fc445d56d0856b6c9ed5dee0d945bb545ed3213"
+    sha256: "513c2470d701f76a82045907ab9bc96c2611e7d155cb9282fcddb71c559dc739"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16012,7 +16012,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "99c725550472057a88ef3d06182cafce338f217617592cfb20697b21216730b9"
+    sha256: "affb7920d22d1d058206536232ed4292e764bd29acdf4c25a0cdd3b0a80dcbe5"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16068,7 +16068,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "e4eeb24c215ed717055397e4a5847cf52064a31798a6c4623f09a4a4543681f6"
+    sha256: "009bf3fee4678fd9d52d3431ba182d40859ebeef4bf41fa876a60827eeabec92"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16130,8 +16130,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "dbcb5202c0767d9c05ee1ed981f8e069e7bc47d495c0a1a963098e08a1ca3f4d"
-    size: 5349
+    sha256: "afdb1b55629c90cc8cf2e3ff784d752831b5a2d14f1a1ee71fa3615c57a0dbfd"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16151,8 +16151,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -16304,8 +16304,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "dbcb5202c0767d9c05ee1ed981f8e069e7bc47d495c0a1a963098e08a1ca3f4d"
-    size: 5349
+    sha256: "afdb1b55629c90cc8cf2e3ff784d752831b5a2d14f1a1ee71fa3615c57a0dbfd"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16325,8 +16325,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -16375,8 +16375,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "8adf2cffdb3186490d7ed439549ee6ae1850425788057b849addf159012d9246"
-    size: 5349
+    sha256: "6fff8d5349ce3df26ee0225468baffc6eee87d162e6c9d0c9201b36c21e64c05"
+    size: 5359
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16396,8 +16396,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "08ac44821ba85a6ba19de33c3895b834696ac4de65b4e37937d143d816aac7ec"
-    size: 5442
+    sha256: "fa6cbbd347668bae53b535dda003eb4deaa5c8a5bb7d93547212250bef18d239"
+    size: 5452
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1045 x1: 1480 y1: 1770 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\\ngaps (nm): (460,), stated as (auto)\'\n"
   }
   written {
@@ -16684,7 +16684,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0f769733c49c5094418ef058d2ca11944a1313f2f9bd31a717115aa8a2e54725"
+    sha256: "3dd333748e97de2375754ba3bbe68e7e04fb6af5194eb009f2b4033a611c4141"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16741,7 +16741,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b9a3c1a2f42d3125640a364060003f30a78cb85685d0a576b7e90deabfba758d"
+    sha256: "d33f1028284ab14ad4e286a70111d25b94b7e943acc68f76b0b926e6c38723d8"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16798,7 +16798,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "73d9930eb60ff9ebeecf341f4fb470ff64887a5b7e640e059864bbcf28889971"
+    sha256: "8e81d368af3514f550901d86bdc9e33bd6fe292d4dd4790c418aa5c1439b2185"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
