@@ -1617,19 +1617,19 @@ judge once for every distinct target in its effective hierarchy—its layout jud
 for laid-out targets and its circuit-only judge for layoutless targets,
 including children from other packages or repositories—writing one JUnit
 `<testsuite>` per target. Running the tree therefore builds each of those
-targets' own checks, the pools of a layoutless child whose spec declares a DC
-state or an activity among them, which are what that child's own sign-off
-simulates. A layoutless target's `:<name>_<pdk>_circuit_signoff` builds its own
+targets' own sign-off checks, among them the pools that a layoutless
+descendant's own sign-off simulates where its spec declares a DC state or an
+activity. A layoutless target's `:<name>_<pdk>_circuit_signoff` builds its own
 checks alone: it inherits nothing from its children and reads none of their
-reports, so its children's pools are built only by the tree or by their own
-sign-offs. When a parent block inherits shortfalls from placed children (below),
-its own `:<name>_<pdk>_signoff` verdict is provisional—its output notes which
-children's verdicts it takes as given—and `:<name>_<pdk>_signoff_tree` is the
-test that verifies the parent together with every child in its hierarchy. Each
-check of the layout, as each spec check, is a build action that writes its
-report, whether or not the layout passes, and a small test that reads it and
-judges it by what the block lists (below): the reports are
-`inverter_sky130A_<check>_report.binpb` in `bazel-bin` (of
+reports, so its children's pools are built only by a tree that contains them or
+by their own sign-offs. When a parent block inherits shortfalls from placed
+children (below), its own `:<name>_<pdk>_signoff` verdict is provisional—its
+output notes which children's verdicts it takes as given—and
+`:<name>_<pdk>_signoff_tree` is the test that verifies the parent together with
+every child in its hierarchy. Each check of the layout, as each spec check, is a
+build action that writes its report, whether or not the layout passes, and a
+small test that reads it and judges it by what the block lists (below): the
+reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin` (of
 `:inverter_sky130A_lvs_report`, `_symmetry_report` and `_matching_report`, and
 of every check that the PDK lists, runs of `:inverter_sky130A_signoff_reports`,
 whose output group of a check's key, `--output_groups=drc`, builds that check's
