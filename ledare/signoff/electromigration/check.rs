@@ -1600,134 +1600,260 @@ fn coupled(
     Ok((on_a, on_b))
 }
 
-/// Explicit `DifferentialPair` intents of `module_name` whose gates reach two
-/// distinct ports of `module_name`, directly or through placed child blocks
-/// whose own explicit differential pairs connect directly to two distinct
-/// ports of `module_name`. Each returned entry is `(port_a, port_b, on_a,
-/// on_b)` with `port_a < port_b`, and device names formatted relative to
-/// `module_name` via `cell_tree::flat_name`.
-type PortPair = (String, String, Sides, Sides);
-
-fn explicit_pairs<'a>(
-    modules: &HashMap<&'a str, &'a Module>,
-    name: &'a str,
-    visiting: &mut HashSet<&'a str>,
-    cache: &mut HashMap<&'a str, Vec<PortPair>>,
-) -> Result<Vec<PortPair>, Raised> {
-    if let Some(cached) = cache.get(name) {
-        return Ok(cached.clone());
-    }
-    if !visiting.insert(name) {
-        return Err(Raised::recursion());
-    }
-    let module = *modules.get(name).ok_or_else(|| Raised::key(name))?;
-    let Some(module::Body::Netlist(netlist)) = &module.body else {
-        visiting.remove(name);
-        cache.insert(name, Vec::new());
-        return Ok(Vec::new());
-    };
-    let devices: HashMap<&str, &circuit_rust_proto::ledare::Device> = netlist
-        .devices
-        .iter()
-        .map(|d| (d.name.as_str(), d))
-        .collect();
-    let ports: HashSet<&str> = module.ports.iter().map(|p| p.name.as_str()).collect();
-    let rails: HashSet<&str> = (module.ports.iter())
-        .filter(|p| {
-            matches!(
-                p.role.as_known(),
-                Some(port::Role::SUPPLY | port::Role::GROUND)
-            )
-        })
-        .map(|p| p.name.as_str())
-        .collect();
-    let mut found: Vec<PortPair> = Vec::new();
-    for (x, y) in intents::differential_pairs(module) {
-        if x == y {
-            continue;
-        }
-        let (Some(first), Some(second)) = (devices.get(x), devices.get(y)) else {
-            continue;
-        };
-        let (Some(device::Kind::Mosfet(one)), Some(device::Kind::Mosfet(other))) =
-            (&first.kind, &second.kind)
-        else {
-            continue;
-        };
-        if one.polarity != other.polarity || one.g == other.g {
-            continue;
-        }
-        if !ports.contains(one.g.as_str()) || !ports.contains(other.g.as_str()) {
-            continue;
-        }
-        if one.d == one.s || other.d == other.s {
-            continue;
-        }
-        let one_ends: HashSet<&str> = [one.d.as_str(), one.s.as_str()].into();
-        let other_ends: HashSet<&str> = [other.d.as_str(), other.s.as_str()].into();
-        let shared: Vec<&str> = one_ends.intersection(&other_ends).copied().collect();
-        if shared.len() != 1
-            || shared[0] == one.g
-            || shared[0] == other.g
-            || rails.contains(shared[0])
-        {
-            continue;
-        }
-        let source = shared[0];
-        let drain_x = if one.d == source { "s" } else { "d" };
-        let drain_y = if other.d == source { "s" } else { "d" };
-        let side_x = vec![(x.to_string(), drain_x.to_string())];
-        let side_y = vec![(y.to_string(), drain_y.to_string())];
-        if one.g < other.g {
-            found.push((one.g.clone(), other.g.clone(), side_x, side_y));
-        } else {
-            found.push((other.g.clone(), one.g.clone(), side_y, side_x));
-        }
-    }
-    for instance in &netlist.instances {
-        let inner = explicit_pairs(modules, &instance.module, visiting, cache)?;
-        if inner.is_empty() {
-            continue;
-        }
-        let mut by_port: HashMap<&str, &str> = HashMap::new();
-        for connection in &instance.connections {
-            by_port.insert(connection.port.as_str(), connection.net.as_str());
-        }
-        let lift = |side: &Sides| -> Sides {
-            side.iter()
-                .map(|(device, end)| (cell_tree::flat_name(&instance.name, device), end.clone()))
-                .collect()
-        };
-        for (port_a, port_b, on_a, on_b) in &inner {
-            let (Some(&net_a), Some(&net_b)) =
-                (by_port.get(port_a.as_str()), by_port.get(port_b.as_str()))
-            else {
-                continue;
-            };
-            if net_a == net_b || !ports.contains(net_a) || !ports.contains(net_b) {
-                continue;
-            }
-            let (lifted_a, lifted_b) = (lift(on_a), lift(on_b));
-            if net_a < net_b {
-                found.push((net_a.to_string(), net_b.to_string(), lifted_a, lifted_b));
-            } else {
-                found.push((net_b.to_string(), net_a.to_string(), lifted_b, lifted_a));
-            }
-        }
-    }
-    visiting.remove(name);
-    cache.insert(name, found.clone());
-    Ok(found)
+/// One explicit `DifferentialPair` of a module whose gates reach two distinct
+/// ports of that module, carrying which of its shared source and drain nets
+/// also reach ports of that module so enclosing wrappers can re-verify the
+/// source-coupled topology after port substitution.
+#[derive(Clone)]
+struct LiftedPair {
+    port_a: String,
+    port_b: String,
+    dev_a: (String, String),
+    dev_b: (String, String),
+    tail_port: Option<String>,
+    drain_a_port: Option<String>,
+    drain_b_port: Option<String>,
 }
 
-/// Appends each `(device, terminal)` of `added` into `target` if not already
-/// present, preserving insertion order.
-fn extend_unique(target: &mut Sides, added: Sides) {
-    for entry in added {
-        if !target.contains(&entry) {
-            target.push(entry);
+/// Explicit `DifferentialPair` intents of `root` whose gates reach two
+/// distinct ports of `root`, directly or through placed child blocks whose own
+/// explicit differential pairs remain valid source-coupled pairs after the
+/// wrapper's port substitution. Iterative post-order DFS avoids stack overflow
+/// on deep module hierarchies while memoizing DAG nodes and detecting cycles.
+fn explicit_pairs<'a>(
+    modules: &HashMap<&'a str, &'a Module>,
+    root: &'a str,
+) -> Result<Vec<LiftedPair>, Raised> {
+    let mut visiting: HashSet<&'a str> = HashSet::new();
+    let mut cache: HashMap<&'a str, Vec<LiftedPair>> = HashMap::new();
+    let mut stack: Vec<(&'a str, bool)> = vec![(root, false)];
+    while let Some((name, ready)) = stack.pop() {
+        if !ready {
+            if cache.contains_key(name) {
+                continue;
+            }
+            if !visiting.insert(name) {
+                return Err(Raised::recursion());
+            }
+            let module = *modules.get(name).ok_or_else(|| Raised::key(name))?;
+            stack.push((name, true));
+            if let Some(module::Body::Netlist(netlist)) = &module.body {
+                for instance in netlist.instances.iter().rev() {
+                    let child = instance.module.as_str();
+                    if visiting.contains(child) {
+                        return Err(Raised::recursion());
+                    }
+                    if !cache.contains_key(child) {
+                        stack.push((child, false));
+                    }
+                }
+            }
+            continue;
         }
+        let module = modules[name];
+        let mut found: Vec<LiftedPair> = Vec::new();
+        if let Some(module::Body::Netlist(netlist)) = &module.body {
+            let devices: HashMap<&str, &circuit_rust_proto::ledare::Device> = netlist
+                .devices
+                .iter()
+                .map(|d| (d.name.as_str(), d))
+                .collect();
+            let ports: HashSet<&str> = module.ports.iter().map(|p| p.name.as_str()).collect();
+            let rails: HashSet<&str> = (module.ports.iter())
+                .filter(|p| {
+                    matches!(
+                        p.role.as_known(),
+                        Some(port::Role::SUPPLY | port::Role::GROUND)
+                    )
+                })
+                .map(|p| p.name.as_str())
+                .collect();
+            for (x, y) in intents::differential_pairs(module) {
+                if x == y {
+                    continue;
+                }
+                let (Some(first), Some(second)) = (devices.get(x), devices.get(y)) else {
+                    continue;
+                };
+                let (Some(device::Kind::Mosfet(one)), Some(device::Kind::Mosfet(other))) =
+                    (&first.kind, &second.kind)
+                else {
+                    continue;
+                };
+                if one.polarity != other.polarity || one.g == other.g {
+                    continue;
+                }
+                if !ports.contains(one.g.as_str()) || !ports.contains(other.g.as_str()) {
+                    continue;
+                }
+                if one.d == one.s || other.d == other.s {
+                    continue;
+                }
+                let one_ends: HashSet<&str> = [one.d.as_str(), one.s.as_str()].into();
+                let other_ends: HashSet<&str> = [other.d.as_str(), other.s.as_str()].into();
+                let shared: Vec<&str> = one_ends.intersection(&other_ends).copied().collect();
+                if shared.len() != 1
+                    || shared[0] == one.g
+                    || shared[0] == other.g
+                    || rails.contains(shared[0])
+                {
+                    continue;
+                }
+                let source = shared[0];
+                let (drain_x, drain_x_net) = if one.d == source {
+                    ("s", one.s.as_str())
+                } else {
+                    ("d", one.d.as_str())
+                };
+                let (drain_y, drain_y_net) = if other.d == source {
+                    ("s", other.s.as_str())
+                } else {
+                    ("d", other.d.as_str())
+                };
+                let tail_port = ports.contains(source).then(|| source.to_string());
+                let drain_x_port = ports.contains(drain_x_net).then(|| drain_x_net.to_string());
+                let drain_y_port = ports.contains(drain_y_net).then(|| drain_y_net.to_string());
+                let dev_x = (x.to_string(), drain_x.to_string());
+                let dev_y = (y.to_string(), drain_y.to_string());
+                if one.g < other.g {
+                    found.push(LiftedPair {
+                        port_a: one.g.clone(),
+                        port_b: other.g.clone(),
+                        dev_a: dev_x,
+                        dev_b: dev_y,
+                        tail_port,
+                        drain_a_port: drain_x_port,
+                        drain_b_port: drain_y_port,
+                    });
+                } else {
+                    found.push(LiftedPair {
+                        port_a: other.g.clone(),
+                        port_b: one.g.clone(),
+                        dev_a: dev_y,
+                        dev_b: dev_x,
+                        tail_port,
+                        drain_a_port: drain_y_port,
+                        drain_b_port: drain_x_port,
+                    });
+                }
+            }
+            for instance in &netlist.instances {
+                let inner = &cache[instance.module.as_str()];
+                if inner.is_empty() {
+                    continue;
+                }
+                let mut by_port: HashMap<&str, &str> = HashMap::new();
+                for connection in &instance.connections {
+                    by_port.insert(connection.port.as_str(), connection.net.as_str());
+                }
+                for pair in inner {
+                    let (Some(&net_a), Some(&net_b)) = (
+                        by_port.get(pair.port_a.as_str()),
+                        by_port.get(pair.port_b.as_str()),
+                    ) else {
+                        continue;
+                    };
+                    if net_a == net_b || !ports.contains(net_a) || !ports.contains(net_b) {
+                        continue;
+                    }
+                    let tail_net = pair
+                        .tail_port
+                        .as_deref()
+                        .and_then(|p| by_port.get(p).copied());
+                    let drain_a_net = pair
+                        .drain_a_port
+                        .as_deref()
+                        .and_then(|p| by_port.get(p).copied());
+                    let drain_b_net = pair
+                        .drain_b_port
+                        .as_deref()
+                        .and_then(|p| by_port.get(p).copied());
+                    if let Some(tail) = tail_net
+                        && (rails.contains(tail)
+                            || tail == net_a
+                            || tail == net_b
+                            || drain_a_net == Some(tail)
+                            || drain_b_net == Some(tail))
+                    {
+                        continue;
+                    }
+                    if drain_a_net.is_some() && drain_a_net == drain_b_net {
+                        continue;
+                    }
+                    let lifted_a = (
+                        cell_tree::flat_name(&instance.name, &pair.dev_a.0),
+                        pair.dev_a.1.clone(),
+                    );
+                    let lifted_b = (
+                        cell_tree::flat_name(&instance.name, &pair.dev_b.0),
+                        pair.dev_b.1.clone(),
+                    );
+                    let tail_port = tail_net.filter(|n| ports.contains(n)).map(str::to_string);
+                    let drain_a_port = drain_a_net
+                        .filter(|n| ports.contains(n))
+                        .map(str::to_string);
+                    let drain_b_port = drain_b_net
+                        .filter(|n| ports.contains(n))
+                        .map(str::to_string);
+                    if net_a < net_b {
+                        found.push(LiftedPair {
+                            port_a: net_a.to_string(),
+                            port_b: net_b.to_string(),
+                            dev_a: lifted_a,
+                            dev_b: lifted_b,
+                            tail_port,
+                            drain_a_port,
+                            drain_b_port,
+                        });
+                    } else {
+                        found.push(LiftedPair {
+                            port_a: net_b.to_string(),
+                            port_b: net_a.to_string(),
+                            dev_a: lifted_b,
+                            dev_b: lifted_a,
+                            tail_port,
+                            drain_a_port: drain_b_port,
+                            drain_b_port: drain_a_port,
+                        });
+                    }
+                }
+            }
+        }
+        visiting.remove(name);
+        cache.insert(name, found);
     }
+    Ok(cache.remove(root).unwrap_or_default())
+}
+
+/// Appends each `(device, terminal)` of `added` into `target`, deduplicating
+/// exact `(device, terminal)` entries while refusing conflicting drain
+/// terminals for the same flat MOSFET (as when overlapping `symmetric` and
+/// `differential_pair` intents couple opposite ends of one MOSFET).
+fn merge_side(top: &str, target: &mut Sides, added: Sides) -> Result<(), Raised> {
+    for (device, end) in added {
+        if let Some((_, existing)) = target.iter().find(|(d, _)| *d == device) {
+            if *existing != end {
+                let (first, second) = if existing.as_str() < end.as_str() {
+                    (existing.as_str(), end.as_str())
+                } else {
+                    (end.as_str(), existing.as_str())
+                };
+                return Err(Raised::new(
+                    Class::SymmetryError,
+                    format!(
+                        "{top}: device {} has conflicting drain terminals ({}, {}) in its \
+                         differential pairs",
+                        quoted(&device),
+                        quoted(first),
+                        quoted(second),
+                    ),
+                ));
+            }
+            continue;
+        }
+        target.push((device, end));
+    }
+    Ok(())
 }
 
 /// check.py's `differential_inputs`: the differential pairs at the inputs
@@ -1759,23 +1885,17 @@ pub fn differential_inputs(package: &Package) -> Result<Vec<DifferentialInput>, 
         let (on_net, on_image) = coupled(&modules, &package.top, net, image)?;
         if !on_net.is_empty() && !on_image.is_empty() {
             let entry = by_pair.entry((net.clone(), image.clone())).or_default();
-            extend_unique(&mut entry.0, on_net);
-            extend_unique(&mut entry.1, on_image);
+            merge_side(&package.top, &mut entry.0, on_net)?;
+            merge_side(&package.top, &mut entry.1, on_image)?;
         }
     }
-    let mut visiting = HashSet::new();
-    let mut cache = HashMap::new();
-    for (first, second, on_first, on_second) in
-        explicit_pairs(&modules, &package.top, &mut visiting, &mut cache)?
-    {
-        if !inputs.contains(first.as_str()) || !inputs.contains(second.as_str()) {
+    for pair in explicit_pairs(&modules, &package.top)? {
+        if !inputs.contains(pair.port_a.as_str()) || !inputs.contains(pair.port_b.as_str()) {
             continue;
         }
-        if !on_first.is_empty() && !on_second.is_empty() {
-            let entry = by_pair.entry((first, second)).or_default();
-            extend_unique(&mut entry.0, on_first);
-            extend_unique(&mut entry.1, on_second);
-        }
+        let entry = by_pair.entry((pair.port_a, pair.port_b)).or_default();
+        merge_side(&package.top, &mut entry.0, vec![pair.dev_a])?;
+        merge_side(&package.top, &mut entry.1, vec![pair.dev_b])?;
     }
     let mut counterparts: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (first, second) in by_pair.keys() {

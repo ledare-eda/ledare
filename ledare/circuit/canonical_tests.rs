@@ -791,7 +791,7 @@ fn differential_pairs_canonicalize_order_deduplicate_and_change_hash() {
     assert_eq!(canon_forward, canon_reversed);
     assert_eq!(
         crate::intents::differential_pairs(&canon_forward.modules[0]),
-        vec![("M1", "M2")]
+        std::collections::BTreeSet::from([("M1", "M2")])
     );
     assert_ne!(
         module_hash(&forward, "pair").expect("forward hash"),

@@ -482,6 +482,10 @@ def _module_intents(module: circuit_pb2.Module) -> parity_pb2.ModuleIntents:
         matched_members=sorted(circuit_intents.matched_members(module)),
         resistance_critical=sorted(circuit_intents.resistance_critical(module)),
         enclosed_as_matched=sorted(circuit_intents.enclosed_as_matched(module)),
+        differential_pairs=[
+            circuit_pb2.DifferentialPair(a=a, b=b)
+            for a, b in sorted(circuit_intents.differential_pairs(module))
+        ],
     )
 
 

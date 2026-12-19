@@ -13,7 +13,7 @@
 
 use circuit_rust_proto::ledare::{
     Connection, Device, DifferentialPair, Instance, Intent, MirroredPair, Module, Mosfet, Netlist,
-    Package, Polarity, Port, device, intent, module, port,
+    Package, Polarity, Port, SymmetryPair, device, intent, module, port,
 };
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_electromigration::{
@@ -792,5 +792,357 @@ fn ambiguous_counterparts_are_refused_and_disjoint_pairs_both_appear() {
         steered_splits(&declared("steered"), &conflict, &Dict::new())
             .unwrap()
             .is_empty()
+    );
+}
+
+/// Overlapping `symmetric(M1, M2)` (sharing M1's source) and
+/// `differential_pair(M1, M3)` (sharing M1's drain) on the same `(inp, inn)`
+/// assigns M1 both `d` and `s` as drain terminals; `differential_inputs`
+/// refuses the conflict cleanly rather than counting M1 twice in
+/// `steered_splits`.
+#[test]
+fn conflicting_drain_terminals_on_one_mosfet_are_refused() {
+    let pkg = Package {
+        top: "dual_end".to_string(),
+        modules: vec![Module {
+            name: "dual_end".to_string(),
+            kind: module::Kind::MANUFACTURABLE.into(),
+            ports: vec![
+                make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+                make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+                make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+                make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+                make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["inp", "inn", "outp", "outn", "t", "n_a", "n_b", "vss"]
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect(),
+                devices: vec![
+                    // M1 and M2 are symmetric, sharing source `t`; their drains are `n_a` / `n_b`.
+                    mosfet_device("M1", ["n_a", "inp", "t", "vss"], Polarity::NMOS, 1000),
+                    mosfet_device("M2", ["n_b", "inn", "t", "vss"], Polarity::NMOS, 1000),
+                    // M3 and M4 are symmetric too so full symmetry holds: M3 shares `n_a` with M1's drain!
+                    mosfet_device("M3", ["outp", "inn", "n_a", "vss"], Polarity::NMOS, 1000),
+                    mosfet_device("M4", ["outn", "inp", "n_b", "vss"], Polarity::NMOS, 1000),
+                ],
+                intents: vec![
+                    Intent {
+                        kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                            a: "M1".to_string(),
+                            b: "M2".to_string(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    Intent {
+                        kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                            a: "M3".to_string(),
+                            b: "M4".to_string(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    // Pairs M1 (sharing its drain `n_a`) with M3 (on `inn`), giving M1 terminal "s".
+                    diff_intent("M1", "M3"),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    assert!(differential_inputs(&pkg).is_err());
+    let message = problem("steered", &pkg, "//t:dual_end").unwrap_or_default();
+    assert!(
+        message.contains(
+            "dual_end: device 'M1' has conflicting drain terminals ('d', 's') in its \
+             differential pairs"
+        ),
+        "{message}"
+    );
+    assert!(
+        steered_splits(&declared("steered"), &pkg, &Dict::new())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// When a child exposes its shared tail and drains as ports, a wrapper that
+/// ties the tail to a rail or gate, shorts the drains together, or shorts a
+/// drain to the tail invalidates the lifted differential pair — including
+/// across multiple hierarchy levels — while keeping a genuine tail/drain
+/// wiring intact. Also exercises a deep acyclic hierarchy without stack
+/// overflow.
+#[test]
+fn wrapper_topology_changes_invalidate_lifted_pair_and_deep_hierarchy_succeeds() {
+    let child = Module {
+        name: "exposed_pair".to_string(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: vec![
+            make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("tail", port::Direction::INOUT, port::Role::SIGNAL),
+            make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["inp", "inn", "tail", "outp", "outn", "vss"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            devices: vec![
+                mosfet_device("M1", ["outn", "inp", "tail", "vss"], Polarity::NMOS, 1170),
+                mosfet_device("M2", ["outp", "inn", "tail", "vss"], Polarity::NMOS, 1000),
+            ],
+            intents: vec![diff_intent("M1", "M2")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let wrap = |name: &str, tail_net: &str, outp_net: &str, outn_net: &str| Package {
+        top: name.to_string(),
+        modules: vec![
+            child.clone(),
+            Module {
+                name: name.to_string(),
+                kind: module::Kind::MANUFACTURABLE.into(),
+                ports: vec![
+                    make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["inp", "inn", "t_int", "n_short", "outp", "outn", "vss"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect(),
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "exposed_pair".to_string(),
+                        connections: vec![
+                            ("inp", "inp"),
+                            ("inn", "inn"),
+                            ("tail", tail_net),
+                            ("outp", outp_net),
+                            ("outn", outn_net),
+                            ("vss", "vss"),
+                        ]
+                        .into_iter()
+                        .map(|(port, net)| Connection {
+                            port: port.to_string(),
+                            net: net.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Valid wrapper with an internal tail net and distinct drains still lifts.
+    assert_eq!(
+        pairs(differential_inputs(&wrap("valid_tail", "t_int", "outp", "outn")).unwrap()),
+        one("inn", "inp", "XX1.M2", "XX1.M1")
+    );
+    // Tail tied to ground rail, tail tied to a gate, drains shorted (on port or internal net),
+    // or a drain shorted to the tail all drop the lifted pair.
+    for (label, pkg) in [
+        ("tail_to_ground", wrap("tail_gnd", "vss", "outp", "outn")),
+        ("tail_to_gate", wrap("tail_gate", "inp", "outp", "outn")),
+        (
+            "drains_shorted_port",
+            wrap("d_port", "t_int", "outp", "outp"),
+        ),
+        (
+            "drains_shorted_int",
+            wrap("d_int", "t_int", "n_short", "n_short"),
+        ),
+        ("drain_to_tail", wrap("d_tail", "t_int", "outp", "t_int")),
+    ] {
+        assert!(
+            differential_inputs(&pkg).unwrap().is_empty(),
+            "{label} should not lift"
+        );
+    }
+
+    // Two-level exposure: mid re-exposes tail as a signal port, grandparent ties it to vss.
+    let mid = Module {
+        name: "mid".to_string(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: vec![
+            make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("t_mid", port::Direction::INOUT, port::Role::SIGNAL),
+            make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["inp", "inn", "t_mid", "outp", "outn", "vss"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "exposed_pair".to_string(),
+                connections: vec![
+                    ("inp", "inp"),
+                    ("inn", "inn"),
+                    ("tail", "t_mid"),
+                    ("outp", "outp"),
+                    ("outn", "outn"),
+                    ("vss", "vss"),
+                ]
+                .into_iter()
+                .map(|(port, net)| Connection {
+                    port: port.to_string(),
+                    net: net.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let grandparent = Package {
+        top: "grandparent".to_string(),
+        modules: vec![
+            child.clone(),
+            mid,
+            Module {
+                name: "grandparent".to_string(),
+                kind: module::Kind::MANUFACTURABLE.into(),
+                ports: vec![
+                    make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["inp", "inn", "outp", "outn", "vss"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect(),
+                    instances: vec![Instance {
+                        name: "X0".to_string(),
+                        module: "mid".to_string(),
+                        connections: vec![
+                            ("inp", "inp"),
+                            ("inn", "inn"),
+                            ("t_mid", "vss"),
+                            ("outp", "outp"),
+                            ("outn", "outn"),
+                            ("vss", "vss"),
+                        ]
+                        .into_iter()
+                        .map(|(port, net)| Connection {
+                            port: port.to_string(),
+                            net: net.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(differential_inputs(&grandparent).unwrap().is_empty());
+
+    // Deep acyclic hierarchy (256 wrapper levels) lifts iteratively without stack overflow.
+    let depth = 256usize;
+    let mut modules = vec![child];
+    for level in 0..depth {
+        let prev = if level == 0 {
+            "exposed_pair".to_string()
+        } else {
+            format!("wrap_{}", level - 1)
+        };
+        let tail_net = if level + 1 == depth { "t_int" } else { "tail" };
+        let mut ports = vec![
+            make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ];
+        if level + 1 < depth {
+            ports.push(make_port(
+                "tail",
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+            ));
+        }
+        modules.push(Module {
+            name: format!("wrap_{level}"),
+            kind: module::Kind::MANUFACTURABLE.into(),
+            ports,
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["inp", "inn", tail_net, "outp", "outn", "vss"]
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect(),
+                instances: vec![Instance {
+                    name: "X".to_string(),
+                    module: prev,
+                    connections: vec![
+                        ("inp", "inp"),
+                        ("inn", "inn"),
+                        ("tail", tail_net),
+                        ("outp", "outp"),
+                        ("outn", "outn"),
+                        ("vss", "vss"),
+                    ]
+                    .into_iter()
+                    .map(|(port, net)| Connection {
+                        port: port.to_string(),
+                        net: net.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let deep = Package {
+        top: format!("wrap_{}", depth - 1),
+        modules,
+        ..Default::default()
+    };
+    let lifted = differential_inputs(&deep).unwrap();
+    assert_eq!(lifted.len(), 1);
+    assert_eq!(
+        (lifted[0].input.as_str(), lifted[0].image.as_str()),
+        ("inn", "inp")
+    );
+    let prefix = "XX.".repeat(depth);
+    assert_eq!(
+        lifted[0].on_input,
+        vec![(format!("{prefix}M2"), "d".to_string())]
+    );
+    assert_eq!(
+        lifted[0].on_image,
+        vec![(format!("{prefix}M1"), "d".to_string())]
     );
 }

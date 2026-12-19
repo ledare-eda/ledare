@@ -180,9 +180,8 @@ pub fn speed_critical(module: &Module) -> BTreeSet<&str> {
 }
 
 /// The MOSFET pairs that `module` states as differential pairs
-/// (`DifferentialPair` in ledare/schematic/intents.py), in the order of its
-/// intents.
-pub fn differential_pairs(module: &Module) -> Vec<(&str, &str)> {
+/// (`DifferentialPair` in ledare/schematic/intents.py).
+pub fn differential_pairs(module: &Module) -> BTreeSet<(&str, &str)> {
     intents(module)
         .iter()
         .filter_map(|intent| match &intent.kind {
