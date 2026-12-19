@@ -3,30 +3,29 @@
 
 //! The cells of the blocks that a layout places, as a program that draws it
 //! is given them (ledare/layout/child_cells.py, `ChildCells`, of cells given
-//! by their module alone): each the library that a child's own layout drew,
-//! from a source that a refusal names ("//blocks/inverter:inverter's
-//! layout"), found by the module that it lays out, its library's top
-//! (`of_module`), each refusal in the Python's words.
+//! by their module alone or bound by schematic child field and canonical target
+//! label): each the library that a child's own layout drew, from a source that
+//! a refusal names ("//blocks/inverter:inverter's layout"), found either by its
+//! schematic child field (`of_field`) or by the module that it lays out
+//! (`of_module`), each legacy refusal in the Python's words.
 //!
 //! A child is its library as decoded, and its bytes, as `ChildCell.of_library`
-//! held its message: its tree (`cell_tree`), which refuses what
-//! `from_library` refused, is made when first asked (`Child::tree`), as the
-//! Python made a child's cell when a row first placed it (`_made_of`), so
-//! that a child that no row places, or whose cells are empty, is given as it
-//! was.
+//! held its message: its tree (`cell_tree`), which refuses what `from_library`
+//! refused, is made when first asked (`Child::tree` / `Children::tree`), and
+//! shared across distinct field/target bindings whose libraries have identical
+//! keys (`library_key`), so byte-identical libraries are parsed once while
+//! retaining distinct `(field, target_label, PhysicalInterface)` bindings even
+//! when two child variants draw identical cells with different policies.
 //!
-//! The Python's lookup by a generator's identity and its parameters, which
-//! no program has, isn't here: a program finds a child by its module, as a
-//! row of cells does (proposals/done/layout_in_rust.md, step 2).
-//!
-//! Two children are the same where their sources are and their libraries
-//! are equal as messages, as Python's protobuf compares them: by their
-//! libraries' key (`library_key`), which equal libraries share and no
+//! Two unqualified children are the same where their sources are and their
+//! libraries are equal as messages, as Python's protobuf compares them: by
+//! their libraries' key (`library_key`), which equal libraries share and no
 //! others do, so that keeping one compares it with no other but one of its
 //! key, where the Python compared it with each before it.
 
 use cell_rust_proto::ledare::Library;
 use cell_tree::{Refusal, Tree};
+use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -63,16 +62,50 @@ impl Hash for Key {
     }
 }
 
+/// Explicit schematic child-field and canonical target binding carried with a
+/// child's cells, alongside its optional resolved [`PhysicalInterface`] and
+/// producer-supplied [`ExpectedInterfaceIdentity`].
+#[derive(Clone, Debug)]
+pub struct ChildBinding {
+    pub field: String,
+    pub target_label: String,
+    pub interface: Option<PhysicalInterface>,
+    pub expected: Option<ExpectedInterfaceIdentity>,
+}
+
 /// A child's library: as decoded, with its bytes, until its tree is made;
 /// its tree; or what refused it.
 enum Cells {
-    Read { library: Library, bytes: Vec<u8> },
+    Read {
+        library: Arc<Library>,
+        bytes: Vec<u8>,
+    },
     Made(Tree),
     Refused(Refusal),
 }
 
-/// A child's cells: the library that its own layout drew, and what drew
-/// them, which a refusal names.
+impl Cells {
+    fn make_tree(&mut self) -> Result<&Tree, Refusal> {
+        if matches!(self, Cells::Read { .. }) {
+            let read = std::mem::replace(self, Cells::Refused(Refusal::Decode));
+            if let Cells::Read { library, bytes } = read {
+                let owned = Arc::try_unwrap(library).unwrap_or_else(|arc| (*arc).clone());
+                *self = match Tree::of(owned, bytes) {
+                    Ok(tree) => Cells::Made(tree),
+                    Err(refusal) => Cells::Refused(refusal),
+                };
+            }
+        }
+        match self {
+            Cells::Made(tree) => Ok(tree),
+            Cells::Refused(refusal) => Err(refusal.clone()),
+            Cells::Read { .. } => Err(Refusal::Decode),
+        }
+    }
+}
+
+/// A child's cells: the library that its own layout drew, what drew them
+/// (which a refusal names), and optional field/target/interface binding.
 pub struct Child {
     /// What drew the cells (UTF-8, validated at input).
     source: String,
@@ -80,28 +113,80 @@ pub struct Child {
     pdk: String,
     /// Its library's key, None for one that equals no other.
     key: Option<Key>,
-    cells: Cells,
+    /// Optional explicit field, canonical target label, interface & expectation.
+    binding: Option<ChildBinding>,
+    /// Cached library reference for `&self` inspection; cleared if tree build fails.
+    library: Option<Arc<Library>>,
+    /// Standalone cell storage (moved into `Children`'s shared pool when inserted).
+    cells: Option<Cells>,
 }
 
 impl Child {
     /// The cells of `library`, decoded of `bytes` (`Tree::decoded`), from
     /// `source`.
     pub fn new(library: Library, bytes: Vec<u8>, source: String) -> Child {
+        Child::build(library, bytes, source, None)
+    }
+
+    /// The cells of `library` with an explicit field/target/interface
+    /// [`ChildBinding`].
+    pub fn with_binding(
+        library: Library,
+        bytes: Vec<u8>,
+        source: String,
+        binding: ChildBinding,
+    ) -> Child {
+        Child::build(library, bytes, source, Some(binding))
+    }
+
+    fn build(
+        library: Library,
+        bytes: Vec<u8>,
+        source: String,
+        binding: Option<ChildBinding>,
+    ) -> Child {
         use buffa::Message;
         let key = library_key::key(library_key::Schema::cells(), &library.encode_to_vec())
             .map(|key| Key(key.into()));
+        let top = library.top.clone();
+        let pdk = library.pdk.clone();
+        let shared = Arc::new(library);
         Child {
             source,
-            top: library.top.clone(),
-            pdk: library.pdk.clone(),
+            top,
+            pdk,
             key,
-            cells: Cells::Read { library, bytes },
+            binding,
+            library: Some(Arc::clone(&shared)),
+            cells: Some(Cells::Read {
+                library: shared,
+                bytes,
+            }),
         }
     }
 
     /// What drew the cells.
     pub fn source(&self) -> &str {
         &self.source
+    }
+
+    /// Canonical target label if bound, otherwise `source`.
+    pub fn label(&self) -> &str {
+        self.binding
+            .as_ref()
+            .filter(|b| !b.target_label.is_empty())
+            .map(|b| b.target_label.as_str())
+            .unwrap_or(&self.source)
+    }
+
+    /// Optional field/target/interface binding of this child.
+    pub fn binding(&self) -> Option<&ChildBinding> {
+        self.binding.as_ref()
+    }
+
+    /// Optional resolved physical interface of this child.
+    pub fn interface(&self) -> Option<&PhysicalInterface> {
+        self.binding.as_ref().and_then(|b| b.interface.as_ref())
     }
 
     /// The module that the library lays out, its top.
@@ -117,72 +202,159 @@ impl Child {
     /// The library, as decoded, which a placement's request carries; None
     /// where its tree was refused, which keeps no library.
     pub fn library(&self) -> Option<&Library> {
-        match &self.cells {
-            Cells::Read { library, .. } => Some(library),
-            Cells::Made(tree) => Some(tree.library()),
-            Cells::Refused(_) => None,
-        }
+        self.library.as_deref()
     }
 
     /// The tree of the library, made the first time it is asked: refused as
     /// `from_library` refused the library.
     pub fn tree(&mut self) -> Result<&Tree, Refusal> {
-        if matches!(self.cells, Cells::Read { .. }) {
-            let read = std::mem::replace(&mut self.cells, Cells::Refused(Refusal::Decode));
-            if let Cells::Read { library, bytes } = read {
-                self.cells = match Tree::of(library, bytes) {
-                    Ok(tree) => Cells::Made(tree),
-                    Err(refusal) => Cells::Refused(refusal),
-                };
-            }
+        let Some(cells) = self.cells.as_mut() else {
+            return Err(Refusal::Decode);
+        };
+        let res = cells.make_tree();
+        if res.is_err() {
+            self.library = None;
         }
-        match &self.cells {
-            Cells::Made(tree) => Ok(tree),
-            Cells::Refused(refusal) => Err(refusal.clone()),
-            Cells::Read { .. } => Err(Refusal::Decode),
-        }
+        res
     }
 }
 
-/// The cells given of a layout's children (`ChildCells`): each once, two of
-/// one source and equal libraries one child, in the order given, as the
-/// Python kept those given by their module alone (`child not in
-/// self._modular`).
+/// The cells given of a layout's children (`ChildCells`): each once, sharing
+/// parsed [`Tree`] geometry for byte-identical libraries while keeping distinct
+/// field/target/interface bindings separate even when their libraries are
+/// identical.
 pub struct Children {
     children: Vec<Child>,
-    /// The children of each module, by their library's top, each of a
-    /// library unlike those before it, in their order, as `of_module`
-    /// found them.
+    /// Shared parsed tree slots (one per distinct library `Key`, or per
+    /// unkeyable child).
+    trees: Vec<Cells>,
+    /// Maps each index in `children` to its shared slot in `trees`.
+    slots: Vec<usize>,
+    /// The children of each module, by their library's top, each of a distinct
+    /// library key or distinct interface binding, in insertion order.
     modules: HashMap<String, Vec<usize>>,
+    /// All children of each module that carry an explicit `PhysicalInterface`
+    /// (or sit alongside one), for semantic ambiguity detection in `of_module`.
+    module_candidates: HashMap<String, Vec<usize>>,
+    /// Children indexed by their schematic parameter `field`.
+    by_field: HashMap<String, Vec<usize>>,
 }
 
 impl Children {
-    /// The children given, `given`, each once.
+    /// The children given, `given`, deduplicating identical unqualified
+    /// entries while preserving distinct `(field, target_label, interface)`
+    /// bindings and sharing parsed [`Tree`] slots across byte-identical
+    /// libraries.
     pub fn new(given: impl IntoIterator<Item = Child>) -> Children {
         let mut children: Vec<Child> = Vec::new();
-        // The children kept, by their sources and their libraries' keys;
-        // and the libraries kept, by their keys, whose first child
-        // `of_module` finds.
-        let mut kept: HashSet<(String, Key)> = HashSet::new();
-        let mut libraries: HashSet<Key> = HashSet::new();
+        let mut trees: Vec<Cells> = Vec::new();
+        let mut slots: Vec<usize> = Vec::new();
+        // Unqualified deduplication key: (source, library_key).
+        let mut kept_unqualified: HashSet<(String, Key)> = HashSet::new();
+        // Bound deduplication key: (field, target_label, source, library_key, interface_digest, expected_digest).
+        type BoundKey = (String, String, String, Key, Option<String>, Option<String>);
+        let mut kept_bound: HashSet<BoundKey> = HashSet::new();
+        // Shared tree pool keyed by library `Key` (also tracks first child seen
+        // per library key so legacy `of_module` keeps one entry per distinct library).
+        let mut libraries: HashMap<Key, usize> = HashMap::new();
         let mut modules: HashMap<String, Vec<usize>> = HashMap::new();
-        for child in given {
+        let mut module_candidates: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut by_field: HashMap<String, Vec<usize>> = HashMap::new();
+
+        for mut child in given {
             let at = children.len();
-            match &child.key {
-                Some(key) => {
-                    if !kept.insert((child.source.clone(), key.clone())) {
+            let slot = match (&child.binding, &child.key) {
+                (None, Some(key)) => {
+                    if !kept_unqualified.insert((child.source.clone(), key.clone())) {
                         continue;
                     }
-                    if libraries.insert(key.clone()) {
+                    if let Some(&existing_slot) = libraries.get(key) {
+                        // Identical library from another source: shares tree
+                        // slot, does not add another library to `modules`.
+                        existing_slot
+                    } else {
+                        let new_slot = trees.len();
+                        trees.push(child.cells.take().expect("child cells present"));
+                        libraries.insert(key.clone(), new_slot);
                         modules.entry(child.top.clone()).or_default().push(at);
+                        new_slot
+                    }
+                }
+                (Some(binding), Some(key)) => {
+                    let iface_digest = binding
+                        .interface
+                        .as_ref()
+                        .map(physical_interface::interface_digest);
+                    let exp_digest = binding
+                        .expected
+                        .as_ref()
+                        .map(|e| e.interface_digest.clone());
+                    if !kept_bound.insert((
+                        binding.field.clone(),
+                        binding.target_label.clone(),
+                        child.source.clone(),
+                        key.clone(),
+                        iface_digest,
+                        exp_digest,
+                    )) {
+                        continue;
+                    }
+                    if let Some(&existing_slot) = libraries.get(key) {
+                        existing_slot
+                    } else {
+                        let new_slot = trees.len();
+                        trees.push(child.cells.take().expect("child cells present"));
+                        libraries.insert(key.clone(), new_slot);
+                        modules.entry(child.top.clone()).or_default().push(at);
+                        new_slot
                     }
                 }
                 // A library that equals no other, nor itself again.
-                None => modules.entry(child.top.clone()).or_default().push(at),
+                (_, None) => {
+                    let new_slot = trees.len();
+                    trees.push(child.cells.take().expect("child cells present"));
+                    modules.entry(child.top.clone()).or_default().push(at);
+                    new_slot
+                }
+            };
+            // Drop per-child raw bytes once its library shares an existing slot.
+            child.cells = None;
+            if let Some(binding) = &child.binding
+                && !binding.field.is_empty()
+            {
+                by_field.entry(binding.field.clone()).or_default().push(at);
             }
+            if child.binding.is_some() || module_candidates.contains_key(&child.top) {
+                module_candidates
+                    .entry(child.top.clone())
+                    .or_default()
+                    .push(at);
+            }
+            slots.push(slot);
             children.push(child);
         }
-        Children { children, modules }
+
+        // If any module gained a bound child AFTER an unqualified child of the
+        // same module, ensure that unqualified child is also in
+        // `module_candidates` so mixed bound/unbound ambiguity is detected.
+        for (module, cands) in &mut module_candidates {
+            if let Some(first_list) = modules.get(module) {
+                for &idx in first_list {
+                    if !cands.contains(&idx) {
+                        cands.insert(0, idx);
+                    }
+                }
+            }
+        }
+
+        Children {
+            children,
+            trees,
+            slots,
+            modules,
+            module_candidates,
+            by_field,
+        }
     }
 
     /// The children, each once, in the order given.
@@ -198,24 +370,145 @@ impl Children {
         self.children.is_empty()
     }
 
-    /// The child at `at`, of `of_module`'s.
+    /// The child at `at`, of `of_module`'s or `of_field`'s.
     pub fn child(&self, at: usize) -> &Child {
         &self.children[at]
     }
 
-    /// The tree of the child at `at`, of `of_module`'s, made the first time
-    /// it is asked (`Child::tree`).
+    /// The tree of the child at `at`, made the first time it is asked and
+    /// shared across all bindings with byte-identical libraries.
     pub fn tree(&mut self, at: usize) -> Result<&Tree, Refusal> {
-        self.children[at].tree()
+        let slot = self.slots[at];
+        let res = self.trees[slot].make_tree();
+        if res.is_err() {
+            for (idx, &child_slot) in self.slots.iter().enumerate() {
+                if child_slot == slot {
+                    self.children[idx].library = None;
+                }
+            }
+        }
+        res
     }
 
     /// The tree of the child at `at` where `tree` has made it, so that a
     /// caller that made each tree that it needs reads them all at once.
     pub fn made(&self, at: usize) -> Option<&Tree> {
-        match &self.children[at].cells {
+        let slot = self.slots[at];
+        match &self.trees[slot] {
             Cells::Made(tree) => Some(tree),
             _ => None,
         }
+    }
+
+    /// Read-only lookup of the child index bound to schematic child `field`,
+    /// returning an error naming competing target labels if `field` is unbound
+    /// or ambiguously bound.
+    pub fn binding_of_field(&self, instance: &str, field: &str) -> Result<usize, String> {
+        let found = self.by_field.get(field).map_or(&[][..], Vec::as_slice);
+        let Some(&first) = found.first() else {
+            return Err(format!(
+                "{instance}: no child binding is given for field `{field}`"
+            ));
+        };
+        if found.len() > 1 {
+            let labels: Vec<&str> = found.iter().map(|&at| self.children[at].label()).collect();
+            return Err(format!(
+                "{instance}: child field `{field}` has competing bindings from {}",
+                labels.join(" and from ")
+            ));
+        }
+        Ok(first)
+    }
+
+    /// Looks up the child bound to schematic parameter `field` for `instance`,
+    /// validates PDK, module name, and — when a physical interface or expected
+    /// identity is attached — runs strict [`physical_interface::validate_child_interface`]
+    /// against the parsed shared [`Tree`].
+    ///
+    /// Rejects swapped contracts on identical geometry, stale fingerprints,
+    /// wrong PDK, unchecked external GDS / legacy interfaces, and conflicting
+    /// bindings on `field`.
+    pub fn of_field(
+        &mut self,
+        instance: &str,
+        field: &str,
+        module: &str,
+        pdk: &str,
+    ) -> Result<usize, String> {
+        let at = self.binding_of_field(instance, field)?;
+        self.validate_binding(at, instance, module, pdk)?;
+        Ok(at)
+    }
+
+    /// Validates the child at `at` for `instance`, `module`, and `pdk`,
+    /// including strict checked-interface verification when interface or
+    /// expected identity metadata is present.
+    pub fn validate_binding(
+        &mut self,
+        at: usize,
+        instance: &str,
+        module: &str,
+        pdk: &str,
+    ) -> Result<(), String> {
+        let label = self.children[at].label().to_string();
+        let child_pdk = self.children[at].pdk.clone();
+        let child_top = self.children[at].top.clone();
+        if child_pdk != pdk {
+            return Err(format!(
+                "{instance} ({module}): the cells given of it, from {label}, are drawn on \
+                 {child_pdk}, not on {pdk}"
+            ));
+        }
+        if child_top != module {
+            return Err(format!(
+                "{instance}: the cells given from {label} are of {child_top}, not of {module}"
+            ));
+        }
+        let binding = self.children[at].binding.clone();
+        if let Some(binding) = binding {
+            match (binding.interface.as_ref(), binding.expected.as_ref()) {
+                (Some(iface), Some(expected)) => {
+                    let tree = self
+                        .tree(at)
+                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                    physical_interface::validate_child_interface(iface, tree, expected)
+                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                }
+                (Some(iface), None) => {
+                    let tree = self
+                        .tree(at)
+                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                    let fp = physical_interface::top_cell_fingerprint(tree)
+                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                    let expected = ExpectedInterfaceIdentity {
+                        target_label: if binding.target_label.is_empty() {
+                            iface
+                                .identity
+                                .as_option()
+                                .map(|id| id.target_label.clone())
+                                .unwrap_or_default()
+                        } else {
+                            binding.target_label.clone()
+                        },
+                        pdk: pdk.to_string(),
+                        interface_digest: physical_interface::interface_digest(iface),
+                        top_cell: module.to_string(),
+                        cell_fingerprint: fp,
+                        ..Default::default()
+                    };
+                    physical_interface::validate_child_interface(iface, tree, &expected)
+                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                }
+                (None, Some(_)) => {
+                    return Err(format!(
+                        "{instance} ({label}): expected interface identity was provided without a \
+                         PhysicalInterface"
+                    ));
+                }
+                (None, None) => {}
+            }
+        }
+        Ok(())
     }
 
     /// Where the cells given of instance `name`'s module, `module`, on the
@@ -224,6 +517,11 @@ impl Children {
     /// (the old `ChildCells.of_module`): refused, in the Python's LayoutError's
     /// words, where none are given, where two given differ, as a layout
     /// holds one cell of a name, or where they are drawn on another PDK.
+    ///
+    /// Additionally, when multiple bound children share the same module and
+    /// byte-identical geometry, verifies via canonical public interface
+    /// comparison that they agree on resolved public semantics; if not,
+    /// refuses the unqualified lookup naming competing target labels.
     pub fn of_module(&self, name: &str, module: &str, pdk: &str) -> Result<usize, String> {
         let found = self.modules.get(module).map_or(&[][..], Vec::as_slice);
         let Some(&first) = found.first() else {
@@ -242,6 +540,40 @@ impl Children {
                  holds one cell of a name: two different cells are named {module}",
                 sources.join(" and from ")
             ));
+        }
+        // Check semantic agreement across bound candidates with identical geometry.
+        if let Some(candidates) = self.module_candidates.get(module)
+            && candidates.len() > 1
+        {
+            let mut baseline_idx: Option<usize> = None;
+            let mut baseline_bytes: Option<Option<Vec<u8>>> = None;
+            for &idx in candidates {
+                let cand_bytes = match self.children[idx].interface() {
+                    Some(iface) => Some(
+                        physical_interface::canonical_public_bytes(iface)
+                            .map_err(|e| format!("{name} ({}): {e}", self.children[idx].label()))?,
+                    ),
+                    None => None,
+                };
+                match (&baseline_idx, &baseline_bytes) {
+                    (None, None) => {
+                        baseline_idx = Some(idx);
+                        baseline_bytes = Some(cand_bytes);
+                    }
+                    (Some(base), Some(base_bytes)) => {
+                        if base_bytes != &cand_bytes {
+                            return Err(format!(
+                                "{name}: the physical interfaces given of its module, {module}, \
+                                 differ between {} and {}: bind by child field instead of \
+                                 unqualified module lookup",
+                                self.children[*base].label(),
+                                self.children[idx].label()
+                            ));
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
         }
         let child = &self.children[first];
         if child.pdk != pdk {

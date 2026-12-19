@@ -386,3 +386,303 @@ fn the_builds_schema_has_no_maps_nor_groups() {
     library_key::Schema::of(library_key::DESCRIPTORS)
         .expect("the key reads every field of cell.proto's");
 }
+
+fn checked_iface_for(
+    bytes: &[u8],
+    target_label: &str,
+    form: physical_interface_rust_proto::ledare::ConnectForm,
+) -> (PhysicalInterface, ExpectedInterfaceIdentity) {
+    use buffa::{EnumValue, MessageField};
+    use physical_interface_rust_proto::ledare::{
+        ConnectRequirement, InterfaceIdentity, InterfacePort, Requirement, RequirementOrigin, Site,
+        requirement, requirement_origin,
+    };
+
+    let tree = Tree::read(bytes.to_vec()).expect("tree");
+    let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
+    let bounds = physical_interface::Region::from_rects([geometry::Rect::new(0, 0, 1, 1)]).unwrap();
+    let iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: target_label.to_string(),
+            pdk: tree.library().pdk.clone(),
+            pdk_rules_digest: physical_interface::sha256_hex(b"pdk-v1"),
+            circuit_digest: physical_interface::sha256_hex(b"ckt-v1"),
+            top_cell: tree.library().top.clone(),
+            cell_fingerprint: fp,
+            declarations_digest: physical_interface::sha256_hex(format!("{form:?}").as_bytes()),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(Rect {
+            x0: 0,
+            y0: 0,
+            x1: 1,
+            y1: 1,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            single_unnamed_site: false,
+            sites: vec![Site {
+                key: "main".to_string(),
+                layer: "m1".to_string(),
+                region: MessageField::some(bounds.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        requirements: vec![Requirement {
+            port: "y".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(form),
+                site_keys: vec!["main".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expected = physical_interface::expected_identity_of(&iface).expect("expected");
+    (iface, expected)
+}
+
+#[test]
+fn distinct_field_bindings_share_tree_for_identical_geometry_with_different_policies() {
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_same", 10, "sky130A");
+    let (iface_all, exp_all) = checked_iface_for(
+        &bytes,
+        "@@//pkg:inv_strict",
+        ConnectForm::CONNECT_FORM_ALL_OF,
+    );
+    let (iface_one, exp_one) = checked_iface_for(
+        &bytes,
+        "@@//pkg:inv_relaxed",
+        ConnectForm::CONNECT_FORM_ANY_OF,
+    );
+
+    let c1 = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv_strict's layout".to_string(),
+        ChildBinding {
+            field: "first".to_string(),
+            target_label: "@@//pkg:inv_strict".to_string(),
+            interface: Some(iface_all),
+            expected: Some(exp_all),
+        },
+    );
+    let c2 = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv_relaxed's layout".to_string(),
+        ChildBinding {
+            field: "second".to_string(),
+            target_label: "@@//pkg:inv_relaxed".to_string(),
+            interface: Some(iface_one),
+            expected: Some(exp_one),
+        },
+    );
+
+    let mut children = Children::new([c1, c2]);
+    // Both distinct bindings are retained.
+    assert_eq!(children.len(), 2);
+
+    // Explicit field lookups succeed and resolve distinct bindings.
+    let first_idx = children
+        .of_field("XA", "first", "inv_same", "sky130A")
+        .expect("first field");
+    let second_idx = children
+        .of_field("XB", "second", "inv_same", "sky130A")
+        .expect("second field");
+    assert_ne!(first_idx, second_idx);
+    assert_eq!(children.child(first_idx).label(), "@@//pkg:inv_strict");
+    assert_eq!(children.child(second_idx).label(), "@@//pkg:inv_relaxed");
+
+    // Byte-identical libraries share ONE parsed Tree allocation.
+    let p1: *const Tree = children.tree(first_idx).expect("tree 1");
+    let p2: *const Tree = children.tree(second_idx).expect("tree 2");
+    assert_eq!(
+        p1, p2,
+        "identical libraries must share parsed Tree geometry"
+    );
+
+    // Unqualified module lookup fails naming both competing target labels!
+    let err = children
+        .of_module("XA", "inv_same", "sky130A")
+        .expect_err("ambiguous module lookup must be refused");
+    assert!(err.contains("@@//pkg:inv_strict"), "{err}");
+    assert!(err.contains("@@//pkg:inv_relaxed"), "{err}");
+}
+
+#[test]
+fn of_module_succeeds_for_aliases_with_identical_geometry_and_public_semantics() {
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_alias", 10, "sky130A");
+    let (iface_a, exp_a) = checked_iface_for(
+        &bytes,
+        "@@//repo_a/inv:inv",
+        ConnectForm::CONNECT_FORM_ALL_OF,
+    );
+    let (iface_b, exp_b) = checked_iface_for(
+        &bytes,
+        "@@repo_b//inv:inv",
+        ConnectForm::CONNECT_FORM_ALL_OF,
+    );
+
+    let c1 = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//repo_a/inv:inv's layout".to_string(),
+        ChildBinding {
+            field: "a".to_string(),
+            target_label: "@@//repo_a/inv:inv".to_string(),
+            interface: Some(iface_a),
+            expected: Some(exp_a),
+        },
+    );
+    let c2 = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@repo_b//inv:inv's layout".to_string(),
+        ChildBinding {
+            field: "b".to_string(),
+            target_label: "@@repo_b//inv:inv".to_string(),
+            interface: Some(iface_b),
+            expected: Some(exp_b),
+        },
+    );
+
+    let children = Children::new([c1, c2]);
+    // Both kept as distinct field bindings, and unqualified module lookup
+    // succeeds because geometry and canonical public semantics match.
+    assert_eq!(children.len(), 2);
+    let found = children
+        .of_module("XA", "inv_alias", "sky130A")
+        .expect("identical public semantics allowed");
+    assert_eq!(children.child(found).label(), "@@//repo_a/inv:inv");
+}
+
+#[test]
+fn of_field_rejects_swapped_contracts_stale_fingerprints_wrong_pdk_and_unchecked_external_gds() {
+    use cell_rust_proto::ledare::{ExternalGds, Pin};
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_check", 10, "sky130A");
+    let (iface_strict, exp_strict) =
+        checked_iface_for(&bytes, "@@//pkg:inv", ConnectForm::CONNECT_FORM_ALL_OF);
+    let (iface_relaxed, _) =
+        checked_iface_for(&bytes, "@@//pkg:inv", ConnectForm::CONNECT_FORM_ANY_OF);
+
+    // 1. Swapped policy on identical geometry.
+    let swapped = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(iface_relaxed),
+            expected: Some(exp_strict.clone()),
+        },
+    );
+    let mut children = Children::new([swapped]);
+    let err = children
+        .of_field("XA", "stage", "inv_check", "sky130A")
+        .expect_err("swapped contract must fail");
+    assert!(err.contains("interface_digest"), "{err}");
+
+    // 2. Stale fingerprint (different geometry bytes than interface).
+    let stale_bytes = library("inv_check", 20, "sky130A");
+    let stale = Child::with_binding(
+        Tree::decoded(&stale_bytes).unwrap(),
+        stale_bytes,
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(iface_strict.clone()),
+            expected: Some(exp_strict.clone()),
+        },
+    );
+    let mut children = Children::new([stale]);
+    let err = children
+        .of_field("XA", "stage", "inv_check", "sky130A")
+        .expect_err("stale fingerprint must fail");
+    assert!(err.contains("cell_fingerprint"), "{err}");
+
+    // 3. Wrong PDK.
+    let valid = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(iface_strict),
+            expected: Some(exp_strict),
+        },
+    );
+    let mut children = Children::new([valid]);
+    let err = children
+        .of_field("XA", "stage", "inv_check", "gf180mcuD")
+        .expect_err("wrong PDK must fail");
+    assert!(err.contains("drawn on sky130A, not on gf180mcuD"), "{err}");
+
+    // 4. Unchecked ExternalGds projection is explicitly refused.
+    let ext_lib = Library {
+        cells: vec![Cell {
+            name: "ext_top".to_string(),
+            body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                gds: b"EXT_GDS".to_vec(),
+                cell: "ext_top".to_string(),
+                pins: vec![Pin {
+                    net: "y".to_string(),
+                    layer: "m2".to_string(),
+                    rect: buffa::MessageField::some(Rect {
+                        x0: 0,
+                        y0: 0,
+                        x1: 100,
+                        y1: 100,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        top: "ext_top".to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    };
+    let ext_bytes = ext_lib.encode_to_vec();
+    let ext_tree = Tree::read(ext_bytes.clone()).unwrap();
+    let (ext_iface, _) =
+        physical_interface::project_external_gds(&ext_tree, "@@//ext:macro", "sky130A").unwrap();
+    let ext_exp = physical_interface::expected_identity_of(&ext_iface).unwrap();
+    let ext_child = Child::with_binding(
+        Tree::decoded(&ext_bytes).unwrap(),
+        ext_bytes,
+        "@@//ext:macro's layout".to_string(),
+        ChildBinding {
+            field: "ext".to_string(),
+            target_label: "@@//ext:macro".to_string(),
+            interface: Some(ext_iface),
+            expected: Some(ext_exp),
+        },
+    );
+    let mut children = Children::new([ext_child]);
+    let err = children
+        .of_field("XE", "ext", "ext_top", "sky130A")
+        .expect_err("unchecked external GDS must be refused");
+    assert!(err.contains("unchecked"), "{err}");
+}

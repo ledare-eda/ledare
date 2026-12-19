@@ -25,13 +25,15 @@ mod tests;
 /// what its lowering drew is applied, and once `finish`'s checks ran; where it
 /// writes its failure record (`draw_failure.proto`); the request that placed
 /// its rows again, last; and the lowering's limits (`LIMITS`).
-const OWN: [&str; 10] = [
+const OWN: [&str; 12] = [
     "--read",
     "--placed",
     "--lowered",
     "--checked",
     "--failure",
     "--placed-again",
+    "--schematic-bindings",
+    "--child-interface",
     LIMITS[0],
     LIMITS[1],
     LIMITS[2],

@@ -371,3 +371,163 @@ fn a_span_beyond_the_text_is_at_its_nearest_place() {
         "p.schi.star:3:1: at the end\n\n^\n"
     );
 }
+
+#[test]
+fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
+    use buffa::Message;
+    use circuit_rust_proto::ledare::{Module, Netlist as CircuitNetlist};
+
+    let child_pkg = Package {
+        modules: vec![Module {
+            name: "unit_abcd".to_string(),
+            kind: module::Kind::MANUFACTURABLE.into(),
+            ports: vec![
+                Port {
+                    name: "a".to_string(),
+                    direction: port::Direction::INPUT.into(),
+                    role: port::Role::SIGNAL.into(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "y".to_string(),
+                    direction: port::Direction::OUTPUT.into(),
+                    role: port::Role::SIGNAL.into(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "aux".to_string(),
+                    direction: port::Direction::OUTPUT.into(),
+                    role: port::Role::SIGNAL.into(),
+                    ..Default::default()
+                },
+            ],
+            body: Some(circuit_rust_proto::ledare::module::Body::Netlist(Box::new(
+                CircuitNetlist {
+                    nets: vec!["a".to_string(), "aux".to_string(), "y".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        top: "unit_abcd".to_string(),
+        ..Default::default()
+    };
+
+    let make_port = |name: &str, group: &str, no_connect: bool, line: u32| DeclaredPort {
+        port: buffa::MessageField::some(Port {
+            name: name.to_string(),
+            direction: port::Direction::INOUT.into(),
+            role: port::Role::SIGNAL.into(),
+            group: group.to_string(),
+            ..Default::default()
+        }),
+        no_connect,
+        place: buffa::MessageField::some(place(line, 1, line, 10)),
+        ..Default::default()
+    };
+
+    let make_inst = |name: &str, child_field: &str, pins: Vec<Pin>, line: u32| Part {
+        name: name.to_string(),
+        place: buffa::MessageField::some(place(line, 1, line, 20)),
+        part: Some(part::Part::Instance(Box::new(Instance {
+            child: child_field.to_string(),
+            pins,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let pin = |p: &str, net: &str, open: bool| Pin {
+        pin: p.to_string(),
+        net: net.to_string(),
+        open,
+        ..Default::default()
+    };
+
+    let decls_a = Declarations {
+        module: "parent".to_string(),
+        script: "blocks/parent/parent.schi.star".to_string(),
+        ports: vec![
+            make_port("inp", "inputs", false, 2),
+            make_port("unused", "", true, 3),
+            make_port("out0", "outputs", false, 4),
+            make_port("out1", "outputs", false, 5),
+        ],
+        parts: vec![
+            // Deliberately out of alphabetical order to confirm deterministic sorting.
+            make_inst(
+                "XB",
+                "second",
+                vec![
+                    pin("a", "inp", false),
+                    pin("y", "out1", false),
+                    pin("aux", "custom_open", true),
+                ],
+                8,
+            ),
+            make_inst(
+                "XA",
+                "first",
+                vec![
+                    pin("a", "inp", false),
+                    pin("y", "out0", false),
+                    pin("aux", "XA.aux", true),
+                ],
+                9,
+            ),
+        ],
+        ..Default::default()
+    };
+
+    // Shifted spans + different script path + reversed part order must yield
+    // byte-identical SchematicBindings.
+    let mut decls_b = decls_a.clone();
+    decls_b.script = "other/path/parent.schi.star".to_string();
+    decls_b.parts.reverse();
+    for p in &mut decls_b.ports {
+        p.place = buffa::MessageField::some(place(99, 5, 99, 30));
+    }
+    for part in &mut decls_b.parts {
+        part.place = buffa::MessageField::some(place(120, 5, 120, 40));
+    }
+
+    let mut children = BTreeMap::new();
+    children.insert("first".to_string(), child_pkg.clone());
+    children.insert("second".to_string(), child_pkg);
+
+    let fin_a = finish(&decls_a, "", &pdk(), &children).expect("finishes a");
+    let fin_b = finish(&decls_b, "", &pdk(), &children).expect("finishes b");
+    assert_eq!(
+        fin_a.bindings.encode_to_vec(),
+        fin_b.bindings.encode_to_vec(),
+        "SchematicBindings must be invariant to source spans, script paths, and part order"
+    );
+
+    let b = &fin_a.bindings;
+    assert_eq!(b.module, fin_a.package.top);
+    assert_eq!(b.port_group_order, vec!["inputs", "outputs"]);
+    assert_eq!(b.ports.len(), 4);
+    assert_eq!(b.ports[0].name, "inp");
+    assert!(!b.ports[0].no_connect);
+    assert_eq!(b.ports[0].group, "inputs");
+    assert_eq!(b.ports[1].name, "unused");
+    assert!(b.ports[1].no_connect);
+    assert_eq!(b.ports[1].group, "");
+    assert_eq!(b.ports[2].name, "out0");
+    assert_eq!(b.ports[2].group, "outputs");
+    assert_eq!(b.ports[3].name, "out1");
+    assert_eq!(b.ports[3].group, "outputs");
+
+    assert_eq!(b.instances.len(), 2);
+    assert_eq!(b.instances[0].name, "XA");
+    assert_eq!(b.instances[0].child_field, "first");
+    assert_eq!(b.instances[0].open_pins.len(), 1);
+    assert_eq!(b.instances[0].open_pins[0].pin, "aux");
+    assert_eq!(b.instances[0].open_pins[0].net, "XA.aux");
+
+    assert_eq!(b.instances[1].name, "XB");
+    assert_eq!(b.instances[1].child_field, "second");
+    assert_eq!(b.instances[1].open_pins.len(), 1);
+    assert_eq!(b.instances[1].open_pins[0].pin, "aux");
+    assert_eq!(b.instances[1].open_pins[0].net, "custom_open");
+}

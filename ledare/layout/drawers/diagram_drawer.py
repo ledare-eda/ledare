@@ -443,6 +443,11 @@ def drawing_variant(
         f"--variant={diagram.block.rpartition(':')[2]}",
         f"--pdk={variant.pdk}",
     ]
+    bindings_word = (
+        [f"--schematic-bindings={variant.bindings}"]
+        if variant.bindings is not None
+        else []
+    )
     if diagram.script:
         return [
             *given,
@@ -453,6 +458,7 @@ def drawing_variant(
             f"--parameters={variant.parameters}",
             f"--circuit-in={variant.circuit}",
             f"--pdk-descriptor={variant.descriptor}",
+            *bindings_word,
         ]
     assert programs is not None
     return [
@@ -465,6 +471,7 @@ def drawing_variant(
         f"--circuit-in={variant.circuit}",
         f"--images={variant.images}",
         f"--pdk-descriptor={variant.descriptor}",
+        *bindings_word,
     ]
 
 
@@ -484,10 +491,21 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
             "build gives holds one: draw in a directory whose path holds none"
         )
     given: list[str] = []
-    for k, child in enumerate(children or ()):
+    child_list = list(children or ())
+    for k, child in enumerate(child_list):
         path = work / f"child_{k}_cells.binpb"
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         given.append(f"--child-cells={child.source.removesuffix("'s layout")}|{path}")
+    for k, child in enumerate(child_list):
+        if child.physical_interface is None:
+            continue
+        iface_path = work / f"child_{k}_interface.binpb"
+        iface_path.write_bytes(
+            child.physical_interface.SerializeToString(deterministic=True)
+        )
+        field_name = child.field or ""
+        target_label = child.target_label or child.source.removesuffix("'s layout")
+        given.append(f"--child-interface={field_name}|{target_label}|{iface_path}")
     return given
 
 

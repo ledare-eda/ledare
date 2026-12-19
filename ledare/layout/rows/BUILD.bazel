@@ -854,7 +854,9 @@ rust_binary(
         ":rows_placing_rust",
         ":rows_step_rust",
         "//ledare:build_decode_rust",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
     ],
 )

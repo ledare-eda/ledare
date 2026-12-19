@@ -616,14 +616,19 @@ def _single_file(target):
     return files[0]
 
 _BlockCellsInfo = provider(
-    doc = """A block's cells on each process on which it has a layout, as
-its layout actions drew them, which its `name_cells` gathers from its
-`name_<pdk>_gds` (LedareCellsInfo), for the layout actions of the blocks
-that place it (`_children_cells`).""",
+    doc = """A block's cells and published physical interfaces on each process on
+which it has a layout, as its layout actions drew and validated them, which its
+`name_cells` gathers from its `name_<pdk>_gds` (LedareCellsInfo), for the layout
+actions of the blocks that place it (`_children_cells`). Keyed by canonical
+repository-qualified `label` so cross-repository blocks never collide.""",
     fields = {
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "cells": """Dict from each of the block's processes to the File of
 its cells there, a binary Library; empty for a block without a layout.""",
+        "label": "The canonical repository-qualified Label of this block or variant.",
+        "physical_interfaces": """Dict from each of the block's processes to
+the File of its published PhysicalInterface there; has the exact same PDK keys
+as `cells` (empty for a block without a layout).""",
     },
 )
 
@@ -634,7 +639,16 @@ def _output_group_validation(target):
     return None
 
 def _block_cells_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
     found = [target[LedareCellsInfo] for target in ctx.attr.gds]
+    cells_map = {cells.pdk: cells.cells for cells in found}
+    interfaces_map = {cells.pdk: cells.physical_interface for cells in found if cells.physical_interface != None}
+    if sorted(cells_map.keys()) != sorted(interfaces_map.keys()):
+        fail("%s: cells PDKs %r do not match physical_interfaces PDKs %r" % (
+            info.label,
+            sorted(cells_map.keys()),
+            sorted(interfaces_map.keys()),
+        ))
     validations = [
         v
         for v in [_output_group_validation(ctx.attr.block)] + [
@@ -644,8 +658,10 @@ def _block_cells_impl(ctx):
         if v
     ]
     providers = [_BlockCellsInfo(
-        block = ctx.attr.block[LedareBlockInfo].block,
-        cells = {cells.pdk: cells.cells for cells in found},
+        block = info.block,
+        cells = cells_map,
+        label = info.label,
+        physical_interfaces = interfaces_map,
     )]
     if validations:
         providers.append(OutputGroupInfo(_validation = depset(transitive = validations)))
@@ -675,6 +691,7 @@ _SchematicCircuitInfo = provider(
 `name_<pdk>_schematic_render` (`_schematic_render`) and
 `name_<pdk>_schematic_view` (`_schematic_view`).""",
     fields = {
+        "bindings": "The File of the span-free SchematicBindings (`name_<pdk>_bindings.binpb`), or None.",
         "circuit": "The File of the circuit, a binary Package.",
         "declarations": "The File of the declarations (`name_<pdk>_declarations.binpb`) for a schematic file (`.schi` or `.schi.star`), or None.",
         "pdk": "The process.",
@@ -689,9 +706,11 @@ which its `name_schematic_circuits` gathers from its
 `name_<pdk>_schematic_circuit`, for the front ends' actions of the blocks
 whose schematic files place it (`_children_circuits`).""",
     fields = {
+        "bindings": "Dict from each of the block's processes to the File of its span-free SchematicBindings there.",
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "circuits": """Dict from each of the block's processes to the File
 of its circuit there, a binary Package.""",
+        "label": "The canonical repository-qualified Label of this block or variant.",
         "symbols": """Dict from each of the block's processes to the File
 of its schematic Symbol there (for `.schi` and `.schi.star` blocks; empty
 otherwise). Never carries `scene`, so editing a child's internal drawing does
@@ -700,10 +719,13 @@ not rebuild a parent.""",
 )
 
 def _block_circuits_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
     found = [target[_SchematicCircuitInfo] for target in ctx.attr.circuits]
     return [_BlockCircuitsInfo(
-        block = ctx.attr.block[LedareBlockInfo].block,
+        bindings = {circuit.pdk: circuit.bindings for circuit in found if circuit.bindings},
+        block = info.block,
         circuits = {circuit.pdk: circuit.circuit for circuit in found},
+        label = info.label,
         symbols = {circuit.pdk: circuit.symbol for circuit in found if circuit.symbol},
     )]
 
@@ -987,17 +1009,28 @@ def _children_of(targets, cells = [], circuits = []):
       schematic is a file, empty without `circuits` or for one of
       Python's.
     """
-    drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
-    built = {found.block: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
-    built_symbols = {found.block: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
+    drawn = {found.label: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
+    drawn_interfaces = {found.label: found.physical_interfaces for found in [target[_BlockCellsInfo] for target in cells]}
+    built = {found.label: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
+    built_symbols = {found.label: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
     children = {}
     for field, target in targets.items():
         info = target[LedareBlockInfo]
+        child_cells = drawn.get(info.label, {})
+        child_interfaces = drawn_interfaces.get(info.label, {})
+        if sorted(child_cells.keys()) != sorted(child_interfaces.keys()):
+            fail("%s: child `%s` cells PDKs %r != physical_interfaces PDKs %r" % (
+                info.label,
+                field,
+                sorted(child_cells.keys()),
+                sorted(child_interfaces.keys()),
+            ))
         children[field] = struct(
             info = info,
-            cells = drawn.get(info.block, {}),
-            circuits = built.get(info.block, {}),
-            symbols = built_symbols.get(info.block, {}),
+            cells = child_cells,
+            physical_interfaces = child_interfaces,
+            circuits = built.get(info.label, {}),
+            symbols = built_symbols.get(info.label, {}),
         )
     return children
 
@@ -1729,7 +1762,10 @@ def _schematic_circuit_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     pdk_info = info.pdks[pdk]
-    files = [ctx.outputs.circuit, ctx.outputs.images]
+    bindings = ctx.outputs.bindings or ctx.actions.declare_file(
+        ctx.label.name.removesuffix("_schematic_circuit") + "_bindings.binpb",
+    )
+    files = [ctx.outputs.circuit, ctx.outputs.images, bindings]
 
     # A schematic file's circuit, from its front end's action and the finish's,
     # from the parameters in binary, programs in Rust that run no Python.
@@ -1746,8 +1782,12 @@ def _schematic_circuit_impl(ctx):
         finish = ctx.attr._finish[DefaultInfo].files_to_run,
         circuit = ctx.outputs.circuit,
         images = ctx.outputs.images,
+        bindings = bindings,
     )
-    groups = {"declarations": depset([out.declarations])}
+    groups = {
+        "bindings": depset([out.bindings]),
+        "declarations": depset([out.declarations]),
+    }
     if out.scene:
         groups["scene"] = depset([out.scene])
     if out.symbol:
@@ -1756,6 +1796,7 @@ def _schematic_circuit_impl(ctx):
         DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files)),
         _SchematicCircuitInfo(
             pdk = pdk,
+            bindings = out.bindings,
             circuit = ctx.outputs.circuit,
             declarations = out.declarations,
             scene = out.scene,
@@ -1763,20 +1804,29 @@ def _schematic_circuit_impl(ctx):
         ),
         # For the checks of a target without a layout, in the
         # place of the circuit that its layout would draw.
-        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, declarations = out.declarations, pdk = pdk, pdk_info = pdk_info),
+        LedareCircuitInfo(
+            bindings = out.bindings,
+            block = info.block,
+            circuit = ctx.outputs.circuit,
+            declarations = out.declarations,
+            pdk = pdk,
+            pdk_info = pdk_info,
+        ),
         OutputGroupInfo(**groups),
     ]
 
 # A block's or a variant's circuit on a process from its schematic file
-# (`name_<pdk>_schematic_circuit.binpb`, a binary Package) and the images of
+# (`name_<pdk>_schematic_circuit.binpb`, a binary Package), the images of
 # its nets under its schematic's pairs (`name_<pdk>_net_images.binpb`, a
-# binary NetImages), written by its front end's and finish's actions
-# (script_circuit_actions in ledare/schematic/procedural/script.bzl), whose
-# declarations (`name_<pdk>_declarations.binpb`) are its `declarations` output
-# group.
+# binary NetImages), and its span-free schematic instance bindings
+# (`name_<pdk>_bindings.binpb`, a binary SchematicBindings), written by its
+# front end's and finish's actions (script_circuit_actions in
+# ledare/schematic/procedural/script.bzl), whose declarations
+# (`name_<pdk>_declarations.binpb`) are its `declarations` output group.
 _schematic_circuit = rule(
     implementation = _schematic_circuit_impl,
     attrs = {
+        "bindings": attr.output(),
         # The block's or the variant's `name` (`name_library`).
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuit": attr.output(mandatory = True),
@@ -6586,6 +6636,7 @@ def _ledare_variant_impl(
             _schematic_circuit(
                 name = name + "_" + pdk + "_schematic_circuit",
                 testonly = testonly,
+                bindings = name + "_" + pdk + "_bindings.binpb",
                 block = ":" + library,
                 pdk = pdk,
                 circuit = name + "_" + pdk + "_schematic_circuit.binpb",
@@ -8646,11 +8697,31 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         cells = name + "_cells.binpb",
         drawing = name + "_drawing.binpb",
         circuit = name + "_circuit.binpb",
+        physical_interface = name + "_physical_interface.binpb",
         # What a block drawn from its stick diagram reads of the variant
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
         tags = built_tags,
+        visibility = private,
+    )
+
+    # Unvalidated candidate PhysicalInterface and InterfaceReport written even
+    # when validation fails so inspection never depends on validation success.
+    native.filegroup(
+        name = name + "_interface_candidate",
+        testonly = testonly,
+        srcs = [layout],
+        output_group = "interface_candidate",
+        tags = ["manual"],
+        visibility = private,
+    )
+    native.filegroup(
+        name = name + "_interface_report",
+        testonly = testonly,
+        srcs = [layout],
+        output_group = "interface_report",
+        tags = ["manual"],
         visibility = private,
     )
 
@@ -11009,6 +11080,7 @@ def _block_checks(
         _schematic_circuit(
             name = schematic_circuit_name(checks_name(name, pdk)),
             testonly = testonly,
+            bindings = name + "_" + pdk + "_bindings.binpb",
             block = block,
             pdk = pdk,
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",

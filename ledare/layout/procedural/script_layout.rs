@@ -83,8 +83,10 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
+use physical_interface_rust_proto::ledare::PhysicalInterface;
 use placement_rust_proto::ledare::rows::Subcell;
 use procedural_layout::{Diagnostic, Inputs, describe, plan, run};
 
@@ -117,6 +119,7 @@ const OPTIONAL: &[&str] = &[
     "--part",
     "--subcells",
     "--subcell-cells",
+    "--schematic-bindings",
 ];
 
 /// The flag given once for each child, in the order given.
@@ -125,6 +128,10 @@ const CELLS: &str = "--cells";
 /// The flag given once for each subcell that a subcell places.
 const CALLEE: &str = "--callee";
 
+/// The flag given once for each child's published physical interface,
+/// `<field>|<target_label>|<path>`, in the order given.
+const CHILD_INTERFACE: &str = "--child-interface";
+
 /// Each flag's value, by its flag, every one of [`INPUTS`] once and each of
 /// [`OUTPUTS`] once but for a plan; the values of [`CELLS`], in the order
 /// given; and those of [`CALLEE`], each a part's path and its cells'.
@@ -132,6 +139,7 @@ struct Flags {
     given: BTreeMap<&'static str, String>,
     cells: Vec<String>,
     callees: Vec<(String, String)>,
+    child_interfaces: Vec<(String, String, String)>,
     allow_unpinned_ports: bool,
 }
 
@@ -139,6 +147,7 @@ fn flags() -> Result<Flags, String> {
     let mut given = BTreeMap::new();
     let mut cells = Vec::new();
     let mut callees = Vec::new();
+    let mut child_interfaces = Vec::new();
     let mut allow_unpinned_ports = false;
     for arg in std::env::args().skip(1) {
         if arg == "--allow-unpinned-ports" {
@@ -162,6 +171,23 @@ fn flags() -> Result<Flags, String> {
                 ));
             };
             callees.push((part.to_string(), library.to_string()));
+            continue;
+        }
+        if flag == CHILD_INTERFACE {
+            let Some((field, rest)) = value.split_once('|') else {
+                return Err(format!(
+                    "{arg}: give --child-interface=<field>|<target_label>|<path>"
+                ));
+            };
+            let Some((target, path)) = rest
+                .rsplit_once('|')
+                .filter(|(t, p)| !field.is_empty() && !t.is_empty() && !p.is_empty())
+            else {
+                return Err(format!(
+                    "{arg}: give --child-interface=<field>|<target_label>|<path>"
+                ));
+            };
+            child_interfaces.push((field.to_string(), target.to_string(), path.to_string()));
             continue;
         }
         let known = INPUTS.iter().chain(OUTPUTS).chain(OPTIONAL);
@@ -228,6 +254,7 @@ fn flags() -> Result<Flags, String> {
         given,
         cells,
         callees,
+        child_interfaces,
         allow_unpinned_ports,
     })
 }
@@ -343,8 +370,15 @@ fn main_run() -> Result<bool, String> {
         given,
         cells,
         callees,
+        child_interfaces,
         allow_unpinned_ports,
     } = flags()?;
+    if let Some(path) = given.get("--schematic-bindings") {
+        let _: SchematicBindings = decoded(path)?;
+    }
+    for (_, _, path) in &child_interfaces {
+        let _: PhysicalInterface = decoded(path)?;
+    }
     let flag = |name: &str| given.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
     let message = stated_parameters::message_of(&text_of(text_path)?, text_path)?;

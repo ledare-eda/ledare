@@ -22,11 +22,13 @@ import unittest
 
 from ledare import block as block_lib
 from ledare import units
-from ledare.layout import cell_pb2, child_cells, references
+from ledare.layout import cell_pb2, child_cells, physical_interface_pb2, references
+from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
 from ledare.layout.child_cells_test_pb2 import Styled, Styles
 from ledare.layout.drawers.diagram_drawer import DiagramLayout
 from ledare.layout.errors import LayoutError
+from ledare.layout.model import _physical_interface
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -461,6 +463,361 @@ class ChildCellsTest(unittest.TestCase):
                 child_cells.child_layouts(arguments, resolve)
         with self.assertRaisesRegex(ValueError, "is no layout's reference"):
             child_cells.child_layouts([f"x|{reference}chains"], resolve)
+
+    def _checked_interface(
+        self,
+        library: cell_pb2.Library,
+        target_label: str,
+        form: physical_interface_pb2.ConnectForm,
+        *,
+        split_region: bool = False,
+    ) -> tuple[
+        physical_interface_pb2.PhysicalInterface,
+        physical_interface_pb2.ExpectedInterfaceIdentity,
+    ]:
+        cell = from_library(library)
+        fp = cell.fingerprint()
+        bbox = cell.bbox
+        if split_region:
+            mid = (bbox.x0 + bbox.x1) // 2
+            region = physical_interface_pb2.CanonicalRegion(
+                slabs=[
+                    physical_interface_pb2.RegionSlab(
+                        x0=bbox.x0,
+                        x1=mid,
+                        y_intervals=[
+                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
+                        ],
+                    ),
+                    physical_interface_pb2.RegionSlab(
+                        x0=mid,
+                        x1=bbox.x1,
+                        y_intervals=[
+                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
+                        ],
+                    ),
+                ]
+            )
+        else:
+            region = physical_interface_pb2.CanonicalRegion(
+                slabs=[
+                    physical_interface_pb2.RegionSlab(
+                        x0=bbox.x0,
+                        x1=bbox.x1,
+                        y_intervals=[
+                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
+                        ],
+                    )
+                ]
+            )
+        iface = physical_interface_pb2.PhysicalInterface(
+            format_version=1,
+            semantics_version=1,
+            identity=physical_interface_pb2.InterfaceIdentity(
+                target_label=target_label,
+                pdk=library.pdk,
+                pdk_rules_digest="pdk_digest_v1",
+                circuit_digest="ckt_digest_v1",
+                top_cell=library.top,
+                cell_fingerprint=fp,
+                declarations_digest=f"decls_{form}",
+                unchecked=False,
+            ),
+            outline=cell_pb2.Rect(x0=bbox.x0, y0=bbox.y0, x1=bbox.x1, y1=bbox.y1),
+            ports=[
+                physical_interface_pb2.InterfacePort(
+                    name="y",
+                    single_unnamed_site=False,
+                    sites=[
+                        physical_interface_pb2.Site(
+                            key="main",
+                            layer="m1",
+                            region=region,
+                        )
+                    ],
+                )
+            ],
+            requirements=[
+                physical_interface_pb2.Requirement(
+                    port="y",
+                    origin=physical_interface_pb2.RequirementOrigin(
+                        own=physical_interface_pb2.OwnRequirementOrigin()
+                    ),
+                    connect=physical_interface_pb2.ConnectRequirement(
+                        form=form,
+                        site_keys=["main"],
+                    ),
+                )
+            ],
+        )
+        digest = _physical_interface.interface_digest(
+            iface.SerializeToString(deterministic=True)
+        )
+        expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label=target_label,
+            pdk=library.pdk,
+            interface_digest=digest,
+            top_cell=library.top,
+            cell_fingerprint=fp,
+        )
+        return iface, expected
+
+    def test_distinct_policies_on_identical_geometry_require_field_binding(
+        self,
+    ) -> None:
+        """Two candidates with identical cells and different resolved public
+        interfaces are detected via Rust canonical public comparison before
+        deduplicating: unqualified lookup fails naming competing target labels,
+        while explicit field bindings succeed and share one parsed Cell."""
+        lib = _library(1, self.pdk)
+        params = _w(1, self.pdk)
+        block = chain(_chain(1, 1, self.pdk), self.pdk)
+        iface_all, exp_all = self._checked_interface(
+            lib,
+            "@@//pkg:stage_strict",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_one, exp_one = self._checked_interface(
+            lib,
+            "@@//pkg:stage_relaxed",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+
+        # Without distinct fields, constructing ChildCells rejects immediately
+        # naming both competing target labels.
+        with self.assertRaisesRegex(
+            LayoutError, r"@@//pkg:stage_strict.*@@//pkg:stage_relaxed"
+        ):
+            ChildCells(
+                [
+                    ChildCell(
+                        stage,
+                        params,
+                        lib,
+                        "@@//pkg:stage_strict's layout",
+                        target_label="@@//pkg:stage_strict",
+                        physical_interface=iface_all,
+                        expected_identity=exp_all,
+                    ),
+                    ChildCell(
+                        stage,
+                        params,
+                        lib,
+                        "@@//pkg:stage_relaxed's layout",
+                        target_label="@@//pkg:stage_relaxed",
+                        physical_interface=iface_one,
+                        expected_identity=exp_one,
+                    ),
+                ]
+            )
+
+        # With distinct fields, both bindings are retained and share parsed Cell.
+        bound = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    params,
+                    lib,
+                    "@@//pkg:stage_strict's layout",
+                    field="first",
+                    target_label="@@//pkg:stage_strict",
+                    physical_interface=iface_all,
+                    expected_identity=exp_all,
+                ),
+                ChildCell(
+                    stage,
+                    params,
+                    lib,
+                    "@@//pkg:stage_relaxed's layout",
+                    field="second",
+                    target_label="@@//pkg:stage_relaxed",
+                    physical_interface=iface_one,
+                    expected_identity=exp_one,
+                ),
+            ]
+        )
+        self.assertEqual(len(bound), 2)
+        c1 = bound.cell("X1", block.instance("X1"), self.pdk, field="first")
+        c2 = bound.cell("X2", block.instance("X2"), self.pdk, field="second")
+        self.assertIs(c1, c2)
+        self.assertEqual(
+            bound.binding_for_field("first").target_label, "@@//pkg:stage_strict"
+        )
+        self.assertEqual(
+            bound.binding_for_field("second").target_label, "@@//pkg:stage_relaxed"
+        )
+
+        # Unqualified cell() and of_module() refuse ambiguity naming both targets.
+        with self.assertRaisesRegex(
+            LayoutError, r"@@//pkg:stage_strict.*@@//pkg:stage_relaxed"
+        ):
+            bound.cell("X1", block.instance("X1"), self.pdk)
+        with self.assertRaisesRegex(
+            LayoutError, r"@@//pkg:stage_strict.*@@//pkg:stage_relaxed"
+        ):
+            bound.of_module("X1", lib.top, self.pdk.name)
+
+        # Explicit field-scoped of_module succeeds.
+        self.assertEqual(
+            bound.of_module("X2", lib.top, self.pdk.name, field="second").target_label,
+            "@@//pkg:stage_relaxed",
+        )
+
+    def test_equivalent_subdivided_regions_across_target_aliases_match(self) -> None:
+        """Two targets with identical geometry and equivalent region
+        subdivisions (differing only in target_label) match under canonical
+        public comparison so unqualified lookup succeeds."""
+        lib = _library(1, self.pdk)
+        iface_a, exp_a = self._checked_interface(
+            lib,
+            "@@//repo_a:stage",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+            split_region=False,
+        )
+        iface_b, exp_b = self._checked_interface(
+            lib,
+            "@@repo_b//pkg:stage_alias",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+            split_region=True,
+        )
+        given = ChildCells(
+            [
+                ChildCell.of_library(
+                    lib,
+                    "@@//repo_a:stage's layout",
+                    field="a",
+                    target_label="@@//repo_a:stage",
+                    physical_interface=iface_a,
+                    expected_identity=exp_a,
+                ),
+                ChildCell.of_library(
+                    lib,
+                    "@@repo_b//pkg:stage_alias's layout",
+                    field="b",
+                    target_label="@@repo_b//pkg:stage_alias",
+                    physical_interface=iface_b,
+                    expected_identity=exp_b,
+                ),
+            ]
+        )
+        found = given.of_module("X1", lib.top, self.pdk.name)
+        self.assertEqual(found.target_label, "@@//repo_a:stage")
+
+    def test_swapped_policy_and_unchecked_external_gds_are_rejected(self) -> None:
+        """Swapped policy on identical geometry and unchecked ExternalGds
+        projections are rejected via Rust validation."""
+        lib = _library(1, self.pdk)
+        params = _w(1, self.pdk)
+        _, exp_all = self._checked_interface(
+            lib,
+            "@@//pkg:stage",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_one, _ = self._checked_interface(
+            lib,
+            "@@//pkg:stage",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        with self.assertRaisesRegex(LayoutError, "interface_digest"):
+            ChildCells(
+                [
+                    ChildCell(
+                        stage,
+                        params,
+                        lib,
+                        "@@//pkg:stage's layout",
+                        field="first",
+                        target_label="@@//pkg:stage",
+                        physical_interface=iface_one,
+                        expected_identity=exp_all,
+                    )
+                ]
+            )
+
+        # Unchecked ExternalGds projection is rejected.
+        ext_lib = cell_pb2.Library(
+            top="ext_macro",
+            pdk=self.pdk.name,
+            cells=[
+                cell_pb2.Cell(
+                    name="ext_macro",
+                    external_gds=cell_pb2.ExternalGds(
+                        gds=b"FAKE_GDS",
+                        cell="ext_macro",
+                        pins=[
+                            cell_pb2.Pin(
+                                net="y",
+                                layer="m2",
+                                rect=cell_pb2.Rect(x0=0, y0=0, x1=100, y1=100),
+                            )
+                        ],
+                    ),
+                )
+            ],
+        )
+        ext_iface_bytes, _ = _physical_interface.project_external_gds(
+            ext_lib.SerializeToString(deterministic=True),
+            "@@//ext:macro",
+            self.pdk.name,
+        )
+        ext_iface = physical_interface_pb2.PhysicalInterface.FromString(ext_iface_bytes)
+        ext_expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//ext:macro",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(ext_iface_bytes),
+            top_cell="ext_macro",
+            cell_fingerprint=ext_iface.identity.cell_fingerprint,
+        )
+        with self.assertRaisesRegex(LayoutError, "unchecked"):
+            ChildCells(
+                [
+                    ChildCell.of_library(
+                        ext_lib,
+                        "@@//ext:macro's layout",
+                        field="ext",
+                        target_label="@@//ext:macro",
+                        physical_interface=ext_iface,
+                        expected_identity=ext_expected,
+                    )
+                ]
+            )
+
+    def test_drawn_rejects_competing_policies_on_identical_layout_and_params(
+        self,
+    ) -> None:
+        """Two ChildLayouts with the same Drawer and parameters but different
+        policies fail naming competing target labels."""
+        lib = _library(2, self.pdk)
+        iface_all, _ = self._checked_interface(
+            lib,
+            "@@//pkg:stage_strict",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_one, _ = self._checked_interface(
+            lib,
+            "@@//pkg:stage_relaxed",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        declared = (
+            ChildLayout(
+                "first",
+                stage_layout,
+                target_label="@@//pkg:stage_strict",
+                physical_interface=iface_all,
+            ),
+            ChildLayout(
+                "second",
+                stage_layout,
+                target_label="@@//pkg:stage_relaxed",
+                physical_interface=iface_one,
+            ),
+        )
+        with self.assertRaisesRegex(
+            ValueError, r"@@//pkg:stage_strict.*@@//pkg:stage_relaxed"
+        ):
+            child_cells.drawn(
+                chain(_chain(2, 2, self.pdk), self.pdk), self.pdk, declared
+            )
 
 
 if __name__ == "__main__":

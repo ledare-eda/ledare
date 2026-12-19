@@ -31,9 +31,10 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-# The flags whose values hold two words, `<a>|<b>`, each of which may be a
-# file: a callee's part and its cells, and a child's target and its cells.
-_BARRED = ("--callee", "--child-cells")
+# The flags whose values hold barred segments ending in a file path:
+# a callee's part and its cells, a child's target and its cells, and a child's
+# field, target, and published physical interface.
+_BARRED = ("--callee", "--child-cells", "--child-interface")
 
 
 def located(word: str, found: runfiles.Runfiles) -> str:
@@ -74,7 +75,7 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
             # A child's at its last `|`, as the programs split it, its target
             # a label that may hold one; a callee's at its first, its two
             # paths.
-            if flag == "--child-cells":
+            if flag in ("--child-cells", "--child-interface"):
                 first, _, second = value.rpartition("|")
             else:
                 first, _, second = value.partition("|")

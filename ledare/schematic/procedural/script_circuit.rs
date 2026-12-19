@@ -46,6 +46,7 @@ const FLAGS: &[(&str, bool)] = &[
     ("--pdk-descriptor", true),
     ("--circuit", true),
     ("--images", true),
+    ("--bindings", false),
     ("--sources", false),
 ];
 
@@ -151,6 +152,9 @@ fn run() -> Result<bool, String> {
         .map_err(|failure| format!("{path}: the images of {}: {failure}", package.top))?;
     write_file(args.get("--circuit")?, &package.encode_to_vec())?;
     write_file(args.get("--images")?, &images.encode_to_vec())?;
+    if let Some(bindings) = args.flags.get("--bindings") {
+        write_file(bindings, &finished.bindings.encode_to_vec())?;
+    }
     if let Some(sources) = args.flags.get("--sources") {
         let written = IntentSources {
             intents: finished

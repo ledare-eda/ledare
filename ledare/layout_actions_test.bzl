@@ -57,6 +57,8 @@ LAYOUT_MNEMONICS = [
     "LedareLayoutView",
     "LedareLvs",
     "LedareNarrowPolyReport",
+    "LedarePhysicalInterfaceEmit",
+    "LedarePhysicalInterfaceValidate",
     "LedarePolyCurrentsReport",
     "LedareReferenceNetlist",
     "LedareScriptLayout",

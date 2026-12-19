@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 
 use buffa::Message;
 use circuit_rust_proto::ledare::Package;
-use declarations_rust_proto::ledare::procedural::IntentSources;
+use declarations_rust_proto::ledare::procedural::{IntentSources, SchematicBindings};
 use net_images_rust_proto::ledare::NetImages;
 use symbol_rust_proto::ledare::schematic::Symbol;
 
@@ -129,15 +129,31 @@ fn main() {
         ]
     );
     assert!(!outputs.join("sources.binpb").exists());
+    assert!(!outputs.join("bindings.binpb").exists());
     let sources = outputs.join("sources.binpb");
+    let bindings = outputs.join("bindings.binpb");
     let mut asked = base.clone();
     asked.push(format!("--sources={}", sources.display()));
+    asked.push(format!("--bindings={}", bindings.display()));
     let finished = run(&finish, &asked);
     assert_eq!(finished.status.code(), Some(0));
     assert_eq!(
         std::fs::read(outputs.join("circuit.binpb")).expect("the circuit"),
         circuit,
-        "the sources change no circuit"
+        "the sources and bindings change no circuit"
+    );
+    let bindings_bytes = std::fs::read(&bindings).expect("bindings");
+    let decoded_bindings = SchematicBindings::decode_from_slice(&bindings_bytes)
+        .expect("a binary ledare.procedural.SchematicBindings");
+    assert_eq!(decoded_bindings.module, package.top);
+    let port_names: Vec<&str> = decoded_bindings
+        .ports
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
+    assert_eq!(
+        port_names,
+        ["inp", "inn", "outp", "outn", "bias", "vdd", "vss"]
     );
     let sources_bytes = std::fs::read(&sources).expect("sources");
     let written = IntentSources::decode_from_slice(&sources_bytes)
@@ -208,6 +224,7 @@ fn main() {
     let shifted_outputs = temporary.join("shifted_outputs");
     std::fs::create_dir_all(&shifted_outputs).expect("shifted output directory");
     let shifted_sources = shifted_outputs.join("sources.binpb");
+    let shifted_bindings = shifted_outputs.join("bindings.binpb");
     let shifted_finished = run(
         &finish,
         &arguments(
@@ -219,6 +236,7 @@ fn main() {
             &[
                 format!("--script={}", shifted_script.display()),
                 format!("--sources={}", shifted_sources.display()),
+                format!("--bindings={}", shifted_bindings.display()),
             ],
         ),
     );
@@ -243,8 +261,18 @@ fn main() {
         sources_bytes,
         "prepending symbol(...) must keep finished IntentSources bytes identical"
     );
+    assert_eq!(
+        std::fs::read(&shifted_bindings).expect("shifted bindings"),
+        bindings_bytes,
+        "prepending symbol(...) and comments/whitespace must keep SchematicBindings bytes identical"
+    );
 
-    for name in ["circuit.binpb", "images.binpb", "sources.binpb"] {
+    for name in [
+        "circuit.binpb",
+        "images.binpb",
+        "sources.binpb",
+        "bindings.binpb",
+    ] {
         std::fs::remove_file(outputs.join(name)).expect("an output removed");
     }
 
