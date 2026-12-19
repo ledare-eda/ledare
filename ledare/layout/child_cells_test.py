@@ -30,7 +30,11 @@ from ledare.layout import cell_pb2, child_cells, physical_interface_pb2, referen
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
 from ledare.layout.child_cells_test_pb2 import Styled, Styles
-from ledare.layout.drawers.diagram_drawer import DiagramLayout, children_digest
+from ledare.layout.drawers.diagram_drawer import (
+    DiagramLayout,
+    children_digest,
+    validate_child_bindings,
+)
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import _physical_interface
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
@@ -2259,6 +2263,12 @@ class ChildCellsTest(unittest.TestCase):
         self.assertEqual(len(drawn_orig), 1)
         with self.assertRaisesRegex(LayoutError, "bindings_digest"):
             child_cells.drawn(wrap_rev, self.pdk, nested_layout)
+
+        # 3. Direct drawer validation (`validate_child_bindings`, shared by both
+        # DiagramLayout and ScriptLayout): original succeeds, reversed fails!
+        validate_child_bindings(wrap_orig, self.pdk, cells)
+        with self.assertRaisesRegex(LayoutError, "bindings_digest"):
+            validate_child_bindings(wrap_rev, self.pdk, cells)
 
 
 if __name__ == "__main__":

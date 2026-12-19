@@ -123,7 +123,7 @@ def schematic_bindings_digest(schematic: Block) -> str:
     ).hexdigest()
 
 
-def _verify_block_bindings_digest(
+def verify_block_bindings_digest(
     block: Block,
     iface: physical_interface_pb2.PhysicalInterface | None,
     label: str,
@@ -499,7 +499,7 @@ class ChildCells:
                 f"not of {block.name}, the module that the schematic made"
             )
         _validate_attached_interface(child, pdk_rules_digest=_pdk_rules_digest(pdk))
-        _verify_block_bindings_digest(block, child.physical_interface, _label_of(child))
+        verify_block_bindings_digest(block, child.physical_interface, _label_of(child))
         return self._made_of(child)
 
     def of_field(self, name: str, field: str, block: Block, pdk: Pdk) -> Cell:
@@ -1002,7 +1002,7 @@ def _verify_nested_child_interfaces(
     actual grandchild contracts consumed when drawing `child_block` in process."""
     if iface is None or iface.identity.unchecked:
         return
-    _verify_block_bindings_digest(child_block, iface, label)
+    verify_block_bindings_digest(child_block, iface, label)
     pdk_rules_digest = _pdk_rules_digest(pdk)
     consumed_by_field: dict[str, tuple[str, str]] = {}
     for inst_name, grandchild in child_block.blocks.items():
