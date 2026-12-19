@@ -103,6 +103,19 @@ class ManifestTest(unittest.TestCase):
             ),
             ["--child-cells=//ledare/c:c|two|" + self.at("ext+/data/cells.binpb")],
         )
+        self.assertEqual(
+            drawing_lines.mapped(
+                [
+                    "--callee-bindings=inner=bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb",
+                    "--drawing-bindings=bazel-out/k8-fastbuild/bin/ledare/x/out_bindings.binpb",
+                ],
+                self.found,
+            ),
+            [
+                "--callee-bindings=inner=" + self.at("_main/ledare/x/rows.binpb"),
+                "--drawing-bindings=bazel-out/k8-fastbuild/bin/ledare/x/out_bindings.binpb",
+            ],
+        )
 
     def layout(self, repository: str = "_main") -> Path:
         """A layout's records as the rule writes them: the block's line, with

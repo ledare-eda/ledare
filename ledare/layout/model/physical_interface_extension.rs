@@ -11,7 +11,9 @@
 mod _physical_interface {
     use buffa::Message;
     use cell_tree::Tree;
-    use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExpectedInterfaceIdentity, PhysicalInterface,
+    };
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
@@ -99,5 +101,18 @@ mod _physical_interface {
             PyBytes::new(py, &iface.encode_to_vec()),
             PyBytes::new(py, &report.encode_to_vec()),
         ))
+    }
+
+    /// Validates a serialized `DrawingBindings` sidecar against a serialized
+    /// drawn `Library`, raising `ValueError` on any index, geometry, scope,
+    /// identity, or placement mismatch.
+    #[pyfunction]
+    fn validate_drawing_bindings(bindings_bytes: &[u8], library_bytes: &[u8]) -> PyResult<()> {
+        let bindings = build_decode::decode::<DrawingBindings>(bindings_bytes)
+            .map_err(|e| PyValueError::new_err(format!("DrawingBindings does not decode: {e}")))?;
+        let tree = Tree::read(library_bytes.to_vec())
+            .map_err(|e| PyValueError::new_err(format!("Library does not decode: {e}")))?;
+        ::physical_interface::validate_drawing_bindings(&bindings, &tree)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 }

@@ -95,7 +95,9 @@ def drawn_by_program(
     child_words = diagram_drawer.children_given(children, work)
     for level in range(len(written), 0, -1):
         cells = work / f"level_{level}_cells"
+        bindings_dir = work / f"level_{level}_bindings"
         below = work / f"level_{level + 1}_cells"
+        below_bindings = work / f"level_{level + 1}_bindings"
         for at in written[level - 1]:
             parts = [
                 plan / f"level_{level + 1}" / name / "part.binpb"
@@ -103,6 +105,10 @@ def drawn_by_program(
             ]
             callees = [
                 f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                for path in parts
+            ]
+            callee_bindings = [
+                f"--callee-bindings={path.parent.name}={below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
                 for path in parts
             ]
             part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
@@ -119,6 +125,8 @@ def drawn_by_program(
             )
             drawn_cells = cells / part.name / "cells.binpb"
             drawn_cells.parent.mkdir(parents=True)
+            drawn_bindings = bindings_dir / part.name / "drawing_bindings.binpb"
+            drawn_bindings.parent.mkdir(parents=True)
             diagram_drawer.run_drawing(
                 program,
                 [
@@ -132,12 +140,16 @@ def drawn_by_program(
                     f"--expanded={outputs.expanded}",
                     f"--cells={drawn_cells}",
                     f"--drawing={out / 'drawing.binpb'}",
+                    f"--drawing-bindings={drawn_bindings}",
                     *callees,
+                    *callee_bindings,
                 ],
                 deadline,
             )
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
+    level_one_bindings = work / "level_1_bindings"
+    level_one_bindings.mkdir(exist_ok=True)
     outputs = script_layout.evaluated(
         host,
         script,
@@ -160,6 +172,7 @@ def drawn_by_program(
             *variant_words,
             f"--subcells={parts_of_level_one}",
             f"--subcell-cells={level_one}",
+            f"--subcell-bindings={level_one_bindings}",
             f"--declarations={outputs.declarations}",
             f"--statements={outputs.statements}",
             f"--rows={outputs.rows}",

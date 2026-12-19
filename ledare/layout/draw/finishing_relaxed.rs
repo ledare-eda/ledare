@@ -21,6 +21,7 @@ use cell_rust_proto::ledare::{
 use draw_inputs::Failure;
 use draw_rows::Object;
 use geometry::{Intervals, Rect, Side};
+use physical_interface_rust_proto::ledare::{ContributionKind, FinishingKind};
 use relaxed_room::{Explained, KeepOff, Kept, Room};
 use statements::{Relaxation, Relaxed, Stated};
 
@@ -1128,8 +1129,19 @@ impl Finishing<'_, '_> {
     }
 
     /// `shape` drawn as Ledare's, a relaxed strip, as `_add_generated`
-    /// draws it: refused in `generated_problem`'s words.
-    fn add_strip(&mut self, layer: &str, rect: &Rect, net: &str) -> Result<(), Stop> {
+    /// draws it: refused in `generated_problem`'s words, and recorded in
+    /// `DrawingProvenance` with its exact `shape_index`.
+    #[allow(clippy::too_many_arguments)]
+    fn add_strip(
+        &mut self,
+        layer: &str,
+        rect: &Rect,
+        net: &str,
+        fin_kind: FinishingKind,
+        contrib_kind: ContributionKind,
+        owner_id: &str,
+        reason: &str,
+    ) -> Result<(), Stop> {
         let checked = spacing::Shape {
             layer,
             rect: *rect,
@@ -1140,6 +1152,8 @@ impl Finishing<'_, '_> {
         {
             return Err(Stop::Failed(Failure::Refused(problem)));
         }
+        let shape_index = u32::try_from(self.drawing.cell.shapes.len())
+            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
         self.drawing
             .cell
             .shapes
@@ -1151,6 +1165,16 @@ impl Finishing<'_, '_> {
                 relaxed_strip: true,
                 ..Default::default()
             });
+        self.drawing.provenance.record_finishing_shape(
+            shape_index,
+            fin_kind,
+            contrib_kind,
+            layer,
+            net,
+            rect,
+            owner_id,
+            reason,
+        );
         Ok(())
     }
 
@@ -1338,6 +1362,10 @@ impl Finishing<'_, '_> {
             for w in found.widened {
                 let line = &originals[w.line];
                 for strip in &w.strips {
+                    let shape_index =
+                        u32::try_from(self.drawing.cell.shapes.len()).map_err(|_| {
+                            Stop::Failed(Failure::Unread("shapes past u32".to_string()))
+                        })?;
                     self.drawing
                         .cell
                         .shapes
@@ -1349,6 +1377,16 @@ impl Finishing<'_, '_> {
                             relaxed_strip: true,
                             ..Default::default()
                         });
+                    self.drawing.provenance.record_finishing_shape(
+                        shape_index,
+                        FinishingKind::FINISHING_RELAXED_STRIP,
+                        ContributionKind::CONTRIBUTION_RELAXED_STRIP,
+                        &line.layer,
+                        &line.net,
+                        strip,
+                        "relaxed_line_width",
+                        "relaxed_line_width",
+                    );
                 }
                 widenings.push((line.clone(), w.nm, w.partial));
             }
@@ -1450,11 +1488,27 @@ impl Finishing<'_, '_> {
         let mut filled: HashSet<Kept> = HashSet::new();
         for outcome in &enclosures {
             if let Some(pad) = &outcome.pad {
-                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+                self.add_strip(
+                    &pad.shape.layer,
+                    &pad.shape.rect,
+                    &pad.shape.net,
+                    FinishingKind::FINISHING_END_PAD,
+                    ContributionKind::CONTRIBUTION_END_PAD,
+                    "relaxed_enclosure",
+                    "relaxed_enclosure",
+                )?;
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                    self.add_strip(
+                        &fill.layer,
+                        &fill.rect,
+                        &fill.net,
+                        FinishingKind::FINISHING_NOTCH_FILL,
+                        ContributionKind::CONTRIBUTION_NOTCH_FILL,
+                        "enclosure_notch_fill",
+                        "enclosure_notch_fill",
+                    )?;
                 }
             }
         }
@@ -1515,11 +1569,27 @@ impl Finishing<'_, '_> {
         .map_err(|s| self.pads_failed(s))?;
         for outcome in &end_pads {
             if let Some(pad) = &outcome.pad {
-                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+                self.add_strip(
+                    &pad.shape.layer,
+                    &pad.shape.rect,
+                    &pad.shape.net,
+                    FinishingKind::FINISHING_END_PAD,
+                    ContributionKind::CONTRIBUTION_END_PAD,
+                    "end_pad",
+                    "end_pad",
+                )?;
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                    self.add_strip(
+                        &fill.layer,
+                        &fill.rect,
+                        &fill.net,
+                        FinishingKind::FINISHING_NOTCH_FILL,
+                        ContributionKind::CONTRIBUTION_NOTCH_FILL,
+                        "end_pad_notch_fill",
+                        "end_pad_notch_fill",
+                    )?;
                 }
             }
         }
@@ -1627,7 +1697,15 @@ impl Finishing<'_, '_> {
         .map_err(|f| self.room_failed(f))?;
         for cap in &caps {
             if let Some(strip) = &cap.strip {
-                self.add_strip(&strip.layer, &strip.rect, &strip.net)?;
+                self.add_strip(
+                    &strip.layer,
+                    &strip.rect,
+                    &strip.net,
+                    FinishingKind::FINISHING_RELAXED_STRIP,
+                    ContributionKind::CONTRIBUTION_RELAXED_STRIP,
+                    "gate_end_cap",
+                    "gate_end_cap",
+                )?;
             }
         }
         // What G13's check finds of the finished cell.

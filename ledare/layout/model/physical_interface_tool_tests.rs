@@ -6754,3 +6754,161 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         no_orig_report.entries
     );
 }
+
+#[test]
+fn emit_validates_drawing_bindings_without_leaking_provenance_into_physical_interface() {
+    use physical_interface_rust_proto::ledare::{
+        ContributionKind, DrawingBindings, RunContribution, SourceHandle, SourceLocation,
+    };
+
+    let dir = TempDir::new("emit_drawing_bindings");
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Build DrawingBindings with local source handles, file paths, and run contributions.
+    let valid_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "leaf".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        source_handles: vec![SourceHandle {
+            handle: "secret_local_wire".to_string(),
+            kind: "wire".to_string(),
+            along_handle: "local_track_0".to_string(),
+            location: MessageField::some(SourceLocation {
+                file: "/tmp/private/local/leaf.stk".to_string(),
+                line: 10,
+                column: 2,
+                end_line: 10,
+                end_column: 20,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "r:0".to_string(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let valid_db_path = dir.write("valid_db.binpb", &valid_db.encode_to_vec());
+
+    // Emit without --drawing-bindings and with --drawing-bindings; compare candidate bytes.
+    let cand_plain = dir.path_of("cand_plain.binpb");
+    let rep_plain = dir.path_of("rep_plain.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_plain}"),
+        format!("--report={rep_plain}"),
+    ])
+    .unwrap();
+
+    let cand_with = dir.path_of("cand_with.binpb");
+    let rep_with = dir.path_of("rep_with.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--drawing-bindings={valid_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_with}"),
+        format!("--report={rep_with}"),
+    ])
+    .unwrap();
+
+    let iface_plain: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&cand_plain).unwrap()).unwrap();
+    let iface_with: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&cand_with).unwrap()).unwrap();
+    let rep_with_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&rep_with).unwrap()).unwrap();
+    assert!(rep_with_msg.passed, "{:?}", rep_with_msg.entries);
+    let canon_plain = canonical_bytes(&iface_plain).unwrap();
+    let canon_with = canonical_bytes(&iface_with).unwrap();
+    assert_eq!(canon_plain, canon_with);
+    assert!(
+        !String::from_utf8_lossy(&canon_with).contains("secret_local_wire"),
+        "local handle must never leak into PhysicalInterface"
+    );
+    assert!(
+        !String::from_utf8_lossy(&canon_with).contains("/tmp/private/local"),
+        "local file path must never leak into PhysicalInterface"
+    );
+
+    // Corrupt DrawingBindings fails checked report (while still writing candidate+report)
+    // and fails legacy emit with an error.
+    let mut corrupt_db = valid_db;
+    corrupt_db.run_contributions[0].shape_index = 999;
+    let corrupt_db_path = dir.write("corrupt_db.binpb", &corrupt_db.encode_to_vec());
+
+    let cand_bad = dir.path_of("cand_bad.binpb");
+    let rep_bad = dir.path_of("rep_bad.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--drawing-bindings={corrupt_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_bad}"),
+        format!("--report={rep_bad}"),
+    ])
+    .unwrap();
+    let bad_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep_bad).unwrap()).unwrap();
+    assert!(bad_rep.checked);
+    assert!(!bad_rep.passed);
+    assert!(
+        bad_rep
+            .entries
+            .iter()
+            .any(|e| e.key == "drawing_bindings:validate"),
+        "expected drawing_bindings:validate violation, got: {:?}",
+        bad_rep.entries
+    );
+
+    // Legacy (unchecked) mode returns Err immediately on invalid --drawing-bindings.
+    let err = run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--drawing-bindings={corrupt_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_bad}"),
+        format!("--report={rep_bad}"),
+    ])
+    .unwrap_err();
+    assert!(err.contains("out of bounds"), "unexpected error: {err}");
+}

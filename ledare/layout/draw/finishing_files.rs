@@ -421,6 +421,14 @@ impl<'t> Finishing<'_, 't> {
         written.files.push(("--cells", cells));
         let drawing = self.drawing(&nodes, &found)?;
         written.files.push(("--drawing", drawing));
+        let drawing_bindings = self.drawing.provenance.to_drawing_bindings(
+            &self.cell_name(),
+            &pdk,
+            &self.drawing.cell,
+        );
+        written
+            .files
+            .push(("--drawing-bindings", drawing_bindings.encode_to_vec()));
         if self.part().is_none() {
             let found: Vec<(String, Reached<'t>)> = found
                 .iter()

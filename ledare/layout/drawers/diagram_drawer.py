@@ -580,6 +580,7 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
         *([f"--choices={work / 'choices.txtpb'}"] if choices else []),
         f"--drawn={work / 'drawn.binpb'}",
         f"--lowered-rows={work / 'lowered_rows.binpb'}",
+        f"--drawing-bindings={work / 'drawing_bindings.binpb'}",
         f"--placed-again={work / 'placed_again.binpb'}",
     ]
 
@@ -871,6 +872,7 @@ def drawn_by_program(
     made: list[expansion_pb2.Expanded] = []
     for level in range(len(written), 0, -1):
         below = work / f"level_{level + 1}_cells"
+        below_bindings = work / f"level_{level + 1}_bindings"
         for at in written[level - 1]:
             parts = [
                 given.directory / f"level_{level + 1}" / name / "part.binpb"
@@ -917,7 +919,7 @@ def drawn_by_program(
             )
             out = {
                 kind: work / f"level_{level}_{kind}" / at.name
-                for kind in ("cells", "drawings", "choices")
+                for kind in ("cells", "drawings", "choices", "bindings")
             }
             for directory in out.values():
                 directory.mkdir(parents=True)
@@ -936,8 +938,13 @@ def drawn_by_program(
                     f"--cells={out['cells'] / 'cells.binpb'}",
                     f"--drawing={out['drawings'] / 'drawing.binpb'}",
                     f"--choices={out['choices'] / 'choices.txtpb'}",
+                    f"--drawing-bindings={out['bindings'] / 'drawing_bindings.binpb'}",
                     *(
                         f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                        for path in parts
+                    ),
+                    *(
+                        f"--callee-bindings={path.parent.name}={below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
                         for path in parts
                     ),
                     *limit_words(limits),
@@ -954,6 +961,8 @@ def drawn_by_program(
             made.append(expansion_pb2.Expanded.FromString(expanded.read_bytes()))
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
+    level_one_bindings = work / "level_1_bindings"
+    level_one_bindings.mkdir(exist_ok=True)
     own = stick_diagram.Diagram(
         stick_diagram.derived_source(given.source),
         diagram.descriptors,
@@ -992,6 +1001,7 @@ def drawn_by_program(
             f"--statements={statements}",
             f"--subcells={given.parts}",
             f"--subcell-cells={level_one}",
+            f"--subcell-bindings={level_one_bindings}",
             f"--rows={rows}",
             f"--expanded={expanded}",
             *block_outputs(drawn),

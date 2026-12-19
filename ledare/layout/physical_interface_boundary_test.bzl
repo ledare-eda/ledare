@@ -38,6 +38,10 @@ def _physical_interface_actions_test_impl(ctx):
     asserts.equals(env, ctx.attr.pdk, layout.pdk)
     asserts.equals(env, ctx.attr.candidate, layout.interface_candidate.short_path)
     asserts.equals(env, ctx.attr.report, layout.interface_report.short_path)
+    if ctx.attr.edited:
+        asserts.equals(env, None, layout.drawing_bindings, "edited fixture layout omits invalidated drawing_bindings")
+    else:
+        asserts.true(env, layout.drawing_bindings != None, "layout exposes drawing_bindings")
 
     checked = bool(ctx.attr.physical_interface)
     if checked:
@@ -57,9 +61,13 @@ def _physical_interface_actions_test_impl(ctx):
     asserts.equals(env, layout.physical_interface, view.physical_interface)
     asserts.equals(env, layout.interface_identity, view.interface_identity)
 
-    # OutputGroupInfo exposes unvalidated candidate and report separately from
-    # validated physical_interface and interface_identity.
+    # OutputGroupInfo exposes unvalidated candidate, report, and drawing_bindings
+    # separately from validated physical_interface and interface_identity.
     out_groups = target[OutputGroupInfo]
+    if ctx.attr.edited:
+        asserts.equals(env, [], out_groups.drawing_bindings.to_list())
+    else:
+        asserts.equals(env, [layout.drawing_bindings], out_groups.drawing_bindings.to_list())
     asserts.equals(env, [layout.interface_candidate], out_groups.interface_candidate.to_list())
     asserts.equals(env, [layout.interface_report], out_groups.interface_report.to_list())
     if checked:
@@ -84,6 +92,23 @@ def _physical_interface_actions_test_impl(ctx):
             "emit writes candidate and report only",
         )
         emit_inputs = [f.short_path for f in emit.inputs.to_list()]
+        if layout.drawing_bindings != None:
+            asserts.true(
+                env,
+                layout.drawing_bindings.short_path in emit_inputs,
+                "emit reads drawing_bindings %s" % layout.drawing_bindings.short_path,
+            )
+            asserts.true(
+                env,
+                any([a.startswith("--drawing-bindings=") for a in emit.argv]),
+                "emit passes --drawing-bindings",
+            )
+        else:
+            asserts.false(
+                env,
+                any([a.startswith("--drawing-bindings=") for a in emit.argv]),
+                "edited fixture emit must not pass invalidated --drawing-bindings",
+            )
         if ctx.attr.bindings:
             asserts.true(env, ctx.attr.bindings in emit_inputs, "emit reads bindings %s" % ctx.attr.bindings)
         if checked:
@@ -105,6 +130,17 @@ def _physical_interface_actions_test_impl(ctx):
                 "validate publishes physical_interface and interface_identity",
             )
             validate_inputs = [f.short_path for f in validate.inputs.to_list()]
+            if layout.drawing_bindings != None:
+                asserts.false(
+                    env,
+                    layout.drawing_bindings.short_path in validate_inputs,
+                    "validate must not read private drawing_bindings",
+                )
+                asserts.false(
+                    env,
+                    any([a.startswith("--drawing-bindings=") for a in validate.argv]),
+                    "validate must not take --drawing-bindings",
+                )
             asserts.true(env, ctx.attr.candidate in validate_inputs, "validate reads candidate")
             asserts.true(env, ctx.attr.report in validate_inputs, "validate reads report")
             asserts.true(
@@ -164,6 +200,7 @@ physical_interface_actions_test = analysistest.make(
     attrs = {
         "bindings": attr.string(),
         "candidate": attr.string(mandatory = True),
+        "edited": attr.bool(default = False),
         "expected_children": attr.string_list(),
         "interface_identity": attr.string(),
         "label": attr.string(mandatory = True),

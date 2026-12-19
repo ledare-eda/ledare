@@ -35,11 +35,11 @@ use physical_interface::{
     FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
     clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
     placed_child_instances, project_external_gds, proto_rect, sha256_hex, tree_fingerprints,
-    validate_child_interface, validate_for_publication, validate_pdk_descriptor_with_metals,
-    validate_structure,
+    validate_child_interface, validate_drawing_bindings, validate_for_publication,
+    validate_pdk_descriptor_with_metals, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
-    Axis, ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry,
+    Axis, ChildInterfaceDigest, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
     InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
     requirement, requirement_origin,
@@ -1700,6 +1700,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             | "--target-label"
             | "--pdk"
             | "--bindings"
+            | "--drawing-bindings"
             | "--authored-interface"
             | "--candidate"
             | "--report" => {
@@ -1839,6 +1840,29 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
     let mut bindings_ok = true;
     let mut children_ok = true;
+    let mut drawing_bindings_ok = true;
+
+    // Validate optional `--drawing-bindings` sidecar against the drawn cell
+    // tree without copying any drawing provenance into `PhysicalInterface`.
+    if let Some(db_path) = flags.get("--drawing-bindings") {
+        let db_bytes = read_bytes(db_path)?;
+        let validation = build_decode::decode::<DrawingBindings>(&db_bytes)
+            .map_err(|e| format!("{db_path}: {e}"))
+            .and_then(|db| validate_drawing_bindings(&db, &tree).map_err(|e| e.to_string()));
+        if let Err(err) = validation {
+            if checked_mode {
+                drawing_bindings_ok = false;
+                entries.push(violated_entry(
+                    "drawing_bindings:validate",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "drawing_bindings",
+                    format!("drawing bindings validation failed: {err}"),
+                ));
+            } else {
+                return Err(format!("--drawing-bindings: {err}"));
+            }
+        }
+    }
 
     // Determine consumed `placed_fields` from placed/bound occurrences FIRST so
     // unused declared children do not fail emission or enter `child_interfaces`.
@@ -2306,6 +2330,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 check_local_guarantees(&candidate, &tree, bounds, &support_by_site, &mut entries);
             let ok = children_ok
                 && bindings_ok
+                && drawing_bindings_ok
                 && version_ok
                 && boundary_ok
                 && normalize_ok
@@ -2437,6 +2462,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 }
                 let ok = children_ok
                     && bindings_ok
+                    && drawing_bindings_ok
                     && site_identities_ok
                     && normalize_ok
                     && structure_ok

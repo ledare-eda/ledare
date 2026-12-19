@@ -4248,6 +4248,58 @@ lookup; keying `_BlockCellsInfo` by repository-less `block` strings; passing
 `physical_interface` as an input to `layout_view`; putting `physical_interface`
 in `layout_gds`'s `_validation` output group.
 
+**Drawing provenance is emitted directly by `draw` as a private
+`DrawingBindings` sidecar (`<stem>_drawing_bindings.binpb`) before any shape
+unioning, shares its device-terminal predicate with connectivity through
+`DeviceTerminalMatcher`, and transforms and merges subcell provenance during
+flattening without ever entering `PhysicalInterface`.** Both stick diagrams and
+procedural `.stk.star` layouts draw cells through `//ledare/layout/draw:draw`,
+so accumulating provenance in `draw_rows::provenance::DrawingProvenance` on
+`Drawing` covers both authoring paths identically without altering drawn cells,
+GDS, layout goldens, LVS, extraction, matching, or sign-off reports. Every
+lowered wire segment, via cut (`tech.is_cut`), via pad, lowering notch fill,
+forwarded child pin (`pass_pin`), post-lowering finishing strip/end pad/notch
+fill/gate end cap (`finishing_relaxed.rs`), and native row shape records its
+exact `shape_index` (and `pin_index` for `ForwardedCopy`) before any unioning,
+keeping overlapping contributions at identical coordinates distinct across
+`run_contributions`, `layer_ownership`, and `site_backings`. Device and row
+terminal attribution (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
+`connectivity::DeviceTerminalMatcher`, extracted directly from
+`connectivity::floating` (`diff`, `tap`, `poly` overlapping netless `diff`
+channels, resistor heads touching bodies, and capacitor top/bottom plates
+overlapping their counterpart plates) while strictly excluding the pin-overlap
+fallback so pin-covered routing metal is never misclassified as a device
+terminal. Subcell drawing actions in `layout.bzl` emit
+`<def>/drawing_bindings.binpb` into per-level `level_<k>_bindings` directories
+and pass them to callers via `--callee-bindings=<name>=<path>` (nested subcells)
+and `--subcell-bindings=<dir>` (top-level blocks); during
+`finishing_records.rs::flatten_one`, subcell provenance rectangles and
+extraction points are transformed by the subcell placement `Transform`,
+`shape_index` values are shifted by the subcell shape offset, `scope` fields are
+rewritten with the same `scoped` rule used for `Shape.scope`, local IDs
+(`contribution_id`, `run_id`, `piece_id`, `owner_id`, `via_name`) are namespaced
+by subcell path for uniqueness across repeated placements, handle orientations
+rotate on quarter turns, and `PlacedInstanceBinding` transforms compose via
+`child_tf.checked_then(&subcell_tf)`. `block_layout` exposes `drawing_bindings`
+on `LedareLayoutInfo` and `OutputGroupInfo(drawing_bindings)` and passes
+`--drawing-bindings` to `LedarePhysicalInterfaceEmit` (for a test fixture with
+`layout_edit`, whose edit mutates shapes and pins after `draw`, the pre-edit
+bindings remain under `<stem>_unedited_drawing_bindings.binpb` in the `edit`
+output group while `LedareLayoutInfo.drawing_bindings` is `None` and
+`--drawing-bindings` is omitted), where
+`physical_interface::validate_drawing_bindings` verifies every `shape_index`,
+`pin_index`, `(layer, net, rect, scope)`, `contribution_id`, and non-subcell
+`PlacedInstanceBinding` against the drawn cell tree while keeping
+`LedarePhysicalInterfaceValidate` and `PhysicalInterface` completely isolated
+from drawing provenance. *Rejected:* recovering run or via ownership by post-hoc
+geometric unioning or reverse-engineering GDS/cells (loses distinct overlapping
+contributions and authored local handles); reusing `floating`'s pin-overlap
+fallback for `TerminalPiece` classification (mislabels pinned routing metal as
+device terminals); passing `drawing_bindings` into
+`LedarePhysicalInterfaceValidate` or copying handles/spans into
+`PhysicalInterface` (couples public interface publication and caching to private
+drawing provenance).
+
 ## GDS and rendering
 
 **Pins are pin-layer rectangles with labels, inside the metal.** Magic only

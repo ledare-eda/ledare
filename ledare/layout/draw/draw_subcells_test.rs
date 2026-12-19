@@ -912,7 +912,7 @@ fn a_row_of_cells_holds_a_subcell_through_finish() {
         assert_eq!(scope.path, "first", "{pdk_env}");
         assert_eq!(rect_of(scope.r#box.as_option()), sub_box, "{pdk_env}");
 
-        // Written files: all 5 block outputs, library holds only chain + unit (no chain/first).
+        // Written files: all 6 block outputs, library holds only chain + unit (no chain/first).
         let flags: Vec<&str> = res
             .written
             .as_ref()
@@ -927,6 +927,7 @@ fn a_row_of_cells_holds_a_subcell_through_finish() {
                 "--gds",
                 "--cells",
                 "--drawing",
+                "--drawing-bindings",
                 "--drawn-circuit",
                 "--circuit"
             ],
@@ -1541,7 +1542,10 @@ fn no_file_holds_a_subcells_drawing_or_its_cell() {
         .iter()
         .map(|(f, _)| *f)
         .collect();
-    assert_eq!(sub_flags, vec!["--cells", "--drawing"]);
+    assert_eq!(
+        sub_flags,
+        vec!["--cells", "--drawing", "--drawing-bindings"]
+    );
 
     let sub_lib_bytes = written_file(&sub_res, "--cells");
     let sub_tree = Tree::read(sub_lib_bytes.to_vec()).expect("read subcell tree");
@@ -1624,6 +1628,7 @@ fn no_file_holds_a_subcells_drawing_or_its_cell() {
             "--gds",
             "--cells",
             "--drawing",
+            "--drawing-bindings",
             "--drawn-circuit",
             "--circuit"
         ]

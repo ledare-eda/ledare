@@ -618,3 +618,107 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         .is_err()
     );
 }
+
+#[test]
+fn read_subcell_bindings_loads_directory_and_callee_flags_and_rejects_bad_inputs() {
+    use buffa::{Message, MessageField};
+    use physical_interface_rust_proto::ledare::{DrawingBindings, InterfaceIdentity};
+
+    let at = directory("subcell_bindings_read");
+    let make_bindings = |top: &str| {
+        DrawingBindings {
+            format_version: 1,
+            identity: MessageField::some(InterfaceIdentity {
+                top_cell: top.to_string(),
+                pdk: "gf180mcuD".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let make_subcell = |name: &str| Subcell {
+        part: MessageField::some(Part {
+            name: name.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let parse_with = |extra: &[&str]| {
+        let mut argv: Vec<OsString> = vec![OsString::from("draw")];
+        for flag in [
+            "--block=b",
+            "--variant=v",
+            "--pdk=gf180mcuD",
+            "--descriptors=d",
+            "--pdks=gf180mcuD",
+            "--parameters-text=pt",
+            "--parameters=p",
+            "--circuit-in=c",
+            "--pdk-descriptor=pd",
+        ] {
+            argv.push(OsString::from(flag));
+        }
+        for flag in extra {
+            argv.push(OsString::from(*flag));
+        }
+        draw_arguments::parse(&argv).expect("parsed")
+    };
+
+    let subcells = vec![make_subcell("alpha"), make_subcell("beta")];
+
+    // Omitting subcell bindings flags returns an empty map cleanly.
+    let empty_args = parse_with(&[]);
+    assert!(
+        read_subcell_bindings(&empty_args, &subcells)
+            .expect("empty")
+            .is_empty()
+    );
+
+    // `--subcell-bindings=<dir>` reads `<dir>/<name>/drawing_bindings.binpb`.
+    let bindings_dir = at.join("level_1_bindings");
+    for name in ["alpha", "beta"] {
+        let dir = bindings_dir.join(name);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join("drawing_bindings.binpb"), make_bindings(name)).expect("write");
+    }
+    let dir_flag = format!("--subcell-bindings={}", bindings_dir.display());
+    let dir_args = parse_with(&[&dir_flag]);
+    let loaded = read_subcell_bindings(&dir_args, &subcells).expect("loaded dir");
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(
+        loaded["alpha"].identity.as_option().unwrap().top_cell,
+        "alpha"
+    );
+    assert_eq!(
+        loaded["beta"].identity.as_option().unwrap().top_cell,
+        "beta"
+    );
+
+    // `--callee-bindings=<name>=<path>` loads each named callee.
+    let alpha_path = bindings_dir.join("alpha/drawing_bindings.binpb");
+    let beta_path = bindings_dir.join("beta/drawing_bindings.binpb");
+    let callee_a = format!("--callee-bindings=alpha={}", alpha_path.display());
+    let callee_b = format!("--callee-bindings=beta={}", beta_path.display());
+    let callee_args = parse_with(&["--part=outer.binpb", &callee_a, &callee_b]);
+    let loaded_callees = read_subcell_bindings(&callee_args, &subcells).expect("loaded callees");
+    assert_eq!(loaded_callees.len(), 2);
+
+    // Malformed, unknown callee, and duplicate callee are refused.
+    let bad_fmt = parse_with(&["--part=outer.binpb", "--callee-bindings=missing_equals"]);
+    assert!(matches!(
+        read_subcell_bindings(&bad_fmt, &subcells),
+        Err(Failure::Refused(ref msg)) if msg.contains("<name>=<drawing_bindings.binpb>")
+    ));
+    let unknown = format!("--callee-bindings=gamma={}", alpha_path.display());
+    let unknown_args = parse_with(&["--part=outer.binpb", &unknown]);
+    assert!(matches!(
+        read_subcell_bindings(&unknown_args, &subcells),
+        Err(Failure::Refused(ref msg)) if msg.contains("unknown callee")
+    ));
+    let dup_args = parse_with(&["--part=outer.binpb", &callee_a, &callee_a]);
+    assert!(matches!(
+        read_subcell_bindings(&dup_args, &subcells),
+        Err(Failure::Refused(ref msg)) if msg.contains("twice")
+    ));
+}
