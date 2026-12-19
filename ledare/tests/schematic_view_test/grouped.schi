@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+schematic(
+    ports = [
+        port_group("inputs", [inp("a", at = (4, 12)), inp("b", at = (26, 12))]),
+        out("y", at = (26, 8)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", size = p().input, at = (10, 12)),
+        "M2": nmos("core", size = p().input, at = (20, 12), flip = True),
+        "R1": resistor("poly_high", l = p().load_length, at = (15, 4)),
+    },
+    wires = [
+        wire("a", [port("a"), "M1.g"]),
+        wire("b", [port("b"), "M2.g"]),
+        wire("y", ["M1.d", y(8), "R1.b"]),
+        wire("y", ["M2.d", (15, 8)]),
+        wire("y", [(20, 8), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "R1.a"),
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.s"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "R1.body"),
+    ],
+    intents = [
+        symmetric("M1", "M2", doc = "Matched input pair."),
+    ],
+    doc = "Grouped ports fixture for the interactive schematic view.",
+)

@@ -15,8 +15,8 @@ use view_common::json::{finite, finite_pair, finite_rect};
 
 use crate::scene::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, InstanceItem,
-    LabelItem, MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene,
-    StatementItem, TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem, PortPinRect, RangeAxes,
+    RowGroupItem, RowHeaderItem, Scene, StatementItem, TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 /// Serializes `scene` (with optional embedded `gds_view` Mask JSON and
@@ -78,6 +78,8 @@ pub fn json(
         mask_polys: scene.mask_polys.iter().map(UnionPolyOut).collect(),
         devices: scene.devices.iter().map(DeviceOut::from).collect(),
         nets: scene.nets.iter().map(NetOut::from).collect(),
+        ports: scene.ports.iter().map(PortOut::from).collect(),
+        port_groups: scene.port_groups.iter().map(PortGroupOut::from).collect(),
         instances: scene.instances.iter().map(InstanceOut).collect(),
         statements: scene.statements.iter().map(StatementOut::from).collect(),
         entities: scene.entities.iter().map(EntityOut::from).collect(),
@@ -125,6 +127,10 @@ struct ScenePayload<'a> {
     mask_polys: Vec<UnionPolyOut<'a>>,
     devices: Vec<DeviceOut<'a>>,
     nets: Vec<NetOut<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    ports: Vec<PortOut<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    port_groups: Vec<PortGroupOut<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     instances: Vec<InstanceOut<'a>>,
     statements: Vec<StatementOut<'a>>,
@@ -427,6 +433,62 @@ impl<'a> From<&'a DeviceItem> for DeviceOut<'a> {
             l_box: finite_rect(d.l_box),
             p_box: finite_rect(d.p_box),
             detail: &d.detail,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PortPinOut<'a> {
+    layer: &'a str,
+    rect: [f64; 4],
+}
+
+impl<'a> From<&'a PortPinRect> for PortPinOut<'a> {
+    fn from(p: &'a PortPinRect) -> Self {
+        Self {
+            layer: &p.layer,
+            rect: finite_rect(p.rect),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PortOut<'a> {
+    name: &'a str,
+    role: &'a str,
+    dir: &'a str,
+    edge: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    group: &'a str,
+    net: Option<usize>,
+    pins: Vec<PortPinOut<'a>>,
+}
+
+impl<'a> From<&'a PortItem> for PortOut<'a> {
+    fn from(p: &'a PortItem) -> Self {
+        Self {
+            name: &p.name,
+            role: &p.role,
+            dir: &p.direction,
+            edge: &p.edge,
+            group: &p.group,
+            net: p.net,
+            pins: p.pins.iter().map(PortPinOut::from).collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PortGroupOut<'a> {
+    name: &'a str,
+    ports: &'a [usize],
+}
+
+impl<'a> From<&'a PortGroupItem> for PortGroupOut<'a> {
+    fn from(g: &'a PortGroupItem) -> Self {
+        Self {
+            name: &g.name,
+            ports: &g.ports,
         }
     }
 }

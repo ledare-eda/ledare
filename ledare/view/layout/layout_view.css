@@ -531,6 +531,62 @@
 .sidebar > .panel .row-btn.acc-warn {
   border-left-color: #f97316;
 }
+.sidebar > .panel .row-btn.acc-port-group {
+  border-left-color: #38bdf8;
+  font-weight: 600;
+}
+
+.sidebar > .panel > li.port-group-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar > .panel > li.port-group-row > .row-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar > .panel > li.port-nested > .row-btn {
+  padding-left: 18px;
+}
+
+:host(.compact) .sidebar > .panel > li.port-nested > .row-btn {
+  padding-left: 6px;
+}
+
+.sidebar > .panel .pg-toggle {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.72;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sidebar > .panel .pg-toggle:hover {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.18));
+  opacity: 1;
+}
+
+.sidebar > .panel .pg-toggle:focus-visible {
+  outline: 2px solid var(--ring, light-dark(#2563eb, #60a5fa));
+  outline-offset: -2px;
+}
+
+.sidebar > .panel .sub.missing-pin {
+  color: var(--warning, #d97706);
+  opacity: 0.95;
+  font-style: italic;
+}
 
 .sidebar > .panel .layer-row {
   position: relative;

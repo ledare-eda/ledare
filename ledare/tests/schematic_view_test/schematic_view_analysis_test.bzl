@@ -102,7 +102,8 @@ def schematic_view_analysis_tests(name):
       hierarchy flags or extra inputs;
     - `:hier_top` and its variant `:hier_top_v2` on sky130A receive all drawn
       children's and grandchildren's files transitively, pass `--module-reason`
-      for the script child without adding its files, and embed `:sub_leaf` once;
+      and `--module-declarations` for the script child without adding its
+      `.schi.star` source, and embed `:sub_leaf` once;
     - `:hier_top_sky130A_schematic_circuit` (`LedareSchiDeclarations` and
       `LedareScriptCircuit`) gains no child scene, declarations, or `.schi`
       inputs.
@@ -155,6 +156,7 @@ def schematic_view_analysis_tests(name):
     ]
     hier_child_inputs = [
         "hier_top.schi",
+        "script_stub_sky130A_declarations.binpb",
         "sub_leaf.schi",
         "sub_leaf_sky130A_declarations.binpb",
         "sub_leaf_sky130A_scene.binpb",
@@ -166,7 +168,6 @@ def schematic_view_analysis_tests(name):
     ]
     script_absent = [
         "script_stub.schi.star",
-        "script_stub_sky130A_declarations.binpb",
     ]
     schematic_view_actions_test(
         name = name + "_hierarchy",

@@ -3,7 +3,10 @@
 
 """A script-defined resistor block for testing undrawn children in the schematic view."""
 
-ports([inp("vin"), out("vout"), ground("vss")])
+ports([
+    port_group("io", [inp("vin"), out("vout")]),
+    ground("vss"),
+])
 
 symbol(box(
     left = ["vin"],

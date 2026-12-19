@@ -14721,3 +14721,32 @@ before changing defaults; the archived comparator's selected measurements are
 not full qualification. *Rejected:* promoting the archived private row
 reconstruction with these optional helpers, or bundling unqualified whole-block
 migrations into a diagnostic facility.
+
+**Procedural layouts and Stick facts query schematic port groups through
+`port_group(name)` and `instance(name).port_group(group)` without requiring
+placement, and the layout viewer exposes them in a separate **Ports** sidebar
+tab (`proposals/done/port_groups.md`).** Both own-module and direct-instance
+lookups resolve from the elaborated schematic circuit through the shared helper
+in `ledare/circuit/port_groups.rs`, available before `place_rows` is called and
+invariant under placement or mirroring. Instance member records preserve
+child-local `.name`, `.direction`, `.role`, `.edge` (in child declaration
+coordinates), `.complement`, and `.group`, plus parent `.net` (`None` when open)
+and selector-ready `.pin` (`"<instance>.<port>"`); two child pins tied to one
+parent net stay two distinct records. The open-pin inference (a non-port net on
+at most one pin) applies only to `MANUFACTURABLE` parents, where one-pin
+internal nets come solely from `no_connect`, avoiding false opens on testbench
+modules. Group names remain in their own namespace: `statements::net_problem`
+checks real nets and `pin_net` first and appends a port-group hint only after
+ordinary net lookup fails for a group declared on the module; passing a list of
+port records where a net is expected is a type error. In `layout_view`, a
+separate **Ports** sidebar tab (hidden when no circuit data is supplied, such as
+bare geometry-only `gds_view`) displays collapsible groups and ungrouped ports
+in schematic declaration order, outlines every pin rectangle from
+`top_geom.pins` (preserving split pins) across Proportional and Mask modes
+alongside net highlighting across all three modes, and flags ports with missing
+pin geometry, leaving the **Nets** tab unchanged and reserving any top-level
+`Interface` projection for physical-interface work. *Rejected:* requiring
+`placed.instance` for schematic port-group queries (blocks use before
+`place_rows` and conflates schematic identity with physical placement); merging
+ports into the **Nets** tab (nets include private nets and many pins per net);
+collapsing split pins or tied child pins.

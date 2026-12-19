@@ -15,7 +15,7 @@ use gds_view::lyp::LayerProperties;
 
 pub(super) use passives::collect_mask_highlights;
 
-use super::netlist::{describe_device, net_accent_color};
+use super::netlist::{collect_ports, describe_device, net_accent_color};
 use super::routing::union_morph_rects;
 use super::types::{
     DeviceItem, InstanceItem, MaskRawShape, MorphRect, NetItem, Scene, SummaryStats, UnionPoly,
@@ -546,6 +546,7 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
     let mask_polys = union_mask_raw_shapes(&raw_shapes, &palette, inputs.pdk_layers);
     let top_cell = top_cell_name(inputs.cells);
     let instances = top_geom.map(collect_instances).unwrap_or_default();
+    let (ports, port_groups) = collect_ports(top_module, top_geom, &net_index);
 
     Ok(Scene {
         title: inputs.title.to_owned(),
@@ -576,6 +577,8 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
         mask_polys,
         devices,
         nets,
+        ports,
+        port_groups,
         instances,
         statements: Vec::new(),
         entities: Vec::new(),

@@ -19,8 +19,9 @@ mod types;
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, InstanceItem,
-    LabelItem, MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene,
-    StatementItem, SummaryStats, TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem, PortPinRect, RangeAxes,
+    RowGroupItem, RowHeaderItem, Scene, StatementItem, SummaryStats, TrackHeaderItem, UnionPoly,
+    ViaGlyphItem,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -434,6 +435,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
 
     let top_cell = mask::top_cell_name(inputs.cells);
     let instances = top_geom.map(mask::collect_instances).unwrap_or_default();
+    let (ports, port_groups) = netlist::collect_ports(top_module, top_geom, net_index);
 
     Ok(Scene {
         title: inputs.title.to_owned(),
@@ -464,6 +466,8 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         mask_polys,
         devices,
         nets,
+        ports,
+        port_groups,
         instances,
         statements,
         entities,

@@ -1205,6 +1205,30 @@ would float); a check after layout or a test per block (the mistake is the
 schematic's, and validation finds it when the module is built, in every target
 that builds it); entries in a block's lists (an invariant takes none).
 
+**Ordered port groups live on `Port.group` as one contiguous run per group in
+their own namespace, included in canonical circuit identity and tracked by value
+identity in schematic scripts (`proposals/done/port_groups.md`).** A module's
+flat `ports` list remains its SPICE pin order; each member stores its optional
+group name in `Port.group` (empty when ungrouped, so ungrouped circuits keep
+byte-identical serialization and content hashes). Because a parent script can
+change its elaborated circuit when a child's group membership or order changes
+without changing flat pins, `Port.group` is hashed into the module's canonical
+identity and preserved through post-layout extraction. Validation in both Rust
+and Python enforces the existing `is_name` identifier rule and requires every
+group to occupy one contiguous run; both `.schi` and `.schi.star` reject empty
+groups, nested groups, and duplicate group declarations (including adjacent
+duplicates, which would otherwise silently merge into one run). Group names
+occupy their own namespace separate from nets: a group never claims a net
+position, so adding a group never breaks private routing or reserves a net name
+in a parent. In `.schi.star`, port and port-group reuse and unused-declaration
+tracking key on value identity rather than spelling, so reusing the same value
+twice or discarding a `port_group(...)` and declaring another with the same name
+is refused cleanly. *Rejected:* a separate table of group member names (must be
+kept in sync with `ports`); reserving group names against net names (breaks
+existing private nets and leaks grouping into parent net naming); tracking
+discarded groups by name alone (masks a discarded declaration when a second
+same-named group is passed to `ports`).
+
 ## Scripts
 
 A schematic in code, its format, its host and finish, and the Python that
@@ -2246,3 +2270,21 @@ found unsettling); the breadcrumb over the drawing at the fit (it hid a tag); a
 padding of the frame below the breadcrumb (the box would change its size, and a
 zoomed drawing could not pass under it); annotations always the root's (a host
 could annotate no child's values).
+
+**The schematic viewer adds a **Ports** tab beside **Intents** (retaining
+**Intents** as the default active tab) and reads undrawn script children's
+declarations via `--module-declarations` so child instance port groups inspect
+without reparsing child scripts (`proposals/done/port_groups.md`).** The
+**Ports** tab lists declared port groups (collapsible, with member count) and
+ungrouped ports in declaration order; hovering or selecting a group highlights
+every member's port flags, wires, and pins without moving flags or altering
+symbols. For child instances, `_schematic_view_hierarchy` passes each undrawn
+child's already-elaborated `declarations.binpb` via `--module-declarations`
+(keeping the child's `.schi.star` source absent from parent view actions), so
+the parent's part inspector displays ordered child port groups (`b0 → b0p`,
+keeping distinct tied parent nets separate and marking open pins `open`) for
+both drawn and scripted children. *Rejected:* making **Ports** the default tab
+(the user chose to retain **Intents** as the default highlight view); reading
+child `.schi.star` sources in the viewer (duplicates script evaluation and
+breaks action isolation); collapsing tied pins into one net entry (hides which
+child port belongs to the group).

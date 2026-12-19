@@ -1911,8 +1911,9 @@ def _schematic_view_hierarchy(root_children, pdk):
     breadth-first, emitting each distinct child module once (`--module=<label>`)
     and each `(parent, field) -> child` edge (`--child` on root, `--module-child`
     on drawn child modules). Descends only into drawn children (those with a
-    `scene` on `pdk`); a script or undrawn child gets `--module-reason` and adds
-    no input files.
+    `scene` on `pdk`); a script or undrawn child gets `--module-reason`, plus
+    `--module-declarations` when its declarations exist so its port groups can
+    be shown on parent instances.
     """
     if not root_children:
         return struct(args = [], files = [])
@@ -1954,6 +1955,9 @@ def _schematic_view_hierarchy(root_children, pdk):
                 else:
                     reason = "Cannot open: it has no drawn schematic."
                 args.append("--module-reason=" + reason)
+                if view and view.declarations:
+                    args.append("--module-declarations=" + view.declarations.path)
+                    files.append(view.declarations)
         queue = next_queue
     if queue:
         fail("a block's schematic view hierarchy is nested more than 100 deep")

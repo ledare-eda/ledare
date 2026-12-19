@@ -334,3 +334,128 @@ schematic(
         .unwrap_err();
     assert!(err.contains("top") && err.contains("missing"), "{err}");
 }
+
+#[test]
+fn port_items_follow_declaration_order_with_groups_lines_and_no_connect_ports() {
+    use circuit_rust_proto::ledare::{Port, port as circuit_port};
+    use declarations_rust_proto::ledare::procedural::{DeclaredPort, DeclaredPortGroup};
+
+    let text = r#"schematic(
+    ports = [
+        port_group(
+            "inputs",
+            [
+                inp("a", at = (4, 10)),
+                inp("b", at = (4, 14)),
+            ],
+        ),
+        ground("vss"),
+        ground("sub", no_connect = True),
+    ],
+    parts = {},
+)
+"#;
+    let place_at = |line: u32| {
+        MessageField::some(Place {
+            call: MessageField::some(Span {
+                line,
+                column: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    };
+    let declarations = Declarations {
+        module: "grouped".into(),
+        ports: vec![
+            DeclaredPort {
+                port: MessageField::some(Port {
+                    name: "a".into(),
+                    direction: circuit_port::Direction::INPUT.into(),
+                    group: "inputs".into(),
+                    ..Default::default()
+                }),
+                place: place_at(6),
+                ..Default::default()
+            },
+            DeclaredPort {
+                port: MessageField::some(Port {
+                    name: "b".into(),
+                    direction: circuit_port::Direction::INPUT.into(),
+                    group: "inputs".into(),
+                    ..Default::default()
+                }),
+                place: place_at(7),
+                ..Default::default()
+            },
+            DeclaredPort {
+                port: MessageField::some(Port {
+                    name: "vss".into(),
+                    direction: circuit_port::Direction::INOUT.into(),
+                    role: circuit_port::Role::GROUND.into(),
+                    ..Default::default()
+                }),
+                place: place_at(10),
+                ..Default::default()
+            },
+            DeclaredPort {
+                port: MessageField::some(Port {
+                    name: "sub".into(),
+                    direction: circuit_port::Direction::INOUT.into(),
+                    role: circuit_port::Role::GROUND.into(),
+                    ..Default::default()
+                }),
+                no_connect: true,
+                place: place_at(11),
+                ..Default::default()
+            },
+        ],
+        port_groups: vec![DeclaredPortGroup {
+            name: "inputs".into(),
+            place: place_at(3),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let m = model(&scene(), &declarations, text, "grouped.schi").unwrap();
+    assert_eq!(m.port_items.len(), 3);
+    match &m.port_items[0] {
+        super::PortItem::Group(group) => {
+            assert_eq!(group.name, "inputs");
+            assert_eq!(group.line, 3);
+            let names: Vec<(&str, u32, NetRole)> = group
+                .ports
+                .iter()
+                .map(|p| (p.name.as_str(), p.line, p.role))
+                .collect();
+            assert_eq!(names, [("a", 6, NetRole::Input), ("b", 7, NetRole::Input)]);
+        }
+        other => panic!("expected group first, got {other:?}"),
+    }
+    match &m.port_items[1] {
+        super::PortItem::Port(port) => {
+            assert_eq!(
+                (port.name.as_str(), port.line, port.role),
+                ("vss", 10, NetRole::Ground)
+            );
+        }
+        other => panic!("expected ungrouped vss, got {other:?}"),
+    }
+    match &m.port_items[2] {
+        super::PortItem::Port(port) => {
+            assert_eq!(
+                (port.name.as_str(), port.line, port.role),
+                ("sub", 11, NetRole::Ground)
+            );
+        }
+        other => panic!("expected no_connect sub, got {other:?}"),
+    }
+    let net_a = m.nets.iter().find(|n| n.name == "a").unwrap();
+    assert_eq!(net_a.group, "inputs");
+    assert_eq!(net_a.line, 6);
+    let net_sub = m.nets.iter().find(|n| n.name == "sub").unwrap();
+    assert!(net_sub.is_port);
+    assert_eq!(net_sub.role, NetRole::Ground);
+    assert_eq!(net_sub.line, 11);
+    assert!(net_sub.pins.is_empty());
+}

@@ -618,3 +618,97 @@ fn hovered_point_marks_have_explicit_style_after_base_point_rule() {
     assert!(hot.contains("stroke: var(--lv-c, var(--lv-hue));"), "{hot}");
     assert!(hot.contains("stroke-width: 2.2;"), "{hot}");
 }
+
+#[test]
+fn sources_for_role_renders_group_correspondence_and_surfaces_member_errors() {
+    let mut view = made();
+    let gain = view
+        .measurements
+        .iter_mut()
+        .find(|m| m.name == "gain")
+        .expect("gain");
+    let source = gain
+        .roles
+        .iter_mut()
+        .find(|r| r.field == "source")
+        .expect("source role");
+    source.names = vec!["VIN0".to_string(), "VIN1".to_string()];
+    source.port_group = buffa::MessageField::some(crate::proto::PortGroupBinding {
+        group: "inputs".to_string(),
+        terminal: "p".to_string(),
+        members: vec![
+            crate::proto::PortGroupMember {
+                port: "inp0".to_string(),
+                dut_pin: "DUT.inp0".to_string(),
+                source: "VIN0".to_string(),
+                source_pin: "VIN0.p".to_string(),
+                net: "drive0".to_string(),
+                error: String::new(),
+                ..Default::default()
+            },
+            crate::proto::PortGroupMember {
+                port: "inp1".to_string(),
+                dut_pin: "DUT.inp1".to_string(),
+                source: "VIN1".to_string(),
+                source_pin: "VIN1.p".to_string(),
+                net: "drive1".to_string(),
+                error: String::new(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+
+    let clean = html::render(&view, &html::Options::default(), true, "results");
+    assert!(clean.contains(r#"<tr data-role="source">"#), "{clean}");
+    assert!(clean.contains(r#"<details class="pg-bind">"#), "{clean}");
+    assert!(
+        clean.contains(
+            r#"<span class="k">port group </span><code class="chip">inputs</code><span class="note"> (2)</span>"#
+        ),
+        "{clean}"
+    );
+    assert!(
+        clean.contains(
+            r#"<li><code>inp0</code> → <code>DUT.inp0</code> → <code>VIN0.p</code><span class="note"> on <code>drive0</code></span></li>"#
+        ),
+        "{clean}"
+    );
+    assert!(
+        clean.contains(
+            r#"<li><code>inp1</code> → <code>DUT.inp1</code> → <code>VIN1.p</code><span class="note"> on <code>drive1</code></span></li>"#
+        ),
+        "{clean}"
+    );
+    // Clean binding shows no error badge inside `.pg-bind`.
+    let pg_slice = &clean[clean.find(r#"<details class="pg-bind">"#).unwrap()..];
+    let pg_slice = &pg_slice[..pg_slice.find("</details>").unwrap()];
+    assert!(!pg_slice.contains(r#"class="bad""#), "{pg_slice}");
+
+    // When the underlying view supplies a member error, both summary and row show it.
+    let pg = view
+        .measurements
+        .iter_mut()
+        .find(|m| m.name == "gain")
+        .unwrap()
+        .roles
+        .iter_mut()
+        .find(|r| r.field == "source")
+        .unwrap()
+        .port_group
+        .as_option_mut()
+        .unwrap();
+    pg.members[1].error = "open terminal".to_string();
+
+    let erred = html::render(&view, &html::Options::default(), true, "results");
+    let erred_pg = &erred[erred.find(r#"<details class="pg-bind">"#).unwrap()..];
+    let erred_pg = &erred_pg[..erred_pg.find("</details>").unwrap()];
+    assert!(
+        erred_pg.contains(r#"<span class="bad">error</span>"#),
+        "{erred_pg}"
+    );
+    assert!(
+        erred_pg.contains(r#"<span class="bad">open terminal</span>"#),
+        "{erred_pg}"
+    );
+}

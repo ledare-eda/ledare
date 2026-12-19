@@ -51,6 +51,7 @@ const KINDS = fs.readFileSync(
 // The probe group that the scene views' fixture gives them
 // (scene_view_fixture.rs).
 const GROUP = "latch@sky130A";
+const GROUPED = read("grouped_sky130A_schematic_view_fragment.html");
 const HIER = read("hier_top_sky130A_schematic_view_fragment.html");
 // The hierarchy's levels held once and two views of a scene alone that
 // open them (scene_view_fixture.rs, `--levels`).
@@ -2975,4 +2976,167 @@ test("below the root, a level and its annotations are fitted under the breadcrum
   view.goTo(0);
   assert.equal(levelSvg(view.root).getAttribute("viewBox"), own);
   window.close();
+});
+
+test("Ports tab retains Intents as default, collapses groups, highlights all members, and shows child port groups", async () => {
+  // 1. Grouped schematic: Intents is active by default, Ports shows collapsible groups.
+  {
+    const { window, root } = await mounted(GROUPED);
+    const intentsTab = sr(root).querySelector(
+      '.sidebar .tab[data-tab="intents"]',
+    );
+    const portsTab = sr(root).querySelector('.sidebar .tab[data-tab="ports"]');
+    assert.equal(intentsTab.getAttribute("aria-selected"), "true");
+    assert.equal(portsTab.getAttribute("aria-selected"), "false");
+    const intentsPanel = sr(root).querySelector(
+      ".sidebar > .panel.intents-panel",
+    );
+    const portsPanel = sr(root).querySelector(".sidebar > .panel.ports-panel");
+    assert.notEqual(intentsPanel.style.display, "none");
+    assert.equal(portsPanel.style.display, "none");
+
+    // Record flag transforms/boxes before hovering/selecting the group.
+    const svg = sr(root).querySelector("svg.schematic");
+    const flagMarkupBefore = [...svg.querySelectorAll(".flag[data-net]")].map(
+      (el) => el.getAttribute("transform") || el.innerHTML,
+    );
+
+    click(window, portsTab);
+    await tick(window);
+    assert.equal(portsTab.getAttribute("aria-selected"), "true");
+    assert.equal(intentsPanel.style.display, "none");
+    assert.notEqual(portsPanel.style.display, "none");
+
+    // Declaration order: group `inputs` (a, b), then ungrouped y, vdd, vss.
+    const portOrder = [
+      ...portsPanel.querySelectorAll(".port-btn[data-net]"),
+    ].map((el) => el.dataset.net);
+    assert.deepEqual(portOrder, ["a", "b", "y", "vdd", "vss"]);
+
+    // Hovering the port group highlights all member nets and shows the group inspector.
+    const groupBtn = portsPanel.querySelector(
+      '.port-group-btn[data-port-group="inputs"]',
+    );
+    groupBtn.dispatchEvent(new window.MouseEvent("mouseenter"));
+    await tick(window);
+    assert.deepEqual(shown(root), ["port-group:inputs"]);
+    const netMarked = (net) => [
+      ...svg.querySelectorAll(
+        `.wire[data-net="${net}"], .flag[data-net="${net}"], .pin-target[data-net="${net}"]`,
+      ),
+    ];
+    for (const net of ["a", "b"]) {
+      const els = netMarked(net);
+      assert.ok(
+        els.length > 0 && els.every((el) => el.classList.contains("is-hover")),
+      );
+    }
+    assert.ok(netMarked("y").every((el) => !el.classList.contains("is-hover")));
+    groupBtn.dispatchEvent(new window.MouseEvent("mouseleave"));
+    await tick(window);
+
+    // Pinning the port group selects all members without moving flags.
+    click(window, groupBtn);
+    await tick(window);
+    assert.equal(groupBtn.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(shown(root), ["port-group:inputs"]);
+    for (const net of ["a", "b"]) {
+      const els = netMarked(net);
+      assert.ok(
+        els.length > 0 && els.every((el) => el.classList.contains("is-sel")),
+      );
+    }
+    const flagMarkupAfter = [...svg.querySelectorAll(".flag[data-net]")].map(
+      (el) => el.getAttribute("transform") || el.innerHTML,
+    );
+    assert.deepEqual(flagMarkupAfter, flagMarkupBefore);
+
+    // Collapsing and expanding the group hides/shows its member list.
+    const toggleBtn = portsPanel.querySelector(
+      '.port-group-toggle[data-toggle-group="inputs"]',
+    );
+    const membersList = portsPanel.querySelector(
+      '.port-group-members[data-group-members="inputs"]',
+    );
+    assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+    assert.notEqual(membersList.style.display, "none");
+    click(window, toggleBtn);
+    await tick(window);
+    assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(membersList.style.display, "none");
+    click(window, toggleBtn);
+    await tick(window);
+    assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+    assert.notEqual(membersList.style.display, "none");
+
+    // Clicking a member selects its net, shows file:line and clickable group chip.
+    const memberBtn = portsPanel.querySelector('.port-btn[data-net="a"]');
+    click(window, memberBtn);
+    await tick(window);
+    assert.deepEqual(shown(root), ["net:a"]);
+    const netEntry = sr(root).querySelector(
+      '.entry[data-kind="net"][data-name="a"]',
+    );
+    assert.ok(netEntry.textContent.includes("grouped.schi:"));
+    const groupJump = netEntry.querySelector(
+      'button.jump[data-port-group="inputs"]',
+    );
+    assert.ok(groupJump);
+    click(window, groupJump);
+    await tick(window);
+    assert.deepEqual(shown(root), ["port-group:inputs"]);
+    window.close();
+  }
+
+  // 2. Ungrouped schematic (`latch`): Ports tab shows flat declaration order.
+  {
+    const { window, root } = await mounted(FRAGMENT);
+    const intentsTab = sr(root).querySelector(
+      '.sidebar .tab[data-tab="intents"]',
+    );
+    const portsTab = sr(root).querySelector('.sidebar .tab[data-tab="ports"]');
+    assert.equal(intentsTab.getAttribute("aria-selected"), "true");
+    click(window, portsTab);
+    await tick(window);
+    const portsPanel = sr(root).querySelector(".sidebar > .panel.ports-panel");
+    assert.equal(portsPanel.querySelectorAll(".port-group").length, 0);
+    const portOrder = [
+      ...portsPanel.querySelectorAll(".port-btn[data-net]"),
+    ].map((el) => el.dataset.net);
+    assert.deepEqual(portOrder, [
+      "inp",
+      "inn",
+      "outp",
+      "outn",
+      "vb",
+      "clk",
+      "clkb",
+      "vdd",
+      "vss",
+    ]);
+    window.close();
+  }
+
+  // 3. Hierarchical schematic (`hier_top`): undrawn script child `US` shows its port group.
+  {
+    const { window, root } = await mounted(HIER);
+    const svg = activeSvg(root);
+    click(window, svg.querySelector('.part[data-part="US"] .part-hit'));
+    await tick(window);
+    assert.deepEqual(shown(root), ["part:US"]);
+    const usEntry = activePane(root).querySelector(
+      '.entry[data-kind="part"][data-name="US"]',
+    );
+    const pgRow = usEntry.querySelector(
+      '.part-port-group[data-child-port-group="io"]',
+    );
+    assert.ok(pgRow, "undrawn child US exposes its declared port group");
+    assert.ok(pgRow.textContent.includes("io (2)"));
+    const jumpN2 = pgRow.querySelector('button.jump[data-net="n2"]');
+    assert.ok(jumpN2);
+    click(window, jumpN2);
+    await tick(window);
+    assert.deepEqual(shown(root), ["net:n2"]);
+    window.close();
+  }
 });

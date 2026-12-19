@@ -88,6 +88,15 @@ elaborated circuit: typed devices and modules with stable content hashes. See
 [Schematic symbols](schematic_symbols.md), and
 [Schematic scripts](schematic_scripts.md).
 
+A schematic may also publish named ordered collections of related ports with
+`port_group(...)`, such as a DAC's bottom plates or a mirror bank's outputs.
+Membership is stored on each port (`Port.group`) without changing flat SPICE pin
+order or adding bus syntax; every member keeps its own scalar pin, net and
+electrical meaning. Parent schematics (`child(...).port_group(...)`), procedural
+layouts (`port_group(...)` and `instance(...).port_group(...)`), bench source
+bindings (`sources_for(...)`), and the schematic, layout and bench viewers all
+read that single declaration.
+
 ### Symmetry and matching
 
 The schematic declares what must hold; the layout chooses techniques that

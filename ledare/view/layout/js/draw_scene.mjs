@@ -12,6 +12,7 @@ import {
   entityRelation,
   focusColor,
   netInFocus,
+  portFocusPinBoxes,
   shapeRelation,
   statementHasTarget,
 } from "./labels.mjs";
@@ -469,8 +470,13 @@ export function draw(view) {
   drawVias(view, focus);
   drawRails(view, focus);
   drawOverlays(view, focus);
-  if (focus.kind === "set" && view.modeT >= 0.5) {
-    drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
+  if (view.modeT >= 0.5) {
+    if (focus.kind === "set") {
+      drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
+    } else if (focus.kind === "port" || focus.kind === "port-group") {
+      const pinBoxes = portFocusPinBoxes(focus, data);
+      if (pinBoxes.length > 0) drawSetMarkers(view, focus, pinBoxes, []);
+    }
   }
 }
 

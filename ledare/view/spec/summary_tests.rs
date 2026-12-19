@@ -470,3 +470,81 @@ Results before layout, schematic (top_112233445566):";
         "expected nested prefix:\n{expected_nested}\n\ngot:\n{nested_text}"
     );
 }
+
+#[test]
+fn summary_notes_port_group_binding_and_member_errors() {
+    let mut view = made();
+    let gain = view
+        .measurements
+        .iter_mut()
+        .find(|m| m.name == "gain")
+        .expect("gain");
+    let source = gain
+        .roles
+        .iter_mut()
+        .find(|r| r.field == "source")
+        .expect("source");
+    source.names = vec!["VIN0".to_string(), "VIN1".to_string()];
+    source.port_group = buffa::MessageField::some(crate::proto::PortGroupBinding {
+        group: "inputs".to_string(),
+        terminal: "p".to_string(),
+        members: vec![
+            crate::proto::PortGroupMember {
+                port: "inp0".to_string(),
+                dut_pin: "DUT.inp0".to_string(),
+                source: "VIN0".to_string(),
+                source_pin: "VIN0.p".to_string(),
+                net: "drive0".to_string(),
+                ..Default::default()
+            },
+            crate::proto::PortGroupMember {
+                port: "inp1".to_string(),
+                dut_pin: "DUT.inp1".to_string(),
+                source: "VIN1".to_string(),
+                source_pin: "VIN1.p".to_string(),
+                net: "drive1".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let clean = summary::render(&view);
+    assert!(
+        clean.contains("source -> source VIN0, VIN1 [port group inputs (2), terminal p]"),
+        "{clean}"
+    );
+    assert!(
+        clean.contains("      inp0 -> DUT.inp0 -> VIN0.p on drive0\n"),
+        "{clean}"
+    );
+    assert!(
+        clean.contains("      inp1 -> DUT.inp1 -> VIN1.p on drive1\n"),
+        "{clean}"
+    );
+    assert!(!clean.contains("ERROR inp1"), "{clean}");
+
+    view.measurements
+        .iter_mut()
+        .find(|m| m.name == "gain")
+        .unwrap()
+        .roles
+        .iter_mut()
+        .find(|r| r.field == "source")
+        .unwrap()
+        .port_group
+        .as_option_mut()
+        .unwrap()
+        .members[1]
+        .error = "open terminal".to_string();
+    let erred = summary::render(&view);
+    assert!(
+        erred.contains(
+            "source -> source VIN0, VIN1 [port group inputs (2), terminal p]; ERROR inp1: open terminal"
+        ),
+        "{erred}"
+    );
+    assert!(
+        erred.contains("      inp1 -> DUT.inp1 -> VIN1.p on drive1 [ERROR: open terminal]\n"),
+        "{erred}"
+    );
+}

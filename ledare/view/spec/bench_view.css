@@ -165,6 +165,19 @@ table.grid td:first-child {
 table.roles tr.hl td {
   background: color-mix(in srgb, var(--bv-hl) 18%, transparent);
 }
+details.pg-bind {
+  margin-top: 4px;
+}
+details.pg-bind > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+ol.pg-members {
+  margin: 4px 0 2px;
+  padding-left: 1.4em;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .slot > .schematic-view {
   margin: 8px 0;
   --sv-note: var(--bv-hl);

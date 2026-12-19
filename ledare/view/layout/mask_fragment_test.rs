@@ -649,3 +649,139 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         layout_view_testing::html_attributes(&frag_b, "id"),
     );
 }
+
+#[test]
+fn mask_scene_emits_ports_and_groups_when_circuit_given_and_omits_without() {
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, cell};
+    use circuit_rust_proto::ledare::{Module, Netlist, Package, Port, module, port};
+
+    let square_gds = include_bytes!("gds/testdata/square.gds");
+
+    // 1. Bare geometry-only GDS view omits `ports` and `portGroups` from JSON.
+    let bare = layout_view::render_all(
+        &layout_view::RawInputs {
+            title: "bare",
+            gds: Some(square_gds),
+            mask_only: true,
+            ..Default::default()
+        },
+        Path::new("square.gds"),
+        false,
+        &layout_view::html::Options {
+            id: Some("bare-ports".to_owned()),
+            height: Some(300),
+        },
+    )
+    .expect("bare render succeeds");
+    assert!(bare.scene.ports.is_empty());
+    assert!(bare.scene.port_groups.is_empty());
+    assert!(!bare.html.contains("\"ports\":"));
+    assert!(!bare.html.contains("\"portGroups\":"));
+
+    // 2. Circuit + finished cell emits ports, portGroups, split pins, and missing-pin ports.
+    let top_geom = Geometry {
+        pins: vec![
+            Pin {
+                layer: "m1".to_owned(),
+                net: "a".to_owned(),
+                rect: MessageField::some(Rect {
+                    x0: 100,
+                    y0: 100,
+                    x1: 300,
+                    y1: 300,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Pin {
+                layer: "m1".to_owned(),
+                net: "a".to_owned(),
+                rect: MessageField::some(Rect {
+                    x0: 700,
+                    y0: 100,
+                    x1: 900,
+                    y1: 300,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_owned(),
+        cells: vec![Cell {
+            name: "top".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(top_geom))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_owned(),
+        modules: vec![Module {
+            name: "top".to_owned(),
+            ports: vec![
+                Port {
+                    name: "a".to_owned(),
+                    direction: EnumValue::from(port::Direction::INPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    group: "inputs".to_owned(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "b".to_owned(),
+                    direction: EnumValue::from(port::Direction::INPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    group: "inputs".to_owned(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "out".to_owned(),
+                    direction: EnumValue::from(port::Direction::OUTPUT),
+                    role: EnumValue::from(port::Role::SIGNAL),
+                    ..Default::default()
+                },
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["a".to_owned(), "b".to_owned(), "out".to_owned()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit_bytes = circuit.encode_to_vec();
+    let cells_bytes = library.encode_to_vec();
+    let with_circuit = layout_view::render_all(
+        &layout_view::RawInputs {
+            title: "grouped",
+            pdk_name: "demo",
+            gds: Some(square_gds),
+            mask_only: true,
+            circuit: Some(&circuit_bytes),
+            cells: Some(&cells_bytes),
+            ..Default::default()
+        },
+        Path::new("grouped.gds"),
+        false,
+        &layout_view::html::Options {
+            id: Some("grouped-ports".to_owned()),
+            height: Some(300),
+        },
+    )
+    .expect("grouped render succeeds");
+    assert_eq!(with_circuit.scene.ports.len(), 3);
+    assert_eq!(with_circuit.scene.ports[0].name, "a");
+    assert_eq!(with_circuit.scene.ports[0].pins.len(), 2);
+    assert!(with_circuit.scene.ports[1].pins.is_empty());
+    assert_eq!(with_circuit.scene.port_groups.len(), 1);
+    assert_eq!(with_circuit.scene.port_groups[0].name, "inputs");
+    assert_eq!(with_circuit.scene.port_groups[0].ports, vec![0, 1]);
+    assert!(with_circuit.html.contains("\"ports\":["));
+    assert!(
+        with_circuit
+            .html
+            .contains("\"portGroups\":[{\"name\":\"inputs\",\"ports\":[0,1]}]")
+    );
+}

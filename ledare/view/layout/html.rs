@@ -114,7 +114,16 @@ fn chrome_template() -> Markup {
                             }
                         }
                         template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
-                            li {
+                            li x-bind:class="{ 'port-nested': item.nested, 'port-group-row': item.isGroup }" {
+                                template x-if="item.isGroup" {
+                                    button.pg-toggle type="button"
+                                        tabindex="-1"
+                                        x-bind:data-toggle-group="item.mainText"
+                                        x-bind:aria-label="'Toggle group ' + item.mainText"
+                                        x-bind:aria-expanded="String(!item.collapsed)"
+                                        x-text="item.collapsed ? '\u{25b8}' : '\u{25be}'"
+                                        x-on:click="togglePortGroup(item.mainText)" {}
+                                }
                                 button.row-btn type="button"
                                     x-bind:data-kind="item.kind"
                                     x-bind:data-index="item.index"
@@ -122,10 +131,10 @@ fn chrome_template() -> Markup {
                                     x-bind:tabindex="itemTabIndex(item)"
                                     x-bind:class="rowBtnClass(item)"
                                     x-bind:title="item.title"
-                                    x-on:focus="onItemFocus(item.kind, item.index)"
+                                    x-on:focus="onItemFocus(item.kind, item.index, item.listPos)"
                                     x-on:mouseenter="onItemEnter(item.kind, item.index)"
                                     x-on:mouseleave="onItemLeave(item.kind, item.index)"
-                                    x-on:click="onItemClick(item.kind, item.index)" {
+                                    x-on:click="onItemClick(item.kind, item.index, item.listPos)" {
                                     template x-if="item.dotColor" {
                                         span.dot x-bind:style="{ background: item.dotColor }" {}
                                     }
@@ -134,7 +143,7 @@ fn chrome_template() -> Markup {
                                     }
                                     span.main-lbl x-text="item.mainText" {}
                                     template x-if="item.subText" {
-                                        span.sub x-text="item.subText" {}
+                                        span.sub x-bind:class="{ 'missing-pin': item.missing }" x-text="item.subText" {}
                                     }
                                 }
                             }

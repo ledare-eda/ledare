@@ -315,6 +315,8 @@ export function decode(raw) {
     maskKeyLayers,
     devices: raw.devices || [],
     nets: raw.nets || [],
+    ports: raw.ports || [],
+    portGroups: raw.portGroups || [],
     instances,
     statements: raw.statements || [],
     entities,

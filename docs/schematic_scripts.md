@@ -106,15 +106,19 @@ its name after a dot: `p().load` doesn't parse, nor does Buildifier read it.
 `value_in(p().reference_current, "uA")`. It refuses a unit of another dimension.
 
 **`child(field)`** is the child that the block's BUILD names for that field: its
-built circuit. Its one attribute, `ports`, lists its module's ports in their
+built circuit. Its `ports` attribute lists its module's ports in their flat
 order, each with `name`; `direction`, `"input"`, `"output"` or `"inout"`;
 `role`, `"signal"`, `"supply"`, `"ground"`, `"bias"` or `"clock"`; `edge`, None
-or `"top"`, `"bottom"`, `"left"` or `"right"`; and `complement`, None or a
-port's name. So a parent can state its ports from its child's:
+or `"top"`, `"bottom"`, `"left"` or `"right"`; `complement`, None or a port's
+name; and `group`, None or the port's declared port group name. Its
+`port_group(name)` method returns the same port records for the child's declared
+port group `name`, in declaration order, refusing an absent group and listing
+the available groups. So a parent can read a child's interface without
+classifying ports by exclusion:
 
 ```python
 array = child("dac")
-plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
+plates = [port.name for port in array.port_group("bottom_plates")]
 ```
 
 Nothing else: no PDK, no file, no clock, no environment, no `print` and no
@@ -142,7 +146,8 @@ group properties' words.
 
 | Word | By position | By keyword |
 | -- | -- | -- |
-| `ports` | a list of ports, once |  |
+| `ports` | a list of ports or port groups, once |  |
+| `port_group` | the group's name, a list of ports |  |
 | `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
 | `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
 | `symbol` | a symbol (`box`, `triangle`, `trapezoid` or `drawn`), once at most |  |
@@ -169,7 +174,24 @@ group properties' words.
 - **Ports** are one list, the module's interface in the order of its SPICE pins:
   `inp` an input signal, `out` an output signal, `inout` an inout signal,
   `supply` and `ground` inout supplies, `bias` an input bias and `clock` an
-  input clock, as `ledare.schematic.schematic`'s helpers.
+  input clock, as `ledare.schematic.schematic`'s helpers. Related ports may be
+  wrapped in place with `port_group(name, ports)`, expanding into the same flat
+  SPICE pin order while recording `Port.group` on each member:
+
+  ```python
+  ports([
+      out("top"),
+      port_group("bottom_plates", [inp("b" + bit) for bit in bits] + [inp("bd")]),
+      ground("vss", no_connect = True),
+  ])
+  ```
+
+  A group must be non-empty (a one-member group is valid; a script omits a group
+  that has no members at a variant), cannot contain another `port_group`, and
+  has a unique identifier within the module in a namespace separate from nets.
+  Each port and port-group value is tracked by identity: reusing the same value
+  twice, passing two groups with the same name, or constructing a `port_group`
+  and leaving it out of `ports([...])` is refused.
 
 - **A block symbol** is stated with `symbol(...)`, once at most, using the same
   words as a `.schi` file

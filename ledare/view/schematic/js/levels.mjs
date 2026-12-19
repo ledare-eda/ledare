@@ -33,6 +33,7 @@ const moduleOf = (mod) => ({
   parts: mod.parts || [],
   nets: mod.nets || [],
   intents: mod.intents || [],
+  portGroups: mod.portGroups || {},
   instances: mod.instances || {},
   anchors: mod.anchors || {},
 });
@@ -47,6 +48,7 @@ export function createLevels(view, hooks = {}) {
       parts: data.parts || [],
       nets: data.nets || [],
       intents: data.intents || [],
+      portGroups: data.portGroups || {},
       instances: data.instances || {},
     },
     ...((shared ? shared.modules : data.modules) || []).map(moduleOf),

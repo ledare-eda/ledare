@@ -22,7 +22,13 @@ function linked(el) {
     return { kind: "part", name: el.dataset.part };
   if (el.dataset.intent !== undefined)
     return { kind: "intent", name: el.dataset.intent };
+  if (el.dataset.portGroup !== undefined)
+    return { kind: "port-group", name: el.dataset.portGroup };
   return null;
+}
+
+function isLocalOnly(sel) {
+  return !!sel && (sel.kind === "intent" || sel.kind === "port-group");
 }
 
 // Scrolls the list of intents, `panel`, where the row `row` isn't whole in
@@ -133,9 +139,13 @@ export function component(view) {
     // What the pointer is on among the inspector's links, which the
     // drawing marks and the inspector doesn't follow, so that it stays.
     peeked: null,
-    // What is selected: a part, a net or an intent, by kind and name (an
-    // intent's name is its index in the file's list).
+    // What is selected: a part, a net, a port group or an intent, by kind and
+    // name (an intent's name is its index in the file's list).
     sel: null,
+    // Active sidebar tab: "intents" by default, or "ports".
+    tab: "intents",
+    // Collapsed port groups keyed by "<moduleIndex>:<groupName>".
+    collapsed: {},
     // Index of the active module (0 = root, 1.. = distinct drawn child modules).
     moduleIndex: 0,
     // Active navigation stack of frames (mirrored from `levels.mjs` for Alpine
@@ -154,7 +164,7 @@ export function component(view) {
           if (!same(hit, this.hover)) this.hover = hit;
         });
         addListener(cleanups, svg, "pointerleave", () => {
-          if (this.hover && this.hover.kind !== "intent") this.hover = null;
+          if (this.hover && !isLocalOnly(this.hover)) this.hover = null;
         });
       };
 
@@ -172,7 +182,9 @@ export function component(view) {
             }
           }
           level.pane = pane;
-          level.panel = pane ? pane.querySelector(".sidebar > .panel") : null;
+          level.panel = pane
+            ? pane.querySelector(".sidebar > .panel.intents-panel")
+            : null;
           attachSvg(level.svg);
         },
         onLeave: () => {
@@ -182,7 +194,7 @@ export function component(view) {
           this.hover = null;
           this.peeked = null;
           if (!this.sel) return;
-          const told = this.sel.kind !== "intent";
+          const told = !isLocalOnly(this.sel);
           this.sel = null;
           if (told) this.announce();
         },
@@ -309,16 +321,31 @@ export function component(view) {
       return el.dataset.kind === focus.kind && el.dataset.name === focus.name;
     },
 
+    setTab(name) {
+      if (name === "intents" || name === "ports") {
+        this.tab = name;
+      }
+    },
+
+    isCollapsed(group) {
+      return !!own(this.collapsed, `${this.moduleIndex}:${group}`);
+    },
+
+    toggleGroup(group) {
+      const key = `${this.moduleIndex}:${group}`;
+      this.collapsed = {
+        ...this.collapsed,
+        [key]: !own(this.collapsed, key),
+      };
+    },
+
     pinned(el) {
       const pane = el.closest(".level-pane");
       if (pane && Number(pane.dataset.module) !== this.moduleIndex) {
         return false;
       }
-      return (
-        !!this.sel &&
-        this.sel.kind === "intent" &&
-        this.sel.name === el.dataset.intent
-      );
+      const it = linked(el);
+      return !!it && same(it, this.sel);
     },
 
     point(el) {
@@ -358,6 +385,8 @@ export function component(view) {
       this.hover = null;
       const it = linked(button);
       if (it) {
+        if (it.kind === "intent") this.tab = "intents";
+        else if (it.kind === "port-group") this.tab = "ports";
         this.sel = it;
         this.announce();
       }
@@ -377,7 +406,7 @@ export function component(view) {
     announce() {
       tell(
         view,
-        this.sel && this.sel.kind !== "intent" ? this.sel : null,
+        this.sel && !isLocalOnly(this.sel) ? this.sel : null,
         this.probeGroup(),
       );
     },

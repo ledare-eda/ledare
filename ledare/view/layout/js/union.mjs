@@ -333,6 +333,8 @@ export function useMergedShapes(focus, data) {
   if (
     focus.kind === "layer" ||
     focus.kind === "net" ||
+    focus.kind === "port" ||
+    focus.kind === "port-group" ||
     focus.kind === "device" ||
     focus.kind === "set"
   ) {

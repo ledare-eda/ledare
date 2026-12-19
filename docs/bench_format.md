@@ -729,11 +729,13 @@ parameters by keyword, each a field of its parameters message:
 - a role, a field of `ledare.Net` or `ledare.Source`, binds a named net
   (declared by a `wire` or `label`), or a voltage source, of the fixture by its
   name, `output = "out"`, or by a list of names where it is repeated,
-  `currents = ["VDD"]`, and one of `ledare.Probe` where a voltage is read inside
-  the block under test, by its path, `probes = ["DUT/tail"]`, the block's
-  element's name and the instances' inside it joined by a slash, then a net's
-  name (`DUT/X1/mid`), a device's terminal, the device's name and the terminal's
-  joined by a dot (`DUT/M1.g`), or an instance's pin (`DUT/X1.out`)
+  `currents = ["VDD"]` (or `sources_for(...)` against a declared port group; see
+  [Binding a source role to a port group](#binding-a-source-role-to-a-port-group)),
+  and one of `ledare.Probe` where a voltage is read inside the block under test,
+  by its path, `probes = ["DUT/tail"]`, the block's element's name and the
+  instances' inside it joined by a slash, then a net's name (`DUT/X1/mid`), a
+  device's terminal, the device's name and the terminal's joined by a dot
+  (`DUT/M1.g`), or an instance's pin (`DUT/X1.out`)
   ([A terminal's or a pin's voltage](#a-terminals-or-a-pins-voltage)), whose
   figure the type gives by its path inside the instance, `voltages["tail"]`
   (`X1/mid` of `DUT/X1/mid`, `M1.g` of `DUT/M1.g`), and one of `ledare.Terminal`
@@ -770,6 +772,35 @@ parameters by keyword, each a field of its parameters message:
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
   checker refuses.
+
+#### Binding a source role to a port group
+
+A repeated `ledare.Source` role may be bound against a declared port group of
+the block under test with `sources_for(group, sources, terminal = "p" | "n")`:
+
+```python
+plates = sources_for(
+    "bottom_plates",
+    ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+    terminal = "p",
+)
+```
+
+`terminal` is required (`"p"` or `"n"`). Before simulation, Ledare checks on the
+call's effective fixture (in `.bench` files and in `.look` inline or
+`altered(...)` calls alike) that the group exists on the block under test, that
+the source list has the same length with no repeated sources, that the group's
+DUT pins land on distinct nets in the fixture, and that at each position `i` the
+chosen source terminal (`S_i.p` or `S_i.n`) shares the resolved fixture net of
+`DUT.<member_i>` (so renamed fixture nets work, while swapped sources or a stale
+variant fail at the call). At runtime a valid `sources_for(...)` lowers to the
+same ordered source list as an explicit list and implies no output-vector
+convention. Keep an explicit source list when sources share a DUT net or connect
+through intervening passives such as series drive resistors. In `bench_view`, a
+`sources_for(...)` role displays its group name, member count, and checked
+per-member correspondence (`port → DUT.port → S.terminal` on its fixture net) in
+both HTML and the plain-text summary; invalid bindings fail before `bench_view`
+builds.
 
 Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
 `fine_transfer_curve`, one for each spec. A type measures one kind of fixture,

@@ -19,7 +19,10 @@ use std::collections::BTreeMap;
 use maud::{Markup, PreEscaped, html};
 use serde::Serialize;
 
-use crate::model::{ABSENT_GROUP, ChildLink, IntentView, Model, Net, Part};
+use crate::model::{
+    ABSENT_GROUP, ChildLink, IntentView, Model, Net, NetRole, Part, PortGroupView, PortItem,
+    PortView,
+};
 
 /// The view's esbuild-bundled inline IIFE script, which the fragment holds.
 pub const SCRIPT: &str = include_str!(env!("SCHEMATIC_VIEW_SCRIPT"));
@@ -205,6 +208,14 @@ pub fn fragment_with_levels(
 
 fn level_panels(model: &Model, is_child: bool) -> Markup {
     let present = model.intents.iter().filter(|intent| intent.present).count();
+    let port_count: usize = model
+        .port_items
+        .iter()
+        .map(|item| match item {
+            PortItem::Group(group) => group.ports.len(),
+            PortItem::Port(_) => 1,
+        })
+        .sum();
     html! {
         div.inspector aria-live="polite"
             x-on:click="jump($event)"
@@ -213,19 +224,34 @@ fn level_panels(model: &Model, is_child: bool) -> Markup {
             (idle(model, is_child))
             @for part in &model.parts { (part_entry(model, part)) }
             @for net in &model.nets { (net_entry(model, net, is_child)) }
+            @for item in &model.port_items {
+                @if let PortItem::Group(group) = item {
+                    (port_group_entry(model, group))
+                }
+            }
             @for (index, intent) in model.intents.iter().enumerate() {
                 (intent_entry(model, index, intent))
             }
         }
         div.sidebar {
-            div.head {
-                span { "Intents" }
-                span.count { (present) }
+            div.head.tabs role="tablist" aria-label="Sidebar" {
+                button.tab type="button" role="tab" data-tab="intents"
+                    x-bind:class="{ active: tab === 'intents' }"
+                    x-bind:aria-selected="tab === 'intents'"
+                    x-on:click="setTab('intents')" {
+                    "Intents " span.count { (present) }
+                }
+                button.tab type="button" role="tab" data-tab="ports"
+                    x-bind:class="{ active: tab === 'ports' }"
+                    x-bind:aria-selected="tab === 'ports'"
+                    x-on:click="setTab('ports')" {
+                    "Ports " span.count { (port_count) }
+                }
             }
             @if model.intents.is_empty() {
-                p.none { "The schematic states no intents." }
+                p.none x-show="tab === 'intents'" { "The schematic states no intents." }
             } @else {
-                ul.panel {
+                ul.panel.intents-panel x-show="tab === 'intents'" {
                     @for group in &model.groups {
                         li.group.absent[group.label == ABSENT_GROUP] {
                             div.label { (group.label) }
@@ -233,6 +259,22 @@ fn level_panels(model: &Model, is_child: bool) -> Markup {
                                 @for &index in &group.intents {
                                     (intent_row(index, &model.intents[index]))
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            @if model.port_items.is_empty() {
+                p.none x-show="tab === 'ports'" style="display:none" {
+                    "The schematic declares no ports."
+                }
+            } @else {
+                ul.panel.ports-panel x-show="tab === 'ports'" style="display:none" {
+                    @for item in &model.port_items {
+                        @match item {
+                            PortItem::Group(group) => { (port_group_row(group)) }
+                            PortItem::Port(port) => {
+                                li.port-item { (port_row(port, false)) }
                             }
                         }
                     }
@@ -538,6 +580,7 @@ pub fn shared_levels(levels: &[Level<'_>]) -> String {
             parts: level.model.parts.iter().map(|p| p.name.as_str()).collect(),
             nets: level.model.nets.iter().map(|n| n.name.as_str()).collect(),
             intents: script_intents(level.model),
+            port_groups: script_port_groups(level.model),
             instances: script_instances(level.model, 1),
             anchors: script_anchors(level.model),
         })
@@ -745,7 +788,29 @@ fn part_entry(model: &Model, part: &Part) -> Markup {
                         @for (pin, net) in &part.pins {
                             span.pin-chip {
                                 span.pin-name { (pin) }
-                                button.jump type="button" data-net=(net) { (net) }
+                                @if net.is_empty() {
+                                    span.pin-open { "open" }
+                                } @else {
+                                    button.jump type="button" data-net=(net) { (net) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            @for pg in &part.port_groups {
+                div.row.part-port-group data-child-port-group=(pg.name) {
+                    span.k { "Group" }
+                    span.chips {
+                        span.tag { (pg.name) " (" (pg.members.len()) ")" }
+                        @for (pin, net) in &pg.members {
+                            span.pin-chip {
+                                span.pin-name { (pin) "\u{2192}" }
+                                @if net.is_empty() {
+                                    span.pin-open { "open" }
+                                } @else {
+                                    button.jump type="button" data-net=(net) { (net) }
+                                }
                             }
                         }
                     }
@@ -762,7 +827,21 @@ fn net_entry(model: &Model, net: &Net, is_child: bool) -> Markup {
             div.head {
                 span.title { (net.name) }
                 span.tag { (net.role.words()) }
-                span.loc { (net.pins.len()) @if net.pins.len() == 1 { " pin" } @else { " pins" } }
+                span.loc {
+                    (net.pins.len())
+                    @if net.pins.len() == 1 { " pin" } @else { " pins" }
+                    @if net.line > 0 {
+                        " \u{b7} " (place(model, net.line))
+                    }
+                }
+            }
+            @if !net.group.is_empty() {
+                div.row {
+                    span.k { "Group" }
+                    span.chips {
+                        button.jump type="button" data-port-group=(net.group) { (net.group) }
+                    }
+                }
             }
             @if is_child && net.is_port {
                 div.row.parent-net data-port=(net.name) x-show="parentNet($el)" style="display:none" {
@@ -789,6 +868,93 @@ fn net_entry(model: &Model, net: &Net, is_child: bool) -> Markup {
                 }
             }
             (intents_of(model, false, &net.name))
+        }
+    }
+}
+
+fn port_group_entry(model: &Model, group: &PortGroupView) -> Markup {
+    html! {
+        div.entry data-kind="port-group" data-name=(group.name) x-show="shows($el)" style="display:none" {
+            div.head {
+                span.tag { "port group" }
+                span.title { (group.name) }
+                span.loc {
+                    (group.ports.len())
+                    @if group.ports.len() == 1 { " port" } @else { " ports" }
+                    @if group.line > 0 {
+                        " \u{b7} " (place(model, group.line))
+                    }
+                }
+            }
+            div.row {
+                span.k { "Ports" }
+                span.chips {
+                    @for port in &group.ports {
+                        button.jump type="button" data-net=(port.name) { (port.name) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn port_group_row(group: &PortGroupView) -> Markup {
+    let key = &group.name;
+    html! {
+        li.port-group data-port-group-item=(key) {
+            div.port-group-head {
+                button.port-group-toggle type="button"
+                    data-toggle-group=(key)
+                    aria-label=(format!("Toggle group {}", group.name))
+                    x-bind:aria-expanded="!isCollapsed($el.dataset.toggleGroup)"
+                    x-text="isCollapsed($el.dataset.toggleGroup) ? '\u{25b8}' : '\u{25be}'"
+                    x-on:click="toggleGroup($el.dataset.toggleGroup)" { "\u{25be}" }
+                button.port-group-btn type="button" data-port-group=(key)
+                    x-bind:aria-pressed="pinned($el)"
+                    x-bind:class="{ pinned: pinned($el) }"
+                    x-on:mouseenter="point($el)"
+                    x-on:mouseleave="point(null)"
+                    x-on:focus="point($el)"
+                    x-on:blur="point(null)"
+                    x-on:click="pin($el)" {
+                    span.main-lbl { (group.name) }
+                    span.count { (group.ports.len()) }
+                }
+            }
+            ul.port-group-members
+                data-group-members=(key)
+                x-show="!isCollapsed($el.dataset.groupMembers)" {
+                @for port in &group.ports {
+                    li.port-item { (port_row(port, true)) }
+                }
+            }
+        }
+    }
+}
+
+fn port_row(port: &PortView, nested: bool) -> Markup {
+    let role_short = match port.role {
+        NetRole::Input => "in",
+        NetRole::Output => "out",
+        NetRole::Inout => "io",
+        NetRole::Supply => "sup",
+        NetRole::Ground => "gnd",
+        NetRole::Internal => "",
+    };
+    html! {
+        button.port-btn.nested[nested] type="button" data-net=(port.name)
+            title=(port.role.words())
+            x-bind:aria-pressed="pinned($el)"
+            x-bind:class="{ pinned: pinned($el) }"
+            x-on:mouseenter="point($el)"
+            x-on:mouseleave="point(null)"
+            x-on:focus="point($el)"
+            x-on:blur="point(null)"
+            x-on:click="pin($el)" {
+            span.main-lbl { (port.name) }
+            @if !role_short.is_empty() {
+                span.role { (role_short) }
+            }
         }
     }
 }
@@ -906,6 +1072,8 @@ struct ScriptModel<'a> {
     parts: Vec<&'a str>,
     nets: Vec<&'a str>,
     intents: Vec<ScriptIntent<'a>>,
+    #[serde(rename = "portGroups", skip_serializing_if = "BTreeMap::is_empty")]
+    port_groups: BTreeMap<&'a str, Vec<&'a str>>,
     /// Where the drawing shows each net, part and pin, `net:<name>`,
     /// `part:<name>` and `pin:<part>.<pin>`, at which a host's annotation
     /// stands.
@@ -960,6 +1128,8 @@ struct ScriptChildModule<'a> {
     parts: Vec<&'a str>,
     nets: Vec<&'a str>,
     intents: Vec<ScriptIntent<'a>>,
+    #[serde(rename = "portGroups", skip_serializing_if = "BTreeMap::is_empty")]
+    port_groups: BTreeMap<&'a str, Vec<&'a str>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     instances: BTreeMap<&'a str, ScriptInstance<'a>>,
     /// Where its drawing shows each net, part and pin, where its host
@@ -983,6 +1153,20 @@ fn script_intents(model: &Model) -> Vec<ScriptIntent<'_>> {
             parts: &intent.parts,
             nets: &intent.nets,
             present: intent.present,
+        })
+        .collect()
+}
+
+fn script_port_groups(model: &Model) -> BTreeMap<&str, Vec<&str>> {
+    model
+        .port_items
+        .iter()
+        .filter_map(|item| match item {
+            PortItem::Group(group) => Some((
+                group.name.as_str(),
+                group.ports.iter().map(|port| port.name.as_str()).collect(),
+            )),
+            PortItem::Port(_) => None,
         })
         .collect()
 }
@@ -1048,6 +1232,7 @@ fn json_with(model: &Model, options: &SceneOptions) -> String {
         parts: model.parts.iter().map(|part| part.name.as_str()).collect(),
         nets: model.nets.iter().map(|net| net.name.as_str()).collect(),
         intents: script_intents(model),
+        port_groups: script_port_groups(model),
         title: (!options.title.is_empty()).then_some(options.title.as_str()),
         pdk: None,
         instances: scene_instances(model, &options.children),
@@ -1065,6 +1250,7 @@ fn json_of_level(level: usize, options: &SceneOptions) -> String {
         parts: Vec::new(),
         nets: Vec::new(),
         intents: Vec::new(),
+        port_groups: BTreeMap::new(),
         anchors: BTreeMap::new(),
         outside: options
             .outside
@@ -1158,6 +1344,7 @@ pub fn json_with_levels(root: &Level<'_>, children: &[Level<'_>], heading: &Head
                 .map(|net| net.name.as_str())
                 .collect(),
             intents: script_intents(child.model),
+            port_groups: script_port_groups(child.model),
             instances: script_instances(child.model, 0),
             anchors: BTreeMap::new(),
         })
@@ -1176,6 +1363,7 @@ pub fn json_with_levels(root: &Level<'_>, children: &[Level<'_>], heading: &Head
             .map(|net| net.name.as_str())
             .collect(),
         intents: script_intents(root.model),
+        port_groups: script_port_groups(root.model),
         anchors: script_anchors(root.model),
         outside: BTreeMap::new(),
         notes: Vec::new(),

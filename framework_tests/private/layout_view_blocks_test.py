@@ -178,6 +178,44 @@ class LayoutViewBlocksTest(unittest.TestCase):
         self.assertIn('style="display:block;height:640px"', full_frag)
         self.assertIn('style="display:block;height:480px"', gds_frag)
 
+    def test_port_groups_emitted_in_declaration_order_for_grouped_and_ungrouped_blocks(
+        self,
+    ) -> None:
+        # CDAC carries the ordered `bottom_plates` port group in both full and GDS views.
+        for key in ("cdac_view", "cdac_gds_view"):
+            data = _load_scene_json(self._paths[key])
+            ports = data["ports"]
+            groups = data["portGroups"]
+            assert isinstance(ports, list) and isinstance(groups, list)
+            self.assertEqual([g["name"] for g in groups], ["bottom_plates"])
+            member_names = [ports[i]["name"] for i in groups[0]["ports"]]
+            self.assertEqual(member_names, ["b0", "b1", "b2", "b3", "b4", "bd"])
+            for i in groups[0]["ports"]:
+                self.assertGreater(
+                    len(ports[i]["pins"]),
+                    0,
+                    f"{key}: bottom plate {ports[i]['name']} missing pin geometry",
+                )
+
+        # DAC comparator carries `positive` and `negative` in schematic declaration order.
+        for key in ("dc_view", "dc_gds_view"):
+            data = _load_scene_json(self._paths[key])
+            ports = data["ports"]
+            groups = data["portGroups"]
+            assert isinstance(ports, list) and isinstance(groups, list)
+            self.assertEqual([g["name"] for g in groups], ["positive", "negative"])
+            pos = [ports[i]["name"] for i in groups[0]["ports"]]
+            neg = [ports[i]["name"] for i in groups[1]["ports"]]
+            self.assertEqual(pos, ["b0p", "b1p", "b2p", "b3p", "b4p", "bdp"])
+            self.assertEqual(neg, ["b0n", "b1n", "b2n", "b3n", "b4n", "bdn"])
+
+        # Ungrouped block (`voltage_divider`) emits flat ports and omits `portGroups`.
+        vd = _load_scene_json(self._paths["vd_gds_view"])
+        vd_ports = vd["ports"]
+        assert isinstance(vd_ports, list)
+        self.assertGreater(len(vd_ports), 0)
+        self.assertNotIn("portGroups", vd)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]

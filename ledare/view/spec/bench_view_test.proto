@@ -51,6 +51,13 @@ message ProbeParameters {
   uint32 count = 7;
 }
 
+message GroupedProbeParameters {
+  ledare.Net output = 1;
+  ledare.Source source = 2;
+  repeated ledare.Source bit_sources = 3;
+  ledare.Quantity start = 4 [(ledare.dimension) = "Hz"];
+}
+
 message ProbeSpan {
   ledare.Quantity low = 1 [(ledare.dimension) = "V"];
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];

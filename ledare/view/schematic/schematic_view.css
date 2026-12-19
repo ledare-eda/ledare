@@ -616,7 +616,23 @@ svg.schematic .part.is-intent .part-name {
   opacity: 0.7;
 }
 
-/* Intents sidebar */
+.inspector .pin-open {
+  font: 10px/1.2 var(--lv-mono);
+  font-style: italic;
+  opacity: 0.65;
+  padding: 1.5px 4px;
+}
+
+.inspector .part-port-group .tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--lv-mono);
+  background: var(--secondary, rgba(128, 128, 128, 0.2));
+}
+
+/* Sidebar: Intents and Ports tabs */
 
 .sidebar {
   grid-area: side;
@@ -625,12 +641,30 @@ svg.schematic .part.is-intent .part-name {
 .sidebar > .head {
   flex: none;
   display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 6px 9px 5px;
-  font-size: 11px;
-  font-weight: 600;
+  gap: 2px;
+  align-items: stretch;
+  padding: 0;
   border-bottom: 1px solid var(--lv-border);
+}
+
+.sidebar > .head.tabs > button.tab {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px 5px;
+  font-size: 11px;
+  border-radius: 0;
+}
+
+.sidebar > .head.tabs > button.tab .count {
+  font-weight: 400;
+  opacity: 0.72;
+}
+
+.sidebar > .head.tabs > button.tab.active .count {
+  opacity: 0.9;
 }
 
 .sidebar > .none {
@@ -702,6 +736,138 @@ svg.schematic .part.is-intent .part-name {
   text-decoration: line-through;
 }
 
+/* Ports tab list */
+
+.sidebar > .panel.ports-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar > .panel.ports-panel > li {
+  flex: none;
+  min-width: 0;
+}
+
+.sidebar .port-group {
+  margin-bottom: 2px;
+}
+
+.sidebar .port-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sidebar .port-group-toggle {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.72;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sidebar .port-group-toggle:hover {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.18));
+  opacity: 1;
+}
+
+.sidebar .port-group-toggle:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: -2px;
+}
+
+.sidebar .port-group-btn,
+.sidebar .port-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-left: 2.5px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 11px/1 var(--lv-mono);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.sidebar .port-group-btn {
+  flex: 1 1 auto;
+  font-weight: 600;
+  border-left-color: var(--sv-select);
+}
+
+.sidebar .port-group-btn .count,
+.sidebar .port-btn .role {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.sidebar .port-group-btn .main-lbl,
+.sidebar .port-btn .main-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar .port-group-btn:hover,
+.sidebar .port-btn:hover {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.18));
+}
+
+.sidebar .port-group-btn.pinned,
+.sidebar .port-btn.pinned {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.28));
+  box-shadow: inset 0 0 0 1px var(--ring, #60a5fa);
+}
+
+.sidebar .port-group-btn:focus-visible,
+.sidebar .port-btn:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: -2px;
+}
+
+.sidebar .port-group-members {
+  list-style: none;
+  margin: 1px 0 2px 14px;
+  padding: 0 0 0 6px;
+  border-left: 1px solid var(--lv-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+:host(.compact) .sidebar > .head.tabs {
+  display: flex;
+}
+
+:host(.compact) .sidebar > .head.tabs > button.tab {
+  flex: 1 1 0;
+  padding: 5px 6px;
+  border-radius: 0;
+}
+
 :host(.narrow) .sidebar {
   flex-direction: row;
   align-items: center;
@@ -712,8 +878,15 @@ svg.schematic .part.is-intent .part-name {
 :host(.narrow) .sidebar > .head {
   border-bottom: 0;
   border-right: 1px solid var(--lv-border);
-  padding: 0 8px 0 4px;
+  padding: 2px 6px 2px 2px;
   align-self: stretch;
+  align-items: center;
+}
+
+:host(.narrow) .sidebar > .head.tabs > button.tab {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border-radius: 4px;
 }
 
 :host(.narrow) .sidebar > .panel {
@@ -726,6 +899,26 @@ svg.schematic .part.is-intent .part-name {
   padding: 0 2px;
   scrollbar-width: none;
   touch-action: pan-x;
+}
+
+:host(.narrow) .sidebar > .panel.ports-panel .port-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+}
+
+:host(.narrow) .sidebar > .panel.ports-panel .port-group-members {
+  flex-direction: row;
+  margin: 0;
+  padding: 0 0 0 3px;
+  border-left: 1px solid var(--lv-border-subtle);
+  gap: 2px;
+}
+
+:host(.narrow) .sidebar > .panel.ports-panel .port-group-btn,
+:host(.narrow) .sidebar > .panel.ports-panel .port-btn {
+  width: auto;
 }
 
 :host(.narrow) .sidebar > .panel::-webkit-scrollbar {

@@ -19,6 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use circuit_rust_proto::ledare::{Port as CircuitPort, port as circuit_port};
 use declarations_rust_proto::ledare::procedural::{
     self as procedural, Declarations, DeclaredIntent,
 };
@@ -47,6 +48,9 @@ pub struct Model {
     /// The nets: the ports' first, in the order of their flags, then
     /// supplies and grounds, then the rest, each by name.
     pub nets: Vec<Net>,
+    /// Declared ports and ordered port groups in declaration order, for the
+    /// sidebar's Ports tab and inspector.
+    pub port_items: Vec<PortItem>,
     /// Every intent of the file, in its order.
     pub intents: Vec<IntentView>,
     /// The intents by kind: each kind in the order in which it first comes
@@ -104,6 +108,9 @@ pub struct Part {
     pub child_field: String,
     /// Optional hierarchy link supplied for this instance's child target.
     pub child: Option<ChildLink>,
+    /// Child module port groups as wired on this instance, in child
+    /// declaration order; empty for devices or children without port groups.
+    pub port_groups: Vec<PartPortGroup>,
     /// Its doc.
     pub doc: String,
     /// Each of its pins and the net that it is on, in the symbol's order.
@@ -148,6 +155,50 @@ impl NetRole {
     }
 }
 
+/// A child module's ordered port group as wired on a placed instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartPortGroup {
+    /// The child port group's name.
+    pub name: String,
+    /// Ordered `(child_port, parent_net)` pairs in the group's declaration
+    /// order; `parent_net` is empty when the pin is left open.
+    pub members: Vec<(String, String)>,
+}
+
+/// One declared port shown in the view's Ports tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortView {
+    /// The port's name, matching its net in the drawing.
+    pub name: String,
+    /// What the port is to the block.
+    pub role: NetRole,
+    /// The port group that holds it, or empty when ungrouped.
+    pub group: String,
+    /// The line of its declaration in the file, or `0` if none.
+    pub line: u32,
+}
+
+/// A declared ordered port group shown in the view's Ports tab and inspector.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortGroupView {
+    /// The group's name.
+    pub name: String,
+    /// The line of its `port_group(...)` declaration in the file, or `0` if
+    /// none.
+    pub line: u32,
+    /// Its member ports in declaration order.
+    pub ports: Vec<PortView>,
+}
+
+/// One top-level item in the Ports tab, in declaration order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortItem {
+    /// An ordered port group and its contiguous member ports.
+    Group(PortGroupView),
+    /// An ungrouped port.
+    Port(PortView),
+}
+
 /// A net of the drawing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Net {
@@ -159,6 +210,12 @@ pub struct Net {
     /// supply/ground ports and label-only ports), which can bind to a parent
     /// net when viewed through an instance.
     pub is_port: bool,
+    /// The port group that holds this port, or empty when ungrouped or not a
+    /// port.
+    pub group: String,
+    /// The line of its port declaration in the file, or `0` when internal or
+    /// unlocated.
+    pub line: u32,
     /// The pins on it, each `part.pin`, by part in the scene's order.
     pub pins: Vec<(String, String)>,
 }
@@ -244,11 +301,22 @@ pub fn model(
             _ => None,
         })
         .collect();
-    let declared_ports: BTreeSet<&str> = declarations
-        .ports
-        .iter()
-        .filter_map(|port| port.port.as_option().map(|p| p.name.as_str()))
-        .collect();
+    let mut declared_ports: BTreeSet<&str> = BTreeSet::new();
+    let mut port_meta: BTreeMap<&str, (&str, u32, NetRole)> = BTreeMap::new();
+    for declared in &declarations.ports {
+        if let Some(port) = declared.port.as_option() {
+            declared_ports.insert(port.name.as_str());
+            let line = declared
+                .place
+                .as_option()
+                .and_then(|place| place.call.as_option())
+                .map_or(0, |span| span.line);
+            port_meta.insert(
+                port.name.as_str(),
+                (port.group.as_str(), line, port_role(port)),
+            );
+        }
+    }
     let conditional_child_fields: BTreeSet<String> = document
         .schematic
         .parts
@@ -269,7 +337,8 @@ pub fn model(
             self::part(scene, part, field)
         })
         .collect();
-    let nets = nets(scene, &declared_ports);
+    let nets = nets(scene, &declared_ports, &port_meta);
+    let port_items = port_items(declarations, &nets);
 
     // Each declared intent by where its call starts, which is where its
     // file's entry starts (schematic_format, `declare`).
@@ -304,6 +373,7 @@ pub fn model(
         doc: scene.doc.trim().to_owned(),
         parts,
         nets,
+        port_items,
         intents,
         groups,
         anchors: anchors(scene),
@@ -317,6 +387,7 @@ pub fn model(
 #[must_use]
 pub fn scene_model(scene: &Scene) -> Model {
     let declared_ports = BTreeSet::new();
+    let port_meta = BTreeMap::new();
     Model {
         file_name: String::new(),
         doc: scene.doc.trim().to_owned(),
@@ -325,7 +396,8 @@ pub fn scene_model(scene: &Scene) -> Model {
             .iter()
             .map(|part| self::part(scene, part, ""))
             .collect(),
-        nets: nets(scene, &declared_ports),
+        nets: nets(scene, &declared_ports, &port_meta),
+        port_items: Vec::new(),
         intents: Vec::new(),
         groups: Vec::new(),
         anchors: anchors(scene),
@@ -485,6 +557,7 @@ fn part(scene: &Scene, part: &ScenePart, child_field: &str) -> Part {
         module: part.child_module.clone(),
         child_field: child_field.to_owned(),
         child: None,
+        port_groups: Vec::new(),
         doc: part.doc.trim().to_owned(),
         pins: part
             .pins
@@ -497,9 +570,29 @@ fn part(scene: &Scene, part: &ScenePart, child_field: &str) -> Part {
     }
 }
 
-/// The nets of `scene`'s pins, wires, labels and flags, each with what it is
-/// and the pins on it.
-fn nets(scene: &Scene, declared_ports: &BTreeSet<&str>) -> Vec<Net> {
+/// The role of a declared circuit port, used as a fallback when a port has no
+/// flag or label in the drawing (such as a `no_connect = True` port).
+fn port_role(port: &CircuitPort) -> NetRole {
+    match port.role.as_known() {
+        Some(circuit_port::Role::SUPPLY) => return NetRole::Supply,
+        Some(circuit_port::Role::GROUND) => return NetRole::Ground,
+        _ => {}
+    }
+    match port.direction.as_known() {
+        Some(circuit_port::Direction::INPUT) => NetRole::Input,
+        Some(circuit_port::Direction::OUTPUT) => NetRole::Output,
+        _ => NetRole::Inout,
+    }
+}
+
+/// The nets of `scene`'s pins, wires, labels and flags, plus any declared
+/// ports absent from the drawing (such as `no_connect = True` ports), each
+/// with what it is, its port metadata and the pins on it.
+fn nets(
+    scene: &Scene,
+    declared_ports: &BTreeSet<&str>,
+    port_meta: &BTreeMap<&str, (&str, u32, NetRole)>,
+) -> Vec<Net> {
     let mut roles: BTreeMap<&str, NetRole> = BTreeMap::new();
     let mut ports: Vec<&str> = Vec::new();
     for flag in &scene.flags {
@@ -520,6 +613,9 @@ fn nets(scene: &Scene, declared_ports: &BTreeSet<&str>) -> Vec<Net> {
         };
         roles.entry(&label.net).or_insert(role);
     }
+    for (&name, &(_, _, role)) in port_meta {
+        roles.entry(name).or_insert(role);
+    }
     let mut pins: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for part in &scene.parts {
         for pin in &part.pins {
@@ -535,13 +631,19 @@ fn nets(scene: &Scene, declared_ports: &BTreeSet<&str>) -> Vec<Net> {
     names.extend(scene.wires.iter().map(|wire| wire.net.as_str()));
     names.extend(scene.labels.iter().map(|label| label.net.as_str()));
     names.extend(ports.iter().copied());
+    names.extend(declared_ports.iter().copied());
     names.remove("");
     let net = |name: &str| {
         let role = roles.get(name).copied().unwrap_or(NetRole::Internal);
+        let (group, line) = port_meta
+            .get(name)
+            .map_or(("", 0), |&(group, line, _)| (group, line));
         Net {
             name: name.to_owned(),
             role,
             is_port: declared_ports.contains(name) || role != NetRole::Internal,
+            group: group.to_owned(),
+            line,
             pins: pins.get(name).cloned().unwrap_or_default(),
         }
     };
@@ -554,6 +656,81 @@ fn nets(scene: &Scene, declared_ports: &BTreeSet<&str>) -> Vec<Net> {
     rest.sort_by(|a, b| (a.role, &a.name).cmp(&(b.role, &b.name)));
     nets.extend(rest);
     nets
+}
+
+/// Ordered port items (groups and ungrouped ports) in declaration order.
+///
+/// When `declarations.ports` is populated, follows its exact order and
+/// contiguous `Port.group` runs (with line numbers from `declarations.ports`
+/// and `declarations.port_groups`). Otherwise (in minimal unit fixtures that
+/// leave `declarations.ports` empty), lists the scene's port nets flat.
+fn port_items(declarations: &Declarations, nets: &[Net]) -> Vec<PortItem> {
+    if declarations.ports.is_empty() {
+        return nets
+            .iter()
+            .filter(|net| net.is_port)
+            .map(|net| {
+                PortItem::Port(PortView {
+                    name: net.name.clone(),
+                    role: net.role,
+                    group: String::new(),
+                    line: net.line,
+                })
+            })
+            .collect();
+    }
+    let roles: BTreeMap<&str, NetRole> = nets
+        .iter()
+        .map(|net| (net.name.as_str(), net.role))
+        .collect();
+    let group_lines: BTreeMap<&str, u32> = declarations
+        .port_groups
+        .iter()
+        .map(|group| {
+            let line = group
+                .place
+                .as_option()
+                .and_then(|place| place.call.as_option())
+                .map_or(0, |span| span.line);
+            (group.name.as_str(), line)
+        })
+        .collect();
+
+    let mut items: Vec<PortItem> = Vec::new();
+    for declared in &declarations.ports {
+        let Some(port) = declared.port.as_option() else {
+            continue;
+        };
+        let line = declared
+            .place
+            .as_option()
+            .and_then(|place| place.call.as_option())
+            .map_or(0, |span| span.line);
+        let role = roles
+            .get(port.name.as_str())
+            .copied()
+            .unwrap_or_else(|| port_role(port));
+        let view = PortView {
+            name: port.name.clone(),
+            role,
+            group: port.group.clone(),
+            line,
+        };
+        if port.group.is_empty() {
+            items.push(PortItem::Port(view));
+        } else if let Some(PortItem::Group(current)) = items.last_mut()
+            && current.name == port.group
+        {
+            current.ports.push(view);
+        } else {
+            items.push(PortItem::Group(PortGroupView {
+                name: port.group.clone(),
+                line: group_lines.get(port.group.as_str()).copied().unwrap_or(0),
+                ports: vec![view],
+            }));
+        }
+    }
+    items
 }
 
 /// What the view calls the kind of the intents of `word`, one of them and
