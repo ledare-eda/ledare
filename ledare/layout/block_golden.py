@@ -95,7 +95,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -338,6 +338,52 @@ def without_listing(text: str) -> str:
     return _LISTING.sub("", text, count=1)
 
 
+def _params_equal(a: Any, b: Any) -> bool:
+    if isinstance(a, Message) and isinstance(b, Message):
+        return a.DESCRIPTOR is b.DESCRIPTOR and a.SerializeToString(
+            deterministic=True
+        ) == b.SerializeToString(deterministic=True)
+    return bool(a == b)
+
+
+def _strip_changed_contracts(
+    children: Sequence[ChildLayout],
+    base_params: Any,
+    varied_params: Any,
+) -> tuple[ChildLayout, ...]:
+    """Keep published child contracts on children whose parameter submessages
+    are unchanged by a size variant, stripping contracts only on subtrees
+    whose parameters were mutated."""
+    result: list[ChildLayout] = []
+    for child in children:
+        base_sub = (
+            getattr(base_params, child.field, None) if base_params is not None else None
+        )
+        varied_sub = (
+            getattr(varied_params, child.field, None)
+            if varied_params is not None
+            else None
+        )
+        if (
+            base_sub is not None
+            and varied_sub is not None
+            and _params_equal(base_sub, varied_sub)
+        ):
+            result.append(child)
+        else:
+            result.append(
+                replace(
+                    child,
+                    children=_strip_changed_contracts(
+                        child.children, base_sub, varied_sub
+                    ),
+                    physical_interface=None,
+                    expected_identity=None,
+                )
+            )
+    return tuple(result)
+
+
 def _entry(
     name: str,
     generator: Drawer,
@@ -346,16 +392,22 @@ def _entry(
     unrecognised: list[str],
     children: Sequence[ChildLayout],
     variant: bool = False,
+    base_parameters: Message | None = None,
 ) -> Entry:
     """The entry `name` of what `generator` draws from the parameters that
     `make` makes on `pdk`: its drawing, or the error that kept it from
     being drawn, without its rows' listing if it is a size `variant`."""
     try:
         params = make()
+        effective_children = (
+            _strip_changed_contracts(children, base_parameters, params)
+            if variant and base_parameters is not None and children
+            else children
+        )
         # A parent's children drawn first; a block without any draws alone.
         layout = (
-            child_cells.draw(generator, params, pdk, children)
-            if children
+            child_cells.draw(generator, params, pdk, effective_children)
+            if effective_children
             else generator.draw(params, pdk)
         )
     except ValueError as error:
@@ -432,6 +484,7 @@ def entries(
                     found,
                     pdk_children,
                     variant=True,
+                    base_parameters=p,
                 )
             )
     for make_entry in shard.select(pending):
@@ -591,7 +644,7 @@ def main(argv: Sequence[str]) -> None:
             resolve,
             targets=args.child_targets,
             contracts=args.child_contracts,
-            pdk=None if args.changes else pdk_name,
+            pdk=pdk_name,
             locate=_runfile,
         )
         for pdk_name in params

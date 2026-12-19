@@ -758,24 +758,50 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                     }
                 }
                 if let Some(port_msg) = iface.ports.iter().find(|p| p.name == req.port) {
+                    let port_key_order: Vec<&str> =
+                        port_msg.sites.iter().map(|s| s.key.as_str()).collect();
+                    let fwd_key_order: Vec<&str> =
+                        fwd.site_keys.iter().map(String::as_str).collect();
+                    if fwd_key_order != port_key_order {
+                        return Err(InterfaceError::Malformed(format!(
+                            "whole_forward requirement on port `{}` lists site_keys \
+                             {fwd_key_order:?} out of port site declaration order \
+                             {port_key_order:?}",
+                            req.port
+                        )));
+                    }
                     for site in &port_msg.sites {
-                        for origin in &site.origins {
-                            if origin.instance != fwd.instance
-                                || origin.port != fwd.child_port
-                                || origin.site_key != site.key
-                            {
-                                return Err(InterfaceError::Malformed(format!(
-                                    "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) \
-                                     has contradictory origin `{}.{}` site `{}`",
-                                    site.key,
-                                    req.port,
-                                    fwd.instance,
-                                    fwd.child_port,
-                                    origin.instance,
-                                    origin.port,
-                                    origin.site_key
-                                )));
-                            }
+                        if site.origins.len() != 1 {
+                            return Err(InterfaceError::Malformed(format!(
+                                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) must \
+                                 declare exactly one direct SiteOrigin (`{}.{}` site `{}`), found \
+                                 {}",
+                                site.key,
+                                req.port,
+                                fwd.instance,
+                                fwd.child_port,
+                                fwd.instance,
+                                fwd.child_port,
+                                site.key,
+                                site.origins.len()
+                            )));
+                        }
+                        let origin = &site.origins[0];
+                        if origin.instance != fwd.instance
+                            || origin.port != fwd.child_port
+                            || origin.site_key != site.key
+                        {
+                            return Err(InterfaceError::Malformed(format!(
+                                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) has \
+                                 contradictory origin `{}.{}` site `{}`",
+                                site.key,
+                                req.port,
+                                fwd.instance,
+                                fwd.child_port,
+                                origin.instance,
+                                origin.port,
+                                origin.site_key
+                            )));
                         }
                     }
                 }

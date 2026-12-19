@@ -518,6 +518,35 @@ fn check_bindings_match_circuit(
     ok
 }
 
+/// Refuses inferring synthetic site keys (`pin_0`, `pin_1`, ...) from raw cell
+/// pin record order on checked ports with multiple pin records; checked
+/// multi-record ports must declare explicit authored site identities.
+fn check_no_inferred_multi_pin_ports(
+    expected_ports: &[InterfacePort],
+    entries: &mut Vec<InterfaceCheckEntry>,
+) -> bool {
+    let mut ok = true;
+    for port in expected_ports {
+        if !port.single_unnamed_site && port.sites.len() > 1 {
+            ok = false;
+            let mut entry = violated_entry(
+                format!("declaration:multi_pin_sites:{}", port.name),
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "site_identity",
+                format!(
+                    "checked port `{}` has {} pin records in the drawn cell and must declare \
+                     explicit authored site identities rather than inferring names from pin order",
+                    port.name,
+                    port.sites.len()
+                ),
+            );
+            entry.port = port.name.clone();
+            entries.push(entry);
+        }
+    }
+    ok
+}
+
 /// Cross-checks authored `outline`, `ports`, and `port_groups` against the
 /// actual drawn cell bounds (`bbox(&tree)`) and the resolved schematic
 /// (`Package` + `SchematicBindings`), populating omitted defaults without ever
@@ -577,6 +606,9 @@ fn check_and_fill_authored_boundary(
         .collect();
 
     if authored.ports.is_empty() {
+        if !check_no_inferred_multi_pin_ports(expected_ports, entries) {
+            ok = false;
+        }
         authored.ports = expected_ports.to_vec();
         if authored.port_groups.is_empty() {
             authored.port_groups = expected_groups.to_vec();
@@ -1299,43 +1331,36 @@ fn validate_whole_forwards(
             ));
             continue;
         }
-        let parent_sites: BTreeMap<&str, bool> = parent_port
+        let parent_sites: Vec<(&str, bool)> = parent_port
             .sites
             .iter()
             .map(|s| (s.key.as_str(), s.optional_site))
             .collect();
-        let child_sites: BTreeMap<&str, bool> = child_port
+        let child_sites: Vec<(&str, bool)> = child_port
             .sites
             .iter()
             .map(|s| (s.key.as_str(), s.optional_site))
             .collect();
-        if parent_port.sites.len() != child_port.sites.len()
-            || parent_sites.len() != parent_port.sites.len()
-            || child_sites.len() != child_port.sites.len()
-            || parent_sites != child_sites
-        {
+        if parent_sites != child_sites {
             violations.push((
                 req.port.clone(),
                 format!(
-                    "whole_forward requirement on port `{}` sites do not match child port `{}` on \
-                     `{}` (parent sites {:?} vs child sites {:?})",
-                    req.port, fwd.child_port, fwd.instance, parent_sites, child_sites
+                    "whole_forward requirement on port `{}` sites {:?} do not match child port \
+                     `{}` on `{}` in declaration order ({:?})",
+                    req.port, parent_sites, fwd.child_port, fwd.instance, child_sites
                 ),
             ));
             continue;
         }
-        let fwd_keys: BTreeSet<&str> = fwd.site_keys.iter().map(String::as_str).collect();
-        let expected_keys: BTreeSet<&str> = child_sites.keys().copied().collect();
-        if fwd.site_keys.is_empty()
-            || fwd_keys.len() != fwd.site_keys.len()
-            || fwd_keys != expected_keys
-        {
+        let fwd_key_order: Vec<&str> = fwd.site_keys.iter().map(String::as_str).collect();
+        let expected_key_order: Vec<&str> = child_sites.iter().map(|(k, _)| *k).collect();
+        if fwd_key_order.is_empty() || fwd_key_order != expected_key_order {
             violations.push((
                 req.port.clone(),
                 format!(
-                    "whole_forward requirement on port `{}` site_keys {:?} do not cover all sites \
-                     of child port `{}` ({:?})",
-                    req.port, fwd.site_keys, fwd.child_port, expected_keys
+                    "whole_forward requirement on port `{}` site_keys {:?} do not match child \
+                     port `{}` sites in declaration order ({:?})",
+                    req.port, fwd.site_keys, fwd.child_port, expected_key_order
                 ),
             ));
             continue;
@@ -2341,6 +2366,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 }
             };
             if checked_mode {
+                let site_identities_ok =
+                    check_no_inferred_multi_pin_ports(&candidate.ports, &mut entries);
                 let structure_ok = if normalize_ok {
                     match validate_structure(&candidate) {
                         Ok(()) => true,
@@ -2407,6 +2434,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 }
                 let ok = children_ok
                     && bindings_ok
+                    && site_identities_ok
                     && normalize_ok
                     && structure_ok
                     && refs_ok
@@ -2896,6 +2924,19 @@ fn run_validate(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("authored physical interface failed normalization: {e}"))?
         }
         AuthoredInput::Absent => {
+            let mut site_id_entries = Vec::new();
+            if !check_no_inferred_multi_pin_ports(&expected_ports, &mut site_id_entries) {
+                let detail = site_id_entries
+                    .into_iter()
+                    .flat_map(|e| e.diagnostics)
+                    .map(|d| d.message)
+                    .next()
+                    .unwrap_or_else(|| {
+                        "checked multi-pin port requires explicit authored site identities"
+                            .to_string()
+                    });
+                return Err(detail);
+            }
             let base = PhysicalInterface {
                 format_version: FORMAT_VERSION,
                 semantics_version: SEMANTICS_VERSION,

@@ -3906,10 +3906,22 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     let child_arg = format!("--child=stage|{leaf_cells}|{c_pub}|{c_id}|@@//blocks/leaf:leaf");
 
     // 3a. Valid WholeForward on both multi-site `a` and single-unnamed-site `y` passes emit and validate.
+    let mut parent_wf_ports = make_two_site_ports(true);
+    for port in &mut parent_wf_ports {
+        for site in &mut port.sites {
+            site.origins
+                .push(physical_interface_rust_proto::ledare::SiteOrigin {
+                    instance: "X1".to_string(),
+                    port: port.name.clone(),
+                    site_key: site.key.clone(),
+                    ..Default::default()
+                });
+        }
+    }
     let parent_valid_wf = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
-        ports: make_two_site_ports(true),
+        ports: parent_wf_ports,
         requirements: vec![
             Requirement {
                 port: "a".to_string(),
@@ -4918,8 +4930,16 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
     );
     let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
 
-    // 1. Valid intact WholeForward preserves layer, region, straight_orientation, and designated.
+    // 1. Valid intact WholeForward preserves layer, region, straight_orientation, designated, and direct SiteOrigin.
     let mut valid_wf = leaf_authored.clone();
+    valid_wf.ports[0].sites[0]
+        .origins
+        .push(physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: "X1".to_string(),
+            port: "a".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        });
     valid_wf.requirements.push(Requirement {
         port: "a".to_string(),
         kind: Some(requirement::Kind::WholeForward(Box::new(
@@ -6353,5 +6373,384 @@ fn authored_explicit_sites_populate_omitted_schematic_groups_and_reject_conflict
             .any(|e| e.key == "declaration:port_groups"),
         "expected declaration:port_groups, got: {:?}",
         bad_g_report.entries
+    );
+}
+
+#[test]
+fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enforces_order_and_origins()
+ {
+    let dir = TempDir::new("multi_pin_and_wf_order");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // 1. Multi-pin leaf cell: port `a` has two distinct m1 pins, port `y` has one.
+    let multi_lib = Library {
+        pdk: "gf180mcuD".to_string(),
+        top: "leaf".to_string(),
+        cells: vec![Cell {
+            name: "leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    Shape {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 100, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(200, 0, 300, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(800, 0, 1000, 200)),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![
+                    Pin {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 100, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Pin {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(200, 0, 300, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Pin {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(800, 0, 1000, 200)),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_bytes = multi_lib.encode_to_vec();
+    let leaf_cells = dir.write("leaf.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_ckt.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+
+    // 1a. Authored declarations omitting `ports` and referencing inferred `pin_0`/`pin_1`
+    // must fail checked emission and validation.
+    let inferred_auth = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        requirements: vec![Requirement {
+            port: "a".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["pin_0".to_string(), "pin_1".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let inferred_auth_path = dir.write("inferred_auth.binpb", &inferred_auth.encode_to_vec());
+    let inf_cand = dir.path_of("inf_cand.binpb");
+    let inf_rep = dir.path_of("inf_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={inferred_auth_path}"),
+        format!("--candidate={inf_cand}"),
+        format!("--report={inf_rep}"),
+    ])
+    .unwrap();
+    let inf_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&inf_rep).unwrap()).unwrap();
+    assert!(!inf_report.passed);
+    assert!(
+        inf_report
+            .entries
+            .iter()
+            .any(|e| e.key == "declaration:multi_pin_sites:a"),
+        "expected declaration:multi_pin_sites:a, got: {:?}",
+        inf_report.entries
+    );
+
+    // 1b. `--checked` without authored declarations also rejects inferred multi-pin keys.
+    let abs_cand = dir.path_of("abs_cand.binpb");
+    let abs_rep = dir.path_of("abs_rep.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={abs_cand}"),
+        format!("--report={abs_rep}"),
+    ])
+    .unwrap();
+    let abs_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&abs_rep).unwrap()).unwrap();
+    assert!(!abs_report.passed);
+    assert!(
+        abs_report
+            .entries
+            .iter()
+            .any(|e| e.key == "declaration:multi_pin_sites:a"),
+        "expected declaration:multi_pin_sites:a, got: {:?}",
+        abs_report.entries
+    );
+
+    // 2. Explicit authored site keys `[left, right]` on leaf publish cleanly.
+    let left_reg = Region::from_rects([Rect::new(0, 0, 100, 200)])
+        .unwrap()
+        .to_proto();
+    let right_reg = Region::from_rects([Rect::new(200, 0, 300, 200)])
+        .unwrap()
+        .to_proto();
+    let y_reg = Region::from_rects([Rect::new(800, 0, 1000, 200)])
+        .unwrap()
+        .to_proto();
+    let leaf_explicit = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "left".to_string(),
+                        layer: "m1".to_string(),
+                        region: MessageField::some(left_reg.clone()),
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "right".to_string(),
+                        layer: "m1".to_string(),
+                        region: MessageField::some(right_reg.clone()),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(y_reg.clone()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        requirements: vec![Requirement {
+            port: "a".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["left".to_string(), "right".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_exp_path = dir.write("leaf_exp.binpb", &leaf_explicit.encode_to_vec());
+    let l_cand = dir.path_of("l_cand.binpb");
+    let l_rep = dir.path_of("l_rep.binpb");
+    let l_pub = dir.path_of("l_pub.binpb");
+    let l_id = dir.path_of("l_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={leaf_exp_path}"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--authored-interface={leaf_exp_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--output={l_pub}"),
+        format!("--output-identity={l_id}"),
+    ])
+    .unwrap();
+
+    // 3. Parent forwarding `X1.a` with reversed site order `[right, left]` OR
+    // omitting SiteOrigin on forwarded sites fails checked emission.
+    let parent_cells = dir.write(
+        "parent.binpb",
+        &parent_library_with_children(
+            "parent",
+            "gf180mcuD",
+            false,
+            &[&leaf_bytes],
+            &[("X1", "leaf")],
+        ),
+    );
+    let parent_circuit = dir.write(
+        "parent_ckt.binpb",
+        &package_with_instances("parent", &[("a", ""), ("y", "")], &[("X1", "leaf")]),
+    );
+    let parent_bindings = dir.write(
+        "parent_bindings.binpb",
+        &simple_bindings(
+            "parent",
+            &[("a", false, ""), ("y", false, "")],
+            &[("X1", "stage")],
+        ),
+    );
+    let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
+
+    // 3a. Reversed site order `[right, left]` (even with valid SiteOrigins) is rejected.
+    let mut reversed_wf = leaf_explicit.clone();
+    reversed_wf.ports[0].sites = vec![
+        Site {
+            key: "right".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(right_reg),
+            origins: vec![physical_interface_rust_proto::ledare::SiteOrigin {
+                instance: "X1".to_string(),
+                port: "a".to_string(),
+                site_key: "right".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        Site {
+            key: "left".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(left_reg),
+            origins: vec![physical_interface_rust_proto::ledare::SiteOrigin {
+                instance: "X1".to_string(),
+                port: "a".to_string(),
+                site_key: "left".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ];
+    reversed_wf.requirements = vec![Requirement {
+        port: "a".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "a".to_string(),
+                site_keys: vec!["right".to_string(), "left".to_string()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }];
+    let rev_auth = dir.write("rev_wf.binpb", &reversed_wf.encode_to_vec());
+    let rev_cand = dir.path_of("rev_cand.binpb");
+    let rev_rep = dir.path_of("rev_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg.clone(),
+        format!("--authored-interface={rev_auth}"),
+        format!("--candidate={rev_cand}"),
+        format!("--report={rev_rep}"),
+    ])
+    .unwrap();
+    let rev_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&rev_rep).unwrap()).unwrap();
+    assert!(!rev_report.passed);
+    assert!(
+        rev_report
+            .entries
+            .iter()
+            .flat_map(|e| &e.diagnostics)
+            .any(|d| d.message.contains("declaration order")),
+        "expected declaration order violation, got: {:?}",
+        rev_report.entries
+    );
+
+    // 3b. Correct order `[left, right]` but missing SiteOrigins is rejected.
+    let mut no_origin_wf = leaf_explicit;
+    no_origin_wf.requirements = vec![Requirement {
+        port: "a".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "a".to_string(),
+                site_keys: vec!["left".to_string(), "right".to_string()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }];
+    let no_orig_auth = dir.write("no_orig_wf.binpb", &no_origin_wf.encode_to_vec());
+    let no_orig_cand = dir.path_of("no_orig_cand.binpb");
+    let no_orig_rep = dir.path_of("no_orig_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg,
+        format!("--authored-interface={no_orig_auth}"),
+        format!("--candidate={no_orig_cand}"),
+        format!("--report={no_orig_rep}"),
+    ])
+    .unwrap();
+    let no_orig_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&no_orig_rep).unwrap()).unwrap();
+    assert!(!no_orig_report.passed);
+    assert!(
+        no_orig_report
+            .entries
+            .iter()
+            .flat_map(|e| &e.diagnostics)
+            .any(|d| d.message.contains("SiteOrigin")),
+        "expected SiteOrigin violation, got: {:?}",
+        no_orig_report.entries
     );
 }
