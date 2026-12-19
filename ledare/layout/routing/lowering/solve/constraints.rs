@@ -492,11 +492,6 @@ pub fn row(
     })
 }
 
-/// `terms` exact, as `row` takes them.
-fn wide_terms(terms: Vec<(String, i64)>) -> Vec<(String, i128)> {
-    terms.into_iter().map(|(n, k)| (n, i128::from(k))).collect()
-}
-
 /// K, how many nm of wire a nm of the cell's box's height or width is
 /// worth in the lengths' level of the lowering's objective, `K × (the
 /// box's height + its width) + the wire length` (`LENGTHS_K`): the one
@@ -856,25 +851,44 @@ impl<S: Solver + Clone> Constraints<S> {
         });
         let mut total = total;
         let mut free: Ordered<String, i128> = Ordered::new();
+        for name in [a, b] {
+            if let Some(&at) = self.pinned.get(name) {
+                total -= i128::from(at);
+            } else {
+                let was = free.get(name).copied().unwrap_or(0);
+                free.insert(name.to_string(), was + 1);
+            }
+        }
+        let mut rows_unpinned = false;
         for row in rows {
             if let Some(&at) = self.pinned.get(row) {
                 total += i128::from(at);
             } else {
+                rows_unpinned = true;
                 let was = free.get(row).copied().unwrap_or(0);
                 free.insert(row.clone(), was - 1);
             }
         }
+        let terms: Vec<(String, i128)> = free
+            .iter()
+            .filter(|(_, c)| **c != 0)
+            .map(|(n, &c)| (n.clone(), c))
+            .collect();
         let grid = i128::from(self.grid);
         let units = floor_div_wide(total, grid);
-        let mut terms = wide_terms(sum(a, b));
-        terms.extend(free.iter().map(|(n, &k)| (n.clone(), k)));
         let made = row(terms, units, Some(units), reason, names, "", source)?;
         if total % grid != 0 {
             return Err(Error::held(Held::ReflectionGrid, reason));
         }
+        if made.terms.is_empty() {
+            if total != 0 {
+                self.push_sum(made);
+            }
+            return Ok(());
+        }
         self.variables
             .extend(made.terms.iter().map(|(n, _)| n.clone()));
-        if a == b && free.is_empty() && units % 2 != 0 {
+        if a == b && !self.pinned.contains_key(a) && !rows_unpinned && units % 2 != 0 {
             return Err(Error::held(Held::OwnImage, reason));
         }
         self.push_sum(made);
@@ -920,7 +934,12 @@ impl<S: Solver + Clone> Constraints<S> {
         }
         if made.terms.is_empty() {
             if total != 0 {
-                return Err(Error::held(Held::NotWhere, reason));
+                // Record the unsatisfied constant equality in `sums` rather
+                // than aborting eagerly, matching `add`, `one_of`, and
+                // `enforced`: `freed` can still replay `self.added` when
+                // temporarily pinned offsets are released, while solving or
+                // checking while still pinned reports a certified conflict.
+                self.push_sum(made);
             }
             return Ok(());
         }

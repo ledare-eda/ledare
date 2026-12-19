@@ -29,6 +29,8 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+pub mod bound_lines;
+
 use buffa::EnumValue;
 use constraints::{CELL_BOX, Constraints};
 use exact::{Ordered, floor_div_wide};
