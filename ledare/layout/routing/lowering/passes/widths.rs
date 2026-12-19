@@ -306,15 +306,49 @@ pub fn named(widths: &[Width], net: &str) -> String {
 
 pub use placing::Region;
 
+/// Whether a region `side` by `across` inside `inset` on every side holds at
+/// least two cuts of size `size` and space `space` (switching to `array_space`
+/// when at least `array_cuts` cuts fit each way, matching `primitives::cuts`).
+#[allow(clippy::too_many_arguments)]
+fn fits_two(
+    size: i128,
+    space: i128,
+    array_space: i128,
+    array_cuts: i128,
+    side: i128,
+    across: i128,
+    inset: i128,
+) -> bool {
+    let w = side - 2 * inset;
+    let h = across - 2 * inset;
+    if size <= 0 || w < size || h < size || size + space <= 0 {
+        return false;
+    }
+    let count = |span: i128, gap: i128| floor_div_wide(span + gap, size + gap).max(1);
+    let mut columns = count(w, space);
+    let mut rows = count(h, space);
+    if array_space != 0 && columns.min(rows) >= array_cuts {
+        if size + array_space <= 0 {
+            return false;
+        }
+        columns = count(w, array_space);
+        rows = count(h, array_space);
+    }
+    columns > 1 || rows > 1
+}
+
 /// The regions about `via`'s point that its cuts fill with arrays, by cut:
 /// where segments of a stated width meet it (`arrays`), held within the
-/// rail that it stands at, one of `rails`' pins, both ways: across it, as
-/// far as the rail is across, and along it, as far as the rail is long, as
-/// a short rail pin of a cell's is, so that the pads that the cuts get
-/// fit the pin's window; and held across within the track that it lands
-/// on, where the cut is next to the track's layer (`landing_layer`), as far
-/// as the track's run is wide. `around` gives, by cut, the enclosures of
-/// the first via above a matched device's metal (`matched_vias`).
+/// rail (`rails`) or unmatched terminal pin (`terminal_pins`, such as a cell's
+/// column pin or an unmatched passive terminal) that it stands at, both ways:
+/// across it and along it, so that the pads that the cuts get fit the pin's
+/// window; a non-rail terminal pin takes an array only where at least two cuts
+/// fit within its metal and the stated wires' width, so narrow pins fall back
+/// cleanly to one cut or the two-cut choice; and held across within the track
+/// that it lands on, where the cut is next to the track's layer
+/// (`landing_layer`), as far as the track's run is wide. `around` gives, by
+/// cut, the enclosures of the first via above a matched device's metal
+/// (`matched_vias`).
 #[allow(clippy::too_many_arguments)]
 pub fn arrays(
     tech: &Tech,
@@ -324,6 +358,7 @@ pub fn arrays(
     continuing: &BTreeSet<String>,
     terminals: &Ordered<String, Shape>,
     rails: &BTreeSet<String>,
+    terminal_pins: &BTreeSet<String>,
     tracks: &Ordered<String, Track>,
     left: &[String],
     around: Option<&devices::primitives::Around>,
@@ -371,19 +406,24 @@ pub fn arrays(
         let mut across = side;
         let at = via.at.as_ref().and_then(|at| terminals.get(at));
         let at_here = at.filter(|at| at.layer == low || at.layer == high);
-        // As wide as the wires, but within the rail, which holds the
-        // pads, both ways: across it, as far as it is across, in y where it
-        // lies across and in x where it stands upright, and along it, as
-        // far as it is long.
+        // As wide as the wires, but within the rail or terminal pin, which
+        // holds the pads, both ways: across it, in y where it lies across and
+        // in x where it stands upright, and along it, as far as it is long.
         let held = |side: &mut i128, across: &mut i128, at: &Shape| {
             *side = (*side).min(i128::from(at.rect.x1) - i128::from(at.rect.x0));
             *across = (*across).min(i128::from(at.rect.y1) - i128::from(at.rect.y0));
         };
+        let mut on_terminal = false;
         if let Some(at) = at_here {
-            if !rails.contains(via.at.as_ref().expect("its terminal")) {
+            let name = via.at.as_ref().expect("its terminal");
+            if rails.contains(name) {
+                held(&mut side, &mut across, at);
+            } else if terminal_pins.contains(name) {
+                held(&mut side, &mut across, at);
+                on_terminal = true;
+            } else {
                 continue;
             }
-            held(&mut side, &mut across, at);
         }
         let on_track = graph_rows::landing_layer(via).is_some_and(|l| l == low || l == high);
         if let Some(track) = track.filter(|_| on_track) {
@@ -403,18 +443,33 @@ pub fn arrays(
         let figure = around
             .and_then(|around| around.iter().find(|(c, _)| *c == cut.name))
             .map(|(_, figures)| figures.as_slice());
-        let excess = i128::from(devices::primitives::array_inset(
+        let inset = i128::from(devices::primitives::array_inset(
             tech, &cut.name, &joined, figure,
-        )?) - i128::from(devices::primitives::array_inset(
-            tech, &cut.name, &joined, None,
         )?);
+        let excess = inset
+            - i128::from(devices::primitives::array_inset(
+                tech, &cut.name, &joined, None,
+            )?);
         if excess > 0 {
             side += 2 * excess;
             across += 2 * excess;
             if let Some(at) = at_here {
-                // A rail's metal holds the pads across it.
+                // A rail's or terminal pin's metal holds the pads both ways.
                 held(&mut side, &mut across, at);
             }
+        }
+        if on_terminal
+            && !fits_two(
+                i128::from(cut.size_nm),
+                i128::from(cut.space_nm),
+                i128::from(cut.array_space_nm),
+                i128::from(cut.array_cuts),
+                side,
+                across,
+                inset,
+            )
+        {
+            continue;
         }
         let half = |v: i128| floor_div_wide(v, 2);
         let region = Region {

@@ -92,7 +92,10 @@ impl From<tech::Error> for Error {
 /// size and why each shape is as wide as it is; the straight runs and the
 /// landings' tracks; the vias whose pads a segment or a track joins; the
 /// rails' pins, a tap row's rail's and a row of cells' rail pins', and of
-/// those the pins of the rails that stand upright (`Rows::rails`); the
+/// those the pins of the rails that stand upright (`Rows::rails`); the pins of
+/// unmatched terminals of a passive row or a row of cells
+/// (`Rows::unmatched_terminals`, excluding `matched_terminals`), whose metal
+/// holds a via's array within its rectangle where at least two cuts fit; the
 /// segments that meet each point, by its alias; the pins
 /// whose native metal meets its layer's area, each with its layer; the
 /// spacings for `finish`; the spaces that they ask; the block's
@@ -125,6 +128,7 @@ pub struct Read<'a> {
     pub joined: Ordered<Pair, BTreeSet<String>>,
     pub rails: BTreeSet<String>,
     pub upright: BTreeSet<String>,
+    pub terminal_pins: BTreeSet<String>,
     pub incident: Ordered<String, Vec<Segment>>,
     pub native_area: BTreeSet<(String, String)>,
     pub kept: Vec<Spaced>,
@@ -226,15 +230,29 @@ pub fn read<'a>(
         .collect();
     check_parts(&graph, &nodes, &continued, &rail_names, &nets, &runs)?;
     overhangs_checked(&graph, &nodes, &alias, &runs)?;
+    let matched_drawn: BTreeSet<&str> = pins
+        .iter()
+        .filter(|(_, shape)| request.placed.matched_terminals.contains(*shape))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let terminal_names: BTreeSet<String> = native
+        .map(|n| n.unmatched_terminals())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| !matched_drawn.contains(name.as_str()))
+        .collect();
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
+    let mut terminal_pins = BTreeSet::new();
     for (name, n) in nodes.iter() {
-        if let Some(Kind::Pin(pin)) = &n.kind
-            && let Some(&up) = rail_names.get(pin.source.as_str())
-        {
-            rails.insert(name.clone());
-            if up {
-                upright.insert(name.clone());
+        if let Some(Kind::Pin(pin)) = &n.kind {
+            if let Some(&up) = rail_names.get(pin.source.as_str()) {
+                rails.insert(name.clone());
+                if up {
+                    upright.insert(name.clone());
+                }
+            } else if terminal_names.contains(pin.source.as_str()) {
+                terminal_pins.insert(name.clone());
             }
         }
     }
@@ -330,6 +348,7 @@ pub fn read<'a>(
         joined,
         rails,
         upright,
+        terminal_pins,
         incident,
         native_area,
         kept,

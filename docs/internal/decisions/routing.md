@@ -7486,6 +7486,34 @@ the margins would be fragile); a via's pad on a layer that the width leaves out
 as wide as the wires either side of it (the net would widen where it is stated
 to stay narrow).
 
+**A via of a stated width landing on an unmatched terminal pin of a row of cells
+or a passive row draws a cut array held within the pin's metal both ways
+wherever at least two cuts fit.** A child's vertical supply column pin
+(`Kind::Terminal`, not `Kind::Rail`, because it does not span left to right)
+holds a parent's landing pad inside its rectangle and shares one conductor with
+it just as a rail pin does (`Rows::within`, `proofs::holding`), so skipping
+every non-rail terminal in `widths::arrays` capped parent supply landings on
+wide child columns at two cuts (the redundant-cuts solver upgraded the via to
+two cuts, after which `contact_cuts` skipped it). Allowing unmatched
+`Kind::Terminal` pins (`Rows::unmatched_terminals`, excluding
+`matched_terminals`) through `widths::arrays` with `held` clamping both axes and
+requiring at least two cuts to fit (`fits_two`, matching `primitives::cuts`
+including `array_space_nm`) gives wide column pins their full cut array while
+preserving `array_rule` spacing before the solve. Narrow terminals that cannot
+hold two cuts (including pins narrower than twice the end enclosure) emit no
+region and fall back cleanly to one-cut or two-cut choices without failing
+`pads_drawable_as` or polluting `widened_by`. Matched terminals (such as matched
+resistor heads, `Contact.matched`) stay excluded so `cuts::matched_vias` retains
+its single-cut / two-cut `within` enclosure below (`V1.3iii`), and transistor
+contacts (`Kind::Gate`, `Kind::Sd`) and bare pins without native rows stay
+excluded so `m1` landings keep their existing behavior. *Rejected:* removing the
+rail guard unconditionally (crashes `pads_drawable_as` and `primitives::via` on
+pins narrower than twice the array inset, bypasses `matched_vias`'s `within`
+enclosure on matched resistor terminals where `via.bottom` is stripped from
+`around`, and changes `m1` arrays on bare or transistor contacts); letting
+`contact_cuts` refill two-cut vias after the solve (post-solve filling cannot
+move neighboring landings apart to satisfy `array_space_nm` / `array_reach_nm`).
+
 **The lowering makes room for a second cut at every via that would make a
 connection by one, but on the nets that the block states keep single cuts and at
 the vias that it names, and keeps one cut only where its solve finds no room;

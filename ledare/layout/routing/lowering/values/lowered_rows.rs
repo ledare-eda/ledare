@@ -310,6 +310,21 @@ impl Rows {
             .collect()
     }
 
+    /// The contacts among the rows' that are unmatched terminals
+    /// (`unmatched_terminals`): a cell's non-rail pin or an unmatched passive
+    /// row's terminal (`Kind::Terminal` with `!matched`), whose metal holds a
+    /// via's cut array within its rectangle where at least two cuts fit.
+    /// Matched terminals stay out so a matched resistor's terminal keeps its
+    /// single-cut / two-cut `within` enclosure below (`cuts::matched_vias`).
+    pub fn unmatched_terminals(&self) -> BTreeSet<String> {
+        self.rows
+            .iter()
+            .flat_map(|r| &r.contacts)
+            .filter(|c| c.kind == Kind::Terminal && !c.matched)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
     /// The pins whose metal is a matched device's (`matched`).
     pub fn matched(&self) -> BTreeSet<String> {
         self.rows

@@ -666,3 +666,99 @@ fn a_wire_stands_past_its_end_only_at_a_free_end_of_its_run() {
     let out = read_text(&m);
     assert!(!out.starts_with("refused"), "{out}");
 }
+
+#[test]
+fn terminal_pins_collects_unmatched_terminals_only() {
+    use placed_rust_proto::ledare::rows as placed;
+    let mut m = request_testing::first("gf180mcuD");
+    let cell_pin_rect = request_testing::rect(0, 5000, 2500, 15000);
+    let matched_row_rect = request_testing::rect(4000, 5000, 6500, 15000);
+    let matched_drawn_rect = request_testing::rect(8000, 5000, 10500, 15000);
+    let rail_pin_rect = request_testing::rect(0, 16000, 10500, 17000);
+    let cell_pin_shape = request_testing::shape("m3", "x", cell_pin_rect.clone());
+    let matched_row_shape = request_testing::shape("m3", "x", matched_row_rect.clone());
+    let matched_drawn_shape = request_testing::shape("m3", "x", matched_drawn_rect.clone());
+    let rail_pin_shape = request_testing::shape("m3", "x", rail_pin_rect.clone());
+    let native = m
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    native.rows.push(placed::Row {
+        name: "cells".into(),
+        envelope: buffa::MessageField::some(request_testing::rect(0, 5000, 10500, 17000)),
+        contacts: vec![
+            placed::Contact {
+                name: "cells.X1.col".into(),
+                shape: buffa::MessageField::some(cell_pin_shape.clone()),
+                region: buffa::MessageField::some(cell_pin_rect),
+                kind: placed::contact::Kind::TERMINAL.into(),
+                matched: false,
+                ..Default::default()
+            },
+            placed::Contact {
+                name: "cells.X1.matched".into(),
+                shape: buffa::MessageField::some(matched_row_shape.clone()),
+                region: buffa::MessageField::some(matched_row_rect),
+                kind: placed::contact::Kind::TERMINAL.into(),
+                matched: true,
+                ..Default::default()
+            },
+            placed::Contact {
+                name: "cells.X1.drawn_matched".into(),
+                shape: buffa::MessageField::some(matched_drawn_shape.clone()),
+                region: buffa::MessageField::some(matched_drawn_rect),
+                kind: placed::contact::Kind::TERMINAL.into(),
+                matched: false,
+                ..Default::default()
+            },
+            placed::Contact {
+                name: "cells.X1.rail".into(),
+                shape: buffa::MessageField::some(rail_pin_shape.clone()),
+                region: buffa::MessageField::some(rail_pin_rect),
+                kind: placed::contact::Kind::RAIL.into(),
+                matched: false,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    if native.rows.len() > 1 {
+        native.least.push(0);
+        native.stated.push(placed::Gap {
+            gap: Some(placed::__buffa::oneof::gap::Gap::Nm(0)),
+            ..Default::default()
+        });
+    }
+    for (name, shape) in [
+        ("cells.X1.col", &cell_pin_shape),
+        ("cells.X1.matched", &matched_row_shape),
+        ("cells.X1.drawn_matched", &matched_drawn_shape),
+        ("cells.X1.rail", &rail_pin_shape),
+    ] {
+        native
+            .pins
+            .push(request_testing::request_pin(name, shape.clone()));
+        m.pins
+            .push(request_testing::request_pin(name, shape.clone()));
+    }
+    m.placed
+        .get_or_insert_default()
+        .matched_terminals
+        .push(matched_drawn_shape);
+    let g = graph(&mut m);
+    for (node, source) in [
+        ("p_col", "cells.X1.col"),
+        ("p_matched", "cells.X1.matched"),
+        ("p_drawn_matched", "cells.X1.drawn_matched"),
+        ("p_rail", "cells.X1.rail"),
+    ] {
+        g.nodes.push(pin(node, source, NativeArea::OFF));
+    }
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).expect("rules");
+    let found = read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech).expect("read");
+    assert_eq!(found.terminal_pins, BTreeSet::from(["p_col".to_string()]));
+    assert!(found.rails.contains("p_rail"));
+    assert!(!found.rails.contains("p_col"));
+}
