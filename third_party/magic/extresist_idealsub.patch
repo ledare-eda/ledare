@@ -34,8 +34,8 @@ same-named ports.
 Upstream Magic 8.3.703 has no such option.
 
 diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
---- a/resis/ResBasic.c	2026-12-19 00:54:07
-+++ b/resis/ResBasic.c	2026-12-19 00:54:07
+--- a/resis/ResBasic.c	2026-12-19 01:15:09
++++ b/resis/ResBasic.c	2026-12-19 01:15:09
 @@ -79,6 +79,7 @@
  	freeMagic1(&mm1, pl);
      }
@@ -71,8 +71,8 @@ diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
  	    {
  		ResNewSubDevice(tile, resdevRec->rdt_tile, xj, yj,
 diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
---- a/resis/ResIdealSub.c	2026-12-19 00:54:07
-+++ b/resis/ResIdealSub.c	2026-12-19 00:55:19
+--- a/resis/ResIdealSub.c	2026-12-19 01:15:09
++++ b/resis/ResIdealSub.c	2026-12-19 01:16:00
 @@ -0,0 +1,1439 @@
 +/*
 + * ResIdealSub.c --
@@ -433,7 +433,7 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
 +    {
 +	(void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum],
-+		&TiPlaneRect, &DBAllButSpaceAndDRCBits,
++		&TiPlaneRect, &DBAllTypeBits,
 +		resCleanTileFunc, (ClientData)NULL);
 +    }
 +}
@@ -1514,8 +1514,8 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    return npd.npd_bestTile;
 +}
 diff -ruN a/resis/ResMain.c b/resis/ResMain.c
---- a/resis/ResMain.c	2026-12-19 00:54:07
-+++ b/resis/ResMain.c	2026-12-19 00:55:12
+--- a/resis/ResMain.c	2026-12-19 01:15:09
++++ b/resis/ResMain.c	2026-12-19 01:15:09
 @@ -751,8 +751,13 @@
      }
  #endif
@@ -1745,8 +1745,8 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
  
      while (ResNodeList != NULL)
 diff -ruN a/resis/ResRex.c b/resis/ResRex.c
---- a/resis/ResRex.c	2026-12-19 00:54:07
-+++ b/resis/ResRex.c	2026-12-19 00:54:07
+--- a/resis/ResRex.c	2026-12-19 01:15:09
++++ b/resis/ResRex.c	2026-12-19 01:15:09
 @@ -325,6 +325,7 @@
  	"                     carry a point of this shape through the networks",
  	"reference [on/off]   write the networks as cut, unreduced, each point\n"
@@ -1799,8 +1799,8 @@ diff -ruN a/resis/ResRex.c b/resis/ResRex.c
  	    return;
  
 diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
---- a/resis/ResSimple.c	2026-12-19 00:54:07
-+++ b/resis/ResSimple.c	2026-12-19 00:54:07
+--- a/resis/ResSimple.c	2026-12-19 01:15:09
++++ b/resis/ResSimple.c	2026-12-19 01:16:00
 @@ -483,6 +483,39 @@
      return found;
  }
@@ -1852,76 +1852,130 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
      {
  	/* Keep the origin node, if it is one of the two */
  	if (node2->rn_why & RES_NODE_ORIGIN)
-@@ -1578,15 +1613,66 @@
+@@ -1494,6 +1529,8 @@
+ 
+ {
+     resNode 		*node, *slownode;
++    resNode		**extraOrigins = NULL;
++    int			extraCount = 0;
+     float		bigres = 0.0;
+     float		totalcap;
+     resResistor		*res;
+@@ -1532,6 +1569,34 @@
+     	oldres->rr_status &= ~RES_HEAP;
+     }
+ 
++    if (ResIdealSubActive() && (ResNodeAtOrigin != NULL))
++    {
++	int cap = 0;
++
++	for (node = ResNodeList; node != NULL; node = node->rn_more)
++	{
++	    if ((node != ResNodeAtOrigin) && (node->rn_noderes == 0) &&
++		    (node->rn_why & RES_NODE_ORIGIN))
++	    {
++		if (extraCount == cap)
++		{
++		    int ncap = (cap == 0) ? 8 : (cap * 2);
++		    resNode **narr = (resNode **)mallocMagic(
++			    (unsigned)(ncap * sizeof(resNode *)));
++		    if (extraOrigins != NULL)
++		    {
++			memcpy(narr, extraOrigins,
++				(size_t)extraCount * sizeof(resNode *));
++			freeMagic((char *)extraOrigins);
++		    }
++		    extraOrigins = narr;
++		    cap = ncap;
++		}
++		extraOrigins[extraCount++] = node;
++	    }
++	}
++    }
++
+     if (ResNodeAtOrigin == NULL)
+     {
+ 	TxError("Error:  Network simplification:  Failed to to get origin node.\n");
+@@ -1539,13 +1604,36 @@
+     }
+     else if (resisdata->mindelay > 0)
+     {
+-	if ((resisdata->rg_nodecap != -1) &&
+-	 	(totalcap = ResCalculateChildCapacitance(ResNodeAtOrigin)) != -1)
++	if (resisdata->rg_nodecap != -1)
+ 	{
++	    totalcap = ResCalculateChildCapacitance(ResNodeAtOrigin);
++	    if (totalcap != -1)
++	    {
++		int k;
++		for (k = 0; k < extraCount; k++)
++		{
++		    float icap = ResCalculateChildCapacitance(extraOrigins[k]);
++		    if (icap == -1)
++		    {
++			totalcap = -1;
++			break;
++		    }
++		    totalcap += icap;
++		}
++	    }
++	}
++	else
++	    totalcap = -1;
++
++	if ((resisdata->rg_nodecap != -1) && (totalcap != -1))
++	{
+ 	    RCDelayStuff *rc = (RCDelayStuff *) ResNodeList->rn_client;
++	    int k;
+ 
+ 	    resisdata->rg_nodecap = totalcap;
+ 	    ResCalculateTDi(ResNodeAtOrigin, (resResistor *)NULL, 0);
++	    for (k = 0; k < extraCount; k++)
++		ResCalculateTDi(extraOrigins[k], (resResistor *)NULL, 0);
+ 	    if (rc != (RCDelayStuff *)NULL)
+ 		resisdata->rg_Tdi = rc->rc_Tdi;
+ 	    else
+@@ -1578,25 +1666,42 @@
           * and add it to the pending list. Call ResSimplifyNet as long as
           * nodes remain in the pending list.
           */
-+	ResNodeAtOrigin = NULL;
- 	for (node = ResNodeList; node != NULL; node = node->rn_more)
+-	for (node = ResNodeList; node != NULL; node = node->rn_more)
++	if (!ResIdealSubActive())
  	{
 -	    if (node->rn_noderes == 0)
 -	      	ResNodeAtOrigin = node;
-+	    if (ResIdealSubActive())
-+	    {
-+		if ((node->rn_noderes == 0) &&
-+			(node->rn_why & RES_NODE_ORIGIN) &&
-+			(ResNodeAtOrigin == NULL))
-+		    ResNodeAtOrigin = node;
-+	    }
-+	    else if (node->rn_noderes == 0)
-+	    {
-+		ResNodeAtOrigin = node;
-+	    }
- 
- 	    node->rn_status |= RES_FINISHED;
- 	}
-+	if (ResIdealSubActive() && (ResNodeAtOrigin == NULL))
-+	{
+-
+-	    node->rn_status |= RES_FINISHED;
++	    ResNodeAtOrigin = NULL;
 +	    for (node = ResNodeList; node != NULL; node = node->rn_more)
 +	    {
 +		if (node->rn_noderes == 0)
 +		{
 +		    ResNodeAtOrigin = node;
-+		    break;
 +		}
++		node->rn_status |= RES_FINISHED;
 +	    }
+ 	}
++	else
++	{
++	    for (node = ResNodeList; node != NULL; node = node->rn_more)
++		node->rn_status |= RES_FINISHED;
 +	}
          if (ResNodeAtOrigin != NULL)
          {
-+	    resNode **extraOrigins = NULL;
-+	    int extraCount = 0;
-+
-+	    if (ResIdealSubActive())
-+	    {
-+		int cap = 0;
-+		for (node = ResNodeList; node != NULL; node = node->rn_more)
-+		{
-+		    if ((node != ResNodeAtOrigin) && (node->rn_noderes == 0) &&
-+			    (node->rn_why & RES_NODE_ORIGIN))
-+		    {
-+			if (extraCount == cap)
-+			{
-+			    int ncap = (cap == 0) ? 8 : (cap * 2);
-+			    resNode **narr = (resNode **)mallocMagic(
-+				    (unsigned)(ncap * sizeof(resNode *)));
-+			    if (extraOrigins != NULL)
-+			    {
-+				memcpy(narr, extraOrigins,
-+					(size_t)extraCount * sizeof(resNode *));
-+				freeMagic((char *)extraOrigins);
-+			    }
-+			    extraOrigins = narr;
-+			    cap = ncap;
-+			}
-+			extraOrigins[extraCount++] = node;
-+		    }
-+		}
-+	    }
-+
              /* if Tdi is enabled, prune all branches whose end nodes	*/
  	    /* have time constants less than the tolerance.		*/
  
-@@ -1597,6 +1683,7 @@
+ 	    if ((resisdata->rg_Tdi != -1) && (resisdata->mindelay > 0))
++	    {
++		int k;
+ 	        ResPruneTree(ResNodeAtOrigin, resisdata->mindelay,
+ 		   	&ResNodeList, &ResNodeQueue, &ResResList);
++		for (k = 0; k < extraCount; k++)
++		    ResPruneTree(extraOrigins[k], resisdata->mindelay,
++			    &ResNodeList, &ResNodeQueue, &ResResList);
++	    }
+ 
  	    ResNodeAtOrigin->rn_status &= ~RES_MARKED;
  	    if (ResNodeAtOrigin->rn_less == CLIENTDEFAULT)
  	    {
@@ -1929,7 +1983,7 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  		TxError("ResSimplify:  Bad resptr at node %s origin.\n",
  			ResNodeAtOrigin->rn_name);
  		return 0;
-@@ -1616,6 +1703,25 @@
+@@ -1616,6 +1721,24 @@
  	        ResSimplifyNet(&ResNodeQueue, &ResNodeList, &ResResList,
  				resisdata->minres);
  
@@ -1949,13 +2003,32 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
 +			ResSimplifyNet(&ResNodeQueue, &ResNodeList,
 +				&ResResList, resisdata->minres);
 +		}
-+		freeMagic((char *)extraOrigins);
 +	    }
 +
  	    /* Merge nodes that are connection points of the same port */
  	    ResMergeSameNameNodes(&ResResList, &ResNodeQueue, &ResNodeList,
  			resisdata->minres);
-@@ -1689,6 +1795,21 @@
+@@ -1635,6 +1758,7 @@
+ 			resisdata->prune);
+         }
+     }
++    if (extraOrigins != NULL) freeMagic((char *)extraOrigins);
+     return 0;
+ }
+ 
+@@ -1662,7 +1786,10 @@
+ 	if (node->rn_noderes == 0)
+ 	{
+ 	    ResNodeAtOrigin = node;
+-	    node->rn_status |= RES_FINISHED;
++	    if (ResIdealSubActive())
++		node->rn_status &= ~RES_FINISHED;
++	    else
++		node->rn_status |= RES_FINISHED;
+ 	}
+ 	else
+ 	{
+@@ -1689,6 +1816,21 @@
      resPathNode(ResNodeAtOrigin);
      while (HeapRemoveTop(&ResistorHeap,&he))
  	resPathRes((resResistor *)he.he_id);
@@ -1978,8 +2051,8 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  
  /*
 diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
---- a/resis/ResUtils.c	2026-12-19 00:54:07
-+++ b/resis/ResUtils.c	2026-12-19 00:54:07
+--- a/resis/ResUtils.c	2026-12-19 01:15:09
++++ b/resis/ResUtils.c	2026-12-19 01:15:09
 @@ -482,6 +482,20 @@
      else
  	loctype = TiGetTypeExact(tile);
@@ -2091,8 +2164,8 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  			        HashSetValue(he, (char *)resdevRec);
  			    }
 diff -ruN a/resis/resis.h b/resis/resis.h
---- a/resis/resis.h	2026-12-19 00:54:07
-+++ b/resis/resis.h	2026-12-19 00:55:12
+--- a/resis/resis.h	2026-12-19 01:15:09
++++ b/resis/resis.h	2026-12-19 01:15:09
 @@ -60,6 +60,8 @@
       struct resdevterm	*rdt_next;	/* next connected device in the list */
       Tile		*rdt_tile;	/* the tile of the device */

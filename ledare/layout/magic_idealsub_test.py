@@ -1881,6 +1881,33 @@ def layout():
             self.assertTrue(all(15.0 < r < 200.0 for r in left_r), left_r)
             self.assertTrue(all(r == 0.0 for r in right_r), right_r)
 
+    def test_multi_island_positive_mindelay(self) -> None:
+        """Multi-island ideal-substrate nets extract cleanly with positive
+        extresist mindelay (calculating TDi and pruning each island from its
+        own origin without Missing TDi internal errors)."""
+        multi_path, _ = self._two_unit_gds(
+            "mindelay_multi", bridge_um=None, second_vss_pin=True, gap_um=20.0
+        )
+        for tag, delay_ps in (("small", "0.001"), ("large", "1000")):
+            sp, _, log = _extract_raw(
+                self.magic,
+                self.pdk,
+                multi_path,
+                self.root / f"mindelay_{tag}",
+                idealsub=True,
+                extra_cmds=f"extresist mindelay {delay_ps}\nextresist debug on\n",
+            )
+            self._assert_clean_log(log)
+            self.assertNotIn("Missing TDi", log, log)
+            self.assertNotIn("Internal Error", log, log)
+            self.assertNotIn("Ideal substrate falling back", log, log)
+            bulks = _mosfet_bulks(sp, cell_substr="nfet")
+            self.assertEqual(len(bulks), 8)
+            for _, bulk in bulks:
+                r = _resistance_between(sp, bulk, "vss")
+                self.assertGreaterEqual(r, 0.0)
+                self.assertLess(r, 200.0, r)
+
 
 def main(argv: list[str]) -> int:
     global PDK, MAGIC
