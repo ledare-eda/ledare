@@ -667,6 +667,36 @@ svg.schematic .part.is-intent .part-name {
   opacity: 0.9;
 }
 
+/* The active tab is marked by a primary-colored underline on the head's
+ * bottom border, not the shared chrome's filled primary background: the
+ * tabs label the panel below them rather than switch a mode. */
+.sidebar > .head.tabs > button.tab {
+  position: relative;
+}
+
+.sidebar > .head.tabs > button.tab:not(.active) {
+  opacity: 0.72;
+}
+
+.sidebar > .head.tabs > button.tab:hover:not(.active) {
+  opacity: 1;
+}
+
+.sidebar > .head.tabs > button.tab.active {
+  background: transparent;
+  color: inherit;
+}
+
+.sidebar > .head.tabs > button.tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--sv-select);
+}
+
 .sidebar > .none {
   margin: 0;
   padding: 8px 9px;
@@ -883,10 +913,24 @@ svg.schematic .part.is-intent .part-name {
   align-items: center;
 }
 
+/* In the strip the tabs fill the head from the strip's left border to the
+ * head's divider and its full height, so the active tab's line spans the
+ * tab on the strip's bottom edge, as it spans it on the head's border in
+ * the column. The negative margin takes back the strip's left padding. */
+:host(.narrow) .sidebar > .head.tabs {
+  margin-left: -4px;
+  padding: 0;
+  align-items: stretch;
+}
+
 :host(.narrow) .sidebar > .head.tabs > button.tab {
   flex: 0 0 auto;
-  padding: 3px 6px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 0;
+}
+
+:host(.narrow) .sidebar > .head.tabs > button.tab.active::after {
+  bottom: 0;
 }
 
 :host(.narrow) .sidebar > .panel {
