@@ -244,9 +244,11 @@ occurrence distinct. Apply the same `.port(net).site(key)` lookup on private
 calls using the crossing net, and on schematic instances using the local port
 name. Expose all sites in declaration order on `.sites`. Bulk
 `contacts(row, net)` skips optional sites in both kinds of placement. Keep the
-key and occurrence with each contact. Resolve private cuts from declarations in
-the planning phase without reading solved geometry. Bind actual site regions
-when placing the returned drawing.
+key and occurrence with each contact. The
+[planner](../../ledare/layout/procedural/plan.rs) stops each call at
+`place_rows`. Derive the crossing nets there. Check the export and forwarding
+calls against that cut when executing the subcells bottom up. Bind actual site
+regions when placing the returned drawing.
 
 Keep the local interface and evidence with the private drawing through the level
 actions. Check each local guarantee before placement. Recheck support after
@@ -256,23 +258,29 @@ public boundary. A call to `port` with a private contact set exports exactly
 that site. Never silently filter its backing records by edge. Apply the same
 rule to whole forwards and selected sites at block boundaries. Replace the
 [current edge filter](../../ledare/layout/draw/applied.rs) for passed pins.
-Audit `stacked` and other callers relying on that filter. Select a smaller
-export explicitly or report a failed edge check.
+Audit [stacked](../../ledare/tests/script_layout_test/stacked.stk.star) and
+other callers relying on that filter. To preserve its public metal, export just
+the upper cell's `q` pins. The existing
+[port edge check](../../ledare/layout/finish/pinning.rs) passes as soon as one
+pin reaches the top. It cannot catch accidentally exporting the lower cell's
+pins too. Compare the full set of exported regions during migration.
 
 A private layout subcell has no independent block contract. If it places a
 schematic instance, trace that occurrence through the private scope to its
-owning block. Private row copies do not discharge an obligation. Resolve
-`forward("X.p")` at that boundary only if the intervening private rows pass the
-complete pin through unchanged. Reject hidden or ambiguous occurrences. Record
-attachments in the private drawing. Check the instance once at the owning
-block's boundary after including that block's routing and all its private rows.
-Trace each selected contribution through the intervening private ports by
-occurrence and geometry, even if the private keys change. Whole forwarding
-requires a unique intact copy of each original site with its backing records.
-Recover names, optional flags and policy from the actual block child. A partial
-selection or changed region needs explicit exports. A private row may take two
-branches to separate pins and let the block join them. Apply the same rule to
-scripts. A private export supplies no extra connection node.
+owning block. Private row copies do not discharge an obligation. Reject hidden
+or ambiguous occurrences. Record attachments in the private drawing. Check the
+instance once at the owning block's boundary after including that block's
+routing and all its private rows. Trace each selected contribution through the
+intervening private ports by occurrence and geometry, even if the private keys
+change. Whole forwarding requires a unique intact copy of each original site
+with its backing records. For example, one private `vss` port can expose XD's
+`col` and `rail` as `xd_col` and `xd_rail` alongside XE's `xe_col`. At the block
+boundary `forward("XD.vss")` recovers just XD's two intact sites with their
+original names, optional flags and policy. Check XE's obligations independently.
+Merging XD's rail with another site in a union loses that separate identity. A
+partial selection or changed region needs explicit exports. A private row may
+take two branches to separate pins and let the block join them. Apply the same
+rule to scripts. A private export supplies no extra connection node.
 
 ### Checking declarations
 
@@ -453,6 +461,11 @@ schematic device terminal has no block layout interface.
    If a partition cannot be expressed for the entire row, explain which
    occurrences need separate treatment instead of suggesting a circuit pin.
 
+Carry the filters in [PinSet](../../ledare/layout/rows/declarations.proto).
+Resolve `contact_set` for `meet` and `line_up` during row placement with the
+same optional exclusions and named selections. Waiting for routing expansion
+would already have placed the cells using a different set of pins.
+
 Test a pin with two sites on a renamed net, a second pin tied to it, a mirrored
 copy and a missing key on one PDK. Adding an ordinary site changes the `without`
 remainder. Adding an optional site leaves it unchanged. Round-trip suggestions
@@ -534,9 +547,12 @@ scripts.
 7. **Trace the straight path before sizing.** From each request follow collinear
    pieces on the same layer through junctions and intermediate vias. Stop at a
    boundary, a path end, an ordinary terminal on that layer or an opposing
-   request. A via to another layer or a side branch does not inherit the
-   constraint or break the straight path. Reject competing successors in the
-   same direction. Do this before grouping
+   request. Check the node and its
+   [via alias](../../ledare/layout/routing/lowering/passes/proofs.rs). On m2,
+   pass a via placed at an m1 pin. Stop at a via placed at an ordinary m2 pin,
+   just as at the pin itself. A via to another layer or a side branch does not
+   inherit the constraint or break the straight path. Reject competing
+   successors in the same direction. Do this before grouping
    [runs by width](../../ledare/layout/routing/straight_runs.rs). Otherwise an
    intervening width change could silently end the check. Constrain every
    traversed piece to the strip's two side edges. Keep both origins where traces
@@ -545,14 +561,21 @@ scripts.
 8. **Place and anchor both ends.** Require equal layer and width on a shared
    path. Equate transverse edge positions in the
    [placement constraints](../../ledare/layout/routing/lowering/passes/row_places.rs)
-   while relative translations are still free. Within a rigid row check the
-   fixed offsets. Never promise the placer can reorder cells or reopen a solved
-   drawing. On conflict report both offers and requests. Extend
+   where relative translations are still free. Frames translate in x. Respect
+   the fixed x offsets within a frame and the y offsets fixed by alignment. Only
+   free row gaps can change relative heights. Never promise the placer can
+   reorder cells or reopen a solved drawing. On conflict report both offers and
+   requests. Extend
    [anchor construction](../../ledare/layout/routing/lowering/passes/graph_rows.rs)
    to either endpoint using its transformed strip, independently of segment
    order. With width `w` and depth `d`, inset the anchor from the requested end
    by `min(w/2, d - w/2)` along the strip. A 1,000 nm wide strip 600 nm deep
-   gives a 100 nm inset. The rest of an L cannot increase that depth.
+   gives a 100 nm inset. The rest of an L cannot increase that depth. At
+   `d = w/2` the inset is zero. Two such ends abutting at a seam can make a
+   direct attachment. An explicit bridge still needs
+   [positive length](../../ledare/layout/routing/lowering/passes/graph_footprints.rs).
+   If both anchors coincide, diagnose the bridge and suggest using the seam or
+   leaving a gap of at least one grid step. Both offers remain valid.
 9. **Check the drawing.** Check the full join and each constrained piece against
    its strip. Extra pad metal may locally widen the union. Retain the run's
    contributions to check its width independently. Ordinary attachments still
@@ -571,12 +594,27 @@ Run the
 and [ordinary terminal](../../ledare/layout/draw/lowering_cases/expansion_e4.rs)
 regressions. In the
 [straddling script](../../ledare/layout/stick/procedural_comparisons/fixtures/cells_landing_straddle_wide.stk.star)
-move both flags to X4's terminal. Follow m2 past X1's via and stop at X6's
-ordinary terminal before X2's via. Test a branch on another layer. Reverse the
+replace both segment flags with `continues = True` on X4's terminal. Follow m2
+past X1's via and stop at X6's ordinary terminal before X2's via. Test a branch
+on another layer. Reverse the
 [script bridge](physical_interface_examples.md#joining-two-rails-in-a-script)
 and split it at a via. Compare the constrained pieces with Stick. Require the
 same conflict in either order for unequal widths or fixed misalignment. Try one
-ordinary endpoint and a pair whose frames can move into alignment.
+ordinary endpoint and horizontal strips in rows whose gaps can change.
+
+Check the consumers of the trace too.
+
+- [Script images](../../ledare/layout/procedural/images.rs) map terminals
+  through `attach`. Check the paired requests there so reflecting a segment
+  cannot silently lose a continuation.
+- [Column ordering](../../ledare/layout/stick/expansion/orders.rs) must inspect
+  both endpoints of an upright bridge. Keep all contributing strips through the
+  [pad and conductor checks](../../ledare/layout/routing/lowering/passes/proofs.rs).
+  Preserve spacing exemptions only where their actual geometric conditions hold.
+  An offer alone proves no spacing exemption.
+- Keep the existing
+  [width conflict](../../ledare/layout/routing/lowering/passes/widths.rs) when a
+  stated net width disagrees with a continued strip. Identify both declarations.
 
 ### Aligning the comparator
 
