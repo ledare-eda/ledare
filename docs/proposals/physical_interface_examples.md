@@ -503,8 +503,11 @@ guarantees = [line_at(landmark("supply_centre"), y = p().supply_height)]
 ```
 
 Both forms should produce the same drawing for the same feasible height. Check
-the published line in the finished drawing. A height that requires a track to
-cross the preamp fails in either form.
+the published line in the finished drawing. Raising the midpoint can simply move
+the supply farther up. Lowering it can move the ground farther down. Neither
+track has an outer bound here. For a negative test instead fix just the supply
+with `line_at(midline(supply), y = p().supply_height)`. Choose a height inside
+the preamp. That conflicts with `above` even if ground can move.
 
 ## Joining two rails in a script
 

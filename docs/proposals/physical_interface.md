@@ -649,7 +649,9 @@ optional site leaves the site optional.
 
 A **site** is the whole accessible region. It can designate **one straight
 conductor** within it. A **mating end** is the full width of that strip on a
-particular side of the local outline. On a U-shaped site, offer one arm
+particular side of the local outline. The conductor runs perpendicular to that
+side. A short, wide column still runs vertically. A horizontal wire touching the
+top along its length cannot offer a top end. On a U-shaped site, offer one arm
 explicitly.
 
 ```python
@@ -726,10 +728,11 @@ gone.
 ### Continuing a conductor
 
 An ordinary connection lets the parent choose its own track, subject to a legal
-attachment. A **continuation** extends the child's conductor beyond its edge on
-the same layer, carrying both side edges straight on. The author supplies no
-coordinates. A narrow pin label cannot set the width. Neither operation requires
-continuing every other conductor on the net.
+attachment. A **continuation** extends the designated strip beyond the child's
+edge on the same layer, carrying both of the strip's side edges straight on. A
+branch can widen the metal at the seam without widening the extension. The
+author supplies no coordinates. A narrow pin label cannot set the width. Neither
+operation requires continuing every other conductor on the net.
 
 ```python
 # Child
@@ -776,9 +779,10 @@ Reversing the segment and its direction preserves both requests.
   edges. Losing one end fails the child's layout. For one end use
   `continuable("vdd", to = "top")`. Directions are local to the child. The
   parent uses the transformed end in the direction its route leaves the site.
-- For a rectangular site the compiler can read the strip from its coverage, even
-  when several pieces supply it. For a locally assembled branch or bend identify
-  the conductor explicitly, e.g. `port("vdd", union(supply, branch))` with
+- For a rectangular site the compiler can read the strip from its coverage and
+  run direction, even when several collinear pieces supply it. For a locally
+  assembled branch or bend identify the conductor explicitly, e.g.
+  `port("vdd", union(supply, branch))` with
   `continuable("vdd", along = supply)`. An L's entire edge can be much wider
   than the run. Two offset runs may share only a thin strip. Neither gives a
   reliable rule for inferring the author's intended width. Once selected, follow
@@ -1106,9 +1110,11 @@ landmarks = {"signal": landmark_of(kc, "signal")}
 align_lines(midline(tie), landmark_of(kc, "signal"))
 ```
 
-Keep the symmetry checks conditional. Test replacing bottom alignment in the
-mismatched variant against the actual placement and routing constraints. This is
-a proposed experiment. The existing preamp has not been redrawn.
+Keep the symmetry checks conditional. The alignment moves the whole frame. If
+the output wires mirror each other their midpoint already lies on the axis.
+Alignment itself requires no such coincidence. Test replacing bottom alignment
+in the mismatched variant against the actual placement and routing constraints.
+This is a proposed experiment. The existing preamp has not been redrawn.
 
 **Local use.** A design that needs the two output tracks centred at a particular
 height can state this in the drawing that routes them.

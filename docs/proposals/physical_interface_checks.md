@@ -366,21 +366,31 @@ Use the same straight run, straight piece or placed strip references for `along`
 as for [continuation](#resolving-continuations). A selected run must contribute
 to the site on that layer. Resolve each declaration independently. Without
 `along` use the transformed designation of an intact forward if present,
-otherwise an unambiguous straight source or rectangular site of known transverse
-extent. Verify rectangular coverage. Require `along` at the declaration when a
-choice remains. Never select by which coordinate passes.
+otherwise use a straight source or collinear pieces covering one rectangle. Take
+direction from the runs, never from the longer side. For both `reaches` and
+`continuable`, with or without `along`, the conductor must run normal to the
+requested side. A horizontal wire flush with the top cannot offer its top. Only
+for a rectangle with no direction evidence can the side alone supply the axis.
+For a locally assembled site require `along` when sources disagree or the site
+branches. Never select by which coordinate passes.
+
+Use only the selected source's contribution to this site. For example, when the
+site exports `edge_part(col, "top")`, `along = col` starts with that piece, even
+if a different site exports the bottom. Require one nonempty continuous
+contribution across the run's width. For disjoint contributions name a single
+straight piece with the [access selectors](#selecting-one-region).
 
 **One designation per site.** All active `reaches` and `continuable`
 declarations on one site must bind the same straight strip. Fix its orientation
 and both transverse edges from the selected source. Find the maximal interval
-containing that source over which the site covers the full width continuously.
-For example, sweep the site's rectangle boundaries along the selected direction,
-merging the transverse intervals in each slab. Stop at the first uncovered part
-of the required width on either side. Require the interval to reach every
-offered end. A wider pad can supply support without increasing the selected
-width. A narrowing, gap or notch ends the strip. Never jump to another interval
-with the same transverse edges. Compare the resulting rectangles and
-orientations and name both declarations on conflict.
+containing that contribution over which the site covers the full width
+continuously. For example, sweep the site's rectangle boundaries along the
+selected direction, merging the transverse intervals in each slab. Stop at the
+first uncovered part of the required width on either side. Require the interval
+to reach every offered end. A wider pad can supply support without increasing
+the selected width. A narrowing, gap or notch ends the strip. Never jump to
+another interval with the same transverse edges. Compare the resulting
+rectangles and orientations and name both declarations on conflict.
 
 A line position cannot designate a strip. A landmark can follow either arm of a
 U independently of the mating offer. Subdividing a straight run or adding a
@@ -417,6 +427,11 @@ side covers an `any_of` and neither covers an `all_of`. Report incidental edge
 metal, offered ends and actual attachments separately. A parent may use ordinary
 access elsewhere.
 
+Apply the same four `contact_set` filters in Stick and scripts for `line_up` and
+`meet`. Check uniqueness after expansion. A placed site may participate in at
+most one `meet`, even across whole-row and half-row selections. Disjoint sets on
+the same row and net can meet separately if their row movements agree.
+
 For `meet` keep the [row and pairing rules](../stick_format.md#rows-of-cells),
 including neighbouring rows in one frame and explicit
 `exact_gap(upper, lower, 0)`. Transform the offers into the caller's frame. Take
@@ -442,9 +457,9 @@ and measured width. Keep the ordinary attachment check on the whole net.
 
 **Position.** Require exactly one keyword, `x` for a vertical line or `y` for a
 horizontal one, on `line_at`. Evaluate an ordinary signed length in nm. An
-absent optional value (`None`) leaves the line unconstrained and omits the
-guarantee. Zero is a real request. Keep the line available under its published
-name in either case. Use the
+absent optional value (`None`) contributes no equation in either section, makes
+no promise and drops out before duplicate checking. Zero is a real request. Keep
+any published name available in either case. Use the
 [current origin](../layout.md#stated-pin-positions), the first frame's axis and
 the native origin of its bottom row. Restart these coordinates in every private
 drawing. Targets must lie on the manufacturing grid. An off-grid midpoint can
@@ -757,16 +772,20 @@ namespace or solver choice among conductors.
    or its private equivalent, a singleton `contact_set`. Use the placed strip in
    that case. Reject a different net or layer, a bend, a perpendicular end or a
    source outside the site. Follow the
-   [common designation rule](#conductors-and-positions). If neither the source
-   nor `to` fixes the axis, require exactly one axis spanning both opposite
-   edges. Resolve an ambiguous square with `along`.
+   [common designation rule](#conductors-and-positions). For undirected
+   rectangular access without `to`, require exactly one axis spanning both
+   opposite edges. Otherwise ask for a directed source.
 3. **Prove the strip.** Use the maximal full-width interval containing the
-   selected source, as for mating. Require positive area, legal width and grid,
-   and full coverage to the promised edge or edges of the finished local
+   selected contribution, as for mating. Require positive area, legal width and
+   grid, and full coverage to the promised edge or edges of the finished local
    outline. Store the entire rectangle and local ends. Transform both with each
    occurrence. Forwarding alone offers nothing. Repeat the check on a new offer.
-   A buried arm needs real exported metal to reach the new edge, for example a
-   `union` and an explicit `along` selecting the placed site.
+   Test a 500 nm strip with a branch widening the site to 1,000 nm right at the
+   edge. Extend the selected 500 nm strip on its original edges. The branch
+   receives no abutment exemption from this offer. Moving the branch inward must
+   leave the extension unchanged. A buried arm needs real exported metal to
+   reach the new edge, for example a `union` and an explicit `along` selecting
+   the placed site.
 4. **Check router support at the offer.** Today
    [lowering](../../ledare/layout/routing/lowering/passes/proofs.rs) needs an
    even number of grid steps across the strip and a depth of at least half its
@@ -896,8 +915,12 @@ and suggest a dictionary entry.
 Bind `axis(halves)` to a labelled whole-frame `mirror_x` or `mirror_y` with a
 checked axis. In scripts `axis("pre_axis")` names a unique checked mirror
 correspondence. A half turn, a fill request or a list of passive row pairs
-without a named mirror cannot supply this reference. Keep existing passive row
-alignment available.
+without a named mirror cannot supply this reference. A script with only passive
+row images can still supply its private drawing's own symmetry axis. To publish
+a line use a supported conductor's `midline` or name a checked mirror. Keep
+`mirror_y(axis = row)` unchanged. For a row of cells this takes the sole private
+subcell's checked `twice_axis_y`. An arbitrary landmark cannot establish
+reflection symmetry.
 
 `midline(a)` takes one straight conductor. `midline(a, b)` bisects two parallel
 conductors, including unequal widths. Resolve both in the caller's frame. Reject
@@ -910,12 +933,13 @@ bounds, ambiguous tracks and nested midlines.
 - In Stick also accept a placed `site` or a `contact_set` on a private row
   resolving to exactly one site. Use the script's placed site value after
   placement. Use its transformed designation if present. Otherwise require a
-  single straight conductor with a known orientation, including a rectangular
-  site of unambiguous orientation. Preserve orientation evidence for a square
-  straight source. Reject an unoriented square or undesignated bend. Suggest a
-  named child landmark. Test both arms of a U, a square, a multi-site private
-  selection and a turned child. Never use a site's bounding box as a substitute
-  for its conductor.
+  single straight conductor or its collinear subdivision. Preserve the source
+  axis through forwarding and transforms. Test a 1,000 nm wide vertical column
+  as its length varies from 400 to 1,200 nm. Its midline stays vertical even
+  through the square case. Reject an undirected rectangle of any proportions or
+  an undesignated bend. Suggest a named child landmark. Test both arms of a U, a
+  square, a multi-site private selection and a turned child. Never use a site's
+  bounding box as a substitute for its conductor.
 
 Retain each source for independent checks. Two frames can contribute to a
 published midpoint after placement. That does not make the midpoint available to
@@ -939,8 +963,16 @@ and one horizontal reference per participating frame. Each must already have a
 fixed offset from one row when that frame is placed. Examples include a finished
 child's landmark, a rail and an axis determined by a self-image row. Reject a
 transformed vertical line, a line spanning frames, a midpoint depending on a
-free gap or a wire still to be routed. Preserve the existing connected group and
-mirror consistency checks.
+free gap or a wire still to be routed. Resolve a Stick `landmark` to its
+definition and apply the same test. Preserve the connected group check.
+
+Drop the
+[old restriction on rails in mirrored frames](../../ledare/layout/stick/expansion/declarations.rs).
+Aligning a line translates the entire frame. The line can be off the mirror
+axis. Keep every symmetry check within that frame, and use `axis` when the axis
+itself should align. In a separate test, align the upper rail of a mirrored pair
+to a rail in another frame. Check that the rails line up and the pair still
+reflects about its own axis halfway between its rails.
 
 Extend the script [alignment tuple](../../ledare/layout/procedural/frames.rs)
 with line expressions available before placement, keeping one entry per frame in
@@ -948,7 +980,8 @@ order. A script can construct `landmark_of` before `place_rows`. Use a published
 child line there when a placed site handle would arrive too late. Resolve the
 occurrence and name within that call, after placing the rows and before
 translating the frames. `placed.instance` is available only after the call
-returns.
+returns. A script's local `landmark` lookup needs its returned dictionary, so
+reject it in the alignment tuple. Pass the available line expression directly.
 
 For offsets `a` and `b` in quarter nm translate the second frame relative to the
 first by `(a - b) / 4` nm. Require divisibility by four times the grid. On a 5
@@ -980,13 +1013,13 @@ already fixed origin.
   rounding.
 - For `axis` use the sources checked by
   [drawing](../../ledare/layout/draw/strips.rs). A frame's `mirror_x` uses its x
-  origin. For `mirror_y` a self-image rail, passive row or child axis uses its
-  row plus the local offset. For paired passive rows equate the sum of the two
-  reflected edge coordinates to twice the request. For an `about` pair use the
-  midpoint of the two pin windows. Constrain a free correspondence's centre
-  variable directly and recheck it from eligible pairs in the result. Require
-  every source of one mirror to agree. Reject a missing source or a source
-  unavailable at the required stage.
+  origin. For `mirror_y` a self-image rail, passive row or private subcell axis
+  uses its row plus the local offset. For paired passive rows equate the sum of
+  the two reflected edge coordinates to twice the request. For an `about` pair
+  use the midpoint of the two pin windows. Constrain a free correspondence's
+  centre variable directly and recheck it from eligible pairs in the result.
+  Require every source of one mirror to agree. Reject a missing source or a
+  source unavailable at the required stage.
 
 **Two checks for Step 0.** First compare
 [room discovery](../../ledare/layout/routing/lowering/passes/least_gaps.rs) with
@@ -994,12 +1027,16 @@ the final placement. Today `kept_rows` can hold an aligned middle row while
 `frames_free` holds the first frame's bottom row. Use a stack with a free gap
 below the middle rail and another frame aligned to it. Require the same absolute
 target, admissible gap and final coordinate at every stage. Try retaining the
-bottom anchor or translating the absolute equation into the temporary frame.
-Check existing top and named alignments and failure diagnostics before choosing.
-Second, start with a pinned upper row in a sum, release it and require the
-solver to find a solution only possible after it moves. Exercise a later frame
-moving in x as well. Include order discovery, access bounds and the single-cut
-trial. Never reopen a child's solve.
+bottom anchor or translating every absolute y equation into the temporary frame,
+including equations on tracks alone and boundary anchors. Check existing top and
+named alignments and failure diagnostics before choosing. Second, start with a
+pinned upper row in a sum, release it and require the solver to find a solution
+only possible after it moves. Include a sum whose terms are all temporarily
+pinned. Today `Constraints::summed` can return `Held::NotWhere` before `freed`
+can replay it. Compare building with movable offsets free from the start against
+delaying that refusal until the solve. Exercise a later frame moving in x as
+well. Include order discovery, access bounds and the single-cut trial. Never
+reopen a child's solve.
 
 **Prototype before freezing the language.** These equations describe the
 intended result. Verify that every supported source exposes the needed variables
