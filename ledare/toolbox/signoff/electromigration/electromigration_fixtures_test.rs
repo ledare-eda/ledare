@@ -1254,56 +1254,68 @@ fn wrapper_topology_invalidation_applies_to_overlapping_symmetric_child() {
         );
     }
 
-    // With the child's tail grounded, symmetry::partial still maps inp <-> inn
-    // (through X1 and mirrored MA1/MB1 on separate tails), while a valid
-    // explicit pair MA1/MA2 pairs (inp, aux): because grounded X1 is dropped
-    // from `coupled`, only the valid explicit pair is reported with no
-    // spurious SymmetryError.
-    let mut with_other = wrap("sym_gnd_with_aux", "vss", "outp", "outn");
-    let top = with_other.top.clone();
-    let module = with_other
-        .modules
-        .iter_mut()
-        .find(|m| m.name == top)
-        .unwrap();
-    module
-        .ports
-        .push(make_port("aux", port::Direction::INPUT, port::Role::SIGNAL));
-    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
-        panic!("netlist expected");
-    };
-    for net in ["aux", "t_aux", "t_bux", "da1", "da2", "db1"] {
-        netlist.nets.push(net.to_string());
-    }
-    netlist.devices.push(mosfet_device(
-        "MA1",
-        ["da1", "inp", "t_aux", "vss"],
-        Polarity::NMOS,
-        1000,
-    ));
-    netlist.devices.push(mosfet_device(
-        "MB1",
-        ["db1", "inn", "t_bux", "vss"],
-        Polarity::NMOS,
-        1000,
-    ));
-    netlist.devices.push(mosfet_device(
-        "MA2",
-        ["da2", "aux", "t_aux", "vss"],
-        Polarity::NMOS,
-        1100,
-    ));
-    netlist.intents.push(Intent {
-        kind: Some(intent::Kind::Mirrored(Box::new(MirroredPair {
-            a: "MA1".to_string(),
-            b: "MB1".to_string(),
+    // With mirrored MA1/MB1 on separate tails so symmetry::partial maps
+    // inp <-> inn at the parent (actively exercising `coupled`), grounding X1's
+    // tail, shorting its drains, or shorting a drain to its tail all drop X1
+    // from `coupled` as well as `explicit_pairs`, leaving only the valid
+    // explicit pair MA1/MA2 on (inp, aux) with no spurious SymmetryError.
+    for (label, tail_net, outp_net, outn_net) in [
+        ("grounded_tail", "vss", "outp", "outn"),
+        ("shorted_drains", "t_int", "outp", "outp"),
+        ("drain_to_tail", "t_int", "outp", "t_int"),
+    ] {
+        let mut with_other = wrap(
+            &format!("sym_{label}_with_aux"),
+            tail_net,
+            outp_net,
+            outn_net,
+        );
+        let top = with_other.top.clone();
+        let module = with_other
+            .modules
+            .iter_mut()
+            .find(|m| m.name == top)
+            .unwrap();
+        module
+            .ports
+            .push(make_port("aux", port::Direction::INPUT, port::Role::SIGNAL));
+        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+            panic!("netlist expected");
+        };
+        for net in ["aux", "t_aux", "t_bux", "da1", "da2", "db1"] {
+            netlist.nets.push(net.to_string());
+        }
+        netlist.devices.push(mosfet_device(
+            "MA1",
+            ["da1", "inp", "t_aux", "vss"],
+            Polarity::NMOS,
+            1000,
+        ));
+        netlist.devices.push(mosfet_device(
+            "MB1",
+            ["db1", "inn", "t_bux", "vss"],
+            Polarity::NMOS,
+            1000,
+        ));
+        netlist.devices.push(mosfet_device(
+            "MA2",
+            ["da2", "aux", "t_aux", "vss"],
+            Polarity::NMOS,
+            1100,
+        ));
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Mirrored(Box::new(MirroredPair {
+                a: "MA1".to_string(),
+                b: "MB1".to_string(),
+                ..Default::default()
+            }))),
             ..Default::default()
-        }))),
-        ..Default::default()
-    });
-    netlist.intents.push(diff_intent("MA1", "MA2"));
-    assert_eq!(
-        pairs(differential_inputs(&with_other).unwrap()),
-        one("aux", "inp", "MA2", "MA1")
-    );
+        });
+        netlist.intents.push(diff_intent("MA1", "MA2"));
+        assert_eq!(
+            pairs(differential_inputs(&with_other).unwrap()),
+            one("aux", "inp", "MA2", "MA1"),
+            "{label}"
+        );
+    }
 }
