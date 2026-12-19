@@ -1496,22 +1496,45 @@ fn continuing(
             rail.layer.clone(),
         ));
     }
+    let mut incoming_count: HashMap<&str, usize> = HashMap::new();
+    for s in &marked {
+        *incoming_count.entry(s.end.as_str()).or_default() += 1;
+    }
     let mut pending: Vec<&Segment> = marked
         .iter()
         .copied()
         .filter(|s| !found.contains_key(s.name.as_str()))
         .collect();
     while let Some(&s) = pending.first() {
+        // Wait until every marked continuation ending at `s.start` has been
+        // resolved so rejection of a continuation leaving a meeting point never
+        // depends on chain length or segment order.
         let following: Vec<&Segment> = pending
             .iter()
             .copied()
-            .filter(|s| ends.contains_key(&s.start))
+            .filter(|s| {
+                ends.get(&s.start).is_some_and(|inc| {
+                    inc.len() == incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
+                })
+            })
             .collect();
         if following.is_empty() {
+            if let Some(orphan) = pending
+                .iter()
+                .copied()
+                .find(|s| !ends.contains_key(&s.start))
+            {
+                return Err(Error::Layout(format!(
+                    "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end \
+                     of a segment that continues one",
+                    orphan.name, orphan.start
+                )));
+            }
             return Err(Error::Layout(format!(
-                "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end of a \
-                 segment that continues one",
-                s.name, s.start
+                "{}: continues a rail from {}, where {} rail continuations already meet",
+                s.name,
+                s.start,
+                incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
             )));
         }
         for s in following {

@@ -8709,4 +8709,57 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             .any(|m| m.contains("stand at one height") && m.contains("`align_axes`")),
         "{errs:?}"
     );
+
+    // 7. Merged m1..m4 station (m3 column joining own-frame aligned rail via m4 strap
+    //    and foreign-frame aligned rail directly on m1) emits an m2 column order
+    //    against an adjacent m2 column spanning that height.
+    let merged_m1_m4_order = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column("vss", layer = "m3", to = ["top", "bottom"]),
+                side_m2 := column("tail", layer = "m2", to = "bottom"),
+            ],
+            rows = [
+                t_top := track(wire("tail", contacts(u1, "tail"), side_m2)),
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row("M9", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g1, vss_c, layer = "m4")],
+    statements = [align_axes(g1, g2)],
+)
+"#;
+    let found_order = expanded(merged_m1_m4_order).expect("merged m1..m4 beside m2 expands");
+    closed(&found_order);
+    let g_order = found_order.graph.as_option().expect("a graph");
+    assert!(
+        g_order.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(node::Kind::Via(v)) if v.name == "vss_c@g2" && v.bottom == "m1" && v.top == "m4"
+        )),
+        "expected merged m1..m4 via: {:?}",
+        g_order.nodes
+    );
+    assert!(
+        g_order.orders.iter().any(|o| {
+            o.direction.as_known()
+                == Some(graph_rust_proto::ledare::routing::spatial_order::Direction::LEFT_TO_RIGHT)
+                && o.items.iter().any(|i| i == "vss_c@g2")
+                && o.items.iter().any(|i| i.starts_with("side_m2/"))
+                && (o.layers.is_empty() || o.layers.iter().any(|l| l == "m2"))
+        }),
+        "expected LEFT_TO_RIGHT order on m2 between vss_c@g2 and side_m2: {:?}",
+        g_order.orders
+    );
 }

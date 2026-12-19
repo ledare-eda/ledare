@@ -9331,4 +9331,94 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{:?}",
         resolved_with(&align_top_above, &facts)
     );
+
+    // 12. Merged aligned-rail station projects its full layer span (m1..m4) onto the
+    //     local landing so an adjacent m2 column spanning that height receives a
+    //     `Bound::Columns` order on m2 (and `left_of(v1, side_m2, layers = ["m2"])`
+    //     recognizes m2 on the merged station's via).
+    let merged_m1_m4_order = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                side_m2 := column(\"outn\", layer = \"m2\", to = \"bottom\"),
+            ],
+            rows = [
+                t_top := track(wire(\"outn\", contacts(u1, \"outn\"), side_m2)),
+                u1 := row(\"M1\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", g1, vss_c, layer = \"m4\")],
+    statements = [align_axes(g1, g2)],
+)
+";
+    let variant = resolved_with(merged_m1_m4_order, &facts)
+        .expect("merged m1..m4 station beside m2 column resolves");
+    let id_of = |label: &str| {
+        variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some(label))
+            .map(|i| variant::Id(i as u32))
+            .unwrap()
+    };
+    let (vss_c_id, side_m2_id) = (id_of("vss_c"), id_of("side_m2"));
+    assert!(
+        variant.bound.iter().any(|b| matches!(
+            b,
+            variant::Bound::Columns { left, right, layers }
+                if *left == vss_c_id && *right == side_m2_id && layers.iter().any(|l| l == "m2")
+        )),
+        "expected Bound::Columns on m2 between vss_c and side_m2: {:?}",
+        variant.bound
+    );
+
+    // 13. A bracketed landing on an m2 strap from one aligned rail cannot merge with
+    //     another join on an aligned rail (landing exclusivity holds by station height).
+    let bracketed_aligned = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(g1),
+                right_end(g1),
+                left_end(u1),
+                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                right_end(u1),
+            ],
+            rows = [
+                u1 := row(\"M3\", sd = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row(\"M4\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", g1, [contacts(u1, \"vss\"), vss_c], layer = \"m2\")],
+    statements = [align_axes(g1, g2)],
+)
+";
+    let errs = resolved_with(bracketed_aligned, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains(
+            "lands here on a run, in brackets with its contacts or gate straps, and is joined at \
+             that height by something else too, which a landing can't be"
+        )),
+        "{errs:?}"
+    );
 }

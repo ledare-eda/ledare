@@ -280,6 +280,17 @@ impl Expander<'_> {
             };
             let line_part = self.label(first.line);
             let landing = group.iter().any(|j| j.landing);
+            if landing && group.len() > 1 {
+                self.fail(
+                    range,
+                    format!(
+                        "{} lands here on a run, in brackets with its contacts or gate straps, \
+                         and is joined at that height by something else too, which a landing \
+                         can't be",
+                        variant.name(column)
+                    ),
+                );
+            }
             let within_rail = group
                 .iter()
                 .find_map(|j| j.rail.filter(|&r| self.beyond(column, r).is_none()));

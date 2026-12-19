@@ -4998,4 +4998,38 @@ fn opposing_rail_continuations_share_run_identity_and_via_holding() {
         format!("{err:?}").contains("where 2 rail continuations already meet"),
         "{err:?}"
     );
+
+    // Asymmetric chain lengths (`rl -> v` in 1 hop vs `rr -> a -> b -> v` in 3 hops),
+    // with `c_extra` listed before the multi-hop chain and tested in both directions,
+    // must still reject `c_extra` at the meeting point regardless of traversal order.
+    for extra_dir in [RIGHT, LEFT] {
+        let asym = Graph {
+            nodes: vec![
+                pin("rl", "tap.left", NativeArea::OFF),
+                pin("rr", "tap.right", NativeArea::OFF),
+                via("a", "m1", "m2", None, None),
+                via("b", "m1", "m2", None, None),
+                via("v", "m1", "m2", None, None),
+                via("v2", "m1", "m2", None, None),
+            ],
+            segments: vec![
+                segment("c_left", "m1", "rl", "v", RIGHT, 360, true),
+                segment("c_extra", "m1", "v", "v2", extra_dir, 360, true),
+                segment("c_r1", "m1", "rr", "a", LEFT, 360, true),
+                segment("c_r2", "m1", "a", "b", LEFT, 360, true),
+                segment("c_r3", "m1", "b", "v", LEFT, 360, true),
+            ],
+            ..Default::default()
+        };
+        let mut asym_nodes = Ordered::new();
+        for n in &asym.nodes {
+            asym_nodes.insert(name(n).to_string(), n.clone());
+        }
+        let err = super::continuing(&req, &asym, &asym_nodes, &terminals, &tech("gf180mcuD"))
+            .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("where 2 rail continuations already meet"),
+            "dir={extra_dir:?}: {err:?}"
+        );
+    }
 }

@@ -1512,8 +1512,9 @@ impl<'v> Index<'v> {
     /// layer with both its effective line-index span in its declaring frame
     /// (`effective_span`, matching expansion's per-end run bounds) and all of
     /// its stations (`column_vnodes`), plus its own-frame landing via pads
-    /// (keeping lower via-pad layers of foreign landings unprojected, as in
-    /// [`Index::metal_of`]).
+    /// (including every metal layer merged into an aligned-rail station at a
+    /// local landing, while keeping unmerged foreign landing via pads
+    /// unprojected, as in [`Index::metal_of`]).
     fn foreign_metal_extents(&self, column: Id) -> Vec<(String, isize, isize, Vec<VNode>)> {
         let c = self.variant.column(column);
         let mut extents = Vec::new();
@@ -1526,13 +1527,32 @@ impl<'v> Index<'v> {
         let Some(&(f, _)) = self.column.get(&column) else {
             return extents;
         };
-        for (line, via, from) in self.landings.get(&column).into_iter().flatten() {
+        let landings = self.landings.get(&column).map(Vec::as_slice).unwrap_or(&[]);
+        let mut group_layers: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+        for (line, _, from) in landings {
+            if let Some(gi) = self.aligned_rail_group(*line) {
+                group_layers.entry(gi).or_default().push(from.as_str());
+            }
+        }
+        let mut seen: BTreeSet<(String, isize)> = BTreeSet::new();
+        for (line, via, from) in landings {
             if let Some(&(lf, at)) = self.line.get(line)
                 && lf == f
             {
                 let at = at as isize;
-                for layer in self.between(from, &c.layer) {
-                    extents.push((layer, at, at, vec![VNode::Via(*via)]));
+                let sources: Vec<&str> = match self.aligned_rail_group(*line) {
+                    Some(gi) => group_layers
+                        .get(&gi)
+                        .cloned()
+                        .unwrap_or_else(|| vec![from.as_str()]),
+                    None => vec![from.as_str()],
+                };
+                for src in sources {
+                    for layer in self.between(src, &c.layer) {
+                        if seen.insert((layer.clone(), at)) {
+                            extents.push((layer, at, at, vec![VNode::Via(*via)]));
+                        }
+                    }
                 }
             }
         }
@@ -2033,9 +2053,19 @@ impl<'v> Index<'v> {
                     BTreeSet::new()
                 } else {
                     let c = self.variant.column(via.column);
+                    let landings = self
+                        .landings
+                        .get(&via.column)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+                    let my_line = landings
+                        .iter()
+                        .find_map(|&(line, landed, _)| (landed == id).then_some(line));
                     let mut layers = BTreeSet::new();
-                    for (_, landed, from) in self.landings.get(&via.column).into_iter().flatten() {
-                        if *landed == id {
+                    for (line, landed, from) in landings {
+                        if *landed == id
+                            || my_line.is_some_and(|ml| self.same_station_height(ml, *line))
+                        {
                             layers.extend(self.between(from, &c.layer));
                         }
                     }
@@ -2572,9 +2602,17 @@ fn same_layers(layers: &[String]) -> BTreeSet<&str> {
     layers.iter().map(String::as_str).collect()
 }
 
-/// What joins a column at a line: the via, the layer of what joins it, and
-/// whether it lands among the sets in its brackets.
-type Joined = (Id, String, bool);
+/// What joins a column at a station height: the line, the via, the layer of
+/// what joins it, and whether it lands among the sets in its brackets.
+type Joined = (Id, Id, String, bool);
+
+/// A column's station height for join exclusivity: a single line, or an
+/// aligned rail group whose rails merge into one shared station.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum JoinHeight {
+    Line(Id),
+    Aligned(usize),
+}
 
 /// An item of a wire's or a side-by-side strap's joins: whether it is in
 /// brackets, its columns' vias, and its sets of contacts and gate straps.
@@ -2922,9 +2960,13 @@ impl<'a> Checker<'a> {
     /// beyond one of its ends.
     fn drawable(&mut self) {
         let v = self.v;
-        // What joins each column at each line: the via, its layer, and
-        // whether it lands among the sets in its brackets.
-        let mut joins: BTreeMap<(Id, Id), Vec<Joined>> = BTreeMap::new();
+        // What joins each column at each station height: the line, via, layer,
+        // and whether it lands among the sets in its brackets.
+        let join_height = |line: Id| match self.ix.aligned_rail_group(line) {
+            Some(gi) => JoinHeight::Aligned(gi),
+            None => JoinHeight::Line(line),
+        };
+        let mut joins: BTreeMap<(Id, JoinHeight), Vec<Joined>> = BTreeMap::new();
         let mut listed: BTreeSet<Id> = BTreeSet::new();
         // The columns that a run places on the sets that their `over` names.
         let mut placed: BTreeSet<Id> = BTreeSet::new();
@@ -2966,7 +3008,9 @@ impl<'a> Checker<'a> {
                         if let RailJoin::Via(via) = join {
                             let column = v.via(*via).column;
                             listed.insert(column);
-                            joins.entry((column, Id(i as u32))).or_default().push((
+                            let line = Id(i as u32);
+                            joins.entry((column, join_height(line))).or_default().push((
+                                line,
                                 *via,
                                 "m1".to_string(),
                                 false,
@@ -3209,16 +3253,16 @@ impl<'a> Checker<'a> {
                     }
                     if let Some(line) = line {
                         joins
-                            .entry((column, *line))
+                            .entry((column, join_height(*line)))
                             .or_default()
-                            .push((via, layer.clone(), among));
+                            .push((*line, via, layer.clone(), among));
                     }
                 }
             }
         }
-        for ((column, line), found) in &joins {
-            if found.iter().any(|j| j.2) && found.len() > 1 {
-                for (via, ..) in found {
+        for ((column, _), found) in &joins {
+            if found.iter().any(|j| j.3) && found.len() > 1 {
+                for (_, via, ..) in found {
                     self.fail(
                         v.thing(*via).range,
                         format!(
@@ -3231,24 +3275,29 @@ impl<'a> Checker<'a> {
                 }
             }
             let c = v.column(*column);
-            let rail = matches!(v.thing(*line).def, Def::Rail(_));
-            // The list's places classify a landing on a rail within its ends
-            // or beyond one: the column joins the rail, so its pair with the
-            // rail is bound (`unordered` names no rail that a column joins),
-            // and the list is what the order binds there.
-            let within = match (self.ix.column.get(column), self.ix.ends.get(line)) {
-                (Some(at), Some((left, right))) => left < at && at < right,
-                _ => false,
-            };
-            if rail && within && c.layer == "m1" && found.iter().all(|j| j.1 == "m1") {
-                self.fail(
-                    v.thing(found[0].0).range,
-                    format!(
-                        "{} is on m1, the rail's metal, so no via lands it on the rail: a column \
-                         that lands on a rail is on m2 or above",
-                        self.name(*column)
-                    ),
-                );
+            if c.layer == "m1" && found.iter().all(|j| j.2 == "m1") {
+                for &(line, via, ..) in found {
+                    let rail = matches!(v.thing(line).def, Def::Rail(_));
+                    // The list's places classify a landing on a rail within its ends
+                    // or beyond one: the column joins the rail, so its pair with the
+                    // rail is bound (`unordered` names no rail that a column joins),
+                    // and the list is what the order binds there.
+                    let within = match (self.ix.column.get(column), self.ix.ends.get(&line)) {
+                        (Some(at), Some((left, right))) => left < at && at < right,
+                        _ => false,
+                    };
+                    if rail && within {
+                        self.fail(
+                            v.thing(via).range,
+                            format!(
+                                "{} is on m1, the rail's metal, so no via lands it on the rail: \
+                                 a column that lands on a rail is on m2 or above",
+                                self.name(*column)
+                            ),
+                        );
+                        break;
+                    }
+                }
             }
         }
         for (i, thing) in v.things.iter().enumerate() {
@@ -3346,23 +3395,17 @@ impl<'a> Checker<'a> {
                             ),
                         );
                     }
+                    let stations = joins.keys().filter(|(c, _)| *c == id).count();
                     let lines: BTreeSet<Id> = joins
-                        .keys()
-                        .filter(|(c, _)| *c == id)
-                        .map(|&(_, l)| l)
-                        .collect();
-                    let stations: BTreeSet<(Option<usize>, Option<Id>)> = lines
                         .iter()
-                        .map(|&l| match self.ix.aligned_rail_group(l) {
-                            Some(g) => (Some(g), None),
-                            None => (None, Some(l)),
-                        })
+                        .filter(|((c, _), _)| *c == id)
+                        .flat_map(|(_, vs)| vs.iter().map(|&(l, ..)| l))
                         .collect();
                     let edges = column.to.iter().collect::<BTreeSet<_>>().len();
                     // A column that joins nothing and runs to one edge alone is
                     // refused above, its pin with it.
                     if column.pin == Some(Pin::Whole)
-                        && stations.len() + edges < 2
+                        && stations + edges < 2
                         && !(unlisted && !edge_to_edge)
                     {
                         let why = if lines.len() + edges < 2 {
