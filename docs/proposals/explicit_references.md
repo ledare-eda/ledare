@@ -647,13 +647,25 @@ and expanded promises, and name the group and member on failure. A private cut
 has no local schematic group. It can forward a child's group. A group is never a
 single net, pin or port.
 
-In a layout script make the result of the existing local `port_group(name)`
-lookup an immutable named group. Preserve iteration, indexing and length in
-declaration order. A slice gives a sequence of members. Neither that sequence
-nor a list copied from it can stand for the declared group in a guarantee. Keep
-child lookups such as `xp.port_group("bottom_plates")` as member lookups on that
-child. The two-argument schematic `port_group(name, ports)` remains a
-declaration. A [bench](#bench-roles) identifies the DUT separately.
+In a layout script `port_group(name)` always reads the enclosing block's
+schematic. A private subcell can use that information to plan its rows. Check
+the owner again when applying a guarantee. For example, even if
+`positive = port_group("positive")` succeeded at the top level and every member
+crosses the cut, reject `reaches(positive, to = "bottom")` in the private
+interface. Suggest individual promises on its cut ports.
+
+The result is an immutable `PortGroup`. Its `.name` is the group key. Compare
+and hash by kind and name within the block. Preserve iteration, length and
+positive and negative indexing in declaration order. A slice returns a plain
+list of members. Even `positive[:]` is unequal to `positive` and cannot stand
+for it in a guarantee.
+
+Keep `xp.port_group("bottom_plates")` as a list of member records on XP. Across
+the block's own records and those read through `part` or `child`, `.name` is the
+local port spelling and `.complement` and `.group` are local strings or `None`.
+See [the connection fields](#what-a-script-gets-back) for what wiring is
+available at each stage. The two-argument schematic `port_group(name, ports)`
+remains a declaration. A [bench](#bench-roles) identifies the DUT separately.
 
 ### How far a part reference reaches
 
@@ -701,13 +713,19 @@ arrays := cells("XP | XN", mirrored = [part("XP")]),
 A diagram's private subcell still stands alone in its row. Migrate
 `cells(upper(), mirrored = ["upper"])` to `cell(upper(), mirrored = True)`. Keep
 `above`, `below` and conditions on the row. For one cell, `mirrored` is a
-boolean and `turned` takes 0, 90, 180 or 270 degrees. Default to false and zero.
-Mirror before turning. In a diagram both scalar arguments are formulas.
+boolean and `turned` takes 0, 90, 180 or 270 degrees. Omission or `None` selects
+false and zero respectively. Mirror before turning. In a diagram both scalar
+arguments are formulas.
 
-A script supplies the row name first. Pass a direct child part, a parameterless
-subcell function or a bound call to `cell`. Bind the subcell's arguments
-separately so even a parameter called `mirrored` remains available to its
-author. Orientation affects only placement.
+A script supplies the row name first. Give `cell` a direct child part or a bound
+private call. Use `subcell(pair)` even for `def pair():`. The bare function and
+a bound call are different Starlark values. Allowing both to select the same
+cell would give one placement two different dictionary keys. Reject bare
+functions in rows, orientation selections, landmark lookups and `placed.cell`.
+The diagram's `upper()` above already denotes a call.
+
+Bind the subcell's arguments separately so even a parameter called `mirrored`
+remains available to its author. Orientation affects only placement.
 
 ```python
 middle = subcell(slice, 1)
@@ -737,14 +755,90 @@ list of cell selections and retain the existing `"|"` axis marker and
 `mirrored`. Keep both forms of `turned`. A list turns each selected member 180
 degrees. A dictionary gives each member's angle of 90, 180 or 270 degrees, as in
 `turned = {middle: 90, x3: 180}`. Select members by the same part or private
-handle as in the row. Reject duplicates and selections outside the row. Migrate
-a fixed single child to `cell`. A generated pattern or list may have just one
-member without changing syntax. Remove the bare subcell form of `cells`.
+handle as in the row. Reject duplicates and selections outside the row.
+
+Migrate a fixed single child to `cell`. In a diagram flag a lone literal
+`cells("XC")` and suggest `cell(part("XC"))`. A pattern formula may select just
+one member. In scripts accept any valid pattern or list even at length one,
+since a generated value and a literal have the same representation. Reject a
+single handle passed directly to `cells` in either language.
 
 Use the existing bound call identity for equality, hashing and placement lookup.
 For `def slice(i)`, `subcell(slice, 1)` and `subcell(slice, i = 1)` must select
 the same member and work as equivalent dictionary keys. A different index
 selects a different cut. Keep the generated name for diagnostics.
+
+### Passing circuit references to private subcells
+
+The [subcell run](../../ledare/layout/procedural/host.rs) keeps the block's
+schematic and changes which cut it draws. A caller can therefore pass a circuit
+reference by kind and canonical name. The receiving run has enough information
+to perform the same lookup. A routing terminal, by contrast, belongs to one
+drawing. Its net can cross this boundary even though its geometry cannot travel
+as an argument.
+
+For example, the
+[turned capacitor tiles](explicit_references_examples.md#turned-capacitor-tiles)
+can take `subcell(unit, part("CL"), 90)`. The receiving function can use the
+part directly as a key in `turned`. Likewise `subcell(feed, member.net)` can
+pass a connected member's net without converting it to text and back.
+
+| Argument | What the next run receives |
+| -- | -- |
+| `Net`, `Pin`, `Part` | Recreate the reference from the block's schematic, including any permitted part path. Recompute the kind of part and any requested connections there. |
+| `Port` | Recreate the unresolved local name. Check membership at the boundary that consumes it. |
+| `PortGroup` | Look up the group on the enclosing block. Its members and their connections come from that run's circuit. |
+| Existing scalar values, flat lists and tuples | Keep the [argument rules](../procedural_layouts.md#subcells). Allow the five reference kinds as scalar elements too. Preserve order and distinguish a list from a tuple. |
+
+Keep the argument set closed. Reject dictionaries, nested collections, member
+records, functions as data, bound subcell calls and layout objects such as rows,
+placed cells, terminals, sites and lines. Name the offending argument and, for a
+collection, the element. A reference confers no ownership. Only the declarations
+determine the cut. Passing a part cannot let a second subcell place it, nor does
+passing a net make it a private port.
+
+**Recording and replay.** Extend the
+[host argument representation](../../ledare/procedural/calls.rs) and the
+`PlainValue` oneof in [part.proto](../../ledare/layout/model/part.proto) with
+distinct alternatives for the five kinds, each carrying the canonical spelling.
+Keep existing field numbers and encodings. Let the layout host recognise
+references at binding and reconstruct them at
+[call entry](../../ledare/procedural/run.rs) using the same constructors as the
+script. Keep the shared host independent of layout state. Never evaluate saved
+text as code. Refuse an unknown kind or failed lookup with the call and
+argument, even during replay. An open `member.net` still gives the ordinary
+value `None`.
+
+**Call identity.** Preserve
+[argument binding and cut naming](../../ledare/layout/procedural/calls.rs).
+Write a reference as its constructor around the existing encoding of its name as
+a string. The parentheses distinguish a reference from even a string that looks
+like its constructor. Escape dots and slashes inside the spelling as usual. Use
+the recorded arguments for replay.
+
+| Call in the script | Cut name |
+| -- | -- |
+| `subcell(pair)` | `pair` |
+| `subcell(unit, "CL", 90)` | `unit(CL,90)` |
+| `subcell(unit, part("CL"), 90)` | `unit(part(CL),90)` |
+| `subcell(unit, "part(CL)", 90)` | `unit(~part~28CL~29,90)` |
+| `subcell(feed, net("M1.d"))` | `feed(net(~M1~2ed))` |
+| `subcell(feed, pin("M1.d"))` | `feed(pin(~M1~2ed))` |
+| `subcell(check, part("X1/M1"))` | `check(part(~X1~2fM1))` |
+
+Keep the 120-character limit on the encoded name. Check it at `subcell`. Calls
+with no arguments retain their existing names and empty argument records. A
+migrated argument that changes from a string to a reference deliberately changes
+the cut name. Update diagnostic fixtures and generated name lookups accordingly.
+A subcell is flattened before GDS export.
+
+For default arguments use an exact, kind-preserving constructor representation
+such as `net("vdd")` for the
+[host's default comparison](../../ledare/procedural/calls.rs). Use it
+consistently for an explicit value obtained by lookup and a literal. Thus
+`def feed(signal = net("vdd"))` binds identically for `subcell(feed)` and
+`subcell(feed, net("vdd"))`. Keep the existing restrictions on eliding mutable
+or inexact defaults.
 
 ### Looking up a placed cell
 
@@ -763,6 +857,10 @@ both keys as strings, even if a net of the same name exists locally. A schematic
 pin can give access at several sites. A key in `placed.pins` can describe a
 particular capacitor foot. Keep those physical keys intact.
 
+For `landmark_of`, select a direct block with `part("XC")`. For a private cell
+use its single-cell row handle in a diagram, `landmark_of(kc, "signal")`, or its
+bound call in a script, `landmark_of(middle, "signal")`.
+
 ### Moving from strings to references in scripts
 
 Change both ends of each flow together.
@@ -770,21 +868,34 @@ Change both ends of each flow together.
 - Give the block's own `port_group(...)` records a `.net` for the local port's
   net. Keep `.name` for spelling. A child description from `child(...)` has no
   parent net. Its local names, including a complement or group key, stay local.
-- Return a `Net` from each connected instance member and each
-  [placed pin](../../ledare/layout/procedural/rows.rs) with a net. In the
-  [CDAC](../../blocks/cdac/cdac.stk.star) compare the collected drop keys with
-  `[member.net for member in port_group("bottom_plates")]`. Preserve the
+- Return a `Net` from each connected instance member, each
+  [placed pin](../../ledare/layout/procedural/rows.rs) with a net and each
+  [routing terminal](../../ledare/layout/procedural/handles.rs), including
+  results of `contacts`, `gate` and `terminal`. The same connection must give
+  equal keys through every route. Keep terminal `.source` as a physical key. In
+  the [CDAC](../../blocks/cdac/cdac.stk.star) compare the collected drop keys
+  with `[member.net for member in port_group("bottom_plates")]`. Preserve the
   intentional sort by spelling separately from the group's declaration order.
   Sort by `.name` where needed. A reference does not imply a physical order.
 - In the [double tail](../../blocks/double_tail/double_tail.stk.star),
   `inputs = matched_nets(net("inp"))` gives two nets. Pass `inputs.a` directly
   to `gate("input", inputs.a)`. Keep `gate` and `contacts` results as routing
   terminals. Do not wrap a reference a second time.
-- Make references immutable and usable in plain script data, including at the
-  top level. Give each reference its canonical spelling as `.name`. Two ways to
-  obtain the same net must give equal keys. A pin and its identically spelled
-  net must remain distinct. Preserve a list of members or key by pin if ties
-  matter. Key by net only when grouping by connection is intended.
+- Make references immutable and usable in ordinary script lists, tuples and
+  dictionaries, including at the top level. Give each reference its canonical
+  spelling as `.name`. Two ways to obtain the same net must give equal keys. A
+  pin and its identically spelled net must remain distinct. Preserve a list of
+  members or key by pin if ties matter. Key by net only when grouping by
+  connection is intended.
+- In [procedural rows](../../ledare/layout/procedural/rows.rs) use
+  `rail("tie", net("vss"))`. Keep the row label. Select parts in both forms of
+  `turned` on resistors, capacitors and capacitor units. In
+  [script statements](../../ledare/layout/procedural/stating.rs) apply the same
+  argument kinds as in [Stick](#choosing-references-in-stick-formulas) for
+  spacing, widths, end pads, shielding and matching. In a Stick `mirror_x`,
+  `mirror_y` or `half_turn`, use `Net` for both sides of the `nets` dictionary.
+  Keep column handles in the
+  [companion dictionary](explicit_references_examples.md#strongarm).
 
 **A migration that can quietly change a drawing.** The downstream SAR logic
 chooses a half-width using membership in a list of supplies. In a Python replay
@@ -803,7 +914,8 @@ This is a test of the selection expression. No layout was built for this
 experiment. A reader checking argument types cannot catch a missed branch inside
 a script. Audit equality, membership, dictionary access, sorting and generated
 labels as well as calls. Add a small in-tree regression for supply and signal
-widths and compare the drawn geometry through migration.
+widths through both `placed.pins` and routing terminals. Compare the drawn
+geometry through migration.
 
 ### Drivers, steering and quantity maps
 
@@ -957,15 +1069,14 @@ missing `pin` even if an extracted net happens to match.
 
 Make the refusal at the first stage that knows the relevant facts.
 
-1. The [format check](../../ledare/spec/format/look_check.rs) rejects
-   `extracted_net` in a current, an activity query or a query with
-   `keep_bias_point = True`. Activities read the schematic and the bias capture
-   exposes schematic bindings. Check uses through computed columns too.
+1. The [format check](../../ledare/spec/format/look_check.rs) requires an
+   internal voltage path rooted at the fixture's DUT. Reject `extracted_net` for
+   a current, a bare fixture net or an activity query. Activities read the
+   schematic. Check uses through computed columns too.
 2. The [look check](../../ledare/spec/look/look.rs) knows whether the target
    uses a postlayout netlist or splices in child netlists. Reject the reference
    if neither applies. A spliced run still needs the named net in the actual
-   netlist. Keep the existing restrictions on what a stored test result can
-   supply.
+   netlist.
 3. For a query that simulates and reads analysis plots, retain the kind through
    [lowering](../../ledare/spec/runner/lowered.rs). Send internal voltage
    requests for pins to readings and those for nets, including extracted nets,
@@ -974,6 +1085,20 @@ Make the refusal at the first stage that knows the relevant facts.
    [planner's fallback](../../ledare/spec/runner/plan.rs) that moves an
    unrecognised pin reading to saves. Keep existing labels, sorting and
    deduplication.
+4. Reading a stored test or a bias capture requests no new save. Require the
+   corresponding binding and data under the
+   [existing rules](../looks.md#the-bias-point). In particular,
+   `keep_bias_point = True` can read `v(extracted_net("DUT/XX1.mid"))` if a
+   probe or save already bound that exact spelling. If only `DUT/X1/mid` is
+   bound, preserve the [capture reader's hint](../../ledare/spec/look/bias.rs)
+   where applicable. Defer this check until the bindings are available.
+
+Carry the reference kind with the operation and path from
+[vector expressions](../../ledare/spec/format/expression.rs) through path
+validation and [column collection](../../ledare/spec/look/columns.rs). For
+example, validate both `v(pin("DUT/M1.d"))` and `v(extracted_net("DUT/M1.d"))`
+even if one is hidden in a computed column. Deduplicating by spelling before
+validation could silently discard the error.
 
 Of the 41 tracked `.look` files, a search for literal `v("DUT/...")` calls found
 ten dotted operands, all spelled as device terminals or instance pins. The
@@ -1000,6 +1125,13 @@ scan of assignments, parameters and loop bindings in the nine block scripts
 found six using at least one of `net`, `pin`, `part` and `port`. Check where
 each constructor is actually called. For example, `source = source("VAC")` in a
 measurement call uses a keyword and creates no local variable.
+
+Include all new words in the audit, among them `cell`, `port_group`, `expose`,
+`site`, `landmark` and `landmark_of`. For example, migrate the
+[tiled array's comprehension](../../ledare/tests/tiled_array_test/guard.stk.star)
+to `[cell(name, tile) for name, tile in rows]`. Keeping the old loop variable
+`cell` would hide the constructor. An unrelated `cell` parameter in a CDAC
+helper that never calls the constructor can stay.
 
 1. **Inventory before rewriting.** Enumerate reference slots by reader and
    resolved kind, including dictionary keys, optional entries, filters, intent
@@ -1056,6 +1188,16 @@ is useful for design evaluation and must remain optional.
 - Compare a mirrored and turned single subcell before and after migration.
   Exercise a one-element generated list and the mixed slice row, including a
   lookup by an equivalent bound call and a refusal for a missing slice.
+- Round-trip all five reference kinds through the plan, part protobuf and fresh
+  subcell run. Include a nested caller, flat lists and tuples, equivalent
+  default and keyword calls, identically spelled nets and pins, and names of 120
+  and 121 characters. Reject a bare function as a cell and a placed terminal as
+  a call argument. Recheck a passed port and group on a private cut. Compare the
+  turned tile geometry and connectivity before and after migration, accounting
+  for the new cut names.
+- Check both orders of conflicting look operands. Exercise the
+  [capture cases](../../ledare/spec/look/tables_tests.rs) with a probe, a save
+  and neither, and confirm the query adds no save itself.
 
 ## Future work to discuss after this proposal
 

@@ -216,6 +216,46 @@ def layout():
     )
 ```
 
+## Turned capacitor tiles
+
+The [tiled array](../../ledare/tests/tiled_array_test/turned.stk.star) places
+two units of CL at different angles. A wrapper places a unit of CU and turns the
+whole tile. These excerpts show the row declarations and leave out routing and
+exports.
+
+```python
+def unit(capacitor, turn, copy = 0):
+    turns = {capacitor: turn} if turn else {}
+    place_rows([
+        capacitor_units("u", capacitor.name, legs = "down", turned = turns),
+    ])
+    # Route this unit and return its interface.
+
+def wrap(capacitor, turn):
+    tile = subcell(unit, capacitor, turn)
+    place_rows([cell("v", tile, turned = 90)])
+    # Forward the tile's ports.
+
+def layout():
+    tiles = [
+        ("l0", subcell(unit, part("CL"), 90)),
+        ("l1", subcell(unit, part("CL"), 270)),
+        ("wu", subcell(wrap, part("CU"), 0)),
+        # Other tiles omitted.
+    ]
+    rows = [cell(name, tile) for name, tile in tiles]
+    # Add the tie, place the rows with their gaps and route the array.
+```
+
+In `unit`, `capacitor_units` reads a row pattern, so it needs the spelling
+`capacitor.name`. The angle dictionary selects a part, so its key is `capacitor`
+itself. The wrapper can pass that same reference on to another private call. Its
+90-degree turn affects placement of the finished tile. The
+[call identity rules](explicit_references.md#passing-circuit-references-to-private-subcells)
+give the two CL cuts distinct names even though both select the same device.
+Where two units have identical arguments, retain the fixture's `copy` argument
+to distinguish them.
+
 ## A StrongARM look
 
 Compare the [slow-corner query](../looks.md#quick-start). Its test still comes
