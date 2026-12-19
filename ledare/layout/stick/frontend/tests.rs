@@ -8941,3 +8941,394 @@ fn facts_expose_module_and_instance_port_groups_and_net_problem_hints() {
         Some("parent_blk has no net 'bottom_plates'")
     );
 }
+
+#[test]
+fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
+    let mut facts = capped_facts();
+    facts.pdk.layers.insert("m4".to_string());
+    facts.pdk.metals.push("m4".to_string());
+    let mos = |d: &str, g: &str| Device {
+        kind: DeviceKind::Mosfet,
+        terminals: [("d", d), ("g", g), ("s", "vss"), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    facts.devices.insert("M0".to_string(), mos("out0", "in0"));
+    facts.devices.insert("M3".to_string(), mos("outn", "inp"));
+    facts.devices.insert("M4".to_string(), mos("outp", "inn"));
+
+    // 1. Opposite-side rails held level by `align_axes` (by mirrored frames or by rails):
+    //    valid without `above`.
+    let opposite_axes_bare = "layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(u1, g1, l1),
+                right_end(u1, g1, l1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                g1 := rail(\"vss\", vss_c),
+                l1 := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row(\"M3\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+                l2 := row(\"M4\", sd = \"up\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+    statements = [
+        align_axes(left, right),
+    ],
+)
+";
+    assert!(
+        resolved_with(opposite_axes_bare, &facts).is_ok(),
+        "opposite-side aligned rails must resolve: {:?}",
+        resolved_with(opposite_axes_bare, &facts)
+    );
+
+    let opposite_axes = opposite_axes_bare
+        .replace(
+            "g1 := rail(\"vss\", vss_c),",
+            "g1 := rail(\"vss\", v1 := via(vss_c)),",
+        )
+        .replace(
+            "g2 := rail(\"vss\", vss_c),",
+            "g2 := rail(\"vss\", v2 := via(vss_c)),",
+        );
+
+    // 2. Explicit `above(v1, v2)` on aligned rails is refused directly.
+    let bad_above = opposite_axes.replace(
+        "align_axes(left, right),",
+        "align_axes(left, right),\n        above(v1, v2),",
+    );
+    let errs = resolved_with(&bad_above, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("stand at one height") && m.contains("`align_axes`")),
+        "{errs:?}"
+    );
+
+    // 3. Explicit `most_gap(v1, v2, 1000)` on aligned rails is refused as one point.
+    let bad_most_gap = opposite_axes.replace(
+        "align_axes(left, right),",
+        "align_axes(left, right),\n        most_gap(v1, v2, 1000),",
+    );
+    let errs = resolved_with(&bad_most_gap, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("at one height, so they stand at one point")),
+        "{errs:?}"
+    );
+
+    // 4. `pin = True` on a column whose only joins are aligned rails (no `to` edges)
+    //    and `pin = [g1, g2]` between aligned rails are both refused as zero height.
+    let pin_whole = opposite_axes_bare.replace(
+        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
+        "vss_c := column(\"vss\", pin = True),",
+    );
+    let errs = resolved_with(&pin_whole, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("has no height: its joins stand at one aligned height")),
+        "{errs:?}"
+    );
+    let pin_between = opposite_axes_bare.replace(
+        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
+        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"], pin = [g1, g2]),",
+    );
+    let errs = resolved_with(&pin_between, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("has no piece between them")),
+        "{errs:?}"
+    );
+
+    // 5. Same-side aligned rails (the `charge_pump` pattern: `vss_c < g2 < g3`) are
+    //    refused directly rather than asking for an impossible `above`.
+    let same_side_right = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+            ],
+        ),
+        frame(
+            columns = [left_end(u3, g3), right_end(u3, g3)],
+            rows = [
+                u3 := row(\"M0\", sd = \"down\"),
+                g3 := rail(\"vss\", vss_c),
+            ],
+        ),
+    ],
+    statements = [
+        align_axes(g1, g2, g3),
+    ],
+)
+";
+    let errs = resolved_with(same_side_right, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("on the same side of `vss_c`")
+                && m.contains("taking `g3`'s m1 on to `vss_c` would run through `g2`")),
+        "{errs:?}"
+    );
+
+    // 6. Same-side aligned rails on the left (`g1 < g2 < vss_c`).
+    let same_side_left = "layout(
+    frames = [
+        frame(
+            columns = [left_end(u1, g1), right_end(u1, g1)],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                g1 := rail(\"vss\", vss_c),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(u2, g2),
+                right_end(u2, g2),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+            ],
+        ),
+    ],
+    statements = [
+        align_axes(g1, g2),
+    ],
+)
+";
+    let errs = resolved_with(same_side_left, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("on the same side of `vss_c`")
+                && m.contains("taking `g1`'s m1 on to `vss_c` would run through `g2`")),
+        "{errs:?}"
+    );
+
+    // 7. Column within one rail's ends and also joining another aligned rail is refused.
+    let within_and_other = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                right_end(u1, g1),
+            ],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                g1 := rail(\"vss\", vss_c),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\", vss_c),
+            ],
+        ),
+    ],
+    statements = [
+        align_axes(g1, g2),
+    ],
+)
+";
+    let errs = resolved_with(within_and_other, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("lands within `g1`'s ends and also joins `g2`")),
+        "{errs:?}"
+    );
+
+    // 8. Opposite-side aligned rails where the left rail continues past `vss_c`
+    //    (via `to = "right"` or another column to the right) are refused.
+    let continues_edge = opposite_axes_bare.replace(
+        "g1 := rail(\"vss\", vss_c),",
+        "g1 := rail(\"vss\", vss_c, to = \"right\"),",
+    );
+    let errs = resolved_with(&continues_edge, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("`g1` continues past `vss_c` to the right")),
+        "{errs:?}"
+    );
+    let continues_col = opposite_axes_bare
+        .replace(
+            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
+            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),\n                vss_extra := column(\"vss\", to = \"top\"),",
+        )
+        .replace(
+            "g1 := rail(\"vss\", vss_c),",
+            "g1 := rail(\"vss\", vss_c, vss_extra),",
+        );
+    let errs = resolved_with(&continues_col, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("`g1` continues past `vss_c` to the right")),
+        "{errs:?}"
+    );
+
+    // 9. Direct rail join through an aligned strapped rail is refused, while nearer direct
+    //    rail + farther m2 strap is accepted.
+    let direct_through_strap = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u3, g3), right_end(u3, g3)],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\", vss_c)],
+        ),
+    ],
+    straps = [strap(\"vss\", vss_c, g2, layer = \"m2\")],
+    statements = [align_axes(g1, g2, g3)],
+)
+";
+    let errs = resolved_with(direct_through_strap, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("taking `g3`'s m1 on to `vss_c` would run through `g2`")),
+        "{errs:?}"
+    );
+    let near_direct_far_strap = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\", vss_c)],
+        ),
+        frame(
+            columns = [left_end(u3, g3), right_end(u3, g3)],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\")],
+        ),
+    ],
+    straps = [strap(\"vss\", vss_c, g3, layer = \"m2\")],
+    statements = [align_axes(g1, g2, g3)],
+)
+";
+    assert!(
+        resolved_with(near_direct_far_strap, &facts).is_ok(),
+        "{:?}",
+        resolved_with(near_direct_far_strap, &facts)
+    );
+
+    // 10. Two same-side straps on the same layer are refused; different layers are accepted.
+    let same_side_straps = |layer2: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u3, g3), right_end(u3, g3)],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\")],
+        ),
+    ],
+    straps = [
+        strap(\"vss\", vss_c, g2, layer = \"m2\"),
+        strap(\"vss\", vss_c, g3, layer = \"{layer2}\"),
+    ],
+    statements = [align_axes(g1, g2, g3)],
+)
+"
+        )
+    };
+    let errs = resolved_with(&same_side_straps("m2"), &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("the strap to `g3` would run through the landing on `g2`")),
+        "{errs:?}"
+    );
+    assert!(
+        resolved_with(&same_side_straps("m4"), &facts).is_ok(),
+        "{:?}",
+        resolved_with(&same_side_straps("m4"), &facts)
+    );
+
+    // 11. Inter-frame rail strap (without `layout(align = ...)`) also aligns rails, so
+    //     explicit `above` between them on one column is refused; with `layout(align = "top")`
+    //     rails are not aligned at their middles and `above` stays accepted.
+    let strap_aligned_above = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\", v1 := via(vss_c))],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\", v2 := via(vss_c))],
+        ),
+    ],
+    straps = [strap(\"vss\", g1, g2, layer = \"m4\")],
+    statements = [above(v1, v2)],
+)
+";
+    let errs = resolved_with(strap_aligned_above, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("stand at one height") && m.contains("inter-frame rail straps")),
+        "{errs:?}"
+    );
+    let align_top_above = strap_aligned_above.replace(
+        "straps = [strap(\"vss\", g1, g2, layer = \"m4\")],\n",
+        "align = \"top\",\n",
+    );
+    assert!(
+        resolved_with(&align_top_above, &facts).is_ok(),
+        "{:?}",
+        resolved_with(&align_top_above, &facts)
+    );
+}

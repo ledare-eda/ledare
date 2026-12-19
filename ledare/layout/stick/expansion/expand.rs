@@ -130,8 +130,8 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
-    ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of, Part,
-    PinFilter, Point, Side, Strap, StrapJoin, Variant,
+    AlignedRails, ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of,
+    Part, PinFilter, Point, Side, Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -279,10 +279,19 @@ fn expand_pass(
 ) -> Pass {
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
+    let aligned_groups = variant.aligned_rail_groups();
+    let mut aligned_rails = BTreeMap::new();
+    for (gi, g) in aligned_groups.iter().enumerate() {
+        for &r in &g.rails {
+            aligned_rails.insert(r, gi);
+        }
+    }
     let mut expander = Expander {
         variant,
         placed,
         lines,
+        aligned_groups,
+        aligned_rails,
         metals: &facts.pdk.metals,
         pads: &facts.pdk.pads,
         pdk: &facts.pdk,
@@ -517,6 +526,11 @@ pub(crate) struct Expander<'a> {
     variant: &'a Variant,
     placed: Placed<'a>,
     lines: Lines,
+    /// Groups of rails in different frames held at one height by `align_axes`
+    /// or inter-frame rail straps (`Variant::aligned_rail_groups`).
+    aligned_groups: Vec<AlignedRails>,
+    /// Map from each aligned rail `Id` to its index in `aligned_groups`.
+    aligned_rails: BTreeMap<Id, usize>,
     metals: &'a [String],
     /// Of each metal but the top one, the pad on it of a via from the metal
     /// above (`PdkLayers::pads`).
@@ -650,11 +664,12 @@ pub(crate) struct Expander<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
-/// What a column made: its nodes top to bottom, each with the line where
-/// it joins the column, `None` for an edge's boundary; and its pieces, each
+/// What a column made: its nodes top to bottom, each with the lines where
+/// it joins the column (empty for an edge's boundary, more than one where
+/// aligned rails in different frames share one station); and its pieces, each
 /// with the index in `chain` of its upper node, the lower one after it.
 pub(crate) struct ColumnMade {
-    chain: Vec<(String, Option<Id>)>,
+    chain: Vec<(String, Vec<Id>)>,
     /// Each node's part of a piece's name, as `chain`.
     keys: Vec<String>,
     pieces: Vec<(String, usize)>,

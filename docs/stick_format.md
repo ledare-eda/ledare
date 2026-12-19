@@ -908,6 +908,20 @@ joins, `via`s, and writes `above(a, b)` for the one above, as the Miller OTA's
 other's, with `above(vdd_link_well2, vdd_link_top)`. A column whose joins in two
 frames no `above` orders is refused, with what to write.
 
+The exception is rails that `align_axes` or inter-frame rail straps (without
+`layout(align = ...)`) hold level at one height: two joins of one column on such
+aligned rails stand at one height and merge into one shared station — with no
+vertical segment between them and no `above` needed — when the rails approach
+the column from opposite sides without continuing past it (or when one lands via
+a strap without running into another aligned rail's metal on the same side and
+layer). An explicit `above` or `most_gap` between two joins at one aligned
+height is refused, as is a column joining two aligned rails on the same side of
+the column, within one rail's ends alongside another aligned rail, continuing
+past the column into the opposing aligned rail, or through two same-side straps
+on the same layer: on the same side, the farther rail's metal would run through
+the nearer rail (join only the nearer rail to the column and bridge the two
+rails with a strap on m2 or above, or place a column between them).
+
 A strap whose joins are all of one frame is written in that frame. One that
 joins things of two frames is written in the layout's `straps`. Symmetry
 statements go in their frame's `symmetry`, and every other statement in the
@@ -3210,9 +3224,10 @@ then relates the two frames' heights (see
 or one join twice, is refused, and so is a track, a wire, a rail by its name, a
 join on contacts or gate straps or a strap's landing on a rail, each with what
 to write: a labelled via on it. So are two joins of one column on one line, two
-wires of one track, a rail and a strap on its line or two straps on one line,
-which stand at one point, where the column meets the line; and a join where its
-column continues a cell's rail pin that stands upright (see
+wires of one track, a rail and a strap on its line, two straps on one line, or
+two rails of different frames held level by `align_axes` or inter-frame rail
+straps, which stand at one point, where the column meets the line; and a join
+where its column continues a cell's rail pin that stands upright (see
 [Rows of cells](#rows-of-cells)), which the graph holds at each end of the rail
 that the column runs on from, so that it stands at no point of its own: bound a
 join of the column on a track or a tap row's rail. As between columns, the bound
@@ -3811,26 +3826,32 @@ schematic; a row of cells that calls a subcell places no instance, and its
   and that doesn't run from one edge to the other; a column from edge to edge
   that nothing joins and that has no `pin`, floating metal, which no terminal
   and no export puts on its net; a column whose `pin = True` has no height, as
-  it joins one line and runs to no edge; a column in brackets with contacts or
-  gate straps that something else joins at that height, or that isn't above its
-  run's layer, as it lands on the run by a via up from it, but on it where its
-  sets are a row of cells' pins alone, as it stands on one; an `over` that no
-  wire or strap places, by listing the column in brackets with the contacts that
-  it names, or that names a whole set that the run joins some parts of outside
-  those brackets, or pins not taken by the filtered joins in those brackets; a
-  column on m1 that lands on a rail within its ends; a diode on another layer
-  than m1; a strap on another layer than m1 over a transistor's contacts or gate
-  straps, on which no via stands; a strap on m1 that lands on a rail; a strap
-  that lists a rail between other joins, or alone, so that no end of the rail
-  stands on the one side where its other joins do; a second strap that lands on
-  one end of one rail, whose via would stand where the first's does; a pin
-  between a thing and itself; and a rail's pin between two columns that it
-  doesn't list itself, or that don't both stand beyond one of its ends, as only
-  there is a piece of its metal between them. What needs the placed rows is the
-  expansion's to refuse: a column written between two bands' ends that the rows
-  place the other way, of the bands that it isn't unordered against, columns
-  held at equal x by `mirror_y` (directly or across statements) whose emitted
-  left-to-right orders or placed band ends leave no valid x, a track-only
+  its joins all stand on one line (or at one aligned rail height) and it runs to
+  no edge, or whose `pin = [a, b]` names two rails held at one aligned height; a
+  column joining two rails held level by `align_axes` or inter-frame rail straps
+  on the same side of the column, within one rail's ends alongside another
+  aligned rail, continuing past the column into the opposing aligned rail, or
+  via two same-side straps on the same layer; an `above` between two joins of
+  one column on aligned rails; a column in brackets with contacts or gate straps
+  that something else joins at that height, or that isn't above its run's layer,
+  as it lands on the run by a via up from it, but on it where its sets are a row
+  of cells' pins alone, as it stands on one; an `over` that no wire or strap
+  places, by listing the column in brackets with the contacts that it names, or
+  that names a whole set that the run joins some parts of outside those
+  brackets, or pins not taken by the filtered joins in those brackets; a column
+  on m1 that lands on a rail within its ends; a diode on another layer than m1;
+  a strap on another layer than m1 over a transistor's contacts or gate straps,
+  on which no via stands; a strap on m1 that lands on a rail; a strap that lists
+  a rail between other joins, or alone, so that no end of the rail stands on the
+  one side where its other joins do; a second strap that lands on one end of one
+  rail, whose via would stand where the first's does; a pin between a thing and
+  itself; and a rail's pin between two columns that it doesn't list itself, or
+  that don't both stand beyond one of its ends, as only there is a piece of its
+  metal between them. What needs the placed rows is the expansion's to refuse: a
+  column written between two bands' ends that the rows place the other way, of
+  the bands that it isn't unordered against, columns held at equal x by
+  `mirror_y` (directly or across statements) whose emitted left-to-right orders
+  or placed band ends leave no valid x, a track-only
   `mirror_y(..., about = track)` whose `about` track holds no matched point and
   draws no wire or several separate horizontal runs that Stick does not hold at
   one height, a `mirror_y` or `half_turn` whose derived equal gaps make its

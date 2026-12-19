@@ -1632,7 +1632,7 @@ fn near_pairs<S: Solver + Clone>(
         ways: &assembled.pad_sets.kind_pads,
         spaced: &read.spaced,
         clustered,
-        continued: &read.continued,
+        continued: &read.continued_runs,
         sources: &sources,
         holding: &holding,
         pieces: &pieces,
@@ -2243,7 +2243,7 @@ fn moved_with_rows(
 /// spaces that objects declare reads again (`declared_checked`).
 enum Proven {
     Dry(FirstPass),
-    Drawn(realization::One),
+    Drawn(Box<realization::One>),
 }
 
 fn filled_and_proven<S: Solver + Clone>(
@@ -2274,7 +2274,7 @@ fn filled_and_proven<S: Solver + Clone>(
         return first_pass(read, assembled, coordinates).map(Proven::Dry);
     }
     let at = |f: &Footprint| f.shape(coordinates);
-    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
+    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b);
     // Every separation that the proof lacks: an error, the first named in
     // full.
     let rooms = assembled.pad_sets.rooms();
@@ -2312,7 +2312,7 @@ fn filled_and_proven<S: Solver + Clone>(
             ruled_out: None,
         })));
     }
-    Ok(Proven::Drawn(one))
+    Ok(Proven::Drawn(Box::new(one)))
 }
 
 /// `pair`, a pair ruled out that an Unproven carries, whose text says each
@@ -2507,7 +2507,7 @@ fn declared_checked<S: Solver + Clone>(
         &read.places,
     );
     let at = |f: &Footprint| f.shape(coordinates);
-    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
+    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b);
     let mut apart = |_: &Footprint, _: &Footprint, gap: i64, r: &Rect, s: &Rect| {
         Ok(proofs::apart_drawn(r, s, gap))
     };

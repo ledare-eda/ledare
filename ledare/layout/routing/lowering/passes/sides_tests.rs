@@ -38,7 +38,8 @@ fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
     let mut ways = Ordered::new();
     ways.insert("v".to_string(), of);
     let pad = placing::at("v", "v", &one[0], BTreeSet::from(["v".to_string()]));
-    let none = Ordered::new();
+    let continued = Ordered::new();
+    let sources = Ordered::new();
     let holding: Holding = (Ordered::new(), Ordered::new());
     let (spaced, clustered) = (Asked::default(), Clusters::default());
     let given = Near {
@@ -46,8 +47,8 @@ fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
         ways: &ways,
         spaced: &spaced,
         clustered: &clustered,
-        continued: &none,
-        sources: &none,
+        continued: &continued,
+        sources: &sources,
         holding: &holding,
         pieces: &Ordered::new(),
         rail_sides: &Ordered::new(),
@@ -115,13 +116,19 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
         (391, "x: U rail m1, V rail m1, W rail m2"),
     ] {
         let mut held = Ordered::new();
-        held.insert("W".to_string(), ("rail".to_string(), "m2".to_string()));
+        held.insert(
+            "W".to_string(),
+            vec![("rail".to_string(), "m2".to_string())],
+        );
         let mut covered = Ordered::new();
         covered.insert(
             "V".to_string(),
-            ("rail".to_string(), "m1".to_string(), half),
+            vec![("rail".to_string(), "m1".to_string(), half)],
         );
-        covered.insert("U".to_string(), ("rail".to_string(), "m1".to_string(), 0));
+        covered.insert(
+            "U".to_string(),
+            vec![("rail".to_string(), "m1".to_string(), 0)],
+        );
         let holding = (held, covered);
         let mut layer_cache = LayerCache::new(&tech);
         let p_layer_id = layer_cache.id(&p.layer);
@@ -130,8 +137,14 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
             .map(|(layer, _)| layer_cache.id(layer))
             .collect();
         let mut all_held = holding.0.clone();
-        for (v, (source, layer, _)) in holding.1.iter() {
-            all_held.insert(v.clone(), (source.clone(), layer.clone()));
+        for (v, entries) in holding.1.iter() {
+            let list = all_held.setdefault(v.clone(), Vec::new);
+            for (source, layer, _) in entries {
+                let entry = (source.clone(), layer.clone());
+                if !list.contains(&entry) {
+                    list.push(entry);
+                }
+            }
         }
         let pad = pad_ways(
             &p,
@@ -151,8 +164,10 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
             .ways
             .iter()
             .map(|(way, _, h)| {
-                let mut items: Vec<String> =
-                    h.iter().map(|(v, (s, l))| format!("{v} {s} {l}")).collect();
+                let mut items: Vec<String> = h
+                    .iter()
+                    .flat_map(|(v, hs)| hs.iter().map(move |(s, l)| format!("{v} {s} {l}")))
+                    .collect();
                 items.sort();
                 let way = match way {
                     Way::X => "x",
@@ -452,7 +467,10 @@ fn near_sides_handles_covered_via_with_way_dependent_holding_and_distance_cache(
     let mut sources = Ordered::new();
     sources.insert("r".to_string(), "rail".to_string());
     let mut covered = Ordered::new();
-    covered.insert("V".to_string(), ("rail".to_string(), "m1".to_string(), 300));
+    covered.insert(
+        "V".to_string(),
+        vec![("rail".to_string(), "m1".to_string(), 300)],
+    );
     let holding: Holding = (Ordered::new(), covered);
     let (spaced, clustered) = (Asked::default(), Clusters::default());
     let given = Near {
@@ -481,6 +499,72 @@ fn near_sides_handles_covered_via_with_way_dependent_holding_and_distance_cache(
         by_other.get("other"),
         Some(&&BTreeSet::from([Way::X, Way::Y]))
     );
+}
+
+#[test]
+fn near_sides_handles_via_covered_by_two_unequal_width_opposing_rails() {
+    // A via V where a narrower left rail continuation (half-width 180) and a
+    // wider right rail continuation (half-width 300) meet: Way::Y (reach 250)
+    // exceeds the left rail (so it needs separation from `left_wire`) while
+    // staying inside the right rail (so it stays one conductor with `right_wire`).
+    // Way::X (reach 390) exceeds both rails and needs separation from both.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let one = Shape::new("m1", Rect::new(-130, -130, 130, 130), "vss");
+    let wide_x = Shape::new("m1", Rect::new(-390, -130, 390, 130), "vss");
+    let tall_y = Shape::new("m1", Rect::new(-130, -250, 130, 250), "vss");
+    let mut of = Ordered::new();
+    of.insert(Way::One, vec![one.clone()]);
+    of.insert(Way::X, vec![wide_x]);
+    of.insert(Way::Y, vec![tall_y]);
+    let mut ways = Ordered::new();
+    ways.insert("V".to_string(), of);
+    let pad = placing::at("V", "V", &one, BTreeSet::from(["V".to_string()]));
+    let mut left_wire = placing::fixed(
+        "left_w",
+        &Shape::new("m1", Rect::new(0, 0, 200, 200), "vss"),
+    );
+    left_wire.joins.insert("r1".to_string());
+    let mut right_wire = placing::fixed(
+        "right_w",
+        &Shape::new("m1", Rect::new(0, 0, 200, 200), "vss"),
+    );
+    right_wire.joins.insert("r2".to_string());
+    let mut sources = Ordered::new();
+    sources.insert("r1".to_string(), "rail_left".to_string());
+    sources.insert("r2".to_string(), "rail_right".to_string());
+    let mut covered = Ordered::new();
+    covered.insert(
+        "V".to_string(),
+        vec![
+            ("rail_left".to_string(), "m1".to_string(), 180),
+            ("rail_right".to_string(), "m1".to_string(), 300),
+        ],
+    );
+    let holding: Holding = (Ordered::new(), covered);
+    let (spaced, clustered) = (Asked::default(), Clusters::default());
+    let given = Near {
+        tech: &tech,
+        ways: &ways,
+        spaced: &spaced,
+        clustered: &clustered,
+        continued: &Ordered::new(),
+        sources: &sources,
+        holding: &holding,
+        pieces: &Ordered::new(),
+        rail_sides: &Ordered::new(),
+        widths: &Default::default(),
+    };
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found = near_sides(&mut c, &[pad, left_wire, right_wire], &[], &given).expect("near sides");
+    let by_other: HashMap<&str, &BTreeSet<Way>> = found
+        .iter()
+        .map(|n| (n.other.as_ref().expect("other").owner.as_str(), &n.ways))
+        .collect();
+    assert_eq!(
+        by_other.get("left_w"),
+        Some(&&BTreeSet::from([Way::X, Way::Y]))
+    );
+    assert_eq!(by_other.get("right_w"), Some(&&BTreeSet::from([Way::X])));
 }
 
 fn choice_pad_fp(owner: &str, layer: &str, net: &str) -> Footprint {

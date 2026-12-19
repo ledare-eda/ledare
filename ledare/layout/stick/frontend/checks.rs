@@ -120,6 +120,11 @@ pub(crate) struct Index<'v> {
     /// membership, frame lines, and cell edges), built lazily on the first
     /// cross-frame height query so single-frame diagrams pay nothing for it.
     vertical: OnceCell<VerticalOrder>,
+    /// Groups of rails in different frames held at one height by `align_axes`
+    /// or inter-frame rail straps (`Variant::aligned_rail_groups`).
+    pub aligned_groups: Vec<AlignedRails>,
+    /// Map from each aligned rail `Id` to its index in `aligned_groups`.
+    pub aligned_rails: BTreeMap<Id, usize>,
 }
 
 /// A node of the authored vertical relation graph ([`VerticalOrder`]).
@@ -537,6 +542,14 @@ impl VerticalOrder {
             }
         }
 
+        // 3b. Cross-frame rail alignment (`align_axes` and inter-frame rail
+        //     straps without `layout(align = ...)`).
+        for group in &ix.aligned_groups {
+            for pair in group.rails.windows(2) {
+                g.add_equal(VNode::RailY(pair[0]), VNode::RailY(pair[1]));
+            }
+        }
+
         // 4. Same-column stations and within-frame vertical chains, in `O(K log K)`
         //    with `O(K)` edges per column by chaining adjacent sorted landings.
         for landings in ix.landings.values() {
@@ -653,12 +666,25 @@ impl VerticalOrder {
                 continue;
             };
             // Two joins of one column in two frames order the column's vertical
-            // run directly regardless of `layers` (`stations.rs::column_order`).
+            // run directly regardless of `layers` (`stations.rs::column_order`),
+            // except when both land on aligned rails held at one height (which
+            // `ordered` refuses as contradictory).
             if let (Def::Via(va), Def::Via(vb)) = (&v.thing(*a).def, &v.thing(*b).def)
                 && va.column == vb.column
                 && let (Some(fa), Some(fb)) = (via_line_frame(*a), via_line_frame(*b))
                 && fa != fb
             {
+                let via_line = |via: Id| {
+                    ix.landings
+                        .get(&va.column)?
+                        .iter()
+                        .find_map(|&(line, l, _)| (l == via).then_some(line))
+                };
+                if let (Some(la), Some(lb)) = (via_line(*a), via_line(*b))
+                    && ix.same_station_height(la, lb)
+                {
+                    continue;
+                }
                 g.add_strict(VNode::Via(*a), VNode::Via(*b));
                 continue;
             }
@@ -931,6 +957,13 @@ impl VerticalOrder {
 
 impl<'v> Index<'v> {
     pub(crate) fn new(variant: &'v Variant, facts: &Facts) -> Index<'v> {
+        let aligned_groups = variant.aligned_rail_groups();
+        let mut aligned_rails = BTreeMap::new();
+        for (gi, g) in aligned_groups.iter().enumerate() {
+            for &r in &g.rails {
+                aligned_rails.insert(r, gi);
+            }
+        }
         let mut index = Index {
             variant,
             lines: Vec::new(),
@@ -951,6 +984,8 @@ impl<'v> Index<'v> {
             has_foreign: BTreeSet::new(),
             foreign_only: BTreeMap::new(),
             vertical: OnceCell::new(),
+            aligned_groups,
+            aligned_rails,
         };
         for (f, &frame) in variant.frames.iter().enumerate() {
             let frame = variant.frame(frame);
@@ -1388,6 +1423,16 @@ impl<'v> Index<'v> {
         }
         let &(f, _) = self.column.get(&column)?;
         let c = self.variant.column(column);
+        let own_aligned_groups: BTreeSet<usize> = self
+            .landings
+            .get(&column)
+            .into_iter()
+            .flatten()
+            .filter_map(|&(line, ..)| {
+                let &(lf, _) = self.line.get(&line)?;
+                (lf == f).then(|| self.aligned_rail_group(line)).flatten()
+            })
+            .collect();
         let mut own_top: Option<usize> = None;
         let mut own_bot: Option<usize> = None;
         let mut own_top_vias: Vec<Id> = Vec::new();
@@ -1424,7 +1469,10 @@ impl<'v> Index<'v> {
                     Some(b) if at == b => own_bot_vias.push(via),
                     _ => {}
                 }
-            } else {
+            } else if !self
+                .aligned_rail_group(line)
+                .is_some_and(|g| own_aligned_groups.contains(&g))
+            {
                 foreign_vias.push(via);
             }
         }
@@ -1909,14 +1957,37 @@ impl<'v> Index<'v> {
         any
     }
 
+    /// The aligned rail group index of `line`, if `line` is a rail held at one
+    /// height with rails of other frames by `align_axes` or inter-frame straps.
+    pub(crate) fn aligned_rail_group(&self, line: Id) -> Option<usize> {
+        self.aligned_rails.get(&line).copied()
+    }
+
+    /// Whether lines `a` and `b` stand at one vertical station height for a
+    /// column: identical line, or rails in the same aligned rail group.
+    pub(crate) fn same_station_height(&self, a: Id, b: Id) -> bool {
+        a == b
+            || self
+                .aligned_rail_group(a)
+                .is_some_and(|g| self.aligned_rail_group(b) == Some(g))
+    }
+
     /// Number of distinct vertical stations of `column` across all frames
-    /// (distinct landing lines plus `to` edges).
+    /// (distinct landing heights—merging rails in one aligned rail group into
+    /// one station—plus `to` edges).
     fn column_station_count(&self, column: Id) -> usize {
-        let mut lines = BTreeSet::new();
-        for (line, ..) in self.landings.get(&column).into_iter().flatten() {
-            lines.insert(*line);
+        let mut stations: BTreeSet<(Option<usize>, Option<Id>)> = BTreeSet::new();
+        for &(line, ..) in self.landings.get(&column).into_iter().flatten() {
+            match self.aligned_rail_group(line) {
+                Some(g) => {
+                    stations.insert((Some(g), None));
+                }
+                None => {
+                    stations.insert((None, Some(line)));
+                }
+            }
         }
-        lines.len() + self.variant.column(column).to.len()
+        stations.len() + self.variant.column(column).to.len()
     }
 
     /// Whether `column` draws at least one vertical segment (two or more
@@ -3201,6 +3272,25 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             }
+            if matches!(thing.def, Def::Column(_))
+                && let Some(Pin::Between(a, b)) = pin
+                && a != b
+                && let Some(g) = self.ix.aligned_rail_group(*a)
+                && self.ix.aligned_rail_group(*b) == Some(g)
+            {
+                self.fail(
+                    thing.range,
+                    format!(
+                        "{}'s pin is between {} and {}, which {} at one height, so it has no \
+                         piece between them",
+                        self.name(id),
+                        self.name(*a),
+                        self.name(*b),
+                        self.ix.aligned_groups[g].by.holds_phrase(),
+                    ),
+                );
+                continue;
+            }
             match &thing.def {
                 Def::Column(column) => {
                     // Both edges, as `to` may name one twice.
@@ -3261,18 +3351,29 @@ impl<'a> Checker<'a> {
                         .filter(|(c, _)| *c == id)
                         .map(|&(_, l)| l)
                         .collect();
+                    let stations: BTreeSet<(Option<usize>, Option<Id>)> = lines
+                        .iter()
+                        .map(|&l| match self.ix.aligned_rail_group(l) {
+                            Some(g) => (Some(g), None),
+                            None => (None, Some(l)),
+                        })
+                        .collect();
                     let edges = column.to.iter().collect::<BTreeSet<_>>().len();
                     // A column that joins nothing and runs to one edge alone is
                     // refused above, its pin with it.
                     if column.pin == Some(Pin::Whole)
-                        && lines.len() + edges < 2
+                        && stations.len() + edges < 2
                         && !(unlisted && !edge_to_edge)
                     {
+                        let why = if lines.len() + edges < 2 {
+                            "it joins one line and runs on to no edge"
+                        } else {
+                            "its joins stand at one aligned height and it runs on to no edge"
+                        };
                         self.fail(
                             thing.range,
                             format!(
-                                "{}'s pin is all of it, which has no height: it joins one line \
-                                 and runs on to no edge",
+                                "{}'s pin is all of it, which has no height: {why}",
                                 self.name(id)
                             ),
                         );
@@ -3332,6 +3433,9 @@ impl<'a> Checker<'a> {
                 }
                 _ => {}
             }
+        }
+        for (range, message) in self.v.aligned_rail_column_problems(&self.ix.aligned_groups) {
+            self.fail(range, message);
         }
     }
 
@@ -7115,22 +7219,43 @@ impl<'a> Checker<'a> {
                         .find(|(_, landed, _)| *landed == id)
                         .map(|(line, ..)| (column, *line))
                 };
-                if let (Some(x), Some((column, on))) = (line(a), line(b))
-                    && x == (column, on)
+                if let (Some((ca, la)), Some((cb, lb))) = (line(a), line(b))
+                    && ca == cb
                 {
-                    self.fail(
-                        range,
-                        format!(
-                            "this `most_gap` names {} and {}, two joins of {} on {}, which stand \
-                             at one point, where the column meets the line: it bounds two \
-                             points, so it names joins on two lines",
-                            self.name(a),
-                            self.name(b),
-                            self.name(column),
-                            self.name(on)
-                        ),
-                    );
-                    return;
+                    if la == lb {
+                        self.fail(
+                            range,
+                            format!(
+                                "this `most_gap` names {} and {}, two joins of {} on {}, which \
+                                 stand at one point, where the column meets the line: it bounds \
+                                 two points, so it names joins on two lines",
+                                self.name(a),
+                                self.name(b),
+                                self.name(ca),
+                                self.name(la)
+                            ),
+                        );
+                        return;
+                    }
+                    if let Some(g) = self.ix.aligned_rail_group(la)
+                        && self.ix.aligned_rail_group(lb) == Some(g)
+                    {
+                        self.fail(
+                            range,
+                            format!(
+                                "this `most_gap` names {} and {}, two joins of {} on {} and {}, \
+                                 which {} at one height, so they stand at one point: it bounds \
+                                 two points",
+                                self.name(a),
+                                self.name(b),
+                                self.name(ca),
+                                self.name(la),
+                                self.name(lb),
+                                self.ix.aligned_groups[g].by.holds_phrase(),
+                            ),
+                        );
+                        return;
+                    }
                 }
                 if length < 0 {
                     self.fail(
@@ -7344,6 +7469,36 @@ impl<'a> Checker<'a> {
                 }
             }
             _ => {
+                if let (Def::Via(va), Def::Via(vb)) = (&self.v.thing(a).def, &self.v.thing(b).def)
+                    && va.column == vb.column
+                {
+                    let via_line = |via: Id| {
+                        self.ix
+                            .landings
+                            .get(&va.column)?
+                            .iter()
+                            .find_map(|&(line, landed, _)| (landed == via).then_some(line))
+                    };
+                    if let (Some(la), Some(lb)) = (via_line(a), via_line(b))
+                        && la != lb
+                        && let Some(g) = self.ix.aligned_rail_group(la)
+                        && self.ix.aligned_rail_group(lb) == Some(g)
+                    {
+                        self.fail(
+                            range,
+                            format!(
+                                "{} and {} stand at one height, as {} and {} are held level by \
+                                 {}: neither can stand above the other; remove this `above`",
+                                self.name(a),
+                                self.name(b),
+                                self.name(la),
+                                self.name(lb),
+                                self.ix.aligned_groups[g].by.by_phrase(),
+                            ),
+                        );
+                        return;
+                    }
+                }
                 let track = |id: Id| match &self.v.thing(id).def {
                     Def::Track(_) => Some(id),
                     Def::Wire(wire) => Some(wire.track),

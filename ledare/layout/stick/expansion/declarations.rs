@@ -890,56 +890,7 @@ impl Expansion<'_> {
     /// whole-frame `mirror_y` statements (without `within`), and whether any
     /// statement pairs two distinct passive rows (`a != b`).
     fn frame_axis_anchors(&self, frame: Id) -> (Vec<Id>, bool) {
-        let variant = self.variant;
-        let whole_y: Vec<_> = variant
-            .frame(frame)
-            .symmetry
-            .iter()
-            .filter(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none())
-            .collect();
-        let bodies: BTreeSet<Id> = variant
-            .frame(frame)
-            .rows
-            .iter()
-            .filter_map(|&id| match &variant.thing(id).def {
-                Def::Resistors(row) => Some(row.body),
-                Def::Diodes(row) => Some(row.body),
-                _ => None,
-            })
-            .collect();
-        let mut single_rows: Vec<Id> = Vec::new();
-        let mut push = |id: Id| {
-            if !single_rows.contains(&id) {
-                single_rows.push(id);
-            }
-        };
-        let mut has_paired_passives = false;
-        let is_passive = |id: Id| {
-            matches!(
-                variant.thing(id).def,
-                Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Resistors(_)
-            )
-        };
-        for s in &whole_y {
-            for &(a, b) in &s.judged.lines {
-                if a == b {
-                    if (!bodies.contains(&a) && matches!(variant.thing(a).def, Def::Rail(_)))
-                        || matches!(
-                            variant.thing(a).def,
-                            Def::Capacitors(_) | Def::CapacitorUnits(_)
-                        )
-                    {
-                        push(a);
-                    }
-                } else if is_passive(a) && is_passive(b) {
-                    has_paired_passives = true;
-                }
-            }
-            if let Some(cells_row) = s.axis_cells {
-                push(cells_row);
-            }
-        }
-        (single_rows, has_paired_passives)
+        self.variant.frame_axis_anchors(frame)
     }
 
     /// Resolve a `Frame` referenced in `align_axes(...)` to its single-row

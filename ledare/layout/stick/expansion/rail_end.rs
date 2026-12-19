@@ -599,6 +599,7 @@ impl Expander<'_> {
             let station = self.stations.get(&(column, landed.rail))?;
             let layer = self.variant.column(column).layer.clone();
             if station.landing
+                || station.merged
                 || station.rail != Some((landed.rail, Some(landed.edge)))
                 || station.bottom != "m1"
                 || station.top != layer
