@@ -1592,6 +1592,156 @@ class ChildCellsTest(unittest.TestCase):
             warmed.library(self.pdk.name).SerializeToString(deterministic=True),
         )
 
+        # Even when keyed and module-only legacy entries for `first` coexist
+        # with differing diagnostic `source` labels (including `|`), cached and
+        # fresh draws agree without falsely flagging competing bindings.
+        mixed_plain = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib1,
+                    "//a:first's layout",
+                    field="first",
+                ),
+                ChildCell.of_library(
+                    lib1,
+                    "//a:first_dup's layout",
+                    field="first",
+                ),
+                ChildCell(
+                    stage,
+                    _w(2, self.pdk),
+                    lib2,
+                    "//a:second's layout",
+                    field="second",
+                ),
+            ]
+        )
+        mixed_piped = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib1,
+                    "//a:first's layout",
+                    field="first",
+                ),
+                ChildCell.of_library(
+                    lib1,
+                    "//a:b|c's layout",
+                    field="first",
+                ),
+                ChildCell(
+                    stage,
+                    _w(2, self.pdk),
+                    lib2,
+                    "//a:second's layout",
+                    field="second",
+                ),
+            ]
+        )
+        self.assertEqual(children_digest(mixed_plain), children_digest(mixed_piped))
+        warmed_mixed = parent(p, self.pdk, mixed_plain)
+        self.assertIs(parent(p, self.pdk, mixed_piped), warmed_mixed)
+        fresh_mixed = parent.draw(p, self.pdk, mixed_piped).cell
+        self.assertEqual(
+            fresh_mixed.library(self.pdk.name).SerializeToString(deterministic=True),
+            warmed_mixed.library(self.pdk.name).SerializeToString(deterministic=True),
+        )
+
+    def test_drawn_validates_nested_grandchild_alternatives_regardless_of_order(
+        self,
+    ) -> None:
+        """With two equivalent checked `chain_layout` candidates on a 2-level
+        hierarchy where one candidate's nested grandchild is missing its
+        `expected_identity`, `drawn()` fails consistently in BOTH candidate
+        orders (never skipping nested bindings on alternatives)."""
+        p = _chain(1, 1, self.pdk)
+        outer_block = dataclasses.replace(chains(p, self.pdk), _child_fields={})
+        stage_lib = _library(1, self.pdk)
+        stage_iface, stage_exp = self._checked_interface(
+            stage_lib,
+            "@@//pkg:stage_nested",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        chain_cell = chain_layout(
+            p,
+            self.pdk,
+            ChildCells(
+                [
+                    ChildCell(
+                        stage,
+                        _w(1, self.pdk),
+                        stage_lib,
+                        "@@//pkg:stage_nested's layout",
+                        field="first",
+                        target_label="@@//pkg:stage_nested",
+                        physical_interface=stage_iface,
+                        expected_identity=stage_exp,
+                    ),
+                    ChildCell(
+                        stage,
+                        _w(1, self.pdk),
+                        stage_lib,
+                        "@@//pkg:stage_nested's layout",
+                        field="second",
+                        target_label="@@//pkg:stage_nested",
+                        physical_interface=stage_iface,
+                        expected_identity=stage_exp,
+                    ),
+                ]
+            ),
+        )
+        chain_lib = chain_cell.library(self.pdk.name)
+        chain_iface, chain_exp = self._checked_interface(
+            chain_lib,
+            "@@//pkg:chain_checked",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        valid_stage_first = ChildLayout(
+            "first",
+            stage_layout,
+            target_label="@@//pkg:stage_nested",
+            physical_interface=stage_iface,
+            expected_identity=stage_exp,
+        )
+        valid_stage_second = ChildLayout(
+            "second",
+            stage_layout,
+            target_label="@@//pkg:stage_nested",
+            physical_interface=stage_iface,
+            expected_identity=stage_exp,
+        )
+        missing_stage_second = dataclasses.replace(
+            valid_stage_second, expected_identity=None
+        )
+        valid_chain = ChildLayout(
+            "chain_a",
+            chain_layout,
+            children=(valid_stage_first, valid_stage_second),
+            target_label="@@//pkg:chain_checked",
+            physical_interface=chain_iface,
+            expected_identity=chain_exp,
+        )
+        invalid_chain = ChildLayout(
+            "chain_b",
+            chain_layout,
+            children=(valid_stage_first, missing_stage_second),
+            target_label="@@//pkg:chain_checked",
+            physical_interface=chain_iface,
+            expected_identity=chain_exp,
+        )
+        for valid_first in (True, False):
+            with self.subTest(valid_first=valid_first):
+                pair = (
+                    (valid_chain, invalid_chain)
+                    if valid_first
+                    else (invalid_chain, valid_chain)
+                )
+                with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                    child_cells.drawn(outer_block, self.pdk, pair)
+
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])

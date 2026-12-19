@@ -66,6 +66,16 @@ fn pdk_descriptor_bytes(name: &str, grid_nm: i64) -> Vec<u8> {
     pdk_rust_proto::ledare::Pdk {
         name: name.to_string(),
         grid_nm,
+        layout: MessageField::some(pdk_rust_proto::ledare::LayoutRules {
+            metals: vec![
+                "m1".to_string(),
+                "m2".to_string(),
+                "m3".to_string(),
+                "m4".to_string(),
+                "m5".to_string(),
+            ],
+            ..Default::default()
+        }),
         ..Default::default()
     }
     .encode_to_vec()
@@ -3997,4 +4007,183 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
         .is_err()
     );
     assert!(!Path::new(&pub_out).exists());
+}
+
+#[test]
+fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
+    let dir = TempDir::new("impossible_mating_and_refs");
+    let cells = dir.write(
+        "cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // 1. Mating offer whose designated strip does not reach the left cell outline (x0 = 400 vs 0).
+    let mut bad_mating = authored_policy_msg(false, false, None);
+    let reg_inner = Region::from_rects([Rect::new(400, 0, 600, 200)]).unwrap();
+    bad_mating.ports[0].sites[0].region = MessageField::some(reg_inner.to_proto());
+    bad_mating.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+        orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+        x0: 400,
+        y0: 0,
+        x1: 600,
+        y1: 200,
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::LEFT),
+            continuable: false,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    bad_mating.guarantees.push(Guarantee {
+        kind: Some(guarantee::Kind::MatingOffer(Box::new(
+            MatingOfferGuarantee {
+                port: "a".to_string(),
+                site_key: String::new(),
+                side: EnumValue::from(port::Edge::LEFT),
+                continuable: false,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let mating_path = dir.write("bad_mating.binpb", &bad_mating.encode_to_vec());
+    let cand1 = dir.path_of("cand1.binpb");
+    let rep1 = dir.path_of("rep1.binpb");
+    let pub1 = dir.path_of("pub1.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={mating_path}"),
+        format!("--candidate={cand1}"),
+        format!("--report={rep1}"),
+    ])
+    .unwrap();
+    let r1: InterfaceReport = build_decode::decode(&std::fs::read(&rep1).unwrap()).unwrap();
+    assert!(r1.checked && !r1.passed, "report should fail: {r1:?}");
+    assert!(
+        r1.entries.iter().any(|e| {
+            e.key == "guarantee:mating_offer:a:"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected violated mating_offer entry, got: {:?}",
+        r1.entries
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand1}"),
+            format!("--report={rep1}"),
+            format!("--cells={cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={bindings}"),
+            format!("--output={pub1}"),
+        ])
+        .is_err()
+    );
+
+    // 2. Nonexistent PDK layer on a site is rejected by both emit and validate.
+    let mut bad_layer = authored_policy_msg(false, false, None);
+    bad_layer.ports[1].sites[0].layer = "no_such_metal".to_string();
+    let layer_path = dir.write("bad_layer.binpb", &bad_layer.encode_to_vec());
+    let cand2 = dir.path_of("cand2.binpb");
+    let rep2 = dir.path_of("rep2.binpb");
+    let pub2 = dir.path_of("pub2.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={layer_path}"),
+        format!("--candidate={cand2}"),
+        format!("--report={rep2}"),
+    ])
+    .unwrap();
+    let r2: InterfaceReport = build_decode::decode(&std::fs::read(&rep2).unwrap()).unwrap();
+    assert!(r2.checked && !r2.passed);
+    assert!(
+        r2.entries.iter().any(|e| e.key == "site:layer:y:"
+            && e.diagnostics
+                .iter()
+                .any(|d| d.message.contains("no_such_metal"))),
+        "expected unknown layer violation, got: {:?}",
+        r2.entries
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand2}"),
+            format!("--report={rep2}"),
+            format!("--cells={cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={bindings}"),
+            format!("--output={pub2}"),
+        ])
+        .is_err()
+    );
+
+    // 3. SiteOrigin referencing a nonexistent child instance on a leaf is rejected.
+    let mut bad_origin = authored_policy_msg(false, false, None);
+    bad_origin.ports[1].sites[0]
+        .origins
+        .push(physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: "X_NOPE".to_string(),
+            port: "y".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        });
+    let origin_path = dir.write("bad_origin.binpb", &bad_origin.encode_to_vec());
+    let cand3 = dir.path_of("cand3.binpb");
+    let rep3 = dir.path_of("rep3.binpb");
+    let pub3 = dir.path_of("pub3.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={origin_path}"),
+        format!("--candidate={cand3}"),
+        format!("--report={rep3}"),
+    ])
+    .unwrap();
+    let r3: InterfaceReport = build_decode::decode(&std::fs::read(&rep3).unwrap()).unwrap();
+    assert!(r3.checked && !r3.passed);
+    assert!(
+        r3.entries.iter().any(|e| e.key == "site:origin:y:"
+            && e.diagnostics.iter().any(|d| d.message.contains("X_NOPE"))),
+        "expected unknown site origin violation, got: {:?}",
+        r3.entries
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand3}"),
+            format!("--report={rep3}"),
+            format!("--cells={cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={bindings}"),
+            format!("--output={pub3}"),
+        ])
+        .is_err()
+    );
 }

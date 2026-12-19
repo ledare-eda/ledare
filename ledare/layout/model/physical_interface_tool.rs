@@ -27,19 +27,20 @@ use std::process::ExitCode;
 use buffa::{EnumValue, Message, MessageField};
 use cell_box::bbox;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::{Module, Package, module};
+use circuit_rust_proto::ledare::{Module, Package, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::Rect;
 use physical_interface::{
     FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, clear_unknown_fields_interface,
     expected_identity_of, interface_digest, normalize, placed_child_instances,
     project_external_gds, proto_rect, sha256_hex, tree_fingerprints, validate_child_interface,
-    validate_for_publication, validate_pdk_descriptor, validate_structure,
+    validate_for_publication, validate_pdk_descriptor_with_metals, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
-    ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry, InterfaceCheckEntryKind,
-    InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity, InterfacePort, InterfaceReport,
-    MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee, requirement,
+    Axis, ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry,
+    InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
+    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
+    requirement, requirement_origin,
 };
 use sha2::{Digest, Sha256};
 
@@ -503,6 +504,7 @@ fn check_and_fill_authored_boundary(
 fn check_local_guarantees(
     iface: &PhysicalInterface,
     tree: &Tree,
+    bounds: Rect,
     entries: &mut Vec<InterfaceCheckEntry>,
 ) -> bool {
     let mut all_ok = true;
@@ -599,9 +601,35 @@ fn check_local_guarantees(
                     .and_then(|p| p.sites.iter().find(|s| s.key == offer.site_key));
                 let passed = found_site.is_some_and(|s| {
                     s.designated.as_option().is_some_and(|d| {
-                        d.mating_ends.iter().any(|end| {
+                        let end_matches = d.mating_ends.iter().any(|end| {
                             end.side == offer.side && (!offer.continuable || end.continuable)
-                        })
+                        });
+                        let reaches_outline = match offer.side.as_known() {
+                            Some(port::Edge::LEFT) => {
+                                d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
+                                    && d.x0 == bounds.x0
+                            }
+                            Some(port::Edge::RIGHT) => {
+                                d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
+                                    && d.x1 == bounds.x1
+                            }
+                            Some(port::Edge::BOTTOM) => {
+                                d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
+                                    && d.y0 == bounds.y0
+                            }
+                            Some(port::Edge::TOP) => {
+                                d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
+                                    && d.y1 == bounds.y1
+                            }
+                            _ => false,
+                        };
+                        let within_bounds = d.x0 < d.x1
+                            && d.y0 < d.y1
+                            && d.x0 >= bounds.x0
+                            && d.x1 <= bounds.x1
+                            && d.y0 >= bounds.y0
+                            && d.y1 <= bounds.y1;
+                        end_matches && reaches_outline && within_bounds
                     })
                 });
                 if !passed {
@@ -623,7 +651,7 @@ fn check_local_guarantees(
                         vec![InterfaceDiagnostic {
                             message: format!(
                                 "mating offer on `{}` site `{}` is not backed by a matching \
-                                 designated conductor end",
+                                 designated conductor end reaching cell outline {bounds}",
                                 offer.port, offer.site_key
                             ),
                             rule: "mating_offer".to_string(),
@@ -692,6 +720,142 @@ fn validate_checked_child(
         expected.cell_fingerprint,
         c_iface,
     ))
+}
+
+/// Verifies that every site layer is a metal layer declared by the active PDK
+/// descriptor and that every `SiteOrigin` and child `RequirementOrigin`
+/// references a real placed direct-child instance, port, and (for sites) site
+/// key on that validated child's `PhysicalInterface`.
+fn validate_site_and_origin_references(
+    iface: &PhysicalInterface,
+    valid_metals: &BTreeSet<&str>,
+    bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+) -> Vec<(String, String, String, String)> {
+    let mut violations = Vec::new();
+    for port in &iface.ports {
+        for site in &port.sites {
+            if !valid_metals.contains(site.layer.as_str()) {
+                violations.push((
+                    format!("site:layer:{}:{}", port.name, site.key),
+                    port.name.clone(),
+                    site.key.clone(),
+                    format!(
+                        "site `{}` on port `{}` names layer {:?}, which is not a routing metal \
+                         layer declared by the PDK descriptor ({:?})",
+                        site.key, port.name, site.layer, valid_metals
+                    ),
+                ));
+            }
+            for origin in &site.origins {
+                let Some(&child_field) = bound_field_by_inst.get(origin.instance.as_str()) else {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` references origin instance `{}` which is not \
+                             a placed direct-child instance",
+                            site.key, port.name, origin.instance
+                        ),
+                    ));
+                    continue;
+                };
+                let Some(validated_child) = validated_children.get(child_field) else {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` references origin instance `{}` (child field \
+                             `{child_field}`), whose validated child interface is unavailable",
+                            site.key, port.name, origin.instance
+                        ),
+                    ));
+                    continue;
+                };
+                let Some(child_port) = validated_child
+                    .interface
+                    .ports
+                    .iter()
+                    .find(|p| p.name == origin.port)
+                else {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` references unknown child port `{}` on \
+                             instance `{}`",
+                            site.key, port.name, origin.port, origin.instance
+                        ),
+                    ));
+                    continue;
+                };
+                if !child_port.sites.iter().any(|s| s.key == origin.site_key) {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` references unknown child site `{}` on `{}.{}`",
+                            site.key, port.name, origin.site_key, origin.instance, origin.port
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    for req in &iface.requirements {
+        if let Some(origin) = req.origin.as_option()
+            && let Some(requirement_origin::Source::Child(child)) = &origin.source
+        {
+            let Some(&child_field) = bound_field_by_inst.get(child.instance.as_str()) else {
+                violations.push((
+                    format!("requirements:origin:{}", req.port),
+                    req.port.clone(),
+                    String::new(),
+                    format!(
+                        "requirement on port `{}` references origin instance `{}` which is not a \
+                         placed direct-child instance",
+                        req.port, child.instance
+                    ),
+                ));
+                continue;
+            };
+            let Some(validated_child) = validated_children.get(child_field) else {
+                violations.push((
+                    format!("requirements:origin:{}", req.port),
+                    req.port.clone(),
+                    String::new(),
+                    format!(
+                        "requirement on port `{}` references origin instance `{}` (child field \
+                         `{child_field}`), whose validated child interface is unavailable",
+                        req.port, child.instance
+                    ),
+                ));
+                continue;
+            };
+            if !validated_child
+                .interface
+                .ports
+                .iter()
+                .any(|p| p.name == child.child_port)
+            {
+                violations.push((
+                    format!("requirements:origin:{}", req.port),
+                    req.port.clone(),
+                    String::new(),
+                    format!(
+                        "requirement on port `{}` references unknown child port `{}` on instance \
+                         `{}`",
+                        req.port, child.child_port, child.instance
+                    ),
+                ));
+            }
+        }
+    }
+    violations
 }
 
 /// Verifies every `WholeForward` requirement on `iface` against actual placed
@@ -914,8 +1078,9 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .as_deref()
         .map(sha256_hex)
         .unwrap_or_default();
-    let pdk_rules_digest = validate_pdk_descriptor(&pdk_desc_bytes, pdk)
+    let (pdk_rules_digest, pdk_metals) = validate_pdk_descriptor_with_metals(&pdk_desc_bytes, pdk)
         .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let valid_metals: BTreeSet<&str> = pdk_metals.iter().map(String::as_str).collect();
     let circuit_digest = sha256_hex(&circuit_bytes);
     let declarations_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
 
@@ -1395,7 +1560,25 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 entry.port = port;
                 entries.push(entry);
             }
-            let guarantees_ok = check_local_guarantees(&candidate, &tree, &mut entries);
+            let ref_violations = validate_site_and_origin_references(
+                &candidate,
+                &valid_metals,
+                &placed_bound_field_by_inst,
+                &validated_children,
+            );
+            let refs_ok = ref_violations.is_empty();
+            for (key, port, site_key, msg) in ref_violations {
+                let mut entry = violated_entry(
+                    key,
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "reference",
+                    msg,
+                );
+                entry.port = port;
+                entry.site_key = site_key;
+                entries.push(entry);
+            }
+            let guarantees_ok = check_local_guarantees(&candidate, &tree, bounds, &mut entries);
             let ok = children_ok
                 && bindings_ok
                 && version_ok
@@ -1403,6 +1586,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 && normalize_ok
                 && structure_ok
                 && whole_forwards_ok
+                && refs_ok
                 && guarantees_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
@@ -1581,8 +1765,10 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             expected_pdk
         ));
     }
-    let pdk_rules_digest = validate_pdk_descriptor(&pdk_desc_bytes, expected_pdk)
-        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let (pdk_rules_digest, pdk_metals) =
+        validate_pdk_descriptor_with_metals(&pdk_desc_bytes, expected_pdk)
+            .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let valid_metals: BTreeSet<&str> = pdk_metals.iter().map(String::as_str).collect();
 
     let bindings = match flags.get("--bindings") {
         Some(path) => {
@@ -1813,6 +1999,15 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let whole_forward_violations =
         validate_whole_forwards(&published, &bound_field_by_inst, &validated_children);
     if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
+        return Err(first_err);
+    }
+    let ref_violations = validate_site_and_origin_references(
+        &published,
+        &valid_metals,
+        &bound_field_by_inst,
+        &validated_children,
+    );
+    if let Some((_, _, _, first_err)) = ref_violations.into_iter().next() {
         return Err(first_err);
     }
 

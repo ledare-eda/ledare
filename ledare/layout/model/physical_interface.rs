@@ -145,9 +145,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
-/// matches `expected_pdk`, and returns the canonical SHA-256 hex digest of its
-/// deterministic protobuf encoding.
-pub fn validate_pdk_descriptor(bytes: &[u8], expected_pdk: &str) -> Result<String, InterfaceError> {
+/// matches `expected_pdk`, and returns `(pdk_rules_digest, metals)` where
+/// `metals` are the PDK's declared routing metal layers (`pdk.layout.metals`).
+pub fn validate_pdk_descriptor_with_metals(
+    bytes: &[u8],
+    expected_pdk: &str,
+) -> Result<(String, Vec<String>), InterfaceError> {
     if expected_pdk.is_empty() {
         return Err(InterfaceError::Malformed(
             "expected PDK name must be non-empty".to_string(),
@@ -162,7 +165,19 @@ pub fn validate_pdk_descriptor(bytes: &[u8], expected_pdk: &str) -> Result<Strin
             pdk.name, expected_pdk
         )));
     }
-    Ok(sha256_hex(&pdk.encode_to_vec()))
+    let metals = pdk
+        .layout
+        .as_option()
+        .map(|layout| layout.metals.clone())
+        .unwrap_or_default();
+    Ok((sha256_hex(&pdk.encode_to_vec()), metals))
+}
+
+/// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
+/// matches `expected_pdk`, and returns the canonical SHA-256 hex digest of its
+/// deterministic protobuf encoding.
+pub fn validate_pdk_descriptor(bytes: &[u8], expected_pdk: &str) -> Result<String, InterfaceError> {
+    validate_pdk_descriptor_with_metals(bytes, expected_pdk).map(|(digest, _)| digest)
 }
 
 /// Normalizes a [`PhysicalInterface`]: normalizes every site's
@@ -304,6 +319,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             outline.x0, outline.y0, outline.x1, outline.y1
         )));
     }
+    let outline_rect = Rect::new(outline.x0, outline.y0, outline.x1, outline.y1);
 
     // Validate child interface digest entries.
     let mut child_fields = HashSet::new();
@@ -432,7 +448,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             } else {
                 active_sites.insert(site.key.as_str());
             }
-            validate_site(&port.name, site)?;
+            validate_site(&port.name, site, outline_rect, !identity.unchecked)?;
         }
         if !identity.unchecked && !port.sites.is_empty() && active_sites.is_empty() {
             return Err(InterfaceError::Malformed(format!(
@@ -753,7 +769,12 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
     Ok(())
 }
 
-fn validate_site(port_name: &str, site: &Site) -> Result<(), InterfaceError> {
+fn validate_site(
+    port_name: &str,
+    site: &Site,
+    outline: Rect,
+    checked: bool,
+) -> Result<(), InterfaceError> {
     if site.layer.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "site `{}` on port `{port_name}` has empty layer",
@@ -778,8 +799,29 @@ fn validate_site(port_name: &str, site: &Site) -> Result<(), InterfaceError> {
             site.key
         )));
     }
+    if checked
+        && let Some(bounds) = region.bounds()
+        && (bounds.x0 < outline.x0
+            || bounds.x1 > outline.x1
+            || bounds.y0 < outline.y0
+            || bounds.y1 > outline.y1)
+    {
+        return Err(InterfaceError::Malformed(format!(
+            "site `{}` on port `{port_name}` region bounds {bounds} extend outside cell outline \
+             {outline}",
+            site.key
+        )));
+    }
+    for origin in &site.origins {
+        if origin.instance.is_empty() || origin.port.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on port `{port_name}` has an origin missing instance or port",
+                site.key
+            )));
+        }
+    }
     if let Some(designated) = site.designated.as_option() {
-        validate_designated(port_name, &site.key, designated, &region)?;
+        validate_designated(port_name, &site.key, designated, &region, outline)?;
     }
     Ok(())
 }
@@ -789,6 +831,7 @@ fn validate_designated(
     site_key: &str,
     designated: &DesignatedConductor,
     region: &Region,
+    outline: Rect,
 ) -> Result<(), InterfaceError> {
     let orientation = known_axis(designated.orientation).ok_or_else(|| {
         InterfaceError::Malformed(format!(
@@ -831,6 +874,19 @@ fn validate_designated(
             return Err(InterfaceError::Malformed(format!(
                 "designated conductor mating end side does not match orientation on port \
                  `{port_name}` site `{site_key}`"
+            )));
+        }
+        let reaches_outline = match side {
+            port::Edge::LEFT => strip.x0 == outline.x0,
+            port::Edge::RIGHT => strip.x1 == outline.x1,
+            port::Edge::BOTTOM => strip.y0 == outline.y0,
+            port::Edge::TOP => strip.y1 == outline.y1,
+            _ => false,
+        };
+        if !reaches_outline {
+            return Err(InterfaceError::Malformed(format!(
+                "designated conductor {strip} on port `{port_name}` site `{site_key}` offers \
+                 mating end {side:?} that does not reach cell outline {outline}"
             )));
         }
         if !sides.insert(side as i32) {
