@@ -653,17 +653,23 @@ impl Variant {
                 continue;
             }
             for (item_idx, item) in strap.joins.iter().enumerate() {
-                let leaves_left = strap.joins[..item_idx]
+                let outer_left = strap.joins[..item_idx]
                     .iter()
                     .any(|it| !it.joins().is_empty());
-                let leaves_right = strap.joins[item_idx + 1..]
+                let outer_right = strap.joins[item_idx + 1..]
                     .iter()
                     .any(|it| !it.joins().is_empty());
-                for join in item.joins() {
-                    let StrapJoin::Via(via) = join else {
-                        continue;
-                    };
-                    let col = self.via(*via).column;
+                let cols_in_item: Vec<Id> = item
+                    .joins()
+                    .iter()
+                    .filter_map(|j| match j {
+                        StrapJoin::Via(via) => Some(self.via(*via).column),
+                        _ => None,
+                    })
+                    .collect();
+                for (k, &col) in cols_in_item.iter().enumerate() {
+                    let leaves_left = outer_left || k > 0;
+                    let leaves_right = outer_right || k + 1 < cols_in_item.len();
                     for &rail_id in &strap_rails {
                         let Some(&gi) = group_of.get(&rail_id) else {
                             continue;

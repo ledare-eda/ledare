@@ -9571,6 +9571,24 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
                 .any(|m| m.contains("both straps leave `d` to the left")),
         "{errs:?}"
     );
+    let bracketed_overlapping = overlapping_past_station
+        .replace(
+            "strap(\"vss\", g1, c, d, layer = \"m2\"),",
+            "strap(\"vss\", g1, [c, d], layer = \"m2\"),",
+        )
+        .replace(
+            "strap(\"vss\", c, d, g2, layer = \"m2\"),",
+            "strap(\"vss\", [c, d], g2, layer = \"m2\"),",
+        );
+    let errs = resolved_with(&bracketed_overlapping, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("both straps leave `c` to the right"))
+            && errs
+                .iter()
+                .any(|m| m.contains("both straps leave `d` to the left")),
+        "{errs:?}"
+    );
     let end_to_end = overlapping_past_station.replace(
         "strap(\"vss\", c, d, g2, layer = \"m2\"),",
         "strap(\"vss\", d, g2, layer = \"m2\"),",
