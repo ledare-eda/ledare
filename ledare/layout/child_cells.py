@@ -36,6 +36,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from google.protobuf.message import Message
@@ -595,7 +596,13 @@ class ChildLayout:
 
 
 def child_layouts(
-    arguments: Sequence[str], resolve: Callable[[str], Drawer]
+    arguments: Sequence[str],
+    resolve: Callable[[str], Drawer],
+    *,
+    targets: Sequence[str] = (),
+    contracts: Sequence[str] = (),
+    pdk: str | None = None,
+    locate: Callable[[str], Path] | None = None,
 ) -> tuple[ChildLayout, ...]:
     """The layouts of a parent's children, at any depth, that `--child-layout`
     arguments name, as the build gives them to a tool that draws the parent
@@ -603,8 +610,17 @@ def child_layouts(
     parent's parameters to the child's ("first", or "first.stage" for a
     child of the child in `first`) and the reference to its target's
     layout, its stick diagram's or its script's, which `resolve` finds
-    (ledare/layout/references.py, `resolver`). A ValueError for a path
-    given twice, or a child's child whose parent isn't given."""
+    (ledare/layout/references.py, `resolver`).
+
+    Optional `targets` (`--child-target=<path>|<label>`) supply each child's
+    canonical target label, and optional `contracts`
+    (`--child-contract=<path>|<pdk>|<interface>|<identity>`) supply published
+    checked `PhysicalInterface` and `ExpectedInterfaceIdentity` files per
+    process; when `pdk` is given, matching contracts are loaded via `locate`
+    and attached to each `ChildLayout`.
+
+    Raises ValueError for duplicate or malformed arguments, or a nested path
+    whose parent is omitted."""
     found: dict[str, Drawer] = {}
     for argument in arguments:
         path, _, reference = argument.partition("|")
@@ -618,12 +634,83 @@ def child_layouts(
                 f"--child-layout gives the layout of {path}, but not of {parent}"
             )
 
+    found_targets: dict[str, str] = {}
+    for argument in targets:
+        path, sep, label = argument.partition("|")
+        if not sep or not path or not label:
+            raise ValueError(f"--child-target must be <path>|<label>, got {argument!r}")
+        if path in found_targets:
+            raise ValueError(f"--child-target gives {path}'s target label twice")
+        if path not in found:
+            raise ValueError(
+                f"--child-target gives the target label of {path}, but "
+                f"--child-layout does not name {path}"
+            )
+        found_targets[path] = label
+
+    found_contracts: dict[tuple[str, str], tuple[str, str]] = {}
+    for argument in contracts:
+        parts = argument.split("|")
+        if len(parts) != 4 or not all(parts):
+            raise ValueError(
+                "--child-contract must be <path>|<pdk>|<interface>|<identity>, "
+                f"got {argument!r}"
+            )
+        path, contract_pdk, iface_path, ident_path = parts
+        if path not in found:
+            raise ValueError(
+                f"--child-contract gives the contract of {path}, but "
+                f"--child-layout does not name {path}"
+            )
+        if (path, contract_pdk) in found_contracts:
+            raise ValueError(
+                f"--child-contract gives {path}'s contract for {contract_pdk} twice"
+            )
+        found_contracts[(path, contract_pdk)] = (iface_path, ident_path)
+
+    loaded_contracts: dict[
+        str,
+        tuple[
+            physical_interface_pb2.PhysicalInterface,
+            physical_interface_pb2.ExpectedInterfaceIdentity,
+        ],
+    ] = {}
+    if pdk is not None:
+        for path in found:
+            pair = found_contracts.get((path, pdk))
+            if pair is None:
+                continue
+            if locate is None:
+                raise ValueError(
+                    f"--child-contract for {path} ({pdk}) requires a `locate` callback"
+                )
+            iface_rloc, ident_rloc = pair
+            iface = physical_interface_pb2.PhysicalInterface.FromString(
+                locate(iface_rloc).read_bytes()
+            )
+            ident = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+                locate(ident_rloc).read_bytes()
+            )
+            loaded_contracts[path] = (iface, ident)
+
     def under(prefix: str) -> tuple[ChildLayout, ...]:
-        return tuple(
-            ChildLayout(path[len(prefix) :], layout, under(path + "."))
-            for path, layout in found.items()
-            if path.startswith(prefix) and "." not in path[len(prefix) :]
-        )
+        result: list[ChildLayout] = []
+        for path, layout in found.items():
+            if path.startswith(prefix) and "." not in path[len(prefix) :]:
+                contract = loaded_contracts.get(path)
+                result.append(
+                    ChildLayout(
+                        path[len(prefix) :],
+                        layout,
+                        under(path + "."),
+                        target_label=found_targets.get(path),
+                        physical_interface=contract[0]
+                        if contract is not None
+                        else None,
+                        expected_identity=contract[1] if contract is not None else None,
+                    )
+                )
+        return tuple(result)
 
     return under("")
 

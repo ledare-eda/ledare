@@ -378,7 +378,7 @@ def entries(
     pdks: Mapping[str, pdk_lib.Pdk],
     changes: Sequence[str] = (),
     shard: Shard = Shard(),
-    children: Sequence[ChildLayout] = (),
+    children: Sequence[ChildLayout] | Mapping[str, Sequence[ChildLayout]] = (),
 ) -> Iterator[Entry]:
     """What `generator` draws on each PDK from its `parameters`, by the PDK's
     name; or, given `changes` (names in CHANGES), from the variants that
@@ -386,7 +386,7 @@ def entries(
     variant's; parameters without sizes for `changes` to vary are an error.
     The blocks that a layout places are drawn first, by `children`, the
     layouts of the children that the block's target declares, and theirs
-    (child_cells.drawn).
+    (child_cells.drawn), either shared across processes or keyed by PDK name.
     The fingers of a layout that aren't the schematic's go into
     `unrecognised`, by entry (see fingers.py). Only entries assigned to
     `shard` are made and drawn."""
@@ -405,6 +405,9 @@ def entries(
                 f"no PDK loaded for {pdk_name!r}; pass --pdk-manifest={pdk_name}=<rlocation>"
             )
         pdk = pdks[pdk_name]
+        pdk_children = (
+            children.get(pdk_name, ()) if isinstance(children, Mapping) else children
+        )
         if not changes:
             pending.append(
                 functools.partial(
@@ -414,14 +417,21 @@ def entries(
                     functools.partial(copy.deepcopy, p),
                     pdk,
                     found,
-                    children,
+                    pdk_children,
                 )
             )
         for variant, make in variants(p, pdk.grid_nm, changes) if changes else ():
             name = f"{pdk.name} {variant}"
             pending.append(
                 functools.partial(
-                    _entry, name, generator, make, pdk, found, children, variant=True
+                    _entry,
+                    name,
+                    generator,
+                    make,
+                    pdk,
+                    found,
+                    pdk_children,
+                    variant=True,
                 )
             )
     for make_entry in shard.select(pending):
@@ -532,6 +542,21 @@ def main(argv: Sequence[str]) -> None:
         "block's target declares, at any depth, which draws the blocks that it "
         "places",
     )
+    p.add_argument(
+        "--child-target",
+        action="append",
+        default=[],
+        dest="child_targets",
+        help="<path>|<canonical target label>, the target label of a declared child",
+    )
+    p.add_argument(
+        "--child-contract",
+        action="append",
+        default=[],
+        dest="child_contracts",
+        help="<path>|<pdk>|<interface rlocation>|<identity rlocation>, published "
+        "checked physical interface and producer expectation for a declared child",
+    )
     # A file of arguments, one a line, named by its path in the runfiles:
     # the test gets all of its own so (`layout_golden_test` in
     # ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
@@ -559,6 +584,18 @@ def main(argv: Sequence[str]) -> None:
     for arg in args.pdk_manifests:
         name, _, rlocation = arg.partition("=")
         loaded_pdks[name] = pdk_lib.from_manifest(_runfile(rlocation))
+    resolve = references.resolver(_runfile)
+    children_by_pdk = {
+        pdk_name: child_cells.child_layouts(
+            args.child_layouts,
+            resolve,
+            targets=args.child_targets,
+            contracts=args.child_contracts,
+            pdk=None if args.changes else pdk_name,
+            locate=_runfile,
+        )
+        for pdk_name in params
+    }
     drawn = entries(
         generator,
         params,
@@ -566,9 +603,7 @@ def main(argv: Sequence[str]) -> None:
         pdks=loaded_pdks,
         changes=args.changes,
         shard=shard,
-        children=child_cells.child_layouts(
-            args.child_layouts, references.resolver(_runfile)
-        ),
+        children=children_by_pdk,
     )
     sys.exit(handed_over(args, drawn, unrecognised, shard=shard))
 

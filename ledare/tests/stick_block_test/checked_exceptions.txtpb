@@ -6,7 +6,9 @@
 
 target: "checked_leaf"
 target: "checked_leaf_unused"
+target: "checked_leaf_variant"
 target: "checked_parent"
+target: "checked_parent_variant_child"
 target: "checked_unused_parent"
 
 unchecked {
@@ -96,6 +98,37 @@ guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
   target: "checked_unused_parent"
+  why: "its ports' tracks land on its child's pins by one cut each"
+  item { name: "d: via3" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
+  item { name: "s: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "checked_leaf_variant"
+  why: "variant of checked_leaf reusing drawn.stk"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "checked_leaf_variant"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "checked_parent_variant_child"
   why: "its ports' tracks land on its child's pins by one cut each"
   item { name: "d: via3" at_most: 1 }
   item { name: "g: via3" at_most: 1 }

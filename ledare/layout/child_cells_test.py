@@ -20,7 +20,9 @@ import dataclasses
 import functools
 import hashlib
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from ledare import block as block_lib
 from ledare import units
@@ -1819,6 +1821,114 @@ class ChildCellsTest(unittest.TestCase):
             fresh_drawn.library(self.pdk.name).SerializeToString(deterministic=True),
             cached_drawn.library(self.pdk.name).SerializeToString(deterministic=True),
         )
+
+    def test_child_layouts_loads_targets_and_per_pdk_checked_contracts(self) -> None:
+        """`child_layouts` carries `--child-target` and `--child-contract` onto
+        direct and nested `ChildLayout` entries and validates contracts end to end."""
+        stage_lib = stage_layout(_w(1, self.pdk), self.pdk).library(self.pdk.name)
+        iface, expected = self._checked_interface(
+            stage_lib,
+            "@@//pkg:stage|v1",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            iface_file = Path(tmp) / "stage_iface.binpb"
+            ident_file = Path(tmp) / "stage_ident.binpb"
+            iface_file.write_bytes(iface.SerializeToString(deterministic=True))
+            ident_file.write_bytes(expected.SerializeToString(deterministic=True))
+
+            drawers = {
+                "chain_ref": chain_layout,
+                "stage_ref": stage_layout,
+            }
+            resolve = drawers.__getitem__
+
+            loaded = child_cells.child_layouts(
+                [
+                    "first|stage_ref",
+                    "second|stage_ref",
+                    "outer|chain_ref",
+                    "outer.inner|stage_ref",
+                ],
+                resolve,
+                targets=[
+                    "first|@@//pkg:stage|v1",
+                    "second|@@//pkg:stage|v1",
+                    "outer|@@//pkg:chain",
+                    "outer.inner|@@//pkg:stage|v1",
+                ],
+                contracts=[
+                    f"first|{self.pdk.name}|{iface_file}|{ident_file}",
+                    f"second|{self.pdk.name}|{iface_file}|{ident_file}",
+                    f"outer.inner|{self.pdk.name}|{iface_file}|{ident_file}",
+                ],
+                pdk=self.pdk.name,
+                locate=Path,
+            )
+            self.assertEqual(loaded[0].target_label, "@@//pkg:stage|v1")
+            self.assertEqual(loaded[0].physical_interface, iface)
+            self.assertEqual(loaded[0].expected_identity, expected)
+            self.assertEqual(loaded[2].target_label, "@@//pkg:chain")
+            self.assertIsNone(loaded[2].physical_interface)
+            self.assertEqual(loaded[2].children[0].target_label, "@@//pkg:stage|v1")
+            self.assertEqual(loaded[2].children[0].physical_interface, iface)
+            self.assertEqual(loaded[2].children[0].expected_identity, expected)
+
+            # Drawing `chain` with loaded checked contracts succeeds.
+            p = _chain(1, 1, self.pdk)
+            cells = child_cells.drawn(chain(p, self.pdk), self.pdk, loaded[:2])
+            drawn = chain_layout.draw(p, self.pdk, cells).cell
+            self.assertEqual(drawn.name, chain(p, self.pdk).name)
+
+            # Tampering with the loaded contract's policy without updating the
+            # producer expectation fails validation inside `drawn`.
+            tampered_iface = physical_interface_pb2.PhysicalInterface()
+            tampered_iface.CopyFrom(iface)
+            tampered_iface.ports[0].can_leave_open = True
+            tampered_file = Path(tmp) / "tampered_iface.binpb"
+            tampered_file.write_bytes(
+                tampered_iface.SerializeToString(deterministic=True)
+            )
+            bad_loaded = child_cells.child_layouts(
+                ["first|stage_ref", "second|stage_ref"],
+                resolve,
+                targets=["first|@@//pkg:stage|v1", "second|@@//pkg:stage|v1"],
+                contracts=[
+                    f"first|{self.pdk.name}|{tampered_file}|{ident_file}",
+                    f"second|{self.pdk.name}|{iface_file}|{ident_file}",
+                ],
+                pdk=self.pdk.name,
+                locate=Path,
+            )
+            with self.assertRaisesRegex(LayoutError, "digest"):
+                child_cells.drawn(chain(p, self.pdk), self.pdk, bad_loaded)
+
+            # Argument validation errors.
+            with self.assertRaisesRegex(ValueError, "does not name ghost"):
+                child_cells.child_layouts(
+                    ["first|stage_ref"],
+                    resolve,
+                    targets=["ghost|@@//pkg:ghost"],
+                )
+            with self.assertRaisesRegex(ValueError, "twice"):
+                child_cells.child_layouts(
+                    ["first|stage_ref"],
+                    resolve,
+                    targets=["first|@@//pkg:a", "first|@@//pkg:b"],
+                )
+            with self.assertRaisesRegex(ValueError, "must be <path>"):
+                child_cells.child_layouts(
+                    ["first|stage_ref"],
+                    resolve,
+                    contracts=["first|only_two"],
+                )
+            with self.assertRaisesRegex(ValueError, "requires a `locate` callback"):
+                child_cells.child_layouts(
+                    ["first|stage_ref"],
+                    resolve,
+                    contracts=[f"first|{self.pdk.name}|{iface_file}|{ident_file}"],
+                    pdk=self.pdk.name,
+                )
 
 
 if __name__ == "__main__":

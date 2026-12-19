@@ -3802,6 +3802,21 @@ def _block_impl(ctx):
     # Its `block` holds no repository, which this target's label does.
     target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
 
+    if ctx.attr.interface_declarations and (ctx.attr.layoutless or not shared.layout):
+        fail("%s: interface_declarations requires a layout" % ctx.attr.block)
+    if base and not ctx.attr.layoutless:
+        interface_declarations = {
+            pdk: f
+            for pdk, f in base.interface_declarations.items()
+            if pdk in ctx.attr.processes
+        }
+    else:
+        interface_declarations = {}
+    for pdk, target in ctx.attr.interface_declarations.items():
+        if pdk not in ctx.attr.processes:
+            fail("%s: interface_declarations lists process %r not in %r" % (ctx.attr.block, pdk, ctx.attr.processes))
+        interface_declarations[pdk] = _single_file(target)
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -3819,6 +3834,7 @@ def _block_impl(ctx):
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
         inheritable_effective_inputs = inheritable_effective_inputs,
+        interface_declarations = interface_declarations,
         label = target_label,
         owner = base.owner if base else target_label,
         generator = shared.generator,
@@ -4027,6 +4043,10 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # place of its own extraction's (`ledare_variant`'s
     # `inherit_estimates`).
     "inherit_estimates": attr.bool(),
+    # Optional per-PDK authored binary `PhysicalInterface` declarations
+    # (`interface_declarations`), inherited by laid-out variants unless
+    # overridden per PDK.
+    "interface_declarations": attr.string_keyed_label_dict(allow_files = [".binpb"]),
     # A fixture's own program that edits what its layout actions drew
     # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
     # which a variant takes from its block.
@@ -4551,8 +4571,8 @@ def _drawer_reference(info, path, draws = True):
         runfiles = drawing_runfiles,
     )
 
-def _child_layout_arguments(children, path):
-    """The `--child-layout` arguments of a parent's `children`, at any depth.
+def _child_layout_arguments(children, path, processes = ()):
+    """The `--child-layout`, `--child-target`, and `--child-contract` arguments of `children`.
 
     Each `--child-layout=<path>|<reference>`: the path of fields from
     the parent's parameters to a child's, "first", or "first.stage" for the
@@ -4566,14 +4586,23 @@ def _child_layout_arguments(children, path):
     layouts lay out one schematic generator, as a block's and its low-offset
     variant's do, don't leave which draws a child in doubt.
 
+    Each `--child-target=<path>|<label>` carries the child's canonical target
+    label, and for each process in `processes` where a child publishes a
+    checked physical interface, `--child-contract=<path>|<pdk>|<iface>|<ident>`
+    carries its validated `PhysicalInterface` and `ExpectedInterfaceIdentity`
+    files so in-process drawing validates and caches against the published
+    child contract.
+
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
       path: The function that gives a File's path as the tool finds it.
+      processes: Optional sequence of PDK names whose checked child contracts
+        should be emitted alongside `--child-layout`.
 
     Returns:
       A struct of `args`, a parent's before its children's, `files`,
-      those that the diagrams' and the scripts' references name, and
-      `runfiles`, those carried by their drawing programs.
+      those that the diagrams', scripts', and checked contracts' references
+      name, and `runfiles`, those carried by their drawing programs.
     """
     args = []
     files = []
@@ -4589,11 +4618,32 @@ def _child_layout_arguments(children, path):
         for prefix, found in level:
             for field, child in found.items():
                 if child.info.layout:
+                    child_path = prefix + field
                     reference = _drawer_reference(child.info, path)
-                    args.append("--child-layout=%s%s|%s" % (prefix, field, reference.reference))
+                    args.append("--child-layout=%s|%s" % (child_path, reference.reference))
+                    args.append("--child-target=%s|%s" % (child_path, str(child.info.label)))
                     files += reference.files
                     runfiles += reference.runfiles
-                    below.append((prefix + field + ".", child.info.children))
+                    for pdk in processes:
+                        iface = child.physical_interfaces.get(pdk)
+                        ident = child.interface_identities.get(pdk)
+                        if (iface == None) != (ident == None):
+                            fail("child `%s` (%s) on %s has mismatched physical_interface (%r) and interface_identity (%r)" % (
+                                child_path,
+                                child.info.label,
+                                pdk,
+                                iface,
+                                ident,
+                            ))
+                        if iface != None:
+                            args.append("--child-contract=%s|%s|%s|%s" % (
+                                child_path,
+                                pdk,
+                                path(iface),
+                                path(ident),
+                            ))
+                            files.extend([iface, ident])
+                    below.append((child_path + ".", child.info.children))
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
@@ -5438,6 +5488,7 @@ def _ledare_block_impl(
         subcell_depth = subcell_depth,
         layout_script = layout_script,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
+        interface_declarations = interface_declarations,
         script = schematic,
         script_descriptors = ":" + name + "_parameters_descriptors",
         parameters_message = parameters_message,
@@ -6395,6 +6446,7 @@ def _ledare_variant_impl(
         children,
         clear,
         inherit_estimates,
+        interface_declarations = None,
         child_forms = None,
         sweep = "",
         estimates = None,
@@ -6443,6 +6495,7 @@ def _ledare_variant_impl(
     size = "small" if size == None else size
     shard_count = 1 if shard_count == None else shard_count
     inherit_estimates = False if inherit_estimates == None else inherit_estimates
+    interface_declarations = {} if interface_declarations == None else interface_declarations
     children = {} if children == None else children
     clear = [] if clear == None else clear
     for path in clear:
@@ -6468,6 +6521,12 @@ def _ledare_variant_impl(
     golden_problem = layout_golden_problem(name, layout, layout_golden, golden_spdx, here, variant = True)
     if golden_problem:
         fail(golden_problem)
+    if interface_declarations:
+        if not layout:
+            fail("interface_declarations: %s has no layout" % name)
+        unknown = [p for p in interface_declarations if p not in processes]
+        if unknown:
+            fail("interface_declarations: %s lists processes %r not in %r" % (name, unknown, processes))
     forms_problem = child_forms_problem(name, layout, child_forms)
     if forms_problem:
         fail(forms_problem)
@@ -6620,6 +6679,8 @@ def _ledare_variant_impl(
         block_extra["child_forms_stated"] = True
         if forms:
             block_extra["child_forms"] = forms
+    if interface_declarations:
+        block_extra["interface_declarations"] = interface_declarations
     (_sweep_block if sweep else _block)(
         name = library,
         testonly = testonly,
@@ -6732,6 +6793,7 @@ def _ledare_variant_impl(
         base = block,
         children = children,
         child_forms = forms,
+        interface_declarations = interface_declarations,
     )
 
 def _variant_child_forms_impl(name, visibility, child_forms):
@@ -6896,6 +6958,14 @@ processes. False, the default, for its own, as a reason is about the
 block's sizes and use. With it, the variant names no `exceptions` of its
 own, whose declines and overrides the block's would hide; a sweep's
 variants inherit their block's so.""",
+            configurable = False,
+        ),
+        "interface_declarations": attr.string_keyed_label_dict(
+            doc = """Optional dict from PDK name to a binary `PhysicalInterface`
+declarations file (`.binpb`) overriding the base block's declarations on those
+processes. Laid-out variants automatically inherit their base block's
+`interface_declarations` on any process not overridden here.""",
+            allow_files = [".binpb"],
             configurable = False,
         ),
         "layout": attr.bool(
@@ -10546,7 +10616,7 @@ def _golden_arguments_impl(ctx):
     check_layout(info)
     rlocation = lambda file: _rlocationpath(ctx, file)
     own = _drawer_reference(info, rlocation)
-    placed = _child_layout_arguments(info.children, rlocation)
+    placed = _child_layout_arguments(info.children, rlocation, processes = ctx.attr.processes)
     out = _arguments_file(ctx, [
         "--layout=" + own.reference,
         "--source=" + ctx.attr.source,

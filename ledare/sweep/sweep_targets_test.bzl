@@ -43,8 +43,10 @@ _INPUT_ATTRIBUTES = {
     "genrule": ["srcs"],
     "py_test": ["data"],
     "spec_simulations": ["lvs"],
+    "_block": ["interface_declarations"],
     "_layout_render": ["gds"],
     "_spec_round": ["lvs"],
+    "_sweep_block": ["interface_declarations"],
 }
 
 def _targets_impl(ctx):

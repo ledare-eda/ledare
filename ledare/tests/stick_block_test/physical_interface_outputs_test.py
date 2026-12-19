@@ -14,6 +14,7 @@ across:
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import os
 import unittest
@@ -21,18 +22,23 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import physical_interface_pb2
+from ledare import parameters
+from ledare.layout import block_golden, child_cells, physical_interface_pb2, references
 from ledare.layout.model import _physical_interface
+from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural import declarations_pb2
 
 
-def _read_rlocation(env_var: str) -> bytes:
+def _rlocation_path(rloc: str) -> Path:
     found = runfiles.Create()
     assert found is not None
-    rloc = os.environ[env_var]
     path = found.Rlocation(rloc)
     assert path is not None, rloc
-    return Path(path).read_bytes()
+    return Path(path)
+
+
+def _read_rlocation(env_var: str) -> bytes:
+    return _rlocation_path(os.environ[env_var]).read_bytes()
 
 
 class PhysicalInterfaceOutputsTest(unittest.TestCase):
@@ -227,6 +233,152 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             "@@//ledare/tests/stick_block_test:checked_leaf",
         )
         self.assertEqual(consumed.interface_digest, leaf_digest)
+
+    def test_checked_variant_inherits_declarations_and_publishes_for_parent_variant(
+        self,
+    ) -> None:
+        leaf_var_iface_bytes = _read_rlocation("LEAF_VARIANT_INTERFACE")
+        leaf_var_ident_bytes = _read_rlocation("LEAF_VARIANT_IDENTITY")
+        parent_var_iface_bytes = _read_rlocation("PARENT_VARIANT_INTERFACE")
+        parent_var_ident_bytes = _read_rlocation("PARENT_VARIANT_IDENTITY")
+
+        leaf_var_iface = physical_interface_pb2.PhysicalInterface.FromString(
+            leaf_var_iface_bytes
+        )
+        leaf_var_ident = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+            leaf_var_ident_bytes
+        )
+        parent_var_iface = physical_interface_pb2.PhysicalInterface.FromString(
+            parent_var_iface_bytes
+        )
+        parent_var_ident = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+            parent_var_ident_bytes
+        )
+
+        self.assertFalse(leaf_var_iface.identity.unchecked)
+        self.assertEqual(
+            leaf_var_iface.identity.target_label,
+            "@@//ledare/tests/stick_block_test:checked_leaf_variant",
+        )
+        leaf_var_digest = _physical_interface.interface_digest(leaf_var_iface_bytes)
+        self.assertEqual(leaf_var_ident.interface_digest, leaf_var_digest)
+
+        self.assertFalse(parent_var_iface.identity.unchecked)
+        self.assertEqual(
+            parent_var_iface.identity.target_label,
+            "@@//ledare/tests/stick_block_test:checked_parent_variant_child",
+        )
+        self.assertEqual(
+            parent_var_ident.interface_digest,
+            _physical_interface.interface_digest(parent_var_iface_bytes),
+        )
+        self.assertEqual(len(parent_var_iface.identity.child_interfaces), 1)
+        child_ref = parent_var_iface.identity.child_interfaces[0]
+        self.assertEqual(child_ref.field, "drawn")
+        self.assertEqual(
+            child_ref.target_label,
+            "@@//ledare/tests/stick_block_test:checked_leaf_variant",
+        )
+        self.assertEqual(child_ref.interface_digest, leaf_var_digest)
+
+    def test_standalone_golden_arguments_carry_and_validate_checked_child_contracts(
+        self,
+    ) -> None:
+        args_lines = (
+            _rlocation_path(os.environ["PARENT_STANDALONE_GOLDEN_ARGS"])
+            .read_text()
+            .splitlines()
+        )
+        (layout_ref,) = [
+            line.removeprefix("--layout=")
+            for line in args_lines
+            if line.startswith("--layout=")
+        ]
+        (params_rloc,) = [
+            line.removeprefix("--parameters-file=gf180mcuD=")
+            for line in args_lines
+            if line.startswith("--parameters-file=gf180mcuD=")
+        ]
+        (manifest_rloc,) = [
+            line.removeprefix("--pdk-manifest=gf180mcuD=")
+            for line in args_lines
+            if line.startswith("--pdk-manifest=gf180mcuD=")
+        ]
+        child_layout_args = [
+            line.removeprefix("--child-layout=")
+            for line in args_lines
+            if line.startswith("--child-layout=")
+        ]
+        child_target_args = [
+            line.removeprefix("--child-target=")
+            for line in args_lines
+            if line.startswith("--child-target=")
+        ]
+        child_contract_args = [
+            line.removeprefix("--child-contract=")
+            for line in args_lines
+            if line.startswith("--child-contract=")
+        ]
+        self.assertEqual(
+            child_target_args,
+            ["drawn|@@//ledare/tests/stick_block_test:checked_leaf"],
+        )
+        self.assertEqual(len(child_contract_args), 1)
+        self.assertTrue(child_contract_args[0].startswith("drawn|gf180mcuD|"))
+
+        resolve = references.resolver(_rlocation_path)
+        generator = references.resolve(layout_ref, _rlocation_path)
+        params = parameters.read_file(
+            _rlocation_path(params_rloc),
+            generator.schematic.parameters_type,
+            params_rloc,
+        )
+        pdk = pdk_lib.from_manifest(_rlocation_path(manifest_rloc))
+        loaded_children = child_cells.child_layouts(
+            child_layout_args,
+            resolve,
+            targets=child_target_args,
+            contracts=child_contract_args,
+            pdk="gf180mcuD",
+            locate=_rlocation_path,
+        )
+        self.assertEqual(len(loaded_children), 1)
+        self.assertEqual(
+            loaded_children[0].target_label,
+            "@@//ledare/tests/stick_block_test:checked_leaf",
+        )
+        self.assertIsNotNone(loaded_children[0].physical_interface)
+        self.assertIsNotNone(loaded_children[0].expected_identity)
+
+        # Standalone Python drawing succeeds with the published checked child contract.
+        (entry,) = list(
+            block_golden.entries(
+                generator,
+                {"gf180mcuD": params},
+                pdks={"gf180mcuD": pdk},
+                children={"gf180mcuD": loaded_children},
+            )
+        )
+        self.assertIsNotNone(entry.drawing, entry.error)
+
+        # Tampering with the child contract fails standalone Python drawing.
+        assert loaded_children[0].physical_interface is not None
+        tampered = physical_interface_pb2.PhysicalInterface()
+        tampered.CopyFrom(loaded_children[0].physical_interface)
+        tampered.ports[0].can_leave_open = not tampered.ports[0].can_leave_open
+        bad_children = (
+            dataclasses.replace(loaded_children[0], physical_interface=tampered),
+        )
+        (bad_entry,) = list(
+            block_golden.entries(
+                generator,
+                {"gf180mcuD": params},
+                pdks={"gf180mcuD": pdk},
+                children={"gf180mcuD": bad_children},
+            )
+        )
+        self.assertIsNone(bad_entry.drawing)
+        self.assertIn("digest", bad_entry.error or "")
 
 
 if __name__ == "__main__":

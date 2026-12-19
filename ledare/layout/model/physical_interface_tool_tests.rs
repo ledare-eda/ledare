@@ -6223,3 +6223,135 @@ fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
         p_report.entries
     );
 }
+
+#[test]
+fn authored_explicit_sites_populate_omitted_schematic_groups_and_reject_conflicts() {
+    let dir = TempDir::new("omitted_groups");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let leaf_cells = dir.write(
+        "leaf.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let leaf_circuit = dir.write(
+        "leaf_ckt.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+
+    // Author explicit ports with explicit sites while omitting both per-port
+    // `group` and top-level `port_groups`: both must be copied from schematic.
+    let mut omitted = authored_policy_msg(false, false, None);
+    omitted.port_groups.clear();
+    for port in &mut omitted.ports {
+        port.group.clear();
+    }
+    let omitted_auth = dir.write("omitted_auth.binpb", &omitted.encode_to_vec());
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+    let id_out = dir.path_of("id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={omitted_auth}"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+    let report: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(report.passed, "expected pass, got: {:?}", report.entries);
+    run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--authored-interface={omitted_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--output={pub_out}"),
+        format!("--output-identity={id_out}"),
+    ])
+    .unwrap();
+    let published: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&pub_out).unwrap()).unwrap();
+    assert_eq!(published.ports[0].group, "sig");
+    assert_eq!(published.ports[1].group, "sig");
+    assert_eq!(published.port_groups.len(), 1);
+    assert_eq!(published.port_groups[0].name, "sig");
+    assert_eq!(published.port_groups[0].ports, vec!["a", "y"]);
+
+    // Explicitly conflicting per-port group is still rejected.
+    let mut bad_port_group = omitted.clone();
+    bad_port_group.ports[0].group = "wrong".to_string();
+    let bad_pg_auth = dir.write("bad_pg_auth.binpb", &bad_port_group.encode_to_vec());
+    let bad_pg_cand = dir.path_of("bad_pg_cand.binpb");
+    let bad_pg_rep = dir.path_of("bad_pg_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={bad_pg_auth}"),
+        format!("--candidate={bad_pg_cand}"),
+        format!("--report={bad_pg_rep}"),
+    ])
+    .unwrap();
+    let bad_pg_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&bad_pg_rep).unwrap()).unwrap();
+    assert!(!bad_pg_report.passed);
+    assert!(
+        bad_pg_report
+            .entries
+            .iter()
+            .any(|e| e.key == "declaration:port_group:a"),
+        "expected declaration:port_group:a, got: {:?}",
+        bad_pg_report.entries
+    );
+
+    // Explicitly conflicting top-level `port_groups` is still rejected.
+    let mut bad_groups = omitted;
+    bad_groups.port_groups.push(PortGroup {
+        name: "other".to_string(),
+        ports: vec!["a".to_string(), "y".to_string()],
+        ..Default::default()
+    });
+    let bad_g_auth = dir.write("bad_g_auth.binpb", &bad_groups.encode_to_vec());
+    let bad_g_cand = dir.path_of("bad_g_cand.binpb");
+    let bad_g_rep = dir.path_of("bad_g_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={bad_g_auth}"),
+        format!("--candidate={bad_g_cand}"),
+        format!("--report={bad_g_rep}"),
+    ])
+    .unwrap();
+    let bad_g_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&bad_g_rep).unwrap()).unwrap();
+    assert!(!bad_g_report.passed);
+    assert!(
+        bad_g_report
+            .entries
+            .iter()
+            .any(|e| e.key == "declaration:port_groups"),
+        "expected declaration:port_groups, got: {:?}",
+        bad_g_report.entries
+    );
+}
