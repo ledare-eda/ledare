@@ -22,11 +22,12 @@ takes the comparator's outputs and drives its clock from above
   the schematic places them so.
 - `dac_comparator.schi.star`: the schematic, a script
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), which places the
-  array twice and reads its bottom plates, for its own ports, from the array's
-  ports (`child("dac").ports`) but `top` and `vss`, in their order. It declares
-  the arrays a symmetric pair, the comparator on their axis, and parasitic
-  symmetry but for the outputs' capacitances to the supplies, which the
-  comparator's own schematic lets differ.
+  array twice, reads its bottom plates from
+  `child("dac").port_group("bottom_plates")`, and exposes them in its own
+  `positive` and `negative` port groups. It declares the arrays a symmetric
+  pair, the comparator on their axis, and parasitic symmetry but for the
+  outputs' capacitances to the supplies, which the comparator's own schematic
+  lets differ.
 - `dac_comparator.stk`: the layout, a stick diagram
   ([stick_format.md](../../docs/stick_format.md)), which places the blocks' own
   cells in two rows of cells and states how they join (see [Layout](#layout)):

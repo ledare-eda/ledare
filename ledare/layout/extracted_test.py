@@ -20,7 +20,15 @@ from ledare.layout.extracted import ExtractedError, UnverifiedError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
+from ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    ground,
+    inp,
+    out,
+    port_group,
+    supply,
+)
 from ledare.signoff import reports_pb2
 from ledare.toolbox.ngspice.compile import netlister_testing
 
@@ -272,6 +280,30 @@ class ExtractedTest(unittest.TestCase):
         self.extraction.ClearField("estimated_squares")
         made = extracted.of_extraction(self.schematic, self.extraction, self.lvs)
         self.assertIsNone(made.estimated_squares)
+
+    def test_port_groups_survive_extraction(self) -> None:
+        netlist = Netlist()
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(10))
+        netlist.add("R1", resistor, a="a", b="y", body="vss")
+        grouped_block = netlist.build(
+            "cell",
+            [
+                port_group("io", [out("y"), inp("a")]),
+                supply("vdd", no_connect=True),
+                ground("vss"),
+            ],
+        )
+        self.extraction.subcircuit = grouped_block.name
+        self.lvs.cell = grouped_block.name
+        made = extracted.of_extraction(grouped_block, self.extraction, self.lvs)
+        self.assertEqual(
+            [(p.name, p.group) for p in made.block.module.ports],
+            [("y", "io"), ("a", "io"), ("vdd", ""), ("vss", "")],
+        )
+        self.assertEqual(
+            [p.name for p in made.block.port_group("io")],
+            ["y", "a"],
+        )
 
 
 if __name__ == "__main__":

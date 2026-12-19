@@ -402,6 +402,8 @@ layout(
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     for (pdk, side) in [
@@ -485,6 +487,8 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -592,6 +596,8 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -707,6 +713,8 @@ fn pair_facts() -> Facts {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     }
 }
@@ -1405,6 +1413,8 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     // Its PDK's metals, whatever else a PDK's layers hold.
@@ -1640,6 +1650,8 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -1810,6 +1822,8 @@ fn cells_facts() -> Facts {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -3741,6 +3755,8 @@ fn tiled_facts(square: bool) -> Facts {
                 (c.to_string(), capacitor)
             })
             .into(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     }
 }
@@ -6401,6 +6417,8 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -6552,6 +6570,8 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -6634,6 +6654,8 @@ fn foreign_column_respects_authored_vertical_separation() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let build = |extra_stmts: &str, foreign_inside: bool, label_vias: (bool, bool, bool)| {
@@ -6853,6 +6875,8 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let build = |stmt: &str, label_nb_t: bool, label_far: bool| {
@@ -7014,6 +7038,8 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let build = |sh_l_decl: &str,
@@ -7215,6 +7241,8 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let run = |src: &str| {
@@ -7392,6 +7420,8 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let src = "layout(
@@ -7468,6 +7498,8 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     const N: usize = 1000;
@@ -7775,6 +7807,8 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         units: Default::default(),
         unit_sizes: Default::default(),
         capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
     let build = |col_extra: &str, extra_stmts: &str| {
@@ -8763,5 +8797,147 @@ layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells
         resolved_with(valid_units_halves, &passive_facts).is_ok(),
         "opposite halves with same cap unit name must be disjoint: {:?}",
         resolved_with(valid_units_halves, &passive_facts)
+    );
+}
+
+#[test]
+fn facts_expose_module_and_instance_port_groups_and_net_problem_hints() {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{
+        Connection, Instance, Module, Netlist, Package, Port, module, port,
+    };
+    use net_images_rust_proto::ledare::NetImages;
+
+    let make_port = |name: &str, group: &str| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INPUT),
+        role: EnumValue::from(port::Role::SIGNAL),
+        group: group.to_string(),
+        ..Default::default()
+    };
+    let child = Module {
+        name: "child_arr".to_string(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            make_port("top", ""),
+            make_port("b0", "bottom_plates"),
+            make_port("b1", "bottom_plates"),
+            make_port("bd", "bottom_plates"),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["b0".into(), "b1".into(), "bd".into(), "top".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let conn = |p: &str, n: &str| Connection {
+        port: p.to_string(),
+        net: n.to_string(),
+        ..Default::default()
+    };
+    let parent = Module {
+        name: "parent_blk".to_string(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            make_port("b0p", "positive"),
+            make_port("b1p", "positive"),
+            make_port("topp", "topp"),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "XN.bd".into(),
+                "XP.bd".into(),
+                "b0p".into(),
+                "b1p".into(),
+                "topp".into(),
+            ],
+            instances: vec![
+                Instance {
+                    name: "XP".into(),
+                    module: "child_arr".into(),
+                    connections: vec![
+                        conn("top", "topp"),
+                        conn("b0", "b0p"),
+                        conn("b1", "b1p"),
+                        conn("bd", "XP.bd"),
+                    ],
+                    ..Default::default()
+                },
+                Instance {
+                    name: "XN".into(),
+                    module: "child_arr".into(),
+                    connections: vec![
+                        conn("top", "topp"),
+                        conn("b0", "b0p"),
+                        conn("b1", "b1p"),
+                        conn("bd", "XN.bd"),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "parent_blk".into(),
+        modules: vec![child, parent],
+        ..Default::default()
+    };
+    let facts = Facts::new(&pkg, &NetImages::default(), PdkLayers::default()).expect("facts");
+
+    // Own port groups derived by flat canonical indices.
+    let pos = facts.port_group("positive").expect("positive group");
+    assert_eq!(
+        pos.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        ["b0p", "b1p"]
+    );
+    assert_eq!(
+        facts.port_group("nope").unwrap_err().to_string(),
+        "no port group 'nope' (available port groups: 'positive', 'topp')"
+    );
+
+    // Direct instance port groups share circuit::port_groups resolution (including open pins).
+    let xp = facts
+        .instance_port_group("XP", "bottom_plates")
+        .expect("XP bottom_plates");
+    let summary: Vec<(usize, &str, Option<&str>, &str)> = xp
+        .iter()
+        .map(|m| {
+            (
+                m.port_index,
+                m.port.name.as_str(),
+                m.net.as_deref(),
+                m.pin.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (1, "b0", Some("b0p"), "XP.b0"),
+            (2, "b1", Some("b1p"), "XP.b1"),
+            (3, "bd", None, "XP.bd"),
+        ]
+    );
+
+    // Missing instance lists available instances in netlist order ('XP', 'XN'), matching circuit::port_groups.
+    assert_eq!(
+        facts
+            .instance_port_group("XZ", "bottom_plates")
+            .unwrap_err()
+            .to_string(),
+        "parent_blk has no instance 'XZ' (available instances: 'XP', 'XN')"
+    );
+
+    // Net lookup: real net wins over same-spelled group; missing net matching a group gets hint.
+    assert_eq!(facts.net_problem("topp"), None);
+    assert_eq!(
+        facts.net_problem("positive").as_deref(),
+        Some("parent_blk has no net 'positive' ('positive' is a port group, not a net)")
+    );
+    assert_eq!(
+        facts.net_problem("bottom_plates").as_deref(),
+        Some("parent_blk has no net 'bottom_plates'")
     );
 }

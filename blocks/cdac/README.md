@@ -16,13 +16,13 @@ substrate, which the top plate's parasitic capacitance is to.
   ([schematic_scripts.md](../../docs/schematic_scripts.md)), a capacitor of
   multiplier 2^k per bit. The number of bits sets the ports, so the schematic is
   code. The build writes its generator, `blocks.cdac.cdac`, which the DAC
-  comparator imports; the bottom plates are the ports but `top` and `vss`, in
-  their order, LSB first, then the dummy's, each plate's capacitor the one whose
-  `b` is on it, and the bench's fixture draws them in that order. The capacitors
-  are a matched group at the precise level, as a DAC's are: their ratios set its
-  linearity (see "Matching helpers and overrides" in `docs/intents.md` and
-  "Blocks declare their groups at the levels their targets ask for" in
-  `docs/internal/decisions/blocks.md`).
+  comparator imports; the bottom plates are declared in the ordered
+  `bottom_plates` port group, LSB first, then the dummy's, each plate's
+  capacitor the one whose `b` is on it, and the bench's fixture draws them in
+  that order. The capacitors are a matched group at the precise level, as a
+  DAC's are: their ratios set its linearity (see "Matching helpers and
+  overrides" in `docs/intents.md` and "Blocks declare their groups at the levels
+  their targets ask for" in `docs/internal/decisions/blocks.md`).
 - `cdac.bench` and its type, CapacitorWeights
   (`measurements/capacitor_weights.py`): each bit's weight, the fraction of a
   step on its bottom plate that reaches the floating top plate, C_k / (C_total +

@@ -12,17 +12,20 @@ schematic is a script."""
 bits = ["%d" % k for k in range(p().bits)]
 unit = dict(w = p().unit_width, l = p().unit_length)
 
-# The bottom plates' ports, LSB first, then the dummy's: the array's layout
-# and bench, and the DAC comparator, read them in this order, as the ports
-# but `top` and `vss`. No pin is on vss, the substrate under the array,
-# which the plates' and wires' parasitic capacitance is to: MIM capacitors
-# have no substrate terminal, and the layout ties the substrate to vss with
-# a tap.
-ports(
-    [out("top")] +
-    [inp("b" + bit) for bit in bits] +
-    [inp("bd"), ground("vss", no_connect = True)],
-)
+# The bottom plates' ports, LSB first, then the dummy's, grouped as
+# `bottom_plates`: the DAC comparator reads them from that group in this order,
+# and the array's layout checks its collected bottom-plate nets against it. No
+# pin is on vss, the substrate under the array, which the plates' and wires'
+# parasitic capacitance is to: MIM capacitors have no substrate terminal, and
+# the layout ties the substrate to vss with a tap.
+ports([
+    out("top"),
+    port_group(
+        "bottom_plates",
+        [inp("b" + bit) for bit in bits] + [inp("bd")],
+    ),
+    ground("vss", no_connect = True),
+])
 
 left_pins = ["b" + bit for bit in bits] + ["bd"]
 symbol(trapezoid(

@@ -2952,6 +2952,13 @@ pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
             quoted(on)
         ));
     }
+    if circuit::port_groups::find(&module.ports, net).is_some() {
+        return Some(format!(
+            "{name} has no net {} ({} is a port group, not a net)",
+            quoted(net),
+            quoted(net)
+        ));
+    }
     Some(format!("{name} has no net {}", quoted(net)))
 }
 

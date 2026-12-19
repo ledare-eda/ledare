@@ -1357,6 +1357,40 @@ fn a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write() {
 }
 
 #[test]
+fn net_problem_hints_port_groups_only_after_ordinary_net_lookup_fails() {
+    use circuit_rust_proto::ledare::Port;
+
+    let mut module = block();
+    module.ports = vec![
+        // A port group named "outputs" with no net of that name.
+        Port {
+            name: "o0".into(),
+            group: "outputs".into(),
+            ..Default::default()
+        },
+        // A port group named "a" that collides with real net "a" in `module.netlist.nets`.
+        Port {
+            name: "b0".into(),
+            group: "a".into(),
+            ..Default::default()
+        },
+    ];
+    // Real net wins even when a port group has the exact same spelling.
+    assert_eq!(net_problem(&module, "blk", "a"), None);
+    // Missing net that matches a declared port group gets the group hint.
+    assert_eq!(
+        net_problem(&module, "blk", "outputs").as_deref(),
+        Some("blk has no net 'outputs' ('outputs' is a port group, not a net)")
+    );
+    // A name that is neither a net nor a port group on `module` (e.g., only a child's group)
+    // gets the ordinary missing-net message without a spurious hint.
+    assert_eq!(
+        net_problem(&module, "blk", "child_only_group").as_deref(),
+        Some("blk has no net 'child_only_group'")
+    );
+}
+
+#[test]
 fn a_statements_nets_are_each_refused_in_a_nets_words() {
     // A statement's nets that the block hasn't, each in `net_problem`'s
     // words, in the order given, joined; none where it has every one.

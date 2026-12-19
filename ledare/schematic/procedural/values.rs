@@ -15,10 +15,14 @@ use std::sync::Arc;
 use allocative::Allocative;
 use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
-use procedural_host::Place;
+use procedural_host::{Call, Place, no_keywords, str_of};
 use schematic_geometry::GridPoint;
 use schematic_words::{MosfetSize, Net, edge_word};
+use starlark::environment::MethodsBuilder;
+use starlark::eval::Evaluator;
+use starlark::starlark_module;
 use starlark::starlark_simple_value;
+use starlark::values::dict::DictRef;
 use starlark::values::list::AllocList;
 use starlark::values::structs::AllocStruct;
 use starlark::values::{
@@ -70,37 +74,61 @@ fn role(port: &Port) -> Option<&'static str> {
     }
 }
 
+/// One port record as `child(...).ports` and `child(...).port_group(...)` return it.
+fn port_record<'v>(port: &Port, heap: Heap<'v>) -> Value<'v> {
+    let text = |text: Option<&str>| match text {
+        Some(text) => heap.alloc(text),
+        None => Value::new_none(),
+    };
+    heap.alloc(AllocStruct([
+        ("name", heap.alloc(port.name.as_str())),
+        ("direction", text(direction(port))),
+        ("role", text(role(port))),
+        ("edge", text(port.edge.as_known().and_then(edge_word))),
+        (
+            "complement",
+            text(Some(port.complement.as_str()).filter(|name| !name.is_empty())),
+        ),
+        (
+            "group",
+            text(Some(port.group.as_str()).filter(|name| !name.is_empty())),
+        ),
+    ]))
+}
+
+#[starlark_module]
+fn child_methods(builder: &mut MethodsBuilder) {
+    /// The child's ports in declaration order, flat.
+    #[starlark(attribute)]
+    fn ports<'v>(this: &ChildValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        let items: Vec<Value<'v>> = this.ports.iter().map(|p| port_record(p, heap)).collect();
+        Ok(heap.alloc(AllocList(items)))
+    }
+
+    /// The ordered ports of the child's declared port group `name`.
+    fn port_group<'v>(
+        #[starlark(this)] this: &ChildValue,
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "port_group", kwargs)?;
+        let name = str_of(&call, "name", name, "a port group's name, a str")?;
+        let members = circuit::port_groups::lookup(&this.ports, name)
+            .map_err(|missing| call.fail(format!("child `{}` has {missing}", this.field)))?;
+        let heap = eval.heap();
+        let items: Vec<Value<'v>> = members.iter().map(|p| port_record(p, heap)).collect();
+        Ok(heap.alloc(AllocList(items)))
+    }
+}
+
+starlark::methods_static!(CHILD_METHODS = child_methods);
+
 #[starlark_value(type = "child")]
 impl<'v> StarlarkValue<'v> for ChildValue {
-    fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
-        if attribute != "ports" {
-            return None;
-        }
-        let text = |text: Option<&str>| match text {
-            Some(text) => heap.alloc(text),
-            None => Value::new_none(),
-        };
-        let ports = self.ports.iter().map(|port| {
-            AllocStruct([
-                ("name", heap.alloc(port.name.as_str())),
-                ("direction", text(direction(port))),
-                ("role", text(role(port))),
-                ("edge", text(port.edge.as_known().and_then(edge_word))),
-                (
-                    "complement",
-                    text(Some(port.complement.as_str()).filter(|name| !name.is_empty())),
-                ),
-            ])
-        });
-        Some(heap.alloc(AllocList(ports)))
-    }
-
-    fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
-        attribute == "ports"
-    }
-
-    fn dir_attr(&self) -> Vec<String> {
-        vec!["ports".to_string()]
+    fn get_methods() -> Option<&'static starlark::environment::Methods> {
+        Some(CHILD_METHODS.methods())
     }
 }
 

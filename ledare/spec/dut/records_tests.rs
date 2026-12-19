@@ -343,6 +343,25 @@ fn extracted_ports_follow_schematic_order_and_module_is_cards() {
     let pins: Vec<&str> = module.ports.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(pins, ["y", "a", "vdd", "vss"]);
     assert_eq!(module.ports, schematic.modules[0].ports);
+
+    // Port groups declared on the schematic survive extraction unchanged.
+    let mut grouped_schematic = resistor_schematic();
+    grouped_schematic.modules[0].ports[0].group = "io".to_string();
+    grouped_schematic.modules[0].ports[1].group = "io".to_string();
+    let grouped_made =
+        of_extraction(&grouped_schematic, &extraction, &lvs).expect("grouped schematic extraction");
+    assert_eq!(
+        grouped_made.package.modules[0].ports,
+        grouped_schematic.modules[0].ports
+    );
+    assert_eq!(
+        grouped_made.package.modules[0]
+            .ports
+            .iter()
+            .map(|p| (p.name.as_str(), p.group.as_str()))
+            .collect::<Vec<_>>(),
+        [("y", "io"), ("a", "io"), ("vdd", ""), ("vss", "")]
+    );
     assert_eq!(
         module.body,
         Some(module::Body::Cards(Box::new(Cards {

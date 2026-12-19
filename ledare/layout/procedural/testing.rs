@@ -84,7 +84,7 @@ pub(crate) fn outcome(text: &str) -> String {
 /// The inputs of `text` with the fixtures of rows of cells' parameters,
 /// `package`, the DAC's circuit or one made from it, sky130A's descriptor
 /// and the DAC's children's cells.
-fn dac_inputs_of(text: &str, package: Package) -> Inputs {
+pub(crate) fn dac_inputs_of(text: &str, package: Package) -> Inputs {
     let cells = ["LATCH", "HALF"]
         .iter()
         .map(|variable| Library::decode_from_slice(&runfile(variable)).expect("a child's cells"))
@@ -102,7 +102,7 @@ fn dac_inputs_of(text: &str, package: Package) -> Inputs {
 }
 
 /// The DAC's circuit.
-fn dac() -> Package {
+pub(crate) fn dac() -> Package {
     Package::decode_from_slice(&runfile("DAC")).expect("a package")
 }
 

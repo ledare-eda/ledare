@@ -76,6 +76,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":declarations_rust_proto",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:references_rust",
         "//ledare/procedural:procedural_host",

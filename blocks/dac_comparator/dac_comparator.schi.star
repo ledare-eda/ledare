@@ -19,23 +19,22 @@ diagram."""
 
 array = child("dac")
 
-# The bottom plates: the array's ports but `top` and `vss`, in their order
+# The bottom plates, in the array's declared `bottom_plates` port group order
 # (blocks/cdac/cdac.schi.star).
-plates = [port.name for port in array.ports if port.name not in ("top", "vss")]
+plates = [port.name for port in array.port_group("bottom_plates")]
 
-ports(
-    [inp("topp", edge = "bottom"), inp("topn", edge = "bottom")] +
-    [inp(b + "p", edge = "bottom") for b in plates] +
-    [inp(b + "n", edge = "bottom") for b in plates] +
-    [
-        clock("clk", edge = "top", complement = "clkb"),
-        clock("clkb", edge = "top", complement = "clk"),
-        out("outp", edge = "top"),
-        out("outn", edge = "top"),
-        supply("vdd"),
-        ground("vss"),
-    ],
-)
+ports([
+    inp("topp", edge = "bottom"),
+    inp("topn", edge = "bottom"),
+    port_group("positive", [inp(b + "p", edge = "bottom") for b in plates]),
+    port_group("negative", [inp(b + "n", edge = "bottom") for b in plates]),
+    clock("clk", edge = "top", complement = "clkb"),
+    clock("clkb", edge = "top", complement = "clk"),
+    out("outp", edge = "top"),
+    out("outn", edge = "top"),
+    supply("vdd"),
+    ground("vss"),
+])
 
 left_pins = (
     ["topp", "topn", None] +
