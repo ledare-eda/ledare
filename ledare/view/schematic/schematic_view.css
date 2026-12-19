@@ -638,10 +638,12 @@ svg.schematic .part.is-intent .part-name {
   grid-area: side;
 }
 
+/* The tabs meet with no gap, so the active tab's line runs up to the other
+ * tab's hover background. */
 .sidebar > .head {
   flex: none;
   display: flex;
-  gap: 2px;
+  gap: 0;
   align-items: stretch;
   padding: 0;
   border-bottom: 1px solid var(--lv-border);
@@ -891,6 +893,7 @@ svg.schematic .part.is-intent .part-name {
 
 :host(.compact) .sidebar > .head.tabs {
   display: flex;
+  gap: 0;
 }
 
 :host(.compact) .sidebar > .head.tabs > button.tab {

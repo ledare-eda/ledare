@@ -2293,13 +2293,16 @@ child port belongs to the group).
 selection colour along the tab's bottom edge, and dims the other tab, rather
 than by the shared chrome's filled primary background.** The user's decision of
 2026-12-19, who disliked the selected tab's solid blue fill. The line spans the
-whole tab, from the sidebar's border to the next tab, and lies on the head's
+whole tab, from the sidebar's border to the next tab, which it meets with no gap
+so that the line runs up to that tab's hover background, and lies on the head's
 bottom border; in the narrow strip the tabs fill the head's height and run from
 the strip's left border to the head's divider, so the line lies on the strip's
 bottom edge there too. The other tab is dimmed, as with no fill the weight of
 the label alone barely told the tabs apart. The rule lives in
 `schematic_view.css`, so the layout view's tabs and the toolbars' segmented
 buttons keep the fill. *Rejected:* a line inset from the tab's edges (it read as
-a text underline, most of all under the narrow strip's short tabs); moving the
-rule into `chrome.css` for every view (not asked for; the toolbars' buttons
-switch a mode, where a fill still fits).
+a text underline, most of all under the narrow strip's short tabs); a gap
+between the tabs (a strip of card between the line and the other tab's hover
+background, which the user rejected); moving the rule into `chrome.css` for
+every view (not asked for; the toolbars' buttons switch a mode, where a fill
+still fits).
