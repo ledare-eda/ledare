@@ -1113,7 +1113,20 @@ fn kept_off_with<S: Solver + Clone>(
     let y0 = extent.iter().map(|r| r.y0).min().expect("a gate");
     let x1 = extent.iter().map(|r| r.x1).max().expect("a gate");
     let y1 = extent.iter().map(|r| r.y1).max().expect("a gate");
-    let big = 2 * (span(x0, x1) + span(y0, y1)) + 100_000;
+    let base_big = 2 * (span(x0, x1) + span(y0, y1)) + 100_000;
+    let farthest = [x0, y0, x1, y1]
+        .into_iter()
+        .map(|edge| i128::from(edge).abs())
+        .max()
+        .unwrap_or(0);
+    let big = request::bound_lines_big_nm(
+        base_big,
+        farthest,
+        &request.placed.bound_lines,
+        request.placed.native_rows.as_ref(),
+        graph.correspondences.len(),
+        tech.grid(),
+    );
     let mut pending: Vec<Pending> = Vec::new();
     // The shapes that cross the gates of each statement of equal coverage.
     let mut crossing: Ordered<String, Vec<CrossingShape>> = Ordered::new();

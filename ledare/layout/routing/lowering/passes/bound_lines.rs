@@ -248,6 +248,7 @@ pub fn placed_line_from_child(
             row: row.into(),
             frame: frame.into(),
             local_quarter_nm,
+            source_id: String::new(),
         },
     ))
 }

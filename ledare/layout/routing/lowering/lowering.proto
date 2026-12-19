@@ -203,10 +203,18 @@ message LineTerm {
 // `local_quarter_nm` is ALWAYS relative to that resolved anchor offset so
 // row-only references on `X` in a framed layout never double-count the frame's
 // horizontal offset.
+// `source_id` optionally carries the canonical occurrence/landmark identity
+// (for example, `"X1.clk"`) so distinct coincident placed lines sharing an
+// affine anchor and coordinate remain distinct during duplicate validation,
+// while repeated bindings to the same landmark collide regardless of how the
+// anchor was spelled. When empty, duplicate validation keeps `row` intact
+// (preserving distinct rows on the same frame or unframed stack as distinct)
+// while normalizing a redundant `frame` from `row.frame` on framed layouts.
 message PlacedLine {
   string row = 1;
   string frame = 2;
   int64 local_quarter_nm = 3;
+  string source_id = 4;
 }
 
 // Bisector of two parallel line terms (`(first + second) / 2 == at_nm`).

@@ -866,9 +866,12 @@ pub(crate) fn local<S: Solver + Clone>(
                 &held_rows.shape_frames,
             )
         };
-        let mut shapes: Vec<Shape> = read.base_shapes.clone();
-        shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
         let rooms = asm.pad_sets.rooms();
+        let big = crate::solve_big(
+            read,
+            read.request.placed.native_rows.as_ref(),
+            read.graph.correspondences.len(),
+        );
         let opening = Opening {
             request: read.request,
             graph: &read.graph,
@@ -888,7 +891,7 @@ pub(crate) fn local<S: Solver + Clone>(
             continued: &read.continued,
             order_spaces: &asm.order_spaces,
             runs: &read.runs,
-            big: placing::big(&shapes),
+            big,
             dry: false,
             joined: &read.joined,
             object_joints: &asm.object_joints,

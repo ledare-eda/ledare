@@ -5699,40 +5699,37 @@ beside each frame's rows', as `place_frames` and the frames take them, saying of
 each pinned one that needs room that it is pinned. Keeping the first frame's
 bottom row fixed across every stage (`single_cut`, `decide`, `drawing`,
 `room_of`, `needed_room`, `site_room_of`, `place_frames`, and `place_again`)
-gives one shared coordinate frame so absolute y constraints (bound lines on
-tracks, boundary anchors, rails, or aligned frame rows) share the same
-coordinate consistency and—under matching gap-pinning and via-cut policies
-(noting that `decide` prioritizes two-cut vias over box height while room
-searches relax unstated vias to one cut, and `needed_room` keeps pinned gaps
-held while `room_of` falls back to freeing them)—the same feasibility and
-admissible gap set across `decide`, `drawing`, `room_of`, `needed_room`, and
-`site_room_of`, and removes the mismatch where `site_locals::room_freed`
+gives one shared coordinate frame and identical bound-line equations across
+every stage (for absolute y targets on tracks, boundary anchors, rails, or
+aligned frame rows), and removes the mismatch where `site_locals::room_freed`
 previously unpinned both frame 0's bottom row and the aligned row under
-`Align::Top`/`Align::Named`. When multiple gap splits achieve the same minimum
-span and target coordinate, room discovery (which breaks ties by `$dist.<row>`
-outward from each frame's `aligned` row) and placement (`frames_span`, which
-breaks ties bottom-up on gaps) keep their distinct tie-break orders rather than
-promising identical gap splits. *Rejected for the room's coordinate frame:*
-keeping each frame's `aligned` row fixed and translating every absolute y
-equation into that temporary frame (would force `Constraints`, which treats
-variable names opaquely, to classify y variables across `Add`, `Summed`,
-`Reflected`, `OneOf`, and `Enforced`, and still break `site_decide::built`,
-which adds rows directly without `Constraints::freed`). The rules between rows
-enter as the gaps as placed, at least, as native placement made them the least
-that the rules allow and wider keeps every rule that keeps rows apart; and as
-the latch-up distance of each transistor row from the tap rows that hold it, as
-every step of its limit holds it, measured at the rows placed with every gap at
-its least (decisions/rows.md, "As a lowering spreads the rows, ..."): the one
-that holds it alone, or the two either side together, the one rule that keeps
-rows together; a step that the space to an n-well raises the limit to is the
-solve's choice, not the room's, so the layout may need more. Of the gaps that
-hold, the rows' span is the least, then each row from the bottom up. An access's
-bound by native metal in its lane holds unless the relations prove the landing
-clear with the rows free, as a proof that holds where the rows are placed may
-not hold further apart. The room is the least for the relations that this
-lowering states before its open choices, with unstated vias at one cut's room
-and explicitly stated two-cut vias (`TwoCuts`) at their stated 1-option cut room
-(`passes::stated_two_cut_choices`, built statically via
+`Align::Top`/`Align::Named`. Beyond the shared coordinate frame and equations,
+stage-specific policies still intentionally differ: room discovery (`room_of`,
+`needed_room`, and `site_room_of`) omits open-order completion, relaxes unstated
+vias to one cut (while `decide` prioritizes two-cut vias over box height),
+differs on pinned gaps (`needed_room` holds them while `room_of` falls back to
+freeing them), and breaks equal-span ties by `$dist.<row>` outward from each
+frame's `aligned` row rather than `frames_span`'s bottom-up order. *Rejected for
+the room's coordinate frame:* keeping each frame's `aligned` row fixed and
+translating every absolute y equation into that temporary frame (would force
+`Constraints`, which treats variable names opaquely, to classify y variables
+across `Add`, `Summed`, `Reflected`, `OneOf`, and `Enforced`, and still break
+`site_decide::built`, which adds rows directly without `Constraints::freed`).
+The rules between rows enter as the gaps as placed, at least, as native
+placement made them the least that the rules allow and wider keeps every rule
+that keeps rows apart; and as the latch-up distance of each transistor row from
+the tap rows that hold it, as every step of its limit holds it, measured at the
+rows placed with every gap at its least (decisions/rows.md, "As a lowering
+spreads the rows, ..."): the one that holds it alone, or the two either side
+together, the one rule that keeps rows together; a step that the space to an
+n-well raises the limit to is the solve's choice, not the room's, so the layout
+may need more. Of the gaps that hold, the rows' span is the least, then each row
+from the bottom up. An access's bound by native metal in its lane holds unless
+the relations prove the landing clear with the rows free, as a proof that holds
+where the rows are placed may not hold further apart. The room is the least for
+the relations that this lowering states before its open choices, with unstated
+vias at one cut's room and explicitly stated two-cut vias (`TwoCuts`) at their
+stated 1-option cut room (`passes::stated_two_cut_choices`, built statically via
 `site_decide::fallback_targets` with zero extra MILP branching), and with the
 forced completed `orders` that the failed lowering carried (`room.orders`) for
 both single-frame and framed graphs—since `open_orders` proved them with every
@@ -5993,19 +5990,28 @@ Multi-source mirrors require every listed source to equal `at_nm` and reject
 missing or unavailable sources (unknown segment/node/row/frame/correspondence,
 wrong-axis segment, row without rail, passive row without netted shapes,
 non-mirror or wrong-axis correspondence including `HALF_TURN`, or a free-centre
-correspondence with no active non-`across` pair) with `Layout` errors. Two
+correspondence with no active non-`across` pair) with `Layout` errors. Three
 solver nuances observed in Step 0 to keep in mind for Steps 1–4: (1) when a
 bound line constrains a wire landing through an unstated 2-cut via choice on a
 wide rail, `decide` may widen a gap further than `room_of`/`needed_room` because
 `decide` prefers 2-cut vias over box height while rooms relax unstated vias to 1
 cut (with stated `single_cuts`, all stages agree to the nm); (2) `needed_room`
-holds pinned `Nm` gaps fixed (`hold_pinned = true`), while `room_of` falls back
-to freeing pinned gaps when holding them is infeasible. *Rejected:* rounding
-half-/quarter-nm landmarks to the nearest integer nm or grid step (breaks exact
-bisector parity and hides off-grid placement bugs); skipping `at_nm % grid == 0`
-when the reduced linear equation happens to be solvable (violates the proposal's
-rule that requested targets lie on the manufacturing grid, allowing targets like
-103 nm or 1203 nm); allowing `HALF_TURN` to supply a mirror axis (contradicts
+holds pinned `Nm` gaps fixed (`hold_pinned = true`) and omits open-order
+completion, while `room_of` falls back to freeing pinned gaps when holding them
+is infeasible; (3) geometry-only big-M bounds (`placing::big`, `keep_off`,
+`open_orders`, `via_rows`, `row_places`, and `site_decide::reach_of`) must scale
+with bound-line displacement (`request::bound_lines_big_nm` /
+`bound_lines_reach_units`) whenever `bound_lines` is nonempty so inactive
+conditional rows do not artificially clip feasible targets. Duplicate bound-line
+validation (`messages.rs`) preserves source identity (`PlacedLine.source_id`, or
+`row` when anonymous) separately from the horizontal affine anchor so distinct
+coincident landmarks remain valid while duplicate bindings to the same source
+collide regardless of anchor spelling. *Rejected:* rounding half-/quarter-nm
+landmarks to the nearest integer nm or grid step (breaks exact bisector parity
+and hides off-grid placement bugs); skipping `at_nm % grid == 0` when the
+reduced linear equation happens to be solvable (violates the proposal's rule
+that requested targets lie on the manufacturing grid, allowing targets like 103
+nm or 1203 nm); allowing `HALF_TURN` to supply a mirror axis (contradicts
 `physical_interface_checks.md` and `strips.rs`); reopening a child's solve
 during parent placement (violates modular child freeze and explodes solve size).
 

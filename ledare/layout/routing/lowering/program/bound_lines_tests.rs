@@ -3202,6 +3202,7 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                     row: "left_mid".into(),
                     frame: String::new(),
                     local_quarter_nm: 410,
+                    source_id: String::new(),
                 }),
                 frac_req.graph.as_option().expect("graph"),
                 &frac_res.drawn,
@@ -3214,6 +3215,7 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                     row: "right_mid".into(),
                     frame: String::new(),
                     local_quarter_nm: 390,
+                    source_id: String::new(),
                 }),
                 frac_req.graph.as_option().expect("graph"),
                 &frac_res.drawn,
@@ -4551,28 +4553,206 @@ fn unframed_stack_with_common_row_frame_label_resolves_row_only_x_as_fixed_both_
         assert_eq!(res.verified[0].measured_quarter_nm, 1000 * 4);
         assert_eq!(res.verified[1].measured_quarter_nm, 2500 * 4);
 
-        // Duplicate canonicalization: on an unframed stack, `(row="row_u", frame="")`
-        // and `(row="", frame="")` on axis X denote the same fixed X line and must
-        // be rejected as duplicates; on axis Y they denote distinct lines (`$row.row_u`
-        // vs fixed) and remain distinct.
+        // Distinct coincident row-anchored vertical landmarks on two different
+        // rows (`row_u` and `row_l`) at x = 1000 nm MUST both be accepted and
+        // lower cleanly on an unframed stack (and likewise with distinct
+        // `source_id` on the same row), while repeating the same row-anchored
+        // line twice (or repeating the same `source_id`) MUST be rejected!
+        let mut two_rows_x = m.clone();
+        two_rows_x.placed.get_or_insert_default().bound_lines = vec![
+            bound_single(
+                "row_u_x",
+                LineAxis::X,
+                1000,
+                term_placed("row_u", "", 1000 * 4),
+            ),
+            bound_single(
+                "row_l_x",
+                LineAxis::X,
+                1000,
+                term_placed("row_l", "", 1000 * 4),
+            ),
+            bound_single(
+                "same_row_child_a",
+                LineAxis::X,
+                1000,
+                lowering::LineTerm {
+                    kind: Some(TermKind::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 1000 * 4,
+                        source_id: "X1.clk".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ),
+            bound_single(
+                "same_row_child_b",
+                LineAxis::X,
+                1000,
+                lowering::LineTerm {
+                    kind: Some(TermKind::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 1000 * 4,
+                        source_id: "X2.clk".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ),
+        ];
+        let two_res = lower_and_verify(&two_rows_x).unwrap_or_else(|e| {
+            panic!("{pdk}: distinct coincident row-anchored X landmarks failed: {e:?}")
+        });
+        assert_eq!(two_res.verified.len(), 4);
+        for v in &two_res.verified {
+            assert_eq!(v.measured_quarter_nm, 1000 * 4);
+        }
+
+        // Repeating the same anonymous row-anchored X line is rejected.
         let mut dup_x = m.clone();
         dup_x.placed.get_or_insert_default().bound_lines = vec![
             bound_single("x1", LineAxis::X, 1000, term_placed("row_u", "", 4000)),
-            bound_single("x2", LineAxis::X, 1000, term_placed("", "", 4000)),
+            bound_single("x2", LineAxis::X, 1000, term_placed("row_u", "", 4000)),
         ];
         let dup_err = messages::request_of_message(&dup_x)
-            .expect_err("row-only X and fixed X on unframed stack are duplicates");
+            .expect_err("identical row-only X lines on unframed stack are duplicates");
         assert!(
             dup_err.contains("duplicate"),
             "{pdk}: unexpected duplicate diagnostic: {dup_err}"
         );
 
-        let mut distinct_y = m.clone();
-        distinct_y.placed.get_or_insert_default().bound_lines = vec![
-            bound_single("y_row", LineAxis::Y, 2000, term_placed("row_u", "", 1600)),
-            bound_single("y_fixed", LineAxis::Y, 400, term_placed("", "", 1600)),
+        // On a framed stack, two different rows in the SAME frame carrying
+        // separate vertical landmarks at x = 1000 nm also lower cleanly, while
+        // repeating the same row with and without its explicit frame is rejected.
+        let mut framed_distinct = build_two_frame_middle_rail(pdk, "links", true, false);
+        framed_distinct.placed.get_or_insert_default().bound_lines = vec![
+            bound_single(
+                "left_mid_x",
+                LineAxis::X,
+                1000,
+                term_placed("left_mid", "", 1000 * 4),
+            ),
+            bound_single(
+                "left_bot_x",
+                LineAxis::X,
+                1000,
+                term_placed("left_bot", "", 1000 * 4),
+            ),
         ];
-        messages::request_of_message(&distinct_y)
-            .expect("row-anchored Y and fixed Y remain distinct on unframed stack");
+        let framed_res = lower_and_verify(&framed_distinct).unwrap_or_else(|e| {
+            panic!("{pdk}: distinct rows in same frame at same X failed: {e:?}")
+        });
+        assert_eq!(framed_res.verified[0].measured_quarter_nm, 1000 * 4);
+        assert_eq!(framed_res.verified[1].measured_quarter_nm, 1000 * 4);
+
+        let mut framed_dup = build_two_frame_middle_rail(pdk, "links", true, false);
+        framed_dup.placed.get_or_insert_default().bound_lines = vec![
+            bound_single(
+                "left_mid_implicit",
+                LineAxis::X,
+                1000,
+                term_placed("left_mid", "", 1000 * 4),
+            ),
+            bound_single(
+                "left_mid_explicit",
+                LineAxis::X,
+                1000,
+                term_placed("left_mid", "left", 1000 * 4),
+            ),
+        ];
+        let framed_dup_err = messages::request_of_message(&framed_dup)
+            .expect_err("same row with implicit vs explicit frame must be rejected as duplicate");
+        assert!(
+            framed_dup_err.contains("duplicate"),
+            "{pdk}: unexpected framed duplicate diagnostic: {framed_dup_err}"
+        );
+    }
+}
+
+#[test]
+fn large_midpoint_target_order_discovery_both_pdks() {
+    // Regression: two horizontal M2 tracks ending at the right boundary where
+    // `wa` rises freely from a lower pin through a vertical trunk while `wb`
+    // starts at a pin spanning y = 1500..2300 nm. Binding `midpoint(wa, wb)`
+    // alone to 60,000 nm places `wa` near 118,000 nm (distance > geometry-only
+    // `placing::big`); order discovery's inactive `wa below wb` row must NOT
+    // artificially clip `wa - wb` and cause false infeasibility.
+    for pdk in PDKS {
+        let build_case = |extra_fixed_midpoints: usize| -> lowering::Request {
+            let mut m = empty_request(pdk);
+            add_net(&mut m, "net_a");
+            add_net(&mut m, "net_b");
+            add_pin(&mut m, "pa", "net_a", "m2", (200, 200, 700, 600));
+            add_pin(&mut m, "pb", "net_b", "m2", (1200, 1500, 1700, 2300));
+            m.placed.get_or_insert_default().extent =
+                MessageField::some(proto_rect(0, 0, 3000, 2600));
+            add_junction(&mut m, "ja", "m2");
+            add_boundary(&mut m, "ba", BoundarySide::RIGHT, "m2");
+            add_boundary(&mut m, "bb", BoundarySide::RIGHT, "m2");
+            add_segment(&mut m, "trunk_a", "m2", "pa", "ja", Direction::UP, 0);
+            add_segment(&mut m, "wa", "m2", "ja", "ba", Direction::RIGHT, 0);
+            add_segment(&mut m, "wb", "m2", "pb", "bb", Direction::RIGHT, 0);
+
+            let mut bound_lines = vec![bound_midpoint(
+                "tracks_mid_60um",
+                LineAxis::Y,
+                60_000,
+                term_segment("wa"),
+                term_segment("wb"),
+            )];
+            for k in 1..=extra_fixed_midpoints {
+                let k = i64::try_from(k).expect("k");
+                bound_lines.push(bound_midpoint(
+                    &format!("fixed_mid_{k}"),
+                    LineAxis::Y,
+                    100,
+                    term_placed("", "", 400 + 20 * k),
+                    term_placed("", "", 400 - 20 * k),
+                ));
+            }
+            m.placed.get_or_insert_default().bound_lines = bound_lines;
+            m
+        };
+
+        // 1. Plain finite `bound_lines_big_nm` (no extra reflection chain).
+        let req = build_case(0);
+        let res = lower_and_verify(&req)
+            .unwrap_or_else(|e| panic!("{pdk}: 60,000 nm midpoint with open orders failed: {e:?}"));
+        assert_eq!(res.verified[0].measured_quarter_nm, 60_000 * 4);
+        let wa_q = measure_term(
+            LineAxis::Y,
+            &LineTerm::Segment("wa".into()),
+            req.graph.as_option().expect("graph"),
+            &res.drawn,
+            None,
+        )
+        .expect("measure wa");
+        let wb_q = measure_term(
+            LineAxis::Y,
+            &LineTerm::Segment("wb".into()),
+            req.graph.as_option().expect("graph"),
+            &res.drawn,
+            None,
+        )
+        .expect("measure wb");
+        assert_eq!(wa_q + wb_q, 2 * 60_000 * 4, "{pdk}: exact midpoint");
+        assert!(
+            (1500 * 4..=2300 * 4).contains(&wb_q),
+            "{pdk}: wb={wb_q} within pin y=[1500, 2300]"
+        );
+        assert!(
+            wa_q >= 117_000 * 4,
+            "{pdk}: wa={wa_q} reaches ~118,000 nm past geometry-only big-M"
+        );
+
+        // 2. Deep reflection chain hitting the `3 * kBox` big-M cap still
+        //    lowers and verifies identically without CP-SAT activity overflow.
+        let capped_req = build_case(15);
+        let capped_res = lower_and_verify(&capped_req)
+            .unwrap_or_else(|e| panic!("{pdk}: 60,000 nm midpoint at big-M cap failed: {e:?}"));
+        assert_eq!(capped_res.verified[0].measured_quarter_nm, 60_000 * 4);
     }
 }

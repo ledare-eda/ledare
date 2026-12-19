@@ -363,6 +363,7 @@ fn line_term_of(message: &lowering::LineTerm, field: &str) -> Result<LineTerm, S
             row: placed.row.clone(),
             frame: placed.frame.clone(),
             local_quarter_nm: placed.local_quarter_nm,
+            source_id: placed.source_id.clone(),
         })),
     }
 }
@@ -395,6 +396,7 @@ fn mirror_source_of(message: &lowering::MirrorSource, field: &str) -> Result<Mir
             row: placed.row.clone(),
             frame: placed.frame.clone(),
             local_quarter_nm: placed.local_quarter_nm,
+            source_id: placed.source_id.clone(),
         })),
         Some(K::Correspondence(name)) => {
             if name.is_empty() {
@@ -405,109 +407,95 @@ fn mirror_source_of(message: &lowering::MirrorSource, field: &str) -> Result<Mir
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalPlaced {
+    /// Explicit occurrence/landmark identity (`PlacedLine.source_id`), kept
+    /// separate from the affine anchor so distinct coincident landmarks stay
+    /// distinct even on the same row/frame while duplicate bindings to one
+    /// landmark collide regardless of anchor spelling.
+    Identified(String),
+    /// Anonymous placed line (`source_id` empty): preserves `row` so distinct
+    /// rows (or a row-anchored line vs a frame/fixed line) stay distinct even
+    /// when they share a horizontal anchor and coordinate, while normalizing a
+    /// redundant `frame` from `row.frame` on framed layouts (`!Rows.frames.is_empty()`).
+    Anonymous {
+        row: String,
+        frame: String,
+        local_quarter_nm: i64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalTerm {
+    Segment(String),
+    Node(String),
+    RailRow(String),
+    Placed(CanonicalPlaced),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalMirrorSource {
+    FrameOrigin(String),
+    RailRow(String),
+    PassiveRows { upper: String, lower: String },
+    Placed(CanonicalPlaced),
+    Correspondence(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum CanonicalLineSource {
-    Single(LineTerm),
-    Midpoint(LineTerm, LineTerm),
-    Mirror(Vec<MirrorSource>),
+    Single(CanonicalTerm),
+    Midpoint(CanonicalTerm, CanonicalTerm),
+    Mirror(Vec<CanonicalMirrorSource>),
 }
 
-fn canonical_placed(axis: LineAxis, placed: &PlacedLine, rows: Option<&Rows>) -> PlacedLine {
-    match axis {
-        LineAxis::Y => {
-            let valid_frame = placed.frame.is_empty()
-                || rows.is_some_and(|r| {
-                    r.frames.iter().any(|f| f.name == placed.frame)
-                        && (placed.row.is_empty()
-                            || r.rows
-                                .iter()
-                                .find(|row| row.name == placed.row)
-                                .is_some_and(|row| row.frame == placed.frame))
-                });
-            PlacedLine {
-                row: placed.row.clone(),
-                frame: if valid_frame {
-                    String::new()
-                } else {
-                    placed.frame.clone()
-                },
-                local_quarter_nm: placed.local_quarter_nm,
-            }
-        }
-        LineAxis::X => {
-            if !placed.frame.is_empty() {
-                let drop_row = placed.row.is_empty()
-                    || rows.is_some_and(|r| {
-                        r.rows
-                            .iter()
-                            .find(|row| row.name == placed.row)
-                            .is_some_and(|row| row.frame == placed.frame)
-                    });
-                PlacedLine {
-                    row: if drop_row {
-                        String::new()
-                    } else {
-                        placed.row.clone()
-                    },
-                    frame: placed.frame.clone(),
-                    local_quarter_nm: placed.local_quarter_nm,
-                }
-            } else if !placed.row.is_empty() {
-                if let Some(found) =
-                    rows.and_then(|r| r.rows.iter().find(|row| row.name == placed.row))
-                {
-                    let frame = if rows.is_some_and(|r| !r.frames.is_empty()) {
-                        found.frame.clone()
-                    } else {
-                        String::new()
-                    };
-                    PlacedLine {
-                        row: String::new(),
-                        frame,
-                        local_quarter_nm: placed.local_quarter_nm,
-                    }
-                } else {
-                    placed.clone()
-                }
-            } else {
-                PlacedLine {
-                    row: String::new(),
-                    frame: String::new(),
-                    local_quarter_nm: placed.local_quarter_nm,
-                }
-            }
-        }
+fn canonical_placed(placed: &PlacedLine, rows: Option<&Rows>) -> CanonicalPlaced {
+    if !placed.source_id.is_empty() {
+        return CanonicalPlaced::Identified(placed.source_id.clone());
+    }
+    let frame = if !placed.frame.is_empty() || placed.row.is_empty() {
+        placed.frame.clone()
+    } else {
+        rows.filter(|r| !r.frames.is_empty())
+            .and_then(|r| r.rows.iter().find(|row| row.name == placed.row))
+            .map(|row| row.frame.clone())
+            .unwrap_or_default()
+    };
+    CanonicalPlaced::Anonymous {
+        row: placed.row.clone(),
+        frame,
+        local_quarter_nm: placed.local_quarter_nm,
     }
 }
 
-fn canonical_term(axis: LineAxis, term: &LineTerm, rows: Option<&Rows>) -> LineTerm {
+fn canonical_term(term: &LineTerm, rows: Option<&Rows>) -> CanonicalTerm {
     match term {
-        LineTerm::Placed(p) => LineTerm::Placed(canonical_placed(axis, p, rows)),
-        other => other.clone(),
+        LineTerm::Segment(s) => CanonicalTerm::Segment(s.clone()),
+        LineTerm::Node(n) => CanonicalTerm::Node(n.clone()),
+        LineTerm::RailRow(r) => CanonicalTerm::RailRow(r.clone()),
+        LineTerm::Placed(p) => CanonicalTerm::Placed(canonical_placed(p, rows)),
     }
 }
 
-fn canonical_mirror_source(
-    axis: LineAxis,
-    source: &MirrorSource,
-    rows: Option<&Rows>,
-) -> MirrorSource {
+fn canonical_mirror_source(source: &MirrorSource, rows: Option<&Rows>) -> CanonicalMirrorSource {
     match source {
-        MirrorSource::Placed(p) => MirrorSource::Placed(canonical_placed(axis, p, rows)),
-        other => other.clone(),
+        MirrorSource::FrameOrigin(f) => CanonicalMirrorSource::FrameOrigin(f.clone()),
+        MirrorSource::RailRow(r) => CanonicalMirrorSource::RailRow(r.clone()),
+        MirrorSource::PassiveRows { upper, lower } => CanonicalMirrorSource::PassiveRows {
+            upper: upper.clone(),
+            lower: lower.clone(),
+        },
+        MirrorSource::Placed(p) => CanonicalMirrorSource::Placed(canonical_placed(p, rows)),
+        MirrorSource::Correspondence(c) => CanonicalMirrorSource::Correspondence(c.clone()),
     }
 }
 
-fn canonical_line_source(
-    axis: LineAxis,
-    source: &LineSource,
-    rows: Option<&Rows>,
-) -> CanonicalLineSource {
+fn canonical_line_source(source: &LineSource, rows: Option<&Rows>) -> CanonicalLineSource {
     match source {
-        LineSource::Single(term) => CanonicalLineSource::Single(canonical_term(axis, term, rows)),
+        LineSource::Single(term) => CanonicalLineSource::Single(canonical_term(term, rows)),
         LineSource::Midpoint { first, second } => {
-            let a = canonical_term(axis, first, rows);
-            let b = canonical_term(axis, second, rows);
+            let a = canonical_term(first, rows);
+            let b = canonical_term(second, rows);
             if a <= b {
                 CanonicalLineSource::Midpoint(a, b)
             } else {
@@ -515,43 +503,49 @@ fn canonical_line_source(
             }
         }
         LineSource::Mirror { sources, .. } => {
-            let set: BTreeSet<MirrorSource> = sources
+            let set: BTreeSet<CanonicalMirrorSource> = sources
                 .iter()
-                .map(|s| canonical_mirror_source(axis, s, rows))
+                .map(|s| canonical_mirror_source(s, rows))
                 .collect();
             CanonicalLineSource::Mirror(set.into_iter().collect())
         }
     }
 }
 
-fn describe_term(term: &LineTerm) -> String {
-    match term {
-        LineTerm::Segment(s) => format!("segment {}", quoted(s)),
-        LineTerm::Node(n) => format!("node {}", quoted(n)),
-        LineTerm::RailRow(r) => format!("rail {}", quoted(r)),
-        LineTerm::Placed(p) => format!(
+fn describe_canonical_placed(placed: &CanonicalPlaced) -> String {
+    match placed {
+        CanonicalPlaced::Identified(id) => format!("placed({})", quoted(id)),
+        CanonicalPlaced::Anonymous {
+            row,
+            frame,
+            local_quarter_nm,
+        } => format!(
             "placed(row={}, frame={}, q={})",
-            quoted(&p.row),
-            quoted(&p.frame),
-            p.local_quarter_nm
+            quoted(row),
+            quoted(frame),
+            local_quarter_nm
         ),
     }
 }
 
-fn describe_mirror_source(source: &MirrorSource) -> String {
+fn describe_term(term: &CanonicalTerm) -> String {
+    match term {
+        CanonicalTerm::Segment(s) => format!("segment {}", quoted(s)),
+        CanonicalTerm::Node(n) => format!("node {}", quoted(n)),
+        CanonicalTerm::RailRow(r) => format!("rail {}", quoted(r)),
+        CanonicalTerm::Placed(p) => describe_canonical_placed(p),
+    }
+}
+
+fn describe_mirror_source(source: &CanonicalMirrorSource) -> String {
     match source {
-        MirrorSource::FrameOrigin(f) => format!("frame_origin({})", quoted(f)),
-        MirrorSource::RailRow(r) => format!("rail {}", quoted(r)),
-        MirrorSource::PassiveRows { upper, lower } => {
+        CanonicalMirrorSource::FrameOrigin(f) => format!("frame_origin({})", quoted(f)),
+        CanonicalMirrorSource::RailRow(r) => format!("rail {}", quoted(r)),
+        CanonicalMirrorSource::PassiveRows { upper, lower } => {
             format!("passive_rows({}, {})", quoted(upper), quoted(lower))
         }
-        MirrorSource::Placed(p) => format!(
-            "placed(row={}, frame={}, q={})",
-            quoted(&p.row),
-            quoted(&p.frame),
-            p.local_quarter_nm
-        ),
-        MirrorSource::Correspondence(c) => format!("correspondence {}", quoted(c)),
+        CanonicalMirrorSource::Placed(p) => describe_canonical_placed(p),
+        CanonicalMirrorSource::Correspondence(c) => format!("correspondence {}", quoted(c)),
     }
 }
 
@@ -575,7 +569,7 @@ fn check_unique_bound_lines(
 ) -> Result<(), String> {
     let mut seen: HashMap<(LineAxis, CanonicalLineSource), &str> = HashMap::new();
     for line in bound_lines {
-        let canonical = canonical_line_source(line.axis, &line.source, rows);
+        let canonical = canonical_line_source(&line.source, rows);
         let key = (line.axis, canonical.clone());
         if let Some(prev) = seen.insert(key, line.label.as_str()) {
             return Err(format!(

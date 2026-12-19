@@ -3843,6 +3843,7 @@ fn rename_reversed_renames_bound_lines_and_avoids_dangling_bound_line_references
                             row: "row_u".into(),
                             frame: "f_main".into(),
                             local_quarter_nm: 400,
+                            source_id: "X1.sym".into(),
                             ..Default::default()
                         }))),
                         ..Default::default()
@@ -3969,6 +3970,7 @@ fn rename_reversed_renames_bound_lines_and_avoids_dangling_bound_line_references
                     row: "row_u".into(),
                     frame: "f_main".into(),
                     local_quarter_nm: 400,
+                    source_id: "X1.sym".into(),
                     ..Default::default()
                 })))
             );

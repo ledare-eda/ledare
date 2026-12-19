@@ -621,52 +621,15 @@ fn local_rows<S: Solver + Clone>(
     Ok(())
 }
 
-/// Sum of absolute local quarter-nm offsets (rounded up to whole nm) carried by
-/// `PlacedLine` terms inside `line.source`, returning `None` on 128-bit overflow.
-fn bound_line_local_nm(line: &BoundLine) -> Option<i128> {
-    let placed_nm = |q: i64| -> Option<i128> {
-        let mag = i128::from(q).abs();
-        mag.checked_add(3).map(|v| v / 4)
-    };
-    let term_nm = |term: &request::LineTerm| -> Option<i128> {
-        match term {
-            request::LineTerm::Placed(p) => placed_nm(p.local_quarter_nm),
-            _ => Some(0),
-        }
-    };
-    match &line.source {
-        LineSource::Single(t) => term_nm(t),
-        LineSource::Midpoint { first, second } => term_nm(first)?.checked_add(term_nm(second)?),
-        LineSource::Mirror { sources, .. } => {
-            let mut total = 0_i128;
-            for src in sources {
-                if let MirrorSource::Placed(p) = src {
-                    total = total.checked_add(placed_nm(p.local_quarter_nm)?)?;
-                }
-            }
-            Some(total)
-        }
-    }
-}
-
 /// More than any coordinate of a lowering's solve, in grid steps, rounded up
 /// (`reach_of`): `placing::big`, more than any distance between two of its
 /// coordinates, past the farthest edge from the origin of the shapes,
 /// terminals, placed objects and row/frame envelopes that it draws on, plus
-/// any explicit row/frame gap or latch-up margins (`extra_nm`); exact, in 128
-/// bits. A room's build, whose rows and frames are free, includes those gap
-/// margins as well as `placing::big`.
-///
-/// When `bound_lines` is nonempty, conservatively accounts for bound-line
-/// displacement (target coordinates, `PlacedLine` local offsets, midpoint and
-/// reflection multipliers, equal-gap row/frame multiplicity, and correspondence
-/// reflection chaining). Returns `None` when a safe bound cannot be established
-/// within CP-SAT's safe box (`2^30` grid steps), causing [`local_rows`] to use
-/// the enforced-zero fallback for inactive alternatives instead of an artificial
-/// cap.
+/// any explicit row/frame gap or latch-up margins (`placed.reach_margin()`),
+/// delegated to [`request::bound_lines_reach_units`] so bound-line displacement
+/// uses the exact same conservative calculation as [`crate::solve_big`].
 fn reach_of(
     shapes: &[Shape],
-    extra_nm: i128,
     bound_lines: &[BoundLine],
     placed: Option<&lowered_rows::Rows>,
     correspondences: usize,
@@ -678,41 +641,14 @@ fn reach_of(
         .map(|edge| i128::from(edge).abs())
         .max()
         .unwrap_or(0);
-    if bound_lines.is_empty() {
-        let span = placing::big(shapes)
-            .saturating_add(farthest)
-            .saturating_add(extra_nm.max(0));
-        return Some(-exact::floor_div_wide(-span, i128::from(grid)));
-    }
-    let base_nm = placing::big(shapes)
-        .checked_add(farthest)?
-        .checked_add(extra_nm.max(0))?;
-    let mut bound_sum = 0_i128;
-    let mut reflection_steps = correspondences;
-    for line in bound_lines {
-        let target_2x = i128::from(line.at_nm).abs().checked_mul(2)?;
-        let local_nm = bound_line_local_nm(line)?;
-        bound_sum = bound_sum.checked_add(target_2x)?.checked_add(local_nm)?;
-        if matches!(
-            line.source,
-            LineSource::Midpoint { .. } | LineSource::Mirror { .. }
-        ) {
-            reflection_steps = reflection_steps.checked_add(1)?;
-        }
-    }
-    let row_mult = placed.map_or(1_i128, |r| {
-        i128::try_from(r.rows.len().max(r.frames.len()).max(1)).unwrap_or(1)
-    });
-    let mut cur = base_nm.checked_add(bound_sum)?.checked_mul(row_mult)?;
-    for _ in 0..reflection_steps {
-        cur = cur.checked_mul(3)?;
-    }
-    let units = -exact::floor_div_wide(-cur, i128::from(grid));
-    // Half of CP-SAT's coordinate box (`kBox = 1 << 31`); past this, a drawing
-    // is already box-dependent, so fall back to enforced-zero rather than
-    // adding a tighter cap.
-    const MAX_SAFE_REACH: i128 = 1i128 << 30;
-    (units <= MAX_SAFE_REACH).then_some(units)
+    request::bound_lines_reach_units(
+        placing::big(shapes),
+        farthest,
+        bound_lines,
+        placed,
+        correspondences,
+        grid,
+    )
 }
 
 /// Whether `corr_name` is a pending site-supplied correspondence on `axis`
@@ -1269,7 +1205,6 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         }
         reach_of(
             &shapes,
-            placed.map_or(0, lowered_rows::Rows::reach_margin),
             &given.request.placed.bound_lines,
             placed,
             given.sites.graph.correspondences.len(),
@@ -1768,9 +1703,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 error => Error::from(error),
             });
         }
-        let mut shapes: Vec<Shape> = read.base_shapes.clone();
-        shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
-        let big = placing::big(&shapes);
+        let big = crate::solve_big(read, placed, given.sites.graph.correspondences.len());
         // A room's build holds the rows' span its own way (`least_gaps`).
         let in_solve = if room {
             row_places::InSolve {

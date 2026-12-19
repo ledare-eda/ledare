@@ -367,6 +367,7 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
                 Some(K::Placed(p)) => {
                     avoid_nonempty(avoid, &p.row);
                     avoid_nonempty(avoid, &p.frame);
+                    avoid_nonempty(avoid, &p.source_id);
                 }
                 None => {}
             }
@@ -398,6 +399,7 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
                             Some(M::Placed(p)) => {
                                 avoid_nonempty(&mut avoid, &p.row);
                                 avoid_nonempty(&mut avoid, &p.frame);
+                                avoid_nonempty(&mut avoid, &p.source_id);
                             }
                             Some(M::Correspondence(c)) => avoid_nonempty(&mut avoid, c),
                             None => {}

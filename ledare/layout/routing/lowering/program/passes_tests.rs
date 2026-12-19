@@ -2825,6 +2825,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
             row: String::new(),
             frame: String::new(),
             local_quarter_nm: 420, // 105 nm != 100 nm
+            source_id: String::new(),
         })),
     });
     let fault = drew_checked(

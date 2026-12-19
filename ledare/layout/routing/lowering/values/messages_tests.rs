@@ -5369,6 +5369,7 @@ fn bound_lines_decode_all_sources_and_refuse_malformed_fields() {
                         row: "upper".into(),
                         frame: "f0".into(),
                         local_quarter_nm: 401,
+                        source_id: String::new(),
                     }),
                 },
             },
@@ -5389,6 +5390,7 @@ fn bound_lines_decode_all_sources_and_refuse_malformed_fields() {
                             row: "sub".into(),
                             frame: String::new(),
                             local_quarter_nm: -12,
+                            source_id: String::new(),
                         }),
                         MirrorSource::Correspondence("sym".into()),
                     ],
@@ -5636,4 +5638,146 @@ fn bound_lines_reject_duplicate_canonical_positions_and_allow_distinct_coinciden
     ];
     let decoded = request_of_message(&distinct).expect("distinct coincident lines permitted");
     assert_eq!(decoded.placed.bound_lines.len(), 5);
+
+    // 5. Distinct coincident `PlacedLine` landmarks (two different rows at the
+    //    same horizontal coordinate, and two distinct `source_id` landmarks on
+    //    the exact same row/frame/coordinate, including inside midpoints and
+    //    mirrors) MUST be permitted; duplicate `source_id` (even with different
+    //    anchor spelling) MUST be rejected.
+    let placed_term = |row: &str, frame: &str, q: i64, id: &str| lowering::LineTerm {
+        kind: Some(TK::Placed(Box::new(lowering::PlacedLine {
+            row: row.into(),
+            frame: frame.into(),
+            local_quarter_nm: q,
+            source_id: id.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut distinct_placed = request();
+    placed(&mut distinct_placed).bound_lines = vec![
+        lowering::BoundLine {
+            label: "row_u_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("row_u", "", 4000, "")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "row_l_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("row_l", "", 4000, "")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "child1_same_row".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X1.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "child2_same_row".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X2.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mid_child1".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(placed_term("row_u", "", 4000, "X1.clk")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mid_child2".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(placed_term("row_u", "", 4000, "X2.clk")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mirror_child1".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "mx1".into(),
+                sources: vec![lowering::MirrorSource {
+                    kind: Some(MK::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 4000,
+                        source_id: "X1.sym".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mirror_child2".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "mx2".into(),
+                sources: vec![lowering::MirrorSource {
+                    kind: Some(MK::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 4000,
+                        source_id: "X2.sym".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let decoded = request_of_message(&distinct_placed)
+        .expect("distinct coincident placed lines must be permitted");
+    assert_eq!(decoded.placed.bound_lines.len(), 8);
+
+    // Same `source_id` under different anchor spellings -> duplicate rejected.
+    let mut dup_id = request();
+    placed(&mut dup_id).bound_lines = vec![
+        lowering::BoundLine {
+            label: "a".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X1.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "b".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("", "f0", 4000, "X1.clk")))),
+            ..Default::default()
+        },
+    ];
+    let err = request_of_message(&dup_id).expect_err("duplicate source_id rejected");
+    assert!(
+        err.contains("duplicate x position") && err.contains("'X1.clk'"),
+        "unexpected error: {err}"
+    );
 }

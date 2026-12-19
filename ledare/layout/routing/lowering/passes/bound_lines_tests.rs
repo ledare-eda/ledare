@@ -236,11 +236,13 @@ fn quarter_and_eighth_nm_formatting_and_midpoint_refuse_rounding() {
                 row: String::new(),
                 frame: String::new(),
                 local_quarter_nm: 401,
+                source_id: String::new(),
             }),
             second: LineTerm::Placed(PlacedLine {
                 row: String::new(),
                 frame: String::new(),
                 local_quarter_nm: 400,
+                source_id: String::new(),
             }),
         },
     };
@@ -280,11 +282,13 @@ fn quarter_and_eighth_nm_formatting_and_midpoint_refuse_rounding() {
                 row: String::new(),
                 frame: String::new(),
                 local_quarter_nm: -401,
+                source_id: String::new(),
             }),
             second: LineTerm::Placed(PlacedLine {
                 row: String::new(),
                 frame: String::new(),
                 local_quarter_nm: -400,
+                source_id: String::new(),
             }),
         },
     };
