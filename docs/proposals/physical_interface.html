@@ -360,8 +360,14 @@ SPDX-License-Identifier: Apache-2.0
             wire(`M${branch} 172V${y}H${stop}`, c, 4) +
               pad(end, y, c) +
               (missing && changed === i ? label(end - 11, y + 4, "×", amber, 16) : "") +
-              label(end + 61, y + 1, i ? (optional ? "lower · optional" : "lower") : "upper", c),
-            label((branch + end) / 2, y - 7, "busy", c, 12),
+              label(
+                end + cells[3][1] / 2,
+                y + 4,
+                i ? (optional ? "lower · optional" : "lower") : "upper",
+                c,
+                12,
+              ) +
+              label((branch + end) / 2, y - 7, "busy", c, 12),
           );
         }
       }
