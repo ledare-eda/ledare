@@ -756,3 +756,148 @@ fn validate_for_publication_enforces_checked_gate_candidate_digest_and_pdk_rules
         Err(InterfaceError::ReportRejected(_))
     ));
 }
+
+#[test]
+fn placed_child_instances_recurses_only_through_subcells_and_handles_external_gds() {
+    use cell_rust_proto::ledare::Placement;
+
+    // 1. ExternalGds top cell does not panic and reports zero placed instances.
+    let ext_top_lib = Library {
+        top: "ext_top".to_string(),
+        pdk: "sky130A".to_string(),
+        cells: vec![Cell {
+            name: "ext_top".to_string(),
+            body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                gds: b"EXT".to_vec(),
+                cell: "ext_top".to_string(),
+                pins: vec![Pin {
+                    net: "y".to_string(),
+                    layer: "m1".to_string(),
+                    rect: proto_rect_of(0, 0, 100, 100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let ext_top_tree = Tree::read(ext_top_lib.encode_to_vec()).unwrap();
+    let ext_prints = tree_fingerprints(&ext_top_tree).unwrap();
+    let ext_scan = placed_child_instances(&ext_top_tree, &ext_prints);
+    assert!(ext_scan.instances.is_empty());
+    assert!(ext_scan.duplicates.is_empty());
+
+    // 2. Parent places:
+    //    - `X1` -> `leaf` (which itself places grandchild `XG` -> `grandchild`),
+    //    - `XE` -> `ext_child` (`ExternalGds`),
+    //    - `S1` -> `sub_a` (`subcell = true`, placing `X2` -> `leaf`).
+    // Grandchild `XG` must NOT appear in parent's direct placed instances, while
+    // `X1`, `X2`, and `XE` must appear with their subtree fingerprints.
+    let hier_lib = Library {
+        top: "parent".to_string(),
+        pdk: "sky130A".to_string(),
+        cells: vec![
+            Cell {
+                name: "grandchild".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![Shape {
+                        layer: "m1".to_string(),
+                        net: "y".to_string(),
+                        rect: proto_rect_of(0, 0, 50, 50),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "leaf".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![Shape {
+                        layer: "m1".to_string(),
+                        net: "y".to_string(),
+                        rect: proto_rect_of(0, 0, 100, 100),
+                        ..Default::default()
+                    }],
+                    placements: vec![Placement {
+                        name: "XG".to_string(),
+                        cell: "grandchild".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "ext_child".to_string(),
+                body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                    gds: b"EXT_CHILD".to_vec(),
+                    cell: "ext_child".to_string(),
+                    pins: vec![Pin {
+                        net: "y".to_string(),
+                        layer: "m1".to_string(),
+                        rect: proto_rect_of(0, 0, 100, 100),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "sub_a".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    subcell: true,
+                    placements: vec![Placement {
+                        name: "X2".to_string(),
+                        cell: "leaf".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "parent".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![
+                        Placement {
+                            name: "X1".to_string(),
+                            cell: "leaf".to_string(),
+                            ..Default::default()
+                        },
+                        Placement {
+                            name: "XE".to_string(),
+                            cell: "ext_child".to_string(),
+                            x: 1000,
+                            ..Default::default()
+                        },
+                        Placement {
+                            name: "S1".to_string(),
+                            cell: "sub_a".to_string(),
+                            x: 2000,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let hier_tree = Tree::read(hier_lib.encode_to_vec()).unwrap();
+    let prints = tree_fingerprints(&hier_tree).unwrap();
+    let scan = placed_child_instances(&hier_tree, &prints);
+    assert!(scan.duplicates.is_empty());
+    let keys: Vec<&str> = scan.instances.keys().map(String::as_str).collect();
+    assert_eq!(keys, vec!["X1", "X2", "XE"]);
+    assert_eq!(scan.instances["X1"].cell_name, "leaf");
+    assert_eq!(scan.instances["X2"].cell_name, "leaf");
+    assert_eq!(
+        scan.instances["X1"].cell_fingerprint,
+        scan.instances["X2"].cell_fingerprint
+    );
+    assert_eq!(scan.instances["XE"].cell_name, "ext_child");
+    assert!(!scan.instances["XE"].cell_fingerprint.is_empty());
+}

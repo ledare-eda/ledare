@@ -302,7 +302,10 @@ class ChildCellsTest(unittest.TestCase):
         dependencies hold two layouts of one schematic generator, as a
         block's and its low-offset variant's, is drawn by the one that its
         child's target has (commit 887171fec found a sweep refusing it)."""
-        declared = (ChildLayout("x", low_offset_layout),)
+        declared = (
+            ChildLayout("first", low_offset_layout),
+            ChildLayout("second", low_offset_layout),
+        )
         p = _chain(1, 2, self.pdk)
         cells = child_cells.drawn(chain(p, self.pdk), self.pdk, declared)
         self.assertEqual(
@@ -319,7 +322,7 @@ class ChildCellsTest(unittest.TestCase):
             chains_layout(),
             _chain(1, 5, self.pdk),
             self.pdk,
-            (ChildLayout("x", chain_layout, declared),),
+            (ChildLayout("chain", chain_layout, declared),),
         )
         self.assertEqual(len(drawn.cell.library(self.pdk.name).cells), 4)
 
@@ -364,14 +367,18 @@ class ChildCellsTest(unittest.TestCase):
             ValueError, "more than one of those fields holds the parameters"
         ):
             child_cells.drawn(bare_equal, self.pdk, declared)
-        # The parameters of a stage placed alone have no such fields.
+        # The parameters of a stage placed alone have no such fields (when
+        # Block.child_fields is absent on a hand-crafted block).
+        bare_alone = dataclasses.replace(
+            alone(_w(2, self.pdk), self.pdk), _child_fields={}
+        )
         with self.assertRaisesRegex(
             ValueError,
             r"stage\S*, a block of stage's that alone\S* places, is laid out "
             r"by the targets of first \(\S+:stage's stage\.stk\), second "
             r"\(//test:low_offset's stage\.stk\), and none of those fields holds",
         ):
-            child_cells.drawn(alone(_w(2, self.pdk), self.pdk), self.pdk, declared)
+            child_cells.drawn(bare_alone, self.pdk, declared)
 
     def test_a_declared_child_that_draws_a_placed_module_again(self) -> None:
         """A declared child that no instance is drawn from, but whose
@@ -866,12 +873,12 @@ class ChildCellsTest(unittest.TestCase):
         policies fail naming competing target labels when Block.child_fields is
         absent (legacy hand-crafted Block fallback)."""
         lib = _library(2, self.pdk)
-        iface_all, _ = self._checked_interface(
+        iface_all, exp_all = self._checked_interface(
             lib,
             "@@//pkg:stage_strict",
             physical_interface_pb2.CONNECT_FORM_ALL_OF,
         )
-        iface_one, _ = self._checked_interface(
+        iface_one, exp_one = self._checked_interface(
             lib,
             "@@//pkg:stage_relaxed",
             physical_interface_pb2.CONNECT_FORM_ANY_OF,
@@ -882,12 +889,14 @@ class ChildCellsTest(unittest.TestCase):
                 stage_layout,
                 target_label="@@//pkg:stage_strict",
                 physical_interface=iface_all,
+                expected_identity=exp_all,
             ),
             ChildLayout(
                 "second",
                 stage_layout,
                 target_label="@@//pkg:stage_relaxed",
                 physical_interface=iface_one,
+                expected_identity=exp_one,
             ),
         )
         # Hand-crafted Block without child_fields falls back to parameter
@@ -1007,6 +1016,91 @@ class ChildCellsTest(unittest.TestCase):
         self.assertEqual(len(inst.open_pins), 1)
         self.assertEqual(inst.open_pins[0].pin, "aux")
         self.assertEqual(inst.open_pins[0].net, "U1.aux")
+
+    def test_interface_without_expected_identity_is_rejected_on_all_lookups(
+        self,
+    ) -> None:
+        """Supplying a PhysicalInterface without a producer-supplied
+        ExpectedInterfaceIdentity is rejected across of_field, unqualified
+        cell(), qualified of_module(..., field=...), and unqualified
+        of_module() — never silently self-deriving expectations."""
+        lib = _library(1, self.pdk)
+        params = _w(1, self.pdk)
+        block = chain(_chain(1, 1, self.pdk), self.pdk)
+        mutated_iface, expected = self._checked_interface(
+            lib,
+            "@@//pkg:stage_checked",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        # Mutate `can_leave_open` on the checked leaf so any self-deriving
+        # fallback would have silently accepted the tampered policy.
+        mutated_iface.ports[0].can_leave_open = True
+
+        without_expected = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    params,
+                    lib,
+                    "@@//pkg:stage_checked's layout",
+                    field="first",
+                    target_label="@@//pkg:stage_checked",
+                    physical_interface=mutated_iface,
+                    expected_identity=None,
+                )
+            ]
+        )
+        with self.assertRaisesRegex(LayoutError, "expected_identity"):
+            without_expected.of_field("X1", "first", block.instance("X1"), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "expected_identity"):
+            without_expected.cell("X1", block.instance("X1"), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "expected_identity"):
+            without_expected.of_module("X1", lib.top, self.pdk.name, field="first")
+        with self.assertRaisesRegex(LayoutError, "expected_identity"):
+            without_expected.of_module("X1", lib.top, self.pdk.name)
+
+        # Also verify the symmetric case: expected_identity without
+        # physical_interface is rejected.
+        with self.assertRaisesRegex(LayoutError, "PhysicalInterface"):
+            ChildCells(
+                [
+                    ChildCell.of_library(
+                        lib,
+                        "@@//pkg:stage_checked's layout",
+                        field="first",
+                        target_label="@@//pkg:stage_checked",
+                        physical_interface=None,
+                        expected_identity=expected,
+                    )
+                ]
+            )
+
+    def test_drawn_never_substitutes_missing_declared_field(self) -> None:
+        """When Block.child_fields binds X2 -> `second` and only `first` is
+        supplied to drawn(), drawn() must NOT substitute `first` under field
+        `second`, and of_field('X2', 'second', ...) must raise LayoutError."""
+        for second_um in (1, 2):
+            with self.subTest(second_um=second_um):
+                block = chain(_chain(1, second_um, self.pdk), self.pdk)
+                self.assertEqual(
+                    dict(block.child_fields), {"X1": "first", "X2": "second"}
+                )
+                only_first = (
+                    ChildLayout(
+                        "first",
+                        stage_layout,
+                        target_label="@@//pkg:stage_first",
+                    ),
+                )
+                drawn_cells = child_cells.drawn(block, self.pdk, only_first)
+                self.assertEqual(
+                    drawn_cells.binding_for_field("first").target_label,
+                    "@@//pkg:stage_first",
+                )
+                with self.assertRaisesRegex(LayoutError, "no child binding.*second"):
+                    drawn_cells.binding_for_field("second")
+                with self.assertRaisesRegex(LayoutError, "no child binding.*second"):
+                    drawn_cells.of_field("X2", "second", block.instance("X2"), self.pdk)
 
 
 if __name__ == "__main__":
