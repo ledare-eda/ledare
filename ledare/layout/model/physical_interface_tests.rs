@@ -1355,4 +1355,53 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let mut empty_open_unchecked = base_with_sites(vec![], vec![], true);
     empty_open_unchecked.ports[0].can_leave_open = true;
     validate_structure(&empty_open_unchecked).expect("unchecked zero-site port still allowed");
+
+    // 15. Designated mating end that does not reach cell outline is rejected structurally.
+    let mut non_reaching = base_with_sites(
+        vec![Site {
+            key: "left".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(
+                Region::from_rects([Rect::new(200, 0, 400, 200)])
+                    .unwrap()
+                    .to_proto(),
+            ),
+            designated: MessageField::some(DesignatedConductor {
+                orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                x0: 200,
+                y0: 0,
+                x1: 400,
+                y1: 200,
+                mating_ends: vec![MatingEnd {
+                    side: EnumValue::from(port::Edge::LEFT),
+                    continuable: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        vec![],
+        false,
+    );
+    let err = validate_structure(&non_reaching).unwrap_err();
+    assert!(
+        err.to_string().contains("does not reach cell outline"),
+        "{err}"
+    );
+
+    // 16. SiteOrigin missing instance or port is rejected structurally.
+    non_reaching.ports[0].sites[0].designated = MessageField::none();
+    non_reaching.ports[0].sites[0].origins.push(
+        physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: String::new(),
+            port: "y".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        },
+    );
+    assert!(matches!(
+        validate_structure(&non_reaching),
+        Err(InterfaceError::Malformed(_))
+    ));
 }

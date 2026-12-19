@@ -851,11 +851,13 @@ def _drawn(
             expected_identity=chosen.expected_identity,
         )
         for alt in chosen.alternatives:
+            alt_children = _drawn(child, pdk, _declared(alt.children), alt.children)
+            alt_cell = alt.layout(origin.parameters, pdk, alt_children)
             alternatives.append(
                 ChildCell(
                     origin.generator,
                     origin.parameters,
-                    library,
+                    alt_cell.library(pdk.name),
                     f"{alt.layout.name}, drawn in this process ({alt.field})",
                     field=None,
                     target_label=alt.target_label,

@@ -1017,3 +1017,35 @@ fn duplicate_bound_child_with_stale_expectation_fails_regardless_of_order() {
         assert!(err.contains("stale_top"), "{err}");
     }
 }
+
+#[test]
+fn duplicate_legacy_field_entries_with_differing_diagnostic_source_deduplicate() {
+    let bytes = library("inv_legacy_dup", 100, "sky130A");
+    let a = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//a:first".to_string(),
+        ChildBinding {
+            field: "first".to_string(),
+            target_label: "@@//a:first".to_string(),
+            interface: None,
+            expected: None,
+        },
+    );
+    let b = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes,
+        "//a:b|c".to_string(),
+        ChildBinding {
+            field: "first".to_string(),
+            target_label: "//a:b|c".to_string(),
+            interface: None,
+            expected: None,
+        },
+    );
+    let mut children = Children::new([a, b]);
+    assert_eq!(
+        children.of_field("X1", "first", "inv_legacy_dup", "sky130A"),
+        Ok(0)
+    );
+}
