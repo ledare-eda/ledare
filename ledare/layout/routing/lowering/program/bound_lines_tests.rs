@@ -3099,20 +3099,135 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                 .expect("410 vs 390 aligns with 5 nm shift on 5 nm grid");
             assert_eq!(shift, 5, "{pdk}: (410 - 390) / 4 == 5 nm");
 
-            // End-to-end check: two aligned frames with fractional landmarks `a = 410` and
-            // `b = 390` translated by `shift = +5 nm` agree at exact 410 quarter-nm (102.5 nm)
-            // and their midpoint with a complementary 390 quarter-nm line binds cleanly to 100 nm.
-            let mut frac_req = build_two_frame_middle_rail(pdk, "named", true, false);
-            frac_req.placed.get_or_insert_default().bound_lines = vec![bound_midpoint(
-                "fractional_aligned_mid",
-                LineAxis::Y,
-                100,
-                term_placed("", "", 390 + 4 * shift), // shifted frame landmark = 410 (102.5 nm)
-                term_placed("", "", 390),             // complementary 97.5 nm -> midpoint = 100 nm
-            )];
+            // End-to-end check on row-anchored fractional landmarks across
+            // two linked frames: translate frame `right` vertically by
+            // `shift = +5 nm` so `right_mid` (offset 1605, local 390 quarter-nm)
+            // aligns with `left_mid` (offset 1600, local 410 quarter-nm) at
+            // `1600*4 + 410 = 1605*4 + 390 = 6810` quarter-nm (1702.5 nm).
+            // Binding `midpoint(Placed(right_mid, 390), Placed(left_bot, 390))`
+            // to `1100 nm` widens the free gap below `left_mid` by +400 nm,
+            // moving BOTH linked rows together through redraw while keeping
+            // their fractional landmarks aligned at `8410` quarter-nm (2102.5 nm).
+            let mut frac_req = build_two_frame_middle_rail(pdk, "links", true, false);
+            let shift_y_rect = |r: &mut RectMessage| {
+                r.y0 += shift;
+                r.y1 += shift;
+            };
+            let shift_y_shape = |s: &mut ShapeMessage| {
+                if let Some(r) = s.rect.as_option_mut() {
+                    shift_y_rect(r);
+                }
+            };
+            {
+                let p = frac_req.placed.as_option_mut().expect("placed");
+                let nr = p.native_rows.as_option_mut().expect("native_rows");
+                for r in &mut nr.rows {
+                    if r.frame == "right" {
+                        r.offset += shift;
+                        if let Some(env) = r.envelope.as_option_mut() {
+                            shift_y_rect(env);
+                        }
+                        if let Some(rail) = r.rail.as_option_mut() {
+                            if let Some(s) = rail.shape.as_option_mut() {
+                                shift_y_shape(s);
+                            }
+                            if let Some(reg) = rail.region.as_option_mut() {
+                                shift_y_rect(reg);
+                            }
+                        }
+                    }
+                }
+                for f in &mut nr.frames {
+                    if f.name == "right" {
+                        if let Some(env) = f.envelope.as_option_mut() {
+                            shift_y_rect(env);
+                        }
+                        if let Some(ext) = f.extent.as_option_mut() {
+                            shift_y_rect(ext);
+                        }
+                        for s in &mut f.shapes {
+                            shift_y_shape(s);
+                        }
+                    }
+                }
+                for (idx, s) in nr.shapes.iter_mut().enumerate() {
+                    if nr.owners.iter().any(|o| {
+                        o.shape == i32::try_from(idx).unwrap() && o.row.starts_with("right_")
+                    }) {
+                        shift_y_shape(s);
+                    }
+                }
+                for s in &mut p.shapes {
+                    if s.rect.as_option().is_some_and(|r| r.x0 >= 3400) {
+                        shift_y_shape(s);
+                    }
+                }
+                for pin in &mut nr.pins {
+                    if pin.name.starts_with("right_")
+                        && let Some(s) = pin.shape.as_option_mut()
+                    {
+                        shift_y_shape(s);
+                    }
+                }
+                for pin in &mut frac_req.pins {
+                    if pin.name.starts_with("right_")
+                        && let Some(s) = pin.shape.as_option_mut()
+                    {
+                        shift_y_shape(s);
+                    }
+                }
+                p.bound_lines = vec![bound_midpoint(
+                    "fractional_aligned_mid",
+                    LineAxis::Y,
+                    1100,
+                    term_placed("right_mid", "", 390),
+                    term_placed("left_bot", "", 390),
+                )];
+            }
             let frac_res = lower_and_verify(&frac_req)
                 .unwrap_or_else(|e| panic!("{pdk} compatible fractional alignment: {e:?}"));
-            assert_eq!(frac_res.verified[0].measured_quarter_nm, 400);
+            let frac_dec = frac_res
+                .decision
+                .as_ref()
+                .expect("1100 nm target requires widening free lower gap");
+            assert_eq!(
+                frac_dec.gaps[1], 1200,
+                "{pdk}: lower gap widens 800 -> 1200"
+            );
+            assert_eq!(frac_res.verified[0].measured_quarter_nm, 1100 * 4);
+            let moved_rows = frac_res.final_rows.as_ref().expect("final_rows");
+            let left_moved = measure_term(
+                LineAxis::Y,
+                &LineTerm::Placed(request::PlacedLine {
+                    row: "left_mid".into(),
+                    frame: String::new(),
+                    local_quarter_nm: 410,
+                }),
+                frac_req.graph.as_option().expect("graph"),
+                &frac_res.drawn,
+                Some(moved_rows),
+            )
+            .expect("measure left_mid landmark after redraw");
+            let right_moved = measure_term(
+                LineAxis::Y,
+                &LineTerm::Placed(request::PlacedLine {
+                    row: "right_mid".into(),
+                    frame: String::new(),
+                    local_quarter_nm: 390,
+                }),
+                frac_req.graph.as_option().expect("graph"),
+                &frac_res.drawn,
+                Some(moved_rows),
+            )
+            .expect("measure right_mid landmark after redraw");
+            assert_eq!(
+                left_moved, 8410,
+                "{pdk}: left_mid fractional landmark moves to 2102.5 nm"
+            );
+            assert_eq!(
+                right_moved, left_moved,
+                "{pdk}: linked right_mid fractional landmark stays aligned with left_mid after redraw"
+            );
 
             let bad_err = exact_align_shift_nm("XS.signal", 410, "XA.signal", 400, grid)
                 .expect_err("410 vs 400 cannot align on 5 nm grid");
@@ -3994,12 +4109,15 @@ fn site_only_mirror_correspondences_pairs_and_free_centres_both_pdks() {
             )
         };
 
-        // (a) Site-supplied fixed `about` mirror pairs (intra-orbit `site.images`),
-        // (b) Site-supplied free-centre mirror (intra-orbit `site.images`), AND
-        // (c) Site-supplied free-centre mirror (cross-orbit slot pairs)!
+        // Exercise all four (centre kind, orbit layout) combinations:
+        //   (a) intra-orbit fixed `about`,
+        //   (b) intra-orbit free centre,
+        //   (c) cross-orbit fixed `about`,
+        //   (d) cross-orbit free centre.
         for (tag, free_centre, cross_orbit) in [
             ("intra_about", false, false),
             ("intra_free", true, false),
+            ("cross_orbit_about", false, true),
             ("cross_orbit_free", true, true),
         ] {
             // 1. Direct draw via `sites_first` (no row movement needed at y = 1200 nm).
@@ -4118,5 +4236,343 @@ fn site_only_mirror_correspondences_pairs_and_free_centres_both_pdks() {
             "{pdk}: expected Held::OffGrid for site-only 1203 nm, got {:?}",
             failure_of(&err)
         );
+    }
+}
+
+/// Materialize `proto_req`'s `site_u` and `site_l` directly to their `"direct"`
+/// alternatives so site-based solves can be compared directly against plain
+/// materialized lowering at large bound-line displacements.
+fn materialize_direct_site_mirror_request(proto_req: &lowering::Request) -> lowering::Request {
+    let req = messages::request_of_message(proto_req).expect("valid site request");
+    let plain_graph = materialized_graph_for_verify(
+        &req,
+        &[
+            ("site_u".into(), "direct".into()),
+            ("site_l".into(), "direct".into()),
+        ],
+    );
+    let mut out = proto_req.clone();
+    out.graph = MessageField::some(plain_graph);
+    out
+}
+
+#[test]
+fn site_only_mirror_large_target_matches_materialized_and_enforced_zero_fallback_both_pdks() {
+    for pdk in PDKS {
+        let site_mirror = |at_nm: i64| {
+            bound_mirror(
+                "site_mirror_y",
+                LineAxis::Y,
+                at_nm,
+                "site_my",
+                vec![lowering::MirrorSource {
+                    kind: Some(MirrorKind::Correspondence("site_sym".into())),
+                    ..Default::default()
+                }],
+            )
+        };
+        let target_nm = 60_000_i64;
+
+        // 1. Conservative finite `reach_of` handles large bound-line displacements
+        //    (y = 60,000 nm -> ~118,400 nm gap) identically to materialized solves
+        //    across all four (centre kind, orbit layout) variants on both PDKs.
+        for (tag, free_centre, cross_orbit) in [
+            ("intra_about", false, false),
+            ("intra_free", true, false),
+            ("cross_orbit_about", false, true),
+            ("cross_orbit_free", true, true),
+        ] {
+            let mut site_req = build_site_only_mirror_request(
+                pdk,
+                true,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            site_req.placed.get_or_insert_default().bound_lines = vec![site_mirror(target_nm)];
+            let mat_req = materialize_direct_site_mirror_request(&site_req);
+
+            let mat_res = lower_and_verify(&mat_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} materialized 60000 nm: {e:?}"));
+            let mat_dec = mat_res
+                .decision
+                .as_ref()
+                .expect("materialized 60000 nm widens gap");
+            assert_eq!(
+                mat_res.verified[0].measured_quarter_nm,
+                i128::from(target_nm) * 4
+            );
+
+            let site_res = lower_and_verify(&site_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} site 60000 nm: {e:?}"));
+            let site_dec = site_res
+                .decision
+                .as_ref()
+                .expect("site 60000 nm widens gap");
+            assert_eq!(
+                site_res.verified[0].measured_quarter_nm,
+                i128::from(target_nm) * 4
+            );
+            assert_eq!(
+                site_dec.gaps, mat_dec.gaps,
+                "{pdk}/{tag}: site decision gap must match materialized gap at 60000 nm"
+            );
+            if !free_centre {
+                assert_eq!(site_dec.gaps, vec![118_400], "{pdk}/{tag}: exact about gap");
+            }
+
+            let needed = needed_room_for(&site_req)
+                .unwrap_or_else(|| panic!("{pdk}/{tag}: needed_room returned None at 60000 nm"));
+            let needed_gaps: Vec<i64> = needed
+                .gaps
+                .as_ref()
+                .expect("needed_room gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                needed_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: needed_room must match materialized gap at 60000 nm"
+            );
+
+            // Pinned gap -> `site_room_of` recommends the exact same widening.
+            let mut pinned = build_site_only_mirror_request(
+                pdk,
+                false,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            pinned.placed.get_or_insert_default().bound_lines = vec![site_mirror(target_nm)];
+            let (_stopped, site_room) = room_for_failed(&pinned);
+            let site_room = site_room
+                .unwrap_or_else(|| panic!("{pdk}/{tag}: site_room_of returned None at 60000 nm"));
+            let site_gaps: Vec<i64> = site_room
+                .gaps
+                .as_ref()
+                .expect("site_room_of gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                site_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: site_room_of must match materialized gap at 60000 nm"
+            );
+        }
+
+        // 2. Enforced-zero fallback when `reach_of` cannot establish a bound within
+        //    `MAX_SAFE_REACH` (15 distinct fixed midpoint lines push `3^17` past
+        //    `2^30` grid steps, returning `None` from `reach_of`): site lowering,
+        //    `needed_room`, and `site_room_of` still find the exact feasible solution.
+        for (tag, free_centre, cross_orbit) in [
+            ("fallback_intra_about", false, false),
+            ("fallback_cross_free", true, true),
+        ] {
+            let mut bound_lines = vec![site_mirror(target_nm)];
+            for k in 1_i64..=15 {
+                bound_lines.push(bound_midpoint(
+                    &format!("fixed_mid_{k}"),
+                    LineAxis::Y,
+                    100,
+                    term_placed("", "", 400 + 20 * k),
+                    term_placed("", "", 400 - 20 * k),
+                ));
+            }
+            let mut fallback_req = build_site_only_mirror_request(
+                pdk,
+                true,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            fallback_req.placed.get_or_insert_default().bound_lines = bound_lines.clone();
+            let mat_req = materialize_direct_site_mirror_request(&fallback_req);
+            let mat_dec = lower_and_verify(&mat_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} materialized fallback: {e:?}"))
+                .decision
+                .expect("materialized fallback widens gap");
+
+            let site_res = lower_and_verify(&fallback_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} site fallback: {e:?}"));
+            let site_dec = site_res
+                .decision
+                .as_ref()
+                .expect("site fallback widens gap");
+            assert_eq!(
+                site_res.verified[0].measured_quarter_nm,
+                i128::from(target_nm) * 4
+            );
+            assert_eq!(
+                site_dec.gaps, mat_dec.gaps,
+                "{pdk}/{tag}: enforced-zero fallback gap must match materialized"
+            );
+
+            let needed = needed_room_for(&fallback_req)
+                .unwrap_or_else(|| panic!("{pdk}/{tag}: needed_room None on fallback"));
+            let needed_gaps: Vec<i64> = needed
+                .gaps
+                .as_ref()
+                .expect("needed_room gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                needed_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: needed_room must match materialized on fallback"
+            );
+
+            let mut pinned = build_site_only_mirror_request(
+                pdk,
+                false,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            pinned.placed.get_or_insert_default().bound_lines = bound_lines;
+            let (_stopped, site_room) = room_for_failed(&pinned);
+            let site_gaps: Vec<i64> = site_room
+                .unwrap_or_else(|| panic!("{pdk}/{tag}: site_room_of None on fallback"))
+                .gaps
+                .as_ref()
+                .expect("site_room_of gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                site_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: site_room_of must match materialized on fallback"
+            );
+        }
+    }
+}
+
+#[test]
+fn unframed_stack_with_common_row_frame_label_resolves_row_only_x_as_fixed_both_pdks() {
+    for pdk in PDKS {
+        // Per `placed.proto:194`, an unframed stack (`Rows.frames` empty) may carry
+        // a common nonempty `row.frame` label such as `"implicit-frame"`.
+        let mut m = empty_request(pdk);
+        add_net(&mut m, "sig");
+        let pin_u = proto_shape("m1", "sig", (400, 1800, 1000, 2200));
+        let pin_l = proto_shape("m1", "sig", (400, 200, 1000, 600));
+        let row_shapes = vec![pin_u.clone(), pin_l.clone()];
+        let rows = placed::Rows {
+            rows: vec![
+                placed::Row {
+                    name: "row_u".into(),
+                    frame: "implicit-frame".into(),
+                    offset: 1600,
+                    envelope: MessageField::some(proto_rect(0, 1600, 1400, 2400)),
+                    ..Default::default()
+                },
+                placed::Row {
+                    name: "row_l".into(),
+                    frame: "implicit-frame".into(),
+                    offset: 0,
+                    envelope: MessageField::some(proto_rect(0, 0, 1400, 800)),
+                    ..Default::default()
+                },
+            ],
+            // Deliberately empty: unframed stack with common row.frame label.
+            frames: Vec::new(),
+            pins: vec![
+                placed::Pin {
+                    name: "pu".into(),
+                    shape: MessageField::some(pin_u.clone()),
+                    ..Default::default()
+                },
+                placed::Pin {
+                    name: "pl".into(),
+                    shape: MessageField::some(pin_l.clone()),
+                    ..Default::default()
+                },
+            ],
+            anchors: vec![
+                placed::Anchor {
+                    name: "pu".into(),
+                    row: "row_u".into(),
+                    ..Default::default()
+                },
+                placed::Anchor {
+                    name: "pl".into(),
+                    row: "row_l".into(),
+                    ..Default::default()
+                },
+            ],
+            owners: vec![
+                placed::Owner {
+                    shape: 0,
+                    row: "row_u".into(),
+                    ..Default::default()
+                },
+                placed::Owner {
+                    shape: 1,
+                    row: "row_l".into(),
+                    ..Default::default()
+                },
+            ],
+            shapes: row_shapes.clone(),
+            least: vec![800],
+            stated: vec![proto_gap(800, true)],
+            ..Default::default()
+        };
+        let p = m.placed.get_or_insert_default();
+        p.native_rows = MessageField::some(rows);
+        p.shapes = row_shapes;
+        p.extent = MessageField::some(proto_rect(0, 0, 1400, 2400));
+        add_pin_with_source(&mut m, "pu", "pu", "sig", "m1", (400, 1800, 1000, 2200));
+        add_pin_with_source(&mut m, "pl", "pl", "sig", "m1", (400, 200, 1000, 600));
+        add_segment(&mut m, "trunk", "m1", "pl", "pu", Direction::UP, 0);
+
+        // Bind a row-only X `PlacedLine` (must resolve as fixed, NOT lookup frame
+        // `"implicit-frame"`) together with a row-moving Y `PlacedLine` so redraw runs.
+        m.placed.get_or_insert_default().bound_lines = vec![
+            bound_single(
+                "unframed_row_only_x",
+                LineAxis::X,
+                1000,
+                term_placed("row_u", "", 1000 * 4),
+            ),
+            bound_single(
+                "unframed_row_y_move",
+                LineAxis::Y,
+                2500,
+                term_placed("row_u", "", 400 * 4),
+            ),
+        ];
+
+        let res = lower_and_verify(&m)
+            .unwrap_or_else(|e| panic!("{pdk}: unframed stack row-only X failed: {e:?}"));
+        let dec = res
+            .decision
+            .as_ref()
+            .expect("Y bound line widens gap on unframed stack");
+        assert_eq!(dec.gaps, vec![1300], "{pdk}: row_u shifts 1600 -> 2100");
+        assert_eq!(res.verified[0].measured_quarter_nm, 1000 * 4);
+        assert_eq!(res.verified[1].measured_quarter_nm, 2500 * 4);
+
+        // Duplicate canonicalization: on an unframed stack, `(row="row_u", frame="")`
+        // and `(row="", frame="")` on axis X denote the same fixed X line and must
+        // be rejected as duplicates; on axis Y they denote distinct lines (`$row.row_u`
+        // vs fixed) and remain distinct.
+        let mut dup_x = m.clone();
+        dup_x.placed.get_or_insert_default().bound_lines = vec![
+            bound_single("x1", LineAxis::X, 1000, term_placed("row_u", "", 4000)),
+            bound_single("x2", LineAxis::X, 1000, term_placed("", "", 4000)),
+        ];
+        let dup_err = messages::request_of_message(&dup_x)
+            .expect_err("row-only X and fixed X on unframed stack are duplicates");
+        assert!(
+            dup_err.contains("duplicate"),
+            "{pdk}: unexpected duplicate diagnostic: {dup_err}"
+        );
+
+        let mut distinct_y = m.clone();
+        distinct_y.placed.get_or_insert_default().bound_lines = vec![
+            bound_single("y_row", LineAxis::Y, 2000, term_placed("row_u", "", 1600)),
+            bound_single("y_fixed", LineAxis::Y, 400, term_placed("", "", 1600)),
+        ];
+        messages::request_of_message(&distinct_y)
+            .expect("row-anchored Y and fixed Y remain distinct on unframed stack");
     }
 }

@@ -5701,34 +5701,38 @@ bottom row fixed across every stage (`single_cut`, `decide`, `drawing`,
 `room_of`, `needed_room`, `site_room_of`, `place_frames`, and `place_again`)
 gives one shared coordinate frame so absolute y constraints (bound lines on
 tracks, boundary anchors, rails, or aligned frame rows) share the same
-coordinate consistency, feasibility, and admissible gap set across `decide`,
-`drawing`, `room_of`, `needed_room`, and `site_room_of`, and removes the
-mismatch where `site_locals::room_freed` previously unpinned both frame 0's
-bottom row and the aligned row under `Align::Top`/`Align::Named`. When multiple
-gap splits achieve the same minimum span and target coordinate, room discovery
-(which breaks ties by `$dist.<row>` outward from each frame's `aligned` row) and
-placement (`frames_span`, which breaks ties bottom-up on gaps) keep their
-distinct tie-break orders rather than promising identical gap splits. *Rejected
-for the room's coordinate frame:* keeping each frame's `aligned` row fixed and
-translating every absolute y equation into that temporary frame (would force
-`Constraints`, which treats variable names opaquely, to classify y variables
-across `Add`, `Summed`, `Reflected`, `OneOf`, and `Enforced`, and still break
-`site_decide::built`, which adds rows directly without `Constraints::freed`).
-The rules between rows enter as the gaps as placed, at least, as native
-placement made them the least that the rules allow and wider keeps every rule
-that keeps rows apart; and as the latch-up distance of each transistor row from
-the tap rows that hold it, as every step of its limit holds it, measured at the
-rows placed with every gap at its least (decisions/rows.md, "As a lowering
-spreads the rows, ..."): the one that holds it alone, or the two either side
-together, the one rule that keeps rows together; a step that the space to an
-n-well raises the limit to is the solve's choice, not the room's, so the layout
-may need more. Of the gaps that hold, the rows' span is the least, then each row
-from the bottom up. An access's bound by native metal in its lane holds unless
-the relations prove the landing clear with the rows free, as a proof that holds
-where the rows are placed may not hold further apart. The room is the least for
-the relations that this lowering states before its open choices, with unstated
-vias at one cut's room and explicitly stated two-cut vias (`TwoCuts`) at their
-stated 1-option cut room (`passes::stated_two_cut_choices`, built statically via
+coordinate consistency and—under matching gap-pinning and via-cut policies
+(noting that `decide` prioritizes two-cut vias over box height while room
+searches relax unstated vias to one cut, and `needed_room` keeps pinned gaps
+held while `room_of` falls back to freeing them)—the same feasibility and
+admissible gap set across `decide`, `drawing`, `room_of`, `needed_room`, and
+`site_room_of`, and removes the mismatch where `site_locals::room_freed`
+previously unpinned both frame 0's bottom row and the aligned row under
+`Align::Top`/`Align::Named`. When multiple gap splits achieve the same minimum
+span and target coordinate, room discovery (which breaks ties by `$dist.<row>`
+outward from each frame's `aligned` row) and placement (`frames_span`, which
+breaks ties bottom-up on gaps) keep their distinct tie-break orders rather than
+promising identical gap splits. *Rejected for the room's coordinate frame:*
+keeping each frame's `aligned` row fixed and translating every absolute y
+equation into that temporary frame (would force `Constraints`, which treats
+variable names opaquely, to classify y variables across `Add`, `Summed`,
+`Reflected`, `OneOf`, and `Enforced`, and still break `site_decide::built`,
+which adds rows directly without `Constraints::freed`). The rules between rows
+enter as the gaps as placed, at least, as native placement made them the least
+that the rules allow and wider keeps every rule that keeps rows apart; and as
+the latch-up distance of each transistor row from the tap rows that hold it, as
+every step of its limit holds it, measured at the rows placed with every gap at
+its least (decisions/rows.md, "As a lowering spreads the rows, ..."): the one
+that holds it alone, or the two either side together, the one rule that keeps
+rows together; a step that the space to an n-well raises the limit to is the
+solve's choice, not the room's, so the layout may need more. Of the gaps that
+hold, the rows' span is the least, then each row from the bottom up. An access's
+bound by native metal in its lane holds unless the relations prove the landing
+clear with the rows free, as a proof that holds where the rows are placed may
+not hold further apart. The room is the least for the relations that this
+lowering states before its open choices, with unstated vias at one cut's room
+and explicitly stated two-cut vias (`TwoCuts`) at their stated 1-option cut room
+(`passes::stated_two_cut_choices`, built statically via
 `site_decide::fallback_targets` with zero extra MILP branching), and with the
 forced completed `orders` that the failed lowering carried (`room.orders`) for
 both single-frame and framed graphs—since `open_orders` proved them with every

@@ -133,12 +133,14 @@ fn resolve_placed_anchor<'a>(
                 && !r.frame.is_empty()
             {
                 let rows = rows.expect("row_record came from rows");
-                let f = rows
-                    .frames
-                    .iter()
-                    .find(|f| f.name == r.frame)
-                    .ok_or_else(|| format!("unknown frame '{}'", r.frame))?;
-                return Ok(PlacedAnchor::Frame(f));
+                if !rows.frames.is_empty() {
+                    let f = rows
+                        .frames
+                        .iter()
+                        .find(|f| f.name == r.frame)
+                        .ok_or_else(|| format!("unknown frame '{}'", r.frame))?;
+                    return Ok(PlacedAnchor::Frame(f));
+                }
             }
             Ok(PlacedAnchor::Fixed)
         }

@@ -194,11 +194,12 @@ message LineTerm {
 // - for `Y`: the offset of `row` (`$row.<row>`) when `row` is nonempty;
 // - for `X`: the offset of `frame` (`$frame.<frame>`) when `frame` is
 //   nonempty, or the offset of `row`'s owning frame (`$frame.<row.frame>`)
-//   when `frame` is empty and `row` names a framed row.
+//   when `frame` is empty, `Rows.frames` is nonempty, and `row` names a framed
+//   row.
 // When both `row` and `frame` are nonempty, `row` must belong to `frame`.
 // Leaving both `row` and `frame` empty (or leaving `row` empty for `Y`, or
-// leaving `frame` empty for `X` on an unframed row) fixes the line at
-// `local_quarter_nm / 4` in cell coordinates.
+// leaving `frame` empty for `X` on an unframed stack where `Rows.frames` is
+// empty) fixes the line at `local_quarter_nm / 4` in cell coordinates.
 // `local_quarter_nm` is ALWAYS relative to that resolved anchor offset so
 // row-only references on `X` in a framed layout never double-count the frame's
 // horizontal offset.

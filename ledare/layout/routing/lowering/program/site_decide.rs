@@ -296,7 +296,7 @@ fn local_rows<S: Solver + Clone>(
     local: &mut Local<S>,
     private: &BTreeSet<String>,
     n: usize,
-    reach: i128,
+    reach: Option<i128>,
 ) -> Result<(), Error> {
     let g = local.guard.clone();
     let site = local.choice[0].0.clone();
@@ -363,71 +363,79 @@ fn local_rows<S: Solver + Clone>(
         if metric::binary(v) {
             continue;
         }
-        // A side that the probe doesn't bound is held at `reach`, as an
-        // enforced `v == 0` alone leaves the relaxation, which drops a row
-        // of one variable under a literal, the variable's whole domain: a
-        // search led by it can walk that domain a value at a time where
-        // the objective's first level is a lone binary.
-        let (lo, hi) = match var_grid_bounds(v)? {
-            (Some(lo), Some(hi)) => (lo, hi),
-            (Some(lo), None) => (lo, reach.max(lo)),
-            (None, Some(hi)) => ((-reach).min(hi), hi),
-            (None, None) => (-reach, reach),
+        // A side that the probe doesn't bound is held at `reach` when a safe
+        // conservative bound exists, as an enforced `v == 0` alone leaves the
+        // relaxation, which drops a row of one variable under a literal, the
+        // variable's whole domain: a search led by it can walk that domain a
+        // value at a time where the objective's first level is a lone binary.
+        // Where no safe conservative bound can be established (e.g. deep
+        // bound-line reflection chains), skip the artificial cap and fall back
+        // to enforced `v == 0` for inactive alternatives below.
+        let bounds = match (var_grid_bounds(v)?, reach) {
+            ((Some(lo), Some(hi)), _) => Some((lo, hi)),
+            ((Some(lo), None), Some(r)) => Some((lo, r.max(lo))),
+            ((None, Some(hi)), Some(r)) => Some(((-r).min(hi), hi)),
+            ((None, None), Some(r)) => Some((-r, r)),
+            (_, None) => None,
         };
         let mut bounded = false;
         // Keep `kBox + |bound| < kMostActivity (2^62)` in cpsat.cc so the
         // unenforced row cannot trigger CP-SAT's row-activity check.
         const MAX_LP_BOUND: i128 = 1i128 << 60;
-        let fits_activity = lo.abs() <= MAX_LP_BOUND && hi.abs() <= MAX_LP_BOUND;
-        if fits_activity && lo == hi {
-            let mut terms = vec![(v.clone(), 1)];
-            if lo != 0 {
-                terms.push((g.clone(), -lo));
-            }
-            if let Ok(made) = row(
-                terms,
-                0,
-                Some(0),
-                &format!("{v} at {lo} when drawn, 0 otherwise"),
-                std::slice::from_ref(&site),
-                "",
-                "",
-            ) {
-                constraints.add_row(made);
-                bounded = true;
-            }
-        } else if fits_activity {
-            let mut lo_terms = vec![(v.clone(), 1)];
-            if lo != 0 {
-                lo_terms.push((g.clone(), -lo));
-            }
-            let mut hi_terms = vec![(v.clone(), -1)];
-            if hi != 0 {
-                hi_terms.push((g.clone(), hi));
-            }
-            if let (Ok(r_lo), Ok(r_hi)) = (
-                row(
-                    lo_terms,
+        if let Some((lo, hi)) = bounds
+            && lo.abs() <= MAX_LP_BOUND
+            && hi.abs() <= MAX_LP_BOUND
+        {
+            if lo == hi {
+                let mut terms = vec![(v.clone(), 1)];
+                if lo != 0 {
+                    terms.push((g.clone(), -lo));
+                }
+                if let Ok(made) = row(
+                    terms,
                     0,
-                    None,
-                    &format!("{v} lower bound when drawn, 0 otherwise"),
+                    Some(0),
+                    &format!("{v} at {lo} when drawn, 0 otherwise"),
                     std::slice::from_ref(&site),
                     "",
                     "",
-                ),
-                row(
-                    hi_terms,
-                    0,
-                    None,
-                    &format!("{v} upper bound when drawn, 0 otherwise"),
-                    std::slice::from_ref(&site),
-                    "",
-                    "",
-                ),
-            ) {
-                constraints.add_row(r_lo);
-                constraints.add_row(r_hi);
-                bounded = true;
+                ) {
+                    constraints.add_row(made);
+                    bounded = true;
+                }
+            } else {
+                let mut lo_terms = vec![(v.clone(), 1)];
+                if lo != 0 {
+                    lo_terms.push((g.clone(), -lo));
+                }
+                let mut hi_terms = vec![(v.clone(), -1)];
+                if hi != 0 {
+                    hi_terms.push((g.clone(), hi));
+                }
+                if let (Ok(r_lo), Ok(r_hi)) = (
+                    row(
+                        lo_terms,
+                        0,
+                        None,
+                        &format!("{v} lower bound when drawn, 0 otherwise"),
+                        std::slice::from_ref(&site),
+                        "",
+                        "",
+                    ),
+                    row(
+                        hi_terms,
+                        0,
+                        None,
+                        &format!("{v} upper bound when drawn, 0 otherwise"),
+                        std::slice::from_ref(&site),
+                        "",
+                        "",
+                    ),
+                ) {
+                    constraints.add_row(r_lo);
+                    constraints.add_row(r_hi);
+                    bounded = true;
+                }
             }
         }
         if !bounded {
@@ -613,6 +621,34 @@ fn local_rows<S: Solver + Clone>(
     Ok(())
 }
 
+/// Sum of absolute local quarter-nm offsets (rounded up to whole nm) carried by
+/// `PlacedLine` terms inside `line.source`, returning `None` on 128-bit overflow.
+fn bound_line_local_nm(line: &BoundLine) -> Option<i128> {
+    let placed_nm = |q: i64| -> Option<i128> {
+        let mag = i128::from(q).abs();
+        mag.checked_add(3).map(|v| v / 4)
+    };
+    let term_nm = |term: &request::LineTerm| -> Option<i128> {
+        match term {
+            request::LineTerm::Placed(p) => placed_nm(p.local_quarter_nm),
+            _ => Some(0),
+        }
+    };
+    match &line.source {
+        LineSource::Single(t) => term_nm(t),
+        LineSource::Midpoint { first, second } => term_nm(first)?.checked_add(term_nm(second)?),
+        LineSource::Mirror { sources, .. } => {
+            let mut total = 0_i128;
+            for src in sources {
+                if let MirrorSource::Placed(p) = src {
+                    total = total.checked_add(placed_nm(p.local_quarter_nm)?)?;
+                }
+            }
+            Some(total)
+        }
+    }
+}
+
 /// More than any coordinate of a lowering's solve, in grid steps, rounded up
 /// (`reach_of`): `placing::big`, more than any distance between two of its
 /// coordinates, past the farthest edge from the origin of the shapes,
@@ -620,17 +656,63 @@ fn local_rows<S: Solver + Clone>(
 /// any explicit row/frame gap or latch-up margins (`extra_nm`); exact, in 128
 /// bits. A room's build, whose rows and frames are free, includes those gap
 /// margins as well as `placing::big`.
-fn reach_of(shapes: &[Shape], extra_nm: i128, grid: i64) -> i128 {
+///
+/// When `bound_lines` is nonempty, conservatively accounts for bound-line
+/// displacement (target coordinates, `PlacedLine` local offsets, midpoint and
+/// reflection multipliers, equal-gap row/frame multiplicity, and correspondence
+/// reflection chaining). Returns `None` when a safe bound cannot be established
+/// within CP-SAT's safe box (`2^30` grid steps), causing [`local_rows`] to use
+/// the enforced-zero fallback for inactive alternatives instead of an artificial
+/// cap.
+fn reach_of(
+    shapes: &[Shape],
+    extra_nm: i128,
+    bound_lines: &[BoundLine],
+    placed: Option<&lowered_rows::Rows>,
+    correspondences: usize,
+    grid: i64,
+) -> Option<i128> {
     let farthest = shapes
         .iter()
         .flat_map(|s| [s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1])
         .map(|edge| i128::from(edge).abs())
         .max()
         .unwrap_or(0);
-    let span = placing::big(shapes)
-        .saturating_add(farthest)
-        .saturating_add(extra_nm.max(0));
-    -exact::floor_div_wide(-span, i128::from(grid))
+    if bound_lines.is_empty() {
+        let span = placing::big(shapes)
+            .saturating_add(farthest)
+            .saturating_add(extra_nm.max(0));
+        return Some(-exact::floor_div_wide(-span, i128::from(grid)));
+    }
+    let base_nm = placing::big(shapes)
+        .checked_add(farthest)?
+        .checked_add(extra_nm.max(0))?;
+    let mut bound_sum = 0_i128;
+    let mut reflection_steps = correspondences;
+    for line in bound_lines {
+        let target_2x = i128::from(line.at_nm).abs().checked_mul(2)?;
+        let local_nm = bound_line_local_nm(line)?;
+        bound_sum = bound_sum.checked_add(target_2x)?.checked_add(local_nm)?;
+        if matches!(
+            line.source,
+            LineSource::Midpoint { .. } | LineSource::Mirror { .. }
+        ) {
+            reflection_steps = reflection_steps.checked_add(1)?;
+        }
+    }
+    let row_mult = placed.map_or(1_i128, |r| {
+        i128::try_from(r.rows.len().max(r.frames.len()).max(1)).unwrap_or(1)
+    });
+    let mut cur = base_nm.checked_add(bound_sum)?.checked_mul(row_mult)?;
+    for _ in 0..reflection_steps {
+        cur = cur.checked_mul(3)?;
+    }
+    let units = -exact::floor_div_wide(-cur, i128::from(grid));
+    // Half of CP-SAT's coordinate box (`kBox = 1 << 31`); past this, a drawing
+    // is already box-dependent, so fall back to enforced-zero rather than
+    // adding a tighter cap.
+    const MAX_SAFE_REACH: i128 = 1i128 << 30;
+    (units <= MAX_SAFE_REACH).then_some(units)
 }
 
 /// Whether `corr_name` is a pending site-supplied correspondence on `axis`
@@ -1188,6 +1270,9 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         reach_of(
             &shapes,
             placed.map_or(0, lowered_rows::Rows::reach_margin),
+            &given.request.placed.bound_lines,
+            placed,
+            given.sites.graph.correspondences.len(),
             found.constraints.grid,
         )
     };
