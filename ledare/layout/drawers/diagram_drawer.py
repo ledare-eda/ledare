@@ -43,7 +43,12 @@ from google.protobuf.message import DecodeError, Message
 from ledare import block as block_lib
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.child_cells import ChildCell, ChildCells, effective_target_label
+from ledare.layout.child_cells import (
+    ChildCell,
+    ChildCells,
+    effective_target_label,
+    verify_block_bindings_digest,
+)
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.model import part_pb2
@@ -1291,12 +1296,17 @@ def validate_child_bindings(
     has_field_bindings = any(c.field for c in children)
     for instance, child_block in block.blocks.items():
         declared_field = block.child_fields.get(instance)
-        children.of_module(
+        resolved = children.of_module(
             instance,
             child_block.name,
             pdk.name,
             field=declared_field if (has_field_bindings and declared_field) else None,
             pdk_rules_digest=pdk_rules_digest,
+        )
+        verify_block_bindings_digest(
+            child_block,
+            resolved.physical_interface,
+            effective_target_label(resolved),
         )
 
 
