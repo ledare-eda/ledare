@@ -374,6 +374,53 @@ needs space for other layers. Compare the DAC exports and parent routes on both
 PDKs, including changes to labels, extraction and excitation when the middle
 becomes public.
 
+## Joining two rails in a script
+
+In the
+[tapping script](../../ledare/tests/stick_block_test/tapping_script.stk.star)
+the left and right ends of each rail already have distinct terminals. Assume
+both children offer `continuable("s")`. Here is the proposed supply routing,
+omitting the other nets. Each request stays on its terminal whichever way the
+segment is written.
+
+```python
+placed = place_rows([cells("stages", "X1 X2")])
+s1 = placed.instance("X1").port("s").site()
+s2 = placed.instance("X2").port("s").site()
+
+a = terminal("x1_left", source = s1, continues = True)
+b = terminal("x1_right", source = s1, continues = True)
+c = terminal("x2_left", source = s2, continues = True)
+d = terminal("x2_right", source = s2, continues = True)
+
+west = boundary("west", layer = "m1", side = "left")
+east = boundary("east", layer = "m1", side = "right")
+left = segment("left", a, west, layer = "m1", direction = "left")
+bridge = segment("bridge", b, c, layer = "m1", direction = "right")
+right = segment("right", d, east, layer = "m1", direction = "right")
+```
+
+Reversing the middle call to
+`segment("bridge", c, b, layer = "m1", direction = "left")` must produce the
+same constraints. Drop the request on c alone to allow an ordinary landing
+there. Drop both to use ordinary routing across the gap. Requests on a and d
+remain unchanged. To offer one through site in the compatible case, use
+`export("s", union(left, s1, bridge, s2, right))` and declare the assembly's own
+`continuable("s")`. This expands access beyond the fixture's outer pieces.
+
+An intermediate via does not need its own continuation flag. Replace the bridge
+above with these three calls.
+
+```python
+j = via("j", bottom = "m1", top = "m2")
+segment("from_x1", b, j, layer = "m1", direction = "right")
+segment("from_x2", c, j, layer = "m1", direction = "left")
+```
+
+Both requests reach j. A branch leaving j on m2 takes its own width. The two m1
+pieces must agree even when both were authored towards j. Include both pieces
+instead of `bridge` in any through export.
+
 ## Nested private tiles
 
 In the
@@ -394,10 +441,12 @@ interface = interface(
 ```
 
 The next private layout, `tiles()`, places the tiles as `upper` and `lower`.
-Keep the six straps that join their pins to the three columns. Replace
-`pass_through(upper, lower)` with these exports. Each contact set selects the
-sole site of a different occurrence. There is no need to reach into the tiles to
-find the columns or distinguish the identically named straps.
+Keep the six straps that join their pins to the three columns. The unturned
+full-height columns in these tiles are ordinary connections today. Test upright
+continuation separately with a turned rail. Replace `pass_through(upper, lower)`
+with these exports. Each contact set selects the sole site of a different
+occurrence. There is no need to reach into the tiles to find the columns or
+distinguish the identically named straps.
 
 ```python
 interface = interface(
@@ -427,16 +476,16 @@ symmetries unchanged.
 interface = interface(
     ports = [
         port("top", sites = {
-            "upper": contact_set(col, "top", site = "upper"),
-            "lower": contact_set(col, "top", site = "lower"),
+            "upper": contact_set(col, "top", only_sites = ["upper"]),
+            "lower": contact_set(col, "top", only_sites = ["lower"]),
         }),
         port("bn", sites = {
-            "upper": contact_set(col, "bn", site = "upper"),
-            "lower": contact_set(col, "bn", site = "lower"),
+            "upper": contact_set(col, "bn", only_sites = ["upper"]),
+            "lower": contact_set(col, "bn", only_sites = ["lower"]),
         }),
         port("bp", sites = {
-            "upper": contact_set(col, "bp", site = "upper"),
-            "lower": contact_set(col, "bp", site = "lower"),
+            "upper": contact_set(col, "bp", only_sites = ["upper"]),
+            "lower": contact_set(col, "bp", only_sites = ["lower"]),
         }),
         port("vss", tie),
     ],
@@ -448,12 +497,12 @@ interface = interface(
 )
 ```
 
-Removing the named selection from `contact_set(col, "bn", site = "upper")`
-should report two sites, `upper` and `lower`, at the exporting line. Removing a
-joining strap must still expose any resulting open in the block. The six private
-exports supply access and add no straps. A later parent sees only the public
-site keys, even if the private columns are renamed or the layout is redrawn
-without subcells.
+Removing the named selection from
+`contact_set(col, "bn", only_sites = ["upper"])` should report two sites,
+`upper` and `lower`, at the exporting line. Removing a joining strap must still
+expose any resulting open in the block. The six private exports supply access
+and add no straps. A later parent sees only the public site keys, even if the
+private columns are renamed or the layout is redrawn without subcells.
 
 ## Driver bank supply
 

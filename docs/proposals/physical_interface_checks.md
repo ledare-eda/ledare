@@ -140,14 +140,14 @@ axis(mirror) | axis_of(instance_or_private_row, landmark)
 continuable(port, *, site = None, along = None, to = None, when = True)
 site(pin, key) -> named site in a filter or access expression
 site(pin) -> unnamed site in an access expression
-contacts(private_row, net, *, site = None, continues = False, ...)
-contact_set(private_row, net, *, site = None, ...)
-contacts(block_row, net, *, only = ..., without = ..., continues = False, ...)
+contacts(row, net, *, only = ..., without = ..., only_sites = ..., without_sites = ..., continues = False, ...)
+contact_set(row, net, *, only = ..., without = ..., only_sites = ..., without_sites = ...)
+terminal(name, *, source, continues = False, ...)  # Script routing
 connect(port, *, all_of | any_of | all_sites = True, when = True)
 ```
 
-Here `None` denotes an omitted argument. Existing alternatives such as `only`
-and `without` remain mutually exclusive.
+Here `None` denotes an omitted argument. Allow at most one of the four selection
+keywords where the row and operation support it.
 
 1. Check both dictionary literals before evaluating their values. Require
    nonempty identifier keys, unique within that dictionary. Reject unpacking.
@@ -163,10 +163,11 @@ and `without` remain mutually exclusive.
 3. Accept a run or piece, a singleton private subcell contact set, or a selected
    site on a direct child's pin, or a `union` of such expressions. Reject
    ambiguous sets, mismatched nets, ends the run does not reach and inactive
-   joins. Check the union of selected metal after lowering. Keep the existing
-   pin selection's effects on construction, pad sizing, shield checks and
-   symmetry pairing. Route and copy the metal as today, including physical pins
-   for passed ports.
+   joins. Inside a private call the same visibility rule applies to placed
+   descendants. A hidden pin cannot be selected by going around a cut. Check the
+   union of selected metal after lowering. Keep the existing pin selection's
+   effects on construction, pad sizing, shield checks and symmetry pairing.
+   Route and copy the metal as today, including physical pins for passed ports.
 4. Filter the row's contacts by public identity as described below. Keep the
    existing restrictions on layers, straps, joins and cut choices.
 5. In scripts, collect `export` and forwarding calls in the current drawing.
@@ -203,36 +204,60 @@ disappears. Keep the current ownership, symmetry and connectivity checks. A cut
 need not join every branch before returning it to the caller. Validate every
 individual site's connected support. Preserve the local checks of `abut`, allow
 `continuable` and named axes, and retain the existing ban on `pins_at` in
-subcells. Reject `requires_from_parent` and `optional_sites` here. Use explicit
-`port` entries at a private cut. Reserve `forward` and `forward_group` for
-conveying a schematic child contract at block scope. Only a block chooses a
-connection policy and derives whether a pin can be left open.
+subcells. Reject `requires_from_parent`. On an explicit private `port`,
+`optional_sites` controls bulk selection only. Require distinct known keys and
+at least one site in the default selection. No policy or open status is inferred
+at a private cut.
 
-Use the diagram row handle with `contacts` and `contact_set`. A `site` keyword
-selects a key on each participating private port of that net. Omission selects
-all their sites. Reject a missing key with the call, net and available names.
-Apply row and half selection first. Reject combining this keyword with `only` or
-`without`, using it on a schematic row or using a circuit `site("X.p", "key")`
-to name a private call. Retain the same duplicate and overlap checks after
-selection. A contact set used as one access expression must have cardinality
-one. No implicit positional choice or merging.
+Allow `forward` and `forward_group` in the same list as `port`. Look up the
+direct schematic instance of the owning block. It must occur inside this
+drawing, possibly inside another private call. Use the same group order,
+`without` and duplicate checks as at block scope. At a private cut the
+destination of each included pin must be a crossing net. At block scope it must
+be a schematic port. Check each boundary independently. A member can cross a
+private cut and terminate inside the block. Omitting it from a later forward
+does not remove its wiring obligations. For two pins tied to one destination,
+use a single explicit `port` and choose its access.
 
-In [script subcells](../procedural_layouts.md#subcells) use the same
-`export(net, handle, site = "...")` and local guarantee declarations as in a
-block. Keep each occurrence distinct, including repeated calls with arguments.
-Expose the port and site lookup on each placed private occurrence, e.g.
-`placed.instance("core").port("busy").site("side")` for a unique call named
-`core`. Use the placement handle for repeated calls. Carry the key with the
-contact in bulk enumeration. Resolve private cuts from declarations in the
-planning phase without reading solved geometry. Bind actual site regions when
-placing the returned drawing.
+Forward the complete pin with the original keys, optional flags and origins.
+Keep every underlying requirement tied to its schematic occurrence. A private
+call may wire a forwarded pin too. A copy alone makes no attachment. Require a
+fresh declaration and local check for any geometric guarantee offered at this
+boundary.
+
+Use the private row handle with `contacts` and `contact_set`. Apply
+[the site filters](#resolving-pin-and-site-filters) to the cut ports. Reject
+halves and circuit pin filters on a private row. A contact set used as one
+access expression must resolve to one site. Use a union to combine several
+individually selected sites.
+
+In [script subcells](../procedural_layouts.md#subcells) accept the same
+`export(net, handle, site = "...", optional = True)`, forwarding and local
+guarantee declarations as in a block. Extend the result of `place_rows` with
+`instance`, keeping its current fields. In the
+[mixed row](../../ledare/tests/script_layout_test/sliced_row.stk.star),
+`placed.instance("X3")` selects the schematic instance and
+`placed.instance(middle)` selects the private call bound to
+`middle = subcell(slice, 1)`. Accept its unique placement name too, including a
+bare name for a unique parameterless call. Reject ambiguous lookups. Keep each
+occurrence distinct. Apply the same `.port(net).site(key)` lookup on private
+calls using the crossing net, and on schematic instances using the local port
+name. Expose all sites in declaration order on `.sites`. Bulk
+`contacts(row, net)` skips optional sites in both kinds of placement. Keep the
+key and occurrence with each contact. Resolve private cuts from declarations in
+the planning phase without reading solved geometry. Bind actual site regions
+when placing the returned drawing.
 
 Keep the local interface and evidence with the private drawing through the level
 actions. Check each local guarantee before placement. Recheck support after
 finishing in the enclosing frame and retain private identities for inspection
 when flattening drops the private pins. Only the block's exports appear on its
 public boundary. A call to `port` with a private contact set exports exactly
-that site. Never silently filter its backing records by edge.
+that site. Never silently filter its backing records by edge. Apply the same
+rule to whole forwards and selected sites at block boundaries. Replace the
+[current edge filter](../../ledare/layout/draw/applied.rs) for passed pins.
+Audit `stacked` and other callers relying on that filter. Select a smaller
+export explicitly or report a failed edge check.
 
 A private layout subcell has no independent block contract. If it places a
 schematic instance, trace that occurrence through the private scope to its
@@ -251,20 +276,20 @@ scripts. A private export supplies no extra connection node.
 
 ### Checking declarations
 
-Require a nonempty site dictionary when using `sites`. A locally declared
-multi-site block port needs at least one active `connect`. Each call specifies
-exactly one of `all_of`, `any_of` or `all_sites = True`. The last form stands
-alone and includes every site. A single site defaults to one connection when
-used. Allow explicit `all_sites` on a single site and singleton lists naming a
-sole named site. Whole forwards inherit all requirements and optional flags and
-reject replacements.
+Require a nonempty site dictionary when using `sites` at either boundary. A
+locally declared multi-site block port needs at least one active `connect`. Each
+call specifies exactly one of `all_of`, `any_of` or `all_sites = True`. The last
+form stands alone and includes every site. A single site defaults to one
+connection when used. Allow explicit `all_sites` on a single site and singleton
+lists naming a sole named site. Whole forwards inherit all requirements and
+optional flags and reject replacements.
 
-Each supplied requirement list is nonempty. Within each list, including
-`optional_sites`, require distinct known site names. Optional sites must be
-disjoint from all requirements. Together the lists must cover the active sites.
-Reject marking every site optional. Optional sites still need metal support,
-edge checks and electrical connectivity. Only a named request selects one for
-routing.
+For block ports each supplied requirement list is nonempty. Within each list,
+including `optional_sites`, require distinct known site names. Optional sites
+must be disjoint from all requirements. Together the lists must cover the active
+sites. Reject marking every site optional. Optional sites still need metal
+support, edge checks and electrical connectivity. Only a named request selects
+one for routing.
 
 Check redundancy **by site name before placement**. Expand `all_of` into
 singleton choices and keep each `any_of` as one choice. Reject equal choices or
@@ -317,7 +342,14 @@ the same checks for a union supplied as one value in `sites`.
   run reaching that local edge. Stop where the run ends, including where a
   child's rail takes over. The DAC ground wire crosses an intermediate column on
   each side. Stopping at that column would lose part of the existing pin. Reject
-  a missing or ambiguous end. Neither selector extends a route.
+  a missing or ambiguous end. Neither selector extends a route. A bare tap rail
+  exports the whole rail including its extensions. In the
+  [rail fixture](../../ledare/layout/stick/expansion/fixtures/rails.stk),
+  preserve the former single-edge pin with `run_at_end(top, "right")`. On a tap
+  this stops at the tap body's end, keeping the complete extension even if a
+  column divides it. Use `edge_part` for the outermost piece alone. Check the
+  two-edge case against the full run. Review any deliberate increase in public
+  metal.
 - `between_joins` preserves
   [today's endpoint and bracket rules](../stick_format.md#edges-and-pins) for
   columns, wires, rails and straps. Also accept endpoint sets on the named
@@ -343,11 +375,13 @@ port("out", sites = {
 ```
 
 Use existing joins such as `gate` and contact selections including `inner` and
-`outer` as endpoint references here. They add no join, via or cut choice. A
-diagram must be able to identify the endpoints with its existing selections. Use
-script handles when a construction needs individual anonymous contacts that
-Stick cannot distinguish. Test a mirrored pair, a third arm making one selection
-ambiguous, a missing arm and a strap with several stops in series.
+`outer` as endpoint references here. In this position resolve `gate` against an
+existing join. Reject construction options such as `cuts` and `no_end_pads`.
+References add no join, via or cut choice. A diagram must be able to identify
+the endpoints with its existing selections. Use script handles when a
+construction needs individual anonymous contacts that Stick cannot distinguish.
+Test a mirrored pair, a third arm making one selection ambiguous, a missing arm
+and a strap with several stops in series.
 
 After lowering, require all selected contributions on the declared net and one
 layer. Form their exact union in block coordinates. Reject empty or degenerate
@@ -383,21 +417,28 @@ site selectors for block pins. Use the
 [private row form](#resolving-private-interfaces) for private subcells. A
 schematic device terminal has no block layout interface.
 
-1. Check syntax, duplicate entries and mutual exclusion of `only` and `without`
-   at read time. Format by pin and then by site name. Preserve physical order
-   when returning contacts.
-2. Resolve row, half, instance, pin and parent net for every entry, including
-   excluded ones. Keep static errors that can be decided on whole pins. Defer
-   overlap checks that need site membership to placement.
+1. Check syntax, nonempty lists, duplicates and mutual exclusion of `only`,
+   `without`, `only_sites` and `without_sites` at read time. Format by pin and
+   then by site name. Preserve physical order when returning contacts.
+2. For pin filters resolve row, half, instance, pin and parent net for every
+   entry, including excluded ones. Keep static errors that can be decided on
+   whole pins. Defer overlap checks that need site membership to placement.
 3. At placement collect all sites on this net in the row or half. The default
    set omits optional sites and includes every member of every `any_of`. A bare
    pin denotes its part of that default. Resolve a keyed selector against
    **all** sites, rejecting stale keys even in `without`. Keep device rows
-   unchanged.
+   unchanged. For `only_sites` and `without_sites`, expand each key on **every**
+   participating pin of this net after row and any legal half selection. Use the
+   corresponding cut ports for private rows. Check even pins tied together.
+   These lists accept only literal site keys. Reject a device row, an unnamed
+   site or a missing key with the offending occurrence, local port and available
+   names. Never silently skip a pin.
 4. With no filter take the default. For `only` take the union of the selections.
-   For `without` subtract the selections from the default. Reject an optional
-   site in `without` and explain that it is already excluded. Reject an empty
-   result. Backing records and landing alternatives never multiply contacts.
+   For `without` subtract the selections from the default. For `only_sites` take
+   the expanded sites. For `without_sites` subtract them from the default.
+   Reject an optional site in `without` or `without_sites` and explain that it
+   is already excluded. Reject an empty result. Backing records and landing
+   alternatives never multiply contacts.
 5. Reject overlapping selections within a filter or across joins of one wire or
    strap. Thus a bare pin and one of its optional sites can appear together in
    `only`, while a bare pin and one of its ordinary sites cannot. Check
@@ -408,7 +449,9 @@ schematic device terminal has no block layout interface.
    specific exact filter. A bare string covers the default contacts of its pin.
    Name optional sites explicitly. A suggestion must partition the **original
    filtered set**, never reintroducing a previously excluded pin. Never name a
-   backing piece or a landing alternative.
+   backing piece or a landing alternative. For a private cut use site filters.
+   If a partition cannot be expressed for the entire row, explain which
+   occurrences need separate treatment instead of suggesting a circuit pin.
 
 Test a pin with two sites on a renamed net, a second pin tied to it, a mirrored
 copy and a missing key on one PDK. Adding an ordinary site changes the `without`
@@ -433,66 +476,107 @@ scripts.
    Reject an unknown site or a second active guarantee for the same site, even
    on different axes. Check optional sites the same way. To expose more
    conductors, give them disjoint sites and review the resulting feed policy.
-2. **Establish the strip.** Without `along`, require a rectangular site by exact
-   coverage. A single `to` is a local edge name and fixes the direction normal
-   to that edge. Without `to`, require exactly one axis spanning both opposite
-   cell edges. If both axes span, require `along`. With `along`, resolve a
-   single straight run of the access expression, including a selected straight
-   piece. For a selected child site use its checked strip, e.g.
-   `along = site("XC.vdd")`, when the site supplies a continuation and
-   contributes intact to the export. For a private site use the corresponding
-   singleton `contact_set`. In either case check the full strip anew in the
-   exporting layout. Use its actual layer, direction, width and doubled
-   centreline. Reject a different net, a bend, a perpendicular end or a run
-   outside the site. Require the site to cover the full strip from the run to
-   each promised boundary without a gap or narrowing. Check positive length,
-   legal width and grid. The strip may cross several backing records. Wider
-   branches leave its width unchanged. Never derive it from a label, the
-   bounding box of a bend or a thin overlap of offset runs.
-3. **Place the end.** Check against the final local outline. Transform the strip
-   and outward directions with the occurrence, including mirrors and quarter
-   turns. Never infer an offer by testing the transformed bounds. Forwarding
-   preserves access without promising a continuation. Recompute any newly
-   declared offer against the wrapper's own outline.
-4. **Request an extension.** After filtering, `continues = True` on `contacts`
-   applies to every selected site. It is a routing request, so reject it on
-   `contact_set`. Reject via-cut options on the extending join. Keep the
-   [procedural segment flag](../procedural_layouts.md#rows-of-cells). Resolve
-   the directions taken by the actual adjacent pieces. Require at least one
-   extension per requested site and an offered end for every direction used.
-   Refuse a missing offer, wrong layer, perpendicular crossing, via alone or a
-   route ending at the site without extending it. An offered end can be unused.
-   With no request keep ordinary landing rules even on a spanning site. This
-   distinction survives when the resulting shapes happen to coincide.
-5. **Follow the straight run.** Reuse the
-   [horizontal expansion](../../ledare/layout/stick/expansion/run.rs) and
-   [upright expansion](../../ledare/layout/stick/expansion/upright.rs). Hold the
-   outgoing pieces on the strip's layer, width and centreline to the end of the
-   route, the next requested rail or an ordinary terminal on that layer. A
-   column or via landing along the run does not interrupt it. A side branch does
-   not inherit the constraint. Beyond an ordinary terminal resume ordinary
-   sizing until another continuation applies. Scripts mark successive segments
-   as today. Retain the ban on two continuations from the same end node. Where
-   two requests constrain one intervening run, require equality of layer, width
-   and centreline. Replace today's left-rail precedence. Allow the placer to
-   align the rails where possible. Otherwise report both offers and requests.
-   Never silently insert a step, narrow the run or drop a request.
-6. **Check the result.** Validate the actual join across the entire promised end
-   and check the routed strip throughout the extension. Extra pad metal can
-   widen the union locally. Use the bound run and its contributions to verify
-   its width independently of such additions. Ordinary attachments still use the
-   [neck test](#build-the-external-wiring-once). Neither check exempts a route
-   from DRC, EM or the external wiring test.
+2. **Identify the conductor.** A single `to` names a local edge. The strip runs
+   normal to it. Omission promises both opposite ends. With `along` select one
+   straight run or straight piece contributing to the site. Accept a
+   contributing placed site with a checked strip, e.g. `along = site("XC.vdd")`,
+   or its private equivalent, a singleton `contact_set`. Use the placed strip in
+   that case. Reject a different net or layer, a bend, a perpendicular end or a
+   source outside the site. Without `along`, use the checked strip of an intact
+   whole forward if it has one. Otherwise require a rectangular site by exact
+   coverage. If neither the source nor `to` fixes the axis, require exactly one
+   axis spanning both opposite edges. Resolve an ambiguous square with `along`.
+3. **Prove the strip.** Keep both side edges of the selected conductor. Extend
+   its rectangle lengthwise to the promised edge or edges of the finished local
+   outline. For one end retain the source's opposite end. Require positive area,
+   legal width and grid, and full coverage by the exported site. Several backing
+   records may supply it. A branch cannot widen the promise. A thin overlap
+   between offset runs cannot establish it. Keep the **entire rectangle** and
+   local ends. Transform both with each occurrence. Forwarding alone offers
+   nothing. On a new declaration repeat the check in the wrapper. A buried L's
+   arm needs actual exported metal to reach the new edge, for example a `union`
+   and an explicit `along` selecting the placed site.
+4. **Check router support at the offer.** Today
+   [lowering](../../ledare/layout/routing/lowering/passes/proofs.rs) needs an
+   even number of grid steps across the strip and a depth of at least half its
+   width along it. Diagnose an unsupported offer in the child's layout with
+   port, site, layer, dimensions and the limiting operation. On a 5 nm grid a
+   255 nm strip can have legal edges. The router cannot put its centre on a grid
+   point. A 1,000 nm wide strip only 400 nm deep cannot hold the current end
+   anchor. Neither restriction is a new metal rule. Keep ordinary access
+   available without the guarantee. Never round an edge or ask the author for a
+   centre coordinate.
+5. **Resolve requests on terminals.** Apply `continues = True` on Stick
+   `contacts` to every selected contact. Reject it on `contact_set` and reject
+   cut options on the extending join. In
+   [scripts](../../ledare/layout/procedural/routing.rs) move the flag from
+   `segment` to `terminal`, also for local tap rails. Mark the terminal at
+   either or both ends of a bridge. A terminal with this request must have one
+   outward segment on the offered layer and axis, leaving by a promised end.
+   Read direction away from the node, reversing the segment's direction at its
+   finish. For both directions use two terminals on the same site. Reject
+   duplicate requests on one end, an ambiguous departure, a missing offer, a
+   turn or a via alone. The offer itself must have no effect on an ordinary
+   landing. In particular decouple it from the
+   [rail classification](../../ledare/layout/routing/lowering/passes/reading.rs)
+   that centres vias.
+6. **Expand both axes consistently.** In
+   [horizontal](../../ledare/layout/stick/expansion/run.rs) and
+   [upright](../../ledare/layout/stick/expansion/upright.rs) expansion emit a
+   requesting terminal for each outward direction taken, at least one. A flush
+   column continuing a turned rail above and below it uses both ends. A
+   perpendicular track at that same station cannot stand in for either
+   extension. Test
+   `strap("s", [contacts(stage, "s", continues = True), col], layer = "m1")`
+   with a turned m1 rail and `col` extending above and below it. Keep the
+   refusal for an obstructed upright departure. A later branch on an extended
+   piece is a separate connection.
+7. **Trace the straight path before sizing.** From each request follow collinear
+   pieces on the same layer through junctions and intermediate vias. Stop at a
+   boundary, a path end, an ordinary terminal on that layer or an opposing
+   request. A via to another layer or a side branch does not inherit the
+   constraint or break the straight path. Reject competing successors in the
+   same direction. Do this before grouping
+   [runs by width](../../ledare/layout/routing/straight_runs.rs). Otherwise an
+   intervening width change could silently end the check. Constrain every
+   traversed piece to the strip's two side edges. Keep both origins where traces
+   meet, even if both segments point into a via. This replaces left-rail
+   precedence.
+8. **Place and anchor both ends.** Require equal layer and width on a shared
+   path. Equate transverse edge positions in the
+   [placement constraints](../../ledare/layout/routing/lowering/passes/row_places.rs)
+   while relative translations are still free. Within a rigid row check the
+   fixed offsets. Never promise the placer can reorder cells or reopen a solved
+   drawing. On conflict report both offers and requests. Extend
+   [anchor construction](../../ledare/layout/routing/lowering/passes/graph_rows.rs)
+   to either endpoint using its transformed strip, independently of segment
+   order. With width `w` and depth `d`, inset the anchor from the requested end
+   by `min(w/2, d - w/2)` along the strip. A 1,000 nm wide strip 600 nm deep
+   gives a 100 nm inset. The rest of an L cannot increase that depth.
+9. **Check the drawing.** Check the full join and each constrained piece against
+   its strip. Extra pad metal may locally widen the union. Retain the run's
+   contributions to check its width independently. Ordinary attachments still
+   use the [neck test](#build-the-external-wiring-once). Neither operation
+   exempts a route from DRC, EM or the external wiring test.
 
-Test both axes in all eight transforms. Cover a one-ended column, an L with a
-designated arm, an ambiguous square, offset runs and a narrowing in the middle
-of a union. Change a child width under identical ordinary and continued routes.
-Check that removing an offer fails only the explicit request. Keep the
+Test both axes in all eight transforms. Include a one-ended column, an L with a
+short arm, both grid parities, the exact depth threshold, an ambiguous square,
+offset runs and a narrowing inside a union. Change a child width and remove an
+offer under identical ordinary and continued routes. Test an intact forwarded L
+before and after the wrapper buries an end. Restore it with a real extension.
+Check both the strip and ordinary landing area.
+
+Run the
 [via landing](../../ledare/layout/draw/lowering_cases/rail_continues_tests.rs)
 and [ordinary terminal](../../ledare/layout/draw/lowering_cases/expansion_e4.rs)
-regressions. Reverse the order of two rails with unequal widths. Require the
-same conflict. Try the same pair with one ordinary contact. Check a forwarded
-rail buried inside a wrapper, then restore both ends with real extensions.
+regressions. In the
+[straddling script](../../ledare/layout/stick/procedural_comparisons/fixtures/cells_landing_straddle_wide.stk.star)
+move both flags to X4's terminal. Follow m2 past X1's via and stop at X6's
+ordinary terminal before X2's via. Test a branch on another layer. Reverse the
+[script bridge](physical_interface_examples.md#joining-two-rails-in-a-script)
+and split it at a via. Compare the constrained pieces with Stick. Require the
+same conflict in either order for unequal widths or fixed misalignment. Try one
+ordinary endpoint and a pair whose frames can move into alignment.
 
 ### Aligning the comparator
 
@@ -507,8 +591,10 @@ the corresponding interface in both cases.
 
 Start with horizontal axes known when the child finishes. Accept a resolved
 whole-frame `mirror_y` without `within` or its procedural
-`top_to_bottom(axis = ...)` equivalent. A script registers the axis from the
-same resolved symmetry handle. Do not infer it from bounds or pairs of pins. An
+`top_to_bottom(axis = ...)` equivalent. For a script declaring
+`top_to_bottom(axis = "pre_axis", ...)`, use `axis("pre_axis")` in the landmark
+dictionary. Resolve the name against that frame's checked symmetry. The call
+need not return a handle. Do not infer it from bounds or pairs of pins. An
 exported axis can be local to one frame in a block with many frames. Transform
 it from that frame into the finished block. Preserve orientation, twice the
 offset in nm and the source. Never round to a track.
@@ -749,6 +835,9 @@ only the physical wiring condition. Any schematic restriction on leaving a
 supply or clock open is independent.
 
 ### What crosses the next boundary
+
+The following checks are at the owning block. For an intervening private cut
+apply [the private rules](#resolving-private-interfaces) first.
 
 Use `forward("X.p")` as shorthand for reproducing the complete connected pin,
 including its site keys, optional flags and all its requirements. Keep those
@@ -1011,8 +1100,8 @@ reason the simplified experiment cannot serve as a standalone landing checker.
   each site's bounds for ordering and `line_up`. Keep the existing midpoint
   alignment for `meet`, then check actual metal on the seam. A midpoint can lie
   in empty space. Use only [declared continuations](#resolving-continuations)
-  for extending placed sites. The strip centreline can differ from the midpoint
-  of the site's bounds.
+  for extending placed sites. The middle of the checked strip can differ from
+  the midpoint of the site's bounds.
 - Keep [`pins_at` at port scope](../../ledare/layout/finish/pinning.rs). At
   least one actual exported pin reaching the declared edge must be centred at
   the stated coordinate. Preserve the backing pins and current lowering
@@ -1039,21 +1128,23 @@ drawing and checking, the third is for inspection and judgment.
 Store an axis by name, orientation and doubled coordinate. A port names a
 schematic port and has either one unnamed site or an ordered list of uniquely
 named sites. Each site records one layer, a nonempty union of rectangles in
-integer nm and at most one checked continuation. Record its orientation, width,
-doubled centreline and available local ends with a reference to the guarantee.
-Keep the local `along` handle in the drawing bindings. Use a deterministic
-representation, for example disjoint vertical slabs with merged y intervals,
-coalescing adjacent slabs with identical intervals. Compare regions by coverage.
-Keep the contributing pieces, pin indices and routing graph handles in drawing
-bindings. A name is local to the port. Record each contributing child site by
-direct instance, port and site key. A union can have several origins. Follow
-those references across interfaces on demand. Copy group order and membership
-from the bound schematic for standalone readers. Never author it twice. Retain
-the original requirement's source for diagnostics. A whole forward preserves
-optionality. A new port declares its own optional sites. Recompute the open
-status in either case. Keep identities independent of rectangle order. Keep
-report evidence out of these records even when the two are emitted by the same
-program.
+integer nm and at most one checked continuation. Store the strip's four integer
+edge coordinates and its one or two local ends with a reference to the
+guarantee. Derive orientation, width and depth from those fields. Preserve the
+full strip across placement, including the inward extent of a one-ended offer. A
+centreline alone loses that information. Keep the local `along` handle in the
+drawing bindings. Use a deterministic representation, for example disjoint
+vertical slabs with merged y intervals, coalescing adjacent slabs with identical
+intervals. Compare regions by coverage. Keep the contributing pieces, pin
+indices and routing graph handles in drawing bindings. A name is local to the
+port. Record each contributing child site by direct instance, port and site key.
+A union can have several origins. Follow those references across interfaces on
+demand. Copy group order and membership from the bound schematic for standalone
+readers. Never author it twice. Retain the original requirement's source for
+diagnostics. A whole forward preserves optionality. A new port declares its own
+optional sites. Recompute the open status in either case. Keep identities
+independent of rectangle order. Keep report evidence out of these records even
+when the two are emitted by the same program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.
