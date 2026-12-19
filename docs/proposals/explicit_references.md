@@ -41,7 +41,7 @@ the name. A keyword describes a role. A reference says what fills it.
 | `net("M1.d")` | One net in the current module or fixture |
 | `pin("M1.d")`, `pin("X1.a")` | One device terminal or instance pin in that scope |
 | `part("M1")`, `part("X1")` | One schematic part, either a device or a use of a child block |
-| `port("inp")` | One logical port of the current boundary |
+| `port("inp")` | One port at the consuming boundary |
 | `dut_port_group("outputs")` | One ordered schematic port group of the DUT in a bench |
 | `source("VDD")` | A fixture element eligible for a source role |
 | `net("DUT/X1/mid")`, `pin("DUT/M1.d")` | An internal net or pin where a measurement accepts a path |
@@ -91,7 +91,7 @@ extraction, when that extracted net may have no name or counterpart.
 
 | Reference | Scope and identity | Operations that use it |
 | -- | -- | -- |
-| `Part` | One name in the module's [shared device and instance namespace](../../ledare/circuit/circuit.proto) | Part lists and keys. Check further restrictions such as device class at the operation |
+| `Part` | A path from the current scope, ending in the [shared device and instance namespace](../../ledare/circuit/circuit.proto) of the owning module | Local part lists and keys, or descendant subjects where the operation accepts paths |
 | `Pin` | One terminal of a device or pin of a child or fixture element, qualified by its owner | Wire endpoint, pin selection, or reading where eligible |
 | `Port` | One name at the boundary being described, including a private cut | Symbol, port flag, physical exposure or guarantee as appropriate to the boundary |
 | `Net` | One connection in a module or fixture | Wire, routing query or net measurement |
@@ -105,11 +105,11 @@ grandchild. A site, a line and a routing terminal carry physical information.
 Keep their existing operations separate from the circuit references above.
 
 A procedural layout gets either a device or a use of a child block from
-`part(...)`. The latter supports `.port_group(...)` and selection in a
-placement. Keep sources separate. No proposed operation takes a fixture source
-as a schematic part. Keep `source("VDD")` distinct from the pin `pin("VDD.p")`
-and the connected fixture net `net("vdd")`. Identical spellings in two fixtures
-bind separately.
+`part(...)`. Only a direct child block supports `.port_group(...)` and selection
+in a placement. Keep sources separate. No proposed operation takes a fixture
+source as a schematic part. Keep `source("VDD")` distinct from the pin
+`pin("VDD.p")` and the connected fixture net `net("vdd")`. Identical spellings
+in two fixtures bind separately.
 
 ### Following a connection in a script
 
@@ -119,6 +119,7 @@ language. Keep declarations in the other readers independent of lookup order.
 
 | Starting point | Result | Reason |
 | -- | -- | -- |
+| `pin("M1.d").net` | The local `Net` connected to the drain | Resolve a device terminal even when the net has the same spelling |
 | `pin("XP.b0").net` | `net("b0p")` in the DAC comparator | The parent chooses the connection. For an open pin return `None` |
 | `member.pin`, `member.net` on a child group member | `Pin`, `Net` or `None` for the connection | Require `member.pin.net == member.net`, including for open and tied members |
 | `member.net` on the module's own group member | Its local `Net` | The group already establishes that the member is a port |
@@ -144,11 +145,11 @@ No reference changes kind implicitly.
 
 Leave three other operations out initially.
 
-- **`port("bias").net` on an unresolved port.** The private cut can depend on
-  what the script draws. Reading a provisional port to decide what to draw would
-  make its validity depend on the result. Use the known net to plan the wiring,
-  then ask for the port. Reading a resolved group member above has no such
-  dependency.
+- **`port("bias").net` on an unresolved port.** A script can construct a
+  reference before it knows the boundary. The
+  [layout plan](../../ledare/layout/procedural/plan.rs) determines private cuts
+  from declarations through `place_rows`. Use the known net to plan the wiring.
+  A resolved pin or group member already has a connection in the schematic.
 - **`part("XP").pin("b0")`.** One literal pin already has a canonical spelling,
   `pin("XP.b0")`. Repeated wiring in the examples gets the resolved pin from a
   group. Revisit this if scripts routinely assemble qualified pin strings.
@@ -189,6 +190,25 @@ order. A missing exposure and a misspelled logical port are different errors.
 | `inp` exists but no entry supplies it | Show its declaration and the active interface. Suggest `expose` or `forward` |
 | The column carries `inn` | Name the column, its net and the requested port `inp` |
 | A forward and an exposure both supply `inp` | Point to both producers, including a group member's origin |
+
+### Resolve the port at each boundary
+
+A script can use the same `supply = port("vdd")` in a private interface and
+again in the block's interface. Resolve each use separately. The private drawing
+must have `vdd` crossing its cut. The block must declare `vdd` in its schematic.
+Never cache the first answer on the reference.
+
+Both kinds of resolved port support exposure, site selection and geometric
+guarantees. Only the schematic declaration supplies a direction, role or
+schematic group membership. Only the block declares `requires_from_parent`. Keep
+these distinctions in the checks without requiring authors to choose a port kind
+when writing `port(...)`.
+
+Accept local net spellings in layout port references, including dotted and
+bracketed names accepted by `is_net_name`. For example, `port("M1.d")` can
+select a net crossing a private cut. It still needs to pass the narrower port
+name and declaration checks at a schematic boundary. A slash never selects a
+port through another boundary.
 
 A private drawing is the useful test of this explanation. It has no schematic of
 its own. The [cut calculation](../../ledare/layout/stick/frontend/parts.rs)
@@ -496,10 +516,10 @@ declaration. It creates one use of the child, with its own wiring.
 | `part("XN")` in that script | A different part built from the same child |
 | `part("M1")` in the comparator's layout script | A transistor in the comparator |
 
-In a layout script resolve the name against the current module at the call.
-Report an unknown part there. Return the specific kind found. Both a device and
-a child block can be passed directly to operations taking a part. Of these parts
-only the child blocks have `.port_group(...)`. For `part("M1").port_group(...)`
+In a layout script resolve the path from the current module at the call. Report
+an unknown part there. Return the specific kind found. Both a device and a child
+block can be passed directly to operations taking a part. Of these parts only
+direct child blocks have `.port_group(...)`. For `part("M1").port_group(...)`
 explain that M1 is a transistor and that port groups belong to blocks.
 
 This distinction concerns what operations a value supports. It requires no
@@ -508,13 +528,69 @@ module. For example, `{xp: "positive"}[part("XP")]` must succeed. There is no
 second reference to obtain through `xp.part`. The schematic reader can still
 defer resolution while the circuit is being declared.
 
-### Looking up a placed cell
+### How far a part reference reaches
 
-**Naming suggestion for review.** Pair the
-[row declaration](../stick_format.md#rows-of-cells) `cells(...)` with
-`placed.cell(...)`. Here is how the
-[private subcell example](physical_interface_examples.md#procedural-supply-wrapper)
-would read once references are explicit.
+Keep paths for operations that already accept them. For example, a parent can
+[describe a matching group two levels down](../../ledare/tests/stick_block_test/over_precise_outer.stk.star)
+or a look can [vary one DUT resistor](../../ledare/tests/look_test/masked.look).
+
+```python
+# Layout script
+members = [part("X3/X1/M1"), part("X3/X1/M2")]
+same_metal(members, coverage = "equal")
+
+# Look
+monte_carlo(bench().delay, samples = 8, only = [part("DUT/R1")])
+```
+
+Walk the schematic through a child block at each intermediate component. Report
+the first missing component or attempt to descend through a device. Compare the
+full path, so two placements of the same block have distinct members. Check the
+operation's own rules afterwards, including placement and group membership for
+`same_metal` and `allow_unrelated_conductors`. In a look resolve from the
+selected fixture and preserve the existing subtree semantics of `only` and
+`without`.
+
+Suppose a wrapper XW connects its child XP's `b0` to an internal net `b0p`. What
+could `part("XW/XP").port_group("bottom_plates")[0].net` return to XW's parent?
+There may be no corresponding net there. Reject the group lookup and direct the
+author to the interface of XW. Apply the same direct-child rule to placement,
+orientation and placed geometry. Keep `pin(...).net` local too. A private layout
+partition introduces no new schematic path component.
+
+### Placing one cell or a row
+
+Use `cell` for one selected child and `cells` for a pattern or collection. Both
+declare a [row of cells](../stick_format.md#rows-of-cells) and supply the same
+row handle to contacts and tracks. In declarative Stick the following are row
+entries.
+
+```python
+upper_row := cell(upper(), mirrored = True, turned = 90),
+comparator := cell(part("XC"), mirrored = True),
+arrays := cells("XP | XN", mirrored = [part("XP")]),
+```
+
+A diagram's private subcell still stands alone in its row. Migrate
+`cells(upper(), mirrored = ["upper"])` to `cell(upper(), mirrored = True)`. Keep
+`above`, `below` and conditions on the row. For one cell, `mirrored` is a
+boolean and `turned` is an angle in degrees, defaulting to false and zero.
+Mirror before turning, with the same quarter turns as today.
+
+A script supplies the row name first. Pass a direct child part, a parameterless
+subcell function or a bound call to `cell`. Bind the subcell's arguments
+separately so even a parameter called `mirrored` remains available to its
+author. Orientation affects only placement.
+
+```python
+middle = subcell(slice, 1)
+placed = place_rows([cell("row", middle, mirrored = True)])
+drain = placed.cell(middle).port("d1").site()
+```
+
+Alternatively, place
+[several slices beside X3](../../ledare/tests/script_layout_test/sliced_row.stk.star)
+in one row.
 
 ```python
 middle = subcell(slice, 1)
@@ -522,25 +598,39 @@ x3 = part("X3")
 placed = place_rows([cells(
     "row",
     [subcell(slice, 0), middle, subcell(slice, 2), x3],
-    mirrored = [middle.name],
+    mirrored = [middle],
 )])
 drain = placed.cell(middle).port("d1").site()
 ground = placed.cell(x3).port("vss").site()
 ```
 
-The same `x3` is usable before placement to inspect wiring and afterwards to
-select geometry in this placement. Check that the selected child occurs in the
-placement. A device such as M1 is a part, but it cannot select a cell in a row
-of child blocks. Keep private cells addressed by their existing
-[function or bound call](physical_interface_checks.md#resolving-private-interfaces).
-A private call can have geometry without any corresponding circuit part. Calling
-the lookup `placed.part(...)` would obscure that distinction.
+In both languages `cells` keeps the pattern grammar. Scripts can also pass a
+list of cell selections and retain the existing `"|"` axis marker and
+[restrictions on mixed rows](../procedural_layouts.md#subcells). Use a list for
+`mirrored` and a dictionary for `turned`, for example
+`turned = {middle: 90, x3: 180}`. Select members by the same part or private
+handle as in the row. Reject duplicates and selections outside the row. Migrate
+a fixed single child to `cell`. A generated pattern or list may have just one
+member without changing syntax. Remove the bare subcell form of `cells`.
 
-This changes the spelling of `placed.instance(...)` proposed in physical
-interfaces. Keep its placement and visibility rules. Keep row pattern strings
-such as `"XP | XN"` intact. A schematic pin can give access at several sites. A
-key in `placed.pins` can describe a particular capacitor foot. Keep those
-physical keys intact.
+Use the existing bound call identity for equality, hashing and placement lookup.
+For `def slice(i)`, `subcell(slice, 1)` and `subcell(slice, i = 1)` must select
+the same member and work as equivalent dictionary keys. A different index
+selects a different cut. Keep the generated name for diagnostics.
+
+### Looking up a placed cell
+
+Use `placed.cell(...)` for geometry in a particular placement. The same `x3`
+above can answer wiring questions before placement and select geometry
+afterwards. Check that the selected child occurs in the placement. Reject a
+transistor here even though it is a part. Conversely a private call can have
+geometry without any corresponding circuit part.
+
+This replaces `placed.instance(...)` in the physical interface proposal. Keep
+its
+[visibility rules](physical_interface_checks.md#resolving-private-interfaces). A
+schematic pin can give access at several sites. A key in `placed.pins` can
+describe a particular capacitor foot. Keep those physical keys intact.
 
 ### Moving from strings to references in scripts
 
@@ -728,6 +818,13 @@ saved paths and meter plans.
 
 ## Migration and acceptance
 
+In declarative Stick the reader recognises constructor calls by syntax. The
+[folded cascode](../../blocks/folded_cascode/folded_cascode.stk) uses `gate` as
+both a track label and a constructor. Keep such labels. Check private subcell
+definitions separately because their names cannot be format words. In Starlark a
+parameter, loop variable or other binding can hide a constructor in its scope.
+Check where each constructor is actually called.
+
 1. **Inventory before rewriting.** Enumerate reference slots by reader and
    resolved kind, including dictionary keys, optional entries, filters, intent
    lists, private cuts, inline measurements and look overrides. Classify each
@@ -767,16 +864,16 @@ Preserve a migration guide for external blocks, with before and after examples.
 Use redistributable fixtures for automated regressions. The downstream project
 is useful for design evaluation and must remain optional.
 
-## Questions for review
+### Boundary and placement regressions
 
-- Should a script pass a computed net directly to `port(signal)`? Compare the
-  [double tail and SAR logic](explicit_references_examples.md#the-double-tail-comparator)
-  with the more verbose `port(signal.name)`.
-- Is the distinction between wiring available from the schematic and the port
-  check at the completed cut clear enough? In particular, should `.net` be
-  available on resolved pins and group members only?
-- Does `placed.cell(xp)` make the transition from a part to its geometry clear?
-  Check the same spelling for private calls, which have no schematic part.
+- Use the same port reference at two boundaries. Accept a supply on both and
+  reject an internal net at the outer boundary even after a successful private
+  exposure. Run the checks in both orders.
+- Accept a nested matching subject and a DUT mask. Reject a descendant used for
+  local routing or placement, even when a direct child has the same leaf name.
+- Compare a mirrored and turned single subcell before and after migration.
+  Exercise a one-element generated list and the mixed slice row, including a
+  lookup by an equivalent bound call and a refusal for a missing slice.
 
 ## Future work to discuss after this proposal
 

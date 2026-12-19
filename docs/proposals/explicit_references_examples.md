@@ -178,7 +178,7 @@ The script needs a spelling for its generated via names, a net for each contact
 lookup and a logical port for each exposure. A helper argument named `net` or a
 loop variable named `pin` could hide a constructor. Call them `name` and
 `contact`. Keep the actual terminals returned by `contacts`. Here `"preamp"` is
-a row name and `"X"` is its cell pattern.
+a row name and `part("X")` selects its only child.
 
 ```python
 def _join_supply(name, direction):
@@ -196,7 +196,7 @@ def _join_supply(name, direction):
     return track
 
 def layout():
-    place_rows([cells("preamp", "X")])
+    place_rows([cell("preamp", part("X"))])
     supply = _join_supply("vdd", "up")
     ground = _join_supply("vss", "down")
     return interface(
@@ -311,10 +311,11 @@ wire(
 ### DAC comparator
 
 Compare the [complete assembly](physical_interface_examples.md#dac-comparator)
-with the same layout below. A literal row pattern keeps its grammar. The
-`mirrored` list names a part. In `forward_group` the part selects the child
-whose group supplies the pins. In `reaches_group` the receiving interface
-selects the local group. Keys on those selected objects stay strings.
+with the same layout below. Use `cell` for XC and keep the pattern for the two
+arrays in `cells`. The `mirrored` list names a part. In `forward_group` the part
+selects the child whose group supplies the pins. In `reaches_group` the
+receiving interface selects the local group. Keys on those selected objects stay
+strings.
 
 ```python
 layout(
@@ -364,8 +365,8 @@ layout(
                 right_end(arrays),
             ],
             rows = [
-                comparator := cells(
-                    "XC",
+                comparator := cell(
+                    part("XC"),
                     above = [
                         t_vdd := track(
                             supply_run := wire(
