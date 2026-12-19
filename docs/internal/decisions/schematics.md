@@ -2297,8 +2297,11 @@ whole tab, from the sidebar's border to the next tab, which it meets with no gap
 so that the line runs up to that tab's hover background, and lies on the head's
 bottom border; in the narrow strip the tabs fill the head's height and run from
 the strip's left border to the head's divider, so the line lies on the strip's
-bottom edge there too. The other tab is dimmed, as with no fill the weight of
-the label alone barely told the tabs apart. The rule lives in
+bottom edge there too. The tabs are 28 px tall in the wide layout and 24 px in
+the compact one, whose sidebar row is a fixed 128 px that a 28 px tab cramped
+(the user's choice, halfway between the earlier 21 px and 28 px); the narrow
+strip's 30 px is unchanged. The other tab is dimmed, as with no fill the weight
+of the label alone barely told the tabs apart. The rule lives in
 `schematic_view.css`, so the layout view's tabs and the toolbars' segmented
 buttons keep the fill. *Rejected:* a line inset from the tab's edges (it read as
 a text underline, most of all under the narrow strip's short tabs); a gap
