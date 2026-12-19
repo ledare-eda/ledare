@@ -490,9 +490,10 @@ fn bindings_of(arguments: &Arguments) -> Result<Option<SchematicBindings>, Failu
 
 /// The children's cells that `--child-cells` arguments give, each
 /// "<target>|<path>", optionally paired with `--child-binding` arguments, each
-/// "<field>|<target_label>" (legacy child) or
-/// "<field>|<target_label>|<interface_path>|<expected_identity_path>" (checked
-/// child).
+/// "legacy|<field>|<target_label>" (legacy child) or
+/// "checked|<field>|<interface_path>|<expected_identity_path>|<target_label>"
+/// (checked child). Keeping `target_label` last lets diagnostic labels contain
+/// `|` unambiguously.
 pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
     children_of_with_bindings(arguments, &[])
 }
@@ -508,65 +509,60 @@ pub fn children_of_with_bindings(
     let mut parsed_bindings: Vec<Option<ChildBinding>> = Vec::with_capacity(bindings.len());
     for binding_arg in bindings {
         let raw = binding_arg.as_bytes();
-        let parts: Vec<&[u8]> = raw.split(|&b| b == b'|').collect();
-        match parts.as_slice() {
-            [field_bytes, target_bytes] => {
-                if target_bytes.is_empty() {
-                    return Err(Failure::Refused(format!(
-                        "--child-binding={}: give <field>|<target_label> or \
-                         <field>|<target_label>|<interface>|<expected_identity>",
-                        binding_arg.to_string_lossy()
-                    )));
-                }
-                let field = std::str::from_utf8(field_bytes).map_err(|_| {
-                    Failure::Unread("--child-binding field is not UTF-8".to_string())
-                })?;
-                let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
-                    Failure::Unread("--child-binding target_label is not UTF-8".to_string())
-                })?;
-                if field.is_empty() {
-                    // Explicit unbound sentinel for an unplaced extra library in mixed ChildCells.
-                    parsed_bindings.push(None);
-                } else {
-                    parsed_bindings.push(Some(ChildBinding {
-                        field: field.to_string(),
-                        target_label: target_label.to_string(),
-                        interface: None,
-                        expected: None,
-                    }));
-                }
+        let bad_format = || {
+            Failure::Refused(format!(
+                "--child-binding={}: give legacy|<field>|<target_label> or \
+                 checked|<field>|<interface>|<expected_identity>|<target_label>",
+                binding_arg.to_string_lossy()
+            ))
+        };
+        if let Some(rest) = raw.strip_prefix(b"legacy|") {
+            let parts: Vec<&[u8]> = rest.splitn(2, |&b| b == b'|').collect();
+            let [field_bytes, target_bytes] = parts.as_slice() else {
+                return Err(bad_format());
+            };
+            if target_bytes.is_empty() {
+                return Err(bad_format());
             }
-            [field_bytes, target_bytes, iface_bytes, expected_bytes] => {
-                if target_bytes.is_empty() || iface_bytes.is_empty() || expected_bytes.is_empty() {
-                    return Err(Failure::Refused(format!(
-                        "--child-binding={}: give <field>|<target_label> or \
-                         <field>|<target_label>|<interface>|<expected_identity>",
-                        binding_arg.to_string_lossy()
-                    )));
-                }
-                let field = std::str::from_utf8(field_bytes).map_err(|_| {
-                    Failure::Unread("--child-binding field is not UTF-8".to_string())
-                })?;
-                let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
-                    Failure::Unread("--child-binding target_label is not UTF-8".to_string())
-                })?;
-                let iface: PhysicalInterface = decoded(OsStr::from_bytes(iface_bytes))?;
-                let expected: ExpectedInterfaceIdentity =
-                    decoded(OsStr::from_bytes(expected_bytes))?;
+            let field = std::str::from_utf8(field_bytes)
+                .map_err(|_| Failure::Unread("--child-binding field is not UTF-8".to_string()))?;
+            let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+            })?;
+            if field.is_empty() {
+                // Explicit unbound sentinel for an unplaced extra library in mixed ChildCells.
+                parsed_bindings.push(None);
+            } else {
                 parsed_bindings.push(Some(ChildBinding {
                     field: field.to_string(),
                     target_label: target_label.to_string(),
-                    interface: Some(iface),
-                    expected: Some(expected),
+                    interface: None,
+                    expected: None,
                 }));
             }
-            _ => {
-                return Err(Failure::Refused(format!(
-                    "--child-binding={}: give <field>|<target_label> or \
-                     <field>|<target_label>|<interface>|<expected_identity>",
-                    binding_arg.to_string_lossy()
-                )));
+        } else if let Some(rest) = raw.strip_prefix(b"checked|") {
+            let parts: Vec<&[u8]> = rest.splitn(4, |&b| b == b'|').collect();
+            let [field_bytes, iface_bytes, expected_bytes, target_bytes] = parts.as_slice() else {
+                return Err(bad_format());
+            };
+            if iface_bytes.is_empty() || expected_bytes.is_empty() || target_bytes.is_empty() {
+                return Err(bad_format());
             }
+            let field = std::str::from_utf8(field_bytes)
+                .map_err(|_| Failure::Unread("--child-binding field is not UTF-8".to_string()))?;
+            let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+            })?;
+            let iface: PhysicalInterface = decoded(OsStr::from_bytes(iface_bytes))?;
+            let expected: ExpectedInterfaceIdentity = decoded(OsStr::from_bytes(expected_bytes))?;
+            parsed_bindings.push(Some(ChildBinding {
+                field: field.to_string(),
+                target_label: target_label.to_string(),
+                interface: Some(iface),
+                expected: Some(expected),
+            }));
+        } else {
+            return Err(bad_format());
         }
     }
 

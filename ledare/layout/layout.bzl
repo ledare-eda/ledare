@@ -295,9 +295,10 @@ def _children_cells(info, pdk):
 def _child_binding_inputs(children):
     """Builds child cell/binding CLI flags and input File lists for placement and drawing.
 
-    Legacy children pass 2-part `--child-binding=<field>|<target_label>`;
-    checked children pass 4-part
-    `--child-binding=<field>|<target_label>|<interface>|<expected_identity>`.
+    Legacy children pass `--child-binding=legacy|<field>|<target_label>`;
+    checked children pass
+    `--child-binding=checked|<field>|<interface>|<expected_identity>|<target_label>`.
+    Keeping `target_label` last lets diagnostic labels contain `|` unambiguously.
     """
     cells = [c for _, _, c, _, _ in children]
     child_files = list(cells)
@@ -306,9 +307,9 @@ def _child_binding_inputs(children):
         if iface != None:
             child_files.append(iface)
             child_files.append(ident)
-            binding_flags.append("--child-binding=%s|%s|%s|%s" % (field, str(child.label), iface.path, ident.path))
+            binding_flags.append("--child-binding=checked|%s|%s|%s|%s" % (field, iface.path, ident.path, str(child.label)))
         else:
-            binding_flags.append("--child-binding=%s|%s" % (field, str(child.label)))
+            binding_flags.append("--child-binding=legacy|%s|%s" % (field, str(child.label)))
     draw_flags = [
         # Each child's target, which errors name, and its cells.
         "--child-cells=%s|%s" % (child.block, c.path)

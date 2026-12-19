@@ -72,30 +72,32 @@ class ChildrenGivenTest(unittest.TestCase):
         ):
             children_given([f"--child-cells=//a:child|{path}"])
 
-    def test_child_binding_two_part_attaches_field_and_target(self) -> None:
+    def test_child_binding_legacy_attaches_field_and_target_including_pipes(
+        self,
+    ) -> None:
         path = self.library("child")
         (given,) = children_given(
             [
-                f"--child-cells=//a:child|{path}",
-                "--child-binding=drawn|//a:child",
+                f"--child-cells=//a:b|c|{path}",
+                "--child-binding=legacy|drawn|//a:b|c",
             ]
         )
         self.assertEqual(given.field, "drawn")
-        self.assertEqual(given.target_label, "//a:child")
+        self.assertEqual(given.target_label, "//a:b|c")
         self.assertIsNone(given.physical_interface)
         self.assertIsNone(given.expected_identity)
         with self.assertRaisesRegex(ValueError, "--child-binding"):
             children_given(
                 [
                     f"--child-cells=//a:child|{path}",
-                    "--child-binding=drawn|//a:child|only_three",
+                    "--child-binding=drawn|//a:child",
                 ]
             )
         with self.assertRaisesRegex(ValueError, "--child-binding"):
             children_given(
                 [
                     f"--child-cells=//a:child|{path}",
-                    "--child-binding=||iface.binpb|expected.binpb",
+                    "--child-binding=checked||iface.binpb|expected.binpb|",
                 ]
             )
 

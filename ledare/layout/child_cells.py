@@ -637,6 +637,7 @@ class _Chosen:
     target_label: str | None = None
     physical_interface: physical_interface_pb2.PhysicalInterface | None = None
     expected_identity: physical_interface_pb2.ExpectedInterfaceIdentity | None = None
+    alternatives: tuple[ChildLayout, ...] = ()
 
 
 # Which layout draws an instance of a block that a parent places, with which
@@ -729,7 +730,13 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     declared field and returns `None` if it is missing (never substituting
     another target). Generator and parameter-equality matching applies strictly
     to occurrences where `declared_field` is `None`."""
-    by_field = {c.field: c for c in children}
+    by_field: dict[str, ChildLayout] = {}
+    for c in children:
+        if c.field in by_field:
+            raise ValueError(
+                f"duplicate child field `{c.field}` in declared child layouts"
+            )
+        by_field[c.field] = c
 
     def choose(parent: Block, instance: str, child: Block) -> _Chosen | None:
         origin = child.origin
@@ -797,6 +804,7 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
             target_label=chosen.target_label,
             physical_interface=chosen.physical_interface,
             expected_identity=chosen.expected_identity,
+            alternatives=tuple(found[1:]),
         )
 
     return choose
@@ -815,6 +823,7 @@ def _drawn(
     deduplicating by `(chosen.field, generator, parameters)` so two child
     fields sharing identical parameter values keep distinct bindings."""
     found: dict[tuple[str | None, int, bytes], ChildCell] = {}
+    alternatives: list[ChildCell] = []
     for instance, child in block.blocks.items():
         origin = child.origin
         if origin is None:
@@ -830,17 +839,32 @@ def _drawn(
             pdk,
             _drawn(child, pdk, chosen.choose, chosen.children),
         )
+        library = cell.library(pdk.name)
         found[dedup_key] = ChildCell(
             origin.generator,
             origin.parameters,
-            cell.library(pdk.name),
+            library,
             f"{chosen.layout.name}, drawn in this process",
             field=chosen.field,
             target_label=chosen.target_label,
             physical_interface=chosen.physical_interface,
             expected_identity=chosen.expected_identity,
         )
-    return ChildCells([*found.values(), *_unplaced(block, pdk, declared, found)])
+        for alt in chosen.alternatives:
+            alternatives.append(
+                ChildCell(
+                    origin.generator,
+                    origin.parameters,
+                    library,
+                    f"{alt.layout.name}, drawn in this process ({alt.field})",
+                    field=None,
+                    target_label=alt.target_label,
+                    physical_interface=alt.physical_interface,
+                    expected_identity=alt.expected_identity,
+                )
+            )
+    collected = [*found.values(), *alternatives]
+    return ChildCells([*collected, *_unplaced(block, pdk, declared, found, collected)])
 
 
 def _unplaced(
@@ -848,6 +872,7 @@ def _unplaced(
     pdk: Pdk,
     declared: tuple[ChildLayout, ...],
     found: Mapping[tuple[str | None, int, bytes], ChildCell],
+    collected: Sequence[ChildCell],
 ) -> list[ChildCell]:
     """The cells of the children in `declared` that no instance of `block`
     was drawn from (`found`), but whose generator made one of the blocks
@@ -913,7 +938,10 @@ def _unplaced(
             if any(
                 existing.library == library
                 and _same_public_semantics(existing, candidate)
-                for existing in found.values()
+                and _expected_bytes(existing) == _expected_bytes(candidate)
+                and effective_target_label(existing)
+                == effective_target_label(candidate)
+                for existing in collected
             ):
                 continue
             extra.append(candidate)

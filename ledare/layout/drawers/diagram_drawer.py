@@ -551,10 +551,10 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
                     child.expected_identity.SerializeToString(deterministic=True)
                 )
                 given.append(
-                    f"--child-binding={field_name}|{target_label}|{iface_path}|{expected_path}"
+                    f"--child-binding=checked|{field_name}|{iface_path}|{expected_path}|{target_label}"
                 )
             else:
-                given.append(f"--child-binding={field_name}|{target_label}")
+                given.append(f"--child-binding=legacy|{field_name}|{target_label}")
     return given
 
 

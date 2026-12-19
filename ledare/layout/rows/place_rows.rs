@@ -106,10 +106,11 @@ const CELLS: &str = "--cells";
 /// calls, `<part.binpb>|<cells.binpb>`, none where it calls none.
 const CALLEE: &str = "--callee";
 
-/// The flag that the step reads once for each child's field-keyed binding,
-/// either `<field>|<target_label>` (legacy child) or
-/// `<field>|<target_label>|<interface.binpb>|<expected_identity.binpb>`
-/// (checked child), 1-to-1 with `--cells`.
+/// The flag that the step reads once for each child's binding, either
+/// `legacy|<field>|<target_label>` (legacy child) or
+/// `checked|<field>|<interface.binpb>|<expected_identity.binpb>|<target_label>`
+/// (checked child), 1-to-1 with `--cells`. Keeping `target_label` last lets
+/// diagnostic labels contain `|` unambiguously.
 const CHILD_BINDING: &str = "--child-binding";
 
 /// The flags that the step reads once each where they are given: a
@@ -237,18 +238,25 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
             continue;
         }
         if flag == CHILD_BINDING {
-            let parts: Vec<&str> = value.split('|').collect();
-            match parts.as_slice() {
-                [field, target] if !target.is_empty() => {
+            if let Some(rest) = value.strip_prefix("legacy|") {
+                let parts: Vec<&str> = rest.splitn(2, '|').collect();
+                if let [field, target] = parts.as_slice()
+                    && !target.is_empty()
+                {
                     child_bindings.push(ChildBindingFlag {
                         field: (*field).to_string(),
                         target_label: (*target).to_string(),
                         interface_path: None,
                         expected_identity_path: None,
                     });
+                    continue;
                 }
-                [field, target, iface, expected]
-                    if !target.is_empty() && !iface.is_empty() && !expected.is_empty() =>
+            } else if let Some(rest) = value.strip_prefix("checked|") {
+                let parts: Vec<&str> = rest.splitn(4, '|').collect();
+                if let [field, iface, expected, target] = parts.as_slice()
+                    && !iface.is_empty()
+                    && !expected.is_empty()
+                    && !target.is_empty()
                 {
                     child_bindings.push(ChildBindingFlag {
                         field: (*field).to_string(),
@@ -256,15 +264,13 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
                         interface_path: Some((*iface).to_string()),
                         expected_identity_path: Some((*expected).to_string()),
                     });
-                }
-                _ => {
-                    return Err(format!(
-                        "{arg}: give --child-binding=<field>|<target_label> or \
-                         --child-binding=<field>|<target_label>|<interface>|<expected_identity>"
-                    ));
+                    continue;
                 }
             }
-            continue;
+            return Err(format!(
+                "{arg}: give --child-binding=legacy|<field>|<target_label> or \
+                 --child-binding=checked|<field>|<interface>|<expected_identity>|<target_label>"
+            ));
         }
         if !FLAGS.contains(&flag) && !OPTIONAL.contains(&flag) {
             return Err(format!("{flag} is no flag of place_rows"));
