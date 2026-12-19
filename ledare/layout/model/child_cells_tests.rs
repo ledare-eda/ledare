@@ -1049,3 +1049,92 @@ fn duplicate_legacy_field_entries_with_differing_diagnostic_source_deduplicate()
         Ok(0)
     );
 }
+
+#[test]
+fn duplicate_checked_bindings_with_equivalent_region_subdivisions_deduplicate() {
+    use physical_interface_rust_proto::ledare::{ConnectForm, RegionSlab, YInterval};
+
+    let bytes = library("inv_subdiv", 100, "sky130A");
+    let (mut whole, _) = checked_iface_for(
+        &bytes,
+        "@@//pkg:inv_subdiv",
+        ConnectForm::CONNECT_FORM_ALL_OF,
+    );
+    whole.outline.as_option_mut().unwrap().x1 = 100;
+    whole.outline.as_option_mut().unwrap().y1 = 100;
+    whole.ports[0].sites[0]
+        .region
+        .as_option_mut()
+        .unwrap()
+        .slabs = vec![RegionSlab {
+        x0: 0,
+        x1: 100,
+        y_intervals: vec![YInterval {
+            y0: 0,
+            y1: 100,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let expected = physical_interface::expected_identity_of(&whole).unwrap();
+    let mut split = whole.clone();
+    split.ports[0].sites[0]
+        .region
+        .as_option_mut()
+        .unwrap()
+        .slabs = vec![
+        RegionSlab {
+            x0: 0,
+            x1: 40,
+            y_intervals: vec![YInterval {
+                y0: 0,
+                y1: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        RegionSlab {
+            x0: 40,
+            x1: 100,
+            y_intervals: vec![YInterval {
+                y0: 0,
+                y1: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ];
+    assert_eq!(
+        expected,
+        physical_interface::expected_identity_of(&split).unwrap()
+    );
+
+    let a = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv_subdiv's layout".to_string(),
+        ChildBinding {
+            field: "first".to_string(),
+            target_label: "@@//pkg:inv_subdiv".to_string(),
+            interface: Some(whole),
+            expected: Some(expected.clone()),
+        },
+    );
+    let b = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes,
+        "@@//pkg:inv_subdiv's layout".to_string(),
+        ChildBinding {
+            field: "first".to_string(),
+            target_label: "@@//pkg:inv_subdiv".to_string(),
+            interface: Some(split),
+            expected: Some(expected),
+        },
+    );
+    let mut children = Children::new([a, b]);
+    assert_eq!(
+        children.of_field("X1", "first", "inv_subdiv", "sky130A"),
+        Ok(0)
+    );
+    assert_eq!(children.of_module("X1", "inv_subdiv", "sky130A"), Ok(0));
+}

@@ -16,7 +16,7 @@ use cell_rust_proto::ledare::{
     Cell, ExternalGds, Geometry, Library, Pin, Placement, Rect as ProtoRect, Shape, cell,
 };
 use circuit_rust_proto::ledare::{
-    Instance, Module, Netlist, Package, Port as CircuitPort, module, port,
+    Connection, Instance, Module, Netlist, Package, Port as CircuitPort, module, port,
 };
 use declarations_rust_proto::ledare::procedural::{InstanceBinding, PortBinding};
 use physical_interface_rust_proto::ledare::{
@@ -92,12 +92,20 @@ fn rect_msg(x0: i64, y0: i64, x1: i64, y1: i64) -> ProtoRect {
 }
 
 fn simple_library(top: &str, pdk: &str, extra_wire: bool, abutting: Vec<port::Edge>) -> Vec<u8> {
-    let mut shapes = vec![Shape {
-        layer: "m1".to_string(),
-        rect: MessageField::some(rect_msg(0, 0, 1000, 500)),
-        net: "a".to_string(),
-        ..Default::default()
-    }];
+    let mut shapes = vec![
+        Shape {
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+            net: "a".to_string(),
+            ..Default::default()
+        },
+        Shape {
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(500, 0, 1000, 500)),
+            net: "y".to_string(),
+            ..Default::default()
+        },
+    ];
     if extra_wire {
         shapes.push(Shape {
             layer: "m2".to_string(),
@@ -144,12 +152,20 @@ fn parent_library_with_children(
     child_libs: &[&[u8]],
     placements: &[(&str, &str)],
 ) -> Vec<u8> {
-    let mut shapes = vec![Shape {
-        layer: "m1".to_string(),
-        rect: MessageField::some(rect_msg(0, 0, 1000, 500)),
-        net: "a".to_string(),
-        ..Default::default()
-    }];
+    let mut shapes = vec![
+        Shape {
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+            net: "a".to_string(),
+            ..Default::default()
+        },
+        Shape {
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(500, 0, 1000, 500)),
+            net: "y".to_string(),
+            ..Default::default()
+        },
+    ];
     if extra_wire {
         shapes.push(Shape {
             layer: "m2".to_string(),
@@ -233,6 +249,14 @@ fn package_with_instances(
         .map(|(name, module_name)| Instance {
             name: (*name).to_string(),
             module: (*module_name).to_string(),
+            connections: groups
+                .iter()
+                .map(|(port_name, _)| Connection {
+                    port: (*port_name).to_string(),
+                    net: (*port_name).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         })
         .collect();
@@ -1678,8 +1702,14 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
                 shapes: vec![
                     Shape {
                         layer: "m3".to_string(),
-                        rect: MessageField::some(rect_msg(0, 0, 1000, 500)),
+                        rect: MessageField::some(rect_msg(0, 0, 500, 500)),
                         net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(rect_msg(500, 0, 1000, 500)),
+                        net: "y".to_string(),
                         ..Default::default()
                     },
                     Shape {
@@ -1926,12 +1956,20 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
             Cell {
                 name: "checked_parent".to_string(),
                 body: Some(cell::Body::Geometry(Box::new(Geometry {
-                    shapes: vec![Shape {
-                        layer: "m1".to_string(),
-                        rect: MessageField::some(rect_msg(0, 0, 1000, 500)),
-                        net: "a".to_string(),
-                        ..Default::default()
-                    }],
+                    shapes: vec![
+                        Shape {
+                            layer: "m1".to_string(),
+                            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+                            net: "a".to_string(),
+                            ..Default::default()
+                        },
+                        Shape {
+                            layer: "m1".to_string(),
+                            rect: MessageField::some(rect_msg(500, 0, 1000, 500)),
+                            net: "y".to_string(),
+                            ..Default::default()
+                        },
+                    ],
                     placements: vec![Placement {
                         name: "S1".to_string(),
                         cell: "sub_holder".to_string(),
@@ -2021,12 +2059,20 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
             Cell {
                 name: "checked_parent".to_string(),
                 body: Some(cell::Body::Geometry(Box::new(Geometry {
-                    shapes: vec![Shape {
-                        layer: "m1".to_string(),
-                        rect: MessageField::some(rect_msg(0, 0, 1000, 500)),
-                        net: "a".to_string(),
-                        ..Default::default()
-                    }],
+                    shapes: vec![
+                        Shape {
+                            layer: "m1".to_string(),
+                            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+                            net: "a".to_string(),
+                            ..Default::default()
+                        },
+                        Shape {
+                            layer: "m1".to_string(),
+                            rect: MessageField::some(rect_msg(500, 0, 1000, 500)),
+                            net: "y".to_string(),
+                            ..Default::default()
+                        },
+                    ],
                     placements: vec![
                         Placement {
                             name: "SA".to_string(),
@@ -2466,12 +2512,26 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
         cells: vec![Cell {
             name: "checked_leaf".to_string(),
             body: Some(cell::Body::Geometry(Box::new(Geometry {
-                shapes: vec![Shape {
-                    layer: "m3".to_string(),
-                    rect: MessageField::some(rect_msg(-135, -1045, 1360, 1770)),
-                    net: "d".to_string(),
-                    ..Default::default()
-                }],
+                shapes: vec![
+                    Shape {
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(rect_msg(400, 565, 680, 1770)),
+                        net: "d".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(rect_msg(-135, -1045, 145, -455)),
+                        net: "g".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(rect_msg(1080, -1045, 1360, 1770)),
+                        net: "s".to_string(),
+                        ..Default::default()
+                    },
+                ],
                 pins: vec![
                     Pin {
                         layer: "m3".to_string(),
@@ -4186,4 +4246,443 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
         ])
         .is_err()
     );
+}
+
+#[test]
+fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
+    let dir = TempDir::new("unsupported_metal_layer");
+    let cells = dir.write(
+        "cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Change port `a` from drawn `m1` to valid PDK metal `m4` (which has zero shapes in `leaf`),
+    // and attach a left-edge mating offer on that nonexistent conductor.
+    let mut bad_metal = authored_policy_msg(false, false, None);
+    bad_metal.ports[0].sites[0].layer = "m4".to_string();
+    bad_metal.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+        orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+        x0: 0,
+        y0: 0,
+        x1: 200,
+        y1: 200,
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::LEFT),
+            continuable: false,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    bad_metal.guarantees.push(Guarantee {
+        kind: Some(guarantee::Kind::MatingOffer(Box::new(
+            MatingOfferGuarantee {
+                port: "a".to_string(),
+                site_key: String::new(),
+                side: EnumValue::from(port::Edge::LEFT),
+                continuable: false,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let authored = dir.write("bad_metal.binpb", &bad_metal.encode_to_vec());
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={authored}"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+    let report: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(
+        report.checked && !report.passed,
+        "report should fail: {report:?}"
+    );
+    assert!(
+        report.entries.iter().any(|e| {
+            e.key == "site:support:a:"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected site:support:a: violation, got: {:?}",
+        report.entries
+    );
+    assert!(
+        report.entries.iter().any(|e| {
+            e.key == "guarantee:mating_offer:a:"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "mating offer on unsupported metal must be marked violated, got: {:?}",
+        report.entries
+    );
+
+    // Even with a forged passing report, validate itself rejects unsupported metal.
+    let mut forged = report.clone();
+    forged.passed = true;
+    let forged_rep = dir.write("forged_rep.binpb", &forged.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={forged_rep}"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={bindings}"),
+        format!("--output={pub_out}"),
+    ])
+    .expect_err("validate must reject unsupported site metal even with forged report");
+    assert!(err.contains("not covered by drawn same-net metal"), "{err}");
+    assert!(!Path::new(&pub_out).exists());
+}
+
+#[test]
+fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
+    let dir = TempDir::new("whole_forward_wrong_net");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let leaf_authored = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(0, 0, 200, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(800, 0, 1000, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let c_auth = dir.write("leaf_auth.binpb", &leaf_authored.encode_to_vec());
+    let c_cand = dir.path_of("c_cand.binpb");
+    let c_rep = dir.path_of("c_rep.binpb");
+    let c_pub = dir.path_of("c_pub.binpb");
+    let c_id = dir.path_of("c_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={c_auth}"),
+        format!("--candidate={c_cand}"),
+        format!("--report={c_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={c_cand}"),
+        format!("--report={c_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={c_pub}"),
+        format!("--output-identity={c_id}"),
+    ])
+    .unwrap();
+
+    // Parent connects X1.a -> a and X1.y -> y.
+    let parent_bytes = parent_library_with_children(
+        "parent",
+        "gf180mcuD",
+        false,
+        &[&leaf_bytes],
+        &[("X1", "leaf")],
+    );
+    let parent_cells = dir.write("parent_cells.binpb", &parent_bytes);
+    let parent_circuit = dir.write(
+        "parent_circuit.binpb",
+        &package_with_instances("parent", &[("a", ""), ("y", "")], &[("X1", "leaf")]),
+    );
+    let parent_bindings = dir.write(
+        "parent_bindings.binpb",
+        &simple_bindings(
+            "parent",
+            &[("a", false, ""), ("y", false, "")],
+            &[("X1", "stage")],
+        ),
+    );
+    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{c_pub}|{c_id}");
+
+    // Case 1: Forward X1.y as parent port `a` even though circuit connects X1.y to `y`.
+    let mut wrong_net = leaf_authored.clone();
+    wrong_net.requirements.push(Requirement {
+        port: "a".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "y".to_string(),
+                site_keys: vec![String::new()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let wn_auth = dir.write("wrong_net.binpb", &wrong_net.encode_to_vec());
+    let wn_cand = dir.path_of("wn_cand.binpb");
+    let wn_rep = dir.path_of("wn_rep.binpb");
+    let wn_pub = dir.path_of("wn_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg.clone(),
+        format!("--authored-interface={wn_auth}"),
+        format!("--candidate={wn_cand}"),
+        format!("--report={wn_rep}"),
+    ])
+    .unwrap();
+    let rep1: InterfaceReport = build_decode::decode(&std::fs::read(&wn_rep).unwrap()).unwrap();
+    assert!(rep1.checked && !rep1.passed, "{:?}", rep1.entries);
+    assert!(
+        rep1.entries.iter().any(|e| {
+            e.key == "requirements:whole_forward:a"
+                && e.diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("connects to net `y` instead of `a`"))
+        }),
+        "expected wrong-net whole_forward violation, got: {:?}",
+        rep1.entries
+    );
+    let mut forged = rep1.clone();
+    forged.passed = true;
+    let forged_path = dir.write("wn_forged.binpb", &forged.encode_to_vec());
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={wn_cand}"),
+            format!("--report={forged_path}"),
+            format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={parent_bindings}"),
+            child_arg.clone(),
+            format!("--output={wn_pub}"),
+        ])
+        .is_err()
+    );
+
+    // Case 2: Forward X1.a as parent port `a` with mismatched requirement origin X1.y.
+    let mut wrong_origin = leaf_authored.clone();
+    wrong_origin.requirements.push(Requirement {
+        port: "a".to_string(),
+        origin: MessageField::some(RequirementOrigin {
+            source: Some(requirement_origin::Source::Child(Box::new(
+                physical_interface_rust_proto::ledare::ChildRequirementOrigin {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "a".to_string(),
+                site_keys: vec![String::new()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let wo_auth = dir.write("wrong_origin.binpb", &wrong_origin.encode_to_vec());
+    let wo_cand = dir.path_of("wo_cand.binpb");
+    let wo_rep = dir.path_of("wo_rep.binpb");
+    let wo_pub = dir.path_of("wo_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg.clone(),
+        format!("--authored-interface={wo_auth}"),
+        format!("--candidate={wo_cand}"),
+        format!("--report={wo_rep}"),
+    ])
+    .unwrap();
+    let rep2: InterfaceReport = build_decode::decode(&std::fs::read(&wo_rep).unwrap()).unwrap();
+    assert!(rep2.checked && !rep2.passed, "{:?}", rep2.entries);
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={wo_cand}"),
+            format!("--report={wo_rep}"),
+            format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={parent_bindings}"),
+            child_arg,
+            format!("--output={wo_pub}"),
+        ])
+        .is_err()
+    );
+}
+
+#[test]
+fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication() {
+    let dir = TempDir::new("orientation_and_dup_mating");
+    let cells = dir.write(
+        "cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Base valid interface with a vertical bottom mating strip on `a` ([0, 200] x [0, 200]).
+    let mut base = authored_policy_msg(false, false, None);
+    base.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+        x0: 0,
+        y0: 0,
+        x1: 200,
+        y1: 200,
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::BOTTOM),
+            continuable: false,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    base.guarantees.push(Guarantee {
+        kind: Some(guarantee::Kind::MatingOffer(Box::new(
+            MatingOfferGuarantee {
+                port: "a".to_string(),
+                site_key: String::new(),
+                side: EnumValue::from(port::Edge::BOTTOM),
+                continuable: false,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+
+    // 1. Unknown straight_orientation enum value (78).
+    let mut unknown_orient = base.clone();
+    unknown_orient.ports[0].sites[0].straight_orientation = EnumValue::from(78);
+
+    // 2. Contradictory horizontal straight_orientation paired with vertical mating strip.
+    let mut contradictory_orient = base.clone();
+    contradictory_orient.ports[0].sites[0].straight_orientation =
+        EnumValue::from(Axis::AXIS_HORIZONTAL);
+
+    // 3. Duplicate explicit MatingOffer guarantee.
+    let mut dup_mating = base.clone();
+    let offer_clone = dup_mating.guarantees[0].clone();
+    dup_mating.guarantees.push(offer_clone);
+
+    for (tag, iface) in [
+        ("unknown_orient", unknown_orient),
+        ("contradictory_orient", contradictory_orient),
+        ("dup_mating", dup_mating),
+    ] {
+        let auth = dir.write(&format!("{tag}.binpb"), &iface.encode_to_vec());
+        let cand = dir.path_of(&format!("{tag}_cand.binpb"));
+        let rep = dir.path_of(&format!("{tag}_rep.binpb"));
+        let pub_out = dir.path_of(&format!("{tag}_pub.binpb"));
+        run(&[
+            s("emit"),
+            format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
+            format!("--bindings={bindings}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/leaf:leaf"),
+            s("--pdk=gf180mcuD"),
+            format!("--authored-interface={auth}"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+        ])
+        .unwrap();
+        let report: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+        assert!(
+            report.checked && !report.passed,
+            "{tag}: {:?}",
+            report.entries
+        );
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={rep}"),
+                format!("--cells={cells}"),
+                format!("--circuit={circuit}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={bindings}"),
+                format!("--output={pub_out}"),
+            ])
+            .is_err(),
+            "{tag}: validate must reject"
+        );
+    }
 }

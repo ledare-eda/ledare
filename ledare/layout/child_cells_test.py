@@ -1742,6 +1742,84 @@ class ChildCellsTest(unittest.TestCase):
                 with self.assertRaisesRegex(LayoutError, "expected_identity"):
                     child_cells.drawn(outer_block, self.pdk, pair)
 
+    def test_duplicate_checked_bindings_with_equivalent_region_subdivisions_draw_fresh(
+        self,
+    ) -> None:
+        """Two same-field, same-target checked entries with equivalent region
+        subdivisions and identical expectations deduplicate consistently across
+        Python `ChildCells` and Rust placement/drawing on a fresh draw."""
+        lib = _library(1, self.pdk)
+        p = _chain(1, 1, self.pdk)
+        whole_iface, expected = self._checked_interface(
+            lib,
+            "@@//pkg:stage_subdiv",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        split_iface = physical_interface_pb2.PhysicalInterface()
+        split_iface.CopyFrom(whole_iface)
+        slab = split_iface.ports[0].sites[0].region.slabs[0]
+        mid_x = (slab.x0 + slab.x1) // 2
+        y0, y1 = slab.y_intervals[0].y0, slab.y_intervals[0].y1
+        del split_iface.ports[0].sites[0].region.slabs[:]
+        split_iface.ports[0].sites[0].region.slabs.extend(
+            [
+                physical_interface_pb2.RegionSlab(
+                    x0=slab.x0,
+                    x1=mid_x,
+                    y_intervals=[physical_interface_pb2.YInterval(y0=y0, y1=y1)],
+                ),
+                physical_interface_pb2.RegionSlab(
+                    x0=mid_x,
+                    x1=slab.x1,
+                    y_intervals=[physical_interface_pb2.YInterval(y0=y0, y1=y1)],
+                ),
+            ]
+        )
+
+        # Supply both keyed (`first`) and modular (`first`) entries carrying
+        # equivalent region subdivisions so both reach the Rust drawing CLI.
+        dup_children = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib,
+                    "@@//pkg:stage_subdiv's layout",
+                    field="first",
+                    target_label="@@//pkg:stage_subdiv",
+                    physical_interface=whole_iface,
+                    expected_identity=expected,
+                ),
+                ChildCell(
+                    None,
+                    None,
+                    lib,
+                    "@@//pkg:stage_subdiv's layout",
+                    field="first",
+                    target_label="@@//pkg:stage_subdiv",
+                    physical_interface=split_iface,
+                    expected_identity=expected,
+                ),
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib,
+                    "@@//pkg:stage_subdiv's layout",
+                    field="second",
+                    target_label="@@//pkg:stage_subdiv",
+                    physical_interface=whole_iface,
+                    expected_identity=expected,
+                ),
+            ]
+        )
+        fresh_drawn = chain_layout.draw(p, self.pdk, dup_children).cell
+        cached_drawn = chain_layout(p, self.pdk, dup_children)
+        self.assertEqual(fresh_drawn.name, chain(p, self.pdk).name)
+        self.assertEqual(
+            fresh_drawn.library(self.pdk.name).SerializeToString(deterministic=True),
+            cached_drawn.library(self.pdk.name).SerializeToString(deterministic=True),
+        )
+
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])

@@ -255,18 +255,21 @@ impl Children {
         // Unqualified deduplication key: (source, library_key).
         let mut kept_unqualified: HashSet<(String, Key)> = HashSet::new();
         // Bound deduplication key:
-        // `(field, checked_target_label, library_key, interface_bytes, expected_bytes)`.
-        // Full serialized interface and expectation bytes are kept so differing
-        // expectation fields or missing expectations never collapse before
-        // validation. Diagnostic `source` (and legacy `target_label` when
-        // neither interface nor expectation is attached) is excluded so
+        // `(field, checked_target_label, library_key, canonical_interface_key, expected_bytes)`.
+        // Canonical interface bytes (tagged with whether canonicalization
+        // succeeded) are used so equivalent region subdivisions on identical
+        // `(field, target_label, expected)` deduplicate consistently with
+        // Python `ChildCells`, while full serialized expectation bytes ensure
+        // differing expectation fields or missing expectations never collapse
+        // before validation. Diagnostic `source` (and legacy `target_label`
+        // when neither interface nor expectation is attached) is excluded so
         // identical legacy libraries on the same field deduplicate consistently
         // with Python `ChildCells` and `children_digest`.
         type BoundKey = (
             String,
             Option<String>,
             Key,
-            Option<Vec<u8>>,
+            Option<(bool, Vec<u8>)>,
             Option<Vec<u8>>,
         );
         let mut kept_bound: HashSet<BoundKey> = HashSet::new();
@@ -297,15 +300,20 @@ impl Children {
                     }
                 }
                 (Some(binding), Some(key)) => {
-                    let iface_bytes = binding.interface.as_ref().map(Message::encode_to_vec);
+                    let iface_key = binding.interface.as_ref().map(|iface| {
+                        match physical_interface::canonical_bytes(iface) {
+                            Ok(canon) => (true, canon),
+                            Err(_) => (false, iface.encode_to_vec()),
+                        }
+                    });
                     let exp_bytes = binding.expected.as_ref().map(Message::encode_to_vec);
-                    let checked_target = (iface_bytes.is_some() || exp_bytes.is_some())
+                    let checked_target = (iface_key.is_some() || exp_bytes.is_some())
                         .then(|| binding.target_label.clone());
                     if !kept_bound.insert((
                         binding.field.clone(),
                         checked_target,
                         key.clone(),
-                        iface_bytes,
+                        iface_key,
                         exp_bytes,
                     )) {
                         continue;
